@@ -2,6 +2,7 @@ import { currentSchemaState, DocumentRepository, type NodeRow } from '@crombolo/
 import { bootstrapDatabase, siteDocumentOperations, siteMediaOperations } from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
+import { acceptFlag } from '../../support/accept.ts'
 import { commandActor } from '../../support/acting.ts'
 import { dryRun } from '../../support/flags.ts'
 import { confirm } from '../../support/prompt.ts'
@@ -15,6 +16,7 @@ export default class RecycleBinEmpty extends BaseCommand {
     'Asks first, unless --yes; --dry-run lists what would go.',
   ].join('\n\n')
   static override flags = {
+    accept: acceptFlag,
     content: Flags.boolean({ summary: 'only pages', exclusive: ['media'] }),
     media: Flags.boolean({ summary: 'only media, with their files', exclusive: ['content'] }),
     'older-than': Flags.integer({

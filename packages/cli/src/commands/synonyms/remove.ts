@@ -1,5 +1,6 @@
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
+import { acceptFlag } from '../../support/accept.ts'
 import { confirm } from '../../support/prompt.ts'
 import { whereField } from '../../support/site-flags.ts'
 import {
@@ -19,7 +20,11 @@ export default class SynonymsRemove extends BaseCommand {
   static override args = {
     word: Args.string({ required: true, description: 'any word in the group, or its id' }),
   }
-  static override flags = { yes: Flags.boolean({ summary: "don't ask" }), ...synonymFlags }
+  static override flags = {
+    accept: acceptFlag,
+    yes: Flags.boolean({ summary: "don't ask" }),
+    ...synonymFlags,
+  }
   static override access = 'site' as const
   static override section = 'settings' as const
   static override spec = {

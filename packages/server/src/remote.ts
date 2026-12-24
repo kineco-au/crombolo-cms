@@ -30,6 +30,7 @@ import {
   AuditLog,
   auditRecord,
   type Db,
+  InTheWayError,
   type RemoteJob,
   RemoteJobRepository,
   RemoteTrustRepository,
@@ -62,6 +63,7 @@ import { type BundleAdmin, settingsIn } from './bundle-admin.ts'
 import { userKeyOf } from './bundle-api.ts'
 import { codeChanges, installedCode, planCode } from './bundle-code-install.ts'
 import {
+  askOfRevert,
   checkBundleContent,
   installBundleContent,
   readBundle,
@@ -142,6 +144,7 @@ import { createUserRoutes } from './remote-users.ts'
 import { type RemoteWebhooksHost, WEBHOOKS } from './remote-webhooks.ts'
 import { createWorkspaceRoutes, type WorkspaceRouteOptions } from './remote-workspaces.ts'
 import { any, lockGate, mount, type RouteTable, read, routeTable, write } from './route-table.ts'
+import { askFor, inTheWayOfJob } from './scheduled-in-main.ts'
 import { publishSchema, type SchemaStore } from './schema-store.ts'
 import { openSecret, sealSecret, usableSecretKey } from './secrets.ts'
 import type { SettingsScope } from './settings-edits.ts'
@@ -302,6 +305,8 @@ interface Problem {
   title: string
   detail?: string
   items?: string[]
+  /** Each conflict with one scheduled before it (story 789). */
+  conflicts?: unknown[]
 }
 
 const problem = (status: number, body: Problem) =>
@@ -984,14 +989,19 @@ export function createRemote(options: RemoteOptions): Remote {
         await work()
       } catch (error) {
         await jobs
-          .update(id, {
-            state: 'failed',
-            problem: {
-              code: 'failed',
-              title: 'The job failed',
-              detail: error instanceof Error ? error.message : String(error),
-            },
-          })
+          .update(
+            id,
+            error instanceof InTheWayError
+              ? { state: 'refused', stage: null, problem: inTheWayOfJob(error) }
+              : {
+                  state: 'failed',
+                  problem: {
+                    code: 'failed',
+                    title: 'The job failed',
+                    detail: error instanceof Error ? error.message : String(error),
+                  },
+                },
+          )
           .catch(() => {})
       }
     })()
@@ -1726,6 +1736,7 @@ export function createRemote(options: RemoteOptions): Remote {
         title: "Reverting that run changes this site's structure",
         detail: 'It needs CROMBOLO_REMOTE_ACCESS=all and Crombolo.Remote.ApplyTypes.',
       })
+    await askOfRevert(db, config, runId)
     const result = await revertRun(db, runId, {
       force: body.force === true,
       nodeId: config.nodeId,
@@ -2507,6 +2518,7 @@ export function createRemote(options: RemoteOptions): Remote {
       if (!settings.enabled) return notEnabled()
       // A CI token is good here and nowhere else; a person's is the back office's own.
       const principal = (await ci.principalOf(request)) ?? (await options.authenticate(request))
+      askFor(principal)
       if (!principal)
         return problem(401, {
           code: 'sign-in-required',

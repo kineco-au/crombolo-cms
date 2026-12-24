@@ -69,6 +69,7 @@ export default class TypesPropertyUpdate extends BaseCommand {
     }),
     ...fieldFlags(true),
     ...editFlags,
+    accept: fieldFlags(true).accept,
   }
   static override access = 'site' as const
   static override section = 'settings' as const

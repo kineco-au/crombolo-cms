@@ -46,6 +46,7 @@ import {
   shownProblems,
   withDefinitionTree,
 } from './definition-tree.ts'
+import { filesInTheWay } from './scheduled-in-main.ts'
 import { checkSchemaDirectory, importSchema } from './schema.ts'
 import { publishSchema, type SchemaStore } from './schema-store.ts'
 import { readZip, writeZip, ZipError } from './zip.ts'
@@ -400,6 +401,14 @@ export function createSchemaTransfer(
     const moved = await db.locks.withLock(Locks.Schema, async () => {
       const moved = how.base ? movedOn(how.base) : []
       if (moved.length > 0) return moved
+      await filesInTheWay(
+        db,
+        Object.entries(writes).map(([path, after]) => {
+          const target = join(config.schemaDir, path)
+          const before = existsSync(target) ? readFileSync(target, 'utf8') : null
+          return { path: `schema/${path}`, before, after }
+        }),
+      )
       for (const [path, text] of Object.entries(writes)) {
         const target = join(config.schemaDir, path)
         before.set(path, existsSync(target) ? readFileSync(target, 'utf8') : undefined)

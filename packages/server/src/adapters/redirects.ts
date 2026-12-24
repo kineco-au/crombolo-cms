@@ -80,8 +80,8 @@ export function createRedirectPort(
       if (refused) return { refused }
       // The rules live in the published cache's snapshot: every node is told in
       // the delete's own transaction (story 174), and this one drops its copy.
-      const remove = () =>
-        db.transaction(async (tx) => {
+      const remove = (on: Db = db) =>
+        on.transaction(async (tx) => {
           await new RedirectRepository(tx).delete(key)
           await appendCacheInstruction(tx, {
             kind: 'content',

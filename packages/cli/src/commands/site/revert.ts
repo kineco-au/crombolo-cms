@@ -11,6 +11,7 @@ import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import * as ops from '../../operations/commands.ts'
 import { hostedOrHere } from '../../profiles/choose.ts'
+import { acceptFlag } from '../../support/accept.ts'
 import { here } from '../../support/describe.ts'
 import { backupTaken, many } from '../../support/flags.ts'
 import { connectSite, needEnvironment, profileFlags } from '../../support/remote.ts'
@@ -28,6 +29,7 @@ export default class SiteRevert extends BaseCommand {
     }),
   }
   static override flags = {
+    accept: acceptFlag,
     last: Flags.boolean({ summary: 'revert the newest import not yet reverted' }),
     resolve: many(`answer a finding: <key>=${REVERT_RESOLUTIONS.join('|')}`, '<answer>'),
     'resolve-all': Flags.string({
@@ -136,6 +138,7 @@ export default class SiteRevert extends BaseCommand {
     const { db } = await bootstrapDatabase(config)
     try {
       const started = performance.now()
+      await ops.askOfRevert(db, config, runId)
       const result = await revertRun(db, runId, {
         resolutions,
         resolveAll: flags['resolve-all'] as RevertResolution | undefined,

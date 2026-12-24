@@ -33,6 +33,7 @@ import {
   type SchemaUrls,
   setupPaths,
   setupPlacesOf,
+  siteFiles,
   validateSchemaSet,
   writeSetup,
 } from '@crombolo/schema'
@@ -47,6 +48,7 @@ import {
 } from '../definition-tree.ts'
 import { type ExtensionOffer, extensionFieldProblems, offerOf } from '../extension-offers.ts'
 import { logger } from '../logging.ts'
+import { anythingScheduled, type FileWrite, filesInTheWay } from '../scheduled-in-main.ts'
 import { publishSchema } from '../schema-store.ts'
 import { templateRenameEdits } from '../type-template-rename.ts'
 
@@ -377,6 +379,63 @@ export function createSchemaFileWriter(
 
 /** Where a workspace keeps its copy of `schema/` among its files (story 376). */
 export const WORKSPACE_SCHEMA_PREFIX = 'schema/'
+
+/**
+ * Story 789: the site's definition files as saving what `db` holds now would change them: each
+ * type changed or gone, before it is written. `before` are the database's own texts, for a
+ * site with no files.
+ */
+export async function definitionWrites(
+  db: Db,
+  files: SchemaFiles,
+  before: ReadonlyMap<string, string>,
+): Promise<FileWrite[]> {
+  if (!existsSync(files.schemaDir)) {
+    const after = await definitionTexts(db)
+    return [...new Set([...before.keys(), ...after.keys()])].map((path) => ({
+      path,
+      before: before.get(path) ?? null,
+      after: after.get(path) ?? null,
+    }))
+  }
+  const loaded = loadSite(files)
+  const set = await exportSchemaSet(db, loaded.set.version)
+  const site = dirname(files.schemaDir)
+  return definitionChanges(set).flatMap((change) =>
+    (definitionEdits(loaded, loaded.dirs, change) ?? []).map((edit) => ({
+      path: relative(site, edit.file).split(sep).join('/'),
+      before: existsSync(edit.file) ? readFileSync(edit.file, 'utf8') : null,
+      after: edit.next,
+    })),
+  )
+}
+
+/** The database's definitions as a site's files would hold them, for a site that has none. */
+const definitionTexts = async (db: Db): Promise<Map<string, string>> =>
+  new Map(
+    siteFiles(await exportSchemaSet(db, '1.0.0'), { scaffold: false, check: false }).map((file) => [
+      file.path,
+      file.text,
+    ]),
+  )
+
+/**
+ * Story 789: saves definitions in Main in one transaction, undone where a file they are kept in
+ * is one a scheduled workspace changes and nobody said to go ahead.
+ */
+export async function definitionsSaved<T>(
+  db: Db,
+  files: SchemaFiles | undefined,
+  work: (tx: Db) => Promise<T>,
+): Promise<T> {
+  if (!files || !(await anythingScheduled(db))) return work(db)
+  const before = existsSync(files.schemaDir) ? new Map<string, string>() : await definitionTexts(db)
+  return db.transaction(async (tx) => {
+    const value = await work(tx)
+    await filesInTheWay(tx, await definitionWrites(tx, files, before))
+    return value
+  })
+}
 
 /** What is wrong with a workspace's definitions, as its own rows would write them. */
 export async function workspaceSchemaProblems(

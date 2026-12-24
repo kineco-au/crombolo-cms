@@ -2,6 +2,7 @@ import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { chooseSite } from '../../profiles/choose.ts'
 import type { Job } from '../../remote/client.ts'
+import { acceptFlag } from '../../support/accept.ts'
 import { connectSite, hostedFlags } from '../../support/remote.ts'
 
 /** Approves a push held for approval (story 240). */
@@ -16,6 +17,7 @@ export default class RemoteApprove extends BaseCommand {
     id: Args.string({ required: true, description: 'the job id the push printed' }),
   }
   static override flags = {
+    accept: acceptFlag,
     ...hostedFlags,
     comment: Flags.string({ summary: 'what you say with it', helpValue: '<text>' }),
   }

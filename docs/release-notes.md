@@ -31,6 +31,20 @@ point at `docs/stories/`.
   there, as for any publish. Do not schedule a workspace until every server is upgraded: a server on the release before does not show
   the time, and an administrator who publishes without approval there still publishes at once. A request already waiting with a time will go live whole
   at that time, not at its approval.
+- **Breaking: a program that writes to Main can now be refused (789).** While a workspace is scheduled, a change in Main to
+  something it changes is refused with `409`, saying what and when: in the Management API, the remote protocol, an import, a push,
+  site code acting for someone and the command line. It is the same for an administrator and a service account. To go ahead, send `Crombolo-Accept: scheduled`, or give
+  the command `--accept scheduled`; whoever scheduled the workspace is told. With nothing scheduled nothing changes.
+- **Scheduled workspaces are checked against each other, and a change in their way is warned of (789).** Two may change the
+  same page in different fields and both go live. Where they change the same field, the one scheduled later
+  chooses which value goes live as it is scheduled, and is asked again if the other's value changes. In the back office, publishing or
+  saving something in Main that a scheduled workspace changes asks first: *Publish anyway* or *Save anyway*. So does publishing
+  another workspace, a last approval, undoing a change and rolling back. Someone who may not open the scheduled workspace is told who scheduled it and when, not its name.
+  New: *Settle* on a workspace that can't be published, `--accept scheduled` on the commands that write to
+  Main, `crombolo workspace publish --settle`, and `inTheWay` and `scheduledConflicts` in its JSON. `docs/workspaces.md`, "In the way".
+- **Migration 167** (`AddScheduledClashes`) only adds: `go_live_main`, `go_live_answers` and `go_live_about` on `workspace`.
+- **To do when upgrading (789):** have scripts, CI jobs and API clients that write to Main expect the `409`, and decide which should
+  go ahead. Until every server is upgraded, one on the release before neither warns nor settles.
 - **A toast says where a change was saved (792).** Where a change made in Main goes into a workspace, *Saved in
   <workspace>* shows in place of *Document saved*: *Save as new workspace*, *Save into workspace*, a change a workflow
   covers, and a publish kept because it could not go live. After a site's own button leaves its change in a workspace,

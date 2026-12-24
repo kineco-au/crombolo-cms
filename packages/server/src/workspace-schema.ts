@@ -23,7 +23,7 @@ import {
 } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { ACTIONS_DIR, MIDDLEWARE_DIR, ROUTES_DIR } from '@crombolo/common'
-import type { MergeUndo } from '@crombolo/content'
+import { type MergeUndo, valueHash } from '@crombolo/content'
 import { CHANGE_CLASSES, costlier, isMemberTypeBefore, oldLayoutFolder } from '@crombolo/core'
 import {
   appendCacheInstruction,
@@ -42,6 +42,7 @@ import {
   SETTINGS_SYNONYMS_FILE,
   SiteFileRepository,
   WorkspaceFileRepository,
+  WorkspaceGoLiveRepository,
   WorkspaceRepository,
   type WorkspaceScope,
 } from '@crombolo/data'
@@ -60,7 +61,7 @@ import {
   validateSchemaSet,
 } from '@crombolo/schema'
 import { isPlainFilePath } from '@crombolo/transfer'
-import { merge as mergeLines } from 'node-diff3'
+import { diff3Merge, merge as mergeLines } from 'node-diff3'
 import {
   isActionPath,
   isMiddlewarePath,
@@ -261,6 +262,24 @@ export function mergeText(base: string, mine: string, theirs: string): string | 
   return merged.conflict ? undefined : merged.result.join('\n')
 }
 
+/**
+ * Story 789: three ways where one side's word is taken: each stretch of lines both changed apart
+ * is `take`'s, and every other change of either stays. Pure.
+ */
+export function mergeTextTaking(
+  base: string | null,
+  mine: string | null,
+  theirs: string | null,
+  take: 'mine' | 'theirs',
+): string | null {
+  if (base === null || mine === null || theirs === null) return take === 'mine' ? mine : theirs
+  return diff3Merge(mine.split('\n'), base.split('\n'), theirs.split('\n'), {
+    excludeFalseConflicts: true,
+  })
+    .flatMap((part) => part.ok ?? (take === 'mine' ? part.conflict?.a : part.conflict?.b) ?? [])
+    .join('\n')
+}
+
 /** Three ways for one file, any side possibly absent (null). */
 function mergeFile(
   base: string | null,
@@ -459,6 +478,33 @@ export function createWorkspaceSchema(
     if (lines && lines.text !== null && isDefinitionKey(key) && unreadable(key, lines.text))
       return undefined
     return lines
+  }
+
+  /** Story 789: one side's word taken where two changed the same: a setting's, or a line's. */
+  const takingFile = (
+    key: string,
+    base: string | null,
+    mine: string | null,
+    theirs: string | null,
+    take: 'mine' | 'theirs',
+  ): string | null => {
+    if (isDatabaseFile(key) && key !== WORKSPACE_DICTIONARY) {
+      const [own, other] = take === 'mine' ? [mine, theirs] : [theirs, mine]
+      const merged = (key === SETTINGS_SYNONYMS_FILE ? mergeSynonyms : mergeKeyedLines)(
+        base,
+        own,
+        other,
+        { prefer: 'mine' },
+      )
+      return merged ? merged.text : own
+    }
+    const text = mergeTextTaking(base, mine, theirs, take)
+    // Lines taken from both that no longer read as a definition: the whole of one side's.
+    return text !== null && isDefinitionKey(key) && unreadable(key, text)
+      ? take === 'mine'
+        ? mine
+        : theirs
+      : text
   }
 
   /** Two types made under one alias, which only updating from Main joins. */
@@ -1007,11 +1053,95 @@ export function createWorkspaceSchema(
       return true
     },
 
+    /** Story 789: a file as a person is told of it. */
+    labelOf: (key: string) => (isSettingsFile(key) ? settingsLabel(key) : shown(key)),
+
+    /** Story 789: which of these writes to Main a workspace's own changes would no longer merge over. */
+    async clashing(
+      workspaceId: number,
+      writes: ReadonlyArray<{ path: string; before: string | null; after: string | null }>,
+      handle: Db = db,
+    ): Promise<string[]> {
+      const by = new Map(writes.map((w) => [w.path, w]))
+      const held = (await new WorkspaceFileRepository(handle).changes(workspaceId)).filter((c) =>
+        by.has(c.path),
+      )
+      if (held.length === 0) return []
+      const answers = (await new WorkspaceGoLiveRepository(handle).answers(workspaceId)).filter(
+        (a) => a.kind === 'file',
+      )
+      // It leaves the file alone, or was settled for the text this gives it.
+      const settled = (path: string, after: string | null) =>
+        answers.some(
+          (a) => a.key === path && (a.take === 'theirs' || a.theirs === valueHash(after)),
+        )
+      const shared = lazyTree(() => sharedDefinitions(handle))
+      try {
+        const out: string[] = []
+        for (const c of held) {
+          const write = by.get(c.path) as (typeof writes)[number]
+          if (settled(c.path, write.after) || write.after === c.now) continue
+          const tree = definedKindOfKey(c.path) ? await shared.get() : undefined
+          const merges = (now: string | null) =>
+            mergeOf(c.path, c.base, c.now, now, 'merge', tree) !== undefined
+          if (!merges(write.after) && merges(write.before)) out.push(c.path)
+        }
+        return out
+      } finally {
+        shared.close()
+      }
+    },
+
+    /** Story 789: whether text written over one just published leaves out what that changed. */
+    overlaps(
+      path: string,
+      base: string | null,
+      published: string | null,
+      after: string | null,
+    ): boolean {
+      if (published === after) return false
+      const merged = mergeOf(path, base, after, published)
+      return merged === undefined || merged.text !== after
+    },
+
+    /** Story 789: of `both`, the files two workspaces change apart, the first's as it publishes it. */
+    async betweenFiles(
+      firstId: number,
+      both: ReadonlyArray<{ path: string; base: string | null; now: string | null }>,
+      handle: Db = db,
+    ): Promise<Array<{ path: string; name: string; mine: string | null; theirs: string | null }>> {
+      const first = await this.plan(firstId, handle)
+      const own = await new WorkspaceFileRepository(handle).changes(firstId)
+      const shared = lazyTree(() => sharedDefinitions(handle))
+      try {
+        const out = []
+        for (const c of both) {
+          const theirs =
+            c.path in first.writes
+              ? (first.writes[c.path] ?? null)
+              : (own.find((o) => o.path === c.path)?.now ?? null)
+          const tree = definedKindOfKey(c.path) ? await shared.get() : undefined
+          if (theirs !== c.now && !mergeOf(c.path, c.base, c.now, theirs, 'merge', tree))
+            out.push({ path: c.path, name: this.labelOf(c.path), mine: c.now, theirs })
+        }
+        return out
+      } finally {
+        shared.close()
+      }
+    },
+
     /** Each changed file merged with Main's now: what would be written, and what conflicts. */
     async plan(workspaceId: number, handle: Db = db): Promise<FileMergePlan> {
       const held = await new WorkspaceFileRepository(handle).changes(workspaceId)
       // Story 674: a workflow is set in Main; a copy a workspace holds from before is never merged.
       const changes = held.filter((c) => !isWorkflowKey(c.path))
+      const answers = new Map(
+        changes.length === 0
+          ? []
+          : (await new WorkspaceGoLiveRepository(handle).answers(workspaceId)).flatMap((a) =>
+              a.kind === 'file' ? [[a.key, a] as const] : [],
+            ),
+      )
       const schema = await sharedFiles(handle)
       // Stories 392, 544: the dictionary and the settings are rows, read as the workspace's file holds them.
       const rows = new Map<string, string | null>()
@@ -1051,6 +1181,10 @@ export function createWorkspaceSchema(
               })
             }
           }
+          // Story 789: settled with the workspace it went live after, while its text stands.
+          const settled = merged ? undefined : answers.get(c.path)
+          if (settled && settled.theirs === valueHash(now))
+            merged = { text: takingFile(c.path, c.base, c.now, now, settled.take) }
           if (!merged) {
             conflicts.push({
               path: shown(c.path),
@@ -1190,7 +1324,7 @@ export function createWorkspaceSchema(
       // Story 788: noted before the first is written, for a server stopped before the commit.
       const write = (entries: ReadonlyArray<[string, string | null]>) => {
         if (undo.rehearsing || entries.length === 0) return
-        undo.whenOver(openJournal(config.siteDir, undo.workspaces, entries))
+        undo.whenOver(openJournal(config.siteDir, undo, entries))
         undo.keep(() => writeOut(entries))
       }
       // Each file as the change records it (story 381): its text before and after.

@@ -1,6 +1,7 @@
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
+import { acceptFlag } from '../../support/accept.ts'
 import {
   heldIn,
   refusePublishThere,
@@ -42,6 +43,7 @@ export default class ContentRollback extends BaseCommand {
     }),
   }
   static override flags = {
+    accept: acceptFlag,
     culture: Flags.string({ summary: 'restore this language alone', multiple: true }),
     property: Flags.string({
       summary: 'restore this property alone: in --culture, or a shared one',

@@ -118,6 +118,7 @@ import { remoteTrustMigration } from './remote-trust.ts'
 import { remoteTrustGroupsMigration } from './remote-trust-groups.ts'
 import { richTextUiMigration } from './rich-text-ui.ts'
 import { rolledBackToMigration } from './rolled-back-to.ts'
+import { scheduledClashesMigration } from './scheduled-clashes.ts'
 import { scratchRecordPeopleMigration } from './scratch-record-people.ts'
 import { scratchRecordsMigration } from './scratch-records.ts'
 import { searchIndexMigration } from './search-index.ts'
@@ -347,4 +348,5 @@ export const cromboloPlan = new MigrationPlan([
   workspaceNowLiveMigration,
   publishedNamesMigration,
   workspaceGoLiveMigration,
+  scheduledClashesMigration,
 ])

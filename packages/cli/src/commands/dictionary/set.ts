@@ -2,6 +2,7 @@ import { DictionaryRepository, LanguageRepository } from '@crombolo/data'
 import { applyDictionaryEntries, bootstrapDatabase } from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
+import { acceptFlag } from '../../support/accept.ts'
 import { dryRun } from '../../support/flags.ts'
 import { siteConfig } from '../../support/site.ts'
 
@@ -17,6 +18,7 @@ export default class DictionarySet extends BaseCommand {
     value: Args.string({ required: true, description: 'the translation' }),
   }
   static override flags = {
+    accept: acceptFlag,
     culture: Flags.string({
       required: true,
       summary: 'the language of the translation',

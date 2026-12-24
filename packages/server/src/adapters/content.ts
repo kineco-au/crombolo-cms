@@ -42,12 +42,14 @@ import {
 import { aliasFromName } from '@crombolo/schema'
 import { readContentTypeUdt, writeContentTypeUdt } from '../content-type-udt.ts'
 import { folderPath } from '../definition-folders.ts'
+import { filesInTheWay } from '../scheduled-in-main.ts'
 import { classifyTypeChange } from '../schema-classify.ts'
 import { contentTypeJsonSchema, schemaForStorage, valueTypeName } from '../value-schemas.ts'
 import { recordEdit } from './change-recording.ts'
 import {
   createSchemaFileWriter,
   createWorkspaceSchemaFileWriter,
+  definitionsSaved,
   type SchemaFiles,
   schemaProblems,
   workspaceSchemaProblems,
@@ -190,9 +192,11 @@ export async function savedIfValid<T>(
   const problems = problemsOf ?? (files ? (handle: Db) => schemaProblems(handle, files) : undefined)
   if (!problems) return { ok: true, value: await work(db) }
   const before = new Set(await problems(db))
+  // Story 789: Main's, held to what is scheduled before anything is kept.
+  const saving = problemsOf ? work : (tx: Db) => definitionsSaved(tx, files, work)
   try {
     const value = await db.transaction(async (tx) => {
-      const value = await work(tx)
+      const value = await saving(tx)
       const added = (await problems(tx)).filter((p) => !before.has(p))
       if (added.length > 0) throw new InvalidSchemaSave(added)
       return value
@@ -212,6 +216,9 @@ export function createFolderPort(
   folders: FolderRepository,
   tree: ReturnType<typeof createSettingsTree>,
   afterChange: () => Promise<void>,
+  /** Story 789: runs a change that moves definitions, undone where it is in a scheduled one's way. */
+  saving: <T>(work: (folders: FolderRepository) => Promise<T>) => Promise<T> = (work) =>
+    work(folders),
 ): FolderPort {
   return {
     folder: (key) => folders.byKey(key),
@@ -220,17 +227,17 @@ export function createFolderPort(
       return { key: created.key }
     },
     async renameFolder(key, name) {
-      const ok = await folders.rename(key, name)
+      const ok = await saving((own) => own.rename(key, name))
       if (ok) await afterChange()
       return ok
     },
     async deleteFolder(key) {
-      const result = await folders.delete(key)
+      const result = await saving((own) => own.delete(key))
       if (result === 'deleted') await afterChange()
       return result
     },
     async moveFolder(key, targetKey) {
-      const result = await folders.move(key, targetKey)
+      const result = await saving((own) => own.move(key, targetKey))
       if (result === 'moved') await afterChange()
       return result
     },
@@ -337,6 +344,10 @@ export function createContentTypePort(
         : undefined,
     )
   const rewrite = () => files?.rewriteAll() ?? Promise.resolve()
+  const savedInMain = <T>(work: (tx: Db) => Promise<T>) =>
+    definitionsSaved(db, workspace ? undefined : schemaFiles, work)
+  const foldersSaved = <T>(work: (folders: FolderRepository) => Promise<T>) =>
+    savedInMain((tx) => work(new FolderRepository(tx, containerType, objectType)))
 
   const decorate = async (item: TreeItem) => {
     const aggregate = await repo.byKey(item.key)
@@ -441,6 +452,8 @@ export function createContentTypePort(
           return 'in-workspace' as const
         // Items made of it, anywhere, keep it: a delete never takes them with it.
         if (!workspace && before && (await repo.contentCount(key)) > 0) return 'in-use' as const
+        if (fileBefore)
+          await filesInTheWay(db, [{ path: fileBefore.path, before: fileBefore.text, after: null }])
         const removed = await repo.delete(key)
         if (removed && before) await files?.remove(before.alias)
         if (removed && fileBefore)
@@ -467,7 +480,7 @@ export function createContentTypePort(
       },
 
       async move(key, parentKey) {
-        const moved = await repo.move(key, parentKey)
+        const moved = await savedInMain((tx) => repoOn(tx).move(key, parentKey))
         if (moved) await rewrite()
         return moved
       },
@@ -676,7 +689,7 @@ export function createContentTypePort(
         return contentTypeJsonSchema(aggregate, properties)
       },
 
-      folders: underSchemaLock(db, createFolderPort(folders, tree, rewrite), [
+      folders: underSchemaLock(db, createFolderPort(folders, tree, rewrite, foldersSaved), [
         'createFolder',
         'renameFolder',
         'deleteFolder',
@@ -723,6 +736,10 @@ export function createDataTypePort(
       : createSchemaFileWriter(db, schemaFiles)
     : undefined
   const rewrite = () => files?.rewriteAll() ?? Promise.resolve()
+  const savedInMain = <T>(work: (tx: Db) => Promise<T>) =>
+    definitionsSaved(db, workspace ? undefined : schemaFiles, work)
+  const foldersSaved = <T>(work: (folders: FolderRepository) => Promise<T>) =>
+    savedInMain((tx) => work(new FolderRepository(tx, ObjectTypes.DataTypeContainer, objectType)))
   const tree = createSettingsTree(
     nodes,
     ObjectTypes.DataTypeContainer,
@@ -812,6 +829,8 @@ export function createDataTypePort(
           (await new WorkspaceFileRepository(db).changedInOpenWorkspace(fileBefore.path))
         )
           return 'in-workspace' as const
+        if (fileBefore)
+          await filesInTheWay(db, [{ path: fileBefore.path, before: fileBefore.text, after: null }])
         const removed = await repo.delete(key)
         if (removed && before.alias) await files?.removeDataType(before.alias)
         if (removed && fileBefore)
@@ -824,7 +843,9 @@ export function createDataTypePort(
       isUsed: (key) => repo.isUsed(key),
       propertyIsUsed: (contentTypeKey, alias) => repo.isPropertyUsed(contentTypeKey, alias),
       async move(key, parentKey) {
-        const moved = await repo.move(key, parentKey)
+        const moved = await savedInMain((tx) =>
+          new DataTypeRepository(tx, workspace ? { workspace } : {}).move(key, parentKey),
+        )
         if (moved) await rewrite()
         return moved
       },
@@ -835,7 +856,7 @@ export function createDataTypePort(
         await files?.writeDataType(aliased)
         return aliased
       },
-      folders: underSchemaLock(db, createFolderPort(folders, tree, rewrite), [
+      folders: underSchemaLock(db, createFolderPort(folders, tree, rewrite, foldersSaved), [
         'createFolder',
         'renameFolder',
         'deleteFolder',

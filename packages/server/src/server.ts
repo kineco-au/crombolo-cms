@@ -96,6 +96,7 @@ import {
 import {
   ApprovalNoticeRepository,
   appendCacheInstruction,
+  asMainWriter,
   byActor,
   ContentTypeRepository,
   classifyContention,
@@ -261,6 +262,7 @@ import type { CommerceHandleIndex } from './commerce-handles.ts'
 import { cartCookieName } from './commerce-site.ts'
 import { answerInbox, createInbox, INBOX_CHANGED_EVENT } from './inbox.ts'
 import { createPageCommentRoutes } from './page-comments-routes.ts'
+import { askFor, goesAheadOf, inTheWayResponse, watchScheduled } from './scheduled-in-main.ts'
 import { createTranslationRoutes } from './translation-routes.ts'
 
 /** `/sitemap.xml`, and with a catalogue its pages' and products' files (story 570). */
@@ -1368,6 +1370,14 @@ export async function createServer(
    * non-browser client may still present a real bearer token.
    */
   async function authenticate(request: Request): Promise<Principal | undefined> {
+    const principal = await callerOf(request)
+    // Story 789: whoever asks for a change is who is asked whether to go ahead with it; an
+    // extension's own call is not, but in a person's request.
+    if (!actingPrincipalOf(request)) askFor(principal)
+    return principal
+  }
+
+  async function callerOf(request: Request): Promise<Principal | undefined> {
     // An extension's call through `api`, made in this process (story 308).
     const acting = actingPrincipalOf(request)
     if (acting) return acting
@@ -2121,7 +2131,7 @@ export async function createServer(
         }
       : undefined,
     // The request as it came, before the back office's cookies were hidden from the site.
-    principal: (request) => authenticate(siteRequestAsked.getStore() ?? request),
+    principal: (request) => callerOf(siteRequestAsked.getStore() ?? request),
     ...(membersSource
       ? {
           memberGroups: async () => (await membersSource.groups()).map((g) => g.name),
@@ -2704,6 +2714,7 @@ export async function createServer(
     hasTemplate: (type) => sharedRenderer.templateOf(type) !== undefined,
     onViewsChange,
   })
+  watchScheduled(db, { told: (ids) => workspacesApi.goLive.tellNow(ids) })
   // Story 375: a request in a workspace, with the workspace held while it runs.
   const workspaceScope = createWorkspaceScope(db, {
     enabled: () => workspacesOn(config),
@@ -2771,7 +2782,7 @@ export async function createServer(
     onError: (error) => {
       const answered = busyResponse(error)
       if (answered) apiLog.warn('A write gave up waiting for another: {error}', { error })
-      return answered ?? membersSourceResponse(error)
+      return answered ?? inTheWayResponse(error) ?? membersSourceResponse(error)
     },
     onNotImplemented: config.development
       ? (operation, request) => notImplemented.record(operation, request)
@@ -3524,9 +3535,18 @@ export async function createServer(
     // A request dispatched from inside another (an extension's call) shares its audit context.
     if (currentAuditContext()) return traced(request)
     // Story 400: the Main files a request writes are checked against open workspaces as it ends.
-    return withAuditContext(() =>
-      withConflictWatch(core.operations.conflicts, db, () => traced(request)),
-    )
+    // Story 789: and held to what is scheduled, whoever turns out to ask.
+    const after: Array<() => void> = []
+    const writer = { goesAhead: goesAheadOf(request), since: new Date(), after }
+    try {
+      return await asMainWriter(writer, () =>
+        withAuditContext(() =>
+          withConflictWatch(core.operations.conflicts, db, () => traced(request)),
+        ),
+      )
+    } finally {
+      for (const work of after) work()
+    }
   }
 
   async function traced(request: Request): Promise<Response> {
@@ -3552,6 +3572,8 @@ export async function createServer(
         const answered = await inRequest(`${method} ${route}`, () =>
           inWorkspaceSite(request, () => answer(request)),
         ).catch((error: unknown) => {
+          const inTheWay = inTheWayResponse(error)
+          if (inTheWay) return inTheWay
           const busy = busyResponse(error)
           if (!busy) throw error
           if (classifyContention(error) === 'pool')
@@ -4941,7 +4963,7 @@ export async function createServer(
     const named = readCookie(request, PREVIEW_WORKSPACE_COOKIE)
     const linked = readCookie(request, PREVIEW_LINK_COOKIE)
     if (!named && !linked) return undefined
-    const editor = readCookie(request, PREVIEW_COOKIE) ? await authenticate(request) : undefined
+    const editor = readCookie(request, PREVIEW_COOKIE) ? await callerOf(request) : undefined
     let asked: { principal: Principal; workspace: string; link?: boolean } | undefined
     if (editor) {
       const claims = named ? readPreviewWorkspace(previewSecret, named) : undefined
@@ -4989,7 +5011,7 @@ export async function createServer(
   }
 
   /** The editor a site request comes from, read from the request as it was asked (story 446). */
-  const editorOf = (request: Request) => authenticate(siteRequestAsked.getStore() ?? request)
+  const editorOf = (request: Request) => callerOf(siteRequestAsked.getStore() ?? request)
 
   /** A site's own file or script, which a page loads, rather than a page. */
   const isSiteAsset = (pathname: string): boolean =>
@@ -9672,10 +9694,19 @@ export async function createServer(
       mergedFrom: (bundleId) => importStaging.mergedFrom(bundleId),
     },
     async remoteAs(request, principal) {
-      return (
-        (await remote.handleAs(request, new URL(request.url), principal)) ??
-        new Response(null, { status: 404 })
-      )
+      const writer = { asked: principal, goesAhead: goesAheadOf(request), since: new Date() }
+      try {
+        return await asMainWriter(
+          writer,
+          async () =>
+            (await remote.handleAs(request, new URL(request.url), principal)) ??
+            new Response(null, { status: 404 }),
+        )
+      } catch (error) {
+        const refused = inTheWayResponse(error)
+        if (refused) return refused
+        throw error
+      }
     },
     snapshots,
     commerce: core.commerce,

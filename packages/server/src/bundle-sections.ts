@@ -40,6 +40,7 @@ import { isDefinitionKey } from './definition-tree.ts'
 import { importDictionaryUdt } from './dictionary-transfer.ts'
 import { isGroupFile } from './group-files.ts'
 import { logger } from './logging.ts'
+import type { FileWrite } from './scheduled-in-main.ts'
 import { checkSchemaDirectory, syncSchemaDirectory } from './schema.ts'
 import { publishSchema } from './schema-store.ts'
 
@@ -907,6 +908,37 @@ export function swapSections(config: CromboloConfig, staged: StagedSections): vo
   rmSync(join(staged.dir, NEXT_DIR), { recursive: true, force: true })
   const record: SwapRecord = { sections }
   writeFileSync(join(staged.dir, SWAP_FILE), `${JSON.stringify(record, null, 2)}\n`)
+}
+
+/** Story 789: the site's files as folders taking their place would leave them, those that differ. */
+function sectionWrites(
+  config: CromboloConfig,
+  next: Partial<Record<BundleSection, string>>,
+): FileWrite[] {
+  const textOf = (file: string) => (existsSync(file) ? readFileSync(file, 'utf8') : null)
+  return (Object.entries(LISTED_AS) as [BundleSection, string][]).flatMap(([section, prefix]) => {
+    const [here, dir] = [destinationOf(config, section), next[section]]
+    if (!here || !dir) return []
+    return [...new Set([...filesUnder(here), ...filesUnder(dir)])].flatMap((inside) => {
+      const [before, after] = [textOf(join(here, inside)), textOf(join(dir, inside))]
+      return before === after ? [] : [{ path: `${prefix}${inside}`, before, after }]
+    })
+  })
+}
+
+/** Story 789: the files a staged install writes, before it does. */
+export const stagedWrites = (config: CromboloConfig, staged: StagedSections): FileWrite[] =>
+  sectionWrites(config, staged.next)
+
+/** Story 789: the files reverting a run writes, before it does. */
+export function revertWrites(config: CromboloConfig, runId: string): FileWrite[] {
+  const dir = join(config.siteDir, RUN_BACKUP_DIR, runId)
+  return sectionWrites(
+    config,
+    Object.fromEntries(
+      swappedSections(config, runId).map((section) => [section, join(dir, PREVIOUS_DIR, section)]),
+    ),
+  )
 }
 
 /** Keeps the dictionary as it was, for a revert to put back. */

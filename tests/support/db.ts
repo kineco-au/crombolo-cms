@@ -438,6 +438,14 @@ export const WORKSPACE_GO_LIVE_REWIND: readonly string[] = [
   "DELETE FROM migration_history WHERE name = 'AddWorkspaceGoLive'",
 ]
 
+/** The statements that undo 167 on SQLite and Postgres (story 789). */
+export const SCHEDULED_CLASHES_REWIND: readonly string[] = [
+  ...['about', 'answers', 'main'].map(
+    (column) => `ALTER TABLE workspace DROP COLUMN go_live_${column}`,
+  ),
+  "DELETE FROM migration_history WHERE name = 'AddScheduledClashes'",
+]
+
 /** The statement that undoes 165 (story 794): the names it added stay; run again, it adds none. */
 export const PUBLISHED_NAMES_REWIND: readonly string[] = [
   "DELETE FROM migration_history WHERE name = 'AddPublishedNames'",
@@ -451,6 +459,7 @@ export const WORKSPACE_NOW_LIVE_REWIND: readonly string[] = [
 
 /** Undoes 166 (story 788): when each workspace goes live. */
 export async function undoWorkspaceGoLive(db: Db): Promise<void> {
+  for (const statement of SCHEDULED_CLASHES_REWIND) await db.exec(statement)
   for (const statement of WORKSPACE_GO_LIVE_REWIND) await db.exec(statement)
 }
 

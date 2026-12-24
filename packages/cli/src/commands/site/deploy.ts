@@ -7,6 +7,7 @@ import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
 import { chooseSite, hostedSite, profileArg } from '../../profiles/choose.ts'
+import { acceptFlag } from '../../support/accept.ts'
 import { confirm } from '../../support/prompt.ts'
 import { hostedFlags } from '../../support/remote.ts'
 import { applyToRemote, packed } from '../../support/remote-apply.ts'
@@ -50,6 +51,7 @@ export default class SiteDeploy extends BaseCommand {
     dir: Args.string({ description: 'the site directory; this one when left out' }),
   }
   static override flags = {
+    accept: acceptFlag,
     ...hostedFlags,
     env: Flags.string({ summary: "the hosted site's environment", helpValue: '<id>' }),
     publish: Flags.boolean({ summary: 'publish what it applies' }),

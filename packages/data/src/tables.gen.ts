@@ -1287,13 +1287,16 @@ export interface CoreTables {
     colour: string | null
     created_at: Timestamp
     description: string | null
+    go_live_about: string | null
     go_live_accepted: string | null
+    go_live_answers: string | null
     go_live_at: Timestamp | null
     go_live_by: string | null
     go_live_checked_at: Timestamp | null
     go_live_claim: string | null
     go_live_claimed_at: Timestamp | null
     go_live_holds: string | null
+    go_live_main: string | null
     go_live_reason: string | null
     go_live_set_at: Timestamp | null
     go_live_state: string | null

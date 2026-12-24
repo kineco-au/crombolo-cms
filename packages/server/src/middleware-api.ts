@@ -22,6 +22,7 @@ import { recordEdit } from './adapters/change-recording.ts'
 import { newRouteProblems } from './adapters/route-file-port.ts'
 import { writeFileAtomic } from './atomic-write.ts'
 import { type FolderResult, foldersIn } from './definition-folders.ts'
+import { filesInTheWay } from './scheduled-in-main.ts'
 import {
   cannotMove,
   type ListedMiddleware,
@@ -120,6 +121,10 @@ export const mainMiddlewareFiles = (
   return {
     read: (key) => (existsSync(at(key)) ? readFileSync(at(key), 'utf8') : undefined),
     async write(changes) {
+      await filesInTheWay(
+        db,
+        [...changes].map(([key, text]) => ({ path: `components/${key}`, ...text })),
+      )
       const written: string[] = []
       try {
         for (const [key, { after }] of changes) {

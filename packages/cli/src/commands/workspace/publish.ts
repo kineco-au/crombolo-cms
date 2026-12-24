@@ -1,5 +1,6 @@
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
+import { acceptFlag } from '../../support/accept.ts'
 import type { WorkSite } from '../../support/work-site.ts'
 import { workspaceNamed } from '../../support/work-site.ts'
 import {
@@ -13,6 +14,7 @@ import {
   sayActions,
   sayMiddleware,
   sayRoutes,
+  scheduledFields,
   siteFlags,
   whereField,
 } from '../../support/workspace-commands.ts'
@@ -29,6 +31,7 @@ export default class WorkspacePublish extends BaseCommand {
     '<%= config.bin %> workspace publish "Spring sale" --yes --accept-lossy route-removed',
     '<%= config.bin %> workspace publish "Spring sale,Footer" --yes',
     '<%= config.bin %> workspace publish "Spring sale" --at 2027-03-01T09:00:00Z --yes',
+    '<%= config.bin %> workspace publish "New pricing" --at 2027-03-08T09:00:00Z --settle all=mine --yes',
     '<%= config.bin %> workspace publish "Recall notice" --without-approval --reason "Product recall" --yes',
   ]
   static override args = {
@@ -38,6 +41,7 @@ export default class WorkspacePublish extends BaseCommand {
     }),
   }
   static override flags = {
+    accept: acceptFlag,
     ...siteFlags,
     'dry-run': Flags.boolean({ summary: 'say what it would do, changing nothing' }),
     yes: Flags.boolean({ summary: 'publish, rather than only saying what would' }),
@@ -50,6 +54,13 @@ export default class WorkspacePublish extends BaseCommand {
       summary: 'a change that loses data, removes or renames, by its id or kind; repeatable',
       multiple: true,
       helpValue: '<item>',
+    }),
+    settle: Flags.string({
+      summary:
+        'with --at: settle a conflict with one scheduled before it, by its id, or all=mine|theirs; repeatable',
+      multiple: true,
+      helpValue: '<conflict>=mine|theirs',
+      dependsOn: ['at'],
     }),
     'without-approval': Flags.boolean({
       summary: 'an administrator publishes it without the approval it waits for; needs --reason',
@@ -79,6 +90,7 @@ export default class WorkspacePublish extends BaseCommand {
         description: 'with --at: when it goes live, or would (story 788)',
       },
       ...goesFields,
+      ...scheduledFields,
       // Story 769: the addresses it adds, takes away or changes, or would.
       { name: 'routes', type: 'array', items: { type: 'object' } },
       // Story 771: the middleware it adds, takes away or changes, or would, and the order they run in.

@@ -19,6 +19,7 @@ import { mergedThreads, pageChange, pageChanges } from './page-changes.ts'
 import { compareVersions, historyKindOf, itemHistory, rollsBack } from './page-history.ts'
 import type { RemoteContext } from './remote-context.ts'
 import { any, type Gate, routeTable } from './route-table.ts'
+import { askBeforeServing } from './scheduled-in-main.ts'
 import { type BinItem, type BinKind, binItems, pageVersion, placeGone } from './undo.ts'
 
 interface Problem {
@@ -125,6 +126,8 @@ export function createUndoRoutes(options: UndoRouteOptions) {
     // Story 592: one language, some, or chosen properties, as the request says.
     const scope = scopeOf(asked)
     if (scope instanceof Response) return scope
+    if (publish && workspace() === undefined)
+      await askBeforeServing(db, version.key, { version: Number(id), scope })
     const rolled =
       version.kind === 'element'
         ? operations.elements

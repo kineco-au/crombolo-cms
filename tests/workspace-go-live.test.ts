@@ -869,6 +869,33 @@ describe(`a server stopped halfway through publishing (${dialectUnderTest}, stor
     expect(await state(admin, memo, key, s.root)).toEqual(ALL)
   }, 90_000)
 
+  test('between two for the same minute: each is published once, in order (story 789)', async () => {
+    for (const when of ['before', 'after'] as const) {
+      const all = await ready()
+      const { s, memo, key, at } = all
+      await s.ok(await schedule(s, s.admin, key, at))
+      const made = await s.ok(await s.call(s.admin, 'POST', WORKSPACES, { name: 'Second' }), 201)
+      const { key: second } = (await made.json()) as { key: string }
+      await s.ok(await s.edit(memo, 'Memo last', second, s.admin))
+      const asked = await schedule(s, s.admin, second, at)
+      expect(asked.status).toBe(409)
+      const { conflicts } = (await asked.json()) as { conflicts: Array<{ id: string }> }
+      const answers = Object.fromEntries(conflicts.map((c) => [c.id, 'mine']))
+      await s.ok(await schedule(s, s.admin, second, at, { answers }))
+      const { admin, db } = await stopped(all, when, 'timer')
+      await db.q
+        .updateTable('workspace')
+        .set({ go_live_claimed_at: DbDate.toDb(new Date(Date.now() - 6 * MINUTE)) })
+        .where('go_live_claim', 'is not', null)
+        .execute()
+      expect((await admin.server.runScheduledWorkspaces(after(at, 6))).published).toEqual(
+        when === 'before' ? [key, second] : [second],
+      )
+      expect((await admin.server.runScheduledWorkspaces(after(at, 7))).published).toEqual([])
+      expect(await state(admin, memo, key, s.root)).toEqual({ ...ALL, body: 'Memo last' })
+    }
+  }, 90_000)
+
   test('published by hand, it is all live or none of it the same way', async () => {
     const all = await ready()
     const { s, memo, key } = all

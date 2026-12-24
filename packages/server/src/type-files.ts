@@ -26,6 +26,7 @@ import {
 import { recordEdit } from './adapters/change-recording.ts'
 import type { TypeTemplateFiles } from './adapters/type-templates.ts'
 import { compileFailure } from './adapters/workspace-file-port.ts'
+import { filesInTheWay } from './scheduled-in-main.ts'
 
 export interface TypeFilesOptions {
   db: Db
@@ -332,6 +333,7 @@ export async function saveTypeSource(
     writeFileSync(file, before)
     return refusal
   }
+  await filesInTheWay(options.db, [{ path: shown, before, after: content }])
   writeFileSync(file, content)
   const after = loaded(options)
   const fresh = after.problems.filter((p) => !already.has(said(p)))

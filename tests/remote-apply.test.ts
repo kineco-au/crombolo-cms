@@ -644,3 +644,117 @@ describe('CROMBOLO_REMOTE_ACCESS', () => {
     })
   })
 })
+
+describe(`a bundle in the way of a scheduled workspace (${dialectUnderTest}, story 789)`, () => {
+  test('is refused to an administrator and a service account, then applied, and undoing it the same', async () => {
+    const { h, api, apply } = await remote({ access: 'all' })
+    const GO = { 'crombolo-accept': 'scheduled' }
+    await deployers(h, false)
+    const send = async (
+      bytes: Uint8Array,
+      headers: Record<string, string>,
+      options: object = { publish: true },
+    ) =>
+      h.server.fetch(
+        new Request(`${ORIGIN}${REMOTE_API_PATH}/environments/production/bundles`, {
+          method: 'PUT',
+          headers: {
+            'content-type': 'application/gzip',
+            'crombolo-sha256': createHash('sha256').update(bytes).digest('hex'),
+            'crombolo-options': JSON.stringify(options),
+            ...headers,
+          },
+          body: new Blob([bytes as Uint8Array<ArrayBuffer>]),
+        }),
+      )
+    expect((await apply(h, await packed(siteDirectory()), { publish: true })).status).toBe(200)
+    const { items } = await h.json<{ items: Array<{ id: string }> }>(
+      `${V1}/tree/document/root?take=10`,
+    )
+    const page = items[0]?.id as string
+    const title = async () =>
+      (
+        await h.json<{ values: Array<{ alias: string; value: unknown }> }>(`${V1}/document/${page}`)
+      ).values.find((v) => v.alias === 'title')?.value
+
+    const workspaces = `${BACKOFFICE}/crombolo/api/workspaces`
+    const { key } = (await (await h.post(workspaces, { name: 'Sale' })).json()) as { key: string }
+    const saved = await h.call(`${V1}/document/${page}`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', 'crombolo-workspace': key },
+      body: JSON.stringify({
+        template: null,
+        values: [{ alias: 'title', culture: null, segment: null, value: 'Sale words' }],
+        variants: [{ culture: null, segment: null, name: 'Home' }],
+      }),
+    })
+    expect(saved.status, await saved.clone().text()).toBe(200)
+    const at = new Date(Date.now() + 40 * 3600_000).toISOString()
+    const timed = await h.post(`${workspaces}/${key}/publish`, { at })
+    expect(timed.status, await timed.clone().text()).toBe(200)
+
+    const groups = await h.json<{ items: Array<{ id: string; alias: string }> }>(
+      `${V1}/user-group?skip=0&take=50`,
+    )
+    const accounts = `${BACKOFFICE}/crombolo/api/service-accounts`
+    const account = (await (
+      await h.post(accounts, {
+        name: 'Deploys',
+        groupKeys: [groups.items.find((g) => g.alias === 'deployers')?.id],
+      })
+    ).json()) as { key: string }
+    const client = (await (await h.post(`${accounts}/${account.key}/clients`, {})).json()) as {
+      clientId: string
+      secret: string
+    }
+    const { access_token } = (await (
+      await h.server.fetch(
+        new Request(`${ORIGIN}${V1}/security/back-office/token`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({
+            grant_type: 'client_credentials',
+            client_id: client.clientId,
+            client_secret: client.secret,
+          }).toString(),
+        }),
+      )
+    ).json()) as { access_token: string }
+
+    const refusedFor = async (answer: Response, name?: string) => {
+      const text = await answer.text()
+      expect(answer.status, text).toBe(409)
+      expect(JSON.parse(text)).toMatchObject({
+        operationStatus: 'ScheduledChange',
+        scheduled: [{ at, items: [{ name: 'Home', what: 'Title' }] }],
+      })
+      expect(JSON.parse(text).scheduled[0].workspace?.name).toBe(name)
+      if (!name) expect(text).not.toContain('Sale')
+    }
+    for (const [who, words, name] of [
+      [{ cookie: h.cookie() }, 'By an administrator', 'Sale'],
+      [{ authorization: `Bearer ${access_token}` }, 'By an account', undefined],
+    ] as const) {
+      const before = await title()
+      const bytes = await packed(siteDirectory(words))
+      await refusedFor(await send(bytes, who), name)
+      expect(await title()).toBe(before)
+      const made = await send(bytes, { ...who, ...GO })
+      expect(made.status, await made.clone().text()).toBe(200)
+      expect(await title()).toBe(words)
+      if (!name) continue
+      const { runId } = (await made.json()) as { runId: string }
+      const revert = (headers = {}) =>
+        api(h, `environments/production/runs/${runId}/revert`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', ...headers },
+          body: JSON.stringify({ force: true }),
+        })
+      await refusedFor(await revert(), name)
+      expect(await title()).toBe(words)
+      const undone = await revert(GO)
+      expect(undone.status, await undone.clone().text()).toBe(200)
+      expect(await title()).toBe('Hello')
+    }
+  }, 60_000)
+})

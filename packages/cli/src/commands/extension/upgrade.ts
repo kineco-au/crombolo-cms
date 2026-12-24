@@ -3,6 +3,7 @@ import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
 import { hostedOrHere, profileArg } from '../../profiles/choose.ts'
+import { acceptFlag } from '../../support/accept.ts'
 import { cliActor, remoteBundles, withLocalBundles } from '../../support/bundles.ts'
 import { confirm } from '../../support/prompt.ts'
 import { profileFlags } from '../../support/remote.ts'
@@ -27,6 +28,7 @@ export default class ExtensionUpgrade extends BaseCommand {
     name: Args.string({ required: true, description: 'the installed package name' }),
   }
   static override flags = {
+    accept: acceptFlag,
     version: Flags.string({
       summary: 'the version to install; the latest otherwise',
       helpValue: '<v>',

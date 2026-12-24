@@ -21,6 +21,7 @@ import {
   migrate,
   pageRequestsRemovedMigration,
   readKeyValue,
+  scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
   WEBHOOK_FILES_TO_MOVE,
@@ -30,7 +31,6 @@ import {
   webhookChangesInWorkspaces,
   webhooksInDatabaseMigration,
   workspaceActionsMigration,
-  workspaceGoLiveMigration,
   workspaceHoldsMigration,
 } from '@crombolo/data'
 import {
@@ -62,7 +62,7 @@ async function before151(db: Db): Promise<void> {
       entryWorkMigration.to,
       formsTablesDroppedMigration.to,
       workspaceHoldsMigration.to,
-      workspaceGoLiveMigration.to,
+      scheduledClashesMigration.to,
     ],
   )
 }

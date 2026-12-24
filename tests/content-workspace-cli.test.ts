@@ -25,12 +25,12 @@ import {
   ownWorkspaceName,
   pageRequestsRemovedMigration,
   rolledBackToMigration,
+  scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
   WorkspaceRepository,
   webhooksInDatabaseMigration,
   workspaceActionsMigration,
-  workspaceGoLiveMigration,
   workspaceHoldsMigration,
 } from '@crombolo/data'
 import { type CromboloConfig, STAGED_WHOLE } from '@crombolo/server'
@@ -383,7 +383,7 @@ describe('content commands in a named workspace', () => {
           entryWorkMigration.to,
           formsTablesDroppedMigration.to,
           workspaceHoldsMigration.to,
-          workspaceGoLiveMigration.to,
+          scheduledClashesMigration.to,
         ],
       )
       await migrate(db, cromboloPlan, { by: 'test' })

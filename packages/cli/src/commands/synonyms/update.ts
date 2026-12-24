@@ -1,5 +1,6 @@
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
+import { acceptFlag } from '../../support/accept.ts'
 import { whereField } from '../../support/site-flags.ts'
 import {
   cultureOf,
@@ -21,6 +22,7 @@ export default class SynonymsUpdate extends BaseCommand {
     word: Args.string({ required: true, description: 'any word in the group, or its id' }),
   }
   static override flags = {
+    accept: acceptFlag,
     add: Flags.string({ summary: 'a word or phrase to add', multiple: true, helpValue: '<word>' }),
     'take-out': Flags.string({
       summary: 'a word or phrase to take out',

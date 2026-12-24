@@ -150,13 +150,24 @@ export async function publishReady(workspace) {
   return true
 }
 
+/** Story 789: its conflicts with one scheduled before it asked again, at the time it has. */
+async function settle(workspace) {
+  await workspacesApi.schedule(workspace.key, workspace.goLive.at).catch((error) => {
+    throw inWords(error)
+  })
+  changed()
+  return true
+}
+
 /** One of `goLiveButtons`, done. */
 export const goLiveAction = (action, workspace) =>
   action === 'publish'
     ? publishReady(workspace)
-    : action === 'change-time'
-      ? changeTime(workspace)
-      : unschedule(workspace)
+    : action === 'settle'
+      ? settle(workspace)
+      : action === 'change-time'
+        ? changeTime(workspace)
+        : unschedule(workspace)
 
 /** Its tag, on its screen and in the lists. */
 export const goLiveTagged = (goLive) => {

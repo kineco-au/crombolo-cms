@@ -1,4 +1,5 @@
 import { BaseCommand } from '../../base.ts'
+import { acceptFlag } from '../../support/accept.ts'
 import { dryRun } from '../../support/flags.ts'
 import { workspaceField, workspaceFlag } from '../../support/in-workspace.ts'
 import { libraryInWorkspace, needSection, oneKind, refersToLibrary } from '../../support/library.ts'
@@ -20,7 +21,7 @@ export default class ContentDelete extends BaseCommand {
   static override strict = false
   static override usage = 'content delete PAGE...'
   static override args = { page: itemsArg('content') }
-  static override flags = { 'dry-run': dryRun, workspace: workspaceFlag }
+  static override flags = { accept: acceptFlag, 'dry-run': dryRun, workspace: workspaceFlag }
   static override access = 'site' as const
   static override section = ['site', 'library'] as const
   static override spec = {

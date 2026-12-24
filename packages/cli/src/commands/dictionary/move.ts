@@ -3,6 +3,7 @@ import { bootstrapDatabase } from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
+import { acceptFlag } from '../../support/accept.ts'
 import { changeDictionaryItem } from '../../support/dictionary.ts'
 import { dryRun } from '../../support/flags.ts'
 import { siteConfig } from '../../support/site.ts'
@@ -19,6 +20,7 @@ export default class DictionaryMove extends BaseCommand {
     name: Args.string({ required: true, description: "the item's name" }),
   }
   static override flags = {
+    accept: acceptFlag,
     parent: Flags.string({
       summary: 'the item it goes under',
       helpValue: '<name>',

@@ -1,5 +1,6 @@
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
+import { acceptFlag } from '../../support/accept.ts'
 import { whereField } from '../../support/site-flags.ts'
 import {
   type JobDetail,
@@ -22,7 +23,7 @@ export default class TranslationCollect extends BaseCommand {
     '<%= config.bin %> translation collect 3f2a…',
   ]
   static override args = { job: jobArg() }
-  static override flags = { ...translationFlags, ...jobFlags }
+  static override flags = { accept: acceptFlag, ...translationFlags, ...jobFlags }
   static override access = 'site' as const
   static override section = 'site' as const
   static override spec = {

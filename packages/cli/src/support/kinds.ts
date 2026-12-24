@@ -15,9 +15,11 @@ import {
   kindCoveredInMain,
   recordKindPassed,
   runInWorkspace,
+  siteFilesInTheWay,
   writeFileInWorkspace,
 } from '@crombolo/server'
 import { CliError } from '../errors.ts'
+import { acceptFlag } from './accept.ts'
 import { commandActor } from './acting.ts'
 import {
   heldIn,
@@ -31,6 +33,7 @@ import {
 /** The flags a command changing types and code or settings takes (story 684). */
 export const kindFlags = {
   workspace: workspaceFlag,
+  accept: acceptFlag,
   'without-approval': withoutApprovalFlag,
   reason: reasonFlag,
 }
@@ -82,6 +85,17 @@ const mainGated = (config: CromboloConfig): boolean => {
   return existsSync(dir) && readdirSync(dir, { recursive: true }).length > 0
 }
 
+/** Refused, naming what and when, where these are in the way of a scheduled workspace (story 789). */
+export const askOfFiles = (config: CromboloConfig, files: readonly Written[]): Promise<void> =>
+  siteFilesInTheWay(
+    config,
+    files.map(({ file, next }) => ({
+      path: siteKey(config, file),
+      before: existsSync(file) ? readFileSync(file, 'utf8') : null,
+      after: next,
+    })),
+  )
+
 /** Where a change to these files goes. */
 export type KindPlace = { workspace: Workspace } | { main: true; after?: () => Promise<void> }
 
@@ -96,6 +110,7 @@ export async function placeForFiles(
   flags: KindFlags,
 ): Promise<KindPlace> {
   const items = itemsOf(config, files)
+  if (flags.workspace === undefined) await askOfFiles(config, files)
   if (flags.workspace === undefined && (items.length === 0 || !mainGated(config)))
     return { main: true }
   const actor = commandActor({
@@ -118,6 +133,7 @@ export async function placeForFiles(
         )
       return { workspace }
     }
+    if (flags.workspace !== undefined) await askOfFiles(config, files)
     const verdict = await kindCoveredInMain(db, actor, items, {
       on: config.publishWithoutApproval !== false,
       workspaceOnly: config.mainWorkspaceOnly === true,

@@ -51,7 +51,8 @@ import {
   SCHEMA_PREFIX,
   withMainOnly,
 } from './definition-tree.ts'
-import { type MovedFile, moveFiles, movesUnder } from './file-moves.ts'
+import { type MovedFile, movedFiles, moveFiles, movesUnder } from './file-moves.ts'
+import { filesInTheWay } from './scheduled-in-main.ts'
 
 export interface TypeTreeItem {
   alias: string
@@ -270,13 +271,33 @@ async function settle(change: TypeTreeChange, moved: readonly MovedFile[]): Prom
   }
   const state = await currentSchemaState(db)
   await updateSchemaStateHash(db, state.id, hashSchemaSet(loaded.set))
-  const keyOf = (path: string) =>
-    path.startsWith(`${componentsDir}${sep}`)
-      ? `components/${relative(componentsDir, path).split(sep).join('/')}`
-      : `schema/${relative(files.schemaDir, path).split(sep).join('/')}`
   for (const file of moved)
-    await recordEdit(db, change.by, keyOf(file.path), file.before, file.after)
+    await recordEdit(db, change.by, keyIn(files, file.path), file.before, file.after)
   await files.onChanged?.()
+}
+
+/** A file's key in the site. */
+const keyIn = (files: SchemaFiles, path: string) => {
+  const componentsDir = componentsDirOf(files)
+  return path.startsWith(`${componentsDir}${sep}`)
+    ? `components/${relative(componentsDir, path).split(sep).join('/')}`
+    : `schema/${relative(files.schemaDir, path).split(sep).join('/')}`
+}
+
+/** Moves the files; in Main, once nothing scheduled is in the way, or told to go ahead. */
+async function moved(
+  change: TypeTreeChange,
+  moves: ReadonlyMap<string, string>,
+): Promise<MovedFile[]> {
+  if (!change.inWorkspace)
+    await filesInTheWay(
+      change.db,
+      movedFiles(roots(change.files), moves).map((file) => ({
+        ...file,
+        path: keyIn(change.files, file.path),
+      })),
+    )
+  return moveFiles(roots(change.files), moves)
 }
 
 const roots = (files: SchemaFiles) => [componentsDirOf(files), files.schemaDir]
@@ -318,7 +339,7 @@ export function moveRowType(
     if (to === file) return { ok: true, path: folder }
     if (existsSync(to))
       return refused('conflict', `${folder || 'The top'} already holds a file of that name.`)
-    await settle(change, moveFiles(roots(change.files), new Map([[file, to]])))
+    await settle(change, await moved(change, new Map([[file, to]])))
     return { ok: true, path: folder }
   })
 }
@@ -344,7 +365,7 @@ export function moveType(change: TypeTreeChange, alias: unknown, rawFolder: unkn
     )
     if ([...moves.values()].some((to) => existsSync(to)))
       return refused('conflict', `${folder || 'The top'} already holds a file of that name.`)
-    await settle(change, moveFiles(roots(change.files), moves))
+    await settle(change, await moved(change, moves))
     return { ok: true, path: folder }
   })
 }
@@ -370,7 +391,7 @@ export function renameTypeFolder(
       return refused('invalid', 'A folder cannot go inside itself.')
     if (existsSync(join(root, to))) return refused('conflict', `There is already a folder ${to}.`)
     const moves = movesUnder(join(root, from), join(root, to))
-    const moved = moveFiles(roots(change.files), moves)
+    const files = await moved(change, moves)
     const emptied = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true }))
         if (entry.isDirectory()) emptied(join(dir, entry.name))
@@ -382,7 +403,7 @@ export function renameTypeFolder(
         componentsDir: dirname(root),
         writable: true,
       })
-    await settle(change, moved)
+    await settle(change, files)
     return { ok: true, path: to }
   })
 }

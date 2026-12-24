@@ -10,6 +10,7 @@
  * Whichever way it is reached, the receiving site's own rules hold: a folder's
  * check and backup, a hosted site's protection, approvals and sign-in.
  */
+
 import { existsSync, realpathSync } from 'node:fs'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -27,7 +28,7 @@ import {
   siteOf,
 } from '../profiles/choose.ts'
 import { profileNamed } from '../profiles/profiles-file.ts'
-import { bundleFormatProblem, type Discovery, type Job } from '../remote/client.ts'
+import { bundleFormatProblem, type Discovery, type Job, RemoteError } from '../remote/client.ts'
 import {
   exportForTransfer,
   fetchReferencedMedia,
@@ -39,6 +40,7 @@ import {
   referencedBlobs,
   transferPassphrase,
 } from '../remote/transfer.ts'
+import { acceptFlag, SCHEDULED_CHANGE } from './accept.ts'
 import {
   fetchGuide,
   readAgentsFile,
@@ -97,6 +99,7 @@ export interface CopyFlags {
 
 /** The flags `push` and `pull` share: the same copy, with mirrored defaults. */
 export const copyFlags = {
+  accept: acceptFlag,
   from: Flags.string({ summary: 'the site to copy, by its profile', helpValue: '<profile>' }),
   to: Flags.string({ summary: 'the site to replace, by its profile', helpValue: '<profile>' }),
   'from-env': Flags.string({ summary: "the hosted --from site's environment", helpValue: '<id>' }),
@@ -459,6 +462,7 @@ export async function copySite(
       return result
     }
     result.job = pushed.job
+    if (pushed.job.problem?.code === SCHEDULED_CHANGE) throw new RemoteError(pushed.job.problem)
     if (pushed.job.state !== 'done')
       throw new CliError(
         'refused',

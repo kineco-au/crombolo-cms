@@ -15,6 +15,8 @@ interface Problem {
   title: string
   detail?: string
   items?: string[]
+  /** Each conflict with one scheduled before it (story 789). */
+  conflicts?: unknown[]
 }
 
 export interface WorkspaceRouteOptions {
@@ -85,12 +87,14 @@ export function createWorkspaceRoutes(options: WorkspaceRouteOptions) {
         message?: string
         blockers?: string[]
         refusals?: string[]
+        conflicts?: unknown[]
       }
       const items = body.blockers ?? body.refusals
       return options.problem(answered.status, {
         code: CODES[answered.status] ?? 'refused',
         title: body.message ?? (key ? 'The workspace cannot be published' : 'It was refused'),
         ...(items ? { items } : {}),
+        ...(body.conflicts ? { conflicts: body.conflicts } : {}),
       })
     }),
   ])

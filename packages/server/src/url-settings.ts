@@ -20,7 +20,7 @@ import {
   type PublishedCacheOptions,
   type PublishedContentSource,
 } from '@crombolo/render'
-import { createSchemaFileWriter, schemaFiles } from './adapters/schema-files.ts'
+import { createSchemaFileWriter, definitionsSaved, schemaFiles } from './adapters/schema-files.ts'
 import type { CromboloConfig } from './config.ts'
 import type { RedirectTracker } from './redirects.ts'
 
@@ -89,7 +89,7 @@ export async function changeUrlOptions(
     }
   const before = await readUrlOptions(ctx.db)
   if (sameUrlOptions(before, next)) return { ok: true, options: before }
-  await writeUrlOptions(ctx.db, next)
+  await definitionsSaved(ctx.db, schemaFiles(ctx.config), (on) => writeUrlOptions(on, next))
   await createSchemaFileWriter(ctx.db, schemaFiles(ctx.config)).writeUrlOptions(next)
   await redirectAfterUrlChange(ctx, before)
   await appendCacheInstruction(ctx.db, {

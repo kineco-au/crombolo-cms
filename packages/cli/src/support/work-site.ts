@@ -11,6 +11,7 @@ import { createServer, principalOf, REMOTE_API_PATH, type ServerHandle } from '@
 import { CliError } from '../errors.ts'
 import { chooseSite, type ProfileFlagValues, siteFolder } from '../profiles/choose.ts'
 import { problemOf } from '../remote/client.ts'
+import { acceptHeaders, SCHEDULED_CHANGE } from './accept.ts'
 import { signedInPerson } from './acting.ts'
 import { runningServer, siteOrigin } from './local-sign-in.ts'
 import { SAYS_PUBLISH, throughNamesBefore } from './names-before.ts'
@@ -60,6 +61,7 @@ const whereOf = (site: string, environment: string) => (workspace?: string) =>
 export async function jsonOf<T>(response: Response): Promise<T> {
   if (!response.ok) {
     const problem = await problemOf(response)
+    if (problem.problem.code === SCHEDULED_CHANGE) throw problem
     throw new CliError(
       response.status === 409
         ? 'conflict'
@@ -227,6 +229,7 @@ export async function workSite(
         method,
         headers: {
           ...(body instanceof Uint8Array ? {} : { 'content-type': 'application/json' }),
+          ...acceptHeaders(),
           ...headers,
         },
         ...(body === undefined

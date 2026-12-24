@@ -203,6 +203,9 @@ export const onInit = async (host, extensionRegistry) => {
   // Story 669: a change in Main to a page a workflow covers is made in a new workspace.
   const { installCoveredPrompt } = await import('./covered-prompt.js')
   installCoveredPrompt(umbHttpClient)
+  // Story 789: one in the way of a scheduled workspace is asked about, then made.
+  const { installScheduledPrompt } = await import('./scheduled-prompt.js')
+  installScheduledPrompt()
   // Story 716: a covered page's bottom bar says its change is saved to a workspace.
   const { registerCoveredSave } = await import('./covered-save.js')
   registerCoveredSave(extensionRegistry)
