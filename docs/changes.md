@@ -778,7 +778,9 @@ way, with `Change.Kind` saying which (story `411`):
   move is `beforeParentKey`; a restore is `restored: true`; a delete is `action:
   'delete'`; a reorder is `orders: [{ parentKey, keys, before }]`; a publish with nothing
   else is `before.published: false`, `after.published: true` (story `593`), and content
-  not live when the change was taken is `draft: true`.
+  not live when the change was taken is `draft: true`. Since 0.110.0 a page the change
+  published says `publishes: { cultures }`, with the languages it published or null (story
+  `782`): a page live before with a newer draft is published before and after.
 - **Applied on the other site,** each does the same there: the page is unpublished where
   it is published, moved where it is still where the change found it, put back from the
   recycle bin (or made again, if deleted there for good), moved to the recycle bin once
@@ -869,7 +871,14 @@ which ones it applied (story `395`), so editors there are offered only what is l
   (story `593`): its bundle page says `draft`, however the page stood before. A change that only publishes a page, an approval's or a
   publish with nothing saved, publishes it where it is taken when the page there holds
   the content it published, publishing a draft there that the merge would otherwise
-  refuse to; when the page there holds other changes, it is a conflict.
+  refuse to; when the page there holds other changes, it is a conflict. It publishes only the
+  languages the change published. Up to 0.109.0 only an approval's change said it published:
+  any other arrived, was merged with nothing in it and answered as a success (story `782`).
+  Staged and then merged, whoever merges it is asked to accept `publishes-shared-draft`.
+- **A merge that changes nothing says so** (story `782`): its answer has `nothingToDo: true`, as
+  when the page is published there already, and `crombolo workspace merge` says it changed
+  nothing in Main. A change made on 0.109.0 or earlier does not say it publishes, unless it is
+  taken from the site that made it once that runs 0.110.0.
 - **A change that only schedules says so** (story `417`): `Change.Kind: "schedule"`, with
   the times as `Change.Schedule`. A publish that also sets or clears a time (live now,
   down on Friday) says no kind and carries `Change.Schedule` too. Clearing a time through

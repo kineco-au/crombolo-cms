@@ -164,6 +164,8 @@ export type WorkspaceMergeOutcome =
       rehearsed: boolean
       /** The change it was recorded as (story 381). */
       changeId?: string
+      /** Story 782: it held nothing Main did not have already, so nothing was changed. */
+      nothingToDo?: true
       /** Story 739: the names Main gained since, each with the one its page has instead. */
       named?: NameTaken[]
       /** What `named` says to a person. */
@@ -889,6 +891,9 @@ export async function runWorkspaceMerge(
           done,
           rehearsed: options.rehearse === true,
           changeId,
+          ...(merged.length + done.length + items.length === 0
+            ? { nothingToDo: true as const }
+            : {}),
           ...(named.length > 0 ? { named, warnings: named.map(nameTakenWords) } : {}),
         }
         if (options.rehearse) throw new Rehearsed()

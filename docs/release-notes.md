@@ -37,6 +37,13 @@ A site with no routes does step 3 alone. *Upgrade notes*, below, say more, and w
 - **The workspaces list is at the workspace you open (762).** Opened by a link, from an approval or with Back, its page of
   the list is shown and it is marked there. One that is not yours turns the list to *All* for that visit, and a search that
   hides it is cleared.
+- **A change that only publishes a page publishes it where it is taken (782).** It arrived with nothing in it: the
+  site taking it answered 200, published nothing and told nobody, unless the change was an approval's. It now publishes
+  the page, in the languages the change published, or is a conflict where that site holds another draft. A merge
+  that changes nothing says so: `nothingToDo: true` in the remote protocol, and in `crombolo workspace merge`. Both
+  sites need this release for a page that was live before with a newer draft; for one never published, the site the
+  change is taken from is enough. A change merged with no effect before is held as applied, so publish its page there by
+  hand. `docs/changes.md`. No migration.
 - **Walkthroughs and a guide for a site's own server code (773).** Two more for developers on the demo's Walkthroughs page,
   *An endpoint of your own* and *Send an old address on*; a guide, *Server code*, on when to use an action, a route,
   middleware or `after()`; and a *Server code* page among the features. In English and Spanish.

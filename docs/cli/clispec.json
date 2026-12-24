@@ -27087,6 +27087,11 @@
           "items": {
             "type": "string"
           }
+        },
+        {
+          "name": "nothingToDo",
+          "type": "boolean",
+          "description": "there when the merge changes nothing in Main (story 782)"
         }
       ],
       "confirmation_bypass_arg": "--yes",

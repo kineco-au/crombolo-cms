@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { ContentTypeRepository, UserGroupRepository } from '@crombolo/data'
+import { ChangeRepository, ContentTypeRepository, UserGroupRepository } from '@crombolo/data'
 import { REMOTE_API_PATH } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import {
@@ -672,6 +672,57 @@ describe(`a workspace taken elsewhere (${dialectUnderTest}, stories 593, 695)`, 
     expect(outcome.changeId).toBeNull()
     expect(outcome.request?.workflows).toContain('Timed sign-off')
     expect((await there.call(`${V1}/document/${key}`)).status).toBe(404)
+  })
+
+  test('a change that only publishes a covered page is sent for approval there (story 782)', async () => {
+    const { people, page } = await site(null)
+    const key = await page('Privacy', people.admin)
+    // Passed on already, so its publish is a change of its own.
+    await new ChangeRepository(people.admin.server.db).closeHolding(
+      (await people.admin.json<{ id: string }>(`${V1}/user/current`)).id,
+      key,
+    )
+    const published = await people.admin.put(`${V1}/document/${key}/publish`, {
+      publishSchedules: [{ culture: null }],
+    })
+    expect(published.status, await published.clone().text()).toBe(200)
+    const { items } = (await (await remote(people.admin, 'changes')).json()) as {
+      items: Array<{ id: string }>
+    }
+    const taken = await remote(people.admin, `changes/${items[0]?.id}/bundle`)
+    expect(taken.status, await taken.clone().text()).toBe(200)
+    const out = {
+      bytes: new Uint8Array(await taken.arrayBuffer()),
+      sha: taken.headers.get('crombolo-sha256') as string,
+    }
+    await closeSite(people)
+
+    const target = await site(TIMED)
+    const there = target.people.admin
+    there.server.config.workspaces = true
+    const type = await new ContentTypeRepository(there.server.db).byAlias('policy')
+    const made = await there.post(`${V1}/document`, {
+      id: key,
+      documentType: { id: type?.key },
+      template: null,
+      parent: null,
+      values: [{ alias: 'body', culture: null, segment: null, value: 'Privacy text' }],
+      variants: [{ culture: null, segment: null, name: 'Privacy' }],
+    })
+    expect(made.status, await made.clone().text()).toBe(201)
+    const applied = await remote(there, 'changes', {
+      method: 'PUT',
+      body: out.bytes as Uint8Array<ArrayBuffer>,
+      headers: { 'crombolo-sha256': out.sha, 'content-type': 'application/gzip' },
+    })
+    expect(applied.status, await applied.clone().text()).toBe(200)
+    const outcome = (await applied.json()) as {
+      changeId: string | null
+      request?: { workflows: string[] } | null
+    }
+    expect(outcome.changeId).toBeNull()
+    expect(outcome.request?.workflows).toEqual(['Timed sign-off'])
+    expect(await target.published(key)).toBe('Draft')
   })
 })
 
