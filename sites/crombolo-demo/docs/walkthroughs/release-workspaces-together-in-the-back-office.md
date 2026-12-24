@@ -12,6 +12,12 @@ A release is a set of workspaces that go live together. Everything here is done 
 
 ## Get two workspaces ready
 
+### Let pages go under Home
+
+Let a page sit beneath another. Open **Site**, then **Components**, and choose **Page** under **Content types**. On **Settings**, choose **Choose** under **Allowed child node types**, pick **Page**, and choose **Choose** again. Then choose **Save**.
+
+> You'll see **Page** in the list.
+
 ### Make the first
 
 Open **Site**. At the end of the menu under it, choose the plus, **New workspace**. Name it *Spring menu* and choose **Create**. Open **Home**, change its title to *Our spring menu is here*, and choose **Save**.
