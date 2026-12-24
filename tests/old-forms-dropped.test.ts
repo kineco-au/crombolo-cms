@@ -252,7 +252,7 @@ describe(`migration 162 (${dialectUnderTest}, story 765)`, () => {
       'AddScheduledClashes',
     ])
     expect(await readState(db)).toBe(STATE_SCHEDULED_CLASHES)
-    expect((await readLedger(db)).at(-5)).toMatchObject({ name: 'DropOldForms', kind: 'contract' })
+    expect((await readLedger(db)).at(-6)).toMatchObject({ name: 'DropOldForms', kind: 'contract' })
     await gone(db)
     expect(await oldFormsHeld(db)).toEqual({ library: [], runs: [] })
   })
