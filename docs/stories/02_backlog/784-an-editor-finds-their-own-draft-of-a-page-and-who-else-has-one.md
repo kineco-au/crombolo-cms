@@ -32,39 +32,57 @@ nobody one they did not ask for.
 
 ## Decisions
 
-Open, to be taken when it is planned:
+Taken by the maintainer, 2026-12-24:
 
-1. **One draft for each person and page, or whatever they have.** The request asks for one. Suggested:
-   list the workspaces of theirs that change the page, latest first, and make none by itself. Holding
-   people to one would refuse a second piece of work on a page, which workspaces are for.
-2. **What counts as theirs.** Suggested: a workspace they own, first, then those shared with them.
-3. **A private workspace of someone else's.** Suggested: as today, its owner named and the workspace
-   not, so that they can be asked. The alternatives are to say that there is one and not whose, or to
-   say nothing; each hides more than Crombolo does now.
-4. **How far back.** Suggested: one's own always; other people's for the seven days, as today.
-5. **Where it shows.** *Info* is a tab few open before typing. Suggested: a line above the page's
-   fields, and the same in *Save as new workspace*. It is drawn on the design board and approved first.
-6. **Pages alone, or media and Library items too.** Suggested: all three, as `touching` reads them
-   alike.
+1. **A person may have several drafts of a page, and they are listed,** latest first. They can start
+   another, and are told that they have one. Holding them to one, and making each person a draft of their
+   own for each page, were offered and not chosen: the first makes a small fix wait for a large change,
+   and the second brings back much of what `670` removed.
+2. **Someone else's draft in a workspace the reader may not open names the person, not the workspace,** as
+   *Info* does today. Saying only that there is one, and saying nothing, were offered and not chosen.
+
+Taken as defaults, not asked:
+
+- **At the top of the page's screen,** where the other lines about it are, as well as in *Info*.
+- **One's own always, however old; other people's for seven days,** as today.
+- **Workspaces the person owns come first,** then those shared with them.
+- **Pages, media and Library items alike,** as `touching` reads them.
+- **In a workspace too,** where the line is about the others that change the item, and not the one the
+  tab is in.
+
+## Design
+
+Drawn 2026-12-24, waiting for approval: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>, artboard 39.
 
 ## Acceptance criteria
 
 - [ ] The design is approved on the board.
-- [ ] Opening a page in Main that a workspace of the person's own changes says so, naming the workspace
-      and when it last changed the page, and opens the page there in one click.
+- [ ] Opening a page in Main that workspaces of the person's own change says so, naming each, latest
+      first, with when it last changed the page, and opens the page there in one click. The same for media
+      and Library items.
 - [ ] It names each other person changing the page and when they last did, with a link where the reader
       may open the workspace, and without what was changed.
-- [ ] A workspace the reader may not open is never named or linked, and what is said of it is decision
-      3's, in the back office, the API and the command line alike.
+- [ ] A workspace the reader may not open is never named or linked, and its owner is named, in the back
+      office, the API and the command line alike.
 - [ ] *Save as new workspace* says when the person already has one that changes the page, and still lets
       them go on.
 - [ ] No workspace is opened, renamed or merged by any of this.
 - [ ] A workspace merged or discarded is no longer said.
-- [ ] A command says the same of a page: its own drafts and other people's, here and with `--profile`,
-      with `-o json`. In the CLI reference, and run by a test.
+- [ ] `crombolo workspace list --page <page>` lists the same: the person's own workspaces that change it
+      and who else is changing it, here and with `--profile`, with `-o json`. In the CLI reference, and run
+      by a test. Opening one is `--workspace <name>` on the content commands, as today.
+- [ ] Opening an item costs one request for this and no more.
 - [ ] A test holds that the second of two drafts to merge is still shown the conflict.
 - [ ] `docs/workspaces.md` and the release notes.
 - [ ] Tests on SQLite and Postgres, and a browser test of the way back to one's own.
+
+## Notes for the build
+
+- `GET /workspaces/touched/{page}` answers other people's; `touching` (`repositories/workspaces.ts`)
+  leaves out each workspace the person is in and applies the seven days. It gains the person's own, and
+  when each last changed the item. The fields it answers today stay.
+- `GET /workspaces/save-choices` already works out which workspaces change an item, for *Open it there*.
+- The line goes in `screen-banner.js`, which draws those of stories `668` and `703`.
 
 ## Implementation
 
