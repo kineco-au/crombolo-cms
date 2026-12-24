@@ -1,16 +1,19 @@
 /**
- * Story 703: *Publish to Main* in the back office, by its model: the button, the one step (a workspace named after the page, the save and publish made
- * there, merged at once), and what a failed step leaves.
+ * Story 703: *Publish to Main* in the back office, by its model: the button, the one step (story
+ * 785: one publishing request, with what is typed), and what a failed step leaves.
  */
 import { describe, expect, test } from 'bun:test'
 import { coveredPrompt } from '../packages/backoffice-host/plugin/covered-prompt-model.js'
 import {
-  acceptedBy,
+  afterAnswer,
+  culturesOf,
+  keptRequest,
   PUBLISH_TO_MAIN_ACTION,
   PUBLISH_TO_MAIN_CONDITION,
-  publishToMain,
+  publishRequest,
   publishToMainManifests,
   reasonOf,
+  schedulesOf,
   UMBRACO_SAVE_AND_PUBLISH,
 } from '../packages/backoffice-host/plugin/publish-to-main-model.js'
 
@@ -66,100 +69,136 @@ describe('the rest of its menu (story 778)', () => {
   })
 })
 
-describe('the one step (story 703)', () => {
-  const ports = (over: Record<string, unknown> = {}) => {
-    const did: string[] = []
-    return {
-      did,
-      ports: {
-        page: 'Summer opening hours',
-        open: async (name: string) => {
-          did.push(`open ${name}`)
-          return { key: 'ws' }
-        },
-        inWorkspace: async (key: string) => {
-          did.push(`save and publish in ${key}`)
-          return { wrote: true, failed: false }
-        },
-        merge: async (key: string) => {
-          did.push(`merge ${key}`)
-        },
-        discard: async (key: string) => {
-          did.push(`discard ${key}`)
-        },
-        stay: async () => {
-          did.push('stay in Main')
-        },
-        moveTo: async (key: string, said?: string) => {
-          did.push(`move to ${key}${said ? `: ${said}` : ''}`)
-        },
-        ...over,
-      },
-    }
+describe('the one step, one request (stories 703, 785)', () => {
+  const values = {
+    id: 'abc',
+    documentType: { id: 'note' },
+    template: null,
+    parent: null,
+    values: [{ alias: 'title', culture: null, segment: null, value: 'Open every day' }],
+    variants: [{ culture: null, segment: null, name: 'Summer opening hours' }],
+  }
+  const merged = {
+    outcome: 'done',
+    route: 'merge',
+    name: 'Summer opening hours',
+    workspace: { key: 'ws', name: 'Summer opening hours' },
+    pages: [{ key: 'abc', name: 'Summer opening hours', changed: true }],
   }
 
-  test('a workspace named after the page, saved and published there, merged, and the tab stays', async () => {
-    const { did, ports: p } = ports()
-    expect(await publishToMain(p)).toBe('merged')
-    expect(did).toEqual([
-      'open Summer opening hours',
-      'save and publish in ws',
-      'merge ws',
-      'stay in Main',
+  test('the page and what is typed in it, published in one request, and the tab stays', () => {
+    expect(publishRequest(undefined, { page: 'abc', values })).toEqual({
+      action: 'publish',
+      body: { page: 'abc', ifCovered: 'refuse', values },
+    })
+    expect(afterAnswer(merged)).toEqual({ next: 'stay' })
+  })
+
+  test('a failed merge keeps the change in its workspace, switches there and says why', () => {
+    expect(
+      afterAnswer({
+        outcome: 'refused',
+        stage: 'merge',
+        reasons: ['Main changed this page since'],
+        keptIn: { key: 'ws', name: 'Summer opening hours' },
+      }),
+    ).toEqual({
+      next: 'move',
+      to: 'ws',
+      said: 'Not published to Main: Main changed this page since. Your change is kept here.',
+    })
+  })
+
+  test('refused before anything was saved, nothing is kept; refused after, it is, switched to', () => {
+    expect(
+      afterAnswer({
+        outcome: 'refused',
+        stage: 'work',
+        reasons: ['body: Value cannot be empty'],
+        keptIn: null,
+      }),
+    ).toEqual({ next: 'nothing', told: 'body: Value cannot be empty.' })
+    expect(
+      afterAnswer({
+        outcome: 'refused',
+        stage: 'check',
+        reasons: ['You may not do that to this page.'],
+        keptIn: null,
+      }),
+    ).toEqual({ next: 'nothing', told: 'You may not do that to this page.' })
+    const kept = afterAnswer({
+      outcome: 'refused',
+      stage: 'work',
+      reasons: ['It could not be published.'],
+      keptIn: { key: 'ws', name: 'Summer opening hours' },
+    })
+    expect(kept).toEqual({ next: 'move', to: 'ws', told: 'It could not be published.' })
+    expect(kept).not.toHaveProperty('said')
+  })
+
+  test('a publish its checks stop is saved as typed in a workspace named after the page (story 778)', () => {
+    expect(keptRequest({ page: 'abc', values, name: 'Summer opening hours' })).toEqual({
+      action: 'save-draft',
+      body: { page: 'abc', values, into: { name: 'Summer opening hours' } },
+    })
+  })
+
+  test('each item of the menu is its own request; only with descendants do the pages below go (story 778)', () => {
+    const schedules = [{ culture: null, publishAt: '2027-01-01T09:00:00.000Z', unpublishAt: null }]
+    expect(publishRequest('schedule', { page: 'abc', values, schedules })).toEqual({
+      action: 'schedule',
+      body: { page: 'abc', ifCovered: 'refuse', values, schedules },
+    })
+    expect(
+      publishRequest('descendants', {
+        page: 'abc',
+        values,
+        cultures: ['en-GB'],
+        includeUnpublished: true,
+      }),
+    ).toEqual({
+      action: 'publish',
+      body: {
+        page: 'abc',
+        ifCovered: 'refuse',
+        cultures: ['en-GB'],
+        values,
+        below: true,
+        includeUnpublished: true,
+      },
+    })
+    expect(publishRequest('unpublish', { page: 'abc', cultures: ['en-GB'] })).toEqual({
+      action: 'unpublish',
+      body: { page: 'abc', ifCovered: 'refuse', cultures: ['en-GB'] },
+    })
+    for (const does of ['schedule', 'unpublish', undefined])
+      expect(publishRequest(does, { page: 'abc', values }).body).not.toHaveProperty('below')
+  })
+
+  test("the schedule dialog's times, and the languages named", () => {
+    expect(
+      schedulesOf([
+        { culture: 'en-GB', schedule: { publishTime: '2027-01-01T09:00:00Z', unpublishTime: '' } },
+        { culture: null, schedule: { publishTime: 'not a date', unpublishTime: null } },
+      ]),
+    ).toEqual([
+      { culture: 'en-GB', publishAt: '2027-01-01T09:00:00.000Z', unpublishAt: null },
+      { culture: null, publishAt: null, unpublishAt: null },
+    ])
+    expect(culturesOf([{ culture: 'en-GB' }, { culture: null }, { culture: 'en-GB' }])).toEqual([
+      'en-GB',
     ])
   })
 
-  test('a failed merge keeps the change in its workspace, switches there and says why', async () => {
-    const { did, ports: p } = ports({
-      merge: async () => {
-        throw Object.assign(new Error('It cannot be merged as it is.'), {
-          body: { blockers: ['Main changed this page since'] },
-        })
-      },
-    })
-    expect(await publishToMain(p)).toBe('kept')
-    expect(did.at(-1)).toBe(
-      'move to ws: Not published to Main: Main changed this page since. Your change is kept here.',
-    )
-  })
-
-  test('nothing written discards the workspace; a refused save leaves it, switched to', async () => {
-    const none = ports({ inWorkspace: async () => ({ wrote: false, failed: false }) })
-    expect(await publishToMain(none.ports)).toBe('nothing')
-    expect(none.did.at(-1)).toBe('discard ws')
-    const refused = ports({ inWorkspace: async () => ({ wrote: true, failed: true }) })
-    expect(await publishToMain(refused.ports)).toBe('kept')
-    expect(refused.did.at(-1)).toBe('move to ws')
-  })
-
-  test('a save refused leaves nothing behind; one stopped after it is kept, never merged (story 778)', async () => {
-    const unsaved = ports({
-      inWorkspace: async () => ({ wrote: true, saved: false, failed: true }),
-    })
-    expect(await publishToMain(unsaved.ports)).toBe('nothing')
-    expect(unsaved.did.at(-1)).toBe('discard ws')
-    const stopped = ports({
-      inWorkspace: async () => ({ wrote: true, saved: true, failed: false, stopped: true }),
-    })
-    expect(await publishToMain(stopped.ports)).toBe('kept')
-    expect(stopped.did).toEqual(['open Summer opening hours', 'move to ws'])
-  })
-
-  test('only with descendants do drafts held in Main go unasked (story 778)', () => {
-    expect(acceptedBy('descendants')).toEqual(['publishes-shared-draft'])
-    for (const does of ['schedule', 'unpublish', undefined]) expect(acceptedBy(does)).toEqual([])
-  })
-
-  test('the reason is the refusals or blockers, else the message', () => {
-    expect(reasonOf({ body: { refusals: ['You may not make these changes.'] } })).toBe(
-      'You may not make these changes.',
-    )
-    expect(reasonOf({ body: { message: 'Covered' } })).toBe('Covered.')
-    expect(reasonOf(new Error('Offline'))).toBe('Offline.')
+  test('the reason is the refusals, as sentences', () => {
+    expect(reasonOf(['You may not make these changes.'])).toBe('You may not make these changes.')
+    expect(reasonOf(['Covered'])).toBe('Covered.')
+    expect(reasonOf(['Offline', 'Try again'])).toBe('Offline Try again.')
+    expect(reasonOf([])).toBe('')
   })
 })
 
-describe("the covered prompt's interceptors carry the one step (story 703)", () => {
+describe("the covered prompt's interceptors carry a save into a workspace (stories 703, 716)", () => {
   const API = 'http://site.test/admin/management/api/v1/document/abc'
   const prompt = () =>
     coveredPrompt({

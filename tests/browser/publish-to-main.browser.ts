@@ -3,6 +3,7 @@
  * to Main in one step, by *Publish to Main*. Story 716: Save holds *Save as new workspace*
  * and *Save into workspace*, for an administrator too; a failed merge leaves the change in its workspace, switched
  * to, saying why. Story 778: its menu also schedules, publishes the pages below and unpublishes.
+ * Story 785: each is the one publishing request, watched here as the browser sends it.
  */
 import type { Page } from '@playwright/test'
 import {
@@ -20,6 +21,38 @@ import {
 
 const API = '/crombolo/management/api/v1'
 const WORKSPACES = '/crombolo/crombolo/api/workspaces'
+const PUBLISHING = /\/crombolo\/api\/publishing\/([a-z-]+)$/
+
+type Sent = { action: string; body: Record<string, unknown> }
+
+/**
+ * Story 785: each publishing request the tab sends, and every step the buttons sent before it:
+ * a workspace opened, a write into one, a merge or a discard.
+ */
+function sentBy(page: Page) {
+  const requests: Sent[] = []
+  const steps: string[] = []
+  page.on('request', (request) => {
+    const url = new URL(request.url())
+    const action = PUBLISHING.exec(url.pathname)?.[1]
+    if (action && request.method() === 'POST')
+      requests.push({ action, body: request.postDataJSON() as Record<string, unknown> })
+    const inWorkspace = request.headers()['crombolo-workspace']
+    if (
+      (url.pathname.endsWith(WORKSPACES) && request.method() === 'POST') ||
+      /\/workspaces\/[^/]+\/merge$/.test(url.pathname) ||
+      (/\/workspaces\/[^/]+$/.test(url.pathname) && request.method() === 'DELETE') ||
+      (inWorkspace && request.method() !== 'GET' && url.pathname.includes(API))
+    )
+      steps.push(`${request.method()} ${url.pathname}`)
+  })
+  return {
+    requests,
+    steps,
+    /** What each request asked: its action, and whether the pages below went too. */
+    asked: () => requests.map((r) => ({ action: r.action, below: r.body.below === true })),
+  }
+}
 const ACTION = 'workspace-action:Crombolo.WorkspaceAction.Document.PublishToMain'
 const UMBRACO_ACTION = 'workspace-action:Umb.WorkspaceAction.Document.SaveAndPublish'
 
@@ -77,12 +110,23 @@ test('Publish to Main takes the place of Save and publish, and the tab stays in 
   const button = page.getByTestId(ACTION)
   await expect(button).toHaveText('Publish to Main')
   await expect(page.getByTestId(UMBRACO_ACTION)).toHaveCount(0)
+  const sent = sentBy(page)
   await title.fill('Open every day')
   await button.click()
   await expect
     .poll(() => titleIn(page, MERGE_ONLY_URL, key), { timeout: 30_000 })
     .toBe('Open every day')
   await expect(workspaceSwitch(page)).toContainText('Main')
+  // One request, with what is typed, and none of the steps it takes the place of.
+  expect(sent.asked()).toEqual([{ action: 'publish', below: false }])
+  const typed = sent.requests[0]?.body as {
+    page: string
+    values: { values: Array<{ alias: string; value: unknown }> }
+  }
+  expect(typed.page).toBe(key)
+  expect(typed.values.values.find((v) => v.alias === 'title')?.value).toBe('Open every day')
+  expect(sent.steps).toEqual([])
+  await expect(title).toHaveValue('Open every day')
   const merged = (
     (await (await page.request.get(`${MERGE_ONLY_URL}${WORKSPACES}?all=true`)).json()) as {
       items: Array<{ name: string; state: string }>
@@ -113,24 +157,73 @@ test('Save holds the two choices, with no plain Save even for an administrator (
   await expect(title).toHaveValue('A draft')
 })
 
-test('a failed merge leaves the change in its workspace, switched to, saying why', async ({
+test('Save as new workspace saves what is typed there in one request, and the tab moves there (story 785)', async ({
   page,
   diagnostics,
 }) => {
+  diagnostics.allowed.push('provideAt is not a function', 'Tree context is not set')
   await signInTo(page, MERGE_ONLY_URL)
   const { key, title } = await openPage(page, MERGE_ONLY_URL, MERGE_ONLY_FAILING_PAGE)
-  // The merge answers as it does when Main changed the page since.
-  diagnostics.allowed.push('/merge')
-  await page.route(/\/crombolo\/api\/workspaces\/[^/]+\/merge$/, (route) =>
-    route.fulfill({
-      status: 409,
+  const sent = sentBy(page)
+  await title.fill('Set aside')
+  await page
+    .getByTestId('workspace-action:Crombolo.WorkspaceAction.Document.CoveredSaveMenu')
+    .click()
+  await page.getByRole('menuitem', { name: 'Save as new workspace' }).click()
+  const dialog = page.getByRole('dialog', { name: 'New workspace' })
+  const name = `Aside ${Math.random().toString(36).slice(2, 7)}`
+  await dialog.getByRole('textbox', { name: 'Name' }).fill(name)
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(workspaceSwitch(page)).toContainText(name, { timeout: 30_000 })
+  await expect(title).toHaveValue('Set aside', { timeout: 30_000 })
+  expect(sent.asked()).toEqual([{ action: 'save-draft', below: false }])
+  expect(sent.requests[0]?.body.into).toEqual({ name })
+  expect(sent.steps).toEqual([])
+  const workspace = (
+    (await (await page.request.get(`${MERGE_ONLY_URL}${WORKSPACES}`)).json()) as {
+      items: Array<{ key: string; name: string; state: string }>
+    }
+  ).items.find((w) => w.name === name && w.state === 'open')?.key as string
+  expect(await titleIn(page, MERGE_ONLY_URL, key, workspace)).toBe('Set aside')
+  expect(await titleIn(page, MERGE_ONLY_URL, key)).toBe(MERGE_ONLY_FAILING_PAGE)
+  const discarded = await page.request.delete(`${MERGE_ONLY_URL}${WORKSPACES}/${workspace}`)
+  expect(discarded.ok(), await discarded.text()).toBe(true)
+})
+
+test('a failed merge leaves the change in its workspace, switched to, saying why', async ({
+  page,
+}) => {
+  await signInTo(page, MERGE_ONLY_URL)
+  const { key, title } = await openPage(page, MERGE_ONLY_URL, MERGE_ONLY_FAILING_PAGE)
+  // Story 785: the request answers as it does when the merge finds Main changed the page since,
+  // the change written in the workspace named after the page, which it keeps.
+  const sent = sentBy(page)
+  const publishing = /\/crombolo\/api\/publishing\/publish$/
+  await page.route(publishing, async (route) => {
+    const asked = route.request().postDataJSON() as Record<string, unknown>
+    const kept = await route.fetch({
+      url: route
+        .request()
+        .url()
+        .replace(/publish$/, 'save-draft'),
+      postData: JSON.stringify({
+        page: asked.page,
+        values: asked.values,
+        into: { name: MERGE_ONLY_FAILING_PAGE },
+      }),
+    })
+    const done = (await kept.json()) as { workspace: { key: string; name: string } }
+    await route.fulfill({
+      status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
-        message: 'It cannot be merged as it is.',
-        blockers: ['Main changed this page since'],
+        outcome: 'refused',
+        stage: 'merge',
+        reasons: ['Main changed this page since'],
+        keptIn: done.workspace,
       }),
-    }),
-  )
+    })
+  })
   await title.fill('Closed on Mondays')
   await page.getByTestId(ACTION).click()
   await expect(workspaceSwitch(page)).toContainText(MERGE_ONLY_FAILING_PAGE, { timeout: 30_000 })
@@ -139,7 +232,9 @@ test('a failed merge leaves the change in its workspace, switched to, saying why
       'Not published to Main: Main changed this page since. Your change is kept here.',
     ),
   ).toBeVisible({ timeout: 30_000 })
-  await page.unroute(/\/crombolo\/api\/workspaces\/[^/]+\/merge$/)
+  await page.unroute(publishing)
+  expect(sent.asked()).toEqual([{ action: 'publish', below: false }])
+  expect(sent.steps).toEqual([])
   const workspace = (
     (await (await page.request.get(`${MERGE_ONLY_URL}${WORKSPACES}`)).json()) as {
       items: Array<{ key: string; name: string; state: string }>
@@ -176,15 +271,6 @@ const openWorkspaces = async (page: Page, site: string) =>
     }
   ).items.filter((w) => w.name === MERGE_ONLY_MENU_PAGE && w.state === 'open')
 
-/** What each merge the page makes is sent with. */
-function mergesOf(page: Page): unknown[] {
-  const sent: unknown[] = []
-  page.on('request', (request) => {
-    if (/\/workspaces\/[^/]+\/merge$/.test(request.url())) sent.push(request.postDataJSON())
-  })
-  return sent
-}
-
 const inAnHour = () => {
   const at = new Date(Date.now() + 3_600_000)
   return new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
@@ -196,7 +282,7 @@ test('Schedule publish goes to Main in one step, asking only the times; cancelle
   const site = MERGE_ONLY_URL
   await signInTo(page, site)
   const { key, title } = await openPage(page, site, MERGE_ONLY_MENU_PAGE)
-  const merges = mergesOf(page)
+  const sent = sentBy(page)
   await title.fill('From Monday')
   await openMenu(page)
   await expect(button(page).getByRole('menuitem')).toHaveCount(3)
@@ -221,7 +307,8 @@ test('Schedule publish goes to Main in one step, asking only the times; cancelle
   await expect(dialog).toBeHidden()
   await expect.poll(() => openWorkspaces(page, site), { timeout: 30_000 }).toEqual([])
   await expect(title).toHaveValue('From Monday')
-  expect(merges).toEqual([])
+  expect(sent.requests).toEqual([])
+  expect(sent.steps).toEqual([])
 
   await openMenu(page)
   await menuItem(page, 'Schedule publish').click()
@@ -233,7 +320,8 @@ test('Schedule publish goes to Main in one step, asking only the times; cancelle
       timeout: 30_000,
     })
     .not.toBeNull()
-  expect(merges).toEqual([{ accept: [] }])
+  expect(sent.asked()).toEqual([{ action: 'schedule', below: false }])
+  expect(sent.steps).toEqual([])
   await expect(workspaceSwitch(page)).toContainText('Main')
   expect(await titleIn(page, site, key)).toBe('From Monday')
 })
@@ -244,7 +332,7 @@ test('Publish with descendants, then Unpublish, go to Main in one step (story 77
   const site = MERGE_ONLY_URL
   await signInTo(page, site)
   const { key, title } = await openPage(page, site, MERGE_ONLY_MENU_PAGE)
-  const merges = mergesOf(page)
+  const sent = sentBy(page)
   const below = (
     (await (
       await page.request.get(`${site}${API}/tree/document/children?parentId=${key}&skip=0&take=10`)
@@ -275,6 +363,12 @@ test('Publish with descendants, then Unpublish, go to Main in one step (story 77
     .poll(async () => (await variantOf(page, site, key)).state, { timeout: 30_000 })
     .toBe('Draft')
   await expect(workspaceSwitch(page)).toContainText('Main')
-  expect(merges).toEqual([{ accept: ['publishes-shared-draft'] }, { accept: [] }])
+  // Only with descendants do the pages below go, and with them the drafts Main holds of them.
+  expect(sent.asked()).toEqual([
+    { action: 'publish', below: true },
+    { action: 'unpublish', below: false },
+  ])
+  expect(sent.requests[0]?.body.includeUnpublished).toBe(true)
+  expect(sent.steps).toEqual([])
   expect(await openWorkspaces(page, site)).toEqual([])
 })

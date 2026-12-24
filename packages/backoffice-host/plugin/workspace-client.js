@@ -785,6 +785,23 @@ export const workspacesApi = {
   merge: (key, accept) => call(`/${key}/merge`, { method: 'POST', body: { accept } }),
   /** Story 703: whether Save and publish of a page in Main goes there in one step, `{ direct, page }`. */
   publishToMain: (page) => call(`/publish-to-main/${page}`),
+  /** Story 785: one publishing action from Main, its answer; a body it cannot read, refused. */
+  publishing: async (action, body) => {
+    const response = await fetch(`${base()}/crombolo/api/publishing/${action}`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { accept: 'application/json', 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    const said = await response.json().catch(() => ({}))
+    if (response.ok && said?.outcome) return said
+    return {
+      outcome: 'refused',
+      reasons: [String(said?.message ?? `The server answered ${response.status}.`)],
+      keptIn: null,
+      stage: 'check',
+    }
+  },
   /**
    * Story 716: a page's bottom bar in Main, `{ covered, saveInMain, publish, offered, into }`, by
    * `{ page }` for a page Main holds or `{ parent, type, name }` for one being made.
