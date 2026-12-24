@@ -190,6 +190,8 @@ export function problemsOf(output: string, files: readonly string[]): string[] {
   const left = new Set(files)
   let file = ''
   for (const line of plain(output).split('\n')) {
+    // Its closing list says each failure again, under no file.
+    if (/^\d+ tests? failed:/.test(line)) break
     const header = line.trimEnd().replace(/^::group::|^##\[group\]/, '')
     if (header.endsWith(':') && left.delete(header.slice(0, -1))) file = header.slice(0, -1)
     const failed = /^(?:\(fail\)|✗) (.*?)(?: \[[\d.]+m?s\])?\s*$/.exec(line)?.[1]
