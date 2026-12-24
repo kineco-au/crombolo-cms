@@ -92,8 +92,6 @@ export async function write(form, { site }) {
   const content = site().content
   const made = await content.create({ parent: null, contentType: 'contentPage', name: 'Made by the action' })
   if (!made.isOk()) return Outcome.badRequest(made.message ?? 'not made')
-  const published = await content.publish(made.value.key)
-  if (!published.isOk()) return Outcome.badRequest(published.message ?? 'not published')
   const changed = await content.update(String(form.get('home')), { name: 'Home, changed' })
   if (!changed.isOk()) return Outcome.badRequest(changed.message ?? 'not changed')
   const gone = await content.delete(String(form.get('about')))

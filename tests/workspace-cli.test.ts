@@ -138,7 +138,7 @@ afterAll(() => rmSync(root, { recursive: true, force: true }))
 
 describe('workspaces from the command line', () => {
   test('a change here goes into the workspace it names; diff, check and render it', async () => {
-    ok(siteA(), 'content', 'update', '/Home', '--set', 'title=Spring sale', '--publish', ...IN)
+    ok(siteA(), 'content', 'update', '/Home', '--set', 'title=Spring sale', ...IN)
     expect(await titleIn(siteA(), HOME())).toBe('Welcome')
     const mine = own(siteA())
     expect(mine).toBeDefined()
@@ -438,9 +438,9 @@ describe('workspaces from the command line', () => {
       const mine = own(copy)
       if (mine) ok(copy, 'workspace', 'discard', mine.key, '--yes')
     }
-    ok(siteD, 'content', 'update', '/Home', '--set', 'title=On D', '--publish', ...IN)
+    ok(siteD, 'content', 'update', '/Home', '--set', 'title=On D', ...IN)
     ok(siteD, 'workspace', 'merge', own(siteD).key, '--yes')
-    ok(siteC, 'content', 'update', '/Home', '--set', 'title=On C', '--publish', ...IN)
+    ok(siteC, 'content', 'update', '/Home', '--set', 'title=On C', ...IN)
     const pushed = JSON.parse(
       cli(siteC, ['workspace', 'push', own(siteC).key, '--to', 'd', '--yes', '-o', 'json']).out,
     ) as { workspace: string; conflicts: unknown[] }

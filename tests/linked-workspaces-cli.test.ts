@@ -57,7 +57,6 @@ const edit = (site: string, workspace: string, ...sets: string[]) =>
     'update',
     '/Home',
     ...sets.flatMap((s) => ['--set', s]),
-    '--publish',
     '--workspace',
     workspace,
   )

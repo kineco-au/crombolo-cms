@@ -73,7 +73,7 @@ describe('translation in a site folder (story 585)', () => {
     expect(marked.languages.find((l) => l.language === 'fr-FR')?.state).toBe('current')
   }, 180_000)
 
-  test('a French draft made in a workspace is published there', () => {
+  test('a French draft made in a workspace goes live with it', () => {
     const ok = (...args: string[]) => {
       const done = run(...args)
       expect(done.code, done.out + done.err).toBe(0)
@@ -94,9 +94,7 @@ describe('translation in a site folder (story 585)', () => {
       'title=Accueil',
       ...IN,
     )
-    expect(ok('content', 'publish', '/Port', '--culture', 'fr-FR', ...IN)).toContain(
-      'published Port',
-    )
+    expect(ok('workspace', 'merge', 'French', '--yes')).toMatch(/goes live +.*\(fr-FR\)/)
   }, 120_000)
 
   test('a job named by its page and language, its file read back alone (story 640)', () => {

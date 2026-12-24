@@ -205,8 +205,7 @@ describe('--merge from the command line (story 703)', () => {
     ok(run('content', 'unschedule', '/Hours', '--workspace', 'Clear'))
     ok(run('workspace', 'merge', 'Clear', '--yes'))
 
-    ok(run('content', 'new', '/Hours/Holidays', '--type', 'note', '--workspace', 'Below'))
-    ok(run('workspace', 'merge', 'Below', '--yes'))
+    ok(cli(here, ['content', 'new', '/Hours/Holidays', '--type', 'note'], base))
     expect((await pages('/Hours/Holidays'))[0]?.published).toBe(false)
     // It goes with the draft it holds in Main, which a merge otherwise asks about.
     ok(run('content', 'publish', '/Hours', '--merge', '--descendants'))

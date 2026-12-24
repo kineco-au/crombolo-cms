@@ -72,7 +72,7 @@ afterAll(() => rmSync(site, { recursive: true, force: true }))
 
 describe('workspace undo', () => {
   test('puts a changed page back by its path, saying so', () => {
-    ok('content', 'update', '/Home', '--set', 'title=Spring sale', '--publish', ...IN)
+    ok('content', 'update', '/Home', '--set', 'title=Spring sale', ...IN)
     const mine = own()
     expect(changes(mine.key).map((c) => c.name)).toEqual(['Home'])
     const run = ok('workspace', 'undo', mine.key, '/Home')

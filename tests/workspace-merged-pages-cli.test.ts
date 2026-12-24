@@ -103,7 +103,7 @@ describe('a merge from the command line names its pages (story 783)', () => {
     run('content', 'update', '/Hours', '--set', 'body=Ten', '--workspace', 'Edits')
     run('workspace', 'merge', 'Edits', '--yes')
     expect(await raised()).toEqual([
-      { workspace: 'Edits', pages: [{ name: 'Hours', did: 'changed' }] },
+      { workspace: 'Edits', pages: [{ name: 'Hours', did: 'published' }] },
     ])
   }, 180_000)
 })

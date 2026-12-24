@@ -91,7 +91,6 @@ describe('publishing without approval from the command line (story 672)', () => 
         'body=Recall',
         '--workspace',
         'Recall notice',
-        '--publish',
       ),
     )
     ok(run('workspace', 'send', 'Recall notice'))
