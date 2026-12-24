@@ -1,6 +1,6 @@
 # 810 — The approval pages match the sign-in
 
-**Epic:** C — The backoffice, end to end · **Priority:** could · **Size:** S · **Release:** 0.111.0
+**Epic:** C — The backoffice, end to end · **Priority:** could · **Size:** S · **Release:** —
 **Depends on:** 808
 
 ## Story
@@ -18,7 +18,8 @@ old look.
 ## Design
 
 Drawn and approved by the maintainer, 2026-12-24: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>,
-artboard 64. The words are today's. The pastry has no glaze, as in `808`.
+artboard 64. The words are today's. The picture has been redrawn
+since and is not approved: it waits for `808`'s, which is not settled.
 
 ## Decisions
 

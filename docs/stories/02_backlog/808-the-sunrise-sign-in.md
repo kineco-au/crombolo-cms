@@ -1,6 +1,6 @@
 # 808 — The sunrise sign-in
 
-**Epic:** C — The backoffice, end to end · **Priority:** should · **Size:** M · **Release:** 0.111.0
+**Epic:** C — The backoffice, end to end · **Priority:** should · **Size:** M · **Release:** —
 **Depends on:** —
 
 ## Story
@@ -13,6 +13,22 @@ my session ends, so that the first screen I see each day is its own and not a pl
 The sign-in page (`packages/backoffice-host/assets/login.js`) is a card on a plain ground. The dialog
 shown when a session ends (`plugin/sign-in/sign-in-dialog.js`, story 291) is a white box laid out like
 it. Four alternatives were drawn on 2026-12-24, and the maintainer chose the fourth.
+
+## State
+
+Taken out of 0.111.0 by the maintainer on 2026-12-24, until the design of the picture is settled. All but
+the picture is built, on the local branch `story-808`: the page, the dialog, their tests and docs. Its
+browser tests have not been run. The branch still has a stand-in pastry.
+
+**Settled:** the page's layout, and the dialog (a dark card with the logo and no picture).
+
+**Not settled:** the picture behind the page. What is on artboards 60, 61 and 63 now, not yet approved:
+
+- On a big screen (proposed: at least 900 wide and 800 high), a realistic cromboloni with a cream
+  glaze, coming up from the bottom edge.
+- On anything smaller, no pastry: one quiet swirl in the browns of the sky.
+
+Where the sections below differ about the picture, this one is right.
 
 ## Design
 
@@ -48,11 +64,9 @@ Taken by the maintainer, 2026-12-24:
    works. This story gives the dialog its new look with the button it has today, so it can ship alone.
 3. **Themes.** Sunrise is dark in the light, dark and system themes alike. High contrast keeps plain
    colours, with no picture.
-4. **The pastry has no glaze,** on any screen. It was drawn with caramel, then cream, and both were
-   dropped. The buttons stay caramel.
+4. **The buttons stay caramel.** The pastry's glaze is part of what is not settled.
 5. **The dialog has no pastry,** only the logo at its top left.
-6. **The pastry looks like a cromboloni:** laminated dough coiled to its centre, with flaky edges and a
-   loose end, small enough that the middle of the swirl shows on a full screen.
+6. **The pastry is fairly realistic.** Flat drawings of it, artboard 65 among them, were turned down.
 
 The pages for approving a command-line sign-in, an agent or a push are story `810`.
 

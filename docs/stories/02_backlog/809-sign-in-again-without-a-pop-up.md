@@ -1,6 +1,6 @@
 # 809 — Sign in again without a pop-up
 
-**Epic:** C — The backoffice, end to end · **Priority:** should · **Size:** M · **Release:** 0.111.0
+**Epic:** C — The backoffice, end to end · **Priority:** should · **Size:** M · **Release:** —
 **Depends on:** 808
 
 ## Story
