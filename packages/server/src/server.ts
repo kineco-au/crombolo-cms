@@ -262,6 +262,7 @@ import type { CommerceHandleIndex } from './commerce-handles.ts'
 import { cartCookieName } from './commerce-site.ts'
 import { answerInbox, createInbox, INBOX_CHANGED_EVENT } from './inbox.ts'
 import { createPageCommentRoutes } from './page-comments-routes.ts'
+import { RELEASES_CHANGED_EVENT } from './releases-list.ts'
 import { askFor, goesAheadOf, inTheWayResponse, watchScheduled } from './scheduled-in-main.ts'
 import { createTranslationRoutes } from './translation-routes.ts'
 
@@ -970,6 +971,11 @@ export async function createServer(
       // As below: an instruction may be heard before the hub exists.
       try {
         events.broadcast('notify', [INBOX_CHANGED_EVENT])
+      } catch {}
+    },
+    onReleasesChanged: () => {
+      try {
+        events.broadcast('notify', [RELEASES_CHANGED_EVENT])
       } catch {}
     },
     onExtensionsChanged: () => {

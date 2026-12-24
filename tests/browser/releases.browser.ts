@@ -1,6 +1,7 @@
 /**
  * Story 790: a release is made from the Releases tab with a conflict settled, waits, takes a
- * workspace out, and is published; a workspace is added to one from its own page.
+ * workspace out, and is published; a workspace is added to one from its own page. Story 791: what
+ * is scheduled is listed there, changed from the list, and then under Published.
  */
 import type { Page } from '@playwright/test'
 import { expect, publishDialog, settle, signIn, test } from './fixtures.ts'
@@ -108,4 +109,50 @@ test('a release is made, its conflict settled, and published', async ({ page, di
     values: Array<{ alias: string; value: unknown }>
   }
   expect(live.values.find((v) => v.alias === 'title')?.value).toBe('Spring sale on now')
+})
+
+test('what is scheduled is listed, and changed from the list', async ({ page, diagnostics }) => {
+  diagnostics.allowed.push('Tree context is not set', 'repository is missing')
+  const word = Math.random().toString(36).slice(2, 7)
+  const [alone, held] = [`Alone ${word}`, `Held ${word}`]
+  const NAME = `Refresh ${word}`
+  await signIn(page)
+  const one = await changed(page, alone, await homePage(page, `Alone page ${word}`), 'One')
+  const two = await changed(page, held, await homePage(page, `Held page ${word}`), 'Two')
+
+  await page.goto('/crombolo/section/releases')
+  await settle(page)
+  const list = page.locator('crombolo-releases-section')
+  await expect(list.getByRole('button', { name: 'New release' })).toBeVisible()
+  // Made elsewhere, each appears without a reload.
+  const made = await page.request.post('/crombolo/crombolo/api/releases', {
+    data: { name: NAME, workspaces: [two] },
+  })
+  expect(made.status(), await made.text()).toBe(201)
+  const timed = await page.request.post(`${WORKSPACES}/${one}/publish`, {
+    data: { at: '2090-03-01T09:00:00Z' },
+  })
+  expect(timed.ok(), await timed.text()).toBe(true)
+  const waiting = list.getByRole('region', { name: 'Not scheduled' })
+  await expect(waiting).toContainText(NAME, { timeout: 30_000 })
+  const day = list.getByRole('region', { name: /March 2090$/ })
+  await expect(day).toContainText(alone, { timeout: 30_000 })
+
+  await waiting.getByRole('button', { name: `Schedule ${NAME}` }).click()
+  const dialog = page.getByRole('dialog', { name: `Schedule ${NAME}?` })
+  await dialog.getByLabel('Date').fill('2090-04-10')
+  await dialog.getByLabel('Time').fill('08:00')
+  await dialog.getByRole('button', { name: 'Schedule', exact: true }).click()
+  const april = list.getByRole('region', { name: 'Monday 10 April 2090' })
+  await expect(april).toContainText('08:00', { timeout: 30_000 })
+  await expect(april).toContainText(held)
+
+  await list.getByRole('button', { name: `Unschedule ${alone}` }).click()
+  await expect(list.getByText(alone)).toHaveCount(0, { timeout: 30_000 })
+  await list.getByRole('button', { name: `Unschedule ${NAME}` }).click()
+  await waiting.getByRole('button', { name: `Publish ${NAME}` }).click({ timeout: 30_000 })
+  await publishDialog(page).getByRole('button', { name: 'Publish', exact: true }).click()
+  await expect(list.getByText(NAME)).toHaveCount(0, { timeout: 30_000 })
+  await list.getByRole('link', { name: 'Published' }).click()
+  await expect(list.getByRole('link', { name: NAME })).toBeVisible({ timeout: 30_000 })
 })

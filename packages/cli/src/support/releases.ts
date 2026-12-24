@@ -6,6 +6,7 @@ import type { Io } from './site.ts'
 import { siteFlags, whereField } from './site-flags.ts'
 import { type WorkSite, workspaceNamed } from './work-site.ts'
 import { itemShown, minute, shownValue } from './workspace-commands.ts'
+import type { ShownGoLive } from './workspace-requests.ts'
 
 export interface ShownConflict {
   id: string
@@ -44,6 +45,57 @@ export interface ShownRelease {
     waitsFor: string[]
   }>
   conflicts: ShownConflict[]
+}
+
+/** Story 791: a release, or a workspace scheduled on its own, among what is coming up. */
+export interface ComingUp {
+  kind: 'release' | 'workspace'
+  key?: string
+  name?: string
+  owner?: string
+  state: string
+  changes: number
+  workspaces?: Array<{ key?: string; name?: string; owner: string; changes: number }>
+  goLive?: { at: string; by: { key: string; name: string }; reason: string | null }
+}
+
+export interface PublishedAlone {
+  kind: 'release' | 'workspace'
+  key?: string
+  name?: string
+  owner?: string
+  publishedAt: string
+  publishedBy: { key: string; name: string } | null
+  changes: number
+}
+
+/** What is scheduled there, and the releases that are not yet, in the order the back office has them. */
+export const comingUp = async (site: WorkSite): Promise<ComingUp[]> =>
+  (await site.json<{ items: ComingUp[] }>('GET', 'releases/coming-up')).items
+
+/** A workspace that may be someone else's, by whose it is. Pure. */
+export const whose = (one: { name?: string; owner?: string }): string =>
+  one.name ?? `${one.owner}’s workspace`
+
+export interface OthersScheduled {
+  owner: string
+  changes: number
+  goLive: ShownGoLive
+  release?: { key: string; name: string }
+}
+
+/** The scheduled workspaces a person may not open, alone or in a release: whose, never which. Pure. */
+export function othersScheduled(rows: readonly ComingUp[]): OthersScheduled[] {
+  return rows.flatMap((row) => {
+    if (!row.goLive || (row.kind === 'release' && row.state === 'not-published')) return []
+    const goLive = { ...row.goLive, state: row.state as ShownGoLive['state'] }
+    if (row.kind === 'workspace')
+      return row.key ? [] : [{ owner: row.owner ?? '', changes: row.changes, goLive }]
+    const release = { key: row.key ?? '', name: row.name ?? '' }
+    return (row.workspaces ?? []).flatMap(({ key, owner, changes }) =>
+      key ? [] : [{ owner, changes, goLive, release }],
+    )
+  })
 }
 
 const { 'include-private': _, ...flags } = siteFlags

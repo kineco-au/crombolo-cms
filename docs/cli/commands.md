@@ -8930,7 +8930,7 @@ crombolo workspace list [--profile <profile>] [--env <env>] [--include-private] 
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
 | `--all` | boolean | Every one, for an administrator. |
-| `--scheduled` | boolean | Only those with a time, soonest first. |
+| `--scheduled` | boolean | Only those with a time: what can’t be, or was not, published, then soonest first. |
 | `--page` | string | Only those that change this page, by its key or path (/Home/Visit): yours, and who else is changing it. |
 
 For example:
@@ -12619,7 +12619,7 @@ crombolo release delete "January launch" --yes
 
 ### `crombolo release list`
 
-The releases there are, and those published last. Changes nothing.
+What is coming up, releases and workspaces scheduled on their own, and what was published last. Changes nothing.
 
 ```
 crombolo release list [--profile <profile>] [--env <env>]
@@ -12641,6 +12641,8 @@ crombolo release list
 - `where` (string)
 - `releases` (array of object)
 - `published` (array of object)
+- `scheduled` (array of object)
+- `publishedWorkspaces` (array of object)
 
 **Fails with:** `usage`, `internal`, `auth`, `refused`.
 

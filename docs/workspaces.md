@@ -1450,6 +1450,7 @@ At `<backoffice>/crombolo/api/releases`, and on the remote protocol as `releases
 | | |
 | --- | --- |
 | `GET /` `?published=<n>` | `{ items, published }`: the open ones, and the last published |
+| `GET /coming-up` · `GET /stuck` · `GET /published` `?skip=&take=` | the lists of the *Releases* tab and its count ("What is listed", below) |
 | `GET /workspaces` | the workspaces the person may put in one, saying which release one is in |
 | `POST /` `{ name, workspaces?, settle?, dropTimes?, check? }` | makes one, with its workspaces or not at all; `check` writes nothing and answers `{ conflicts, times }` |
 | `POST /check` `{ workspaces }` | the same for no name |
@@ -1458,6 +1459,31 @@ At `<backoffice>/crombolo/api/releases`, and on the remote protocol as `releases
 | `POST /{key}/settle` `{ settle }` | settles conflicts |
 | `POST /{key}/publish` `{ at?, accept?, answers?, rehearse? }` | publishes it, or schedules it with `at`; `rehearse` writes nothing |
 | `POST /{key}/unschedule` | takes its time off |
+
+### What is listed (story 791)
+
+The *Releases* tab lists what is coming and what went live, releases and workspaces scheduled on their own
+together. `packages/server/src/releases-list.ts` answers it, and `releases-model.js` groups it for the person's own time zone.
+
+- **Coming up:** what was not published or can't be, then what is scheduled, soonest first, then the releases not
+  scheduled. A workspace in a release is in that release's row and has none of its own. A workspace with no time and
+  in no release stays on the Workspaces page.
+- **Each row** has its state, how many changes it holds, its time, who set it and the reason it is stuck, with `mayPublish` and
+  `mayUnschedule`. A release still waiting, in conflict or empty has neither.
+- **The count** is the stuck ones the person may publish or unschedule. The tab shows none at nought.
+- **Published:** releases, and workspaces published by schedule alone, newest first, 25 to a page and at most 100. A workspace
+  published by hand is on the Workspaces page only. The number of changes is read from the recorded change.
+- **A workspace the person may not open** has its `owner`, `changes`, state and time. It has no `key`, `name` or `change`, and its
+  `reason` is null, as a reason names what is changed.
+- **What it costs.** A scheduled one is not looked at again to list it: the reason is the one the timer last found, up to five
+  minutes old. Changes are counted, not read. Content is read in two cases only: to compare the workspaces of a release not
+  scheduled, and to ask whether someone who isn't an administrator may publish all of a release. The second is kept
+  while the release is scheduled and until its time, Main or the person's rights change.
+- **It changes without a reload.** Whatever changes a release, a time or a reason sends every server a `cache_instruction` of kind
+  `inbox` with `releases: true`, and each open back office the event `Crombolo:Releases`, which names nothing. A server on the
+  release before takes it for a change to the Inbox. A new conflict from an edit in a workspace whose release is not
+  scheduled sends none: it shows when the list is next read.
+- **At the command line,** `release list` and `workspace list --scheduled` read the same rows. Times are in UTC there.
 
 ### Stopped halfway (story 788)
 
@@ -2027,6 +2053,9 @@ published is checked together by `changes check --since <change>` (story `406`,
   `--take <workspace>` settles each conflict it is in with its value, or one with `<conflict>=<workspace>`. A release
   that is not ready is refused with exit 22. A site on an earlier release is refused before anything is sent
   (`releases`). `workspace status` and `workspace list` say which release a workspace is in.
+- **What is scheduled** (story `791`): `release list` also has the workspaces scheduled on their own (`scheduled` in the
+  JSON) and those published so (`publishedWorkspaces`), and is in the order of the *Releases* tab. `workspace list --scheduled` is in that order
+  too, and has those the person may not open in `others`, by whose each is.
 - **In the way of a scheduled workspace** (story `789`): a command that writes to Main is refused, exit 8, saying what and
   when; `--accept scheduled` goes ahead. `workspace publish --dry-run` names what it is in the way of
   (`inTheWay`) and, with `--at`, each conflict to settle (`scheduledConflicts`), exit 22; `--settle <conflict>=mine|theirs`, or

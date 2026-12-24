@@ -1,10 +1,11 @@
 /**
- * The Releases tab (story 790), a section with a layout of its own: the releases there are and
- * those published, one made in a view of its own, and one's page.
+ * The Releases tab (stories 790 and 791), a section with a layout of its own: what is coming up
+ * and what was published, a release made in a view of its own, and one's page.
  */
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { actionButton } from './dialog-actions.js'
+import { INBOX_CHANGED } from './inbox-count.js'
 import {
   addWorkspaces,
   Choosing,
@@ -17,11 +18,16 @@ import {
   unscheduleRelease,
 } from './release-parts.js'
 import { releasesApi } from './releases-client.js'
+import { RELEASES_CHANGED } from './releases-count.js'
 import {
+  comingAbout,
+  comingActions,
+  comingGroups,
+  comingTag,
   memberAbout,
   memberName,
   memberTag,
-  releaseAbout,
+  publishedAbout,
   releaseActions,
   releaseLines,
   releaseTag,
@@ -35,13 +41,19 @@ import {
   watchReleases,
 } from './releases-state.js'
 import { WORKSPACES_CHANGED } from './workspace-client.js'
-import { inWords } from './workspace-go-live.js'
-import { workspacesChanged } from './workspaces-state.js'
+import { goLiveAction, inWords } from './workspace-go-live.js'
+import { mergedAddress, workspaceAddress, workspacesChanged } from './workspaces-state.js'
+
+const PAGE = 25
+
+/** What tells the lists to be read again: a workspace approved elsewhere makes its release ready. */
+const CHANGES = [WORKSPACES_CHANGED, RELEASES_CHANGED, INBOX_CHANGED]
 
 export class CromboloReleasesSectionElement extends UmbLitElement {
   static properties = {
     _at: { state: true },
-    _list: { state: true },
+    _coming: { state: true },
+    _published: { state: true },
     _release: { state: true },
     _missing: { state: true },
     _says: { state: true },
@@ -60,14 +72,14 @@ export class CromboloReleasesSectionElement extends UmbLitElement {
     super.connectedCallback()
     this.#stop = watchReleases(this.#follow)
     window.addEventListener('changestate', this.#follow)
-    window.addEventListener(WORKSPACES_CHANGED, this.#again)
+    for (const event of CHANGES) window.addEventListener(event, this.#again)
     this.#show()
   }
 
   disconnectedCallback() {
     this.#stop?.()
     window.removeEventListener('changestate', this.#follow)
-    window.removeEventListener(WORKSPACES_CHANGED, this.#again)
+    for (const event of CHANGES) window.removeEventListener(event, this.#again)
     super.disconnectedCallback()
   }
 
@@ -79,6 +91,7 @@ export class CromboloReleasesSectionElement extends UmbLitElement {
       this._at = at
       this._says = ''
       this._release = undefined
+      this._published = undefined
       this._missing = false
       if (at.view === 'new') this.#making(at.workspace)
     }
@@ -98,14 +111,19 @@ export class CromboloReleasesSectionElement extends UmbLitElement {
   }
 
   async #read() {
-    const { view, key } = this._at ?? {}
-    if (view === 'new') return
+    const { view, key, page } = this._at ?? {}
+    if (!view || view === 'new') return
     const read = ++this.#reads
     try {
-      const answer = view === 'release' ? await releasesApi.view(key) : await releasesApi.list()
+      const answer = await (view === 'release'
+        ? releasesApi.view(key)
+        : view === 'published'
+          ? releasesApi.published((page - 1) * PAGE, PAGE)
+          : releasesApi.comingUp())
       if (read !== this.#reads) return
       if (view === 'release') this._release = answer
-      else this._list = answer
+      else if (view === 'published') this._published = answer
+      else this._coming = answer
     } catch (error) {
       if (read !== this.#reads) return
       this._missing = error.status === 404
@@ -170,43 +188,115 @@ export class CromboloReleasesSectionElement extends UmbLitElement {
     void this.#does(async () => does[action]())
   }
 
+  #goes(to) {
+    return (event) => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.button) return
+      event.preventDefault()
+      showReleases(to)
+    }
+  }
+
   #link(to, words, className = '') {
     return html`<a
       class=${className}
       href=${releasesHref(to)}
-      @click=${(event) => {
-        if (event.ctrlKey || event.metaKey || event.shiftKey || event.button) return
-        event.preventDefault()
-        showReleases(to)
-      }}
+      @click=${this.#goes(to)}
       >${words}</a
     >`
   }
 
-  #row(release) {
+  #wrong() {
+    return this._says ? html`<p class="wrong" role="alert">${this._says}</p>` : nothing
+  }
+
+  #actOn(row, action) {
+    if (row.kind === 'release') return this.#act(action, row)
+    const does = action === 'change' ? 'change-time' : action
+    void this.#does(() => goLiveAction(does, row))
+  }
+
+  #named(row) {
+    if (row.kind === 'release') return this.#link({ key: row.key }, row.name, 'name')
+    const href = row.change ? mergedAddress(row.change) : row.key ? workspaceAddress(row.key) : ''
+    return href
+      ? html`<a class="name" href=${href}>${memberName(row)}</a>`
+      : html`<strong>${memberName(row)}</strong>`
+  }
+
+  #coming(row) {
     return html`<li>
-      <span class="words">
-        ${this.#link({ key: release.key }, release.name, 'name')}
-        <span class="about">${releaseAbout(release)}</span>
+      <span class="words">${this.#named(row)}<span class="about">${comingAbout(row)}</span></span>
+      <span class="ends">
+        ${tagged(comingTag(row))}
+        ${comingActions(row).map(
+          ({ action, label }) => html`<button
+            type="button"
+            class="act"
+            aria-label=${`${label} ${memberName(row)}`}
+            ?disabled=${this._busy}
+            @click=${() => this.#actOn(row, action)}
+          >
+            ${label}
+          </button>`,
+        )}
       </span>
-      ${release.state === 'published' ? nothing : tagged(releaseTag(release))}
     </li>`
   }
 
-  #all() {
-    if (!this._list) return nothing
-    const { items, published } = this._list
-    return html`<div class="bar">
-        <h1>${WORDS.releases}</h1>
+  #comingUp() {
+    if (!this._coming) return nothing
+    if (this._coming.length === 0) return html`<p class="none">${WORDS.none}</p>`
+    return comingGroups(this._coming).map(
+      ({ title, rows }) => html`<section aria-label=${title}>
+        <h2>${title}</h2>
+        <ul>${rows.map((row) => this.#coming(row))}</ul>
+      </section>`,
+    )
+  }
+
+  #wasPublished() {
+    if (!this._published) return nothing
+    const { items, total } = this._published
+    const pages = Math.ceil(total / PAGE)
+    return html`${
+      items.length === 0
+        ? html`<p class="none">${WORDS.nonePublished}</p>`
+        : html`<ul>
+            ${items.map(
+              (row) => html`<li>
+                <span class="words">${this.#named(row)}<span class="about">${publishedAbout(row)}</span></span>
+              </li>`,
+            )}
+          </ul>`
+    }
+    ${
+      pages > 1
+        ? html`<uui-pagination
+            .current=${this._at.page}
+            .total=${pages}
+            @change=${(event) => showReleases({ published: event.target.current })}
+          ></uui-pagination>`
+        : nothing
+    }`
+  }
+
+  #all(published) {
+    const tab = (to, words, chosen) => html`<a
+      href=${releasesHref(to)}
+      aria-current=${chosen ? 'page' : nothing}
+      @click=${this.#goes(to)}
+      >${words}</a
+    >`
+    return html`<div class="card">
+      <h1 class="unseen">${WORDS.releases}</h1>
+      <div class="bar">
+        <nav aria-label=${WORDS.releases}>
+          ${tab({}, WORDS.comingUp, !published)} ${tab({ published: 1 }, WORDS.published, published)}
+        </nav>
         ${actionButton({ kind: 'primary', label: WORDS.new, onClick: () => showReleases({ making: true }) })}
       </div>
-      ${items.length > 0 ? html`<ul class="list">${items.map((one) => this.#row(one))}</ul>` : html`<p class="none">${WORDS.none}</p>`}
-      ${
-        published.length > 0
-          ? html`<h2>${WORDS.published}</h2>
-              <ul class="list" id="published">${published.map((one) => this.#row(one))}</ul>`
-          : nothing
-      }`
+      ${this.#wrong()} ${published ? this.#wasPublished() : this.#comingUp()}
+    </div>`
   }
 
   #new() {
@@ -341,8 +431,8 @@ export class CromboloReleasesSectionElement extends UmbLitElement {
     const { view } = this._at ?? {}
     return html`<umb-section-main>
       <div class="page">
-        ${view === 'new' ? this.#new() : view === 'release' ? this.#one() : this.#all()}
-        ${this._says ? html`<p class="wrong" role="alert">${this._says}</p>` : nothing}
+        ${view === 'new' ? this.#new() : view === 'release' ? this.#one() : this.#all(view === 'published')}
+        ${view === 'new' || view === 'release' ? this.#wrong() : nothing}
       </div>
     </umb-section-main>`
   }
@@ -380,12 +470,104 @@ export class CromboloReleasesSectionElement extends UmbLitElement {
       align-items: center;
       min-height: 44px;
     }
+    .card {
+      overflow: hidden;
+      border: 1px solid var(--uui-color-border);
+      border-radius: 12px;
+      background: var(--uui-color-surface);
+    }
+    .unseen {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
     .bar {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: var(--uui-size-space-4);
-      min-height: 60px;
+      gap: var(--uui-size-space-3) var(--uui-size-space-4);
+      padding: 12px 24px;
+    }
+    .bar nav {
+      display: flex;
+      gap: 20px;
+    }
+    .bar nav a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 38px;
+      border-bottom: 3px solid transparent;
+      color: var(--uui-color-text-alt);
+      text-decoration: none;
+    }
+    .bar nav a[aria-current] {
+      border-color: var(--uui-color-current);
+      color: var(--uui-color-text);
+    }
+    .card h2 {
+      margin: 0;
+      padding: 8px 24px;
+      border-top: 1px solid var(--uui-color-divider);
+      background: var(--uui-color-surface-alt);
+      color: var(--uui-color-text-alt);
+    }
+    .card li {
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      padding: 14px 24px;
+      border-top: 1px solid var(--uui-color-divider);
+      border-bottom: 0;
+    }
+    .card .words {
+      flex: 1 1 260px;
+    }
+    .card .about {
+      font-size: 13px;
+    }
+    .card .name {
+      align-self: flex-start;
+      color: var(--uui-color-text);
+      text-decoration: none;
+    }
+    .card .name:is(:hover, :focus-visible) {
+      text-decoration: underline;
+    }
+    .card .none {
+      margin: 0;
+      padding: 20px 24px 28px;
+    }
+    .card p.wrong {
+      padding: 0 24px 12px;
+    }
+    .ends {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 10px;
+    }
+    .act {
+      min-height: 44px;
+      padding: 0 22px;
+      border: 1px solid var(--uui-color-border-standalone);
+      border-radius: 999px;
+      background: var(--uui-color-surface);
+      color: var(--uui-color-text);
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .act:focus-visible {
+      outline: 2px solid var(--uui-color-focus);
+      outline-offset: 2px;
+    }
+    uui-pagination {
+      display: block;
+      padding: var(--uui-size-space-4) 24px;
+      border-top: 1px solid var(--uui-color-divider);
     }
     ul {
       margin: 0;
@@ -401,7 +583,6 @@ export class CromboloReleasesSectionElement extends UmbLitElement {
       padding: var(--uui-size-space-4) 0;
       border-bottom: 1px solid var(--uui-color-divider);
     }
-    .list,
     .ticks {
       border-top: 1px solid var(--uui-color-divider);
     }

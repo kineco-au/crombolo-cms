@@ -25,7 +25,7 @@ crombolo release add &quot;January launch&quot; &quot;Spring sale,New pricing&qu
 <p>For example:</p>
 <pre><code>crombolo release delete &quot;January launch&quot; --yes</code></pre>
 <h2 id="release-list"><code>crombolo release list</code></h2>
-<p>The releases there are, and those published last. Changes nothing.</p>
+<p>What is coming up, releases and workspaces scheduled on their own, and what was published last. Changes nothing.</p>
 <pre><code>crombolo release list [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr></tbody></table>
 <p>For example:</p>
@@ -95,7 +95,7 @@ crombolo release add &quot;January launch&quot; &quot;Spring sale,New pricing&qu
 <p>For example:</p>
 <pre><code>crombolo release delete &quot;January launch&quot; --yes</code></pre>
 <h2 id="release-list"><code>crombolo release list</code></h2>
-<p>The releases there are, and those published last. Changes nothing.</p>
+<p>What is coming up, releases and workspaces scheduled on their own, and what was published last. Changes nothing.</p>
 <pre><code>crombolo release list [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr></tbody></table>
 <p>For example:</p>

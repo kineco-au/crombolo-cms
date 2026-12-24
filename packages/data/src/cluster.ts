@@ -185,6 +185,14 @@ export async function inboxChanged(db: Db): Promise<void> {
 }
 
 /**
+ * Tells every node that a release, or what is scheduled, changed (story 791). An `inbox`
+ * instruction that says so, as a server on an earlier release knows that kind.
+ */
+export async function releasesChanged(db: Db): Promise<void> {
+  await appendCacheInstruction(db, { kind: 'inbox', payload: { releases: true } })
+}
+
+/**
  * Moves the checkpoint on by `by`, holding its row until `tx` commits. An upsert,
  * so a row lost to a truncate is started again rather than silently not counted.
  */

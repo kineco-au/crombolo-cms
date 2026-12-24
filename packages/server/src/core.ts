@@ -240,6 +240,8 @@ export interface CoreHooks {
   siteName?: () => Promise<string>
   /** What waits on people changed, on any node (story 595). */
   onInboxChanged?: () => void
+  /** A release, or what is scheduled, changed, on any node (story 791). */
+  onReleasesChanged?: () => void
   /** Story 636: this server steps aside for an upgrade its release cannot follow, or stops doing so. */
   holding?: CachePollerOptions['holding']
   /** An extension was started, stopped or unmounted on this node while it runs (story 346). */
@@ -1321,7 +1323,8 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
         return
       }
       if (kind === 'public-files') return hooks.onSiteFiles?.('public')
-      if (kind === 'inbox') return hooks.onInboxChanged?.()
+      if (kind === 'inbox')
+        return payload.releases === true ? hooks.onReleasesChanged?.() : hooks.onInboxChanged?.()
       if (kind === 'commerce') {
         commerceCache?.expire(commerceItemsOf(payload))
         return

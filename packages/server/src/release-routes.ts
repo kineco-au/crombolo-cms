@@ -35,6 +35,9 @@ const refused = (message: string, status: number) => json({ message }, status)
 const strings = (given: unknown): string[] =>
   Array.isArray(given) ? given.filter((one): one is string => typeof one === 'string') : []
 
+/** How many of what was published are answered at once. */
+const PUBLISHED_PAGE = 25
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /** `{ <conflict>: <workspace> }`, or a refusal for what is not that. */
@@ -87,6 +90,27 @@ export function createReleaseRoutes(options: ReleaseRoutesOptions) {
         return json(
           await releases.list(principal, Number.isInteger(limit) && limit > 0 ? limit : undefined),
         )
+      }),
+    ),
+    // Story 791: what is scheduled, workspaces among it; how much of it is stuck; what was published.
+    read(
+      'coming-up',
+      guarded(async ({ principal }) => json(await releases.listing.comingUp(principal))),
+    ),
+    read(
+      'stuck',
+      guarded(async ({ principal }) => json(await releases.listing.stuck(principal))),
+    ),
+    read(
+      'published',
+      guarded(async ({ request, principal }) => {
+        const asked = new URL(request.url).searchParams
+        const number = (name: string, otherwise: number) => {
+          const given = Number(asked.get(name) ?? Number.NaN)
+          return Number.isInteger(given) && given >= 0 ? given : otherwise
+        }
+        const take = Math.min(Math.max(number('take', PUBLISHED_PAGE), 1), 100)
+        return json(await releases.listing.published(principal, number('skip', 0), take))
       }),
     ),
     // Those someone may put in one, for the list to tick.

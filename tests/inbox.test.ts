@@ -430,6 +430,9 @@ describe('the count on the tab', () => {
     expect(sectionCount(INBOX_SECTION, 'live', counts)).toBe(2)
     expect(sectionCount(INBOX_SECTION, 'live', { here: 4 })).toBeUndefined()
     expect(sectionCount('Umb.Section.Content', 'here', counts)).toBeUndefined()
+    const releases = 'Crombolo.Section.Releases'
+    expect(sectionCount(releases, 'here', { ...counts, releases: 1 })).toBe(1)
+    expect(sectionCount(releases, 'live', { ...counts, releases: 1 })).toBeUndefined()
   })
 
   test('a burst of changes is read at once, then once more, the last never missed', async () => {

@@ -1,13 +1,17 @@
 /** Story 790: a release as the back office says it, in the words drawn for it. */
 import { describe, expect, test } from 'bun:test'
 import {
+  comingAbout,
+  comingActions,
+  comingGroups,
+  comingTag,
   conflictModel,
   memberAbout,
   memberName,
   memberTag,
   picksFor,
   plansTogether,
-  releaseAbout,
+  publishedAbout,
   releaseActions,
   releaseLines,
   releaseTag,
@@ -74,6 +78,14 @@ const conflict = {
 const actions = (one: object) => releaseActions(one).map((a) => a.label)
 
 describe('a release in the back office (story 790)', () => {
+  test('one not published is not offered again while a workspace waits or two conflict', () => {
+    const goLive = { mayUnschedule: true, at: '2027-01-04T08:00:00Z', by: { name: 'Priya Nair' } }
+    const missed = (more: object = {}) => actions(release('not-published', { goLive, ...more }))
+    expect(missed()).toEqual(['Publish', 'Change time', 'Unschedule', 'Add workspace'])
+    expect(missed({ waiting: 1 })).toEqual(['Unschedule', 'Add workspace'])
+    expect(missed({ conflicts: [conflict] })).toEqual(['Settle', 'Unschedule', 'Add workspace'])
+  })
+
   test('each state has its tag, and none for one with nothing in it', () => {
     expect(releaseTag(release('waiting', { waiting: 1 }))?.says).toBe('Waiting for 1 workspace')
     expect(releaseTag(release('waiting', { waiting: 2 }))?.says).toBe('Waiting for 2 workspaces')
@@ -128,16 +140,6 @@ describe('a release in the back office (story 790)', () => {
     expect(
       releaseLines(release('not-published', { goLive: goLive('Home has changed') }), SYDNEY).failed,
     ).toBe('Not published Monday 4 January 2027, 08:00: Home has changed')
-  })
-
-  test('the list says what each holds, and who published one', () => {
-    expect(releaseAbout(release('ready'))).toBe('Spring sale, New pricing · 11 changes')
-    expect(
-      releaseAbout(
-        release('published', { publishedAt: AT, publishedBy: { name: 'Priya Nair' } }),
-        SYDNEY,
-      ),
-    ).toBe('Monday 4 January 2027, 08:00 · 2 workspaces · Priya Nair')
   })
 
   test('a conflict offers both values, none picked first, and warns of an approval it ends', () => {
@@ -206,6 +208,7 @@ describe('a release in the back office (story 790)', () => {
         { making: true, workspace: 'w1' },
         { view: 'new', workspace: 'w1' },
       ],
+      [{ published: 3 }, { view: 'published', page: 3 }],
       [{}, { view: 'list' }],
     ] as const)
       expect(chosenRelease(new URL(releasesHref(to, base), base).search)).toEqual(at)
@@ -232,5 +235,119 @@ describe('a release in the back office (story 790)', () => {
       enabled: false,
       why: 'In release January launch',
     })
+  })
+})
+
+describe('what is coming up (story 791)', () => {
+  const NOW = new Date('2026-12-24T00:00:00.000Z').getTime()
+  const by = { key: 'p', name: 'Priya Nair' }
+  const row = (state: string, more: object = {}) => ({
+    kind: 'release',
+    key: 'r',
+    name: 'January launch',
+    state,
+    changes: 11,
+    waiting: 0,
+    conflicts: 0,
+    workspaces: [member('Spring sale', 9), member('Footer links', 2)],
+    ...(['scheduled', 'cannot-publish', 'not-published'].includes(state)
+      ? { goLive: { at: AT, by, reason: null } }
+      : {}),
+    mayPublish: true,
+    mayUnschedule: true,
+    ...more,
+  })
+  const workspace = (state: string, more: object = {}) =>
+    row(state, {
+      kind: 'workspace',
+      name: 'New pricing',
+      workspaces: undefined,
+      changes: 4,
+      ...more,
+    })
+  const about = (one: object) => comingAbout(one, SYDNEY, NOW)
+
+  test('is under a heading for each day where its reader is', () => {
+    const at = (iso: string) => ({ goLive: { at: iso, by, reason: null } })
+    const rows = [
+      workspace('not-published', at('2027-01-01T22:00:00.000Z')),
+      row('cannot-publish'),
+      row('scheduled', at('2027-01-03T12:30:00.000Z')),
+      row('scheduled', at('2027-01-03T13:30:00.000Z')),
+      row('scheduled', at('2028-01-03T13:30:00.000Z')),
+      row('waiting'),
+      row('ready'),
+    ]
+    const shown = (zone: string) =>
+      comingGroups(rows, zone, NOW).map((g) => [g.title, g.rows.length])
+    // Half past midnight on Monday in Sydney is still Sunday in London.
+    expect(shown(SYDNEY)).toEqual([
+      ['Needs attention', 2],
+      ['Sunday 3 January', 1],
+      ['Monday 4 January', 1],
+      ['Tuesday 4 January 2028', 1],
+      ['Not scheduled', 2],
+    ])
+    expect(shown('Europe/London')).toEqual([
+      ['Needs attention', 2],
+      ['Sunday 3 January', 2],
+      ['Monday 3 January 2028', 1],
+      ['Not scheduled', 2],
+    ])
+    expect(comingGroups([], SYDNEY, NOW)).toEqual([])
+  })
+
+  test('says when, what is in it, and who scheduled it', () => {
+    expect(about(row('scheduled'))).toBe(
+      '08:00 · Spring sale, Footer links · 11 changes · scheduled by Priya Nair',
+    )
+    expect(about(workspace('scheduled'))).toBe(
+      '08:00 · Workspace · 4 changes · scheduled by Priya Nair',
+    )
+    const hidden = workspace('scheduled', { key: undefined, name: undefined, owner: 'Sam Okafor' })
+    expect(memberName(hidden)).toBe('Sam Okafor’s workspace')
+    expect(about(hidden)).toBe('08:00 · 4 changes · scheduled by Priya Nair')
+  })
+
+  test('says why one is not published, and what one not scheduled waits for', () => {
+    const goLive = { at: AT, by, reason: 'Main has changed Opening hours since' }
+    expect(about(workspace('not-published', { changes: 1, goLive }))).toBe(
+      'Workspace · 1 change · not published Monday 4 January, 08:00: Main has changed Opening hours since',
+    )
+    expect(about(workspace('cannot-publish'))).toBe(
+      'Workspace · 4 changes · can’t be published Monday 4 January, 08:00',
+    )
+    expect(about(row('waiting', { waiting: 1 }))).toBe(
+      'Spring sale, Footer links · waiting for 1 workspace',
+    )
+    expect(about(row('ready'))).toBe('Spring sale, Footer links · 11 changes')
+    expect(about(row('empty', { workspaces: [], changes: 0 }))).toBe('No workspaces')
+    expect(
+      [row('waiting', { waiting: 1 }), row('conflict', { conflicts: 2 }), row('ready')].map(
+        (one) => comingTag(one)?.says,
+      ),
+    ).toEqual(['Waiting', '2 conflicts', 'Ready'])
+  })
+
+  test('offers what may be done where it stands, to whoever may', () => {
+    const labels = (one: object) => comingActions(one).map((a) => a.label)
+    expect(labels(row('scheduled'))).toEqual(['Change time', 'Unschedule'])
+    expect(labels(workspace('cannot-publish'))).toEqual(['Change time', 'Unschedule'])
+    expect(labels(workspace('not-published'))).toEqual(['Publish', 'Change time'])
+    expect(labels(row('ready'))).toEqual(['Publish', 'Schedule'])
+    expect(labels(row('waiting', { mayPublish: false, mayUnschedule: false }))).toEqual([])
+    expect(labels(row('not-published', { mayPublish: false }))).toEqual(['Unschedule'])
+    for (const state of ['scheduled', 'cannot-publish', 'not-published', 'ready'])
+      expect(labels(row(state, { mayPublish: false, mayUnschedule: false }))).toEqual([])
+  })
+
+  test('what was published says when, how much, and who', () => {
+    const was = { name: 'Gift cards', publishedAt: AT, publishedBy: by, changes: 5 }
+    expect(publishedAbout({ ...was, kind: 'release', workspaces: 3 }, SYDNEY)).toBe(
+      'Monday 4 January 2027, 08:00 · 3 workspaces · 5 changes · Priya Nair',
+    )
+    expect(publishedAbout({ ...was, kind: 'workspace' }, SYDNEY)).toBe(
+      'Monday 4 January 2027, 08:00 · Workspace · 5 changes · Priya Nair',
+    )
   })
 })

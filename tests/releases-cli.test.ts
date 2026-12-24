@@ -7,12 +7,15 @@ import { mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import {
+  type ComingUp,
   needsReleases,
+  othersScheduled,
   releaseWords,
   type ShownConflict,
   type ShownRelease,
   takesOf,
 } from '../packages/cli/src/support/releases.ts'
+import { byTime, goLiveWords } from '../packages/cli/src/support/workspace-requests.ts'
 import { cli, type LocalSite, localSite } from './support/local-site.ts'
 import { writeFiles } from './support/schema-files.ts'
 
@@ -116,6 +119,57 @@ describe('what settles a conflict (story 790)', () => {
   })
 })
 
+describe('what is scheduled, at the command line (story 791)', () => {
+  const by = { key: 'p', name: 'Priya Nair' }
+  const time = (at: string, state: 'scheduled' | 'cannot-publish' | 'not-published') => ({
+    at,
+    by,
+    state,
+    reason: null,
+  })
+
+  test('what needs attention is first, then soonest first', () => {
+    const [a, b, c] = [
+      time('2090-01-01T00:00:00.000Z', 'scheduled'),
+      time('2090-01-03T00:00:00.000Z', 'not-published'),
+      time('2090-01-02T00:00:00.000Z', 'scheduled'),
+    ]
+    expect([c, a, b].sort(byTime)).toEqual([b, a, c])
+  })
+
+  test('one the person may not open is whose it is, alone or in a release, with no reason', () => {
+    const goLive = { at: AT, by, reason: null }
+    const rows: ComingUp[] = [
+      { kind: 'workspace', owner: 'Sam Okafor', state: 'cannot-publish', changes: 4, goLive },
+      { kind: 'workspace', key: 'w', name: 'Mine', state: 'scheduled', changes: 1, goLive },
+      {
+        kind: 'release',
+        key: 'r',
+        name: 'January launch',
+        state: 'scheduled',
+        changes: 3,
+        goLive,
+        workspaces: [
+          { key: 'w2', name: 'Spring sale', owner: 'Priya Nair', changes: 2 },
+          { owner: 'Sam Okafor', changes: 1 },
+        ],
+      },
+      { kind: 'release', key: 'r2', name: 'Later', state: 'ready', changes: 0, workspaces: [] },
+    ]
+    const others = othersScheduled(rows)
+    expect(others.map((o) => [o.owner, o.changes, o.goLive.state, o.release?.name])).toEqual([
+      ['Sam Okafor', 4, 'cannot-publish', undefined],
+      ['Sam Okafor', 1, 'scheduled', 'January launch'],
+    ])
+    expect(goLiveWords(time('2090-01-03T00:00:00.000Z', 'not-published'))).toBe(
+      'not published 2090-01-03 00:00 UTC',
+    )
+    expect(goLiveWords(time('2090-01-03T00:00:00.000Z', 'cannot-publish'))).toBe(
+      'goes live 2090-01-03 00:00 UTC, scheduled by Priya Nair; can’t be published',
+    )
+  })
+})
+
 describe('a release at the command line (story 790)', () => {
   test('a dry run names the conflict and makes nothing', () => {
     const args = ['release', 'new', 'Spring opening', '--add', 'Spring menu,Opening hours']
@@ -169,6 +223,19 @@ describe('a release at the command line (story 790)', () => {
     ok('workspace', 'open', 'Timed')
     ok('content', 'new', '/Later', '--type', 'contentPage', '--workspace', 'Timed')
     ok('workspace', 'publish', 'Timed', '--at', AT, '--yes')
+    // Story 791: beside the releases, before those not scheduled.
+    expect(ok('release', 'list')).toMatch(
+      /Timed {2}workspace, goes live 2090-03-01 09:00 UTC, scheduled by .+\n.*Spring opening {2}ready/,
+    )
+    const listed = json<{ releases: unknown[]; scheduled: ComingUp[] }>('release', 'list')
+    expect([listed.releases.length, listed.scheduled.map((w) => [w.name, w.state])]).toEqual([
+      1,
+      [['Timed', 'scheduled']],
+    ])
+    const timed = json<{ items: Array<{ name: string }>; others: unknown[] }>(
+      ...['workspace', 'list', '--scheduled'],
+    )
+    expect([timed.items.map((w) => w.name), timed.others]).toEqual([['Timed'], []])
     refused(['release', 'new', 'Later', '--add', 'Timed'], 'confirmation_required', '--yes')
     ok('release', 'new', 'Later', '--add', 'Timed', '--yes')
     expect(json<{ goLive: unknown }>('workspace', 'status', 'Timed').goLive).toBeNull()

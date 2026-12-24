@@ -5,6 +5,7 @@
  */
 
 import { normaliseUuid } from '@crombolo/core'
+import { releasesChanged } from '../cluster.ts'
 import type { Db } from '../database.ts'
 import { DbDate, fromDbBool } from '../dialect.ts'
 import { Locks } from '../locks.ts'
@@ -305,6 +306,73 @@ export class WorkspaceRepository {
     return this.#withMembers(rows)
   }
 
+  async byIds(ids: readonly number[]): Promise<Workspace[]> {
+    if (ids.length === 0) return []
+    const rows = await this.#db.q
+      .selectFrom('workspace')
+      .selectAll()
+      .where('id', 'in', [...new Set(ids)])
+      .execute()
+    return this.#withMembers(rows)
+  }
+
+  /**
+   * Story 791: the open workspaces with a time and in no release, by their time and then as they
+   * were scheduled; with `stuck`, only those that can't be, or were not, published.
+   */
+  async timed(options: { stuck?: boolean } = {}): Promise<Workspace[]> {
+    const rows = await this.#db.q
+      .selectFrom('workspace')
+      .selectAll()
+      .where('state', '=', 'open')
+      .where('release_id', 'is', null)
+      .where('go_live_state', 'in', ['scheduled', 'failed'])
+      .$if(options.stuck === true, (q) =>
+        q.where((eb) =>
+          eb.or([eb('go_live_state', '=', 'failed'), eb('go_live_reason', 'is not', null)]),
+        ),
+      )
+      .orderBy('go_live_at')
+      .orderBy('go_live_set_at')
+      .orderBy('id')
+      .execute()
+    return this.#withMembers(rows)
+  }
+
+  /** Story 791: how many changes each of these holds, its files among them, reading none of them. */
+  async changeCounts(ids: readonly number[]): Promise<Map<number, number>> {
+    const out = new Map<number, number>()
+    if (ids.length === 0) return out
+    const some = [...new Set(ids)]
+    const counted = [
+      await this.#db.q
+        .selectFrom('workspace_document as wd')
+        .innerJoin('node as n', 'n.id', 'wd.node_id')
+        .select(['wd.workspace_id', (eb) => eb.fn.countAll<number>().as('n')])
+        .where('wd.workspace_id', 'in', some)
+        .groupBy('wd.workspace_id')
+        .execute(),
+      await this.#db.q
+        .selectFrom('workspace_pending')
+        .select(['workspace_id', (eb) => eb.fn.countAll<number>().as('n')])
+        .where('workspace_id', 'in', some)
+        .groupBy('workspace_id')
+        .execute(),
+      await this.#db.q
+        .selectFrom('workspace_file')
+        .select(['workspace_id', (eb) => eb.fn.countAll<number>().as('n')])
+        .where('workspace_id', 'in', some)
+        .where((eb) =>
+          eb(eb.fn.coalesce('base_hash', eb.val('')), '!=', eb.fn.coalesce('hash', eb.val(''))),
+        )
+        .groupBy('workspace_id')
+        .execute(),
+    ]
+    for (const row of counted.flat())
+      out.set(Number(row.workspace_id), (out.get(Number(row.workspace_id)) ?? 0) + Number(row.n))
+    return out
+  }
+
   /** Story 682: given a new owner, who is no longer listed as a member besides. */
   async setOwner(id: number, ownerKey: string): Promise<void> {
     const owner = normaliseUuid(ownerKey)
@@ -543,6 +611,7 @@ export class WorkspaceRepository {
         await dropWorkspaceSchema(tx, id)
         if (gone) await deleteKeyValue(tx, workspaceMiddlewareKey(gone.key))
         await tx.q.deleteFrom('workspace').where('id', '=', id).execute()
+        if (gone?.goLive || gone?.release) await releasesChanged(tx)
       }),
     )
   }
@@ -910,6 +979,12 @@ export class WorkspaceRepository {
    * when. Called inside the merge's transaction, holding the tree's lock.
    */
   async closeMerged(id: number, by: string): Promise<void> {
+    const timed = await this.#db.q
+      .selectFrom('workspace')
+      .select(['go_live_state', 'release_id'])
+      .where('id', '=', id)
+      .executeTakeFirst()
+    if (timed?.go_live_state || timed?.release_id) await releasesChanged(this.#db)
     // Story 585: before its rows go, which say the pages it still held.
     await settleTranslationJob(this.#db, id)
     // Story 436: its own copies of items Main had already went in as changes to Main's.
@@ -1001,7 +1076,9 @@ export class WorkspaceRepository {
     by: string | null,
   ): Promise<void> {
     const found = await this.byId(id)
-    if (found) await recordWorkspaceEvent(this.#db, alias, factsOf(found), { by, goLive })
+    if (!found) return
+    await recordWorkspaceEvent(this.#db, alias, factsOf(found), { by, goLive })
+    await releasesChanged(this.#db)
   }
 
   /**
