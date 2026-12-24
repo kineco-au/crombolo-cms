@@ -16,7 +16,7 @@ it. Four alternatives were drawn on 2026-12-24, and the maintainer chose the fou
 
 ## Design
 
-Chosen by the maintainer, 2026-12-24: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>, artboard 60,
+Approved by the maintainer, 2026-12-24, with its words: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>, artboard 60,
 "Sign in: sunrise". Artboards 57 to 59 are the ones not taken.
 
 - **The page:** a dark sky in bands, with a caramel-glazed cromboloni rising from the bottom edge like
@@ -25,12 +25,13 @@ Chosen by the maintainer, 2026-12-24: <https://claude.ai/artifact/9x9PyZHA1QM4N7
   coming up from behind the card.
 - **On a phone** the same, with the pastry lower and smaller.
 
-The rest, drawn 2026-12-24 and not yet approved:
+The rest, approved 2026-12-24 with its words:
 
 - **Artboard 61, the page's other states:** the forgotten password, choosing a password, the two-factor
   code, and identity providers' buttons. The pastry sits lower when a step needs more room. A refusal
   is above the button, as it is today. No words are new.
-- **Artboard 62, the dialog's:** waiting, a wrong password, a sign-in that did not complete, the
+- **Artboard 62, the dialog's** (built in `809`, but for waiting and a sign-in that did not
+  complete): waiting, a wrong password, a sign-in that did not complete, the
   two-factor code, a person who signs in with a provider, and *Not you?* with unsaved changes. New
   words: "Sign in as someone else?", "Your unsaved changes on this page will be lost.", "Cancel" and
   "Continue".
@@ -40,24 +41,15 @@ The rest, drawn 2026-12-24 and not yet approved:
 
 ## Decisions
 
-Taken:
+Taken by the maintainer, 2026-12-24:
 
-1. **Which design.** Sunrise, artboard 60 (2026-12-24).
+1. **Which design.** Sunrise, artboards 60 to 63.
+2. **The dialog takes the password itself,** as drawn. That is story `809`, as it changes how signing in
+   works. This story gives the dialog its new look with the button it has today, so it can ship alone.
+3. **Themes.** Sunrise is dark in the light, dark and system themes alike. High contrast keeps plain
+   colours, with no picture.
 
-Open, with what is recommended, to be put to the maintainer when this is planned:
-
-1. **Whether the dialog takes the password itself.** It is drawn that way. Today it has one button,
-   which opens the sign-in page in a pop-up. Recommended: as drawn, for a person with a password here,
-   with a second step in the card for a two-factor code. A person who signs in with an identity
-   provider gets that provider's button, which opens the pop-up as now. The alternative is the new look
-   with today's button, which is a small change and could go first.
-2. **The dialog's new words.** "Password for maya@example.com" and "Not you?". Recommended: both, and
-   *Not you?* goes to the sign-in page, asking first if anything on screen is unsaved.
-3. **Light, dark and high contrast.** Recommended: sunrise is dark in the light, dark and system
-   themes alike. High contrast keeps plain colours, with no picture.
-4. **The pages beside it:** approving a command-line sign-in, an agent, or a push (`device.js`,
-   `agent.js`, `remote-approval.js`). Recommended: the same sky and pastry, as they are reached from
-   the sign-in page and would look like another product beside it.
+The pages for approving a command-line sign-in, an agent or a push are story `810`.
 
 ## Proposed
 
@@ -74,23 +66,19 @@ Open, with what is recommended, to be put to the maintainer when this is planned
 ## Acceptance criteria
 
 - [ ] The sign-in page is as drawn, on a wide window and on a phone, in each of its states.
-- [ ] The dialog is as drawn, and signing in from it leaves the page underneath as it was, with
-      unsaved changes kept.
-- [ ] A person with two-factor, and one who signs in with an identity provider, can sign in from the
-      page and from the dialog.
-- [ ] A wrong password in the dialog is refused, counted and locked out exactly as on the page.
+- [ ] The dialog has the new card and pastry, with today's words and its one *Sign in* button, waiting
+      and not completed included. Signing in from it leaves the page underneath as it was.
+- [ ] A person with two-factor, and one who signs in with an identity provider, sign in as before.
 - [ ] At a phone's width, in a short window and at 200% zoom, every field and button can be reached and
       the picture covers none of them.
-- [ ] Text and controls meet WCAG AA on every band of the sky they stand on. High contrast is as
-      decided.
+- [ ] Text and controls meet WCAG AA on every band of the sky they stand on. High contrast
+      has no picture.
 - [ ] With the picture blocked, the page is still readable on a dark ground.
-- [ ] Password managers fill the page as before, and the dialog if it takes a password.
+- [ ] Password managers fill the page as before.
 - [ ] Nothing on either names Umbraco (`tests/branding.test.ts`, `sign-in-dialog.browser.ts`).
 - [ ] Browser tests for the page and the dialog, `docs/brand.md`, release notes.
 
 ## Notes
 
 - **No command:** this changes how two screens look. `crombolo login` is not touched.
-- **If the dialog takes the password** it needs a way to renew the client's session without the
-  pop-up. Settle how before building, as it is most of the work in this story.
 - No unit tests for the look itself.
