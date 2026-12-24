@@ -44,7 +44,7 @@ would let deploy.
 - **Middleware** (`components/middleware/`, story `770`) runs around every page and route its matcher
   selects, so it can read what a visitor sends, answer in place of the site, or turn everybody away. It runs only in the
   stages where `crombolo.config.ts` lists `componentMiddleware()`. Turning one off or on needs Code alone, and works
-  while code is locked.
+  while code is locked. A workspace runs its own around its site and preview, never the live site (story `771`).
 - **What they run with** is all the server has: `site()`, the network, and the process's environment. Nothing confines them,
   as an extension is confined ([`extension-threat-model.md`](extension-threat-model.md)).
 
@@ -218,7 +218,7 @@ function per kind, used both ways (`mayChangeAt` and `mayChangeArea`,
 | Languages | Translation | The same |
 | Dictionary | Translation | The same |
 | Templates, shared code, server actions, routes, stylesheets, scripts | Code | The same (stories 723 and 769 for a workspace's actions and routes) |
-| Middleware, and turning one off or on | Code | The same for its files; a merge never turns one off or on |
+| Middleware, and turning one off or on | Code | The same for its files; one off live may be turned on for the workspace alone, and a merge leaves it off (story 771) |
 | Forms | Types and forms, and Code | The same |
 | Workflows | Settings and Code, in Main only (story 674) | Never in a workspace |
 | Webhooks | Settings | The same |

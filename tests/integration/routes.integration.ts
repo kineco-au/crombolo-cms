@@ -3,9 +3,10 @@
  * command line against a site run with `crombolo start`, and visitors of its own. A route made with
  * a command, changed and answering as changed; one changed with the island that calls it in a
  * workspace, tried there, approved and live; one taken away while a template still names it;
- * middleware made while the site runs, put in order, turned off and on; what `after()` runs once the
- * answer has gone, and what is lost of it; and a site whose config lists its routes, as sites did
- * before 0.110.0, refused, converted and answering at the same addresses.
+ * middleware made while the site runs, put in order, turned off and on; one made in a workspace,
+ * tried there, merged and turned off, and one that throws there, the live site untouched; what
+ * `after()` runs once the answer has gone, and what is lost of it; and a site whose config lists its
+ * routes, as sites did before 0.110.0, refused, converted and answering at the same addresses.
  *
  * Named `*.integration.ts`, so `bun test` does not collect it: `bun run test:integration` runs
  * it, and CI on both databases.
@@ -141,19 +142,34 @@ export const stamp = definePageMiddleware({ name: 'Stamp' }, async (_request, ne
   return stamped
 })
 `
+const MOVED = `import { defineRequestMiddleware } from '@crombolo/crombolo/middleware'
+
+export const moved = defineRequestMiddleware(
+  { name: 'Moved', matcher: '/old/:path*' },
+  (_request, _next, { url }) =>
+    Response.redirect(new URL(url.pathname.replace('/old', ''), url), 307),
+)
+`
+const BROKEN = `import { definePageMiddleware } from '@crombolo/crombolo/middleware'
+
+export const broken = definePageMiddleware({ name: 'Broken', matcher: '/bread' }, () => {
+  throw new Error('The scales are off.')
+})
+`
 
 let site: StartedSite
 const noted = () => join(site.dir, 'noted.txt')
 const notes = () => (existsSync(noted()) ? readFileSync(noted(), 'utf8').split('\n') : [])
 const mainFile = (path: string) => join(site.folder, 'components', path)
 
-/** Makes a module in Main as the back office's *New route* and *New middleware* do. */
-async function make(folder: string, name: string, content: string) {
-  const made = await site.call('POST', `${API}/partial-view`, {
-    name,
-    parent: { path: `/${folder}` },
-    content,
-  })
+/** Makes a module as the back office's *New route* and *New middleware* do, in Main or a workspace. */
+async function make(folder: string, name: string, content: string, workspace?: string) {
+  const made = await site.call(
+    'POST',
+    `${API}/partial-view`,
+    { name, parent: { path: `/${folder}` }, content },
+    workspace,
+  )
   expect(made.status, `${folder}/${name}: ${await made.clone().text()}`).toBe(201)
 }
 
@@ -374,6 +390,60 @@ describe('a site’s routes and middleware, end to end (story 773)', () => {
     )
     await site.done('components', 'middleware', 'enable', 'Old shop')
     await until('it is run again', async () => (await asked('/shop/rye'))[0] === 307)
+  }, 180_000)
+
+  test('a middleware made in a workspace redirects there alone, then live, until it is turned off', async () => {
+    const space = 'Old addresses'
+    const { key } = await site.json<{ key: string }>('workspace', 'open', space)
+    const made = await site.done(
+      ...['components', 'new', 'middleware/moved', '--stage', 'request', '--workspace', space],
+    )
+    expect(made).toContain('components/middleware/moved.ts')
+    await site.save('/middleware/moved.ts', MOVED, key)
+
+    const tester = await site.onSite(space)
+    const visitor = site.visitor()
+    const sent = async (by: Visitor) => {
+      const answered = await by.fetch('/old/bread')
+      const to = answered.headers.get('location')
+      return [answered.status, to && new URL(to).pathname]
+    }
+    expect(await sent(tester)).toEqual([307, '/bread'])
+    expect(await tester.text('/bread')).toContain('<h1>Bread</h1>')
+    expect(await sent(visitor)).toEqual([404, null])
+    expect(existsSync(mainFile('middleware/moved.ts'))).toBe(false)
+
+    const added = /middleware +added +Moved +Request, \/old\/:path\*/
+    expect(await site.done('workspace', 'merge', space, '--dry-run')).toMatch(added)
+    expect(await sent(visitor)).toEqual([404, null])
+    const merged = await site.done('workspace', 'merge', space, '--yes')
+    expect(merged).toMatch(added)
+    expect(merged).toContain('merged')
+    await until('the live site sends a visitor on', async () => (await sent(visitor))[0] === 307)
+    expect(await sent(visitor)).toEqual([307, '/bread'])
+
+    await site.done('components', 'middleware', 'disable', 'Moved')
+    await until('it is no longer run', async () => (await sent(visitor))[0] === 404)
+    expect(existsSync(mainFile('middleware/moved.ts'))).toBe(true)
+  }, 180_000)
+
+  test('a middleware that throws on a workspace’s site leaves the live site as it was', async () => {
+    const space = 'Broken scales'
+    const { key } = await site.json<{ key: string }>('workspace', 'open', space)
+    const tester = await site.onSite(space)
+    expect(await tester.text('/bread')).toContain('<h1>Bread</h1>')
+    await make('middleware', 'broken.ts', BROKEN, key)
+
+    // Never the page without it.
+    const failed = await tester.fetch('/bread')
+    expect(failed.status).toBe(500)
+    expect(await failed.text()).not.toContain('<h1>Bread</h1>')
+    expect(await tester.text('/')).toContain('<h1>Welcome</h1>')
+
+    const live = await site.visitor().fetch('/bread')
+    expect([live.status, live.headers.get('x-page')]).toEqual([200, 'Bread'])
+    expect(await live.text()).toContain('<h1>Bread</h1>')
+    expect(await site.done('components', 'list', '--middleware')).not.toContain('Broken')
   }, 180_000)
 
   test('after(): run in order once the answer has gone, and one that fails counted', async () => {

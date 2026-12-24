@@ -298,8 +298,9 @@ calls the functions directly.
 - `routes.integration.ts` — a site's own server code (story 773), on a site it changes while it runs:
   a route made with a command, changed and answering as changed; one changed with the island that
   calls it in a workspace, tried, approved and live; one taken away while a template still names it, where the
-  merge stops until told; middleware in order, turned off and on; what `after()` runs once the
-  answer has gone, and one that fails counted; and a site as 0.109.0 left it, its routes in its
+  merge stops until told; middleware in order, turned off and on; one made in a workspace, redirecting there alone,
+  merged and turned off; one that throws there, the live site untouched; what `after()` runs once
+  the answer has gone, and one that fails counted; and a site as 0.109.0 left it, its routes in its
   config, refused at start, converted by `crombolo upgrade check --fix` and answering at the same addresses.
 - `from-packages.integration.ts` — every demo template from packed packages and a global
   CLI (story 536); Harbourstone's redirects extension, installed in a root of its own,

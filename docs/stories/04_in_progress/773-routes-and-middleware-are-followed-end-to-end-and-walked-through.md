@@ -32,7 +32,7 @@ Taken 2026-12-23.
 
 ## Acceptance criteria
 
-- [ ] `tests/integration/routes.integration.ts` follows, on a site started as a reader starts one:
+- [x] `tests/integration/routes.integration.ts` follows, on a site started as a reader starts one:
   - a route made with `crombolo components new routes/<name>`, called, changed, and answering as
     changed with no restart;
   - a route and the island that calls it changed in a workspace, tried on its site, sent for
@@ -53,7 +53,7 @@ Taken 2026-12-23.
 - [ ] Both walkthroughs, in both languages, followed by `cli-site.integration.ts` as the others are.
 - [ ] The *Server code* guide, in both languages, listed under Build, each example of it type-checked or
       run by a test, and linked to and from the walkthroughs.
-- [ ] `docs/rendering.md` describes routes, middleware and `after()` as they are, with nothing of the
+- [x] `docs/rendering.md` describes routes, middleware and `after()` as they are, with nothing of the
       config's `routes`; `docs/workspaces.md`, `docs/actions.md`, `docs/permissions.md` and
       `docs/extension-threat-model.md` say what the Code permission now reaches.
 - [ ] The demo's pages for developers, and the features page, name routes and middleware in the back
@@ -63,16 +63,17 @@ Taken 2026-12-23.
 
 ## Implementation
 
-Built 2026-12-24, before story `771` was on `main`. What waits for it is under *Left*.
+Built 2026-12-24. What waits for CI or for the copy's approval is under *Left*.
 
-- **`tests/integration/routes.integration.ts`** has the first three journeys, `after()` and the site of 0.109.0, and one
-  of its own: middleware made in Main while the site runs, put in order, turned off and on. It is in
-  `test:integration:postgres`, and nothing in it runs on one database only.
+- **`tests/integration/routes.integration.ts`** has every journey named, and one of its own: middleware made in Main while
+  the site runs, put in order, turned off and on. All eight tests pass on SQLite. It is in `test:integration:postgres`, and
+  nothing in it runs on one database only. It starts its own commands, as everything in `tests/integration/` does.
 - **The browser tests** were there already, from `767`, `769` and `770`: `routes`, `middleware` and `workspace-routes`, and four
   screens in `accessibility-screens.ts`. They hold all the criterion names, so none was added. Browser suites are left to CI, so
   neither they nor the accessibility sweep of the four screens has been run, and the criterion waits for that.
 - **Docs:** `docs/permissions.md` has "What Code reaches", which the actions guide and the threat model point at.
-  `docs/rendering.md` said the Routes row was read-only in a workspace, and no longer does.
+  `docs/rendering.md` said the Routes row was read-only in a workspace, and no longer does. All were read again once `771` was
+  on `main`.
 - **Found by the journeys:** no fault in what a route, a merge or `after()` does. Turning a middleware off was said to
   hold at once on every server, where another server, or one running beside the command line, follows at its next look: 5
   seconds, 2 in development. The words are changed, not the behaviour.
@@ -80,6 +81,5 @@ Built 2026-12-24, before story `771` was on `main`. What waits for it is under *
 
 Left:
 
-- The two middleware journeys, and `docs/workspaces.md`, `docs/permissions.md` and `docs/rendering.md` read again for middleware
-  in a workspace, once `771` is on `main`.
+- CI: the integration file on Postgres, the browser files and the accessibility sweep. None of them was run here.
 - Both walkthroughs, the guide, their tests and the demo's pages, once the copy is approved.
