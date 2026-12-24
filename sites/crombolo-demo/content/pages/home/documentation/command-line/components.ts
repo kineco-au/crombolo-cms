@@ -42,18 +42,20 @@ crombolo components list --routes
 crombolo components list --middleware</code></pre>
 <h2 id="components-middleware-disable"><code>crombolo components middleware disable</code></h2>
 <p>Turn off a middleware kept in components/middleware/. Safe to run again: a second run changes nothing more.</p>
-<pre><code>crombolo components middleware disable &lt;name&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>The middleware's name. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<pre><code>crombolo components middleware disable &lt;name&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--workspace &lt;workspace&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>The middleware's name. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key: as it is on the live site again.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo components middleware disable &quot;Old shop&quot;
-crombolo components middleware disable &quot;Old shop&quot; --profile production --env production</code></pre>
+crombolo components middleware disable &quot;Old shop&quot; --profile production --env production
+crombolo components middleware disable &quot;Old shop&quot; --workspace &quot;Spring sale&quot;</code></pre>
 <h2 id="components-middleware-enable"><code>crombolo components middleware enable</code></h2>
 <p>Turn on a middleware that was turned off. Safe to run again: a second run changes nothing more.</p>
-<pre><code>crombolo components middleware enable &lt;name&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>The middleware's name. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<pre><code>crombolo components middleware enable &lt;name&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--workspace &lt;workspace&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>The middleware's name. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--workspace</code></td><td>On in this workspace alone, by its name or key.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo components middleware enable &quot;Old shop&quot;
-crombolo components middleware enable &quot;Old shop&quot; --profile production --env production</code></pre>
+crombolo components middleware enable &quot;Old shop&quot; --profile production --env production
+crombolo components middleware enable &quot;Old shop&quot; --workspace &quot;Spring sale&quot;</code></pre>
 <h2 id="components-new"><code>crombolo components new</code></h2>
 <p>Components/&lt;alias&gt;.tsx; the alias may carry folders. Each run acts again.</p>
 <pre><code>crombolo components new [&lt;alias&gt;] [--block &lt;block&gt;] [--folder] [--stage &lt;stage&gt;] [--workspace &lt;workspace&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
@@ -111,18 +113,20 @@ crombolo components list --routes
 crombolo components list --middleware</code></pre>
 <h2 id="components-middleware-disable"><code>crombolo components middleware disable</code></h2>
 <p>Turn off a middleware kept in components/middleware/. Safe to run again: a second run changes nothing more.</p>
-<pre><code>crombolo components middleware disable &lt;name&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>The middleware's name. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<pre><code>crombolo components middleware disable &lt;name&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--workspace &lt;workspace&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>The middleware's name. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key: as it is on the live site again.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo components middleware disable &quot;Old shop&quot;
-crombolo components middleware disable &quot;Old shop&quot; --profile production --env production</code></pre>
+crombolo components middleware disable &quot;Old shop&quot; --profile production --env production
+crombolo components middleware disable &quot;Old shop&quot; --workspace &quot;Spring sale&quot;</code></pre>
 <h2 id="components-middleware-enable"><code>crombolo components middleware enable</code></h2>
 <p>Turn on a middleware that was turned off. Safe to run again: a second run changes nothing more.</p>
-<pre><code>crombolo components middleware enable &lt;name&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>The middleware's name. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<pre><code>crombolo components middleware enable &lt;name&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--workspace &lt;workspace&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>The middleware's name. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--workspace</code></td><td>On in this workspace alone, by its name or key.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo components middleware enable &quot;Old shop&quot;
-crombolo components middleware enable &quot;Old shop&quot; --profile production --env production</code></pre>
+crombolo components middleware enable &quot;Old shop&quot; --profile production --env production
+crombolo components middleware enable &quot;Old shop&quot; --workspace &quot;Spring sale&quot;</code></pre>
 <h2 id="components-new"><code>crombolo components new</code></h2>
 <p>Components/&lt;alias&gt;.tsx; the alias may carry folders. Each run acts again.</p>
 <pre><code>crombolo components new [&lt;alias&gt;] [--block &lt;block&gt;] [--folder] [--stage &lt;stage&gt;] [--workspace &lt;workspace&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>

@@ -50,7 +50,7 @@ interface Site {
   /** Its renderer in its process, made when it first changed a view. */
   own?: Renderer
   /** Its routes and middleware, as its process read them at a revision. */
-  modules?: { revision: string; pid: number; read: PlainModules }
+  modules?: { revision: string; pid: number | undefined; read: PlainModules }
 }
 
 /** What the workspace holds now, as one string: it moves with every write there. */
@@ -159,7 +159,7 @@ export function createWorkspaceSites(options: {
     const same = site.modules?.read.generation === read.generation
     site.modules = {
       revision,
-      pid: processes.pidOf(workspace.key) ?? 0,
+      pid: processes.pidOf(workspace.key),
       read: same && site.modules ? site.modules.read : read,
     }
     return site.modules.read

@@ -53,9 +53,22 @@ export const mark = defineRequestMiddleware(
 
     const toggle = (of: string) => list.locator(`uui-toggle[aria-label="${of}"]`)
     await expect(toggle(region)).toHaveAttribute('disabled')
-    await expect(toggle(shop)).not.toHaveAttribute('checked')
+    const isOn = () => toggle(shop).evaluate((one: HTMLInputElement) => one.checked)
+    expect(await isOn()).toBe(false)
     await toggle(shop).click()
-    await expect(toggle(shop)).toHaveAttribute('checked')
+    // The switch as the site has it, not as the click left it.
+    await expect
+      .poll(async () => {
+        const answer = await page.request.get('/crombolo/crombolo/api/middleware', {
+          headers: { 'crombolo-workspace': key },
+        })
+        const { middleware } = (await answer.json()) as {
+          middleware: Array<{ name: string; on: boolean }>
+        }
+        return middleware.find((one) => one.name === shop)?.on
+      })
+      .toBe(true)
+    expect(await isOn()).toBe(true)
     expect(await says()).not.toBe(shop)
 
     await list.getByRole('button', { name: `Move ${region} up` }).click()
