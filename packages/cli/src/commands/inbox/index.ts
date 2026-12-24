@@ -126,7 +126,7 @@ function itemLine(item: Item, states = false): string {
   if (item.kind === 'entry') {
     const review = !item.state || (item.state === 'submitted' && item.reviewed)
     const says = item.says ? `  ${item.says}` : ''
-    return `  ${item.form.name}  a form entry${review ? ' to review' : ''}, ${when(item.at)}${says}${review ? '' : item.state === 'submitted' ? '' : state}`
+    return `  ${item.form.name}  a form entry${review ? ' to review' : ''}, ${when(item.at)}${says}${review ? '' : item.state === 'submitted' ? '' : states ? `  (${item.state})` : ''}`
   }
   if (item.kind === 'translation') {
     const closed =

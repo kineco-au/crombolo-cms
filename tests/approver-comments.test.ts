@@ -392,7 +392,7 @@ describe(`approvers in a workspace's comments (${dialectUnderTest}, story 675)`,
     expect(talk.threads.map((t) => t.comments[0]?.text)).toEqual(['Photo credit?'])
   }, 120_000)
 
-  test('a merge set for later says when it goes live in the page’s history (story 714)', async () => {
+  test('a workspace scheduled for later is in the page’s history only once published (story 788)', async () => {
     const s = await site()
     const privacy = await s.page('Privacy')
     const key = await s.workspace('Winter', privacy, 'Privacy winter')
@@ -400,11 +400,9 @@ describe(`approvers in a workspace's comments (${dialectUnderTest}, story 675)`,
     const request = await s.send(key, at)
     await s.ok(s.decide(s.people.legal, request, 'approve'))
     await s.ok(s.decide(s.people.final, request, 'approve'))
-    const { workspaces: merges, versions } = await s.ok<{
-      workspaces: Array<{ id: string; versions: string[] }>
-      versions: Array<{ id: string; workspace?: string; draft: boolean }>
-    }>(s.call(s.people.editor, 'GET', `${HISTORY}/content/${privacy}/history`))
-    expect(merges).toMatchObject([{ name: 'Winter', goesLiveAt: at, live: false, draft: true }])
-    expect(versions[0]).toMatchObject({ draft: true, workspace: merges[0]?.id })
+    const { workspaces: merges } = await s.ok<{ workspaces: unknown[] }>(
+      s.call(s.people.editor, 'GET', `${HISTORY}/content/${privacy}/history`),
+    )
+    expect(merges).toEqual([])
   }, 120_000)
 })

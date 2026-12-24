@@ -153,7 +153,7 @@ export async function workspacesNowLive(
     }))
   const kept = await db.q
     .selectFrom('workspace')
-    .select(['name', 'now_live'])
+    .select(['id', 'name', 'now_live'])
     .where('state', '=', 'open')
     .where('now_live', 'is not', null)
     .orderBy('name')
@@ -166,6 +166,7 @@ export async function workspacesNowLive(
       .selectFrom('node')
       .select('text')
       .where('unique_id', 'in', pages)
+      .where((eb) => eb.or([eb('workspace_id', 'is', null), eb('workspace_id', '=', row.id)]))
       .orderBy('level')
       .orderBy('id')
       .execute()

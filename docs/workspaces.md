@@ -1402,7 +1402,8 @@ file's text before and after is noted in `.crombolo/publishing` in the site's fo
 (`publish-journal.ts`), and the note goes once the publish has ended. A server stopped between leaves the note.
 The next server to start on that folder, publish or run the timer reads it under the schema lock: a
 workspace the database says is published has its files finished, and any other has them put back. A file
-someone has changed since is left alone. The same holds for a publish by hand and several together.
+someone has changed since is left alone. The same holds for a publish by hand, several together,
+and a change reverted, which is known by its own record.
 
 ### Open at the upgrade (story 793)
 

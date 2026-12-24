@@ -19,7 +19,12 @@ import {
   WorkspaceFileRepository,
   WorkspaceRepository,
 } from '@crombolo/data'
-import { reconcileSiteFiles, siteFileDifferences, siteFileSourceFor } from '@crombolo/server'
+import {
+  reconcileSiteFiles,
+  recoverPublishes,
+  siteFileDifferences,
+  siteFileSourceFor,
+} from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 import { SCHEMA_TS, schemaTs } from './support/schema-files.ts'
@@ -315,6 +320,36 @@ describe(`changes (${dialectUnderTest})`, () => {
       workspace,
     )
     expect(((await read.json()) as { content: string }).content).toContain('Sale on')
+  })
+
+  test('a revert stays made, and one a server was stopped in is finished or put back whole', async () => {
+    const { h, root, send, saveView } = await site()
+    const target = join(root, 'components', 'parts', 'heading.tsx')
+    const [before, after] = ['Hello', 'Welcome'].map(
+      (w) => `export default () => <h1>${w}</h1>\n`,
+    ) as [string, string]
+    await saveView('/parts/heading.tsx', before)
+    const edit = (await list(h))[0]?.id as string
+    const { revertId } = (await (await send('POST', `${CHANGES}/${edit}/revert`, {})).json()) as {
+      revertId: string
+    }
+    const site_ = { siteDir: root, schemaDir: join(root, 'schema') }
+    expect(await recoverPublishes(h.server.db, site_, 'test')).toBe(0)
+    expect(readFileSync(target, 'utf8')).toBe(after)
+
+    const folder = join(root, '.crombolo', 'publishing')
+    for (const [change, start, end] of [
+      [revertId, before, after],
+      [crypto.randomUUID(), after, before],
+    ] as const) {
+      writeFileSync(target, start)
+      writeFileSync(
+        join(folder, 'left.json'),
+        JSON.stringify({ workspaces: [], change, files: [{ target, before, after }] }),
+      )
+      expect(await recoverPublishes(h.server.db, site_, 'test')).toBe(1)
+      expect(readFileSync(target, 'utf8')).toBe(end)
+    }
   })
 
   test('only an administrator reverts a change', async () => {

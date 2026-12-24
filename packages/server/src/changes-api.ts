@@ -104,6 +104,7 @@ async function pagesSaid(db: Db, pages: readonly TransferChange[]) {
           .innerJoin('document as d', 'd.node_id', 'n.id')
           .select(['n.unique_id'])
           .where('n.unique_id', 'in', part)
+          .where('n.workspace_id', 'is', null)
           .where('d.published', '=', db.dialect.boolValue(true) as boolean)
           .execute(),
       )
@@ -270,6 +271,7 @@ export function createChangesApi(
           await written.setStatus(id, 'reverted')
         }
 
+        undo.change = reverting
         // Then its files, each as it was before the change.
         if (items.length > 0 && schema) {
           await filesInTheWay(
@@ -317,6 +319,7 @@ export function createChangesApi(
       throw error
     }
     await applied?.after()
+    undo.over()
 
     let reopened: string | undefined
     if (toWorkspace) reopened = await reopen(change.name ?? 'A change', items, pages, principal)

@@ -1324,7 +1324,7 @@ export function createWorkspaceSchema(
       // Story 788: noted before the first is written, for a server stopped before the commit.
       const write = (entries: ReadonlyArray<[string, string | null]>) => {
         if (undo.rehearsing || entries.length === 0) return
-        undo.whenOver(openJournal(config.siteDir, undo.workspaces, entries))
+        undo.whenOver(openJournal(config.siteDir, undo, entries))
         undo.keep(() => writeOut(entries))
       }
       // Each file as the change records it (story 381): its text before and after.

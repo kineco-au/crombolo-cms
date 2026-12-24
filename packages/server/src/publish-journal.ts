@@ -31,6 +31,8 @@ interface JournalFile {
 interface Journal {
   /** The workspaces published together, by id: all of them are published, or none. */
   workspaces: number[]
+  /** The change it makes, where it publishes no workspace: made once the database has it. */
+  change?: string
   files: JournalFile[]
 }
 
@@ -65,14 +67,15 @@ const leftAt = (now: string | null, from: string | null, to: string | null): boo
 /** Notes the files a publish is about to write; answers how to say it is over. */
 export function openJournal(
   siteDir: string,
-  workspaces: readonly number[],
+  made: { workspaces: readonly number[]; change?: string },
   entries: ReadonlyArray<readonly [target: string, text: string | null]>,
 ): () => void {
   const folder = folderOf(siteDir)
   mkdirSync(folder, { recursive: true })
   const file = join(folder, `${crypto.randomUUID()}.json`)
   const journal: Journal = {
-    workspaces: [...workspaces],
+    workspaces: [...made.workspaces],
+    ...(made.change ? { change: made.change } : {}),
     files: entries.map(([target, after]) => ({ target, before: textAt(target), after })),
   }
   const handle = openSync(`${file}.part`, 'w')
@@ -110,6 +113,24 @@ async function intoStore(site: JournalSite, files: readonly JournalFile[]): Prom
     }
 }
 
+async function wasMade(db: Db, { workspaces, change }: Journal): Promise<boolean> {
+  const row = change
+    ? await db.q
+        .selectFrom('content_transfer_run')
+        .select('id')
+        .where('id', '=', change)
+        .executeTakeFirst()
+    : workspaces.length > 0
+      ? await db.q
+          .selectFrom('workspace')
+          .select('id')
+          .where('id', 'in', workspaces)
+          .where('state', '=', 'merged')
+          .executeTakeFirst()
+      : undefined
+  return row !== undefined
+}
+
 /**
  * Finishes, or puts back, the files of each publish a server was stopped in. Under the schema
  * lock, which a publish still running holds: one is never taken from under it.
@@ -120,13 +141,7 @@ export async function recoverPublishes(db: Db, site: JournalSite, by: string): P
     let recovered = 0
     for (const file of journalsIn(site.siteDir)) {
       const journal = JSON.parse(readFileSync(file, 'utf8')) as Journal
-      const published = await db.q
-        .selectFrom('workspace')
-        .select('id')
-        .where('id', 'in', journal.workspaces)
-        .where('state', '=', 'merged')
-        .execute()
-      const made = published.length > 0
+      const made = await wasMade(db, journal)
       for (const { target, before, after } of journal.files) {
         const now = textAt(target)
         const ours = made ? leftAt(now, before, after) : leftAt(now, after, after)

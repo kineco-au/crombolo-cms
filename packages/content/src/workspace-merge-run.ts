@@ -154,6 +154,8 @@ export class MergeUndo {
   #restores: Array<() => void> = []
   #ended: Array<() => void> = []
   #undone = false
+  /** The change being made, where it publishes no workspace: a revert's. */
+  change?: string
 
   constructor(
     /** The workspaces merged together, by id. */

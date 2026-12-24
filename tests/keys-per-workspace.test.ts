@@ -106,6 +106,11 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
     count: 1,
     why: "a template's derived key, which only a Main template takes: a workspace makes none",
   },
+  'packages/data/src/schema/published-names.ts': { count: 1, why: 'permission keys, not nodes' },
+  'packages/data/src/schema/workspace-now-live.ts': {
+    count: 1,
+    why: "the names of a workspace's pages: Main's and its own only",
+  },
   'packages/data/src/schema/pruned-permissions.ts': { count: 2, why: 'permission keys, not nodes' },
   'packages/data/src/search.ts': { count: 1, why: 'checks a hit still exists; either row will do' },
   'packages/schema/src/check.ts': { count: 2, why: 'types' },
@@ -120,8 +125,12 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
   'packages/server/src/adapters/elements.ts': { count: 1, why: "Main's element type" },
   'packages/server/src/approvals.ts': { count: 1, why: 'a content type' },
   'packages/server/src/change-transfer.ts': {
-    count: 1,
-    why: 'types read by their type row',
+    count: 2,
+    why: "types read by their type row; a page's versions, Main's only (publishedBy)",
+  },
+  'packages/server/src/changes-api.ts': {
+    count: 3,
+    why: "a media item's type, which every copy shares, and the type's own key; a page live, Main's only",
   },
   'packages/server/src/entry-pages.ts': {
     count: 1,
