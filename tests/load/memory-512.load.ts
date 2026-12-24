@@ -159,12 +159,6 @@ const steps: Record<Step, () => Promise<unknown>> = {
         },
         key,
       )
-      await json(
-        'PUT',
-        `${API}/document/${page}/publish`,
-        { publishSchedules: [{ culture: null }] },
-        key,
-      )
     }
     await approve(key, true)
   },
