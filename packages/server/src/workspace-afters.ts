@@ -57,14 +57,20 @@ export function createChildAfters(send: (message: ChildAfterAsked | ChildAfterRa
   let next = 1
 
   /** Runs an action, a route or a middleware the node asked for as `id`. */
-  const within = async <T>(id: number, run: () => Promise<T>): Promise<T> => {
+  const within = async <T>(
+    id: number,
+    run: () => Promise<T>,
+    /** Gives what it asks for what it lacks itself, such as `site()` in a middleware. */
+    asker: <R>(work: () => R) => R = (work) => work(),
+  ): Promise<T> => {
     let over = false
     const port = {
       ask(given: AfterRun) {
         if (over)
           throw new Error('after() was called once the work it belongs to had ended: `await` it.')
         const task = next++
-        kept.set(task, { run: given, here: AsyncLocalStorage.snapshot() })
+        const here = AsyncLocalStorage.snapshot()
+        kept.set(task, { run: given, here: (work) => here(() => asker(work)) })
         send({ type: 'after-asked', id, task })
       },
     }

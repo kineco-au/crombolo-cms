@@ -179,7 +179,6 @@ describe('the Middleware row’s words', () => {
       'section/content/structure/middleware?module=shop%2Fb.ts',
     )
     expect(middlewareReadOnlyWords('locked')).toContain("can't be changed on this site")
-    expect(middlewareReadOnlyWords('workspace')).toBe('Middleware is changed in Main.')
     expect(middlewareReadOnlyWords(null)).toBeUndefined()
   })
 

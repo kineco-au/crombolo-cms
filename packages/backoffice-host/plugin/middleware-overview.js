@@ -121,7 +121,7 @@ export default class CromboloMiddlewareOverviewElement extends UmbLitElement {
                 <uui-toggle
                   aria-label=${one.name}
                   .checked=${one.on}
-                  ?disabled=${!this._list.switchable}
+                  ?disabled=${!this._list.switchable && !one.offInMain}
                   @change=${(event) => this.#turn(event, one)}
                 ></uui-toggle>
                 ${this._list.editable ? [this.#move(one, 'up'), this.#move(one, 'down')] : nothing}`

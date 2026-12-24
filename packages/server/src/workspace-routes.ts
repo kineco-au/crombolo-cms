@@ -222,7 +222,7 @@ export function createWorkspaceRoutes(options: {
       workspace: Named,
       changes: ReadonlyMap<string, string | null>,
     ): Promise<{ routes: DeclaredRoute[]; problems: string[] }> {
-      const { routes, problems } = await options.sites.tryRoutes(workspace, changes)
+      const { routes, problems } = (await options.sites.tryModules(workspace, changes)).routes
       return {
         routes,
         problems: [

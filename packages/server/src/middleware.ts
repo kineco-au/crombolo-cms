@@ -4,6 +4,7 @@
  * stops while a middleware waits on `next()`, so crombolo's own work never
  * counts against it. docs/rendering.md, "Middleware".
  */
+import { AsyncLocalStorage } from 'node:async_hooks'
 import type {
   Matcher,
   MatcherCondition,
@@ -87,6 +88,18 @@ export function matches(
   })
 }
 
+/** The clock of the middleware running now, for one whose code runs elsewhere (story 771). */
+export interface MiddlewareClock {
+  /** Does work of crombolo's own, which is not the middleware's time. */
+  uncounted<T>(work: () => Promise<T>): Promise<T>
+  /** Aborted as the chain's time runs out. */
+  signal: AbortSignal
+}
+
+const clocks = new AsyncLocalStorage<MiddlewareClock>()
+
+export const middlewareClock = (): MiddlewareClock | undefined => clocks.getStore()
+
 /** Runs one handler, its clock stopped while it waits on `next()`. */
 function timed(
   name: string,
@@ -98,6 +111,9 @@ function timed(
     let settled = false
     let timer: ReturnType<typeof setTimeout> | undefined
     let armedAt = 0
+    // How many of `next()` it waits on: its clock is stopped until the last is answered.
+    let waits = 0
+    const late = new AbortController()
     const arm = () => {
       armedAt = Date.now()
       if (!Number.isFinite(budget.remainingMs)) return
@@ -106,33 +122,40 @@ function timed(
           if (settled) return
           settled = true
           budget.remainingMs = 0
-          reject(
-            new MiddlewareError(
-              name,
-              `${name} took longer than the middleware chain's time limit.`,
-            ),
+          const error = new MiddlewareError(
+            name,
+            `${name} took longer than the middleware chain's time limit.`,
           )
+          reject(error)
+          late.abort(error)
         },
         Math.max(0, budget.remainingMs),
       )
     }
     const pause = () => {
+      if (waits > 0) return
       clearTimeout(timer)
       if (Number.isFinite(budget.remainingMs)) budget.remainingMs -= Date.now() - armedAt
     }
     arm()
-    const waiting = async (request?: Request) => {
+    const uncounted = async <T>(work: () => Promise<T>): Promise<T> => {
       pause()
+      waits++
       try {
+        return await work()
+      } finally {
+        waits--
+        if (!settled && waits === 0) arm()
+      }
+    }
+    const waiting = (request?: Request) =>
+      uncounted(async () => {
         const answer = await next(request)
         heldAnswer(answer)
         return answer
-      } finally {
-        if (!settled) arm()
-      }
-    }
+      })
     Promise.resolve()
-      .then(() => run(waiting))
+      .then(() => clocks.run({ uncounted, signal: late.signal }, () => run(waiting)))
       .then(
         (response) => {
           if (settled) return

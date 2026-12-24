@@ -74,6 +74,9 @@ export const STEPS = [
 export const middlewareReadOnlyWords = (because) =>
   because === 'locked'
     ? "Middleware is kept with the site's code, which can't be changed on this site."
-    : because === 'workspace'
-      ? 'Middleware is changed in Main.'
-      : undefined
+    : undefined
+
+const CHANGE_WORDS = { added: 'Added', removed: 'Taken away', changed: 'Changed', order: 'Order' }
+
+/** How a merge's row begins: "Added", "Taken away", "Changed", or "Order" for a stage's. */
+export const middlewareWord = ({ change }) => CHANGE_WORDS[change] ?? change

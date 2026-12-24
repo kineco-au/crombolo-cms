@@ -203,6 +203,7 @@ export function createChangesApi(
               conflicts: [],
               problems: [],
               routes: [],
+              middleware: [],
               refusals: [],
               change: 'breaking',
               items: [],

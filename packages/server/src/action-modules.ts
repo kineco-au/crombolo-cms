@@ -23,6 +23,10 @@ export const isActionPath = (path: string): boolean =>
 export const isRoutePath = (path: string): boolean =>
   path.startsWith(`components/${ROUTES_DIR}/`) && MODULE.test(path) && !path.endsWith('.d.ts')
 
+/** Whether a path as a change or a workspace names it (`components/middleware/…`) is a middleware module (story 771). */
+export const isMiddlewarePath = (path: string): boolean =>
+  path.startsWith(`components/${MIDDLEWARE_DIR}/`) && MODULE.test(path) && !path.endsWith('.d.ts')
+
 /** A module's key, its path under `components/actions/` without its extension: `shop/cart`. */
 export const actionModuleKey = (path: string): string =>
   path

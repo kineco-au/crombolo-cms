@@ -48,11 +48,15 @@ export interface SentBody {
   sent: Promise<void>
   /** Stops reading it, telling the other side nothing. */
   stop(why: string): void
+  /** Takes back one nobody has begun to read, left as it was; false where someone has. */
+  release(): boolean
 }
 
 /** A body arriving from the other side. */
 export interface ReceivedBody {
   stream: ReadableStream<Uint8Array>
+  /** Whether any of it has been asked for, or something holds it to read. */
+  readonly begun: boolean
   /** Ends it as failed, telling the other side nothing. */
   stop(why: string): void
 }
@@ -64,9 +68,13 @@ export function createBodies(post: (message: BodyMessage) => void) {
   let next = 1
 
   return {
-    /** Offers a body, read in the context this is called in; throws where it is being read already. */
+    /**
+     * Offers a body, read in the context this is called in; throws where it is being read already.
+     * It is not touched until the other side asks for some of it.
+     */
     send(stream: ReadableStream<Uint8Array>): SentBody {
-      const reader = stream.getReader()
+      if (stream.locked) throw new TypeError('The body is being read already.')
+      let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
       const here = AsyncLocalStorage.snapshot()
       const body = next++
       let rest: Uint8Array | undefined
@@ -87,6 +95,7 @@ export function createBodies(post: (message: BodyMessage) => void) {
         try {
           let bytes = rest
           while (!bytes || bytes.byteLength === 0) {
+            reader ??= stream.getReader()
             const { done, value } = await reader.read()
             if (over) return
             if (done) {
@@ -103,7 +112,7 @@ export function createBodies(post: (message: BodyMessage) => void) {
           if (over) return
           post({ type: 'body-end', body, error: words(error) })
           settle()
-          reader.cancel(error).catch(() => {})
+          reader?.cancel(error).catch(() => {})
         } finally {
           reading = false
         }
@@ -111,15 +120,21 @@ export function createBodies(post: (message: BodyMessage) => void) {
       const stop = (why: string) => {
         if (over) return
         settle()
-        here(() => reader.cancel(new Error(why))).catch(() => {})
+        here(() => (reader ?? stream).cancel(new Error(why))).catch(() => {})
+      }
+      const release = () => {
+        if (over || reader) return false
+        settle()
+        return true
       }
       sending.set(body, { pull: () => void here(piece), stop })
-      return { body, sent, stop }
+      return { body, sent, stop, release }
     },
 
     /** The body the other side offers as `body`. */
     receive(body: number): ReceivedBody {
       let wanted: (() => void) | undefined
+      let asked = false
       const given = () => {
         wanted?.()
         wanted = undefined
@@ -143,6 +158,7 @@ export function createBodies(post: (message: BodyMessage) => void) {
           pull: () =>
             new Promise<void>((resolve) => {
               wanted = resolve
+              asked = true
               post({ type: 'body-pull', body })
             }),
           cancel(why) {
@@ -153,7 +169,13 @@ export function createBodies(post: (message: BodyMessage) => void) {
         },
         { highWaterMark: 0 },
       )
-      return { stream, stop: (why) => receiving.get(body)?.end(why) }
+      return {
+        stream,
+        get begun() {
+          return asked || stream.locked
+        },
+        stop: (why) => receiving.get(body)?.end(why),
+      }
     },
 
     /** Tells the other side a body it offers will not be read. */

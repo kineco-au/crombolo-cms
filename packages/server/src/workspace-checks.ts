@@ -411,6 +411,7 @@ export function createWorkspaceChecks(options: WorkspaceCheckOptions) {
         files: filesOut,
         // Story 769: the addresses a merge adds, takes away or changes, said first.
         routes: filePlan?.routes ?? [],
+        middleware: filePlan?.middleware ?? [],
         // Story 645: the actions it adds, changes or removes, shown apart from the rest.
         actions: changedActions(
           merged.map((f) => ({ path: f.path, before: f.base, after: f.now })),

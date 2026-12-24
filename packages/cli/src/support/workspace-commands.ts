@@ -105,6 +105,30 @@ export function sayRoutes(io: Io, routes: ChangedRoutes | undefined): void {
   }
 }
 
+/** What a change does to the site's middleware, as the server says it (story 771). */
+export type ChangedMiddleware = Array<{
+  name: string
+  change: 'added' | 'removed' | 'changed' | 'order'
+  stage: string
+  says: string
+  badges: string[]
+}>
+
+const BADGE_SAYS: Record<string, string> = {
+  'Runs on every page': 'runs on every page',
+  'Not run': 'is not run',
+  'Stays off': 'is off on the live site, and stays off after the merge',
+}
+
+/** Says each middleware a change adds, takes away or changes, and a stage's new order. */
+export function sayMiddleware(io: Io, middleware: ChangedMiddleware | undefined): void {
+  for (const m of middleware ?? []) {
+    const word = m.change === 'order' ? 'order' : (ROUTE_WORDS[m.change] ?? m.change)
+    io.say(`  middleware  ${word.padEnd(10)} ${m.change === 'order' ? '' : `${m.name}  `}${m.says}`)
+    for (const badge of m.badges) io.say(`    ${m.name} ${BADGE_SAYS[badge] ?? badge}.`)
+  }
+}
+
 export interface Merged {
   merged: boolean
   blockers: string[]

@@ -3,8 +3,6 @@
  * of the components, run where its config lists `componentMiddleware()`, and turned off and on
  * without a change to code. docs/rendering.md, "Middleware kept with the components".
  */
-import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import {
   isComponentMiddleware,
   type Matcher,
@@ -21,6 +19,7 @@ import {
   type LoadedMiddleware,
   loadMiddleware,
 } from '@crombolo/render'
+import type { CromboloConfig } from './config.ts'
 import { type AnyMiddleware, MiddlewareError, middlewareName } from './middleware.ts'
 import { withOrder } from './middleware-order.ts'
 import { routeModulePaths } from './site-routes.ts'
@@ -34,7 +33,7 @@ export interface MiddlewareSet extends Record<MiddlewareStage, readonly AnyMiddl
   stamp: string
 }
 
-const NOTHING: MiddlewareSet = { request: [], route: [], page: [], stamp: '' }
+export const NOTHING: MiddlewareSet = { request: [], route: [], page: [], stamp: '' }
 
 const PREFIX = `components/${MIDDLEWARE_DIR}/`
 
@@ -71,6 +70,22 @@ export function withComponents(chain: AnyChain | undefined, set: MiddlewareSet):
     stamp: set.stamp,
   }
 }
+
+const serving = new WeakMap<object, () => readonly LoadedMiddleware[] | undefined>()
+
+/** Names what a running server has loaded, for the checks that are given its config. */
+export function servesMiddleware(
+  config: object,
+  now: () => readonly LoadedMiddleware[] | undefined,
+): void {
+  serving.set(config, now)
+}
+
+/** The site's own middleware: the running server's, or as its files have it. */
+export const siteMiddlewareNow = async (
+  config: Pick<CromboloConfig, 'componentsDir'>,
+): Promise<readonly LoadedMiddleware[]> =>
+  serving.get(config)?.() ?? (await loadMiddleware(config.componentsDir)).middleware
 
 /** Main's middleware modules, by their path under `components/middleware/`. */
 export const middlewareModulePaths = (componentsDir: string): string[] =>
@@ -178,6 +193,28 @@ export function followed(
 const same = (a: readonly TurnedOff[], b: readonly TurnedOff[]) =>
   JSON.stringify(a) === JSON.stringify(b)
 
+/** What runs of these, by stage: those of a stage the config lists the entry in go into `stamp`. */
+export function middlewareSet(
+  chain: AnyChain | undefined,
+  loaded: readonly LoadedMiddleware[],
+  without: ReadonlySet<LoadedMiddleware>,
+  /** What else the stamp changes with. */
+  of: string,
+): MiddlewareSet {
+  const running = loaded.filter((one) => !without.has(one))
+  const stageOf = (stage: MiddlewareStage) =>
+    running.map(({ middleware }) => middleware).filter((one) => one.stage === stage)
+  const names = running
+    .filter(({ middleware }) => listsComponents(chain, middleware.stage))
+    .map(({ middleware }) => middleware.name)
+  return {
+    request: stageOf('request'),
+    route: stageOf('route'),
+    page: stageOf('page'),
+    stamp: names.length === 0 ? '' : Bun.hash([of, ...names].join('\u0000')).toString(36),
+  }
+}
+
 /** What runs of the site's own middleware, and what is turned off. */
 export function createSiteMiddleware(options: {
   db: Db
@@ -233,6 +270,10 @@ export function createSiteMiddleware(options: {
   return {
     /** Whether `CROMBOLO_COMPONENT_MIDDLEWARE` lets any run. */
     on,
+    /** Whether the config lists `componentMiddleware()` in any stage. */
+    listed: isListed,
+    /** What is turned off, as last read. */
+    off: () => off,
     load,
     loaded: loadedNow,
     /** What runs now where the entry is listed; it throws rather than pass one over that is not loaded. */
@@ -247,20 +288,7 @@ export function createSiteMiddleware(options: {
         )
       }
       if (kept?.loaded === loaded && kept.off === off) return kept.set
-      const without = offNow(loaded)
-      const running = loaded.filter((one) => !without.has(one))
-      const stageOf = (stage: MiddlewareStage) =>
-        running.map(({ middleware }) => middleware).filter((one) => one.stage === stage)
-      const names = running
-        .filter(({ middleware }) => listsComponents(chain, middleware.stage))
-        .map(({ middleware }) => middleware.name)
-      const set: MiddlewareSet = {
-        request: stageOf('request'),
-        route: stageOf('route'),
-        page: stageOf('page'),
-        stamp:
-          names.length === 0 ? '' : Bun.hash([hash ?? '', ...names].join('\u0000')).toString(36),
-      }
+      const set = middlewareSet(chain, loaded, offNow(loaded), hash ?? '')
       kept = { loaded, off, set }
       return set
     },
@@ -318,13 +346,19 @@ export interface ListedMiddleware {
   /** False only where it was turned off by itself. */
   on: boolean
   notRun: NotRun | null
+  /** In a workspace, one off live, which it may turn on for itself (story 771). */
+  offInMain?: true
 }
 
 /** Every middleware the site has, by stage and in the order they run. */
 export function listedMiddleware(
   chain: AnyChain | undefined,
   loaded: readonly LoadedMiddleware[],
-  options: { off: ReadonlySet<LoadedMiddleware>; on: boolean },
+  options: {
+    off: ReadonlySet<LoadedMiddleware>
+    on: boolean
+    offInMain?: ReadonlySet<LoadedMiddleware>
+  },
 ): ListedMiddleware[] {
   return MIDDLEWARE_STAGES.flatMap((stage) => {
     const entry = listsComponents(chain, stage)
@@ -341,6 +375,7 @@ export function listedMiddleware(
           from: { kind: 'site', module: file.slice(PREFIX.length), exported },
           on: !off,
           notRun: !entry ? 'stage' : !options.on ? 'all-off' : off ? 'off' : null,
+          ...(options.offInMain?.has(one) ? { offInMain: true as const } : {}),
         }
       })
     const own = (chain?.[stage] ?? []).flatMap((one, index): ListedMiddleware[] => {
@@ -432,7 +467,7 @@ export function numbersFor(
 
 /** The files that move one up or down in its stage, by path under `components/`, or why not. */
 export function moveInFiles(
-  componentsDir: string,
+  read: (key: string) => string | undefined,
   loaded: readonly LoadedMiddleware[],
   name: string,
   direction: 'up' | 'down',
@@ -452,9 +487,8 @@ export function moveInFiles(
   const changes = new Map<string, { before: string; after: string }>()
   for (const [one, order] of numbersFor(stage, wanted)) {
     const key = one.file.replace(/^components\//, '')
-    const path = join(componentsDir, ...key.split('/'))
-    if (!existsSync(path)) return { problem: `${one.file} is no longer there.` }
-    const before = changes.get(key)?.before ?? readFileSync(path, 'utf8')
+    const before = changes.get(key)?.before ?? read(key)
+    if (before === undefined) return { problem: `${one.file} is no longer there.` }
     const after = withOrder(changes.get(key)?.after ?? before, one.exported, order)
     if (after === undefined) return { problem: cannotMove(one) }
     changes.set(key, { before, after })

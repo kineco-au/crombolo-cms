@@ -3,9 +3,11 @@ import { BaseCommand } from '../../base.ts'
 import { workSite } from '../../support/work-site.ts'
 import {
   type ChangedActions,
+  type ChangedMiddleware,
   type ChangedRoutes,
   onSite,
   sayActions,
+  sayMiddleware,
   sayRoutes,
   siteFlags,
   whereField,
@@ -45,6 +47,8 @@ export default class WorkspaceDiff extends BaseCommand {
       { name: 'files', type: 'array', items: { type: 'object' } },
       // Story 769: the addresses a merge adds, takes away or changes.
       { name: 'routes', type: 'array', items: { type: 'object' } },
+      // Story 771: the middleware a merge adds, takes away or changes, and the order they run in.
+      { name: 'middleware', type: 'array', items: { type: 'object' } },
       // Story 645: the action modules among the files, with their actions' ids.
       { name: 'actions', type: 'array', items: { type: 'object' } },
       { name: 'conflicts', type: 'array', items: { type: 'object' } },
@@ -60,9 +64,11 @@ export default class WorkspaceDiff extends BaseCommand {
           pages: Array<{ name: string; fields: Array<{ field: string }> }>
           files: Array<{ path: string }>
           routes?: ChangedRoutes
+          middleware?: ChangedMiddleware
           actions?: ChangedActions
         }>('GET', `workspaces/${chosen?.key}/diff?against=${flags.against}`)
         sayRoutes(this, diff.routes)
+        sayMiddleware(this, diff.middleware)
         for (const p of diff.pages)
           for (const f of p.fields) this.say(`  page  ${p.name}  ${f.field.split('|')[0]}`)
         sayActions(this, diff.actions)
@@ -72,6 +78,7 @@ export default class WorkspaceDiff extends BaseCommand {
           pages: diff.pages,
           files: diff.files,
           routes: diff.routes ?? [],
+          middleware: diff.middleware ?? [],
           actions: diff.actions ?? [],
           conflicts: [],
         }
@@ -102,6 +109,7 @@ export default class WorkspaceDiff extends BaseCommand {
           pages: body.pages ?? [],
           files: body.files ?? [],
           routes: [],
+          middleware: [],
           actions: body.actions ?? [],
           conflicts: body.conflicts ?? [],
         }

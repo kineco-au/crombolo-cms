@@ -1220,7 +1220,7 @@ export const SignUp = defineForm({ name: 'Sign up', type: trader, fields: ['name
     })
     expect(refused.status).toBe(403)
     expect(((await refused.json()) as { refusals: string[] }).refusals).toContain(
-      'You may not change the site’s templates, actions, routes, stylesheets or scripts.',
+      'You may not change the site’s templates, actions, routes, middleware, stylesheets or scripts.',
     )
     expect(MAIN_CART()).toBe(CART)
   })

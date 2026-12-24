@@ -17,8 +17,10 @@
  * Story 772: `after-asked` tells of an `after()`, which `after` has it run once the node has sent
  * the answer (`workspace-afters.ts`).
  * Story 769: `route` runs one of the workspace's own routes, answered by `routed` before its body,
- * which is streamed (`workspace-streams.ts`), and by `route-over` once it has ended; `try-routes`
- * says what its routes would be with files changed.
+ * which is streamed (`workspace-streams.ts`), and by `route-over` once it has ended; `try-modules`
+ * says what its routes and middleware would be with files changed.
+ * Story 771: `middleware` runs one of its own middleware, answered by `middled` and `route-over`;
+ * each `next()` goes to the node as `middleware-next`, answered by `middleware-nexted`.
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks'
@@ -73,6 +75,18 @@ import {
   type ChildAfterRan,
   createChildAfters,
 } from './workspace-afters.ts'
+import {
+  type ChildMiddled,
+  type ChildMiddleware,
+  type ChildMiddlewareCut,
+  type ChildMiddlewareReady,
+  type ChildNext,
+  type ChildNexted,
+  type CrossedPage,
+  createChildMiddleware,
+  type PlainMiddleware,
+  plainMiddleware,
+} from './workspace-middleware-calls.ts'
 import { FormPostRefused } from './workspace-posts.ts'
 import {
   type ChildRoute,
@@ -116,6 +130,8 @@ export interface ChildInit {
   schemaDir: string
   /** Where the back office is, which no route may take. */
   backOfficePath: string
+  /** `CROMBOLO_COMPONENT_MIDDLEWARE`. */
+  componentMiddleware: boolean
   renderTimeoutMs: number
   services: ServicesInit
   /** Story 727: the site's config gives a rule for where to intercept, which the node asks. */
@@ -206,19 +222,26 @@ export interface ChildViews {
   id: number
 }
 
-/** Story 769: its routes with files changed, by path under `components/`; nothing is kept. */
-export interface ChildTryRoutes {
-  type: 'try-routes'
+/** A generation's routes (story 769) and middleware (story 771), as the node is told of them. */
+export interface PlainModules {
+  generation: string
+  routes: PlainRoute[]
+  middleware: PlainMiddleware[]
+}
+
+/** Story 769: its modules with files changed, by path under `components/`; nothing is kept. */
+export interface ChildTryModules {
+  type: 'try-modules'
   id: number
   changes: Array<[string, string | null]>
 }
 
-/** What `try-routes` came to; `error` where its views could not be read at all. */
-export interface ChildTriedRoutes {
-  type: 'tried-routes'
+/** What `try-modules` came to; `error` where its views could not be read at all. */
+export interface ChildTriedModules {
+  type: 'tried-modules'
   id: number
-  routes: PlainRoute[]
-  problems: string[]
+  routes: { routes: PlainRoute[]; problems: string[] }
+  middleware: { middleware: PlainMiddleware[]; problems: string[] }
   error?: string
 }
 
@@ -246,7 +269,10 @@ type ChildMessage =
   | ChildAfterOver
   | ChildRoute
   | ChildRouteCut
-  | ChildTryRoutes
+  | ChildTryModules
+  | ChildMiddleware
+  | ChildMiddlewareCut
+  | ChildNexted
   | BodyMessage
 
 export type ChildAnswer =
@@ -254,7 +280,10 @@ export type ChildAnswer =
   | ChildRouted
   | ChildRouteOver
   | ChildRouteHeard
-  | ChildTriedRoutes
+  | ChildTriedModules
+  | ChildMiddlewareReady
+  | ChildNext
+  | ChildMiddled
   | ChildActed
   | ChildAfterAsked
   | ChildAfterRan
@@ -277,8 +306,8 @@ export type ChildAnswer =
       intercepted?: InterceptedOperation[]
       /** Story 748: what the forms of its views say, where only they were asked for. */
       siteForms?: SiteForms
-      /** Story 769: its routes, asked for the same way, or why none can answer. */
-      siteRoutes?: { generation: string; routes: PlainRoute[] } | { unloaded: string }
+      /** Its routes and middleware, asked for the same way, or why it has none to run. */
+      modules?: PlainModules | { unloaded: string }
     }
 
 let db: Db | undefined
@@ -353,6 +382,7 @@ async function init(message: ChildInit) {
       componentsDir: message.componentsDir,
       schemaDir: message.schemaDir,
       backOfficePath: message.backOfficePath,
+      componentMiddleware: message.componentMiddleware,
       renderTimeoutMs: message.renderTimeoutMs,
     },
     cache,
@@ -373,7 +403,7 @@ const placeHere = (place: InterceptPlace): InterceptPlace =>
   workspace && place.workspace !== undefined ? { ...place, workspaceKey: workspace.key } : place
 
 /** The page to render: the published one, or its draft as preview shows it. */
-async function contentOf(message: ChildRender) {
+async function contentOf(message: CrossedPage & { draft?: boolean }) {
   if (!cache || !db || !schema || !workspace) return undefined
   if (message.node) {
     const snapshot = await cache.snapshot()
@@ -399,10 +429,7 @@ async function contentOf(message: ChildRender) {
 
 async function render(message: ChildRender) {
   if (!cache || !views || !workspace || !db) return
-  if (message.revision !== revision) {
-    cache.invalidate()
-    revision = message.revision
-  }
+  bringCache(message.revision)
   try {
     const renderer = await views.rendererFor(workspace, cache)
     const content = await contentOf(message)
@@ -462,26 +489,51 @@ async function bringViews(message: ChildViews) {
   const answer = { type: 'rendered', id: message.id } as const
   try {
     const siteForms = (await views.formsFor(workspace, cache)) ?? NO_FORMS
-    const own = await views.routesFor(workspace, cache)
-    const siteRoutes =
-      own && 'routes' in own
-        ? { generation: own.generation, routes: own.routes.map(plainRoute) }
+    const own = await views.modulesFor(workspace, cache)
+    const modules =
+      own && 'generation' in own
+        ? {
+            generation: own.generation,
+            routes: own.routes.map(plainRoute),
+            middleware: own.middleware.map(plainMiddleware),
+          }
         : own
-    send({ ...answer, status: 'ok', siteForms, ...(siteRoutes ? { siteRoutes } : {}) })
+    send({ ...answer, status: 'ok', siteForms, ...(modules ? { modules } : {}) })
   } catch (error) {
     send({ ...answer, status: 'error', error: String(error) })
   }
 }
 
-/** Story 769: what the workspace's routes would be with these files changed. */
-async function tryRoutes({ id, changes }: ChildTryRoutes) {
+/** Story 769: what the workspace's routes and middleware would be with these files changed. */
+async function tryModules({ id, changes }: ChildTryModules) {
   if (!cache || !views || !workspace) return
   try {
-    const { routes, problems } = await views.tryRoutes(workspace, new Map(changes), cache)
-    send({ type: 'tried-routes', id, routes: routes.map(plainRoute), problems })
+    const { routes, middleware } = await views.tryModules(workspace, new Map(changes), cache)
+    send({
+      type: 'tried-modules',
+      id,
+      routes: { routes: routes.routes.map(plainRoute), problems: routes.problems },
+      middleware: {
+        middleware: middleware.middleware.map(plainMiddleware),
+        problems: middleware.problems,
+      },
+    })
   } catch (error) {
-    send({ type: 'tried-routes', id, routes: [], problems: [], error: String(error) })
+    send({
+      type: 'tried-modules',
+      id,
+      routes: { routes: [], problems: [] },
+      middleware: { middleware: [], problems: [] },
+      error: String(error),
+    })
   }
+}
+
+/** Starts the cache again where the workspace has moved on since. */
+function bringCache(now: string) {
+  if (now === revision) return
+  cache?.invalidate()
+  revision = now
 }
 
 /** Story 769: the workspace's own routes, each run in the place and with the services of its caller. */
@@ -490,15 +542,12 @@ const routes = createChildRoutes({
   send,
   async prepare(message, intercepted) {
     if (!cache || !views || !workspace || !services) return undefined
-    if (message.revision !== revision) {
-      cache.invalidate()
-      revision = message.revision
-    }
+    bringCache(message.revision)
     const asked = [workspace, message.generation, message.file, message.name] as const
     let route = views.routeIn(...asked)
     if (!route) {
       // Started again since the node read them: its files have not been read yet.
-      await views.routesFor(workspace, cache)
+      await views.modulesFor(workspace, cache)
       route = views.routeIn(...asked)
     }
     if (!route) return undefined
@@ -524,6 +573,46 @@ const routes = createChildRoutes({
               },
               site,
               () => afters.within(message.id, run),
+            ),
+        ),
+    }
+  },
+})
+
+/** Story 771: the workspace's own middleware, each run at its request's place, as Main's are. */
+const middleware = createChildMiddleware({
+  bodies,
+  send,
+  async prepare(message, intercepted) {
+    if (!cache || !views || !workspace || !services) return undefined
+    bringCache(message.revision)
+    const asked = [workspace, message.generation, message.file, message.exported] as const
+    let loaded = views.middlewareIn(...asked)
+    if (!loaded) {
+      await views.modulesFor(workspace, cache)
+      loaded = views.middlewareIn(...asked)
+    }
+    if (!loaded) return undefined
+    const page = message.page && (await contentOf(message.page))
+    if (message.page && !page) throw new Error('The page it is asked for could not be read.')
+    const { address, host, headers } = message.request
+    const site = services(message.member, (call) => ask(message.id, call), drawEmail)
+    return {
+      loaded,
+      site,
+      ...(page ? { page } : {}),
+      scoped: (run) =>
+        interceptionScope(
+          processInterceptionScope(placeHere(message.place), intercepted, siteRule, (call) =>
+            ask(message.id, call),
+          ),
+          () =>
+            afters.within(message.id, run, (work) =>
+              requestScope(
+                { headers: new Headers(headers), ...(address ? { address } : {}), host },
+                site,
+                work,
+              ),
             ),
         ),
     }
@@ -572,10 +661,7 @@ async function act(message: ChildAct) {
     }
   }
   if (!cache || !views || !workspace || !services) return
-  if (message.revision !== revision) {
-    cache.invalidate()
-    revision = message.revision
-  }
+  bringCache(message.revision)
   const cookies: Array<[string, string, CookieOptions]> = []
   try {
     const registry = await views.actionsFor(workspace, cache)
@@ -682,7 +768,10 @@ process.on('message', (message: ChildMessage) => {
   else if (message.type === 'init') void init(message)
   else if (message.type === 'route') void routes.run(message)
   else if (message.type === 'route-cut') routes.cut(message)
-  else if (message.type === 'try-routes') void tryRoutes(message)
+  else if (message.type === 'middleware') void middleware.run(message)
+  else if (message.type === 'middleware-nexted') middleware.nexted(message)
+  else if (message.type === 'middleware-cut') middleware.cut(message)
+  else if (message.type === 'try-modules') void tryModules(message)
   else if (message.type === 'render') void render(message)
   else if (message.type === 'act') void act(message)
   else if (message.type === 'views') void bringViews(message)

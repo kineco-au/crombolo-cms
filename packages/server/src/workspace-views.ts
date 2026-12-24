@@ -7,7 +7,7 @@
  * Its tree holds its own actions (story 722), so a template importing one it made or
  * changed compiles and the generation's checks run on them; a post from its site runs them
  * (story 724). Its islands are built with each generation, as Main's are (story 755), and its
- * routes are loaded with each, for its site to answer (story 769).
+ * routes and middleware are loaded with each, for its site to run (stories 769 and 771).
  */
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
@@ -21,8 +21,10 @@ import {
 } from '@crombolo/data'
 import {
   type ExtensionFieldsPort,
+  type GenerationMiddleware,
   ISLANDS_PATH,
   islandTransform,
+  type LoadedMiddleware,
   type PublishedCache,
   Renderer,
   ViewSnapshots,
@@ -32,6 +34,7 @@ import type { CromboloConfig } from './config.ts'
 import { builtIslandFile, changesBrowserCode, hasIslands } from './islands.ts'
 import type { DeclaredRoute } from './routes.ts'
 import { formTransform, siteFormsReader } from './site-forms.ts'
+import { middlewareGenerations } from './site-middleware.ts'
 import { type CheckedRoutes, routeGenerations } from './site-routes.ts'
 
 const PREFIX = 'components/'
@@ -52,9 +55,13 @@ interface Tree {
   upToDate: Promise<unknown>
 }
 
-/** Story 769: a workspace's own routes, or why none of them can answer. */
-export type WorkspaceRoutes =
-  | { generation: string; routes: readonly DeclaredRoute[] }
+/** A workspace's own routes (story 769) and middleware (story 771), or why it has none to run. */
+export type WorkspaceModules =
+  | {
+      generation: string
+      routes: readonly DeclaredRoute[]
+      middleware: readonly LoadedMiddleware[]
+    }
   | { unloaded: string }
 
 /** Whether a workspace changed any view: only then does it render in a process of its own. */
@@ -100,7 +107,7 @@ export function createWorkspaceViews(options: {
   db: Db
   config: Pick<
     CromboloConfig,
-    'componentsCacheDir' | 'componentsDir' | 'schemaDir' | 'backOfficePath'
+    'componentsCacheDir' | 'componentsDir' | 'schemaDir' | 'backOfficePath' | 'componentMiddleware'
   > & {
     renderTimeoutMs?: number
   }
@@ -123,6 +130,11 @@ export function createWorkspaceViews(options: {
     error: () => {},
     backOfficePath: options.config.backOfficePath,
     beside: () => [],
+  })
+  const middleware = middlewareGenerations({
+    on: options.config.componentMiddleware,
+    warn: () => {},
+    error: () => {},
   })
   const base = treesOf(options.config.componentsCacheDir)
   const store = new WorkspaceFileRepository(options.db)
@@ -176,11 +188,13 @@ export function createWorkspaceViews(options: {
       check: async (generation) => [
         ...(await actions.check(generation)),
         ...(await routes.check(generation)),
+        ...(await middleware.check(generation)),
       ],
       onSwap: (_hash, previous) => {
         if (!previous) return
         void actions.retire(join(root, 'gen', previous))
         void routes.retire(join(root, 'gen', previous))
+        void middleware.retire(join(root, 'gen', previous))
       },
       transform: (key, bytes) => islandTransform(key, bytes) ?? formTransform(key, bytes),
       beforeSwap: async ({ dir, hash, transformed }) => {
@@ -280,19 +294,20 @@ export function createWorkspaceViews(options: {
     },
 
     /**
-     * Story 769: the routes of the generation its pages are drawn with now; undefined when it
-     * changed no view. `unloaded` says why there are none to answer with.
+     * The routes and middleware of the generation its pages are drawn with now; undefined when it
+     * changed no view. `unloaded` says why there are none to run.
      */
-    async routesFor(
+    async modulesFor(
       workspace: WorkspaceScope,
       cache: PublishedCache = options.cache,
-    ): Promise<WorkspaceRoutes | undefined> {
+    ): Promise<WorkspaceModules | undefined> {
       if (!(await rendererFor(workspace, cache))) return undefined
       const snapshots = trees.get(workspace.key)?.snapshots
       const dir = snapshots?.directory()
       const found = routes.of(dir)
-      return dir !== undefined && found
-        ? { generation: basename(dir), routes: found }
+      const chain = middleware.of(dir)
+      return dir !== undefined && found && chain
+        ? { generation: basename(dir), routes: found, middleware: chain }
         : { unloaded: snapshots?.status().refused ?? 'They could not be read.' }
     },
 
@@ -308,14 +323,32 @@ export function createWorkspaceViews(options: {
         ?.find((one) => one.file === file && one.name === name)
     },
 
-    /** Its routes as they would be with these files changed, by path under `components/`. */
-    async tryRoutes(
+    /** The same of a middleware, by its file and export. */
+    middlewareIn(
+      workspace: WorkspaceScope,
+      generation: string,
+      file: string,
+      exported: string,
+    ): LoadedMiddleware | undefined {
+      return middleware
+        .of(join(base, workspace.key, 'gen', generation))
+        ?.find((one) => one.file === file && one.exported === exported)
+    },
+
+    /** Its routes and middleware with these files changed, by path under `components/`. */
+    async tryModules(
       workspace: WorkspaceScope,
       changes: ReadonlyMap<string, string | null>,
       cache: PublishedCache = options.cache,
-    ): Promise<CheckedRoutes> {
+    ): Promise<{
+      routes: CheckedRoutes
+      middleware: Pick<GenerationMiddleware, 'middleware' | 'problems'>
+    }> {
       const { snapshots } = await treeOf(workspace, cache)
-      return snapshots.trial(changes, ({ dir }) => routes.read(dir))
+      return snapshots.trial(changes, async ({ dir }) => ({
+        routes: await routes.read(dir),
+        middleware: await middleware.read(dir),
+      }))
     },
 
     /** Forgets a workspace's tree: it was merged or discarded. */

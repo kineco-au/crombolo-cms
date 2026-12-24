@@ -2,7 +2,12 @@ import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync 
 import { createRequire } from 'node:module'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { ACTIONS_DIR } from '@crombolo/common'
-import { isClientModule, loadActions, loadMiddleware } from '@crombolo/render'
+import {
+  isClientModule,
+  type LoadedMiddleware,
+  loadActions,
+  loadMiddleware,
+} from '@crombolo/render'
 import {
   CONTENT_TYPES_DIR,
   DATA_TYPES_DIR,
@@ -122,6 +127,8 @@ export interface ComponentCheckReport {
   actionWarnings: string[]
   /** The site's own routes, as its files have them (story 767). */
   routes: readonly DeclaredRoute[]
+  /** And its middleware (story 770), in the order it runs. */
+  middleware: readonly LoadedMiddleware[]
   /** Why middleware kept in the site's files is not run (story 770): said, never refused. */
   middlewareNotRun: string[]
   /** Story 727: what would be intercepted on the live site, by the config's rule and each action's. */
@@ -303,6 +310,7 @@ export async function checkComponents(options: {
     gaps: findGaps(options.componentsDir, options.siteDir),
     actionWarnings: [...actions.warnings, ...routes.warnings, ...middleware.warnings],
     routes: routes.routes,
+    middleware: middleware.middleware,
     middlewareNotRun: notRunWords(
       options.middleware,
       middleware.middleware,
