@@ -18,6 +18,7 @@ import type { MergePlan } from '@crombolo/content'
 import { normaliseUuid } from '@crombolo/core'
 import {
   type Db,
+  requestOpen,
   UserRepository,
   type Workspace,
   WorkspaceHandoverRepository,
@@ -155,12 +156,10 @@ export function createWorkspaceHandover(options: WorkspaceHandoverOptions): Work
       out.push({
         workspace,
         state:
-          latest?.state === 'waiting'
-            ? 'waiting'
-            : latest?.state === 'sent-back'
-              ? 'sent-back'
-              : 'open',
-        waiting: latest?.state === 'waiting' ? latest : undefined,
+          latest && latest.state !== 'merged' && latest.state !== 'withdrawn'
+            ? latest.state
+            : 'open',
+        waiting: latest && requestOpen(latest) ? latest : undefined,
         plan,
         approved: approvedActs(await workspaceCoverage(db, workspace, plan)),
         files: (await options.schema()?.plan(workspace.id))?.writes,

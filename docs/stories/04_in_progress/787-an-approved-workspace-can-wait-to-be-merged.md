@@ -98,3 +98,21 @@ artboard 41.
   migration that only adds.
 - `sentRefuses` (`workspaces.ts`) says what a workspace waiting for approval takes; the same holds here.
 - Story `790` holds a workspace by its being in a release, with nothing asked at the send.
+
+## Implementation
+
+- Migration 163, `AddWorkspaceHolds` (`packages/data/src/schema/workspace-holds.ts`, 0.111.0), only
+  adds: `workspace_request.held_by`, `approved_at`, `passed_at`, `approval_notice.kind`.
+- `workspace-requests.ts`: the state `approved`; `approvedWhole` decides between the merge and the
+  wait; `mergeHeld`, `reopen`; `withdraw` takes an approved one too. `workspaces.ts`: the routes,
+  `sentRefuses` for an approved one, `POST {key}/reopen`.
+- Merged by a member or an administrator who may make each of its changes themselves, what was
+  approved excepted; written as its sender.
+- `approved-ready.ts` tells its sender and holder; `Crombolo.ApprovalReady` is raised once.
+- Back office: `workspace-approved.js`, with the words in `workspace-request-model.js`.
+- Command line: `--hold`, `workspace reopen --yes`. There is no `workspace show`: the state is in
+  `workspace status`.
+- A site not offering `workspace-holds` is refused a hold by the command line, as it would merge.
+- Described in `docs/workflows.md`, "Held once approved".
+- Tests: `tests/workspace-holds.test.ts`, `workspace-holds-model.test.ts`, and a case each in
+  `workspace-requests-cli.test.ts` and `browser/workspace-send.browser.ts`.

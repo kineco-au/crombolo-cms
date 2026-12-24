@@ -16,6 +16,7 @@ export const HANDOVER_WORDS = {
 
 export const STATE_WORDS = {
   waiting: 'Waiting for approval',
+  approved: 'Approved',
   open: 'Open',
   'sent-back': 'Sent back',
 }

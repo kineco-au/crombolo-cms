@@ -139,7 +139,11 @@ export interface WorkspaceMerging {
        * Story 664: the workspace's request was approved, so what it publishes and takes down
        * is not asked about again; with `publishAt`, each is scheduled for that time instead.
        */
-      approved?: { publishAt: Date | null }
+      approved?: {
+        publishAt: Date | null
+        /** Story 787: asked in the merge's transaction: why it may not go ahead, if it may not. */
+        still?: (tx: Db) => Promise<string | undefined>
+      }
     },
   ): Promise<WorkspaceMergeOutcome>
   /**
@@ -603,6 +607,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         ...(run.approved?.publishAt && run.approved.publishAt.getTime() > Date.now()
           ? { publishAt: run.approved.publishAt }
           : {}),
+        ...(run.approved?.still ? { still: run.approved.still } : {}),
         // Story 669: what a workflow covers goes to Main only on its approval, whoever merges.
         publishRefusal: async (key, action) =>
           run.approved || (contentLocked(options.config) && decidedElsewhere(list, key, action))

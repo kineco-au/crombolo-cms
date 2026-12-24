@@ -100,6 +100,8 @@ export interface WorkspaceMergeOptions {
    * this time through the page's schedules, rather than done at the merge.
    */
   publishAt?: Date
+  /** Story 787: asked on the merge's transaction: why it may not go ahead, or undefined. */
+  still?(tx: Db): Promise<string | undefined>
 }
 
 /** How a merge plans and writes a workspace's files, which the server knows. */
@@ -650,8 +652,10 @@ export async function runWorkspaceMerge(
                 ? `"${workspace.name}" was merged already.`
                 : 'This workspace was merged already.',
             )
+        const stopped = mergedAlready.length === 0 ? await options.still?.(tx) : undefined
         const blockers = [
           ...mergedAlready,
+          ...(stopped ? [stopped] : []),
           ...accessBlockers,
           ...scheduleBlockers,
           ...fileBlockers,

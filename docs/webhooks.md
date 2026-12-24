@@ -44,7 +44,8 @@ through the Management API's webhook operations.
 | `Crombolo.ApprovalWithdrawn` | withdrawn by its sender |
 | `Crombolo.ApprovalSkipped` | a workflow its sender skipped as they sent it (story 671), by whom |
 | `Crombolo.MergedWithoutApproval` | merged by an administrator without the approval of the workflows still waiting (story 672), by whom |
-| `Crombolo.ApprovalFinished` | merged at the last approval, or with every workflow skipped, `Outcome: merged` |
+| `Crombolo.ApprovalReady` | approved by every workflow and waiting to be merged, held or approved after its time (story 787), by whom the last approval was |
+| `Crombolo.ApprovalFinished` | merged at the last approval, by hand once approved (story 787), or with every workflow skipped, `Outcome: merged` |
 | `Crombolo.ApprovalStalled` | raised by nothing since story 692: it was a page's own request waiting at a stage left with nobody who could approve it (story 229) |
 | `Crombolo.ChangePublished` | a person's publish, or setting or clearing a page's schedule, finishing their change (stories 388, 395); and their unpublish, move, reorder or delete, the same way (story 411): the page's facts, and `Change: { Key, Name, By, Tool?, Needs?, Kind?, Page?, Schedule?, ApprovedBy?, Workflow? }` for a host to take and apply elsewhere. `By` is `person`, or `tool` for a sign-in exchanged with an actor, named in `Tool: { Id, Name }`; `Needs`, once a host reports what the served copy holds, lists each change not yet there that the page's type, template or blocks need, as `{ Key, Name, Items: [{ Kind, Alias }] }`; `Kind` says what it did: `unpublish`, `move` (a restore from the recycle bin too), `reorder`, `delete` (to the recycle bin, or for good from outside it) `schedule` (a time set or cleared with nothing published now, story 417) or `access` (who may see the page set, changed or removed straight in Main, story 460), and is absent for a publish; `Schedule: [{ Culture, PublishTime, UnpublishTime }]` (UTC) carries the times a change set, empty when it cleared them, beside a `schedule` kind or a publish that set a time too; a delete names the page it took as `Page: { Key, Name }`, named as it was. A page with pages below it raises one, for the page acted on. Emptying the recycle bin raises none. `ApprovedBy: { Key, Name }` and `Workflow` were carried by a page's own approval's change (stories 413, 593), removed by story 692. A schedule firing raises it too, naming the change that set the schedule, with `Kind: unpublish` for a page coming down, beside the page's ordinary published or unpublished webhook (story 414); since both the site where content is made and the serving site fire a schedule, a host may hear of a change it has applied already. A named workspace's merge raises none |
 | `Crombolo.WorkspaceOpened` | a workspace opened, by name, for a staged change, or for a change reopened (story 400) |
@@ -125,7 +126,8 @@ payload the webhook asks for:
 makes, changes, publishes, takes down, moves or deletes, covered or riding along. `Workflow`
 and `Stage` name the workflow and stage that took the step, where one did; `By` who took it;
 `PublishAt` the time its sender chose, where they chose one; `Outcome` is on
-`ApprovalFinished`. Facts only: never a note, a comment, a rejection's note or an
+`ApprovalFinished`; `HeldBy: { Key, Name }` who holds it once approved, where someone does
+(story 787). Facts only: never a note, a comment, a rejection's note or an
 administrator's reason, and nothing of the workspace's content. A webhook naming workflows,
 `workflows = ["legalReview"]` in its file or its **Workflows** panel in the back office, hears
 a step taken by one of them, and a step of the whole request (sent, withdrawn, merged) when it

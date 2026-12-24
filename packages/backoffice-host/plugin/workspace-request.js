@@ -12,11 +12,15 @@ import { ask } from './ask.js'
 import { actionButtons, actionElement } from './dialog-actions.js'
 import { useDialogStyles } from './dialog-styles.js'
 import { askLost } from './route-changes.js'
+import { changeApproved, publishApproved } from './workspace-approved.js'
 import { switchWorkspace } from './workspace-choosing.js'
 import { colourOf, tabWorkspace, workspacesApi } from './workspace-client.js'
 import { readMarks } from './workspace-marks.js'
 import {
+  CHANGE_LABEL,
+  HOLD_LABEL,
   notApprovedRows,
+  PUBLISH_LABEL,
   READ_ONLY_LINE,
   reasonTyped,
   refusalOf,
@@ -149,12 +153,12 @@ export function askWithoutApproval(request, doc = document) {
 }
 
 /**
- * "Waiting for approval, so it can't be changed." with *View request*, a status line for
- * the top of a screen in a workspace waiting for approval.
+ * Why it can't be changed, with *View request*, a status line for the top of a screen in a
+ * workspace waiting for approval, or approved and not merged.
  */
-export const readOnlyBanner = (workspace, before = () => {}) =>
+export const readOnlyBanner = (workspace, before = () => {}, line = READ_ONLY_LINE) =>
   html`<div class="sent" role="status">
-    <span>${READ_ONLY_LINE}</span>
+    <span>${line}</span>
     <button
       type="button"
       @click=${() => {
@@ -241,9 +245,13 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
 
   /** The send asked first, nothing sent: who it goes to, or what to settle. */
   async #check() {
-    const { at, skip } = sendBody({ when: this._when, at: this._at, skip: this._skip })
+    const { note: _note, ...asked } = sendBody({
+      when: this._when,
+      at: this._at,
+      skip: this._skip,
+    })
     try {
-      const checked = await workspacesApi.send(this.workspace.key, { check: true, at, skip })
+      const checked = await workspacesApi.send(this.workspace.key, { check: true, ...asked })
       this._asked = whoIsAsked(checked.workflows, this._skip)
       this._refusal = undefined
     } catch (error) {
@@ -289,6 +297,31 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
     this._said = ''
     try {
       if (await withdrawWorkspace(this, this.workspace)) showWorkspace(this.workspace.key)
+    } catch (error) {
+      this._said = error.message
+    }
+  }
+
+  /** Story 787: an approved workspace merged by hand. */
+  async #publish() {
+    this._said = ''
+    this._busy = true
+    try {
+      await publishApproved(this.workspace)
+      showWorkspace(this.workspace.key)
+    } catch (error) {
+      await this.#load()
+      this._said = error.message
+    } finally {
+      this._busy = false
+    }
+  }
+
+  /** Story 787: opened to change, once the person says so. */
+  async #change() {
+    this._said = ''
+    try {
+      if (await changeApproved(this, this.workspace)) showWorkspace(this.workspace.key)
     } catch (error) {
       this._said = error.message
     }
@@ -383,7 +416,7 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
           }}></textarea>
         </label>
         <fieldset class="field">
-          <legend class="label">Publish</legend>
+          <legend class="label">Go live</legend>
           <label class="choice">
             <input type="radio" name="when" .checked=${this._when === 'approved'} @change=${() => this.#pick('approved')} />
             When approved
@@ -391,7 +424,7 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
           <span class="choice">
             <label class="choice">
               <input type="radio" name="when" .checked=${this._when === 'time'} @change=${() => this.#pick('time')} />
-              At a time
+              At a scheduled time
             </label>
             ${
               this._when === 'time'
@@ -407,6 +440,10 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
                 : nothing
             }
           </span>
+          <label class="choice">
+            <input type="radio" name="when" .checked=${this._when === 'hold'} @change=${() => this.#pick('hold')} />
+            ${HOLD_LABEL}
+          </label>
         </fieldset>
       </section>
       ${actionButtons(
@@ -440,6 +477,11 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
         <div class="title">
           <div class="head">${this.#dot()}<h2>${shown.heading}</h2></div>
           ${back ? html`<span class="hint">${shown.sentBack.line}</span>` : html`<span class="hint">${shown.sent}</span>`}
+          ${
+            request.state === 'approved'
+              ? html`<crombolo-approved-workspace .workspace=${this.workspace}></crombolo-approved-workspace>`
+              : nothing
+          }
           ${shown.publishes ? html`<span>${shown.publishes}</span>` : nothing}
           ${back && shown.sentBack.note ? html`<p class="note">${shown.sentBack.note}</p>` : nothing}
         </div>
@@ -452,6 +494,20 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
           label: WITHOUT_APPROVAL_WORDS.action,
           onClick: () => this.#withoutApproval(request),
         },
+        request.state === 'approved' &&
+          request.can?.reopen && {
+            kind: 'secondary',
+            label: CHANGE_LABEL,
+            disabled: this._busy,
+            onClick: () => this.#change(),
+          },
+        request.state === 'approved' &&
+          request.can?.merge && {
+            kind: 'primary',
+            label: PUBLISH_LABEL,
+            disabled: this._busy,
+            onClick: () => this.#publish(),
+          },
         shown.mayWithdraw && {
           kind: 'secondary',
           label: WITHDRAW_LABEL,

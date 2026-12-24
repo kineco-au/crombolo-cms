@@ -43,7 +43,7 @@ export default class WorkspaceStatus extends BaseCommand {
         type: 'object',
         nullable: true,
         description:
-          'while it waits or once sent back (story 697): state, and each workflow with its stages in order (state, approvedBy, after, sentBack) and its items with a mark at each stage; uncovered',
+          'while it waits, is approved and not merged, or once sent back (story 697): state, heldBy, approvedAt, passedAt, changedInMain, and each workflow with its stages in order (state, approvedBy, after, sentBack) and its items with a mark at each stage; uncovered',
       },
       {
         name: 'linked',
@@ -97,7 +97,7 @@ export default class WorkspaceStatus extends BaseCommand {
       this.say(`  ${plan.conflicts.length} conflict(s), ${plan.findings.length} to accept`)
       for (const says of notes) this.say(`  note  ${says}`)
       for (const c of changedInMain) this.say(`  Changed in Main  ${c.name}`)
-      // Story 697: where its approvals stand, while it waits or once it is sent back.
+      // Story 697: where its approvals stand, while it waits or is approved, or once it is sent back.
       const asked = await site
         .json<{
           request: (ShownWorkspaceRequest & { standing?: ShownStanding }) | null
@@ -123,7 +123,17 @@ export default class WorkspaceStatus extends BaseCommand {
         notes,
         changedInMain,
         linked,
-        approvals: shown && standing ? { state: shown.state, ...standing } : null,
+        approvals:
+          shown && standing
+            ? {
+                state: shown.state,
+                heldBy: shown.heldBy ?? null,
+                approvedAt: shown.approvedAt ?? null,
+                passedAt: shown.passedAt ?? null,
+                changedInMain: shown.changedInMain ?? [],
+                ...standing,
+              }
+            : null,
       }
     })
   }

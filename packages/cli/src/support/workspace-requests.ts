@@ -10,13 +10,18 @@ import type { WorkSite } from './work-site.ts'
 export interface ShownWorkspaceRequest {
   key: string
   workspace: { key: string; name: string }
-  state: 'waiting' | 'merged' | 'sent-back' | 'withdrawn'
+  state: 'waiting' | 'approved' | 'merged' | 'sent-back' | 'withdrawn'
   sentBy: { key: string; name: string }
   sentAt: string
   note: string | null
   publishAt: string | null
   outcome: string | null
   changeKey: string | null
+  /** Story 787: absent from a site of before it. */
+  heldBy?: { key: string; name: string } | null
+  approvedAt?: string | null
+  passedAt?: string | null
+  changedInMain?: string[]
   workflows: Array<{
     key: string
     workflow: { alias: string; name: string }
@@ -34,11 +39,30 @@ export const workspaceRequestFields = [
   { name: 'sentAt', type: 'string' },
   { name: 'publishAt', type: 'string', nullable: true },
   { name: 'outcome', type: 'string', nullable: true },
+  {
+    name: 'heldBy',
+    type: 'object',
+    nullable: true,
+    description: 'who holds it once approved, so its last approval does not merge it',
+  },
+  {
+    name: 'approvedAt',
+    type: 'string',
+    nullable: true,
+    description: 'since when it is approved, for one that waits, or waited, to be merged',
+  },
+  {
+    name: 'passedAt',
+    type: 'string',
+    nullable: true,
+    description: 'the time it was to go live at, where that passed before it was merged',
+  },
   { name: 'workflows', type: 'array', items: { type: 'object' } },
 ] as const
 
 const STATES: Record<ShownWorkspaceRequest['state'], string> = {
   waiting: 'waiting for approval',
+  approved: 'approved',
   merged: 'approved and merged',
   'sent-back': 'sent back',
   withdrawn: 'withdrawn',
@@ -46,6 +70,34 @@ const STATES: Record<ShownWorkspaceRequest['state'], string> = {
 
 /** A minute as a person reads it, in UTC. Pure. */
 const minute = (iso: string) => `${iso.slice(0, 16).replace('T', ' ')} UTC`
+
+/** Story 787: who holds a request, and what stands in the way of merging it. Pure. */
+const heldLines = (request: ShownWorkspaceRequest): string[] => [
+  ...(request.state === 'approved' && request.approvedAt
+    ? [`    approved since ${minute(request.approvedAt)}`]
+    : []),
+  ...(request.heldBy
+    ? [
+        `    ${request.state === 'waiting' ? 'held once approved' : 'held'} by ${request.heldBy.name}`,
+      ]
+    : []),
+  ...((request.changedInMain ?? []).length > 0
+    ? [`    Main has changed since: ${request.changedInMain?.join(', ')}`]
+    : []),
+  ...(request.state === 'approved' && request.passedAt
+    ? [`    its time has passed: ${minute(request.passedAt)}`]
+    : []),
+]
+
+/** Refused where the site would not know a hold, and merge at the last approval instead. */
+export function needsHolds(site: WorkSite): void {
+  if (!site.offers('workspace-holds'))
+    throw new CliError(
+      'refused',
+      'This site needs a newer crombolo to hold a workspace once approved.',
+      { hint: `${site.site} has to be upgraded first.` },
+    )
+}
 
 /** One workflow's part as a line: its name, where it stands, and the stage waiting. Pure. */
 export function workflowLine(part: ShownWorkspaceRequest['workflows'][number]): string {
@@ -69,6 +121,7 @@ export function workspaceRequestLines(request: ShownWorkspaceRequest): string[] 
   return [
     `  ${request.workspace.name}  ${notApproved ? 'merged without approval' : skippedAll ? 'merged' : STATES[request.state]}  sent by ${request.sentBy.name}, ${minute(request.sentAt)}`,
     ...(request.publishAt ? [`    goes live at ${minute(request.publishAt)}`] : []),
+    ...heldLines(request),
     ...(request.outcome ? [`    ${request.outcome}`] : []),
     ...request.workflows.map(workflowLine),
   ]
@@ -162,6 +215,7 @@ export function requestInFullLines(request: ShownRequestInFull): string[] {
     `  ${request.workspace.name}  ${STATES[request.state]}  sent by ${request.sentBy.name}, ${minute(request.sentAt)}`,
     ...(request.note ? [`    ${request.note}`] : []),
     ...(request.publishAt ? [`    goes live at ${minute(request.publishAt)}`] : []),
+    ...heldLines(request),
     ...request.groups.flatMap((group) => {
       const part = parts.get(group.key)
       return [
@@ -265,7 +319,7 @@ const andList = (names: readonly string[]) =>
 
 /** Story 697: each workflow's stages in order with their state and approver, and each item's marks. Pure. */
 export function standingLines(request: ShownWorkspaceRequest, standing: ShownStanding): string[] {
-  const lines = [`  Approvals  ${STATES[request.state]}`]
+  const lines = [`  Approvals  ${STATES[request.state]}`, ...heldLines(request)]
   for (const flow of standing.workflows) {
     lines.push(
       `    ${flow.workflow.name}  ${flow.state === 'not-approved' ? 'not approved' : flow.state}`,

@@ -73,3 +73,12 @@ export async function markNotApprovedRead(key) {
   }).catch(() => undefined)
   if (!response?.ok) throw new Error('That did not work.')
 }
+
+/** Story 787: a workspace told to the reader as approved and ready, marked read. */
+export async function markReadyRead(key) {
+  const response = await fetch(`${inbox()}/ready/${encodeURIComponent(key)}/read`, {
+    method: 'POST',
+    credentials: 'include',
+  }).catch(() => undefined)
+  if (!response?.ok) throw new Error('That did not work.')
+}

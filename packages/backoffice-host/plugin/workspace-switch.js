@@ -11,6 +11,7 @@ import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { ask } from './ask.js'
 import { actionElement } from './dialog-actions.js'
 import { pageDialog } from './dialog-styles.js'
+import { changeApproved, publishApproved } from './workspace-approved.js'
 import { changesPanel } from './workspace-changes.js'
 import { switchWorkspace } from './workspace-choosing.js'
 import {
@@ -26,7 +27,7 @@ import {
   workspacesApi,
 } from './workspace-client.js'
 import { requestOf, withdrawWorkspace } from './workspace-request.js'
-import { barLabel, mainButtonFor } from './workspace-request-model.js'
+import { approvedButtons, barLabel, mainButtonFor } from './workspace-request-model.js'
 import { showWorkspace } from './workspaces-state.js'
 
 export const el = (tag, attrs = {}, ...children) => {
@@ -688,7 +689,9 @@ export class CromboloWorkspaceControlsElement extends UmbLitElement {
   async #main(main, current) {
     if (main.action === 'send') return showWorkspace(current.key, 'send')
     try {
-      await withdrawWorkspace(this, current)
+      if (main.action === 'publish') await publishApproved(current)
+      else if (main.action === 'change') await changeApproved(this, current)
+      else await withdrawWorkspace(this, current)
     } catch (error) {
       dialog(main.label, el('p', {}, error.message))
     }
@@ -705,6 +708,8 @@ export class CromboloWorkspaceControlsElement extends UmbLitElement {
     const view = current ? this.#workspaces.find((w) => w.key === current.key) : undefined
     // Story 668: Send for approval where a workflow covers it, Withdraw while it waits.
     const main = mainButtonFor({ view, changes: this.#changes, ...this.#request })
+    // Story 787: Publish and Change it once it is approved and waits.
+    const approved = this.#request.state === 'approved'
     // Its words beside it while the pointer or the keyboard is on it, a greyed one too.
     const tip = (text) => (event) => {
       const { right, bottom } = event.currentTarget.getBoundingClientRect()
@@ -738,15 +743,19 @@ export class CromboloWorkspaceControlsElement extends UmbLitElement {
     return html`<div class="controls" @mouseenter=${this.#refresh} @focusin=${this.#refresh}>
       ${button('New workspace', 'icon-add', () => newWorkspace())}
       ${
-        main
-          ? button(main.label, main.icon, () => this.#main(main, current), main.enabled, main.why)
-          : button(
-              'Merge into Main',
-              'icon-merge',
-              () => showWorkspace(current.key, 'merge'),
-              merge.enabled,
-              merge.why,
+        approved
+          ? approvedButtons(this.#request.request).map((one) =>
+              button(one.label, one.icon, () => this.#main(one, current)),
             )
+          : main
+            ? button(main.label, main.icon, () => this.#main(main, current), main.enabled, main.why)
+            : button(
+                'Merge into Main',
+                'icon-merge',
+                () => showWorkspace(current.key, 'merge'),
+                merge.enabled,
+                merge.why,
+              )
       }
       ${button('Share this workspace', 'icon-share', () => sharePanel(current, view), share.enabled, share.why)}
       ${button(

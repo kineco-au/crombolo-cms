@@ -1282,6 +1282,10 @@ straight away; what each workflow does with it is in
   each change's difference from Main (`changes/diff`), while it waits; never anything that
   changes it.
 - **Its sender withdraws it,** and it opens again as it was.
+- **Held once approved** (story 787), the last approval leaves it approved and read only, to be
+  merged by its own `merge` route or opened with `POST /{key}/reopen`
+  ([workflows](workflows.md#held-once-approved-story-787)). The view's `sent` stays `true`,
+  `approvedAt` says since when, and `mayMerge` is `true` for whoever may merge it.
 - **Sent back to its editor,** by any workflow covering it, it opens again with the note.
 - **The last approval merges it as its sender,** rehearsing again against Main as it is
   then: a new conflict or finding, or a change its sender may no longer make, sends it back
@@ -1294,7 +1298,8 @@ straight away; what each workflow does with it is in
   approval, each naming the workspace, its workflows and its pages ([webhooks](webhooks.md)).
 - **A time on it** (`at`) schedules each publish and take-down for then, as a page's
   schedule (story 029); everything else is live at the merge.
-- **Routes:** `POST /{key}/send` `{ note?, at?, accept?, check? }`, `POST /{key}/withdraw`,
+- **Routes:** `POST /{key}/send` `{ note?, at?, hold?, accept?, check? }`, `POST /{key}/withdraw`,
+  `POST /{key}/reopen`,
   `GET /{key}/request`; `crombolo workspace send|withdraw`, and `crombolo approvals
   approve|send-back|withdraw <workspace>` (story 676). The check answers each workflow
   with the items it covers there (`{ workflows: [{ alias, name, items }] }`, story 668), and a
@@ -1317,8 +1322,8 @@ workspace's page at Workspaces.
   `GET /{key}/request`, read only for a workspace sent or covered).
 - **Sending is a view, not a dialog,** at Workspaces (`?workspace=<key>&view=send`,
   `workspace-request.js`): *Send for approval*, *Who is asked* (each covering workflow with what
-  it covers there, "4 pages", "2 files"), *Note*, and *Publish*: *When approved* or *At a time*
-  with a time picker; *Cancel* and *Send*. It asks the check first (`check: true`) and again as
+  it covers there, "4 pages", "2 files"), *Note*, and *Go live*: *When approved*, *At a
+  scheduled time* with a time picker, or *Hold once approved*; *Cancel* and *Send*. It asks the check first (`check: true`) and again as
   the time changes; a refusal is listed in the view, its reason and each thing to settle, and
   *Send* stays off until it is settled. Story 671: a workflow its sender may skip has *Skip
   this approval*, unticked; ticked, the row says *Skipped*, the check is asked again with
@@ -1333,6 +1338,13 @@ workspace's page at Workspaces.
   asks in a dialog, listing each workflow *Not approved* yet and a *Reason*, then merges it
   ([`workflows.md`](workflows.md), "Publishing without approval"). Merged so, each workflow
   passed over says *Not approved*.
+- **Approved and waiting** (story 787, artboard 41): the switch reads "<workspace> · Approved", and
+  the bar's buttons are *Publish* and *Change it*, each for who may. The workspace's page and its
+  request view show *Approved*, "Approved by <workflows>, <when>", "Held by <name> · <n> changes",
+  "Main has changed since: <items>" and "Its time has passed: <time>" where they apply
+  (`crombolo-approved-workspace`, `workspace-approved.js`). *Publish* merges it and says what is in
+  the way if it cannot; *Change it* asks first. In the list of workspaces, one sent has its owner,
+  its number of changes and the tag *Approved* or *Waiting for approval*.
 - **Read only while it waits:** every item a workspace holds (`LOCKED_WORKSPACES`: pages,
   media, the Library, the dictionary, languages, blueprints) opens read only through the
   workspace's read-only guard (`workspace-sent-guard.js`, as `content-locked-guard.js` is for a

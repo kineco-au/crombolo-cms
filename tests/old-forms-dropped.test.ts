@@ -21,8 +21,8 @@ import {
   readLedger,
   readState,
   STATE_ENTRY_WORK,
-  STATE_FORMS_TABLES_DROPPED,
   STATE_SITE_FILES,
+  STATE_WORKSPACE_HOLDS,
   UpgradeRefusedError,
 } from '@crombolo/data'
 import { bootstrapDatabase, installDatabase, loadConfig } from '@crombolo/server'
@@ -245,9 +245,10 @@ describe(`migration 162 (${dialectUnderTest}, story 765)`, () => {
       'EmptyFormHandlerRuns',
       'AddEntryWork',
       'DropOldForms',
+      'AddWorkspaceHolds',
     ])
-    expect(await readState(db)).toBe(STATE_FORMS_TABLES_DROPPED)
-    expect((await readLedger(db)).at(-1)).toMatchObject({ name: 'DropOldForms', kind: 'contract' })
+    expect(await readState(db)).toBe(STATE_WORKSPACE_HOLDS)
+    expect((await readLedger(db)).at(-2)).toMatchObject({ name: 'DropOldForms', kind: 'contract' })
     await gone(db)
     expect(await oldFormsHeld(db)).toEqual({ library: [], runs: [] })
   })

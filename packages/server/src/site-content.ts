@@ -36,7 +36,7 @@ import {
   toDocumentValues,
   type ValueProperty,
 } from './site-content-values.ts'
-import { SENT_READ_ONLY, STAGED_READ_ONLY } from './workspaces.ts'
+import { STAGED_READ_ONLY, sentReadOnly } from './workspaces.ts'
 
 /** Where site code may write from, and what it is: `route POST /api/listings`, `job imports.nightly`. */
 interface WriteScope {
@@ -253,7 +253,7 @@ export function createSiteContent(deps: SiteContentDeps): SiteContent {
     const workspace = at().workspace
     if (workspace && !scratch) {
       const now = await new WorkspaceRepository(db).byKey(workspace.key)
-      if (now?.sent) return Outcome.forbidden(SENT_READ_ONLY)
+      if (now?.sent) return Outcome.forbidden(sentReadOnly(now))
       if (now?.state !== 'open' || now.stagedReadOnly) return Outcome.forbidden(STAGED_READ_ONLY)
     }
     const scope = writes.getStore()

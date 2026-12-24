@@ -24,13 +24,14 @@ import {
   failedSays,
   sentFromWords,
 } from './form-entries-words.js'
-import { markHandoverRead, markNotApprovedRead, readItem } from './inbox-client.js'
+import { markHandoverRead, markNotApprovedRead, markReadyRead, readItem } from './inbox-client.js'
 import { inboxChanged } from './inbox-count.js'
 import {
   handoverSays,
   itemId,
   itemNamed,
   kindWord,
+  READY_SAYS,
   stateTag,
   translationAbout,
 } from './inbox-model.js'
@@ -86,6 +87,11 @@ export class CromboloInboxItemElement extends UmbLitElement {
     // Story 672: a publish without approval is all in its row too.
     if (named.kind === 'not-approved') {
       if (this.item?.kind === 'not-approved') this._full = { ...this.item }
+      return
+    }
+    // Story 787: one approved and ready is all in its row too.
+    if (named.kind === 'ready') {
+      if (this.item?.kind === 'ready') this._full = { ...this.item }
       return
     }
     const read = ++this.#reads
@@ -197,6 +203,8 @@ export class CromboloInboxItemElement extends UmbLitElement {
     if (full.kind === 'entry') return this.#entry(full)
     if (full.kind === 'handover')
       return this.#head('handover', full.workspace.name, handoverSays(full), stateTag(full))
+    if (full.kind === 'ready')
+      return this.#head('ready', full.workspace.name, READY_SAYS, stateTag(full))
     if (full.kind === 'not-approved')
       return html`${this.#head('not-approved', full.subject.name, `${full.by.name}, ${when(full.at)}`, stateTag(full))}
         <p>${full.workflows.join(', ')}</p>
@@ -219,6 +227,7 @@ export class CromboloInboxItemElement extends UmbLitElement {
     if (full.kind === 'entry') return this.#entryActions(full)
     if (full.kind === 'handover') return this.#handoverActions(full)
     if (full.kind === 'not-approved') return this.#notApprovedActions(full)
+    if (full.kind === 'ready') return this.#readyActions(full)
     return full.kind === 'comment' ? this.#commentActions(full) : nothing
   }
 
@@ -233,6 +242,27 @@ export class CromboloInboxItemElement extends UmbLitElement {
           this.#run('Marked as read', () =>
             markNotApprovedRead(told.key).then(inboxChanged),
           )}></uui-button>
+    </footer>`
+  }
+
+  #readyActions(told) {
+    return html`<footer>
+      <uui-button
+        look="primary"
+        label="Open"
+        @click=${() => showWorkspace(told.workspace.key)}></uui-button>
+      ${
+        told.state === 'read'
+          ? nothing
+          : html`<uui-button
+              look="secondary"
+              label="Mark as read"
+              ?disabled=${this._busy}
+              @click=${() =>
+                this.#run('Marked as read', () =>
+                  markReadyRead(told.key).then(inboxChanged),
+                )}></uui-button>`
+      }
     </footer>`
   }
 

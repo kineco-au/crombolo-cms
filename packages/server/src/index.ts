@@ -429,4 +429,5 @@ export {
   runInWorkspace,
   SENT_READ_ONLY,
   STAGED_WHOLE,
+  sentReadOnly,
 } from './workspaces.ts'

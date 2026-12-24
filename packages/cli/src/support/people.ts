@@ -218,6 +218,7 @@ export const cliRefusal = (error: UserAdminError): CliError =>
 const STATE_WORDS: Record<StrandedOwner['workspaces'][number]['state'], string> = {
   open: 'open',
   waiting: 'waiting for approval',
+  approved: 'approved',
   'sent-back': 'sent back',
 }
 

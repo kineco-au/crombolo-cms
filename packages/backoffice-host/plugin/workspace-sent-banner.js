@@ -6,10 +6,11 @@
 import { LitElement, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { marksNow, watchMarks } from './workspace-marks.js'
 import { readOnlyBanner, readOnlyBannerStyles } from './workspace-request.js'
+import { readOnlyLine } from './workspace-request-model.js'
 import { reviewingNow, watchReview } from './workspace-review-bar.js'
 
 export class CromboloSentBannerElement extends LitElement {
-  static properties = { _workspace: { state: true } }
+  static properties = { _workspace: { state: true }, _line: { state: true } }
 
   #stop
 
@@ -31,10 +32,11 @@ export class CromboloSentBannerElement extends LitElement {
     const { workspace, marks } = marksNow()
     // Story 667: an approver looking round it has the review bar instead.
     this._workspace = workspace && marks?.sent === true && !reviewingNow() ? workspace : undefined
+    this._line = readOnlyLine(marks)
   }
 
   render() {
-    return this._workspace ? readOnlyBanner(this._workspace) : nothing
+    return this._workspace ? readOnlyBanner(this._workspace, undefined, this._line) : nothing
   }
 
   static styles = readOnlyBannerStyles
