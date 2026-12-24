@@ -405,6 +405,44 @@ describe(`a workspace sent for approval (${dialectUnderTest}, story 664)`, () =>
     expect(audited.filter((a) => a === 'Approved')).toHaveLength(2)
   })
 
+  test('one open at the upgrade tells its approvers which pages now go live, and the last approval publishes them (story 793)', async () => {
+    const s = await site()
+    const privacy = await s.page('policy', 'Privacy')
+    const key = await s.workspace('Spring sale', [[privacy, 'Privacy new']])
+    const type = await new ContentTypeRepository(s.db).byAlias('policy')
+    const made = await s.ok(
+      await s.call(
+        s.people.editor,
+        'POST',
+        `${V1}/document`,
+        {
+          documentType: { id: type?.key },
+          template: null,
+          parent: null,
+          values: [{ alias: 'body', culture: null, segment: null, value: 'Returns first' }],
+          variants: [{ culture: null, segment: null, name: 'Returns' }],
+        },
+        key,
+      ),
+      201,
+    )
+    const returns = made.headers.get('umb-generated-resource') as string
+    await s.db.q
+      .updateTable('workspace')
+      .set({ now_live: JSON.stringify({ pages: [returns] }) })
+      .where('key', '=', key)
+      .execute()
+    await s.ok(await s.send(key), 201)
+    expect((await s.request(key)).request).toMatchObject({ nowLive: ['Returns'] })
+    const shown = (await (
+      await s.remote(s.people.legal, 'GET', `approvals/workspaces/${key}`)
+    ).json()) as { nowLive?: string[] }
+    expect(shown.nowLive).toEqual(['Returns'])
+    await s.ok(await s.decide(s.people.legal, key, 'approve'))
+    expect(await s.inMain(returns)).toEqual({ body: 'Returns first', state: 'Published' })
+    expect((await s.request(key)).past[0]).not.toHaveProperty('nowLive')
+  })
+
   test('any workflow sending it back sends all of it back, and it opens again', async () => {
     const s = await site()
     const privacy = await s.page('policy', 'Privacy')
