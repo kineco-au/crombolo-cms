@@ -98,7 +98,7 @@ export function createWorkspaceRoutes(options: WorkspaceRouteOptions) {
   return {
     capabilities(): string[] {
       return options.enabled() && options.atLeast('content') && options.workspaces()
-        ? ['workspace-publish', 'workspaces']
+        ? ['workspace-publish', 'workspace-schedules', 'workspaces']
         : []
     },
 

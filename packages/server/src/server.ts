@@ -8200,6 +8200,7 @@ export async function createServer(
     write('POST', 'inbox/handovers/:id/read', 'allowed', apiHandoverRead),
     write('POST', 'inbox/not-approved/:id/read', 'allowed', apiNotApprovedRead),
     write('POST', 'inbox/ready/:id/read', 'allowed', apiNotApprovedRead),
+    write('POST', 'inbox/go-live/:id/read', 'allowed', apiNotApprovedRead),
     // classified inside page-comments-routes
     any('comments/*rest', 'allowed', apiComments),
     // classified inside translation-routes

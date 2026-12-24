@@ -11,9 +11,12 @@ import {
   workspaceArg,
 } from '../../support/workspace-commands.ts'
 import {
+  goLiveField,
+  goLiveWords,
   type ItemReview,
   reviewRow,
   reviewWords,
+  type ShownGoLive,
   type ShownStanding,
   type ShownWorkspaceRequest,
   standingLines,
@@ -39,6 +42,7 @@ export default class WorkspaceStatus extends BaseCommand {
           'each change: key, name, kind; once sent for approval, its workflows, mark (accepted, rejected or null), note, by, at and changedSince',
       },
       ...goesFields,
+      goLiveField,
       { name: 'conflicts', type: 'integer' },
       { name: 'findings', type: 'integer' },
       { name: 'notes', type: 'array', items: { type: 'string' } },
@@ -70,6 +74,8 @@ export default class WorkspaceStatus extends BaseCommand {
     const { args, flags } = await this.parse(WorkspaceStatus)
     return onSite(this, flags, args.workspace, async (site, chosen) => {
       const key = chosen?.key as string
+      const { goLive } = await site.json<{ goLive?: ShownGoLive }>('GET', `workspaces/${key}`)
+      if (goLive) this.say(`  ${goLiveWords(goLive)}`)
       const { items } = await site.json<{
         items: Array<{ key: string; name: string; kind: string; changedInMain?: boolean }>
       }>('GET', `workspaces/${key}/changes`)
@@ -132,6 +138,7 @@ export default class WorkspaceStatus extends BaseCommand {
           return r ? { ...c, ...r } : c
         }),
         ...goes,
+        goLive: goLive ?? null,
         conflicts: plan.conflicts.length,
         findings: plan.findings.length,
         notes,

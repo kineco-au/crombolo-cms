@@ -59,6 +59,8 @@ export const INBOX_KINDS = [
   'handover',
   'not-approved',
   'ready',
+  'cannot-publish',
+  'not-published',
 ] as const
 export type InboxKind = (typeof INBOX_KINDS)[number]
 
@@ -115,6 +117,18 @@ export interface InboxReady {
   at: string
 }
 
+/** Story 788: a scheduled workspace that can't be, or was not, published, told to its scheduler. */
+export interface InboxGoLive {
+  kind: 'cannot-publish' | 'not-published'
+  key: string
+  workspace: { key: string; name: string }
+  /** The time it was to go live at. */
+  goLiveAt: string
+  reason: string
+  state: 'read' | 'unread'
+  at: string
+}
+
 export interface InboxEntry {
   kind: 'entry'
   key: string
@@ -144,6 +158,7 @@ export type InboxListed =
   | InboxHandover
   | InboxNotApproved
   | InboxReady
+  | InboxGoLive
 
 export type { InboxTranslation }
 
@@ -180,6 +195,7 @@ export type InboxItem =
   | InboxHandover
   | InboxNotApproved
   | InboxReady
+  | InboxGoLive
 
 export interface InboxPage {
   total: number
@@ -256,6 +272,29 @@ export function createInbox({
           at: n.at.toISOString(),
         }),
       )
+  }
+
+  /** Story 788: the workspaces this person scheduled that can't be, or were not, published. */
+  async function goLiveShown(
+    principal: Principal,
+    show: EntryFilters['show'],
+    kind?: InboxGoLive['kind'],
+  ) {
+    return (await noticesShown(principal, show)).flatMap((n): InboxGoLive[] =>
+      (n.kind === 'cannot-publish' || n.kind === 'not-published') && (!kind || n.kind === kind)
+        ? [
+            {
+              kind: n.kind,
+              key: String(n.id),
+              workspace: { key: n.subject.key, name: n.subject.name },
+              goLiveAt: (n.goLiveAt ?? n.at).toISOString(),
+              reason: n.reason,
+              state: n.readAt ? 'read' : 'unread',
+              at: n.at.toISOString(),
+            },
+          ]
+        : [],
+    )
   }
 
   /** Story 672: what was published without approval, told to this person, as `show` asks. */
@@ -430,6 +469,20 @@ export function createInbox({
     }
   }
 
+  async function goLiveListed(
+    principal: Principal,
+    show: EntryFilters['show'],
+    kind: InboxGoLive['kind'],
+  ) {
+    const all = await goLiveShown(principal, show, kind)
+    return {
+      total: all.length,
+      found: all.map(
+        (item): Found => ({ key: item.key, at: Date.parse(item.at), item: async () => item }),
+      ),
+    }
+  }
+
   async function handoversListed(principal: Principal, show: EntryFilters['show']) {
     const all = await handoversShown(principal, show)
     return {
@@ -463,6 +516,8 @@ export function createInbox({
         // Story 672: only for someone who was ever told, so nobody else meets an empty pill.
         'not-approved': (await notApprovedShown(principal, 'everything')).length > 0,
         ready: (await readyShown(principal, 'everything')).length > 0,
+        'cannot-publish': (await goLiveShown(principal, 'everything', 'cannot-publish')).length > 0,
+        'not-published': (await goLiveShown(principal, 'everything', 'not-published')).length > 0,
       }
       const read = (kind: InboxKind, take: number, filters: InboxQuery) =>
         kind === 'approval'
@@ -477,7 +532,9 @@ export function createInbox({
                   ? notApprovedListed(principal, query.show)
                   : kind === 'ready'
                     ? readyListed(principal, query.show)
-                    : translationsShown(principal, query.show)
+                    : kind === 'cannot-publish' || kind === 'not-published'
+                      ? goLiveListed(principal, query.show, kind)
+                      : translationsShown(principal, query.show)
       const plain: InboxQuery = { show: query.show, skip: 0, take: 0 }
       const counts: InboxList['counts'] = {}
       const found: Found[] = []
@@ -517,6 +574,7 @@ export function createInbox({
           : []
       const passedOver = await notApprovedShown(principal, 'you')
       const ready = await readyShown(principal, 'you')
+      const goLive = await goLiveShown(principal, 'you')
       const total =
         workspaces.total +
         entries.total +
@@ -524,7 +582,8 @@ export function createInbox({
         back.length +
         handed.length +
         passedOver.length +
-        ready.length
+        ready.length +
+        goLive.length
       if (take === 0) return { total, items: [] }
       const items: InboxItem[] = [
         ...workspaces.items.map(workspaceItem),
@@ -533,6 +592,7 @@ export function createInbox({
         ...handed,
         ...passedOver,
         ...ready,
+        ...goLive,
         ...entries.found.map(
           ({ entry, form }): InboxEntry => ({
             kind: 'entry',

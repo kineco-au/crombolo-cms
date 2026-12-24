@@ -566,7 +566,7 @@ describe(`a workspace sent for approval (${dialectUnderTest}, story 664)`, () =>
     expect((await s.viewOf(key)).sent).toBe(false)
   })
 
-  test('a time on the request: merged at the last approval, published at the time', async () => {
+  test('a time on the request: its last approval schedules it, and nothing is live (story 788)', async () => {
     const s = await site()
     const privacy = await s.page('policy', 'Privacy')
     const key = await s.workspace('Timed', [[privacy, 'Privacy new']])
@@ -576,17 +576,14 @@ describe(`a workspace sent for approval (${dialectUnderTest}, story 664)`, () =>
     ).json()) as Shown
     expect(sent.publishAt).toBe(at.toISOString())
     expect((await s.send(key, { at: '2001-01-01T00:00:00Z' })).status).toBe(409)
-    const merged = (await (
+    const decided = (await (
       await s.ok(await s.decide(s.people.legal, 'Timed', 'approve'))
     ).json()) as Shown
-    expect(merged.state).toBe('published')
-    expect((await s.inMain(privacy)).state).not.toBe('Published')
-    // Story 783: its event says the page was scheduled, not published.
-    expect(await s.mergedPages(key)).toEqual([
-      [{ key: privacy, name: 'Privacy', did: 'scheduled', publishAt: at.toISOString() }],
-    ])
-    await s.admin.server.jobs.runScheduledPublishing(new Date(at.getTime() + 1000))
-    expect((await s.inMain(privacy)).state).toBe('Published')
+    expect(decided).toMatchObject({ state: 'approved', publishAt: at.toISOString() })
+    expect(await s.mergedPages(key)).toEqual([])
+    expect((await s.inMain(privacy)).body).toBe('Privacy first')
+    await s.admin.server.runScheduledWorkspaces(new Date(at.getTime() + 1000))
+    expect(await s.inMain(privacy)).toEqual({ body: 'Privacy new', state: 'Published' })
   })
 
   test('a time in the past is refused', async () => {

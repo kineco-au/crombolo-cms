@@ -2,7 +2,8 @@
  * Story 793: what a page's or Library item's bottom bar holds in a workspace (`workspace-bar.js`),
  * what its screen says of it, and what publishing the workspace says it does. Its pages go live
  * with it, so nothing there publishes one alone: *Save* is the main button, and a menu holds
- * *Unpublish* or *Bring back*, one the workspace made having neither.
+ * *Unpublish* or *Bring back*, one the workspace made having neither. Nor has it a time of its
+ * own (story 788): the workspace is scheduled.
  */
 import { COVERED_SAVE_WORDS } from './covered-save-model.js'
 
@@ -37,7 +38,7 @@ export const PUBLISHES_ONE = ['Document', 'Element'].flatMap((name) => [
  * @param {string | null} [culture]
  */
 export function standingOf(answer, culture = null) {
-  const none = { menu: undefined, schedule: false, tag: false, line: undefined }
+  const none = { menu: undefined, tag: false, line: undefined }
   if (!answer || answer.made) return none
   const own = (answer.cultures ?? []).find(
     (c) => c.culture.toLowerCase() === String(culture ?? '').toLowerCase(),
@@ -50,7 +51,6 @@ export function standingOf(answer, culture = null) {
   const allowed = live ? may.unpublish : may.bringBack
   return {
     menu: allowed ? menu : undefined,
-    schedule: may.bringBack === true,
     tag: !was,
     line:
       live === was
@@ -61,8 +61,7 @@ export function standingOf(answer, culture = null) {
 
 /** Whether the bar shows what `match` names, for how the page stands. Pure. */
 export function barShows(standing, match) {
-  if (match === 'menu') return standing.menu !== undefined || standing.schedule
-  if (match === 'schedule') return standing.schedule
+  if (match === 'menu') return standing.menu !== undefined
   return standing.menu === match
 }
 
@@ -206,7 +205,6 @@ export function workspaceBarManifests(apis) {
       },
       item('unpublish', LIVE_WORDS.unpublish, 30),
       item('bring-back', LIVE_WORDS.bringBack, 20),
-      item('schedule', COVERED_SAVE_WORDS.schedule, 10),
       {
         type: 'workspaceAction',
         kind: 'default',

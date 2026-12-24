@@ -17,6 +17,7 @@ import {
   LIVE_WITH_WORKSPACE,
   MADE_IN_WORKSPACE,
   type Refusal,
+  SCHEDULE_THE_WORKSPACE,
   type ScheduleEntry,
   userActor,
 } from '@crombolo/content'
@@ -58,6 +59,16 @@ export type PublishingAnswer =
       workspace: Place | null
       changeId: string | null
       takes: Place[]
+      warnings: string[]
+      dryRun?: true
+    }
+  | {
+      /** Story 788: a workspace goes live at `at`, all of it. */
+      outcome: 'scheduled'
+      name: string
+      at: string
+      workspace: Place | null
+      pages: PublishedPage[]
       warnings: string[]
       dryRun?: true
     }
@@ -147,8 +158,8 @@ export function publishingAsked(
     return 'A new page needs its type.'
   const publishAt = timeOf(body.publishAt)
   const unpublishAt = timeOf(body.unpublishAt)
-  if (action === 'workspace' && (publishAt || unpublishAt))
-    return 'A workspace is published now: leave out the time.'
+  if (action === 'workspace' && unpublishAt)
+    return 'A workspace is not taken down at a time: leave out unpublishAt.'
   if (publishAt === 'invalid' || unpublishAt === 'invalid')
     return 'Give the time as an ISO date and time.'
   for (const at of [publishAt, unpublishAt])
@@ -163,6 +174,8 @@ export function publishingAsked(
     return 'Name the workspace to publish by its key.'
   const withoutApproval =
     typeof body.withoutApproval === 'string' ? body.withoutApproval : undefined
+  if (action === 'workspace' && publishAt && withoutApproval !== undefined)
+    return 'A workspace is published now without approval: leave out the time.'
   return {
     page: page ? normaliseUuid(page) : null,
     values,
@@ -240,8 +253,11 @@ export interface PublishingDeps {
   withoutApprovalOn(): boolean
   /** Why this person may not work in workspaces here, if not. */
   workspacesRefusal(principal: Principal): string | undefined
-  /** The caller's own workspace by its key, or why it is not theirs to work in. */
-  usable(key: string, principal: Principal): Promise<Workspace | string>
+  /**
+   * The caller's own workspace by its key, or why it is not theirs to work in; `whole` takes one
+   * approved or scheduled too, which is published as it is.
+   */
+  usable(key: string, principal: Principal, whole?: boolean): Promise<Workspace | string>
   open(name: string, principal: Principal): Promise<Workspace>
   discard(workspace: Workspace, principal: Principal): Promise<void>
   /** The merge route's answer, as its status and body. */
@@ -249,6 +265,12 @@ export interface PublishingDeps {
     workspace: Workspace,
     principal: Principal,
     asked: { accept: string[]; rehearse?: boolean },
+  ): Promise<{ status: number; body: Record<string, unknown> }>
+  /** Story 788: scheduled for a time, answered as the publish route does. */
+  schedule(
+    workspace: Workspace,
+    principal: Principal,
+    asked: { at: Date; accept: string[]; rehearse: boolean },
   ): Promise<{ status: number; body: Record<string, unknown> }>
   /** Story 716: why a page saved into this workspace from Main is refused: it changes it already. */
   alreadyChanges(workspace: Workspace, page: string): Promise<string | undefined>
@@ -867,6 +889,8 @@ export function createPublishing(deps: PublishingDeps) {
       return refusedAnswer(['There is no such page.'], 'check', { ...dry, kind: 'notFound' })
     const refusal = await inWhole(action, workspace, pages?.map((p) => p.key) ?? [])
     if (refusal) return refusedAnswer([refusal], 'check', { ...dry, kind: 'conflict' })
+    if (action === 'schedule' && (asked.publishAt || asked.unpublishAt))
+      return refusedAnswer([SCHEDULE_THE_WORKSPACE], 'check', { ...dry, kind: 'conflict' })
     const name =
       pages?.[0]?.name ??
       (inputOf(key, asked.values ?? {}).variants.find((v) => v.name)?.name || 'New page')
@@ -991,7 +1015,7 @@ export function createPublishing(deps: PublishingDeps) {
     }
   }
 
-  /** A whole workspace merged now. */
+  /** A whole workspace merged now, or (story 788) scheduled. */
   async function mergeAction(
     principal: Principal,
     asked: PublishingAsked,
@@ -999,7 +1023,7 @@ export function createPublishing(deps: PublishingDeps) {
     const dry = asked.dryRun ? { dryRun: true as const } : {}
     const refusal = deps.workspacesRefusal(principal)
     if (refusal) return refusedAnswer([refusal], 'check', dry)
-    const found = await deps.usable(asked.workspace as string, principal)
+    const found = await deps.usable(asked.workspace as string, principal, true)
     if (typeof found === 'string') return refusedAnswer([found], 'check', dry)
     const kept = placeOf(found)
     const failed = (error: unknown): PublishingAnswer => {
@@ -1010,7 +1034,7 @@ export function createPublishing(deps: PublishingDeps) {
         keptIn: kept,
       })
     }
-    if (await deps.covered(found)) {
+    if (!found.approvedAt && (await deps.covered(found))) {
       const workflows = await deps.workflowsOf(found)
       if (asked.withoutApproval !== undefined) {
         try {
@@ -1038,7 +1062,7 @@ export function createPublishing(deps: PublishingDeps) {
         if (asked.send || asked.dryRun)
           await deps.send(principal, found, {
             note: asked.note,
-            at: null,
+            at: asked.publishAt,
             check: asked.dryRun,
             accept: asked.accept,
           })
@@ -1054,6 +1078,26 @@ export function createPublishing(deps: PublishingDeps) {
         pages: [],
         ...dry,
       }
+    }
+    if (asked.publishAt) {
+      const scheduled = await deps.schedule(found, principal, {
+        at: asked.publishAt,
+        accept: asked.accept,
+        rehearse: asked.dryRun,
+      })
+      if (scheduled.status >= 200 && scheduled.status < 300)
+        return {
+          outcome: 'scheduled',
+          name: found.name,
+          at: asked.publishAt.toISOString(),
+          workspace: kept,
+          pages: [],
+          warnings: Array.isArray(scheduled.body.warnings)
+            ? (scheduled.body.warnings as string[])
+            : [],
+          ...dry,
+        }
+      return refusedAnswer([mergeWords(scheduled.body)], 'publish', { ...dry, keptIn: kept })
     }
     const merged = await deps.merge(found, principal, {
       accept: asked.accept,

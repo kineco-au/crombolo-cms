@@ -31,6 +31,7 @@ import {
   type DocumentInput,
   ITEM_LIVE_WITH_WORKSPACE,
   ITEM_MADE_IN_WORKSPACE,
+  ITEM_SCHEDULE_THE_WORKSPACE,
   type Refusal,
   type Result,
   type ScheduleEntry,
@@ -327,6 +328,11 @@ export function createElementOperations(options: ElementOperationsOptions) {
     ? { ok: false, status: 409, reason: ITEM_LIVE_WITH_WORKSPACE }
     : undefined
 
+  /** Story 788: nor has an item times of its own there. */
+  const timedWithIt: StoreFailure | undefined = options.inWorkspace
+    ? { ok: false, status: 409, reason: ITEM_SCHEDULE_THE_WORKSPACE }
+    : undefined
+
   const operations = {
     create: (actor: Actor, input: ElementInput) =>
       commit(
@@ -381,7 +387,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
         'publish',
         async (store) =>
           (schedules.some((s) => s.publishTime !== null || s.unpublishTime !== null)
-            ? undefined
+            ? timedWithIt
             : liveWithIt) ?? store.publish(key, cultures, schedules),
         () => ({ type: 'published', key }),
         [key],

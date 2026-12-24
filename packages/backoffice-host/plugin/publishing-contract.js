@@ -150,6 +150,13 @@ export const bringBack = (page, options = {}) =>
     ...(options.dryRun ? { dryRun: true } : {}),
   })
 
-/** Publishes a workspace now, by its key. */
+/**
+ * Publishes a workspace by its key, now or whole at `at`. A site on an earlier release refuses
+ * one with a time.
+ */
 export const publishWorkspace = (workspace, options = {}) =>
-  ask('workspace', undefined, { workspace: String(workspace), ...common(options) })
+  ask('workspace', undefined, {
+    workspace: String(workspace),
+    ...(options.at ? { publishAt: iso(options.at) } : {}),
+    ...common(options),
+  })

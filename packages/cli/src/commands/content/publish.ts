@@ -1,6 +1,6 @@
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
-import { refusePublishThere } from '../../support/in-workspace.ts'
+import { refusePublishThere, refuseTimesThere } from '../../support/in-workspace.ts'
 import { libraryInWorkspace, needSection, refersToLibrary } from '../../support/library.ts'
 import { publishElement } from '../../support/library-content.ts'
 import {
@@ -24,7 +24,7 @@ export default class ContentPublish extends BaseCommand {
   static override summary = 'take a page live; --descendants for the branch below it'
   static override description = [
     '--culture per culture; --at and --until schedule it instead.',
-    'In a workspace nothing is published: its pages go live when it is, and `content bring-back` brings back one taken down. --workspace takes --at and --until alone.',
+    'In a workspace nothing is published: its pages go live when it is, and `content bring-back` brings back one taken down. `workspace publish --at` schedules the whole of it.',
     'A Library element, named `library:/…`, is published now. A menu reaches templates and the Delivery API only once it is published.',
     '--to-main, where Main takes changes only from a workspace, publishes it in a workspace named after the page and publishes that at once; refused, writing nothing, where a workflow covers it or you may not publish it.',
   ].join('\n\n')
@@ -50,6 +50,7 @@ export default class ContentPublish extends BaseCommand {
     if (flags['for-approval']) this.fail('usage', FOR_APPROVAL_RETIRED)
     refuseHostedPublish(flags)
     const now = flags.at === undefined && flags.until === undefined
+    refuseTimesThere(flags)
     if (await refersToLibrary(args.page)) {
       refuseLibraryToMain(flags['to-main'])
       refusePublishThere({ workspace: flags.workspace, publish: now }, true)

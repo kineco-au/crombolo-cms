@@ -46,14 +46,14 @@ describe("a page's bar in a workspace (story 793)", () => {
   test('one made in the workspace has no menu, nor a tag; nor has a page in Main', () => {
     for (const answer of [at(true, false, { made: true }), undefined]) {
       const stands = standingOf(answer)
-      expect(stands).toMatchObject({ tag: false, schedule: false })
+      expect(stands).toMatchObject({ tag: false })
       expect(barShows(stands, 'menu')).toBe(false)
     }
   })
 
   test('someone who may not is offered neither', () => {
     const stands = standingOf(at(false, false, { may: { unpublish: true, bringBack: false } }))
-    expect(stands).toMatchObject({ menu: undefined, tag: true, schedule: false })
+    expect(stands).toMatchObject({ menu: undefined, tag: true })
     expect(barShows(stands, 'menu')).toBe(false)
   })
 

@@ -239,6 +239,7 @@ describe(`discovery (${dialectUnderTest})`, () => {
         // Story 666: a workspace's request with its items, each marked.
         'workspace-marks',
         'workspace-holds',
+        'workspace-schedules',
         // Story 693: a workflow's route lists the workspaces in it.
         'workflow-workspaces',
         'workflows-switch',

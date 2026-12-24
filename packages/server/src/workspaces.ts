@@ -388,7 +388,7 @@ export interface WorkspaceView {
   /** Story 787: since when it is approved and waiting to be merged; null otherwise. */
   approvedAt: string | null
   /** Story 788: the time it goes live at, while it waits or once it was not published then. */
-  scheduled?: ScheduledView
+  goLive?: ScheduledView
   /** Story 788: published at the time it was scheduled for: which, and who set it. */
   wentLive?: { at: string; by: { key: string; name: string } }
   /** Story 787: in the list, for one sent, approved or scheduled: its owner's name and its number of changes. */
@@ -1869,7 +1869,7 @@ export function createWorkspacesApi(
         ...(outcome?.ok ? publishedAs(outcome) : {}),
         rehearsed: asked.rehearse === true,
         at: at.toISOString(),
-        ...(scheduled ? { scheduled } : {}),
+        ...(scheduled ? { goLive: scheduled } : {}),
       })
     } catch (error) {
       return requestRefused(error)
@@ -1898,7 +1898,7 @@ export function createWorkspacesApi(
                   ? 'cannot-publish'
                   : 'scheduled',
             reason: time.reason,
-            mayUnschedule: mayMergeOpen(w, principal, mayApply),
+            mayUnschedule: principal.isAdmin || mayMergeOpen(w, principal, mayApply),
           },
         ]
       }),
@@ -1992,7 +1992,7 @@ export function createWorkspacesApi(
     ),
     ...linkedTo(workspace, await linkedNames()),
     ...(workspace.goLive
-      ? { scheduled: (await scheduledViews([workspace], principal)).get(workspace.id) }
+      ? { goLive: (await scheduledViews([workspace], principal)).get(workspace.id) }
       : {}),
     ...(workspace.wentLive
       ? {
@@ -3058,11 +3058,12 @@ export function createWorkspacesApi(
           : !hasSection(principal, 'site')
             ? 'Workspaces are for people who look after content.'
             : undefined,
-      usable: async (key, principal) => {
+      usable: async (key, principal, whole) => {
         const found = UUID.test(key) ? await workspaces.byKey(normaliseUuid(key)) : undefined
         if (!found || !(mayUse(found, principal) || principal.isAdmin))
           return 'There is no such workspace.'
         if (found.state === 'merged') return 'This workspace was published already.'
+        if (whole && (found.approvedAt || found.goLive)) return found
         if (found.sent) return sentReadOnly(found)
         if (found.stagedReadOnly && !found.stagedChanges) return STAGED_READ_ONLY
         return found
@@ -3090,16 +3091,32 @@ export function createWorkspacesApi(
           merging instanceof Response
             ? merging
             : (lockedMerge([fresh]) ??
-              (await mergeNow(
-                merging,
-                [fresh],
-                principal,
-                {
-                  accept: asked.accept,
-                  ...(asked.rehearse ? { rehearse: true } : {}),
-                },
-                asRequest(client),
-              )))
+              (await (fresh.approvedAt
+                ? mergeApproved(fresh, principal, asked.rehearse ? { rehearse: true } : {})
+                : mergeNow(
+                    merging,
+                    [fresh],
+                    principal,
+                    {
+                      accept: asked.accept,
+                      ...(asked.rehearse ? { rehearse: true } : {}),
+                    },
+                    asRequest(client),
+                  ))))
+        return {
+          status: answered.status,
+          body: ((await answered.json().catch(() => ({}))) ?? {}) as Record<string, unknown>,
+        }
+      },
+      schedule: async (found, principal, asked) => {
+        const answered =
+          lockedMerge([found]) ??
+          (await scheduleOne(
+            found,
+            principal,
+            { accept: asked.accept, rehearse: asked.rehearse },
+            asked.at,
+          ))
         return {
           status: answered.status,
           body: ((await answered.json().catch(() => ({}))) ?? {}) as Record<string, unknown>,
@@ -3259,7 +3276,7 @@ export function createWorkspacesApi(
             ...listed.map((w) => ({
               ...viewOf(w, principal, counts.get(w.id) ?? 0, mayApply, covered.has(w.id)),
               ...linkedTo(w, links),
-              ...(times.has(w.id) ? { scheduled: times.get(w.id) } : {}),
+              ...(times.has(w.id) ? { goLive: times.get(w.id) } : {}),
               ...(reviewing.has(w.id) ? { reviewing: true } : {}),
               ...sent.get(w.id),
             })),
@@ -3662,6 +3679,8 @@ export function createWorkspacesApi(
               sent: found.sent === true,
               // Story 787: approved and waiting to be merged, read only as well.
               approved: Boolean(found.approvedAt),
+              // Story 788: scheduled, which is what its read-only line says.
+              scheduled: found.goLive !== undefined,
               // Story 667: each change's workflows and the mark standing on it, once it was sent.
               review: await requests.review(found),
             }),

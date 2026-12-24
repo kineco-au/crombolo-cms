@@ -3,317 +3,22 @@
  * its time passed before it was approved; then the last approval leaves it approved and read
  * only, whoever may merge it merges it as its sender, and opening it takes its approvals away.
  */
-import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { describe, expect, test } from 'bun:test'
 import {
   ApprovalNoticeRepository,
   ChangeRepository,
-  ContentTypeRepository,
   cromboloPlan,
   DbDate,
   migrate,
-  UserGroupRepository,
   WorkspaceRepository,
   WorkspaceRequestRepository,
   workspaceGoLiveMigration,
   workspaceHoldsMigration,
 } from '@crombolo/data'
-import { type EmailMessage, REMOTE_API_PATH } from '@crombolo/server'
 import { webhookPayload } from '../packages/server/src/webhooks.ts'
 import { dialectUnderTest, undoWorkspaceHolds } from './support/db.ts'
-import {
-  BACKOFFICE,
-  type Harness,
-  ORIGIN,
-  signedInServer,
-  signInAsGroup,
-  V1,
-} from './support/harness.ts'
 import { allWaitingOnLocks, holdRow } from './support/held-row.ts'
-import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
-
-const API = `${BACKOFFICE}/crombolo/api`
-const WORKSPACES = `${API}/workspaces`
-
-const type = (
-  alias: string,
-  name: string,
-) => `import { pageType, textarea } from '@crombolo/crombolo/schema'
-
-export const ${alias} = pageType({
-  name: '${name}',
-  allowAtRoot: true,
-  properties: {
-    body: { type: textarea, name: 'Body' },
-    more: { type: textarea, name: 'More' },
-  },
-})
-`
-
-const workflow = (alias: string, name: string, typeAlias: string, group: string) =>
-  `import { workflow } from '@crombolo/crombolo/schema'
-import { ${typeAlias} } from '../../components/content-types/${typeAlias}.type.ts'
-
-export const ${alias} = workflow({
-  name: '${name}',
-  appliesTo: { contentTypes: [${typeAlias}] },
-  publishersMaySkip: true,
-  scheduling: true,
-  stages: [{ alias: '${group}', name: '${name} stage', approvers: ['${group}'], sendBack: 'editor' }],
-})
-`
-
-interface Shown {
-  key: string
-  state: string
-  outcome: string | null
-  changeKey: string | null
-  publishAt: string | null
-  heldBy: { name: string } | null
-  approvedAt: string | null
-  passedAt: string | null
-  changedInMain?: string[]
-  can: { withdraw: boolean; merge: boolean; reopen: boolean; mergeWithoutApproval: boolean }
-}
-
-const open: Harness[] = []
-const dirs: string[] = []
-afterEach(async () => {
-  while (open.length > 0)
-    await open
-      .pop()
-      ?.db.close()
-      .catch(() => {})
-  while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
-})
-
-async function site() {
-  mkdirSync(join(process.cwd(), 'output'), { recursive: true })
-  const root = mkdtempSync(join(process.cwd(), 'output', 'workspace-holds-'))
-  dirs.push(root)
-  writeFiles(root, {
-    'schema/schema.ts': SCHEMA_TS,
-    'components/content-types/policy.type.ts': type('policy', 'Policy'),
-    'components/content-types/policy.tsx': 'export default () => <main />\n',
-    'components/content-types/notice.type.ts': type('notice', 'Notice'),
-    'components/content-types/notice.tsx': 'export default () => <main />\n',
-    'components/content-types/note.type.ts': type('note', 'Note'),
-    'components/content-types/note.tsx': 'export default () => <main />\n',
-    'components/workflows/legalReview.ts': workflow('legalReview', 'Legal', 'policy', 'legal'),
-    'components/workflows/brandReview.ts': workflow('brandReview', 'Brand', 'notice', 'brand'),
-  })
-  const emails: EmailMessage[] = []
-  const admin = await signedInServer({
-    server: { asBefore669: true },
-    config: {
-      siteDir: root,
-      schemaDir: join(root, 'schema'),
-      componentsDir: join(root, 'components'),
-      componentsCacheDir: join(root, '.cache', 'components'),
-      workspaces: true,
-      email: {
-        description: 'recorded',
-        provider: 'custom',
-        from: { email: 'site@example.com' },
-        send: async (message: EmailMessage) => {
-          emails.push(message)
-          return { ok: true, id: 'recorded' } as never
-        },
-      },
-      remote: {
-        enabled: true,
-        environment: 'production',
-        protected: false,
-        approvals: false,
-        maxUploadBytes: 16 * 1024 ** 2,
-        access: 'all',
-      },
-    },
-  })
-  open.push(admin)
-  const db = admin.server.db
-  const groups = new UserGroupRepository(db)
-  const writer = (await groups.byAlias('writer')) as NonNullable<
-    Awaited<ReturnType<typeof groups.byAlias>>
-  >
-  for (const alias of ['legal', 'brand'])
-    expect(
-      await groups.save({
-        ...writer,
-        key: crypto.randomUUID(),
-        alias,
-        name: alias,
-        sections: [...writer.sections, 'approvals'],
-      }),
-    ).toBe('saved')
-  const people = {
-    editor: await signInAsGroup(admin, 'editor'),
-    other: await signInAsGroup(admin, 'editor', 'other@example.com'),
-    writer: await signInAsGroup(admin, 'writer'),
-    legal: await signInAsGroup(admin, 'legal'),
-    brand: await signInAsGroup(admin, 'brand'),
-  }
-  open.push(...Object.values(people))
-  const keyOf = async (who: Harness) => (await who.json<{ id: string }>(`${V1}/user/current`)).id
-  const types = new ContentTypeRepository(db)
-  const call = (who: Harness, method: string, path: string, body?: unknown, workspace?: string) =>
-    who.call(path, {
-      method,
-      headers: {
-        'content-type': 'application/json',
-        ...(workspace ? { 'crombolo-workspace': workspace } : {}),
-      },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    })
-  const ok = async (response: Response, status = 200) => {
-    expect(response.status, await response.clone().text()).toBe(status)
-    return response
-  }
-  const values = (body: string) => [{ alias: 'body', culture: null, segment: null, value: body }]
-  const page = async (typeAlias: string, name: string) => {
-    const made = await ok(
-      await call(admin, 'POST', `${V1}/document`, {
-        documentType: { id: (await types.byAlias(typeAlias))?.key },
-        template: null,
-        parent: null,
-        values: values(`${name} first`),
-        variants: [{ culture: null, segment: null, name }],
-      }),
-      201,
-    )
-    const key = made.headers.get('umb-generated-resource') as string
-    await ok(
-      await call(admin, 'PUT', `${V1}/document/${key}/publish`, {
-        publishSchedules: [{ culture: null }],
-      }),
-    )
-    return key
-  }
-  const edit = (key: string, text: string, workspace?: string, who: Harness = people.editor) =>
-    call(
-      who,
-      'PUT',
-      `${V1}/document/${key}`,
-      {
-        template: null,
-        values: values(text),
-        variants: [{ culture: null, segment: null, name: text.split(' ')[0] as string }],
-      },
-      workspace,
-    )
-  /** The editor's workspace with each page changed in it. */
-  const workspace = async (name: string, pages: Array<[string, string]>) => {
-    const made = await ok(await call(people.editor, 'POST', WORKSPACES, { name }), 201)
-    const key = ((await made.json()) as { key: string }).key
-    for (const [each, text] of pages) await ok(await edit(each, text, key))
-    return key
-  }
-  const send = async (key: string, body: Record<string, unknown> = {}) => {
-    const { findings } = await people.editor.json<{ findings: Array<{ id: string }> }>(
-      `${WORKSPACES}/${key}/publish`,
-    )
-    return ok(
-      await call(people.editor, 'POST', `${WORKSPACES}/${key}/send`, {
-        accept: findings.map((f) => f.id),
-        ...body,
-      }),
-      201,
-    )
-  }
-  const remote = (by: Harness, method: string, path: string, body?: unknown) =>
-    admin.server.fetch(
-      new Request(`${ORIGIN}${REMOTE_API_PATH}/environments/production/${path}`, {
-        method,
-        headers: { 'content-type': 'application/json', cookie: by.cookie() },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      }),
-    )
-  const approve = async (by: Harness, key: string, body: unknown = {}) =>
-    (await (
-      await ok(await remote(by, 'POST', `approvals/workspaces/${key}/approve`, body))
-    ).json()) as Shown
-  const request = (key: string, who: Harness = people.editor) =>
-    who.json<{ request: Shown | null; past: Shown[] }>(`${WORKSPACES}/${key}/request`)
-  const viewOf = (key: string, who: Harness = people.editor) =>
-    who.json<{ state: string; sent: boolean; approvedAt: string | null; mayPublish: boolean }>(
-      `${WORKSPACES}/${key}`,
-    )
-  const merge = (who: Harness, key: string, body: unknown = {}) =>
-    call(who, 'POST', `${WORKSPACES}/${key}/publish`, body)
-  const inMain = async (key: string) => {
-    const doc = await admin.json<{
-      values: Array<{ alias: string; value: unknown }>
-      variants: Array<{ state: string }>
-    }>(`${V1}/document/${key}`)
-    return {
-      body: doc.values.find((v) => v.alias === 'body')?.value,
-      state: doc.variants[0]?.state,
-    }
-  }
-  const events = async () =>
-    (
-      await db.q
-        .selectFrom('content_event')
-        .select(['kind', 'facts'])
-        .where('entity_type', '=', 'WorkspaceRequest')
-        .orderBy('id')
-        .execute()
-    ).map((e) => ({
-      alias: String(e.kind).replace('approval:', ''),
-      facts: String(e.facts),
-      said: (
-        JSON.parse(String(e.facts)) as {
-          webhook: Parameters<typeof webhookPayload>[0] & {
-            workspaceApproval: {
-              heldBy?: { name: string }
-              by?: { name: string }
-              publishAt?: string
-            }
-          }
-        }
-      ).webhook.workspaceApproval,
-    }))
-  const ready = async (who: Harness) =>
-    (
-      await who.json<{ items: Array<{ kind: string; workspace?: { key: string } }> }>(
-        `${API}/inbox`,
-      )
-    ).items
-      .filter((i) => i.kind === 'ready')
-      .map((i) => i.workspace?.key)
-  const share = async (key: string, who: Harness) =>
-    ok(
-      await call(people.editor, 'POST', `${WORKSPACES}/${key}/members`, {
-        userKey: await keyOf(who),
-      }),
-      200,
-    )
-  return {
-    admin,
-    db,
-    emails,
-    people,
-    keyOf,
-    call,
-    ok,
-    page,
-    edit,
-    workspace,
-    send,
-    remote,
-    approve,
-    request,
-    viewOf,
-    merge,
-    inMain,
-    events,
-    ready,
-    share,
-  }
-}
-
-type Site = Awaited<ReturnType<typeof site>>
+import { API, type Shown, type Site, site, WORKSPACES } from './support/waiting-workspaces.ts'
 
 /** "Launch", which changes Privacy, sent held and approved by Legal. */
 async function approved(s: Site, body: Record<string, unknown> = { hold: true }) {
@@ -657,23 +362,24 @@ describe(`a time that passed before the last approval (${dialectUnderTest}, stor
     expect(await s.inMain(privacy)).toEqual({ body: 'Privacy new', state: 'Published' })
   })
 
-  test('approved before its time without a hold, it merges and is scheduled, as it was', async () => {
+  test('approved before its time without a hold, the workspace is scheduled (story 788)', async () => {
     const s = await site()
-    const { privacy, shown } = await approved(s, {
-      at: new Date(Date.now() + 3600_000).toISOString(),
-    })
-    expect(shown.state).toBe('published')
-    expect((await s.inMain(privacy)).state).not.toBe('Published')
+    const at = new Date(Date.now() + 3600_000).toISOString()
+    const { privacy, key, shown } = await approved(s, { at })
+    expect(shown.state).toBe('approved')
+    expect(await s.viewOf(key)).toMatchObject({ goLive: { at, state: 'scheduled' } })
+    expect((await s.inMain(privacy)).body).toBe('Privacy first')
   })
 
-  test('held with a time to come, its merge by hand schedules it', async () => {
+  test('held with a time to come, its publish by hand is of all of it, now (story 788)', async () => {
     const s = await site()
     const at = new Date(Date.now() + 3600_000).toISOString()
     const { privacy, key, shown } = await approved(s, { hold: true, at })
     expect(shown.state).toBe('approved')
     expect(shown.publishAt?.slice(0, 16)).toBe(at.slice(0, 16))
+    expect(await s.viewOf(key)).not.toHaveProperty('goLive')
     await s.ok(await s.merge(s.people.editor, key))
-    expect((await s.inMain(privacy)).state).not.toBe('Published')
+    expect(await s.inMain(privacy)).toEqual({ body: 'Privacy new', state: 'Published' })
   })
 })
 

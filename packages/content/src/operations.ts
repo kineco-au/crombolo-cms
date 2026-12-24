@@ -288,6 +288,37 @@ export const LIVE_WITH_WORKSPACE =
 export const MADE_IN_WORKSPACE =
   'This page is made in the workspace, so it goes live with it and can’t be taken down there. Delete it to leave it out.'
 
+/** Story 788: what scheduling a page in a workspace is answered. */
+export const SCHEDULE_THE_WORKSPACE =
+  'A workspace goes live whole, so its pages are not scheduled on their own. Schedule the workspace instead.'
+export const ITEM_SCHEDULE_THE_WORKSPACE =
+  'A workspace goes live whole, so its Library items are not scheduled on their own. Schedule the workspace instead.'
+
+/** Whether these times only keep or clear those already set, as one set before story 788 may be. Pure. */
+export function onlyClears(
+  entries: ReadonlyArray<{
+    culture: string | null
+    publishTime: Date | null
+    unpublishTime: Date | null
+  }>,
+  set: ReadonlyArray<{
+    culture: string | null
+    publishTime: string | null
+    unpublishTime: string | null
+  }>,
+): boolean {
+  const same = (time: Date | null, was: string | null | undefined) =>
+    time === null || (!!was && new Date(was).getTime() === time.getTime())
+  return entries.every((entry) => {
+    const was = set.find(
+      (s) => (s.culture ?? '').toLowerCase() === (entry.culture ?? '').toLowerCase(),
+    )
+    return (
+      same(entry.publishTime, was?.publishTime) && same(entry.unpublishTime, was?.unpublishTime)
+    )
+  })
+}
+
 /** The same of a Library item. */
 export const ITEM_LIVE_WITH_WORKSPACE =
   "A workspace's Library items go live when it is published. Save it, or bring it back if it is taken down."
@@ -396,6 +427,11 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       ? refuse('conflict', 409, MADE_IN_WORKSPACE)
       : undefined
   }
+  /** Story 788: a workspace's pages have no times of their own; one set before that can be cleared. */
+  const timeRefusal = async (key: string, entries: readonly ScheduleEntry[]) =>
+    whole && !onlyClears(entries, await repo.scheduleEntries(key))
+      ? refuse('conflict', 409, SCHEDULE_THE_WORKSPACE)
+      : undefined
   // Story 436: a key the workspace holds its own of answers its own.
   const nodes = new NodeRepository(db, { workspace })
   const types = new ContentTypeRepository(db, {
@@ -1196,10 +1232,12 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       if (!(await permits(actor, 'publish', key))) return forbidden()
       const schedules = request.schedules ?? []
       const timed = schedules.some((s) => s.publishTime !== null || s.unpublishTime !== null)
-      // Story 793: in a workspace its times are set, and it goes live with the workspace or by them.
+      // Story 793: in a workspace a time set on it is cleared, and it goes live with the workspace.
       const timesOnly =
         whole && schedules.length > 0 && (timed || (await repo.schedules(key)).length > 0)
-      const inWhole = timesOnly ? undefined : await wholeRefusal(key, 'publish')
+      const inWhole = timesOnly
+        ? await timeRefusal(key, schedules)
+        : await wholeRefusal(key, 'publish')
       if (inWhole) return inWhole
       const named = [
         ...(request.cultures ?? []),
@@ -1426,6 +1464,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     async schedule(actor: Actor, key: string, entries: readonly ScheduleEntry[]): Promise<Result> {
       if (!(await repo.byKey(key))) return refuse('notFound', 404, NOT_FOUND)
       if (!(await permits(actor, 'publish', key))) return forbidden()
+      const timed = await timeRefusal(key, entries)
+      if (timed) return timed
       if (
         !languagesAllowed(
           actor,

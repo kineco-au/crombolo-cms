@@ -24,6 +24,17 @@ export interface PublishingDone {
   dryRun?: true
 }
 
+/** The whole workspace goes live at `at` (`publishWorkspace` with a time). */
+export interface PublishingScheduled {
+  outcome: 'scheduled'
+  name: string
+  at: string
+  workspace: PublishingPlace | null
+  pages: PublishedPage[]
+  warnings: string[]
+  dryRun?: true
+}
+
 /** A workflow covers it: it waits in a workspace, sent for approval or, with `send: false`, not. */
 export interface PublishingWaits {
   outcome: 'sent' | 'needs-approval'
@@ -46,7 +57,11 @@ export interface PublishingRefused {
   dryRun?: true
 }
 
-export type PublishingAnswer = PublishingDone | PublishingWaits | PublishingRefused
+export type PublishingAnswer =
+  | PublishingDone
+  | PublishingScheduled
+  | PublishingWaits
+  | PublishingRefused
 
 /** What each call takes for what a workflow covers, and a dry run. */
 export interface PublishingOptions {
@@ -102,5 +117,5 @@ export function bringBack(
 ): Promise<PublishingAnswer>
 export function publishWorkspace(
   workspace: string,
-  options?: PublishingOptions,
+  options?: PublishingOptions & { at?: Date | string },
 ): Promise<PublishingAnswer>
