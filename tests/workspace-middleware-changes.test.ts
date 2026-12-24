@@ -373,8 +373,7 @@ describe(`merging a workspace's middleware (${dialectUnderTest}, story 771)`, ()
     })
     const key = await s.workspace('Spring', {
       '/middleware/words.ts': `import { word } from '../words.ts'
-${marks('Words')}void word
-`,
+${marks('Words', 'order: word.length')}`,
       '/middleware/other.ts': marks('Other'),
     })
     await s.need(s.save('/words.ts', "export const other = 'a'\n"))
