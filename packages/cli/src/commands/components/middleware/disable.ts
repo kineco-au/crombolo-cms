@@ -8,7 +8,7 @@ import { whereField } from '../../../support/site-flags.ts'
 export default class ComponentsMiddlewareDisable extends BaseCommand {
   static override summary = 'turn off a middleware kept in components/middleware/'
   static override description =
-    'It stops running at once on every server, for every page, and stays off until `components middleware enable` turns it on, whatever it is renamed to. It changes no file.'
+    'It stops running on every server within seconds, for every page, and stays off until `components middleware enable` turns it on, whatever it is renamed to. It changes no file.'
   static override examples = [
     '<%= config.bin %> components middleware disable "Old shop"',
     '<%= config.bin %> components middleware disable "Old shop" --profile production --env production',

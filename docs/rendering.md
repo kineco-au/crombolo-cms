@@ -2304,7 +2304,8 @@ first, audited, and by a merge where Main takes changes only by one. Moving one 
 the numbers in the files, and is refused where one's `order` is worked out in place of written. With a
 workspace chosen the row is read-only.
 
-**Turning one off** changes no code. It is kept with the site's settings, holds on every node at once, and
+**Turning one off** changes no code. It is kept with the site's settings, holds at once on the
+node it is turned off on and on the others at their next look (5 seconds, 2 in development), and
 stays through a rename. It asks for the Code permission alone, so it can be done on a site whose code
 is locked: from the list, or with `crombolo components middleware disable <name>` and `enable <name>`,
 here or with `--profile`. `CROMBOLO_COMPONENT_MIDDLEWARE=off` turns all of them off, for whoever has the

@@ -7,7 +7,7 @@ import { whereField } from '../../../support/site-flags.ts'
 /** Story 770. */
 export default class ComponentsMiddlewareEnable extends BaseCommand {
   static override summary = 'turn on a middleware that was turned off'
-  static override description = 'It runs again at once on every server. It changes no file.'
+  static override description = 'It runs again on every server within seconds. It changes no file.'
   static override examples = [
     '<%= config.bin %> components middleware enable "Old shop"',
     '<%= config.bin %> components middleware enable "Old shop" --profile production --env production',

@@ -61,7 +61,7 @@ A site with no routes does step 3 alone. *Upgrade notes*, below, say more, and w
   with no restart. `defineRequestMiddleware`, `definePageMiddleware` and `defineMiddleware`, from
   `@crombolo/crombolo/middleware`, make one. Components has a Middleware row that lists what runs, in order, the config's too; the site's own are
   made, edited, moved, renamed and deleted there with the Code permission. One is turned off and on there or with
-  `crombolo components middleware disable` and `enable`, on every node at once and while code is locked, and
+  `crombolo components middleware disable` and `enable`, on every node within seconds and while code is locked, and
   `CROMBOLO_COMPONENT_MIDDLEWARE=off` turns all of them off. `crombolo components new middleware/<name>` writes one, and
   `crombolo components list --middleware` lists them. A new site's config has the entry for `request` and `page`.
   `docs/rendering.md`, "Middleware kept with the components". No migration.
