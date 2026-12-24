@@ -1,6 +1,6 @@
 # Publishing from a site's own back-office code
 
-**Status:** proposed · **Date:** 2026-12-24
+**Status:** the calls accepted, as story `785`; the named places and the promise proposed · **Date:** 2026-12-24
 
 Give a site's own back-office code three things to rely on: a call for each publishing action, named
 places in the publishing screens that it may fill or replace, and a promise about both that an upgrade
@@ -142,8 +142,8 @@ suggestion is that it is not.
 5. **Which places may be replaced and not only added to.** Recommended: none at first.
 6. **What happens to a module written for an older version.** Recommended: it is left out and named, with
    ours in its place. The alternative is to run it and warn.
-7. **Whether merging at a time is offered where no workflow applies.** An approval can merge later today.
-   Whether a plain merge can is to be checked, and would be work of its own if not.
+7. **Whether merging at a time is offered where no workflow applies.** Today only an approval can carry a
+   time, though the merge itself can take one. Recommended: a story of its own.
 
 ## Outline of the work
 

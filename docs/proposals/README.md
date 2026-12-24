@@ -40,4 +40,4 @@ until a proposal is accepted.
 | [Recipes: start a page from a working example](page-recipes.md) | proposed | 2026-12-23 |
 | [Route handlers and middleware: listed in the back office, then kept with the site's components](routes-in-components.md) | accepted, stories `767`–`773` | 2026-12-23 |
 | [Workspaces: several combined into one](workspaces-combined.md) | proposed | 2026-12-24 |
-| [Publishing from a site's own back-office code](publishing-in-back-office-code.md) | proposed | 2026-12-24 |
+| [Publishing from a site's own back-office code](publishing-in-back-office-code.md) | the calls accepted, story `785`; the rest proposed | 2026-12-24 |
