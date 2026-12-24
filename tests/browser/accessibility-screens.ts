@@ -408,6 +408,8 @@ export const SCREENS: Screen[] = [
       'Crombolo.MenuItem.SharedCode',
       'Crombolo.MenuItem.Forms',
       'Crombolo.MenuItem.Actions',
+      'Crombolo.MenuItem.Routes',
+      'Crombolo.MenuItem.Middleware',
     ],
     open: (page) => at(page, '/crombolo/section/content/structure', 'crombolo-type-tree'),
   },
