@@ -66,6 +66,10 @@ export const contentPage = pageType({
   )
   ok('workspace', 'open', 'Opening hours')
   ok('content', 'update', '/Home', '--workspace', 'Opening hours', '--set', 'title=Open until six')
+  ok(
+    ...['content', 'new', '/Opening hours', '--workspace', 'Opening hours'],
+    ...['--type', 'contentPage', '--set', 'title=Opening hours'],
+  )
 }, 240_000)
 afterAll(() => rmSync(site.dir, { recursive: true, force: true }))
 
@@ -182,6 +186,8 @@ describe('a release at the command line (story 790)', () => {
     expect(done.published).toBe(true)
     expect(done.changeId).toBeTruthy()
     expect(title()).toContain('Our spring menu is here')
+    // The page made in the other workspace is live with it.
+    expect(ok('content', 'show', '/Opening hours')).toMatch(/published\b/)
     expect(shown()).toMatchObject({ state: 'published' })
     const listed = json<{ releases: unknown[]; published: ShownRelease[] }>('release', 'list')
     expect([listed.releases.length, listed.published.map((r) => r.name)]).toEqual([

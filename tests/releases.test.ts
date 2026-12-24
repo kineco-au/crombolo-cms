@@ -144,6 +144,12 @@ describe(`a release (${dialectUnderTest}, story 790)`, () => {
       await s.remote(s.people.editor, 'POST', 'workspaces/publish', { workspaces: [sale, legal] }),
     ])
       expect(await text(alone, 409)).toContain('In release January launch')
+    for (const more of [{}, { publishAt: at }]) {
+      const asked = { workspace: sale, ...more }
+      const byCode = await s.call(s.people.editor, 'POST', `${API}/publishing/workspace`, asked)
+      expect(await byCode.text()).toContain('In release January launch')
+    }
+    expect((await s.inMain(memo)).body).toBe('Memo first')
     expect((await show(s, s.people.editor, made.key)).state).toBe('ready')
     const before = (await runs(s)).length
     await s.ok(await releaseCall(s, s.people.editor, 'POST', `${made.key}/publish`))
@@ -448,6 +454,26 @@ describe(`conflicts between its workspaces (${dialectUnderTest}, story 790)`, ()
     expect(await settled.json()).toMatchObject({ state: 'ready', conflicts: [] })
     await s.ok(await releaseCall(s, s.people.editor, 'POST', `${made.key}/publish`))
     expect((await s.inMain(home)).body).toBe('Home pricing')
+  })
+
+  test('one that comes up later, as a workspace goes on being changed, holds it too', async () => {
+    const s = await site()
+    const { home, spring } = await apart(s)
+    const memo = await s.page('note', 'Memo')
+    const other = await s.workspace('Footer', [[memo, 'Memo new']])
+    const made = await make(s, s.people.editor, 'January launch', [spring, other])
+    expect(made.state).toBe('ready')
+    await s.ok(await s.edit(home, 'Home footer', other))
+    const later = await show(s, s.people.editor, made.key)
+    expect(later.says).toEqual(['Spring sale and Footer both change Home: Body'])
+    await text(await releaseCall(s, s.people.editor, 'POST', `${made.key}/publish`), 409)
+    const at = new Date(Date.now() + 3600_000).toISOString()
+    await text(await releaseCall(s, s.people.editor, 'POST', `${made.key}/publish`, { at }), 409)
+    const settle = { [later.conflicts[0]?.id as string]: spring }
+    await s.ok(await releaseCall(s, s.people.editor, 'POST', `${made.key}/settle`, { settle }))
+    expect((await show(s, s.people.editor, made.key)).state).toBe('ready')
+    expect(await inWorkspace(s, s.people.editor, home, other)).toBe('Home spring')
+    expect(await inWorkspace(s, s.people.editor, memo, other)).toBe('Memo new')
   })
 
   test('taking one away from an approved workspace, it needs approval again', async () => {
