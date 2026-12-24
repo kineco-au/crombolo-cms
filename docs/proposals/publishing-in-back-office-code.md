@@ -142,8 +142,8 @@ suggestion is that it is not.
 5. **Which places may be replaced and not only added to.** Recommended: none at first.
 6. **What happens to a module written for an older version.** Recommended: it is left out and named, with
    ours in its place. The alternative is to run it and warn.
-7. **Whether merging at a time is offered where no workflow applies.** Today only an approval can carry a
-   time, though the merge itself can take one. Recommended: a story of its own.
+7. **Whether merging at a time is offered where no workflow applies.** Decided in story `785`: the workspace
+   merges at once, and its pages can go live together at a time.
 
 ## Outline of the work
 

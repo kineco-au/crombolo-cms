@@ -41,7 +41,7 @@ import { publish, schedule, unpublish, saveDraft, mergeWorkspace } from '@crombo
 const answer = await publish(page, { cultures: ['en'], below: false })
 
 if (answer.outcome === 'done') notify(`${answer.name} is live.`)
-if (answer.outcome === 'needs-approval') notify(`${answer.workflow.name} has to approve this.`)
+if (answer.outcome === 'sent') notify(`${answer.workflow.name} has to approve this.`)
 if (answer.outcome === 'refused') notify(answer.reasons.join(' '))
 ```
 
@@ -51,15 +51,17 @@ if (answer.outcome === 'refused') notify(answer.reasons.join(' '))
 | `publish(page, …)` | `cultures`, `below` |
 | `schedule(page, …)` | `cultures`, `publishAt`, `unpublishAt` |
 | `unpublish(page, …)` | `cultures` |
-| `mergeWorkspace(workspace, …)` | none of its own |
+| `mergeWorkspace(workspace, …)` | `publishAt` |
 
 Each also takes `choices`, the answers to what the site asks at a merge (story `696`), the person's
-defaults where left out, and `dryRun`. Each answers the same shape:
+defaults where left out; `send`, `note` and `withoutApproval` for what a workflow covers; and `dryRun`.
+Each answers the same shape:
 
 | `outcome` | Means | Also says |
 |---|---|---|
 | `done` | It is in Main, or saved where asked | the pages, the change, and each choice made |
-| `needs-approval` | A workflow covers it, so it waits in a workspace | the workflow and the workspace |
+| `sent` | A workflow covers it, so it waits in a workspace and was sent for approval | the workflow and the workspace |
+| `needs-approval` | The same, not sent, as `send: false` asked | the workflow and the workspace |
 | `refused` | Nothing reached Main | the reasons, and `keptIn`: the workspace that holds the work, or nothing |
 
 **The route is the site's, not the caller's.** Where Main can be changed directly, `publish` publishes in
@@ -68,32 +70,51 @@ workspace. The caller does not ask which.
 
 ## Decisions
 
-Taken 2026-12-24, with the proposal's recommendation: a site's own code and the packages it imports, and
-not installed extensions.
+Taken by the maintainer, 2026-12-24:
 
-Open, to be taken when it is planned, the suggestion first:
+1. **The back office's own buttons and the command line move onto the shared version in this story.** The
+   buttons are the riskiest part and are tried first; if they cannot move safely, that comes back to the
+   maintainer. Moving the command line alone, or neither, was offered and not chosen.
+2. **A page open in the tab's editor is saved first,** so what is typed goes live, as with *Save and
+   publish*. One that is not open there is published as last saved. Publishing only what is saved, and
+   leaving it to the button's developer, were offered and not chosen.
+3. **A page a workflow covers is not published until it is approved.** The change is kept in a workspace
+   and **sent for approval by default**; `send: false` keeps it unsent. It goes live once approved.
+4. **An administrator may publish without approval only where the button asks for it,** with
+   `withoutApproval: '<reason>'`, under the rules of story `672`: administrators alone, the reason
+   recorded, the approvers told, and off where the site turns it off. Left out, their change is sent for
+   approval as anyone's is.
+5. **A workspace is merged at once, and its pages can go live together at a time.** `publishAt` on
+   `mergeWorkspace`, `--at` on `crombolo workspace merge`, and a time on the back office's own merge, all in
+   this story. It is what an approval with a time does today, without needing one. Nothing is merged
+   later.
 
-1. **One request on the server for each action** (suggested), which opens, writes, merges and undoes what
-   it opened. A closed tab then leaves nothing half done, and the command line and the browser share it.
-   The alternative is to share the browser's steps as they are: less work, with both faults kept.
-2. **What is typed and not saved.** Suggested: the calls act on what is saved, and `publish` and the rest
-   take `values` for a caller that has its own form. The page open in the editor is the back office's to
-   save. The alternative is a call that saves the open editor first, which ties it to Umbraco's.
-3. **A page a workflow covers.** Suggested: the change is put in a workspace and the answer is
-   `needs-approval`, leaving the person to send it. The alternative is `send: true` to send it for
-   approval in the same call, as `workspace send` does.
-4. **Merging at a time.** Asked for. Today only an approval can carry a time, though the merge itself can
-   take one (`publishAt` in `workspace-merge-run.ts`). Suggested: a story of its own, with the back
-   office's button and `workspace merge --at`, as it is a new thing to do and not only a new way to call.
-5. **Whether it is promised.** Suggested: marked "may change in a minor" until story `618` says otherwise.
+Taken as defaults, not asked:
+
+- **One request on the server for each action,** which opens, writes, merges and undoes what it opened.
+- **For a site's own code** and the packages it imports, and not installed extensions.
+- **Marked "may change in a minor"** until story `618` decides what 1.0 promises.
+- **Only pages wait for `publishAt`.** Media, Library items, types and code are live from the merge, as with
+  an approval that has a time, and the merge screen says so where the workspace holds any.
+- **The time is a schedule on each page,** seen, changed and cancelled there as any other.
+- **A time in the past is refused.**
+- **A page open with a mistake in it,** a required field empty among them, is refused with the reason, and
+  stays open as it was typed.
+- **`dryRun` reads what is typed too,** and saves nothing.
+
+## Design
+
+The time on the merge screen, drawn 2026-12-24 and waiting for approval:
+<https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>, artboard 40. *Merge* from the Workspaces list stays
+immediate.
 
 ## Acceptance criteria
 
 - [ ] `@crombolo/crombolo/publishing` exports the five calls with their types, and
-      `docs/api/surface.json` has them, marked as decision 5 says.
+      `docs/api/surface.json` has them, marked as ones that may change.
 - [ ] Each does the whole job where Main can be changed directly, where it takes changes only by a merge,
       and in a workspace, with nothing left open behind it.
-- [ ] Each answers `done`, `needs-approval` or `refused` as above, and throws only where it could not
+- [ ] Each answers `done`, `sent`, `needs-approval` or `refused` as above, and throws only where it could not
       ask: signed out, or no answer.
 - [ ] `dryRun` answers what would be done, what would be lost and each refusal, and writes nothing: no
       workspace, no version, no audit entry and no event.
@@ -101,6 +122,18 @@ Open, to be taken when it is planned, the suggestion first:
       merge keeps the workspace and names it.
 - [ ] A request cut off halfway leaves either the finished work or a workspace that holds it, never an
       empty workspace, and a test cuts one off.
+- [ ] A page open in the tab's editor is saved first, with what is typed in every language, an upload and a
+      new page included. One not open there is published as last saved.
+- [ ] What a workflow covers never reaches the live site before it is approved. It is sent for approval,
+      with `note`, unless `send: false`.
+- [ ] `withoutApproval` publishes at once for an administrator, recorded and told to the approvers as story
+      `672` does, and is refused, saying why, for anyone else, with no reason given, and where the site has
+      it off.
+- [ ] Merging a workspace with `publishAt` merges it now and schedules each page it publishes or takes down
+      for that time, together; refused for a time in the past. From a call, the back office's merge and
+      `crombolo workspace merge --at`.
+- [ ] The back office's merge screen offers the time as drawn, and says when the workspace holds something
+      that will not wait for it.
 - [ ] **No new way round anything.** A test for each: a person without the permission, a page a workflow
       covers, a page below that one covers, a conflict, a draft in Main the publish would take, a merge
       choice left out and one unknown, content locked, and each of an administrator's and an editor's
@@ -113,22 +146,26 @@ Open, to be taken when it is planned, the suggestion first:
 - [ ] A site's screen calls each of them in a browser test, on a site whose Main takes changes only by a
       merge and on one where it does not.
 - [ ] **The command line:** every action has its command already (`content publish`, `unpublish`,
-      `update`, `workspace merge`). `--dry-run` answers the same facts as `dryRun`, with `--merge` too.
-      `cli:spec` updated.
+      `update`, `workspace merge`), and `workspace merge` gains `--at`. `--dry-run` answers the same facts
+      as `dryRun`, with `--merge` too. `cli:spec` updated.
 - [ ] Tests on SQLite and Postgres.
 - [ ] `docs/rendering.md` ("Staff screens"), `docs/workspaces.md`, `docs/api.md` and the release notes,
       with an example screen.
 
 ## Notes for the build
 
-- Built in three cuts, each leaving everything working: the request, with the command line on it; the
-  back office's own buttons; then the module.
+- Built in cuts, each leaving everything working: the request, with the command line on it; the back
+  office's own buttons; the time on a merge; then the module.
 - `GET /publish-to-main/{page}` answers whether a page can go in one step, which is part of a dry run.
 - The button saves the open editor through the covered prompt's interceptors (`inWorkspace`), as Umbraco's
   editor sends its own requests. Moving it to one request means taking the editor's values from its
   context, new pages, uploads and languages included. It is the riskiest part, and to be tried first.
 - `accept: ['publishes-shared-draft']` is sent for descendants alone. The same rule has to hold for every
   caller.
+- `publishAt` in `workspace-merge-run.ts` already schedules a merge's publishes and take-downs; only an
+  approval passes it today. `workspace send --at` is the command's model.
+- `--merge` on the content commands is refused, writing nothing, on a page a workflow covers. That stays,
+  so the shared request has to take that rule from its caller as well as sending for approval.
 - `packages/crombolo/src/workspace.ts` is bundled into the site's code as a copy, so that module is a
   contract between releases. This one has the same constraint: a copy from one release calls the server of
   the next.
