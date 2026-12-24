@@ -1,7 +1,7 @@
 ---
 title: Try it without sending anything
 summary: Test a form that e-mails people and makes accounts, with nothing sent and nobody made.
-order: 23
+order: 25
 start: change-an-action-in-a-workspace
 feature: workspaces
 way: command-line

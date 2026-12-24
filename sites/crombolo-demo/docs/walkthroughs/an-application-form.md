@@ -1,7 +1,7 @@
 ---
 title: An application form
 summary: Take applications for a trade account in three steps, approve one in the Inbox, and have the applicant become a member.
-order: 24
+order: 26
 start: members-only-pages
 feature: forms-and-workflows, the-inbox
 way: command-line

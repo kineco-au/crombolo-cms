@@ -4,7 +4,7 @@ import { contentPage } from '../../../../../components/content-types/contentPage
 
 export default page(contentPage, {
   name: { 'en-US': 'Tables of your own', 'es-ES': 'Tablas propias' },
-  order: 4,
+  order: 5,
   values: {
     umbracoUrlName: 'site-tables',
     umbracoUrlAlias: 'docs/guides/site-tables',

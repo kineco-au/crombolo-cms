@@ -59,7 +59,7 @@ export default page(landingPage, {
       {model.html('body')}
     &lt;/main&gt;
   )
-}</code></pre><p>A form describes its data, its layout and what sending it does, each in a file of its own, and your code is given the answers checked and typed. Page types and approval workflows are files too, so every change can be reviewed in Git.</p>`,
+}</code></pre><p>A form describes its data, its layout and what sending it does, each in a file of its own, and your code is given the answers checked and typed. Page types and approval workflows are files too, so every change can be reviewed in Git.</p><p>Add code of your own where a page isn't enough: a route for an app to call, or middleware that runs around every page. Write them in your editor or in the back office, try them in a workspace, and they go live with no restart.</p>`,
             image: '/site-search.jpg',
             stage: ['build'],
           },
@@ -136,7 +136,7 @@ export default page(landingPage, {
       {model.html('body')}
     &lt;/main&gt;
   )
-}</code></pre><p>Un formulario describe sus datos, su diseño y qué pasa al enviarlo, cada cosa en su archivo, y tu código recibe las respuestas comprobadas y con su tipo. Los tipos de página y los flujos de aprobación también son archivos, así que cada cambio se puede revisar en Git.</p>`,
+}</code></pre><p>Un formulario describe sus datos, su diseño y qué pasa al enviarlo, cada cosa en su archivo, y tu código recibe las respuestas comprobadas y con su tipo. Los tipos de página y los flujos de aprobación también son archivos, así que cada cambio se puede revisar en Git.</p><p>Añade código propio donde no basta con una página: una ruta a la que llame una aplicación, o middleware que se ejecute alrededor de cada página. Escríbelo en tu editor o en el panel, pruébalo en un espacio de trabajo y publícalo sin reiniciar nada.</p>`,
             image: '/site-search.jpg',
             stage: ['build'],
           },

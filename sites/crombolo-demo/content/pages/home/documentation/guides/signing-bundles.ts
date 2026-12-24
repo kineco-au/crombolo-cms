@@ -4,7 +4,7 @@ import { contentPage } from '../../../../../components/content-types/contentPage
 
 export default page(contentPage, {
   name: { 'en-US': 'Signing bundles', 'es-ES': 'Firmar paquetes' },
-  order: 10,
+  order: 11,
   values: {
     umbracoUrlName: 'signing-bundles',
     umbracoUrlAlias: 'docs/guides/signing-bundles',

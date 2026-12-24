@@ -37,6 +37,9 @@ A site with no routes does step 3 alone. *Upgrade notes*, below, say more, and w
 - **The workspaces list is at the workspace you open (762).** Opened by a link, from an approval or with Back, its page of
   the list is shown and it is marked there. One that is not yours turns the list to *All* for that visit, and a search that
   hides it is cleared.
+- **Walkthroughs and a guide for a site's own server code (773).** Two more for developers on the demo's Walkthroughs page,
+  *An endpoint of your own* and *Send an old address on*; a guide, *Server code*, on when to use an action, a route,
+  middleware or `after()`; and a *Server code* page among the features. In English and Spanish.
 - **What the old forms left in the database is dropped (765).** Their handlers' queue and secret headers, and which form
   a content type was made from. Entries are untouched. A site with a Library form of before 0.109.0, or a form's handler
   still waiting or running, is refused the upgrade before anything is changed or backed up, and told what to do.

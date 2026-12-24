@@ -1,7 +1,7 @@
 ---
 title: Change an action in a workspace
 summary: Change what a form does, try it on a site of its own, and bring it in when it works.
-order: 22
+order: 24
 start: your-first-server-action
 feature: workspaces
 way: command-line

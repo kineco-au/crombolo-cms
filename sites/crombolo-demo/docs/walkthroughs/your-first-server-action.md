@@ -115,4 +115,4 @@ bunx crombolo members show ana@example.com
 
 ### Where next
 
-[Change an action in a workspace](/docs/walkthroughs/change-an-action-in-a-workspace/) changes this one without anyone seeing until it's ready.
+[Change an action in a workspace](/docs/walkthroughs/change-an-action-in-a-workspace/) changes this one without anyone seeing until it's ready. [Server code](/docs/guides/server-code/) covers what else your code can do.

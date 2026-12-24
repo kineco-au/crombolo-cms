@@ -166,6 +166,8 @@ requests, only server-side and build-time front ends can call it.
 |---|---|---|---|---|---|
 | `092` | Form entries are deleted on a schedule | should | S | ready | — |
 | `774` | New form joins an extension's type and function | could | M | backlog | 747, 750 |
+| `780` | No form's name is read as a remote address, and the remote checks cover entries and jobs | should | M | ready | 744, 751 |
+| `781` | The list of forms gives each form's key | should | S | ready | 744 |
 
 ### Epic K — Moving content
 

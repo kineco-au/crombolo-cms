@@ -4,7 +4,7 @@ import { walkthroughPage } from '../../../../components/content-types/walkthroug
 
 export default page(walkthroughPage, {
   name: { 'en-US': 'An application form', 'es-ES': 'Un formulario de solicitud' },
-  order: 32,
+  order: 34,
   values: {
     umbracoUrlName: 'an-application-form',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/an-application-form.md`,

@@ -4,7 +4,7 @@ import { contentPage } from '../../../../../components/content-types/contentPage
 
 export default page(contentPage, {
   name: { 'en-US': 'Users and groups', 'es-ES': 'Usuarios y grupos' },
-  order: 3,
+  order: 4,
   values: {
     umbracoUrlName: 'users-and-groups',
     umbracoUrlAlias: 'docs/guides/users-and-groups',

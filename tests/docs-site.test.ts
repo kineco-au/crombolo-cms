@@ -284,6 +284,8 @@ describe('a walkthrough', () => {
       ['connect-shopify', 'harbourstone'],
       ['connect-claude', 'your-first-site'],
       ['your-first-server-action', 'members-only-pages'],
+      ['an-endpoint-of-your-own', 'your-first-site'],
+      ['send-an-old-address-on', 'members-only-pages'],
       ['change-an-action-in-a-workspace', 'your-first-server-action'],
       ['try-it-without-sending-anything', 'change-an-action-in-a-workspace'],
       ['an-application-form', 'members-only-pages'],

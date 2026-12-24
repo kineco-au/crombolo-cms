@@ -452,7 +452,7 @@ describe('the Crombolo demo, in English', () => {
       expect(heads.slice(1, 4)).toEqual([walkthroughs, `${base}/${guides}`, `${base}/${templates}`])
       expect(heads).toHaveLength(6)
       for (const [section, pages] of [
-        [guides, 12],
+        [guides, 13],
         [templates, templateInfos().length],
       ] as const) {
         const below = linksIn(index).filter((href) => href.startsWith(`${base}/${section}/`))
@@ -478,7 +478,7 @@ describe('the Crombolo demo, in English', () => {
     expect(linksIn(html)).toContain('#conditions')
     expect(html).toContain('/edit/main/sites/crombolo-demo/docs/guides/forms.md')
     expect(rel(html, 'prev')).toBe('/documentation/guides/content-files')
-    expect(rel(html, 'next')).toBe('/documentation/guides/users-and-groups')
+    expect(rel(html, 'next')).toBe('/documentation/guides/server-code')
     const spanish = (await page('/es/documentacion/guias/forms')).html
     for (const words of ['Formularios', 'En esta página', 'Sugerir un cambio en esta página'])
       expect(spanish).toContain(words)
@@ -500,7 +500,7 @@ describe('the Crombolo demo, in English', () => {
       const { status, html } = await page(list)
       expect([list, status]).toEqual([list, 200])
       const topics = linksIn(mainOf(html)).filter((href) => href.startsWith(`${list}/`))
-      expect(topics).toHaveLength(33)
+      expect(topics).toHaveLength(35)
       for (const path of topics) {
         const topic = await page(path)
         expect([path, topic.status]).toEqual([path, 200])
@@ -533,7 +533,7 @@ describe('the Crombolo demo, in English', () => {
       ])
       const under = (part = '') => linksIn(part).filter((href) => href.startsWith(`${list}/`))
       const [byCommand, byHand] = main.slice(main.indexOf(`>${developers}<`)).split(`>${office}<`)
-      expect(under(byCommand)).toHaveLength(24)
+      expect(under(byCommand)).toHaveLength(26)
       expect(under(byCommand).filter((href) => href.endsWith('-in-the-back-office'))).toEqual([])
       expect(under(byHand)).toHaveLength(9)
       expect(under(byHand).every((href) => href.endsWith('-in-the-back-office'))).toBe(true)
@@ -639,7 +639,7 @@ describe('the Crombolo demo, in English', () => {
       '/docs/reference/command-line/',
       ...cliReferencePages(manifest).map((p) => `/docs/reference/command-line/${p.slug}/`),
     ]
-    expect(old).toHaveLength(40)
+    expect(old).toHaveLength(41)
     for (const path of old) {
       const response = await h.server.fetch(new Request(`${ORIGIN}${path}`))
       expect([path, response.status]).toEqual([path, 200])
@@ -741,11 +741,11 @@ describe('the Crombolo demo, in English', () => {
   test('Next leads from the first feature of each path to its end, in both languages', async () => {
     for (const [first, length, end, start, language] of [
       ['/features/blocks', 15, '/contact', '/for-editors', 'en'],
-      ['/features/next-js-front-ends', 7, '/documentation', '/for-developers', 'en'],
+      ['/features/next-js-front-ends', 8, '/documentation', '/for-developers', 'en'],
       ['/es/funciones/bloques', 15, '/es/contacto', '/es/para-editores', 'es'],
       [
         '/es/funciones/sitios-con-next-js',
-        7,
+        8,
         '/es/documentacion',
         '/es/para-desarrolladores',
         'es',
@@ -803,11 +803,12 @@ describe('the Crombolo demo, in English', () => {
     const features = linksIn(mainOf((await page('/features')).html)).filter((href) =>
       href.startsWith('/features/'),
     )
-    expect(new Set(features).size).toBe(22)
+    expect(new Set(features).size).toBe(23)
     for (const path of ['/', '/for-editors', '/for-developers', '/shopify', ...new Set(features)]) {
       const main = mainOf((await page(path)).html)
       const alts = [...main.matchAll(/<img [^>]*alt="([^"]*)"/g)].map((m) => m[1] as string)
-      expect(alts.length, path).toBeGreaterThan(0)
+      // Server code has none (story 773).
+      if (path !== '/features/server-code') expect(alts.length, path).toBeGreaterThan(0)
       for (const alt of alts) expect(alt, path).not.toMatch(/\.(jpg|png|svg)$|^[a-z]+(-[a-z]+)+$/)
     }
   })

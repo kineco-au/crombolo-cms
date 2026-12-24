@@ -4,7 +4,7 @@ import { contentPage } from '../../../../../components/content-types/contentPage
 
 export default page(contentPage, {
   name: { 'en-US': 'Remotes, pull and push', 'es-ES': 'Sitios remotos: traer y enviar' },
-  order: 8,
+  order: 9,
   values: {
     umbracoUrlName: 'remotes',
     umbracoUrlAlias: 'docs/guides/remotes',

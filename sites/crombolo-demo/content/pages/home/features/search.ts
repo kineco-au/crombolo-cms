@@ -3,7 +3,7 @@ import { feature } from '../../../../components/content-types/feature.type.ts'
 
 export default page(feature, {
   name: { 'en-US': 'Search', 'es-ES': 'Búsqueda' },
-  order: 19,
+  order: 20,
   values: {
     role: ['developers'],
     stage: ['build'],

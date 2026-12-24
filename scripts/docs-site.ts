@@ -753,7 +753,14 @@ export const GUIDE_STAGES: ReadonlyArray<{
   {
     heading: 'Build',
     es: 'Construir',
-    guides: ['schema-as-code', 'content-files', 'forms', 'users-and-groups', 'site-tables'],
+    guides: [
+      'schema-as-code',
+      'content-files',
+      'forms',
+      'server-code',
+      'users-and-groups',
+      'site-tables',
+    ],
   },
   {
     heading: 'Run',

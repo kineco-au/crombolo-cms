@@ -31,7 +31,7 @@ const features = (
 
 describe("the Crombolo demo's paths", () => {
   test("every feature has a role, and one of that role's stages", () => {
-    expect(features).toHaveLength(22)
+    expect(features).toHaveLength(23)
     for (const feature of features) {
       const role = String(feature.value('role')) as Role
       expect(ROLES, feature.key).toContain(role)

@@ -50,20 +50,20 @@ Taken 2026-12-23.
 - [ ] A browser test of the Routes and Middleware rows: a route made and saved, the question at a
       protection turned off, a middleware moved up, one turned off; and the accessibility sweep
       knows the new screens.
-- [ ] Both walkthroughs, in both languages, followed by `cli-site.integration.ts` as the others are.
-- [ ] The *Server code* guide, in both languages, listed under Build, each example of it type-checked or
+- [x] Both walkthroughs, in both languages, followed by `cli-site.integration.ts` as the others are.
+- [x] The *Server code* guide, in both languages, listed under Build, each example of it type-checked or
       run by a test, and linked to and from the walkthroughs.
 - [x] `docs/rendering.md` describes routes, middleware and `after()` as they are, with nothing of the
       config's `routes`; `docs/workspaces.md`, `docs/actions.md`, `docs/permissions.md` and
       `docs/extension-threat-model.md` say what the Code permission now reaches.
-- [ ] The demo's pages for developers, and the features page, name routes and middleware in the back
+- [x] The demo's pages for developers, and the features page, name routes and middleware in the back
       office, as approved.
 - [x] The release notes open with what changed for a site that has routes, and what its operator
       does first.
 
 ## Implementation
 
-Built 2026-12-24. What waits for CI or for the copy's approval is under *Left*.
+Built 2026-12-24. What waits for CI is under *Left*.
 
 - **`tests/integration/routes.integration.ts`** has every journey named, and one of its own: middleware made in Main while
   the site runs, put in order, turned off and on. All eight tests pass on SQLite. It is in `test:integration:postgres`, and
@@ -77,9 +77,12 @@ Built 2026-12-24. What waits for CI or for the copy's approval is under *Left*.
 - **Found by the journeys:** no fault in what a route, a merge or `after()` does. Turning a middleware off was said to
   hold at once on every server, where another server, or one running beside the command line, follows at its next look: 5
   seconds, 2 in development. The words are changed, not the behaviour.
-- **The copy** is drafted for approval, each command and example tried on a made site, and is in no file of the site.
+- **The copy** was approved on 2026-12-24 and written as approved, in both languages: the walkthroughs, 22nd and 23rd on the
+  Walkthroughs page, the guide under Build after *Forms*, a paragraph in *For developers* and a *Server code* feature page. That
+  page has no picture, the one feature without. No Spanish speaker has read the Spanish.
+- **What follows it:** `cli-site.integration.ts` runs both walkthroughs on a site that is up throughout, saving in the workspace
+  as the back office does. `tests/docs-server-code.test.ts` type-checks, checks and lists the guide's examples.
 
 Left:
 
 - CI: the integration file on Postgres, the browser files and the accessibility sweep. None of them was run here.
-- Both walkthroughs, the guide, their tests and the demo's pages, once the copy is approved.

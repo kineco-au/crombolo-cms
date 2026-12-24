@@ -4,7 +4,7 @@ import { contentPage } from '../../../../../components/content-types/contentPage
 
 export default page(contentPage, {
   name: { 'en-US': 'Content transfer', 'es-ES': 'Transferencia de contenido' },
-  order: 7,
+  order: 8,
   values: {
     umbracoUrlName: 'content-transfer',
     umbracoUrlAlias: 'docs/guides/content-transfer',

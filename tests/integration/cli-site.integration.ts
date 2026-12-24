@@ -34,6 +34,7 @@ import {
   type SiteDatabase,
   siteDatabase,
 } from './support/database.ts'
+import { until } from './support/visitor.ts'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
 const CLI = join(ROOT, 'packages/cli/bin/crombolo.ts')
@@ -766,6 +767,27 @@ describe('a site built from the command line, and shipped as a bundle', () => {
     return text.replace(from, () => to)
   }
 
+  /** Saves a component with the workspace of that name chosen, as the back office does. */
+  async function saveIn(
+    server: Serving,
+    at: string,
+    workspace: string,
+    path: string,
+    content: string,
+  ) {
+    const { items } = JSON.parse((await ok(at, 'workspace', 'list', '-o', 'json')).out) as {
+      items: Array<{ name: string; key: string }>
+    }
+    const key = items.find((w) => w.name === workspace)?.key ?? ''
+    const office = await officeOf(server, ...adminOf(server))
+    const saved = await office.call(`${V1}/partial-view/${encodeURIComponent(path)}`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', 'crombolo-workspace': key },
+      body: JSON.stringify({ content }),
+    })
+    expect(saved.status, await saved.clone().text()).toBe(200)
+  }
+
   const SAVED = "Saved. We'll read it before we bake."
   const MORE = 'Tell us a little more: ten letters at least.'
   let noted: Promise<string> | undefined
@@ -809,20 +831,8 @@ describe('a site built from the command line, and shipped as a bundle', () => {
             const before = readFileSync(file, 'utf8')
             const line = "message: 'Write a note first.' }])\n"
             const { code } = stepOf(slug, 'Change the action there')
-            const { items } = JSON.parse((await ok(at, 'workspace', 'list', '-o', 'json')).out) as {
-              items: Array<{ name: string; key: string }>
-            }
-            const key = items.find((w) => w.name === 'Longer notes')?.key ?? ''
-            const office = await officeOf(server, ...adminOf(server))
-            const saved = await office.call(
-              `${V1}/partial-view/${encodeURIComponent('/actions/notes.ts')}`,
-              {
-                method: 'PUT',
-                headers: { 'content-type': 'application/json', 'crombolo-workspace': key },
-                body: JSON.stringify({ content: changed(before, line, `${line}${code}\n`) }),
-              },
-            )
-            expect(saved.status, await saved.clone().text()).toBe(200)
+            const content = changed(before, line, `${line}${code}\n`)
+            await saveIn(server, at, 'Longer notes', '/actions/notes.ts', content)
             expect(readFileSync(file, 'utf8')).toBe(before)
             return ''
           },
@@ -863,6 +873,98 @@ describe('a site built from the command line, and shipped as a bundle', () => {
   test('Your first server action: a member’s note is refused empty, and saved with their account', async () => {
     const shown = await ok(await notedSite(), 'members', 'show', ANA)
     expect(shown.out).toContain('"Seeded rye"')
+  }, 300_000)
+
+  test('An endpoint of your own: answers as it is changed, and an address tried in a workspace is live once merged', async () => {
+    const slug = 'an-endpoint-of-your-own'
+    const site = await bakery('endpoint')
+    const file = join(siteDir(site), 'components/routes/bread.ts')
+    const server = await serve(site)
+    const ask = async (day: string) => {
+      const answer = await fetch(new URL(`/api/bread/${day}`, server.url))
+      return { status: answer.status, text: await answer.text() }
+    }
+    const answers = async (day: string, wanted: string) => {
+      await until(`${day} answers ${wanted}`, async () => (await ask(day)).text === wanted)
+      return wanted
+    }
+    await follow(slug, site, [], {
+      instead: {
+        'Call it': async () => {
+          const said = await answers('friday', '{"loaves":["Rye","White"]}')
+          const monday = await ask('monday')
+          expect([monday.status, monday.text]).toEqual([
+            404,
+            expect.stringContaining('We are closed that day.'),
+          ])
+          return said
+        },
+        'Change it': async () => {
+          const saturday = "  saturday: ['Rye', 'White', 'Seeded'],\n"
+          const { code } = stepOf(slug, 'Change it')
+          const before = readFileSync(file, 'utf8')
+          writeFileSync(file, changed(before, saturday, `${saturday}${code}\n`))
+          return await answers('sunday', '{"loaves":["Buns"]}')
+        },
+        'Add to the route there': async (at) => {
+          const before = readFileSync(file, 'utf8')
+          const { code } = stepOf(slug, 'Add to the route there')
+          await saveIn(server, at, 'Bread today', '/routes/bread.ts', `${before}\n${code}\n`)
+          expect(readFileSync(file, 'utf8')).toBe(before)
+          return ''
+        },
+        'Call it there': async (at) => {
+          const { out } = await ok(
+            at,
+            ...['workspace', 'address', 'Bread today', '--path', '/api/bread/today'],
+          )
+          const there = JSON.parse(await windowOn(server).open(pathOf(out)))
+          expect(there).toEqual({ day: expect.any(String), loaves: expect.any(Array) })
+          expect((await ask('today')).status).toBe(404)
+          return out
+        },
+      },
+    })
+    await until('the merged address answers', async () => (await ask('today')).status === 200)
+    await server.stop()
+  }, 300_000)
+
+  test('Send an old address on: tried in a workspace, live once merged, turned off and on', async () => {
+    const slug = 'send-an-old-address-on'
+    const site = await copyOf((await membersSite()).site, 'old-address')
+    const file = join(siteDir(site), 'components/middleware/oldShop.ts')
+    const server = await serve(site)
+    const old = () => fetch(new URL('/shop/sign-in', server.url), { redirect: 'manual' })
+    const liveIs = (status: number) =>
+      until(`the old address answers ${status}`, async () => (await old()).status === status)
+    await follow(slug, site, [], {
+      instead: {
+        'Say what it does': async (at) => {
+          expect(existsSync(file)).toBe(false)
+          const { code } = stepOf(slug, 'Say what it does')
+          await saveIn(server, at, 'Old addresses', '/middleware/oldShop.ts', `${code}\n`)
+          return ''
+        },
+        'Try it there': async (at) => {
+          const { out } = await ok(
+            at,
+            ...['workspace', 'address', 'Old addresses', '--path', '/shop/sign-in'],
+          )
+          expect(await windowOn(server).open(pathOf(out))).toContain('<h1>Sign in</h1>')
+          expect((await old()).status).toBe(404)
+          return out
+        },
+      },
+      by: {
+        'Turn it off': async () => {
+          await liveIs(307)
+          expect(new URL((await old()).headers.get('location') ?? '').pathname).toBe('/sign-in')
+        },
+        'See what runs': () => liveIs(404),
+      },
+    })
+    await liveIs(307)
+    await server.stop()
   }, 300_000)
 
   test('Change an action in a workspace: tried there, then live once it is merged', async () => {
@@ -1259,6 +1361,8 @@ describe('a site built from the command line, and shipped as a bundle', () => {
       'connect-shopify',
       'connect-claude',
       'your-first-server-action',
+      'an-endpoint-of-your-own',
+      'send-an-old-address-on',
       'change-an-action-in-a-workspace',
       'try-it-without-sending-anything',
       'an-application-form',

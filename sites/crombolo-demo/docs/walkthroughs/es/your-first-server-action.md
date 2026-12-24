@@ -111,4 +111,4 @@ bunx crombolo members show ana@example.com
 
 ### Y ahora qué
 
-[Cambiar una acción en un espacio de trabajo](/docs/walkthroughs/change-an-action-in-a-workspace/) cambia esta sin que nadie lo vea hasta que esté lista.
+[Cambiar una acción en un espacio de trabajo](/docs/walkthroughs/change-an-action-in-a-workspace/) cambia esta sin que nadie lo vea hasta que esté lista. [Código de servidor](/docs/guides/server-code/) explica qué más puede hacer tu código.
