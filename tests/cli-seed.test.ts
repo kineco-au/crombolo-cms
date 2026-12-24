@@ -182,6 +182,7 @@ describe('content find (story 183)', () => {
 describe('bundle export --source', () => {
   test('writes the pages back as seed files, keeping their keys', () => {
     rmSync(join(site, 'content'), { recursive: true, force: true })
+    expect(cli(['content', 'publish', '/Home/About']).code).toBe(0)
     const run = cli(['content', 'export', '--root', '/Home'])
     expect(run.code, run.err).toBe(0)
     const about = readFileSync(join(site, 'content', 'pages', 'home', 'about.ts'), 'utf8')
