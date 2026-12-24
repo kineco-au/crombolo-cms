@@ -535,6 +535,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `426` | An update says how many rows it changed | should | S | done | 221 |
 | `775` | Tests that only read the source are removed, or run it | should | M | done | — |
 | `797` | The tests a change affects are picked for you | should | M | done | 796 |
+| `798` | One command writes every generated file | should | S | done | — |
 
 ### Epic S — Workspaces and changes
 

@@ -48,7 +48,7 @@ Taken as defaults, the maintainer's to change:
 - [x] It leaves no `packages/cli/oclif.manifest.json` behind, and formats what it writes as the repository is.
 - [x] Each test that holds a generated file says to run `bun run generate`.
 - [x] A test changes a command's flag in a copy and finds the reference and the demo site's page both updated.
-- [ ] `docs/development.md` and `AGENTS.md`, "Definition of Done", name the command.
+- [x] `docs/development.md` and `AGENTS.md`, "Definition of Done", name the command.
 
 ## Notes
 
@@ -71,4 +71,4 @@ Taken as defaults, the maintainer's to change:
 - **The back office's wording** had no test holding it; `tests/generate.test.ts` does.
 - **No generated file is read to make another** but `editors.gen.ts`, which the code imports: one too
   broken to load fails a later step, and `--check` names it first and says to run `bun run generate`.
-- `docs/development.md`, "Generated files". `AGENTS.md` is still to name the command.
+- `docs/development.md`, "Generated files". `AGENTS.md`, "Definition of Done", names the command.
