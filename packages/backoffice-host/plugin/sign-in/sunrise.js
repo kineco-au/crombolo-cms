@@ -1,14 +1,16 @@
 /**
- * The sunrise look (story 808), shared by the sign-in page and the dialog shown when a
- * session ends: the pastry, and the fields, buttons and words on the dark sky.
+ * The sunrise look (story 808): the fields, buttons and words on the dark, shared by the
+ * sign-in page and the dialog shown when a session ends, and the page's pastry.
  *
  * An element using it calls `markContrast(this)` when it connects. High contrast keeps
  * the plain theme's own colours, with no picture.
  */
 import { css, html } from '@umbraco-cms/backoffice/external/lit'
 
-const GRAPHICS = new URL('../../management/api/v1/security/back-office/graphics/', import.meta.url)
-  .href
+export const GRAPHICS = new URL(
+  '../../management/api/v1/security/back-office/graphics/',
+  import.meta.url,
+).href
 
 /** Whether the person chose the High contrast theme, kept where the client keeps it. */
 export function isHighContrast() {

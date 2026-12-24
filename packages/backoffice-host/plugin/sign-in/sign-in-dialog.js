@@ -9,10 +9,11 @@
 import { UMB_AUTH_CONTEXT } from '@umbraco-cms/backoffice/auth'
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbModalBaseElement } from '@umbraco-cms/backoffice/modal'
-import { isHighContrast, markContrast, pastry, sunriseStyles } from './sunrise.js'
+import { GRAPHICS, isHighContrast, markContrast, sunriseStyles } from './sunrise.js'
 
 /** The identity provider the client signs in at the login page for; nothing displays it. */
 const PROVIDER = 'Umbraco'
+const LOGO = `${GRAPHICS}login-logo-alternative`
 
 export class CromboloSignInDialogElement extends UmbModalBaseElement {
   static properties = {
@@ -71,8 +72,8 @@ export class CromboloSignInDialogElement extends UmbModalBaseElement {
 
   render() {
     return html`<div id="layout">
-      <div id="rise">${isHighContrast() ? nothing : pastry()}</div>
       <div id="card">
+        <img id="logo" src=${isHighContrast() ? LOGO : `${LOGO}-dark`} alt="" />
         <h1>${this.#timedOut ? 'Your session has ended' : 'Sign in'}</h1>
         ${this.#timedOut ? html`<p>Sign in again to carry on where you left off.</p>` : nothing}
         ${this._error ? html`<p id="error">${this._error}</p>` : nothing}
@@ -84,7 +85,6 @@ export class CromboloSignInDialogElement extends UmbModalBaseElement {
           @click=${() => this.#signIn()}
         ></uui-button>
       </div>
-      <div id="rest"></div>
     </div>`
   }
 
@@ -92,7 +92,6 @@ export class CromboloSignInDialogElement extends UmbModalBaseElement {
     sunriseStyles,
     css`
       :host {
-        --crombolo-sunrise-radius: min(150px, 38vw);
         display: block;
         width: 100vw;
         height: 100vh;
@@ -106,41 +105,13 @@ export class CromboloSignInDialogElement extends UmbModalBaseElement {
         background: rgb(0 0 0 / 20%);
       }
       #layout {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
+        display: grid;
+        place-items: center;
         min-height: 100%;
         box-sizing: border-box;
         padding: 16px;
       }
-      /* The room above the card, which the pastry comes up into. */
-      #rise {
-        position: relative;
-        align-self: stretch;
-        flex: 10000 0 0;
-        max-height: calc(32.8vh - 16px);
-        container-type: size;
-        /* The pastry stays behind the card, however short that is. */
-        clip-path: inset(-100vh 0 -28px);
-      }
-      :host([high-contrast]) #rise {
-        flex-grow: 1;
-        max-height: none;
-      }
-      #rest {
-        flex: 1 0 0;
-      }
-      #rise .pastry {
-        top: calc(100% + 26px - var(--crombolo-sunrise-radius));
-      }
-      @container (max-height: 126px) {
-        .pastry {
-          display: none;
-        }
-      }
       #card {
-        position: relative;
-        flex: none;
         display: flex;
         flex-direction: column;
         gap: 14px;
@@ -157,6 +128,10 @@ export class CromboloSignInDialogElement extends UmbModalBaseElement {
         border-radius: 0;
         background: var(--uui-color-surface);
         box-shadow: none;
+      }
+      #logo {
+        align-self: flex-start;
+        height: 32px;
       }
       @media (max-width: 480px) {
         #card {

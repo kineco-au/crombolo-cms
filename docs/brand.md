@@ -15,8 +15,8 @@ chosen so text on them clears WCAG AA (`tests/brand-exports.test.ts`).
 | --- | --- |
 | `favicon.svg` | The back office tab icon, and `faviconSvg` in `crombolo/branding` |
 | `logo-header.svg` | The back office header, and `logoSvg` in `crombolo/branding` |
-| `logo-header-dark.svg` | The same with cream lettering: the header in the dark, the sign-in page, and `logoDarkSvg` |
-| `cromboloni.svg` | The pastry that rises on the sign-in page and behind the dialog shown when a session ends |
+| `logo-header-dark.svg` | The same with cream lettering: the header in the dark, the sign-in page and dialog, and `logoDarkSvg` |
+| `cromboloni.svg` | The pastry that rises on the sign-in page |
 | `logo-surface.svg` | The same logo where Umbraco shows its alternative logo |
 | `icon-mark.js` | The mark in one colour, served in place of the Umbraco icon in the icon registry |
 | `backdrop.svg` | The backdrop of the client's own sign-in and error screens, with the mark as a watermark |
@@ -82,10 +82,11 @@ High contrast stays Umbraco's own.
 
 ### The sign-in
 
-The sign-in page and the dialog shown when a session ends (story 808) are a dark sky in bands with
-a cromboloni rising in it, the same in the light, dark and system themes. High contrast has plain
-colours and no picture. Both are drawn by `plugin/sign-in/sunrise.js`: the bands are CSS, so the page
-is readable before the pastry has loaded, or without it. The tokens are in `theme.css`.
+The sign-in page (story 808) is a dark sky in bands with a cromboloni rising in it, and the dialog
+shown when a session ends is a card of the same dark, with the logo and no pastry. Both are the same
+in the light, dark and system themes; High contrast has plain colours and no picture. They share
+`plugin/sign-in/sunrise.js`. The bands are CSS, so the page is readable before the pastry has loaded,
+or without it. The tokens are in `theme.css`.
 
 | Token | Value | Role |
 | --- | --- | --- |
