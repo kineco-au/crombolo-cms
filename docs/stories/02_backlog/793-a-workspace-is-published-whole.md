@@ -33,24 +33,78 @@ This is about workspaces. Where a site lets Main be changed directly, *Save* and
 they are; taking those away is the alternative "no drafts in Main at all" that
 [`scheduled-releases.md`](../../proposals/scheduled-releases.md) put off.
 
-## Proposed
+## The rule
 
-- **In a workspace a page is saved.** Its buttons are fewer (below).
-- **Publishing the workspace makes all of it live:** every page and Library item it changed, with its
-  media, types and code, as one change.
-- **To leave something out, put it back** (story `677`), or keep it in another workspace.
-- **Whether a page is live is something a workspace changes on purpose:** *Unpublish* takes a page down
-  when the workspace is published (open decisions 1 and 2).
-- **The summary has no drafts:** what went live, what was taken down, what was deleted.
+In Main, after this story, a page a workspace changed is either live as the workspace left it, or taken
+down. A workspace never leaves a page live with a newer draft behind it.
+
+| In the workspace | When the workspace is published |
+|---|---|
+| A page made there | Live, in every language it was given. It cannot be held back: it is removed from the workspace, or kept in another |
+| A live page changed there | Live with the change |
+| A live page taken down there | Comes down |
+| A page taken down in Main, changed there | Stays down, with the change |
+| A page taken down in Main, brought back there | Live |
+| Media, types, templates, code | Live, as today |
+| A change put back (story `677`) | Not part of it |
+
+Each language of a page follows the same rows by itself: one that is live takes its changes, one taken
+down stays down unless brought back, and one added in the workspace goes live. Library items are as
+pages.
+
+## Decisions
+
+Taken by the maintainer, 2026-12-24:
+
+1. **The workspace is the draft.** "Either it all goes live or the user can revert specific changes."
+2. **A page's buttons in a workspace are fewer** (below).
+3. **A new page always goes live.** "There should be no draft concept, so all new pages would go live at
+   publish time." Live unless turned off, not live until turned on, and asking at the publish were
+   offered and not chosen.
+4. **A page taken down in Main stays down unless the workspace brings it back.** It has no live version
+   to differ from, so it is not a draft, and a bulk change or an import cannot put back a page taken
+   down on purpose. Going live like everything else was offered and not chosen.
+5. **Each language as pages are.** The whole page together, and only the languages already live, were
+   offered and not chosen.
+6. **Publishing a workspace needs the right to publish each page in it.** Someone who may only update
+   works in the workspace as now, and someone who may publish its pages publishes it, or a workflow's
+   approval lets it through as today. The right to update being enough, and update for live pages with
+   publish for the rest, were offered and not chosen.
+7. **Workspaces open at the upgrade follow the new rule, and each says so once:** which of its pages
+   will now go live when it is published. A request waiting for approval shows its approvers the same,
+   and `crombolo upgrade check` counts such workspaces. Keeping the old rule for workspaces opened
+   before, and saying it in the release notes alone, were offered and not chosen.
+8. **Drafts from another site are left behind.** What is staged from another copy of the site is what
+   was live there. A page that was only a draft where it came from is not carried, and the staged
+   workspace says which were left out. Arriving as it was sent, and everything going live here, were
+   offered and not chosen.
+9. **Publishing a page is taken away in a workspace,** from the command line and a site's own code as
+   from the back office. `content publish --workspace` goes, with a new command to bring back a page
+   that is taken down, and `publish()` (story `785`) is refused in a workspace. Keeping them to mean
+   save and bring back, and refusing only where there is nothing to do, were offered and not chosen.
+
+Found already so, and not asked:
+
+- **Workflows.** A workflow covers every change a workspace makes to what it names: made, changed,
+  published, taken down, moved or deleted (`workspaceCoverage`, story `664`). Nothing changes.
+
+Taken as defaults, not asked:
+
+- **A page's own schedule set in a workspace** (story `414`) is kept until story `788` lets the
+  workspace be scheduled, and is said in the summary as scheduled.
+- **A page made in the workspace cannot be taken down there,** in the back office, the command line or
+  code: it is refused, saying it goes live with the workspace.
+- **The same refusal everywhere:** a publish of a page in a workspace through the Management API, the
+  remote protocol or an API client is refused as the command line's is, saying what to use.
+- **Where a site lets Main be changed directly,** *Save*, *Save and publish* and a draft there are as
+  they are.
+- **A merge that would publish over a draft Main holds** still asks first (`publishes-shared-draft`,
+  story `782`). It comes up more often.
 
 ## A page's buttons in a workspace
 
-Asked for by the maintainer, 2026-12-24: the save options in a workspace are to be simpler. The table
-below was agreed the same day, and is to be drawn.
-
 A page in a workspace keeps Umbraco's bar today: *Save and preview*, *Save*, and *Save and publish* with
-*Schedule publish*, *Publish with descendants* and *Unpublish* in its menu. With nothing in a workspace
-to publish, most of it has no meaning there.
+*Schedule publish*, *Publish with descendants* and *Unpublish* in its menu.
 
 | Today | Agreed |
 |---|---|
@@ -59,72 +113,74 @@ to publish, most of it has no meaning there.
 | *Save and publish* | gone |
 | *Publish with descendants* | gone: every page the workspace changed goes live with it |
 | *Schedule publish* | gone, once a workspace can be scheduled (story `788`) |
-| *Unpublish* | in a small menu, with *Publish* in its place on a page that is not live |
+| *Unpublish* | in a small menu, on a page that is live; *Bring back* in its place on one that is taken down |
 
-Media, Library items, types and code in a workspace have *Save* alone, as most do today. Publishing, and
-sending for approval, are the workspace's own buttons at the top of the screen.
+A page made in the workspace has no menu. Media, Library items, types and code have *Save* alone, as
+most do today. Publishing, and sending for approval, are the workspace's own buttons at the top of the
+screen.
 
-## Open decisions
+## The command line and a site's own code
 
-1. **Taking a page down.** Taken with the buttons: *Unpublish* stays in a workspace, and the page comes
-   down when the workspace is published.
-2. **A page that is not live in Main, changed in a workspace.** Taken with the buttons, in outline: it
-   stays not live unless the workspace turns it on, with *Publish* offered on such a page alone. Still
-   recommended and not asked: a page made in the workspace is
-   live unless it is turned off there. The alternative is that everything changed goes live, a page
-   someone only corrected included.
-3. **Languages.** Recommended: as decision 2, language by language. A language that is live gets its
-   changes; one that is not stays so unless turned on; one added in the workspace is live.
-4. **Permissions.** A change only saved needs the right to update at the merge today, and a publish the
-   right to publish (story `650`). Recommended: publishing a workspace needs the right to publish every
-   page in it. Someone without it works in the workspace and sends it for approval, or someone else
-   publishes it.
-5. **Workflows.** Recommended: a workflow that covers publishing a kind of page covers every change to one
-   in a workspace, as every change now publishes.
-6. **A page's own schedule set in a workspace** (story `414`): the page goes into Main with its time and
-   waits there, which is a draft in Main. Taken with the buttons: *Schedule publish* goes from a
-   workspace once story `788` lets the workspace be scheduled. Until then it is kept, and said in the
-   summary as scheduled.
-7. **Workspaces open at the upgrade** that hold pages only saved. Recommended: they follow the new rule,
-   each says once which pages will now go live when it is published, and `crombolo upgrade check` counts
-   them. The alternative is to leave those pages as drafts in Main at their merge, the old way, for
-   workspaces opened before.
-8. **A change passed from a site on an earlier release,** which may hold pages only saved (its pages carry
-   `publishes`, story `782`). Recommended: it is applied as it says, those pages as drafts in Main, and
-   named so where it is staged.
-9. **The command line and a site's own code.** `content publish --workspace` and the `publish` call
-   (story `785`) in a workspace. Recommended: both stay, save as `content update` and `saveDraft` do, and
-   turn on a page that is not live; nothing is refused.
-10. **A page made in a workspace and meant to stay hidden.** Recommended: it is turned off there with
-    *Unpublish*, and says it will not be live.
+| Today | Then |
+|---|---|
+| `content update --workspace` | as it is |
+| `content publish --workspace` | refused, saying a workspace's pages go live when it is published, and naming `content update` and `content bring-back` |
+| | `content bring-back <page> --workspace <name>`, with `--culture`: a page taken down is live again when the workspace is published |
+| `content unpublish --workspace` | as it is; refused on a page made in the workspace |
+| `publish(page)` in a workspace | answers `refused`, with the same reason |
+| | `bringBack(page)` in `@crombolo/crombolo/publishing` |
+| `saveDraft(page)` | as it is, and its name is kept |
+| `workspace merge --dry-run` | says what would go live, what would come down and what stays down |
+
+## From another site
+
+- **A workspace's change from a site on an earlier release** may hold pages only saved (`publishes:
+  null`, story `782`). Those are not staged, and the staged workspace names them.
+- **An import staged into a workspace** (story `695`) takes what the bundle says was live at its source.
+  A page that was only a draft there is not staged, and is named. A bundle made of drafts is staged as
+  its published pages alone.
+- **A take-down is carried as one:** a page live here and taken down by the change comes down.
+- **An import written straight into Main,** where a site allows that, is as it is: its pages arrive as
+  drafts there.
+- To settle in the build, and to come back if it is not clear-cut: a page live at the source with a
+  newer draft, where the bundle holds only the draft's values.
+
+## Design
+
+To be drawn on the board and approved: a page's bar and menu in a workspace, what a page that will come
+down, stays down or will be brought back says, what publishing a workspace asks and its summary, the
+refusal for someone who may not publish a page in it, what a workspace says once after the upgrade, and
+what a staged workspace says of drafts left out.
 
 ## Acceptance criteria
 
-- [ ] In a workspace a page and a Library item offer *Save* and not *Save and publish*, for everyone.
-- [ ] Publishing a workspace leaves every page it changed live with those changes, and none as a draft
-      in Main, except as the decisions say.
+- [ ] In a workspace a page and a Library item offer *Save* and *Save and preview*, with *Unpublish* or
+      *Bring back* in a menu, and nothing else that publishes, for everyone.
+- [ ] Publishing a workspace does what each row of the rule says, in each language, and leaves no page
+      live with a newer draft behind it.
 - [ ] A change put back (story `677`) is not published.
-- [ ] A page taken down in the workspace comes down, and one not live in Main is as decision 2 says, in
-      each language.
-- [ ] Publishing a workspace is refused for someone who may not publish a page in it, naming the page, in
-      the back office, the API and the command line.
-- [ ] A workflow covers a workspace as decision 5 says, and a test holds what each existing workflow file
-      now covers.
-- [ ] A workspace sent for approval, approved and merged at the last approval follows the same rule.
+- [ ] Publishing a workspace is refused for someone who may not publish a page in it, naming the pages,
+      in the back office, the API and the command line, and its dry run says so first.
+- [ ] A workspace sent for approval, approved and merged at the last approval follows the same rule, and
+      a test holds that each workflow covers what it did before.
 - [ ] The summary of a publish has no "saved as drafts", and `Crombolo.WorkspaceMerged`'s `Pages` (story
-      `783`) says `changed` only where the decisions leave a page not published.
-- [ ] A workspace open at the upgrade, a request waiting at it, and a change from a site on the release
-      before are each as decided, with a test.
+      `783`) says `changed` only of a page that stays down.
+- [ ] A workspace open at the upgrade that holds pages only saved says once which will now go live, a
+      request waiting for approval shows the same to its approvers, and `crombolo upgrade check` counts
+      them, with a test of each.
+- [ ] What is staged from another site holds no draft: each case under "From another site" has a test,
+      and the staged workspace names what was left out.
 - [ ] Where Main is changed directly, *Save* and *Save and publish* there are as they are.
-- [ ] **The command line:** `content update`, `content publish` and `content unpublish` with
-      `--workspace` as decision 9 says; `workspace merge --dry-run` says what would go live and what
-      would come down. `cli:spec` updated.
-- [ ] The design, drawn on the board and approved first: a page's buttons in a workspace, a page turned
-      off or on there, what publishing a workspace asks, its summary, and what a workspace says at the
-      upgrade.
-- [ ] Tests on SQLite and Postgres, browser tests of a page's buttons and of a publish,
-      `docs/workspaces.md`, `docs/workflows.md`, `docs/permissions.md`, `docs/remote-protocol.md`, the
-      walkthroughs that publish in a workspace, and release notes under breaking changes.
+- [ ] **The command line and code** are as the table says: `content publish --workspace` and `publish()`
+      in a workspace refused with the reason, `content bring-back` and `bringBack()` added, a new page's
+      take-down refused, and `workspace merge --dry-run` saying what goes live, comes down and stays
+      down. The same refusal through the Management API and the remote protocol. `cli:spec` and
+      `api:snapshot` updated.
+- [ ] The back office is as drawn, with its words.
+- [ ] Tests on SQLite and Postgres, browser tests of a page's bar and of a publish,
+      `docs/workspaces.md`, `docs/workflows.md`, `docs/permissions.md`, `docs/remote-protocol.md`,
+      `docs/content-transfer.md`, the walkthroughs that publish in a workspace, and release notes under
+      breaking changes with what an operator must do.
 
 ## Notes
 
@@ -135,3 +191,9 @@ sending for approval, are the workspace's own buttons at the top of the screen.
 - *Publish to Main* (`publish-to-main.js`) takes the place of Umbraco's *Save and publish* by a condition;
   taking it away in a workspace is the same kind of change, with nothing needed in the fork.
 - The summary's groups are in `workspace-client.js`.
+- Whether a page was published or only saved in a workspace is held today, and the plan reads it. After
+  this story only "taken down there" and "brought back there" mean anything; what a workspace open at the
+  upgrade holds is read into those.
+- Saying something once for each workspace needs it remembered. A migration for that names the release
+  it ships in.
+- `packages/transfer` has a bundle's snapshot as `published` or `drafts`, and each variant's `published`.
