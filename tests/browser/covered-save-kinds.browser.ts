@@ -391,7 +391,7 @@ test('a setting and code: Save as new workspace says where it was saved (story 7
     await save.click()
     await saveAs(unique('Site name'))
 
-    await page.goto(`/crombolo/section/settings/workspace/script/edit/%2F${script}%2Ejs`)
+    await page.goto(`/crombolo/section/settings/workspace/script/edit/%2F${script}%25dot%25js`)
     await settle(page)
     await expect(page.getByTestId(menuOf('Script'))).toBeVisible({ timeout: 30_000 })
     await page.getByTestId(menuOf('Script')).click()

@@ -52,16 +52,16 @@ Anywhere else the build finds a change kept in a workspace with the tab left in 
 
 ## Acceptance criteria
 
-- [ ] Each row above shows "Saved in <workspace>" once, with *Open* where it says, and *Open* shows the
+- [x] Each row above shows "Saved in <workspace>" once, with *Open* where it says, and *Open* shows the
       item in that workspace.
-- [ ] "Document saved", and its like for the other kinds, does not show beside it. A plain save says what
+- [x] "Document saved", and its like for the other kinds, does not show beside it. A plain save says what
       it did before.
-- [ ] A publish that goes live shows no such toast; one that is kept shows it with the line.
-- [ ] It is seen after the tab has moved, a page that reloads to do so included.
-- [ ] It is the back office's own toast, never the browser's `alert`, and is read out by a screen reader.
+- [x] A publish that goes live shows no such toast; one that is kept shows it with the line.
+- [x] It is seen after the tab has moved, a page that reloads to do so included.
+- [x] It is the back office's own toast, never the browser's `alert`, and is read out by a screen reader.
 - [x] A save that is refused or cancelled does not show it.
 - [x] No operation is added, so there is no command.
-- [ ] A browser test of each row, release notes.
+- [x] A browser test of each row, release notes.
 
 ## Notes
 
@@ -87,4 +87,4 @@ Anywhere else the build finds a change kept in a workspace with the tab left in 
   workspace*.
 - **Tests:** `tests/saved-in.test.ts` and `tests/publishing-contract.test.ts`; in the browser suite
   `covered-save`, `covered-save-kinds`, `covered-prompt`, `covered-kind-prompt`, `publish-to-main` and
-  `publishing`. The browser tests are written and not yet run, so the criteria they show are not ticked.
+  `publishing`. All six pass. Saying it after a page reload is held by the unit tests.
