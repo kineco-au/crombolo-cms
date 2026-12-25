@@ -90,12 +90,8 @@ test('after a session ends, signing back in loads what Home could not', async ({
   await expect(dialog.getByRole('button', { name: 'Sign in' })).toBeVisible()
   await expect(overview.locator('.error')).toHaveCount(0)
 
-  const opened = page.waitForEvent('popup')
+  await dialog.locator('input[name="password"]').fill(BROWSER_ADMIN.password)
   await dialog.getByRole('button', { name: 'Sign in' }).click()
-  const popup = await opened
-  await popup.locator('input[name="username"]').fill(BROWSER_ADMIN.login)
-  await popup.locator('input[name="password"]').fill(BROWSER_ADMIN.password)
-  await popup.getByRole('button', { name: /^(Login|Sign in)$/ }).click()
 
   await expect(dialog).toHaveCount(0)
   await expect(overview.locator('.error')).toHaveCount(0)

@@ -15,6 +15,7 @@ import {
   DEVELOPER_REPORTS_REWIND,
   dialectUnderTest,
   migratedDb,
+  SESSION_SIGNED_IN_WITH_REWIND,
   WORKSPACE_RELEASES_REWIND,
 } from './support/db.ts'
 import { type Harness, ORIGIN, V1 } from './support/harness.ts'
@@ -607,7 +608,11 @@ describe(`the upgrade to releases (${dialectUnderTest}, story 790)`, () => {
             granular: [],
           }),
         ).toBe('saved')
-      for (const statement of [...DEVELOPER_REPORTS_REWIND, ...WORKSPACE_RELEASES_REWIND])
+      for (const statement of [
+        ...SESSION_SIGNED_IN_WITH_REWIND,
+        ...DEVELOPER_REPORTS_REWIND,
+        ...WORKSPACE_RELEASES_REWIND,
+      ])
         await db.exec(statement)
       await db.exec('UPDATE key_value SET value = ? WHERE key = ?', [
         STATE_SCHEDULED_CLASHES,

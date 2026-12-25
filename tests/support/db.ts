@@ -438,6 +438,12 @@ export const WORKSPACE_GO_LIVE_REWIND: readonly string[] = [
   "DELETE FROM migration_history WHERE name = 'AddWorkspaceGoLive'",
 ]
 
+/** The statements that undo 170 on SQLite and Postgres (story 809). */
+export const SESSION_SIGNED_IN_WITH_REWIND: readonly string[] = [
+  'ALTER TABLE user_login_session DROP COLUMN signed_in_with',
+  "DELETE FROM migration_history WHERE name = 'AddSessionSignedInWith'",
+]
+
 /** The statements that undo 169 on SQLite and Postgres (story 799): no developer reports. */
 export const DEVELOPER_REPORTS_REWIND: readonly string[] = [
   'DROP TABLE developer_report',
@@ -474,6 +480,7 @@ export const WORKSPACE_NOW_LIVE_REWIND: readonly string[] = [
 
 /** Undoes 166 (story 788): when each workspace goes live. */
 export async function undoWorkspaceGoLive(db: Db): Promise<void> {
+  for (const statement of SESSION_SIGNED_IN_WITH_REWIND) await db.exec(statement)
   for (const statement of DEVELOPER_REPORTS_REWIND) await db.exec(statement)
   for (const statement of WORKSPACE_RELEASES_REWIND) await db.exec(statement)
   for (const statement of SCHEDULED_CLASHES_REWIND) await db.exec(statement)

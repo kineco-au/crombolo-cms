@@ -10,6 +10,12 @@
       "alias": "Crombolo.AppEntryPoint.SignInDialog",
       "name": "Crombolo Sign-in Dialog",
       "js": "/crombolo-plugin/sign-in/entry.js"
+    },
+    {
+      "type": "appEntryPoint",
+      "alias": "Crombolo.AppEntryPoint.SignInSession",
+      "name": "Crombolo Sign-in Session",
+      "js": "/crombolo-plugin/sign-in/session.js"
     }
   ]
 }

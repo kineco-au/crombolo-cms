@@ -8,7 +8,6 @@ import {
   ApprovalRepository,
   cromboloPlan,
   type Db,
-  developerReportsMigration,
   entryAnswersMarkedMigration,
   entryWorkMigration,
   formsTablesDroppedMigration,
@@ -25,6 +24,7 @@ import {
   scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
+  sessionSignedInWithMigration,
   WorkspaceRepository,
   WorkspaceRequestRepository,
   webhooksInDatabaseMigration,
@@ -152,7 +152,7 @@ describe(`migration 152, before and after (${dialectUnderTest})`, () => {
         formsTablesDroppedMigration.to,
         workspaceHoldsMigration.to,
         scheduledClashesMigration.to,
-        developerReportsMigration.to,
+        sessionSignedInWithMigration.to,
       ],
     )
     return { db, requests, page, part, step }
