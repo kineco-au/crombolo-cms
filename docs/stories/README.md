@@ -141,6 +141,7 @@ requests, only server-side and build-time front ends can call it.
 | `061` | Reviewed publishers | could | M | ready | 060 |
 | `188` | File storage for server bundles | should | M | ready | 063, 246 |
 | `586` | An assistant for editors, as an extension | could | L | ready | 178, 179 |
+| `828` | A host says a line about each extension | could | M | ready | 824 |
 
 ### Epic H — Importing a site
 
