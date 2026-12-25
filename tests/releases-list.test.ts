@@ -130,7 +130,7 @@ describe(`what is scheduled (${dialectUnderTest}, story 791)`, () => {
     expect(await stuck(s.people.editor)).toBe(0)
     const before = await told(s)
     const goesAhead = async (page: string) =>
-      s.ok(await s.edit(page, 'Changed in Main', undefined, s.admin))
+      s.ok(await s.edit(page, 'Changed in Main', undefined, s.admin, true))
     await goesAhead(menu.page)
     await goesAhead(sale.page)
     await run(s, new Date(Date.now() + 5 * 60_000))
@@ -187,7 +187,7 @@ describe(`what is scheduled (${dialectUnderTest}, story 791)`, () => {
     expect(row).not.toHaveProperty('name')
     // In its way, and then not published: why is not said, as it names what is changed.
     for (const page of [secret.page, hush.page])
-      await s.ok(await s.edit(page, 'Changed in Main', undefined, s.admin))
+      await s.ok(await s.edit(page, 'Changed in Main', undefined, s.admin, true))
     await run(s, new Date(Date.now() + 5 * 60_000))
     await nothingSaid()
     expect(
@@ -216,8 +216,13 @@ describe(`what is scheduled (${dialectUnderTest}, story 791)`, () => {
     expect(await steps(() => alone(s, key, inHours(3)))).toBeGreaterThan(0)
     const now = new Date(Date.now() + 5 * 60_000)
     expect(await steps(() => run(s, now))).toBe(0)
-    await s.ok(await s.edit(page, 'Changed in Main', undefined, s.admin))
-    expect(await steps(() => run(s, new Date(now.getTime() + 5 * 60_000)))).toBeGreaterThan(0)
+    // Story 817: told of the draft as it is saved, or at the next run.
+    expect(
+      await steps(async () => {
+        await s.ok(await s.edit(page, 'Changed in Main', undefined, s.admin, true))
+        await run(s, new Date(now.getTime() + 5 * 60_000))
+      }),
+    ).toBeGreaterThan(0)
     const unscheduled = () => s.call(s.people.editor, 'POST', `${WORKSPACES}/${key}/unschedule`, {})
     expect(await steps(unscheduled)).toBeGreaterThan(0)
     expect(await steps(() => make(s, s.people.editor, 'January launch'))).toBe(1)
