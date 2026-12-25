@@ -69,20 +69,47 @@ An empty field has nothing to click. A click on a part of another page asks befo
 
 ## Acceptance criteria
 
-- [ ] In preview, clicking a piece of the page that came from a field opens that field in *Edit*, in the page or the block
+- [x] In preview, clicking a piece of the page that came from a field opens that field in *Edit*, in the page or the block
       that holds it; one that matches no field opens its block, or the page's editor.
-- [ ] Text, rich text, pictures, nested blocks, Library items, fields every language shares and values from a parent page
+- [x] Text, rich text, pictures, nested blocks, Library items, fields every language shares and values from a parent page
       are each found; altered, repeated and empty ones do as decided.
-- [ ] The marks are in this preview only: a published page, and a preview with *Page tools* closed, are unchanged, byte for byte.
-- [ ] Saving in *Edit* redraws the page.
-- [ ] It works for a page in a workspace, showing the workspace's own draft and views.
-- [ ] A language switch in the preview edits that language's values.
-- [ ] Someone who may not edit the page can preview it, and clicking opens nothing they could not open already.
-- [ ] An editor without Code is sent none of the developer tools' information, by the panel or by asking the server, and no
+- [x] The marks are in this preview only: a published page, and a preview with *Page tools* closed, are unchanged, byte for byte.
+- [x] Saving in *Edit* redraws the page.
+- [x] It works for a page in a workspace, showing the workspace's own draft and views.
+- [x] A language switch in the preview edits that language's values.
+- [x] Someone who may not edit the page can preview it, and clicking opens nothing they could not open already.
+- [x] An editor without Code is sent none of the developer tools' information, by the panel or by asking the server, and no
       value of a page or settings they may not open.
-- [ ] The panel is *Page tools* in the back office and the docs.
+- [x] The panel is *Page tools* in the back office and the docs.
 - [ ] It is as the approved design shows, a narrow window included.
-- [ ] No `crombolo` command: it adds no operation, only a way to reach the editor. `components check` reports a template
+- [x] No `crombolo` command: it adds no operation, only a way to reach the editor. `components check` reports a template
       whose output cannot be matched.
 - [ ] Unit tests for the marks and what a click resolves to; a browser test of the whole journey.
-- [ ] `docs/rendering.md` and `docs/writing-components.md` say how a field is found, and what stops it. Release notes.
+- [x] `docs/rendering.md` and `docs/writing-components.md` say how a field is found, and what stops it. Release notes.
+
+## Implementation
+
+- **The editor needed no change to the fork.** It is the back office in a frame inside the panel, at a section of its own that
+  only that frame has, showing Umbraco's editor without its header. A block opens in the page's place. `docs/backoffice-hosting.md`,
+  "The page's editor in the preview".
+- **Marks** are `<!--f:3-->` round a text, rich text, a picture's element or a block, written by the renderer when it draws for
+  Page tools (`packages/render/src/developer-fields.ts`). What each number is stays on the server, in the report.
+- **What an editor is told** is made on the server from the render (`packages/server/src/page-tools.ts`): a list of what is
+  allowed, not the developer's report with parts taken out. What may not be opened is left out, and its mark taken off the page.
+- **Who has it:** anyone with the Content section, on any site. `CROMBOLO_DEVELOPER_TOOLS` and Code decide on the other tabs, and
+  on what *Data* and *Head* say to a developer.
+- **A field with words said twice** goes to the innermost block that said them, then to what the nearest component read, then to
+  neither.
+- **Workspaces:** the editor and the preview are always in the same one. A save in one is not told to other previews, so the panel draws
+  its own page again.
+- **Found on the way:** a preview showed no Library item, and no value taken from a parent page. Both are mended for every
+  preview.
+- **`components check`** reads the templates' source for a field altered or joined to other words as it is written
+  (`packages/server/src/altered-values.ts`), as notes. What a variable or a function does to a value is not seen.
+- **What it costs:** on a page of 500 blocks and 4,100 values, a render takes 18 ms, and 51 ms with Page tools open, 6 to 7 ms of it
+  the matching. With 8,100 values, 52 ms and 130 ms, 13 ms of it the matching.
+- **Not matched:** names of pages, menus, dictionary words, the shop's products, captions, parts that arrive later and rich
+  text a template takes apart.
+- **Differs from the drawing:** on a phone the preview's bar has no "…" button: the bar is the fork's, and its buttons run past the
+  edge there as they did.
+- The browser test, `tests/browser/page-tools-edit.browser.ts`, is written and has not run.
