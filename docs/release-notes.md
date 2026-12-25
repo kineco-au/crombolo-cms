@@ -25,6 +25,10 @@ point at `docs/stories/`.
   props, what it drew and its time. For whoever has the Code permission, in development and where a production site turns the
   tools on as above. A preview link, a workspace's site and the live site never carry it. `docs/rendering.md`, "Developer
   tools in preview".
+- **The data a page was given (801).** *Data* in the developer tools lists each of the page's properties with its value and where
+  it came from: its language, a fallback or a default. Below are the language, the visitor, the settings read and each dictionary
+  item, marking those with no words in the page's language. A block selected in the tree shows its own values. `crombolo content
+  inspect <page> --data` prints the same. `docs/rendering.md`, "What drew a page".
 - **Migration 169** (`AddDeveloperReports`) only adds: `developer_report`, which holds a report for five minutes.
 
 ## v0.111.1 — 2026-12-25

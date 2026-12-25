@@ -1873,6 +1873,15 @@ drew and its time, nested as they sit on the page. `crombolo content inspect <pa
   component a list repeats is one entry with its `drawings`; a deferred part is at its place; an island is one entry. A
   template that throws gives the tree as far as it got, `threw` on what threw. Crombolo's own components, such as
   `<Blocks>`, are not listed: what they draw is under the component that wrote them.
+- **What it was given** (`data`, story 801; `--data`): each property of the page, and of each block drawn by the block's key,
+  with its value and `from`: `own`, `language` or `ancestor` (a fallback), `default` or `nothing`. The code that resolves a value
+  says so, for the options the template gave. A property read more than once is as the first read that gave something; one not
+  read is as `value()` gives it. Every property of the type is listed, and none its type has not.
+- **What else it read,** in the same part: the language, the visitor's groups, the aliases read of the site's settings, and each
+  dictionary item, `{#name}` in a text among them, with the language its words are in.
+- **As written there:** a file is its address, a block editor how many blocks it holds, rich text its markup, and a product or
+  collection what was picked, as the shop is not asked again. A block's value that names no language is in the language of the
+  property that holds it.
 - **Withheld:** a value whose name reads as a password, token, secret, credential or API key (`namesASecret`), at any depth,
   before the report is kept. A page, a block, a function or anything over a size is named by its kind. Nothing is withheld by
   what it holds: a secret passed as `value` is shown.
@@ -1890,6 +1899,9 @@ one: Main's preview and a workspace's.
 - **Components** is the tree. Pointing at an entry outlines it on the page and scrolls to it; selecting it shows its file,
   what it drew, its time and its props. *Open* goes to the file in the back office's editor. A list's component is one entry,
   opened for each of its drawings, and one that drew nothing says *Nothing*.
+- **Data** (story 801) is what the page was given, with where each value came from, the language, the visitor, the settings read
+  and the dictionary items, those with no words in the page's language marked. With a block selected in the tree it is that
+  block's values and its settings; with a list of blocks, each one's.
 - ***Pick from page*** selects the component under a click, and the page's own links and buttons do nothing. ***Select on
   hover*** selects the one under the pointer and leaves them working. Each turns the other off.
 - **It follows the page:** a link followed, a save or live reload brings the next page's report, with the same component

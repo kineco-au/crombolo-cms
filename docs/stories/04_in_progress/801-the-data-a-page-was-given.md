@@ -37,11 +37,33 @@ Drawn and approved by the maintainer, 2026-12-24, with its words: <https://claud
 
 ## Acceptance criteria
 
-- [ ] The panel lists each property of the page with its alias, value, language and whether it fell
+- [x] The panel lists each property of the page with its alias, value, language and whether it fell
       back or was a default, and a selected block's the same.
-- [ ] It lists the language, the visitor, the settings read and each dictionary item read, marking
+- [x] It lists the language, the visitor, the settings read and each dictionary item read, marking
       those with no words in this language.
-- [ ] A page the person may not read shows nothing here, and a value under a name story `799` withholds reads *Withheld*.
-- [ ] **The command line:** `crombolo content inspect <page> --data`. `cli:spec` updated.
-- [ ] The back office is as drawn, with its words.
+- [x] A page the person may not read shows nothing here, and a value under a name story `799` withholds reads *Withheld*.
+- [x] **The command line:** `crombolo content inspect <page> --data`. `cli:spec` updated.
+- [x] The back office is as drawn, with its words.
 - [ ] Tests on SQLite and Postgres, a browser test, `docs/rendering.md`, release notes.
+
+## Implementation
+
+- **What is read** is kept by `DrawnReads` (`packages/render/src/developer-reads.ts`), one to a developer render. The page's own
+  `#resolve` (`model.ts`) and `translate` (`published-cache.ts`) tell it where a value came from as they resolve it. An ordinary
+  render checks the one number story 799 has it check, and keeps nothing.
+- **Written** by `drawnData` (`packages/render/src/developer-report.ts`) once the page is drawn, outside its time, to a size of its
+  own (200,000 characters) with story 799's limits on each value. `keepReport` adds the type's properties that hold nothing.
+- **The report's part** is `data` (`ReportData`, `packages/common/src/developer-report.ts`): no migration.
+- **The panel:** `developer-tools-data.js`, its words and rows in `developer-tools-data-model.js`.
+- **The command:** `data` in `PARTS`. It prints every block drawn, as there is no tree to select one in.
+- **Choices:** a property read more than once is as the first read that gave something. An alias its type does not have is not
+  listed. Settings are named and their values not shown, as drawn. A dictionary item under a withheld name (`form.password`)
+  reads *Withheld* too. One that fell back shows the other language's words and *No words in …*.
+- **Not on the drawing:** *Settings* over a block's settings, *Fallback from* a page's name for a value of a page above, *Nothing* for
+  a property that holds nothing, and *Member* for one in no group. A list of blocks shows each one's values.
+- **Languages** are named in English from their code, not by the name the site gives them.
+- **Gaps:** what an extension's component reads in its own process, `settings.properties` read directly, and a Library element's
+  fallback are not marked. A block of another page, or of the settings page, says its own language alone.
+- **Seen in a browser,** 2026-12-25, on Harbourstone and the demo site in Spanish: the page's values with a fallback and a default,
+  the dictionary, a block, a list of blocks, a member's groups, and the panel at the side and the bottom. *Withheld* and a page they
+  may not read have unit tests alone. `tests/browser/developer-data.browser.ts` has not run: it, and Postgres, are for CI.
