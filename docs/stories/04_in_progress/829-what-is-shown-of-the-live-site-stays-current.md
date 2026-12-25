@@ -66,7 +66,8 @@ The switcher is two links always in view, not a menu, so nothing asks "as it ope
   nothing asked in the first 30 seconds is made before then. A wait already pending takes every ask after it.
   Each read starts the five minutes again. Hiding the tab drops the pending ask and the timer; showing it
   asks, at once or once 30 seconds from the last read are up.
-- **What asks** is `keepCurrent` in `live-site.js`, started by `onInit` only after an answer names a live
+- **What asks** is `keepCurrent` in `live-site.js` (it answers `ask` for the server event, observed in
+  `onInit`), started by `onInit` only after an answer names a live
   site, so a site with none starts no timer and adds no listener: `visibilitychange`, `crombolo:published`,
   `crombolo:inbox-changed` (raised by the Inbox's server event, by sending for approval and as the tab shows),
   and `navigationend` when the section changes (`section/<x>` or `live/section/<x>`); a move within a section
@@ -77,15 +78,22 @@ The switcher is two links always in view, not a menu, so nothing asks "as it ope
   follow `liveSiteState` already; nothing else changed for them.
 - **Docs:** `docs/extensions.md`, "The live site", "When they are asked"; `docs/backoffice-hosting.md`, "The two
   sides", "Read again"; release notes.
-- **Gap:** Umbraco's own Publish and Unpublish buttons raise no `crombolo:published` (only calls of
-  `@crombolo/crombolo/publishing` do), so after them the read comes with the next move to another section, the
-  tab shown again, the Inbox changing or the five minutes. Following them would mean Umbraco's
-  `request-reload-structure-for-entity`, which also follows every save.
+- **Anyone's publish:** the server tells every open back office `Crombolo:Published` `Changed` (no key
+  but the zero one, nothing else) once a commit whose writes put a page live or took one down:
+  `published` (scheduled ones included), `createdAndPublished`, `savedAndPublished`, `branchPublished`
+  with a page that went live, and `unpublished` (`changesWhatIsLive` in `content-events.ts`, through a
+  new `onPublished` hook in core.ts that server.ts sends on the event hub as the Inbox's event is). A save,
+  a schedule set, a move, a sort, a rollback, trashing and deleting do not. The back office follows it as
+  `inbox-count.js` follows `Crombolo:Inbox` and calls the same `ask`. It is anyone's publish, bounded by the
+  30 seconds and the hidden tab. It reaches the back offices of the node that wrote, as the document
+  events do; library elements, which have a sink of their own, do not raise it.
 - **Gap:** the live Inbox count (`toReview`) and the state come from what this site last learned from the live
   site, which only a check or a live Inbox read changes; a read shows that, and an extension's `state` and
   `between` as they answer now.
 - **Seen** on a site naming a live site that does not answer: one `GET` at load; a move to another section
   inside 30 seconds of load read at 30 seconds; `crombolo:published` read at once; a hidden tab asked nothing for
-  a publish and a move, and read as it showed; no `POST …/check` at all. Not seen: a label changing on screen
+  a publish and a move, and read as it showed; no `POST …/check` at all. In an editor more than 30 seconds after the last
+  read, *Save* made no read; *Save and publish* (`update-and-publish`) was followed by `Crombolo:Published` on the
+  event hub and one `GET`, in the same second. Not seen: a label changing on screen
   (no handler answering `between` there), focus kept, and a site with no live site named (read in the code).
 

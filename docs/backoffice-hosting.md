@@ -949,8 +949,11 @@ nothing below shows.
   site nothing. Opening a live-side section checks it (`POST …/live-site/check`), one answer
   shared for 2 seconds by what opens together; Try again checks afresh.
 - **Read again** (story 829, `live-site-asks-model.js`): where a live site is named, the same
-  `GET` is made again as the tab shows, after a publishing call (`crombolo:published`), as the
-  Inbox changes (`crombolo:inbox-changed`), on moving to another section, and every five
+  `GET` is made again as the tab shows, after a publishing call (`crombolo:published`), as
+  anyone puts a page live or takes one down (the server event `Crombolo:Published` `Changed`,
+  which names nothing: raised once a commit by the document event sink for a publish of each
+  kind and an unpublish, never a save, `content-events.ts`), as the Inbox changes
+  (`crombolo:inbox-changed`), on moving to another section, and every five
   minutes while the tab shows; never while it is hidden, and at most once in 30 seconds, one
   asked for sooner made once the time is up. Never the check. A read that fails, answers
   nothing or is overtaken by a newer answer leaves what is shown; otherwise the switcher, its
