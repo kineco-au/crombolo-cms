@@ -113,8 +113,7 @@ export async function accessSite(config: Partial<CromboloConfig> = {}) {
       send('DELETE', `${V1}/document/${key}`, undefined, workspace),
     delFromBin: (key: string) => h.del(`${V1}/recycle-bin/document/${key}`),
     emptyBin: () => h.del(`${V1}/recycle-bin/document`),
-    restore: (key: string) =>
-      h.put(`${V1}/recycle-bin/document/${key}/restore`, { target: null }),
+    restore: (key: string) => h.put(`${V1}/recycle-bin/document/${key}/restore`, { target: null }),
     visit: (path: string) => h.server.fetch(new Request(`http://localhost${path}`)),
     there: async (key: string) => (await nodes.byKey(key)) !== undefined,
     /** The names of the pages with a rule, in the order it was set. */

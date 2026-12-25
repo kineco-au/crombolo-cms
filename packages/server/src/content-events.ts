@@ -41,6 +41,7 @@ import {
   NOTHING_BEFORE,
   NodeRepository,
   type PageMarkers,
+  PublicAccessRepository,
   ReadAhead,
   ReferenceRepository,
   readWorkflows,
@@ -221,7 +222,8 @@ async function placeInChange(
     case 'trashed': {
       const doc = await docs.byKey(event.key)
       if (!doc) return undefined
-      await changes.removedBy(userKey, page(event.key), doc, stood)
+      const access = await new PublicAccessRepository(tx).ruleOf(event.key)
+      await changes.removedBy(userKey, page(event.key), access ? { ...doc, access } : doc, stood)
       const name = (doc.variants.find((v) => v.culture === null) ?? doc.variants[0])?.name ?? null
       return { key: event.key, says: { kind: 'delete', page: { key: event.key, name } } }
     }

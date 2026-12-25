@@ -28,8 +28,7 @@ async function site() {
 const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
 const USED = 'Used as the sign-in or no-access page of "Members". Give that page another first.'
 
-const detail = async (response: Response) =>
-  ((await response.json()) as { detail?: string }).detail
+const detail = async (response: Response) => ((await response.json()) as { detail?: string }).detail
 const refused = async (response: Response, says: string) => {
   const text = await response.clone().text()
   expect(response.status, text).toBe(409)
@@ -105,9 +104,7 @@ describe(`a page others use to sign in stays (${dialectUnderTest}, story 816)`, 
   test('given another, it goes', async () => {
     const s = await site()
     const other = await s.page('Other sign-in')
-    await done(
-      await s.put(`${V1}/document/${s.members}/public-access`, s.rule({ login: other })),
-    )
+    await done(await s.put(`${V1}/document/${s.members}/public-access`, s.rule({ login: other })))
     await done(await s.trash(s.login))
   }, 30_000)
 
@@ -173,7 +170,7 @@ describe(`a page others use to sign in stays (${dialectUnderTest}, story 816)`, 
   test('a selection is one removal, checked in a dry run as it is made', async () => {
     const s = await site()
     const { operations } = await siteDocumentOperations(s.h.server.db, s.h.server.config)
-    const by = { kind: 'operator', origin: { source: 'cli' } } as const
+    const by = { kind: 'operator', name: 'the command line', origin: { source: 'cli' } } as const
     const one = await operations.trashMany(by, [s.login], { dryRun: true })
     expect(one).toMatchObject({ ok: false, kind: 'conflict', reason: USED })
     const all = [s.login, s.denied, s.members]
@@ -267,7 +264,7 @@ describe(`in a workspace (${dialectUnderTest}, story 816)`, () => {
     await s.restrict(club, { login: page }, work)
     await done(await s.trash(page))
     expect(await findings(s, work)).toEqual([
-      '"Club": who may see it names its sign-in page ("Spare"), which is in the recycle bin in Main.',
+      '"Club": who may see it names its sign-in page, which is in the recycle bin in Main.',
     ])
     expect((await publish(s, work)).status).toBe(409)
     await done(await s.delFromBin(page))
@@ -298,4 +295,3 @@ describe(`in a workspace (${dialectUnderTest}, story 816)`, () => {
     expect(await s.rules()).toEqual(['Members'])
   }, 60_000)
 })
-
