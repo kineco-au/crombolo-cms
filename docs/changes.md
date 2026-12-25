@@ -140,8 +140,9 @@ per item with its `key`, in key order.
   one neither names is left. So media a site made itself, by a member or an extension,
   keeps its policies, and a site keeps the redirects it recorded. A rule naming a member
   names them by key; where the site holds no such member, it matches nobody.
-- **An extension's settings** name the extension's version (story 462), and take effect
-  when the site restarts, which applying them marks as pending.
+- **An extension's settings** name the extension's version (story 462). Applying them starts
+  it again with them on every node (story 825); one the site's code imports waits for a
+  restart, which is marked as pending.
 - **At the upgrade** a site lists its settings files as they are and records nothing
   (`Crombolo.SiteFiles.SettingsTaken`). The first change a person makes after it, an edit or
   a publish, carries each settings file whole, as items of kind `file-levelled` with nothing

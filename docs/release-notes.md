@@ -66,6 +66,11 @@ Tried beside 0.111.1.
   in CI. Types are checked in development alone, and both say when they were not. `docs/rendering.md`, "A page's problems".
 - **The type check runs again when a type changes (806).** In development it ran as components changed, and not when a
   definition was applied.
+- **An extension's changed settings reach every server (825).** Saving them, in Settings, with `crombolo extension settings` or
+  from a host, or publishing a workspace that changed them, starts the extension again with them on every server of the site,
+  with no restart. It answers throughout, and requests in hand are finished first. One that cannot start with its new settings is
+  off and says why, and the settings are kept. An extension that the site's config imports still waits for a restart. No migration.
+  `docs/bundles.md`, "Extensions run once granted".
 - **Migration 169** (`AddDeveloperReports`) only adds: `developer_report`, which holds a report for five minutes.
 - **Migration 170** (`AddSessionSignedInWith`) only adds: `signed_in_with` on `user_login_session`, how a session was signed in. For a
   session from before the upgrade it is empty, and its dialog opens the sign-in page as it did.

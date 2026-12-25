@@ -789,8 +789,8 @@ implementation serves Settings → Extensions, the remote protocol and the CLI
   (`server/src/restart-pending.ts`), which `extension list`, the remote's listing
   and Settings → Extensions → Installed show ("Installed changes take effect when
   the site restarts."), until `crombolo restart`. A server that boots clears
-  it. Granting an installed extension and turning one on need no restart: it starts
-  at once, on every node (story 346, "Extensions run once granted"). Removing one
+  it. Granting an installed extension, turning one on and saving its settings need no
+  restart: it starts at once, on every node (story 346, "Extensions run once granted"). Removing one
   that runs in a process of its own, in Settings or on a remote, stops and unmounts
   it at once; on the command line, and for one the site's code imports the old way,
   removing it still waits for the restart.
@@ -1680,8 +1680,16 @@ asks for, with nothing imported by the site. Until then, the import in
     the extension to what its grant says; one that cannot start it says so in its own
     health check. `crombolo extension grant`, `enable` and `disable` on the site's
     machine write the same instruction, so a site running there follows.
-  - **Still at restart:** a new version's files, its settings, and an extension the
-    site's code imports the old way.
+  - **Its settings, saved** (story 825): each node compares what its process started with
+    against what is stored, and where they differ starts a new one, which takes the old one's
+    place once it is ready. The old one finishes what it is answering, for up to a call's time
+    (30 seconds, or `extensions.<id>.timeoutMs`), and stops. The instruction names the extension
+    only, so a node that hears late or twice does the right thing, and no setting is in it. A
+    node also compares them as it finishes starting and after missing instructions. One that
+    does not start with its new settings is off, saying why, as when turning it on, and the
+    settings are kept.
+  - **Still at restart:** a new version's files, with any settings saved while it waits, and an
+    extension the site's code imports the old way.
 
 ```ts
 export default defineConfig({
@@ -1707,8 +1715,9 @@ export default defineConfig({
   - The config's `settings` lock a value.
   - Installed shows the rest, to edit, kept in `extension_setting` (migration 067).
     `crombolo extension settings <name> [key=value …]` does the same from the CLI.
-  - An extension reads its settings when it starts, so a change takes effect at the
-    next restart.
+  - An extension reads its settings when it starts, so saving them starts it again on every
+    node, with no restart of the site. Those saved in a workspace do so once it is published;
+    a secret, which is always Main's, at once.
 - **The old way:** a site that still imports an extension and lists it in `bundles`
   starts, warning that the import runs it inside the site, unconfined: importing a
   module runs it, so it is the site's own code. Its wiring grants what it asks

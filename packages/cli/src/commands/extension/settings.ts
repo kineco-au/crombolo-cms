@@ -28,7 +28,7 @@ export default class ExtensionSettings extends BaseCommand {
   static override summary =
     "read an installed extension's settings, or set them, here or on another site"
   static override description =
-    'With no key=value, lists its settings and where each comes from. A setting the site\'s config sets under `extensions` is locked; the rest are kept in the site\'s database. `key=` takes one back to its default. An extension reads its settings when it starts, so a change takes effect at `crombolo restart`. A site that takes its content by change takes secret settings only; on a hosted site setting them needs "Install code on this site".'
+    "With no key=value, lists its settings and where each comes from. A setting the site's config sets under `extensions` is locked; the rest are kept in the site's database. `key=` takes one back to its default. A saved change starts the extension again with it on every server, with no restart of the site; one the site's config imports waits for `crombolo restart`. A site that takes its content by change takes secret settings only; on a hosted site setting them needs \"Install code on this site\"."
   static override examples = [
     '<%= config.bin %> extension settings @crombolo/simple-redirects',
     '<%= config.bin %> extension settings @crombolo/simple-redirects section=content',

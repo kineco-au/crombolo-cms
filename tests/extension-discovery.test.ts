@@ -153,7 +153,7 @@ describe('an installed extension', () => {
     expect(item?.settings.find((s) => s.key === 'greeting')?.locked).toBe(true)
     expect(item?.settings.find((s) => s.key === 'loud')?.locked).toBe(false)
 
-    // A setting the config locks is refused; another is kept, for the next start.
+    // A setting the config locks is refused; another is kept, and it runs with it (story 825).
     const locked = await h.post(`${BACKOFFICE}/crombolo/api/bundles/settings`, {
       id: 'crm',
       values: { greeting: 'yo' },
@@ -164,9 +164,8 @@ describe('an installed extension', () => {
       values: { loud: true },
     })
     expect(saved.status, await saved.clone().text()).toBe(200)
-    expect(((await saved.json()) as { message: string }).message).toContain(
-      'when the site restarts',
-    )
+    expect(await saved.json()).toEqual({ ok: true, message: "CRM's settings are saved." })
+    expect(await (await settingsOfRoute(h)).json()).toEqual({ greeting: 'hi', loud: true })
   })
 
   test('is not started when nothing grants it, nor when the config grants too little', async () => {

@@ -2600,8 +2600,12 @@ export async function createServer(
   })
   // Story 346: an extension started while the site runs adds its routes here, checked as these were.
   core.setRouteTable({
-    problems: (entries) =>
-      siteRouteProblems([...siteRoutes.routes, ...entries], config.backOfficePath),
+    // The routes of the process these take the place of are not beside them (story 825).
+    problems: (entries) => {
+      const owners = new Set(entries.map((entry) => entry.owner))
+      const beside = siteRoutes.routes.filter((route) => !owners.has(route.owner))
+      return siteRouteProblems([...beside, ...entries], config.backOfficePath)
+    },
     add: (entries) => siteRoutes.add(entries),
     remove: (owner) => siteRoutes.remove(owner),
   })
