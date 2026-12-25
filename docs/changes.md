@@ -661,7 +661,7 @@ A pipeline whose checkout has no database stages what it holds into a workspace 
 site, to be looked at and published there like any other change, rather than replacing
 the site. The site works out the change itself, measured from a base.
 
-- **`PUT <backoffice>/crombolo/api/changes/from-site?source=&into=&base=&prune=&check=`**,
+- **`PUT <backoffice>/crombolo/api/changes/from-site?source=&into=&base=&prune=&keep-edits=&check=`**,
   and the remote protocol's `changes/from-site`, take a site bundle (`application/gzip`,
   `Crombolo-Sha256`, the upload limit), with the rights `PUT changes` needs: *Apply
   changes*, and *Install code* when it changes templates or the site's own code.
@@ -699,15 +699,52 @@ the site. The site works out the change itself, measured from a base.
 - **Nothing is deleted unless asked:** with `prune`, an item the base had and the bundle
   lacks is deleted in the change, and the publish asks for each to be accepted.
 - **`into`** names an open workspace, by key or name, or a name to open one with. Staging
-  again from the same source replaces the workspace it staged before.
+  again from the same source replaces the workspace it staged before, edits made there
+  included, unless it is [asked to keep them](#keeping-edits-as-a-source-is-staged-again-story-834).
 - **`check=true`** says what staging would do, as `PUT changes?check=true` does, and
   stages nothing.
 - **From the command line:** `crombolo changes stage <path> --into --source [--base]
-  [--prune] [--dry-run]`. The path is a site bundle's `.tgz`, its folder, or a site's
+  [--prune] [--keep-edits] [--dry-run]`. The path is a site bundle's `.tgz`, its folder, or a site's
   checkout, which is built into a whole-site bundle of its files first: its schema,
   components, stylesheets and scripts, and its `dictionary.ts` when it keeps one (as
   `crombolo dictionary export --out dictionary.ts` writes it), with no pages and no
   database.
+
+#### Keeping edits as a source is staged again (story 834)
+
+With `keep-edits=true` (`crombolo changes stage --keep-edits`), a source is merged into the open
+workspace `into` names instead of replacing it. All of it is staged, or none.
+
+- **Three things are compared,** item by item: what the source staged there last (kept with the
+  workspace since 0.74.0, so one staged before the upgrade is measured the same way), what it brings
+  now, and the workspace as it is. Compared are each file; each field of a page, media item, Library
+  item or blueprint, by language; its name, its place, who may see it, whether it is live and when;
+  whether it was made or deleted; and the order of the pages the source places.
+- **What only the source changed is taken,** what only the workspace changed is kept, and the same
+  change on both sides is no conflict. Two edits to one file are both kept where they merge, as
+  they do at a publish. A list of blocks is one field, merged only by language.
+- **What the source staged last and no longer changes goes back to Main's,** and a page it made is
+  removed. It stays, with a note, where it was edited in the workspace, or something there needs it:
+  a page made beneath it, a link to it, a comment on it.
+- **One conflict refuses the whole staging:** a `409` with `refused: true` and `workspace: null`,
+  `conflicts` naming each `page` and `field`, or `file`. The workspace, its comments and its requests
+  are as they were. So does anything that could not be staged there, such as a page the workspace
+  has not touched and Main changed too. Stage into another name to have both.
+- **Main changed since beside something the workspace holds already** is no reason to refuse: it is
+  staged, a note says so, and it is settled in the workspace's conflicts as any is.
+- **Refused in the same way** is a workspace that is locked, waiting for approval, approved or
+  scheduled, saying which. A staged workspace is locked until someone opens it to work in, so one
+  nobody has opened is refused too.
+- **The rights are those of staging into it now:** a workspace the person is in. Where `into` names
+  none, one is opened, as without the option.
+- **No earlier staging is ever discarded:** one the source has in another workspace stays, and
+  `notes` say so.
+- **The answer adds** `opened`, false where it updated the workspace, and `kept`, each page and file
+  that holds an edit the source did not bring, as `{ kind, key, name }`. `check=true` answers the
+  same and writes nothing.
+- **The source's base** is still its last publish.
+- **The order of pages** in a staging from before 0.113.0 was not kept: the workspace's is left as it
+  is, and a note says so where the source's is another.
 
 ### Levelling a site first
 

@@ -6,6 +6,13 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A site staged again can keep edits made in its workspace (834).** `crombolo changes stage --keep-edits`, and
+  `keep-edits=true` on `changes/from-site`, merge a source's next staging into the workspace it was staged into, instead of
+  replacing it. What was edited there and the source left alone is kept; what the source no longer changes goes back to
+  Main's. Where both changed the same thing, or the workspace is locked, waiting for approval, approved or scheduled, nothing
+  is staged and each conflict is listed. `--dry-run` says which it would be. Without the option the workspace is replaced, as
+  before. The command refuses, before sending anything, a site that needs upgrading for it. A workspace staged before this
+  release can be staged into the same way. No migration. `docs/changes.md`, "Keeping edits as a source is staged again".
 - **Deleting a page restricted to members (816).** A page with Public Access can be deleted, and its restriction goes with it; it
   failed with a server error. A page that another uses as its sign-in or no-access page is neither deleted nor moved to the
   recycle bin until that page is given another, and the refusal names the pages that use it: in the back office, the API and the

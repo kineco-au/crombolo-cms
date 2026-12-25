@@ -124,7 +124,8 @@ down notices (story 365).
     staged under its own name, a name an open workspace has refused, and `editable=true`
     lands it open to work in (story 729). A client that needs the name kept says so before
     sending anything to a site without it; `workspace-links` that a workspace's change updates
-    the workspace it is linked to (story 730).
+    the workspace it is linked to (story 730); `staging-keeps-edits` that a site staged again can
+    keep the edits made in its workspace (story 834).
   - `workspace-holds` means a workspace can be held once approved, and published or opened
     afterwards (story 787, see below).
   - `workspace-schedules` means a workspace can be given a time to go live at (story 788, see
@@ -1657,7 +1658,7 @@ and a file removed, are no change to a group. A whole-site push is as it was: it
 | `POST <api>/environments/{id}/workspaces/{key}/send-back` | rejects a staged workspace and answers this site's changes behind its conflicts as one change bundle, naming them in `includes` (story 458, [changes](changes.md#a-conflict-sent-back-story-458)); 409 `conflict` when there is nothing to send back. Needs level `content`, as the workspace routes do |
 | `PUT <api>/environments/{id}/changes/expected` `{ bundle }` | declares the import of a bundle, by its id, before the restart onto its files (story 690, [changes](changes.md#the-sites-files-listed-by-hash-story-493)): `{ id, bundle }`, `id` the run each start-up files what it finds into until the import fills it. The same bundle again answers the same run; another ends the one expected before. 400 `bundle-required` without one. Level `all` and `Crombolo.Remote.ApplyTypes` (403 `forbidden`) |
 | `DELETE <api>/environments/{id}/changes/expected` | the import expected is not coming: `{ cancelled }`, the run ended or null; what start-ups filed into it is a change made outside the back office. As `PUT` |
-| `PUT <api>/environments/{id}/changes/from-site` `?source=&into=&base=&prune=&check=` | stages a site bundle as a change, measured from the source's last publish (story 399, [changes](changes.md#a-site-bundle-staged-as-a-change-story-399)): `{ workspace, skipped, conflicts, pages, files, actions, leftOut, memberTypes, notes? }`; `memberTypes` names the member types it carries, which are left out (story 680) |
+| `PUT <api>/environments/{id}/changes/from-site` `?source=&into=&base=&prune=&keep-edits=&check=` | stages a site bundle as a change, measured from the source's last publish (story 399, [changes](changes.md#a-site-bundle-staged-as-a-change-story-399)): `{ workspace, skipped, conflicts, pages, files, actions, leftOut, memberTypes, notes? }`; `memberTypes` names the member types it carries, which are left out (story 680). With `keep-edits=true` (capability `staging-keeps-edits`, story 834, [changes](changes.md#keeping-edits-as-a-source-is-staged-again-story-834)) it is merged into the open workspace `into` names, and the answer adds `opened` and `kept: [{ kind, key, name }]`; or 409 `{ workspace: null, refused: true, conflicts }`, nothing staged, each conflict naming its `page` and `field` or its `file`. A site without the capability ignores `keep-edits` and replaces the workspace, so look for it before sending |
 
 - **A linked workspace** (capability `workspace-links`, story 730,
   [workspaces](workspaces.md#linked-to-its-copy-on-another-site-story-730)). `PUT changes` with

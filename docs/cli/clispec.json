@@ -2581,6 +2581,18 @@
           "nullable": true
         },
         {
+          "name": "opened",
+          "type": "boolean",
+          "nullable": true
+        },
+        {
+          "name": "kept",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
           "name": "pages",
           "type": "array",
           "items": {
@@ -2680,6 +2692,11 @@
           "name": "--prune",
           "type": "boolean",
           "description": "delete what the base had and it lacks, each accepted by name as it is published"
+        },
+        {
+          "name": "--keep-edits",
+          "type": "boolean",
+          "description": "keep what was edited in the workspace since, or stage nothing where they conflict"
         },
         {
           "name": "--dry-run",

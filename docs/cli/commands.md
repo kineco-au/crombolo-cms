@@ -10469,7 +10469,7 @@ crombolo changes send-back "Change: Spring sale" --out sent-back.tgz --profile r
 Stage a site bundle, or a site's checkout, into a workspace there as a change, measured from what was last published from its source. Each run acts again.
 
 ```
-crombolo changes stage <path> [--profile <profile>] [--env <env>] [--include-private] --into <into> --source <source> [--base <base>] [--prune] [--dry-run]
+crombolo changes stage <path> [--profile <profile>] [--env <env>] [--include-private] --into <into> --source <source> [--base <base>] [--prune] [--keep-edits] [--dry-run]
 ```
 
 | Argument | Type | What it is |
@@ -10482,6 +10482,7 @@ crombolo changes stage <path> [--profile <profile>] [--env <env>] [--include-pri
 | `--source` | string | Where it comes from, as the site remembers it: its base is what was last published from here. Required. |
 | `--base` | string | What it is measured from the first time: now, or a change's key. |
 | `--prune` | boolean | Delete what the base had and it lacks, each accepted by name as it is published. |
+| `--keep-edits` | boolean | Keep what was edited in the workspace since, or stage nothing where they conflict. |
 | `--dry-run` | boolean | Say what staging it would do, and stage nothing. |
 
 For example:
@@ -10489,12 +10490,15 @@ For example:
 ```
 crombolo changes stage ./site --into "CI" --source ci/main --base now --profile riverside --env staging
 crombolo changes stage site.tgz --into "CI" --source ci/main --dry-run
+crombolo changes stage site.tgz --into "CI" --source ci/main --keep-edits
 ```
 
 **Output** (single, with `-o json`):
 
 - `where` (string)
 - `workspace` (string)
+- `opened` (boolean)
+- `kept` (array of object)
 - `pages` (array of object)
 - `files` (array of object)
 - `actions` (array of object)
