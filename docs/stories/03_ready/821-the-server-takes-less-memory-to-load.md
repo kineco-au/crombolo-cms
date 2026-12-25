@@ -1,6 +1,6 @@
 # 821 — The server takes less memory to load
 
-**Epic:** M — Running at scale · **Priority:** should · **Size:** S · **Release:** 0.112.0
+**Epic:** M — Running at scale · **Priority:** should · **Size:** S · **Release:** 0.113.0
 **Depends on:** 698
 
 ## Story
@@ -30,19 +30,35 @@ one file a package, that took 132 MB, about as much saved, but it reverses a cho
 ([`packaging-and-upgrades.md`](../../packaging-and-upgrades.md), "Packages"): the source is what is shipped, so there is
 no build step, and types and error lines need nothing more.
 
+Maintainer, 2026-12-25, planning it: **Tailwind is loaded when needed, and no more.** It is on unless a site turns it off
+(`styles.tailwind`), and the server builds the stylesheet at every start, so only a site with it off saves its 7 MB or
+so. Not chosen: keeping the built stylesheet and reusing it while nothing has changed, which would save an ordinary
+site that and about 15 MB more as it starts, but shows old styles if anything it was made from is missed.
+
 Taken as a default, not asked: each stays loaded once it has been used.
 
 ## Plan
 
-`server.ts` needs one small thing of `@crombolo/mcp` as it starts, `setsAllowed`: it moves to where it brings nothing with
-it. The rest is loaded by the first request, install or stylesheet that needs it.
+Planned 2026-12-25. Built just before `819`, as both lower the same test's budgets.
+
+1. **Measure in the 512 MB container,** three runs, each part on its own.
+2. **The assistant's tools:** `server.ts` takes `setsAllowed` from `@crombolo/mcp`'s `tools.ts`, which imports nothing, by
+   an export of its own. `mcp-endpoint.ts` loads the rest at an agent's first request.
+3. **Signatures:** what checks a Sigstore signature moves out of `provenance.ts` to a file of its own. A package signed
+   with a key never loads it.
+4. **Tailwind:** `tailwind.ts` loads the compiler at the first build or class list.
+5. **Upgrading a site's packages while its server runs:** a part loaded later could be the new version's. Try it; where
+   the versions differ, the request says the server needs a restart.
+6. **Measure again,** lower the budgets, and update `operations.md` and `development.md`.
 
 ## Acceptance criteria
 
 - [ ] In the 512 MB container, a quiet site that uses none of the three holds at least 15 MB less, and the test's budgets
       are lowered to match.
-- [ ] A server that has started has loaded none of them, held by a test.
+- [ ] A server that has started has loaded neither the assistant's tools nor signature checks, nor Tailwind where it is
+      off, held by a test.
 - [ ] The assistant, a Tailwind site's styles and signature checks work as they did, the first use included, and two first
       uses at once.
-- [ ] One that cannot be loaded fails the request that needed it, not the server.
+- [ ] One that cannot be loaded fails the request that needed it, not the server, and a signature that could not be
+      checked never counts as good.
 - [ ] No command: it adds no operation. Release notes.
