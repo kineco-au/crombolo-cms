@@ -20,7 +20,9 @@ lasting, such as "On this site only, not on the live one yet" or "Held at 2.1 by
 - **Which sites:** those with `installsThrough` alone, or also those with only `installsElsewhere`.
 - **Whether the host is told who is looking,** as `requestedBy` tells it for a job. It could then leave out a link that person cannot use.
 - **Where the line shows:** in Installed's list or its details, and whether on an installed extension's card in the Marketplace.
-- **Whether the host can say that its lines changed,** or they are only asked for as the screen opens and as a job ends.
+
+A host says that its lines changed with story `829`'s signal. This story does not wait for it: without it, the lines are asked for as
+the screen opens and as a job ends, and whichever of the two is built second joins them.
 
 ## Acceptance criteria
 

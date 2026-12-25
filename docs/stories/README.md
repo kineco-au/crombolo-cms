@@ -103,6 +103,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `582` | Click a part of the preview to edit it (queued for 0.113.0) | should | XL | ready | 466, 800, 801, 807 |
 | `826` | The preview follows as you type | should | L | backlog | 582 |
 | `827` | Click to edit on a separate front end (0.114.0) | should | L | backlog | 582 |
+| `829` | A host or an extension says that what it shows has changed | should | M | ready | 545 |
 
 ### Epic D — Members and identity
 
