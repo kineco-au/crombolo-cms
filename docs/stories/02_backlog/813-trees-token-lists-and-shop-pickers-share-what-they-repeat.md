@@ -37,6 +37,31 @@ Taken as defaults, the maintainer's to change:
 5. **One family at a time,** each a commit, so one can be left if sharing it turns out to cost more than
    it saves: that is said in the story, with why.
 
+## Plan
+
+Planned 2026-12-25. Checked against the code that day:
+
+- **All three trees are in use,** and so is a fourth, `module-tree.js` (Actions, Routes, Middleware),
+  which shares 119 to 138 of its 336 lines with each of them. The same things are in all four: opening
+  and closing, the popover menu, the form that asks a name, sending a change and loading again.
+- **The trees differ in what a row is.** Content types have kinds that can be changed and are made from a
+  choice (`#askKind`, `#changeKind`, `#newType`); media, data and member types have a *Built in* folder
+  nothing moves into; forms mark what a workspace changed and delete a file (`#marked`, `#deleteFile`).
+- **The token screens** share the table and revoking; only a person's own makes one.
+- **The pickers** share asking the shop, asking a busy one again, and what is said when it is not set up.
+
+Steps, each a commit, in this order so the smallest proves the approach:
+
+1. `cli-tokens-table.js`: the table and revoking, used by both token screens.
+2. `commerce/shop-asked.js`: how a picker asks the shop and what it says when it cannot.
+3. `tree-parts.js`: opening and closing, the menu, the naming form and sending a change, as functions the
+   four trees call; then `type-tree.js` and `definition-type-tree.js`, the closest pair, onto one class
+   given what a row is; `definition-tree.js` last, or left with why.
+
+Tests: the models' tests as they are, and what is shared tested where it is pure; the browser files that
+open these screens (`data-types`, `type-tabs`, `forms`, `site-forms`, `content-menu`, and commerce's),
+run in CI.
+
 ## Acceptance criteria
 
 - [ ] Opening, closing, loading, renaming and moving in a tree are written once for the three trees.

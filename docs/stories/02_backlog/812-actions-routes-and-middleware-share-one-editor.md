@@ -46,6 +46,31 @@ Taken as defaults, the maintainer's to change:
    names, and the header. Each keeps its own rows.
 4. **Nothing a person sees changes,** so no design board.
 
+## Plan
+
+Planned 2026-12-25. Checked against the code that day:
+
+- **The pattern is there already.** The three trees of these rows extend `CromboloModuleTreeElement`
+  (`module-tree.js`), each giving a `row` of what differs: its files, its event, how its address is
+  read. The editor follows it.
+- **What the three editors share:** following the address, the open module renamed, loading, the name
+  field, checking and saving, and the frame they draw in. **What each adds:** an action creates one from
+  a form and lists what it intercepted (`#create`, `#from`, `#intercepted`, `#actions`); a route asks
+  before a save that takes an address away and lists its addresses (`#sure`, `#routes`); middleware lists
+  where it runs (`#middleware`).
+- A subclass cannot reach a `#private` method, so what a row adds is given as functions in its `row`
+  (`before(save)`, `below(module)`), not as methods overridden.
+
+Steps, each a commit:
+
+1. `module-editor.js`: `CromboloModuleEditorElement`, from `route-module.js` and `middleware-module.js`,
+   the two closest (250 of about 300 lines the same); those two become a `row` and what they add.
+2. `action-module.js` onto it, its form and its interceptions given as what it adds.
+3. `module-overview.js`: which of the list, a module and a new one the address names, and the header;
+   the three overviews keep their rows and tables.
+
+Tests: the models' tests as they are; the six browser files named below, run in CI.
+
 ## Acceptance criteria
 
 - [ ] Loading, following the address, renaming, checking, saving and what is said of each are written

@@ -53,6 +53,40 @@ Taken as defaults, the maintainer's to change:
    with each exception listed and why (the session guard, an upload that reports progress, a download).
 6. **Moved in batches,** an area at a time, each batch a commit with its screens' tests run.
 
+## Plan
+
+Planned 2026-12-25. Checked against the code that day:
+
+- **Refusals already agree with their screens.** Each client looked at reads the field its routes answer
+  (`analytics.ts` and `site-searches.ts` send `title` and `message` or `detail` together), so no screen
+  was found showing its fallback for want of the right field. The server answers refusals in four
+  shapes: `{ message }` (45 places), `{ title }` (11), `{ error }` (11) and problem details. The shared
+  reader takes `detail`, `message`, `title`, then `error`.
+- **Refused calls are mostly thrown:** about 135 files catch one, 28 test an answer's `ok`.
+- **Of the 55 files that call `fetch`, 13 add the workspace header and 42 do not.** Adding it for all
+  would change what the 42 read wherever the server honours it, so it stays the caller's to ask for,
+  said once where a client makes its caller: `callerOf('forms', { workspace: true })`.
+- **Two wrappers of the page's `fetch` stay as they are:** the session guard and the connection guard
+  (`connection-guard.js`). Umbraco's own client and its interceptors are not touched.
+- **Not JSON:** a download (`download.js`), a file's body (`file-body.js`), an upload and a count that is
+  polled each have a reason to call `fetch`; they take their address from `api.js` and are the listed
+  exceptions.
+
+Steps, each a commit:
+
+1. `api.js` with its tests, and the test that lists every file still calling `fetch` or reading
+   `<base>`: the list starts full and only shrinks.
+2. `workspace-client.js` and `releases-client.js` import `callerOf` from it.
+3. The other 21 `*-client.js` files, an area at a time: components and types; forms and entries;
+   translation and dictionary; search, synonyms and analytics; bundles, schema transfer and received
+   files.
+4. The screens that call `fetch` with no client of their own: settings and dashboards, then the rest.
+5. The 40 `base()` copies that only build a link, not a call.
+6. `docs/development.md`.
+
+Tests: `api.js` is pure given a `fetch`, so it is tested without a browser; each batch runs the model
+tests of its screens; the browser suite runs once in CI at the end.
+
 ## Acceptance criteria
 
 - [ ] `api.js` gives the back office's address, a route's address and a caller for a named set of routes;
