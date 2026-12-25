@@ -3,17 +3,15 @@
  * this site's own, and on the live side (story 547) `…/api/live/form-entries`, the live site's,
  * read and decided there through this site. Each call names its side; this site's by default.
  */
+import { apiUrl, base as backOffice, callerAt } from './api.js'
 import { downloadFile } from './download.js'
 import { inboxHref } from './inbox-model.js'
 import { problemOf } from './live-reads.js'
 
 /** @typedef {'here' | 'live'} Side */
 
-const backOffice = () =>
-  (document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(/\/$/, '')
-
 /** @param {Side} side */
-const base = (side) => `${backOffice()}/crombolo/api/${side === 'live' ? 'live/' : ''}form-entries`
+const base = (side) => apiUrl(side === 'live' ? 'live/form-entries' : 'form-entries')
 
 const address = (side, path, query = {}) => {
   const params = new URLSearchParams()
@@ -35,21 +33,17 @@ export class EntriesUnavailable extends Error {
 }
 
 const call = async (side, path, query, init) => {
-  const response = await fetch(address(side, path, query), {
-    credentials: 'include',
-    headers: {
-      accept: 'application/json',
-      ...(init?.body ? { 'content-type': 'application/json' } : {}),
-    },
-    ...init,
-  })
-  const body = await response.json().catch(() => ({}))
-  const problem = side === 'live' && !response.ok ? problemOf(response.status, body) : undefined
-  if (response.status === 403)
-    throw new EntriesUnavailable('You do not have permission for that.', problem)
-  if (!response.ok)
-    throw new EntriesUnavailable(body.message ?? 'Form entries could not be read.', problem)
-  return body
+  try {
+    return await callerAt(() => address(side, path, query), {
+      otherwise: 'Form entries could not be read.',
+    })('', init)
+  } catch (error) {
+    const { status, body } = error
+    if (status === undefined) throw error
+    const problem = side === 'live' ? problemOf(status, body) : undefined
+    const words = status === 403 ? 'You do not have permission for that.' : error.message
+    throw Object.assign(new EntriesUnavailable(words, problem), { status, body })
+  }
 }
 
 /** The forms with their counts, and what the person may do. */
@@ -63,7 +57,7 @@ export const setEntryState = (id, state, side = 'here') =>
     {},
     {
       method: 'POST',
-      body: JSON.stringify({ state }),
+      body: { state },
     },
   )
 

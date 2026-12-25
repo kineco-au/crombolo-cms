@@ -1,11 +1,19 @@
 /** The Inbox's reads (story 632): its list on each side, and one item in full. */
+import { callerOf, saying } from './api.js'
 import { commentsApi } from './comments-state.js'
 import { entriesOverview, heldEntries } from './form-entries-client.js'
 import { listQuery } from './inbox-model.js'
 import { readJob } from './translation-client.js'
 
-const inbox = () =>
-  `${(document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(/\/$/, '')}/crombolo/api/inbox`
+const read = callerOf('inbox', { strict: true })
+const mark = callerOf('inbox', { headers: { accept: undefined } })
+
+/** A notice to the reader, marked read. */
+const markRead = async (kind, key) => {
+  await mark(`/${kind}/${encodeURIComponent(key)}/read`, { method: 'POST' }).catch(
+    saying('That did not work.'),
+  )
+}
 
 /** A form entry as a row of the list. */
 const entryItem = (entry) => ({
@@ -41,12 +49,9 @@ async function liveList(chosen) {
 /** A page of the list, with what each pill counts; rejects in words to show. */
 export async function readItems(chosen, side) {
   if (side === 'live') return liveList(chosen)
-  const response = await fetch(`${inbox()}?${new URLSearchParams(listQuery(chosen))}`, {
-    credentials: 'include',
-    headers: { accept: 'application/json' },
-  }).catch(() => undefined)
-  if (!response?.ok) throw new Error('The Inbox could not be read.')
-  return response.json()
+  return read(`?${new URLSearchParams(listQuery(chosen))}`).catch(
+    saying('The Inbox could not be read.'),
+  )
 }
 
 /** A comment, with its thread, or a translation job. */
@@ -57,37 +62,13 @@ export async function readItem(kind, key) {
 }
 
 /** Story 682: a workspace handed to the reader, marked read. */
-export async function markHandoverRead(key) {
-  const response = await fetch(`${inbox()}/handovers/${encodeURIComponent(key)}/read`, {
-    method: 'POST',
-    credentials: 'include',
-  }).catch(() => undefined)
-  if (!response?.ok) throw new Error('That did not work.')
-}
+export const markHandoverRead = (key) => markRead('handovers', key)
 
 /** Story 672: a publish without approval told to the reader, marked read. */
-export async function markNotApprovedRead(key) {
-  const response = await fetch(`${inbox()}/not-approved/${encodeURIComponent(key)}/read`, {
-    method: 'POST',
-    credentials: 'include',
-  }).catch(() => undefined)
-  if (!response?.ok) throw new Error('That did not work.')
-}
+export const markNotApprovedRead = (key) => markRead('not-approved', key)
 
 /** Story 788: a scheduled workspace that can't be, or was not, published, marked read. */
-export async function markGoLiveRead(key) {
-  const response = await fetch(`${inbox()}/go-live/${encodeURIComponent(key)}/read`, {
-    method: 'POST',
-    credentials: 'include',
-  }).catch(() => undefined)
-  if (!response?.ok) throw new Error('That did not work.')
-}
+export const markGoLiveRead = (key) => markRead('go-live', key)
 
 /** Story 787: a workspace told to the reader as approved and ready, marked read. */
-export async function markReadyRead(key) {
-  const response = await fetch(`${inbox()}/ready/${encodeURIComponent(key)}/read`, {
-    method: 'POST',
-    credentials: 'include',
-  }).catch(() => undefined)
-  if (!response?.ok) throw new Error('That did not work.')
-}
+export const markReadyRead = (key) => markRead('ready', key)

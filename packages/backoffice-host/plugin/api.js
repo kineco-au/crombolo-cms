@@ -39,7 +39,8 @@ const JSON_TYPE = 'application/json'
 /** The fields a refusal's words may be in, the first with any taken. */
 const WORDS = ['detail', 'message', 'title', 'error']
 
-const wordsOf = (body, fields) =>
+/** A refusal's words, from its body; undefined where it has none. Pure. */
+export const wordsOf = (body, fields = WORDS) =>
   fields.map((field) => body?.[field]).find((said) => typeof said === 'string' && said !== '')
 
 /**
@@ -118,19 +119,29 @@ export const notAllowedOr =
 /**
  * What came of a call, for a screen that shows a refusal in place: `{ ok: true, body }` or
  * `{ ok: false, status, message, body }`, `message` undefined where there are no words. A call
- * that got no answer still throws.
+ * that got no answer still throws, as does a refusal that `takes`, where given, says no to.
  *
  * @param {Promise<any>} call
+ * @param {(refusal: { status: number, body: any }) => boolean} [takes]
  */
-export const settled = (call) =>
+export const settled = (call, takes = () => true) =>
   call.then(
     (body) => ({ ok: true, body }),
     (error) => {
-      if (error?.status === undefined) throw error
+      if (error?.status === undefined || !takes(error)) throw error
       const message = error.message || undefined
       return { ok: false, status: error.status, message, body: error.body }
     },
   )
+
+/**
+ * For a call's `catch`: thrown again in these words, whether it was refused or got no answer.
+ *
+ * @param {string} words
+ */
+export const saying = (words) => (error) => {
+  throw Object.assign(new Error(words), { status: error?.status, body: error?.body })
+}
 
 /** As `settled`, the body's own fields beside `ok` rather than in `body`. */
 export const answered = async (call) => {
