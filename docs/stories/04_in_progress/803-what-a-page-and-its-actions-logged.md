@@ -26,7 +26,9 @@ Taken as defaults, not asked:
 - **The newest two hundred lines,** each cut to a size. Crombolo's information lines have two hundred of their own, so they
   never push out the site's.
 - **A line written in `after()` is listed** with the page or post that asked for it. One written by a background job is not.
-- **A line is withheld by nothing but its size:** the log hides nothing by name, and a line is text the site's code wrote.
+- **A page's line is withheld by nothing but its size:** the log hides nothing by name, and a line is text the site's code wrote.
+- **A post's line is withheld as the rest of its post is** (story `802`): one that repeats a password is not kept, and one that
+  repeats a sensitive answer is withheld from someone who may not see it. Otherwise it would give what stands withheld beside it.
 
 ## Proposed
 
