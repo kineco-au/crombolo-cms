@@ -108,6 +108,7 @@ export function toSchemaContentType(
   if (aggregate.siteSearch === false) type.siteSearch = false
   if (aggregate.seo && Object.keys(aggregate.seo).length > 0) type.seo = { ...aggregate.seo }
   if (aggregate.siteSettings) type.siteSettings = true
+  if (aggregate.variesByCulture && aggregate.leaveOutWhereMissing) type.leaveOutWhereMissing = true
   if (aggregate.formType) type.formType = { ...aggregate.formType }
   if (aggregate.collectionKey) {
     const alias = ctx.dataTypeAlias(aggregate.collectionKey)

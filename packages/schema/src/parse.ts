@@ -260,9 +260,14 @@ function tab(r: Reader, t: Table, path: string): SchemaTab {
 }
 
 /** Media types have no templates, no version cleanup policy, and are not pages to search. */
-export const MEDIA_TYPE_KEYS = TYPE_KEYS.filter((k) => k !== 'cleanup' && k !== 'site-search')
+export const MEDIA_TYPE_KEYS = [
+  ...TYPE_KEYS.filter((k) => k !== 'cleanup' && k !== 'site-search'),
+  'leave-out-where-missing',
+]
 /** Member types, besides, allow no children: members are not a tree. */
-export const MEMBER_TYPE_KEYS = MEDIA_TYPE_KEYS.filter((k) => k !== 'allow-children')
+export const MEMBER_TYPE_KEYS = MEDIA_TYPE_KEYS.filter(
+  (k) => k !== 'allow-children' && k !== 'leave-out-where-missing',
+)
 
 /** A content type from the tables of its file. */
 export function contentTypeFromTable(
@@ -326,6 +331,9 @@ export function contentTypeFromTable(
       ? { siteSearch: false as const }
       : {}),
     ...(r.bool(t, 'site-settings', path, false) ? { siteSettings: true as const } : {}),
+    ...(r.bool(t, 'leave-out-where-missing', path, false)
+      ? { leaveOutWhereMissing: true as const }
+      : {}),
     ...(formType ? { formType } : {}),
     ...seoMapping(r, root.seo),
     properties: r.tables(root.property, 'property').map((p, i) => property(r, p, `property[${i}]`)),

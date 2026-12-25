@@ -14,12 +14,12 @@ import {
   DbDate,
   entryAnswersMarkedMigration,
   entryWorkMigration,
-  extensionJobsMigration,
   formsTablesDroppedMigration,
   formTypesMigration,
   handlerRunsEmptiedMigration,
   jobPlacesMigration,
   linkedWorkspacesMigration,
+  mediaLanguagesMigration,
   mergeChoicesMigration,
   migrate,
   NodeRepository,
@@ -142,7 +142,7 @@ describe(`migration 147, before and after (${dialectUnderTest})`, () => {
         formsTablesDroppedMigration.to,
         workspaceHoldsMigration.to,
         scheduledClashesMigration.to,
-        extensionJobsMigration.to,
+        mediaLanguagesMigration.to,
       ],
     )
     await db.q

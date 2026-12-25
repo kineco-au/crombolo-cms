@@ -370,6 +370,7 @@ export interface CoreTables {
     is_element: Bool
     keep_all_versions_newer_than_days: number | null
     keep_latest_version_per_day_for_days: number | null
+    leave_out_where_missing: Default<Bool>
     list_view: string | null
     node_id: Generated<number>
     origin_key: string | null
@@ -720,6 +721,10 @@ export interface CoreTables {
     id: Generated<number>
     media_access_id: number
     member_group: string
+  }
+  media_file: {
+    node_id: number
+    url: string
   }
   member: {
     email: string

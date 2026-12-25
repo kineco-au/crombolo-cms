@@ -339,6 +339,7 @@ function contentType(kind: TypeKind, t: SchemaContentType): Desired & { kind: 'o
   out
     .flag('variesByCulture', t.variesByCulture, false)
     .flag('variesBySegment', t.variesBySegment, false)
+    .flag('leaveOutWhereMissing', t.leaveOutWhereMissing, false)
     .some('compositions', names(t.compositions, COMPOSES[kind]))
   if (tree)
     out.some('allowChildren', names(t.allowChildren, page ? 'page' : 'media'), { getter: true })

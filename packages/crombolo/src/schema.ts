@@ -223,7 +223,14 @@ export interface BlockTypeDefinition extends TypeDefinition<Composition | PageTy
 
 export type CompositionDefinition = TypeDefinition<Composition | PageType>
 
-export interface MediaTypeDefinition extends TypeDefinition<MediaType> {
+export interface MediaTypeDefinition extends Omit<TypeDefinition<MediaType>, 'variesBySegment'> {
+  /** Media varies by language alone. */
+  variesBySegment?: false
+  /**
+   * For a type that varies by language: an item missing from a language is left out there.
+   * Otherwise it is shown as in the default language, its file, words and crops together.
+   */
+  leaveOutWhereMissing?: boolean
   allowAtRoot?: boolean
   allowInLibrary?: boolean
   // biome-ignore lint/suspicious/noExplicitAny: as a page type's
@@ -232,7 +239,14 @@ export interface MediaTypeDefinition extends TypeDefinition<MediaType> {
   folder?: string
 }
 
-export interface MemberTypeDefinition extends TypeDefinition<MemberType, MemberPropertyDefinition> {
+export interface MemberTypeDefinition
+  extends Omit<
+    TypeDefinition<MemberType, MemberPropertyDefinition>,
+    'variesByCulture' | 'variesBySegment'
+  > {
+  /** A member is one person in every language. */
+  variesByCulture?: false
+  variesBySegment?: false
   allowAtRoot?: boolean
   allowInLibrary?: boolean
   collection?: DataType

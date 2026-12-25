@@ -15,6 +15,7 @@ import {
   DEVELOPER_REPORTS_REWIND,
   dialectUnderTest,
   EXTENSION_JOBS_REWIND,
+  MEDIA_LANGUAGES_REWIND,
   migratedDb,
   SESSION_SIGNED_IN_WITH_REWIND,
   WORKSPACE_RELEASES_REWIND,
@@ -610,6 +611,7 @@ describe(`the upgrade to releases (${dialectUnderTest}, story 790)`, () => {
           }),
         ).toBe('saved')
       for (const statement of [
+        ...MEDIA_LANGUAGES_REWIND,
         ...EXTENSION_JOBS_REWIND,
         ...SESSION_SIGNED_IN_WITH_REWIND,
         ...DEVELOPER_REPORTS_REWIND,

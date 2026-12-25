@@ -91,6 +91,7 @@ import { logViewerMigration } from './log-viewer.ts'
 import { mainWorkspaceMigration } from './main-workspace.ts'
 import { mediaAccessMigration } from './media-access.ts'
 import { mediaCacheMigration } from './media-cache.ts'
+import { mediaLanguagesMigration } from './media-languages.ts'
 import { mediaMemberGrantsMigration } from './media-member-grants.ts'
 import { mediaMemberUploadsMigration } from './media-member-uploads.ts'
 import { mediaPermissionsMigration } from './media-permissions.ts'
@@ -357,4 +358,5 @@ export const cromboloPlan = new MigrationPlan([
   developerReportsMigration,
   sessionSignedInWithMigration,
   extensionJobsMigration,
+  mediaLanguagesMigration,
 ])

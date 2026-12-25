@@ -664,6 +664,7 @@ export async function syncSchema(
                   sinceVersion: t.since ?? null,
                   siteSearch: t.siteSearch !== false,
                   siteSettings: t.siteSettings === true,
+                  leaveOutWhereMissing: t.leaveOutWhereMissing === true,
                   formType: t.formType ?? null,
                   seo: t.seo ?? null,
                   cleanup: {

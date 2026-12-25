@@ -180,7 +180,7 @@ describe(`media with one file for every language (${dialectUnderTest})`, () => {
     const s = await site()
     const key = await s.create('Hours', [await s.file(null, 'hours.png')])
     const src = await s.src(key)
-    expect(await s.h.json(`${V1}/media/urls?id=${key}`)).toEqual([
+    expect(await s.h.json<unknown>(`${V1}/media/urls?id=${key}`)).toEqual([
       { id: key, urlInfos: [{ culture: null, url: src }] },
     ])
     const tree = await s.h.json<{ items: Array<{ variants: unknown }> }>(

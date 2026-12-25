@@ -41,6 +41,8 @@ export interface TypeChanges {
   allowInLibrary?: boolean
   variesByCulture?: boolean
   variesBySegment?: boolean
+  /** A media type that varies by language: an item missing from a language is left out there. */
+  leaveOutWhereMissing?: boolean
   /** False leaves its pages out of site search. */
   siteSearch?: boolean
   /** The list view its children are shown in, or null for none. */
@@ -100,6 +102,9 @@ export function updateType(type: SchemaContentType, changes: TypeChanges): EditR
     ...(changes.allowInLibrary !== undefined ? { allowInLibrary: changes.allowInLibrary } : {}),
     ...(changes.variesByCulture !== undefined ? { variesByCulture: changes.variesByCulture } : {}),
     ...(changes.variesBySegment !== undefined ? { variesBySegment: changes.variesBySegment } : {}),
+    ...(changes.leaveOutWhereMissing !== undefined || changes.variesByCulture === false
+      ? { leaveOutWhereMissing: changes.leaveOutWhereMissing ? (true as const) : undefined }
+      : {}),
     ...(changes.siteSearch !== undefined
       ? { siteSearch: changes.siteSearch ? undefined : (false as const) }
       : {}),

@@ -171,6 +171,7 @@ export default class TypesShow extends BaseCommand {
       t.allowAtRoot ? 'allowed at the root' : '',
       t.variesByCulture ? 'varies by language' : '',
       t.variesBySegment ? 'varies by segment' : '',
+      t.leaveOutWhereMissing ? 'left out of a language it is missing from' : '',
       t.library ? 'in the Library' : '',
       t.listView ? 'shows its children as a list' : '',
       t.form?.minimumSubmitSeconds ? `not sent within ${t.form.minimumSubmitSeconds} seconds` : '',

@@ -134,6 +134,11 @@ export interface ContentTypeAggregate {
   siteSearch?: boolean
   /** A site's settings (story 058). Absent means unchanged on a save. */
   siteSettings?: boolean
+  /**
+   * A media type that varies by language: an item missing from a language is left out there,
+   * rather than shown as in the default (story 581). Absent means unchanged on a save.
+   */
+  leaveOutWhereMissing?: boolean
   /** Its pages' search and sharing values (story 317); null for none. Absent means unchanged on a save. */
   seo?: SeoMapping | null
   /**

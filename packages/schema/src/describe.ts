@@ -83,6 +83,8 @@ export interface TypeDetail {
   compositions: string[]
   variesByCulture: boolean
   variesBySegment: boolean
+  /** Whether a media type that varies leaves an item out of a language it is missing from. */
+  leaveOutWhereMissing: boolean
   library: boolean
   listView: string | null
   /** What a form's type says of itself (story 740); null for any other type. */
@@ -313,6 +315,7 @@ export function describeType(set: SchemaSet, alias: string, kind?: DescribedKind
         compositions: [...type.compositions],
         variesByCulture: type.variesByCulture,
         variesBySegment: type.variesBySegment,
+        leaveOutWhereMissing: type.leaveOutWhereMissing === true,
         library: type.allowInLibrary,
         listView: type.collection ?? null,
         form: type.formType ?? null,

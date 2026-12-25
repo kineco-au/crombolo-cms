@@ -9,13 +9,13 @@ import {
   type Db,
   entryAnswersMarkedMigration,
   entryWorkMigration,
-  extensionJobsMigration,
   fileHash,
   formsTablesDroppedMigration,
   formTypesMigration,
   handlerRunsEmptiedMigration,
   jobPlacesMigration,
   linkedWorkspacesMigration,
+  mediaLanguagesMigration,
   migrate,
   pageRequestsRemovedMigration,
   scheduledClashesMigration,
@@ -126,7 +126,7 @@ describe(`migration 153, before and after (${dialectUnderTest})`, () => {
         formsTablesDroppedMigration.to,
         workspaceHoldsMigration.to,
         scheduledClashesMigration.to,
-        extensionJobsMigration.to,
+        mediaLanguagesMigration.to,
       ],
     )
     await migrate(db, cromboloPlan, { by: 'test' })

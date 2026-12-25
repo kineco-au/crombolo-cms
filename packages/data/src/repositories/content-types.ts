@@ -990,6 +990,12 @@ export class ContentTypeRepository {
           .set({ site_settings: bool(aggregate.siteSettings) })
           .where('node_id', '=', nodeId)
           .execute()
+      if (aggregate.leaveOutWhereMissing !== undefined)
+        await tx.q
+          .updateTable('content_type')
+          .set({ leave_out_where_missing: bool(aggregate.leaveOutWhereMissing) })
+          .where('node_id', '=', nodeId)
+          .execute()
       if (aggregate.formType !== undefined)
         await tx.q
           .updateTable('content_type')
@@ -1674,6 +1680,7 @@ export class ContentTypeRepository {
         'ct.since_version',
         'ct.site_search',
         'ct.site_settings',
+        'ct.leave_out_where_missing',
         'ct.seo',
         'ct.form_type',
         'ss.version as since_v',
@@ -1804,6 +1811,7 @@ export class ContentTypeRepository {
       allowedInLibrary: fromDbBool(type.allow_in_library),
       siteSearch: fromDbBool(type.site_search),
       siteSettings: fromDbBool(type.site_settings),
+      leaveOutWhereMissing: fromDbBool(type.leave_out_where_missing),
       seo: seoFromColumn(type.seo),
       ...(type.form_type ? { formType: formFromColumn<FormTypeSettings>(type.form_type) } : {}),
       collectionKey: type.list_view ? normaliseUuid(String(type.list_view)) : null,

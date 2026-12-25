@@ -139,6 +139,7 @@ export function canonicalContentType(
   line(out, 'since', t.since)
   line(out, 'site-search', false, t.siteSearch === false)
   line(out, 'site-settings', true, t.siteSettings === true)
+  line(out, 'leave-out-where-missing', true, t.leaveOutWhereMissing === true)
   line(out, 'is-form', true, t.formType !== undefined)
   line(out, 'minimum-submit-seconds', t.formType?.minimumSubmitSeconds)
   line(out, 'max-entries', t.formType?.maxEntries)

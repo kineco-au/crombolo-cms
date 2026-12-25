@@ -6,7 +6,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { cookieNames } from '@crombolo/auth'
 import {
   cromboloPlan,
-  extensionJobsMigration,
+  mediaLanguagesMigration,
   migrate,
   STATE_DEVELOPER_REPORTS,
   sessionSignedInWithMigration,
@@ -32,6 +32,7 @@ import {
 import {
   dialectUnderTest,
   EXTENSION_JOBS_REWIND,
+  MEDIA_LANGUAGES_REWIND,
   migratedDb,
   SESSION_SIGNED_IN_WITH_REWIND,
 } from './support/db.ts'
@@ -60,11 +61,15 @@ describe(`migration 170 (${dialectUnderTest})`, () => {
     })
     const db = await migratedDb()
     open.push(db)
-    for (const statement of [...EXTENSION_JOBS_REWIND, ...SESSION_SIGNED_IN_WITH_REWIND])
+    for (const statement of [
+      ...MEDIA_LANGUAGES_REWIND,
+      ...EXTENSION_JOBS_REWIND,
+      ...SESSION_SIGNED_IN_WITH_REWIND,
+    ])
       await db.exec(statement)
     await db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       STATE_DEVELOPER_REPORTS,
-      extensionJobsMigration.to,
+      mediaLanguagesMigration.to,
     ])
     await migrate(db, cromboloPlan, { by: 'test' })
     expect(await db.query('SELECT signed_in_with FROM user_login_session')).toEqual([])

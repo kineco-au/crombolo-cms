@@ -8,13 +8,13 @@ import {
   type Db,
   entryAnswersMarkedMigration,
   entryWorkMigration,
-  extensionJobsMigration,
   formsTablesDroppedMigration,
   formTypesMigration,
   handlerRunsEmptiedMigration,
   JobRepository,
   jobPlacesMigration,
   linkedWorkspacesMigration,
+  mediaLanguagesMigration,
   migrate,
   scheduledClashesMigration,
   scratchRecordPeopleMigration,
@@ -64,7 +64,7 @@ describe(`migration 154, before and after (${dialectUnderTest})`, () => {
         formsTablesDroppedMigration.to,
         workspaceHoldsMigration.to,
         scheduledClashesMigration.to,
-        extensionJobsMigration.to,
+        mediaLanguagesMigration.to,
       ],
     )
     const now = new Date().toISOString()

@@ -149,6 +149,10 @@ export function toMediaTypeResponse(aggregate: ContentTypeAggregate) {
   } = toContentTypeResponse(aggregate) as DocumentTypeResponse & Record<string, unknown>
   return {
     ...rest,
+    // Crombolo's own (story 581), for a type that varies by language.
+    ...(aggregate.variesByCulture
+      ? { leaveOutWhereMissing: aggregate.leaveOutWhereMissing === true }
+      : {}),
     compositions: (
       compositions as Array<{ documentType: { id: string }; compositionType: string }>
     ).map((c) => ({ mediaType: c.documentType, compositionType: c.compositionType })),
@@ -237,6 +241,7 @@ export function fromContentTypeRequest(
       ? { siteSearch: body.siteSearch }
       : {}),
     ...(formType ? { formType } : {}),
+    ...(kind === 'media' ? sentFallback(body) : {}),
     collectionKey: ref(body.collection),
     cleanup: {
       preventCleanup:
@@ -315,6 +320,14 @@ export function fromContentTypeRequest(
     parentKey: ref(body.parent),
   }
 }
+
+/** What a save says of an item missing from a language: nothing leaves it as it was. */
+const sentFallback = (body: Record<string, unknown>) =>
+  body.variesByCulture !== true
+    ? { leaveOutWhereMissing: false }
+    : typeof body.leaveOutWhereMissing === 'boolean'
+      ? { leaveOutWhereMissing: body.leaveOutWhereMissing }
+      : {}
 
 /** Aliases a property may not use: they collide with the document's own fields. */
 export const RESERVED_FIELD_NAMES = [

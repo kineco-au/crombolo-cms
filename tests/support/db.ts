@@ -438,6 +438,13 @@ export const WORKSPACE_GO_LIVE_REWIND: readonly string[] = [
   "DELETE FROM migration_history WHERE name = 'AddWorkspaceGoLive'",
 ]
 
+/** The statements that undo 172 on SQLite and Postgres (story 581): media as one file an item. */
+export const MEDIA_LANGUAGES_REWIND: readonly string[] = [
+  'DROP TABLE media_file',
+  'ALTER TABLE content_type DROP COLUMN leave_out_where_missing',
+  "DELETE FROM migration_history WHERE name = 'AddMediaLanguages'",
+]
+
 /** The statements that undo 171 on SQLite and Postgres (story 824): no jobs a host carries out. */
 export const EXTENSION_JOBS_REWIND: readonly string[] = [
   'DROP TABLE extension_job',
@@ -486,6 +493,7 @@ export const WORKSPACE_NOW_LIVE_REWIND: readonly string[] = [
 
 /** Undoes 166 (story 788): when each workspace goes live. */
 export async function undoWorkspaceGoLive(db: Db): Promise<void> {
+  for (const statement of MEDIA_LANGUAGES_REWIND) await db.exec(statement)
   for (const statement of EXTENSION_JOBS_REWIND) await db.exec(statement)
   for (const statement of SESSION_SIGNED_IN_WITH_REWIND) await db.exec(statement)
   for (const statement of DEVELOPER_REPORTS_REWIND) await db.exec(statement)

@@ -113,6 +113,20 @@ export function validateSchemaSet(set: SchemaSet, options: ValidateOptions = {})
       }
       if (t.since && !VERSION.test(t.since))
         add(file, `${header}.since`, `"${t.since}" is not a dotted number`)
+      if (dir === 'media-types' && t.variesBySegment)
+        add(file, `${header}.varies-by-segment`, 'media varies by language alone, not by segment')
+      if (dir === 'member-types' && (t.variesByCulture || t.variesBySegment))
+        add(
+          file,
+          `${header}.varies-by-${t.variesByCulture ? 'culture' : 'segment'}`,
+          'a member is one person in every language, so a member type does not vary',
+        )
+      if (t.leaveOutWhereMissing && !t.variesByCulture)
+        add(
+          file,
+          `${header}.leave-out-where-missing`,
+          'the type does not vary by culture, so no item of it is missing from a language',
+        )
       const propertyAliases = new Set<string>()
       for (const p of allProperties(t)) {
         const path = `property "${p.alias}"`
@@ -133,6 +147,14 @@ export function validateSchemaSet(set: SchemaSet, options: ValidateOptions = {})
         }
         if (p.since && !VERSION.test(p.since))
           add(file, `${path}.since`, `"${p.since}" is not a dotted number`)
+        if (dir === 'media-types' && p.variesBySegment)
+          add(file, `${path}.varies-by-segment`, 'media varies by language alone, not by segment')
+        if (dir === 'member-types' && p.variesBySegment)
+          add(
+            file,
+            `${path}.varies-by-segment`,
+            'a member is one person in every language, so its properties do not vary',
+          )
         if (p.variesByCulture && !t.variesByCulture)
           add(
             file,

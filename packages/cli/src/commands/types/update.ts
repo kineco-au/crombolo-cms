@@ -35,6 +35,7 @@ const TYPE_FLAGS = [
   'library',
   'vary-by-culture',
   'vary-by-segment',
+  'leave-out-where-missing',
   'site-search',
   'list-view',
   'allow-child',
@@ -84,6 +85,9 @@ export default class TypesUpdate extends BaseCommand {
     library: yesNo('types: may be created in the Library'),
     'vary-by-culture': yesNo('types: its content differs by language'),
     'vary-by-segment': yesNo('types: its content differs by segment'),
+    'leave-out-where-missing': yesNo(
+      'media types that vary by language: leave an item out of a language it is missing from',
+    ),
     'site-search': yesNo('page types: visitors find its pages in site search'),
     'list-view': Flags.string({
       summary: 'types: show the items beneath it as this list view; none for no list',
@@ -161,6 +165,8 @@ export default class TypesUpdate extends BaseCommand {
           : flags['list-view']
     if (flags['site-search'] !== undefined && found.described !== 'content')
       throw new CliError('usage', '--site-search is for a page type: only pages are searched.')
+    if (flags['leave-out-where-missing'] !== undefined && found.described !== 'media')
+      throw new CliError('usage', '--leave-out-where-missing is for a media type.')
     const limit = (value: number | undefined) => (value === 0 ? null : value)
     const seconds = flags['minimum-submit-seconds']
     const most = flags['max-entries']
@@ -173,6 +179,7 @@ export default class TypesUpdate extends BaseCommand {
       allowInLibrary: flags.library,
       variesByCulture: flags['vary-by-culture'],
       variesBySegment: flags['vary-by-segment'],
+      leaveOutWhereMissing: flags['leave-out-where-missing'],
       siteSearch: flags['site-search'],
       listView,
       allowChild: flags['allow-child'],
@@ -199,6 +206,11 @@ export default class TypesUpdate extends BaseCommand {
       ...said(flags.library, '  may be created in the Library', '  not in the Library'),
       ...said(flags['vary-by-culture'], '  varies by language', '  does not vary by language'),
       ...said(flags['vary-by-segment'], '  varies by segment', '  does not vary by segment'),
+      ...said(
+        flags['leave-out-where-missing'],
+        '  left out of a language an item is missing from',
+        '  shown as in the default language where an item is missing from one',
+      ),
       ...said(flags['site-search'], '  in site search', '  not in site search'),
       ...(listView === undefined
         ? []

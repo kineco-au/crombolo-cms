@@ -14,7 +14,6 @@ import {
   DbDate,
   entryAnswersMarkedMigration,
   entryWorkMigration,
-  extensionJobsMigration,
   formsTablesDroppedMigration,
   formTypesMigration,
   handlerRunsEmptiedMigration,
@@ -22,6 +21,7 @@ import {
   linkedWorkspacesMigration,
   MAIN_WORKSPACE_KEY,
   mainWorkspaceMigration,
+  mediaLanguagesMigration,
   mergeChoicesMigration,
   mergedCommentsMigration,
   migrate,
@@ -198,7 +198,7 @@ describe(`migration 137 (${dialectUnderTest})`, () => {
         formsTablesDroppedMigration.to,
         workspaceHoldsMigration.to,
         scheduledClashesMigration.to,
-        extensionJobsMigration.to,
+        mediaLanguagesMigration.to,
       ],
     )
     await migrate(db, cromboloPlan, { by: 'test' })

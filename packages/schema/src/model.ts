@@ -88,6 +88,8 @@ export interface SchemaContentType {
   siteSearch?: false
   /** A site's settings (story 058): its page, a root's direct child, has no address. */
   siteSettings?: true
+  /** A media type that varies by language: an item missing from a language is left out there (story 581). */
+  leaveOutWhereMissing?: true
   /** A form's type (story 740), and what it says of itself; absent for every other type. */
   formType?: FormTypeSettings
   /** `[seo]`: where its pages take their search and sharing values from (story 317). */

@@ -25,6 +25,7 @@ const SCALARS = [
   'since',
   'siteSearch',
   'siteSettings',
+  'leaveOutWhereMissing',
   'formType',
   'cleanup',
   'seo',

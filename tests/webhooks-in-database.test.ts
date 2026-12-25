@@ -11,13 +11,13 @@ import {
   type Db,
   entryAnswersMarkedMigration,
   entryWorkMigration,
-  extensionJobsMigration,
   formsTablesDroppedMigration,
   formTypesMigration,
   handlerRunsEmptiedMigration,
   isListedSiteFile,
   jobPlacesMigration,
   linkedWorkspacesMigration,
+  mediaLanguagesMigration,
   mergeChoicesMigration,
   migrate,
   pageRequestsRemovedMigration,
@@ -64,7 +64,7 @@ async function before151(db: Db): Promise<void> {
       formsTablesDroppedMigration.to,
       workspaceHoldsMigration.to,
       scheduledClashesMigration.to,
-      extensionJobsMigration.to,
+      mediaLanguagesMigration.to,
     ],
   )
 }
