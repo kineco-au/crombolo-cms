@@ -1,0 +1,163 @@
+/**
+ * Story 832 from the command line: `workspace status` and `workspace publish --dry-run` say how
+ * many pages a removed field affects and how many are live, in the site's own folder and with
+ * `--profile`, in words and in JSON.
+ */
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { ContentTypeRepository } from '@crombolo/data'
+import { OUTCOMES } from '../packages/cli/src/errors.ts'
+import { commandBeside } from './support/command.ts'
+import { BACKOFFICE, type Harness, V1 } from './support/harness.ts'
+import { type LocalSite, localSite, serveSite } from './support/local-site.ts'
+import { writeFiles } from './support/schema-files.ts'
+
+const SAID =
+  '"Summary" is removed from "Page"; its values are kept, and it can be brought back. 3 pages, 2 live.'
+const COUNTED = {
+  id: 'property-retired:contentPage.summary',
+  kind: 'property-retired',
+  says: SAID,
+  pages: 3,
+  livePages: 2,
+  media: 0,
+  members: 0,
+  libraryItems: 0,
+  liveLibraryItems: 0,
+}
+
+describe('what a publish takes from pages, from the command line (story 832)', () => {
+  let here: LocalSite
+  let h: Harness
+  let listening: ReturnType<typeof Bun.serve>
+  let token: string
+
+  beforeAll(async () => {
+    here = localSite('workspace-losses-cli')
+    writeFiles(here.dir, {
+      'components/content-types/contentPage.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  properties: {
+    title: { type: textstring, name: 'Title' },
+    summary: { type: textstring, name: 'Summary' },
+  },
+})
+`,
+    })
+    h = await serveSite(here, {
+      workspaces: true,
+      schemaWritable: true,
+      cliTokens: true,
+      remote: {
+        enabled: true,
+        environment: 'production',
+        protected: false,
+        approvals: false,
+        maxUploadBytes: 1024 ** 2,
+        access: 'content',
+      },
+    })
+    listening = Bun.serve({ port: 0, fetch: (request) => h.server.fetch(request) })
+    mkdirSync(join(here.dir, 'elsewhere'))
+    writeFileSync(
+      join(here.dir, 'profiles'),
+      `[prod]\nurl = "http://localhost:${listening.port}"\n`,
+    )
+    token = (
+      (await (await h.post(`${BACKOFFICE}/crombolo/api/cli-tokens`, { name: 'ci' })).json()) as {
+        token: string
+      }
+    ).token
+    const type = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
+      ?.key as string
+    for (const [name, live] of [
+      ['One', true],
+      ['Two', true],
+      ['Draft', false],
+    ] as const) {
+      const made = await h.post(`${V1}/document`, {
+        documentType: { id: type },
+        template: null,
+        parent: null,
+        values: [{ alias: 'summary', culture: null, segment: null, value: name }],
+        variants: [{ culture: null, segment: null, name }],
+      })
+      expect(made.status, await made.clone().text()).toBe(201)
+      const key = made.headers.get('umb-generated-resource')
+      if (live)
+        expect(
+          (await h.put(`${V1}/document/${key}/publish`, { publishSchedules: [{ culture: null }] }))
+            .status,
+        ).toBe(200)
+    }
+    const opened = await h.post(`${BACKOFFICE}/crombolo/api/workspaces`, { name: 'Tidy' })
+    const { key } = (await opened.json()) as { key: string }
+    const headers = { 'content-type': 'application/json', 'crombolo-workspace': key }
+    const own = (await (
+      await h.call(`${V1}/document-type/${type}`, { method: 'GET', headers })
+    ).json()) as { properties: Array<{ alias: string }> }
+    const saved = await h.call(`${V1}/document-type/${type}`, {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify({
+        ...own,
+        properties: own.properties.filter((p) => p.alias !== 'summary'),
+      }),
+    })
+    expect(saved.status, await saved.clone().text()).toBe(200)
+  }, 60_000)
+  afterAll(async () => {
+    await listening?.stop(true)
+    await h?.db.close()
+    rmSync(here.dir, { recursive: true, force: true })
+  })
+
+  // Not waited for in step: the server a profile reaches is in this process.
+  const inFolder = (...args: string[]) =>
+    commandBeside(args, { cwd: here.dir, env: here.env({ CROMBOLO_WORKSPACES: 'true' }) })
+  const byProfile = (...args: string[]) =>
+    commandBeside([...args, '--profile', 'prod'], {
+      cwd: join(here.dir, 'elsewhere'),
+      env: {
+        ...process.env,
+        CROMBOLO_PROFILES_FILE: join(here.dir, 'profiles'),
+        CROMBOLO_TOKEN: token,
+      },
+    })
+
+  for (const [where, run] of [
+    ["in the site's own folder", inFolder],
+    ['with --profile', byProfile],
+  ] as const)
+    test(`status and a dry run say it ${where}`, async () => {
+      const status = await run('workspace', 'status', 'Tidy')
+      expect(status.code, status.err).toBe(0)
+      expect(status.out).toContain('1 to accept')
+      expect(status.out).toContain(`accept  ${SAID}`)
+      const asked = await run('workspace', 'status', 'Tidy', '-o', 'json')
+      expect(JSON.parse(asked.out)).toMatchObject({ findings: 1, toAccept: [COUNTED] })
+
+      const refused = await run('workspace', 'publish', 'Tidy', '--dry-run')
+      expect(refused.code).toBe(OUTCOMES.lossy_unaccepted.code)
+      expect(refused.out.split(SAID)).toHaveLength(2)
+      const accepting = [
+        'workspace',
+        'publish',
+        'Tidy',
+        '--dry-run',
+        '--accept-lossy',
+        COUNTED.kind,
+      ]
+      const dry = await run(...accepting)
+      expect(dry.code, dry.err).toBe(0)
+      expect(dry.out).toContain(`accept  ${SAID}`)
+      expect(JSON.parse((await run(...accepting, '-o', 'json')).out)).toMatchObject({
+        published: false,
+        toAccept: [COUNTED],
+      })
+    }, 60_000)
+})

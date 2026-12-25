@@ -253,6 +253,75 @@ export function goesOfPlan(pages: readonly PlannedPage[]): Goes {
   }
 }
 
+/** Something a publish asks to be accepted, and how many items it takes something from (story 832). */
+export interface ToAccept {
+  id: string
+  kind: string
+  says: string
+  pages?: number
+  livePages?: number
+  media?: number
+  members?: number
+  libraryItems?: number
+  liveLibraryItems?: number
+}
+
+const counted = (name: string, description: string) =>
+  ({ name, type: 'integer', optional: true, description }) as const
+
+export const toAcceptField = {
+  name: 'toAccept',
+  type: 'array',
+  items: {
+    type: 'object',
+    fields: [
+      { name: 'id', type: 'string' },
+      { name: 'kind', type: 'string' },
+      { name: 'says', type: 'string' },
+      counted('pages', 'the pages it affects; absent, as each number is, where not counted'),
+      counted('livePages', 'how many of them are live'),
+      counted('media', 'the media items it affects'),
+      counted('members', 'the members it affects'),
+      counted('libraryItems', 'the Library items it affects'),
+      counted('liveLibraryItems', 'how many of them are live'),
+    ],
+  },
+  description: 'each thing to accept as it is published (story 832), by its id or kind',
+} as const
+
+export interface AcceptPlan {
+  findings?: Array<{ id: string; says: string }>
+  files?: { items?: Array<ToAccept & { accept: boolean }> }
+}
+
+/** What a plan asks to be accepted: of its pages, then of the site's types and files. */
+export function toAcceptOf(plan: AcceptPlan): ToAccept[] {
+  return [
+    ...(plan.findings ?? []).map(({ id, says }) => ({
+      id,
+      kind: id.split(':')[0] as string,
+      says,
+    })),
+    ...(plan.files?.items ?? [])
+      .filter((item) => item.accept)
+      .map((item) => ({
+        id: item.id,
+        kind: item.kind,
+        says: item.says,
+        ...(item.pages === undefined
+          ? {}
+          : {
+              pages: item.pages,
+              livePages: item.livePages,
+              media: item.media,
+              members: item.members,
+              libraryItems: item.libraryItems,
+              liveLibraryItems: item.liveLibraryItems,
+            }),
+      })),
+  ]
+}
+
 /** One workspace's plan as `goesOfPlan` reads it; nothing where the site gives none. */
 async function plannedGoes(site: WorkSite, key: string): Promise<Goes> {
   const plan = await site

@@ -29775,6 +29775,58 @@
           }
         },
         {
+          "name": "toAccept",
+          "type": "array",
+          "description": "in a dry run, each thing to accept as it is published (story 832), by its id or kind",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "id",
+                "type": "string"
+              },
+              {
+                "name": "kind",
+                "type": "string"
+              },
+              {
+                "name": "says",
+                "type": "string"
+              },
+              {
+                "name": "pages",
+                "type": "integer",
+                "description": "the pages it affects; absent, as each number is, where not counted"
+              },
+              {
+                "name": "livePages",
+                "type": "integer",
+                "description": "how many of them are live"
+              },
+              {
+                "name": "media",
+                "type": "integer",
+                "description": "the media items it affects"
+              },
+              {
+                "name": "members",
+                "type": "integer",
+                "description": "the members it affects"
+              },
+              {
+                "name": "libraryItems",
+                "type": "integer",
+                "description": "the Library items it affects"
+              },
+              {
+                "name": "liveLibraryItems",
+                "type": "integer",
+                "description": "how many of them are live"
+              }
+            ]
+          }
+        },
+        {
           "name": "routes",
           "type": "array",
           "items": {
@@ -30765,7 +30817,60 @@
         },
         {
           "name": "findings",
-          "type": "integer"
+          "type": "integer",
+          "description": "how many things there are to accept"
+        },
+        {
+          "name": "toAccept",
+          "type": "array",
+          "description": "each thing to accept as it is published (story 832), by its id or kind",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "id",
+                "type": "string"
+              },
+              {
+                "name": "kind",
+                "type": "string"
+              },
+              {
+                "name": "says",
+                "type": "string"
+              },
+              {
+                "name": "pages",
+                "type": "integer",
+                "description": "the pages it affects; absent, as each number is, where not counted"
+              },
+              {
+                "name": "livePages",
+                "type": "integer",
+                "description": "how many of them are live"
+              },
+              {
+                "name": "media",
+                "type": "integer",
+                "description": "the media items it affects"
+              },
+              {
+                "name": "members",
+                "type": "integer",
+                "description": "the members it affects"
+              },
+              {
+                "name": "libraryItems",
+                "type": "integer",
+                "description": "the Library items it affects"
+              },
+              {
+                "name": "liveLibraryItems",
+                "type": "integer",
+                "description": "how many of them are live"
+              }
+            ]
+          }
         },
         {
           "name": "notes",

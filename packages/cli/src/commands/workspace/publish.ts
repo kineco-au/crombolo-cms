@@ -4,6 +4,7 @@ import { acceptFlag } from '../../support/accept.ts'
 import type { WorkSite } from '../../support/work-site.ts'
 import { workspaceNamed } from '../../support/work-site.ts'
 import {
+  type AcceptPlan,
   type ChangedActions,
   type ChangedMiddleware,
   type ChangedRoutes,
@@ -16,6 +17,9 @@ import {
   sayRoutes,
   scheduledFields,
   siteFlags,
+  type ToAccept,
+  toAcceptField,
+  toAcceptOf,
   whereField,
 } from '../../support/workspace-commands.ts'
 import { needsSchedules, timeAsked } from '../../support/workspace-requests.ts'
@@ -91,6 +95,11 @@ export default class WorkspacePublish extends BaseCommand {
       },
       ...goesFields,
       ...scheduledFields,
+      {
+        ...toAcceptField,
+        description:
+          'in a dry run, each thing to accept as it is published (story 832), by its id or kind',
+      },
       // Story 769: the addresses it adds, takes away or changes, or would.
       { name: 'routes', type: 'array', items: { type: 'object' } },
       // Story 771: the middleware it adds, takes away or changes, or would, and the order they run in.
@@ -125,7 +134,7 @@ export default class WorkspacePublish extends BaseCommand {
       if (!first) this.fail('usage', 'Publish one workspace at a time without approval.')
       return onSite(this, flags, first, async (site, chosen) => {
         const key = (chosen ?? (await workspaceNamed(site, first as string))).key
-        const changes = await this.#changes(site, [key])
+        const changes = await this.#changes(site, [key], flags)
         const { outcome, changedNothing, ...published } = await publishWithoutApproval(
           this,
           site,
@@ -153,7 +162,7 @@ export default class WorkspacePublish extends BaseCommand {
       if (at) needsSchedules(site)
       if (at && keys.length > 1) this.fail('usage', 'Schedule one workspace at a time.')
       if (!chosen && !whole) this.say(`  publishing ${names.join(', ')} as one`)
-      const changes = await this.#changes(site, keys)
+      const changes = await this.#changes(site, keys, flags)
       const { outcome, changedNothing, ...published } = await publishWorkspaces(
         this,
         site,
@@ -168,7 +177,12 @@ export default class WorkspacePublish extends BaseCommand {
   }
 
   /** What the workspaces change of the site's routes, middleware and actions, said first (stories 723, 769, 771). */
-  async #changes(site: WorkSite, keys: string[]) {
+  async #changes(
+    site: WorkSite,
+    keys: string[],
+    flags: { 'dry-run'?: boolean; yes?: boolean; 'accept-lossy'?: string[] },
+  ) {
+    const toAccept: ToAccept[] = []
     const routes: ChangedRoutes = []
     const middleware: ChangedMiddleware = []
     const actions: ChangedActions = []
@@ -183,10 +197,20 @@ export default class WorkspacePublish extends BaseCommand {
       routes.push(...(diff?.routes ?? []))
       middleware.push(...(diff?.middleware ?? []))
       actions.push(...(diff?.actions ?? []))
+      if (flags['dry-run'] || !flags.yes) {
+        const plan = await site
+          .json<AcceptPlan>('GET', `workspaces/${key}/publish`)
+          .catch(() => undefined)
+        toAccept.push(...toAcceptOf(plan ?? {}))
+      }
     }
     sayRoutes(this, routes)
     sayMiddleware(this, middleware)
     sayActions(this, actions)
-    return { routes, middleware, actions }
+    // One not accepted is said by the refusal.
+    const accepted = flags['accept-lossy'] ?? []
+    for (const { id, kind, says } of toAccept)
+      if (accepted.includes(id) || accepted.includes(kind)) this.say(`  accept  ${says}`)
+    return { toAccept, routes, middleware, actions }
   }
 }

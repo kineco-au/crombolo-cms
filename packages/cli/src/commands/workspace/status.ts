@@ -1,12 +1,15 @@
 import { BaseCommand } from '../../base.ts'
 import { linkReader, standingWords } from '../../support/linked-workspaces.ts'
 import {
+  type AcceptPlan,
   goesFields,
   goesOfPlan,
   onSite,
   type PlannedPage,
   sayGoes,
   siteFlags,
+  toAcceptField,
+  toAcceptOf,
   whereField,
   workspaceArg,
 } from '../../support/workspace-commands.ts'
@@ -50,7 +53,8 @@ export default class WorkspaceStatus extends BaseCommand {
         description: 'the release it is in: key and name',
       },
       { name: 'conflicts', type: 'integer' },
-      { name: 'findings', type: 'integer' },
+      { name: 'findings', type: 'integer', description: 'how many things there are to accept' },
+      toAcceptField,
       { name: 'notes', type: 'array', items: { type: 'string' } },
       {
         name: 'changedInMain',
@@ -104,13 +108,15 @@ export default class WorkspaceStatus extends BaseCommand {
           .filter((f) => f.changedInMain)
           .map((f) => ({ kind: 'file', item: f.path, name: f.name ?? f.path })),
       ]
-      const plan = await site.json<{
-        pages?: PlannedPage[]
-        conflicts: unknown[]
-        linked?: unknown[]
-        findings: unknown[]
-        notes?: Array<{ says: string }>
-      }>('GET', `workspaces/${key}/publish`)
+      const plan = await site.json<
+        AcceptPlan & {
+          pages?: PlannedPage[]
+          conflicts: unknown[]
+          linked?: unknown[]
+          notes?: Array<{ says: string }>
+        }
+      >('GET', `workspaces/${key}/publish`)
+      const toAccept = toAcceptOf(plan)
       const notes = (plan.notes ?? []).map((n) => n.says)
       // Story 667: what the reviews left on each change, once it was sent.
       const marks = await site
@@ -123,7 +129,8 @@ export default class WorkspaceStatus extends BaseCommand {
       }
       const goes = goesOfPlan(plan.pages ?? [])
       sayGoes(this, goes)
-      this.say(`  ${plan.conflicts.length} conflict(s), ${plan.findings.length} to accept`)
+      this.say(`  ${plan.conflicts.length} conflict(s), ${toAccept.length} to accept`)
+      for (const { says } of toAccept) this.say(`  accept  ${says}`)
       for (const says of notes) this.say(`  note  ${says}`)
       for (const c of changedInMain) this.say(`  Changed in Main  ${c.name}`)
       // Story 697: where its approvals stand, while it waits or is approved, or once it is sent back.
@@ -151,7 +158,8 @@ export default class WorkspaceStatus extends BaseCommand {
         goLive: goLive ?? null,
         release: release ?? null,
         conflicts: plan.conflicts.length,
-        findings: plan.findings.length,
+        findings: toAccept.length,
+        toAccept,
         notes,
         changedInMain,
         linked,
