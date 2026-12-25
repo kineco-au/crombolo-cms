@@ -1,6 +1,6 @@
 # 818 — A restart leaves no finished process behind
 
-**Epic:** M — Running at scale · **Priority:** could · **Size:** S · **Release:** the one after 0.112.0
+**Epic:** M — Running at scale · **Priority:** could · **Size:** S · **Release:** 0.113.0
 **Depends on:** 814
 
 ## Story
@@ -20,7 +20,7 @@ the container's first process, `crombolo start`, which clears away only the ones
 
 ## Plan
 
-Planned and queued 2026-12-25, after reading the code:
+Planned and queued for 0.113.0 2026-12-25, after reading the code:
 
 1. **Reproduced first:** an integration test restarts a site several times with a workspace open and
    counts the finished processes left. It fails before the fix.

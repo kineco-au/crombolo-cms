@@ -1,6 +1,6 @@
 # 581 — Media that varies by language
 
-**Epic:** C — The backoffice, end to end · **Priority:** should · **Size:** XL · **Release:** 1.0
+**Epic:** C — The backoffice, end to end · **Priority:** should · **Size:** XL · **Release:** 0.113.0
 **Depends on:** 277
 
 ## Story
@@ -110,7 +110,7 @@ protocol's media files.
 10. **A shared field is tagged *All languages*** (2026-12-25) on pages and Library items too, where
     it says *Shared* today, as History already does.
 
-The design board, seven screens, was approved 2026-12-25. The build starts once 0.112.0 is out. The
+The design board, seven screens, was approved 2026-12-25. It ships in 0.113.0, its build starting once 0.112.0 is out. The
 context above was read before the move to Umbraco 19's client (story `277`): check it against the
 code first.
 
