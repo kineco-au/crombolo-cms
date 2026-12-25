@@ -140,6 +140,7 @@ requests, only server-side and build-time front ends can call it.
 | `188` | File storage for server bundles | should | M | ready | 063, 246 |
 | `586` | An assistant for editors, as an extension | could | L | ready | 178, 179 |
 | `824` | The Marketplace installs through the host | should | L | ready | 181, 332, 346 |
+| `825` | Every server hears of an extension's changed settings | should | S | ready | 310, 346 |
 
 ### Epic H — Importing a site
 
