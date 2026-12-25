@@ -543,6 +543,7 @@ installs the extension, that it needs a role and schema of its own.
 | throws | that call fails: a route answers 500, a screen shows the problem |
 | exits or crashes | every call in flight fails, and the next call starts it again, after a back-off that doubles from a second to a minute |
 | hangs | its call fails after 30 seconds (`extensions.<id>.timeoutMs`), one of a form's field after 5; a process that then does not answer a ping in 2 seconds is stopped, failing every other call in flight, and started again |
+| has its settings changed | a new process takes its place on every node; the old one finishes what it is answering, for up to 30 seconds (`timeoutMs`), then stops, failing what is left (story 825) |
 | is idle | stopped after 5 minutes without a call, unless it answers routes; the next call starts it |
 
 The site keeps serving throughout.
