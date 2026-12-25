@@ -864,7 +864,10 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       const befores: unknown[] = []
       for (const node of writes) befores.push(await options.redirects?.capture(node.key))
       // Story 411: where each was, for its change to carry the move.
-      const from = new Map<string, { parentKey: string | null; trashed: boolean }>()
+      const from = new Map<
+        string,
+        { parentKey: string | null; trashed: boolean; sortOrder: number }
+      >()
       for (const node of writes)
         from.set(node.key, {
           parentKey:
@@ -872,6 +875,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
               ? null
               : ((await nodes.byId(node.parentId))?.key ?? null),
           trashed: node.trashed,
+          sortOrder: node.sortOrder,
         })
       const names = naming()
       const userId = await userIdOf(actor)

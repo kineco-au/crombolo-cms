@@ -232,6 +232,8 @@ export interface PlacedOptions
     RemovalOptions {
   /** Whether a name it takes there is published with it, where it is live as it stands. */
   publishName?: boolean
+  /** Story 833: in a workspace, its place among the pages there, taken as it is published. */
+  sortOrder?: number | undefined
 }
 
 /** A published document plus the values of its published version. */
@@ -5162,6 +5164,7 @@ export class DocumentRepository {
           else
             await repo.#recordPending(node, 'move', {
               targetParentId: target?.id ?? SystemNodes.Root,
+              sortOrder: options.sortOrder ?? null,
             })
           await repo.#nameWhere(node, target?.id ?? SystemNodes.Root, options)
           return 'moved'

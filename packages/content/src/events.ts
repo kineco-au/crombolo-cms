@@ -36,7 +36,11 @@ type DocumentWrite =
   /** Story 440: every item the emptying deleted, by key. */
   | { type: 'binEmptied'; keys: string[] }
   /** `from`: where it was before, as its change carries it (story 411). */
-  | { type: 'moved'; key: string; from?: { parentKey: string | null; trashed: boolean } }
+  | {
+      type: 'moved'
+      key: string
+      from?: { parentKey: string | null; trashed: boolean; sortOrder?: number }
+    }
   | { type: 'copied'; key: string; copyKey: string }
   /** `parentKey` null: the top level. `before`: the children's order before (story 411). */
   | { type: 'sorted'; parentKey: string | null; before?: readonly string[] }

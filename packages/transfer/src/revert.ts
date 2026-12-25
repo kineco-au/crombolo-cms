@@ -88,6 +88,8 @@ export interface RevertOptions {
   mayOpen?: ((key: string) => Promise<boolean>) | 'everyone'
   /** Pages that go to the recycle bin with it, an extension's root. */
   alongside?: readonly string[]
+  /** Story 833: a page it takes out of the bin is recorded so, and goes back there when this is reverted. */
+  binsAgain?: boolean
 }
 
 export interface RevertPlan {
@@ -550,6 +552,12 @@ export async function revertRun(
       // revert records its own "before" and can itself be reverted.
       const before = new Map<string, PageMarkers>()
       const calledBefore = new Map<string, Named[]>()
+      const recordedAs = (change: { nodeKey: string; action: string }) =>
+        recycled.includes(change.nodeKey)
+          ? 'recycle'
+          : options.binsAgain && change.action === 'recycle'
+            ? 'unrecycle'
+            : 'update'
       for (const change of todo) {
         const markers = await repo(change.kind).eventMarkers(change.nodeKey)
         if (markers) before.set(change.nodeKey, markers)
@@ -695,7 +703,7 @@ export async function revertRun(
           kind: change.kind,
           // `recycle` tells a revert of *this* run to bring the node back out
           // of the bin, not merely to restore its values.
-          action: recycled.includes(change.nodeKey) ? 'recycle' : 'update',
+          action: recordedAs(change),
           beforeEventId: was?.head ?? null,
           beforePublishedEventId: was?.published ?? null,
           servedBefore: was?.served,

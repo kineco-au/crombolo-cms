@@ -230,6 +230,7 @@ async function placeInChange(
         parentKey: from.parentKey,
         published: doc.published,
         ...(from.trashed ? { trashed: true } : {}),
+        ...('sortOrder' in from ? { sortOrder: from.sortOrder } : {}),
       }
       const after = { parentKey: doc.parentKey, published: doc.published }
       if (!(await changes.placed(userKey, page(event.key), before, after, stood))) return undefined
@@ -239,7 +240,15 @@ async function placeInChange(
     case 'trashed': {
       const doc = await docs.byKey(event.key)
       if (!doc) return undefined
-      await changes.removedBy(userKey, page(event.key), doc, stood)
+      // Story 833: kept as it stood before the bin, so an undo knows where it goes back to.
+      const parentKey = (await docs.originalParent(event.key)) ?? null
+      const { sortOrder: _inTheBin, ...rest } = doc
+      await changes.removedBy(
+        userKey,
+        page(event.key),
+        { ...rest, parentKey, isTrashed: false },
+        stood,
+      )
       const name = (doc.variants.find((v) => v.culture === null) ?? doc.variants[0])?.name ?? null
       return { key: event.key, says: { kind: 'delete', page: { key: event.key, name } } }
     }

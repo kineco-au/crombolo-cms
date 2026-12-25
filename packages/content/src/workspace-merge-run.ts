@@ -1571,6 +1571,7 @@ async function apply(
       const from = left?.from ?? {
         parentKey: await keyOf(node?.parentId ?? null),
         trashed: node?.trashed ?? false,
+        ...(node ? { sortOrder: node.sortOrder } : {}),
       }
       const to = await keyOf(pending.targetParentId)
       if (!left) {
@@ -1578,6 +1579,7 @@ async function apply(
         await nameWhere(key)
         await record({ type: 'moved', key, from })
       }
+      if (pending.sortOrder !== null) await shared.sort(to, [{ key, sortOrder: pending.sortOrder }])
       if ((pending.objectKind ?? 'document') === 'document') await misplaced(key, pending.name)
       const published = (await shared.byKey(key))?.published ?? false
       out.removed.push(
@@ -1670,7 +1672,7 @@ async function apply(
 /** Story 411: a page's place before and after, as its change keeps it. */
 const placeItem = (
   key: string,
-  before: { parentKey: string | null; published: boolean; trashed?: boolean },
+  before: { parentKey: string | null; published: boolean; trashed?: boolean; sortOrder?: number },
   after: { parentKey: string | null; published: boolean },
 ): ChangeItemInput => ({
   path: `places/${normaliseUuid(key)}`,

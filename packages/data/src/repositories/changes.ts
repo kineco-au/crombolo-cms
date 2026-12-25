@@ -82,6 +82,8 @@ export interface PagePlace {
   published: boolean
   /** In the recycle bin. */
   trashed?: boolean
+  /** Story 833: where it stood among the pages beside it, before 0.113.0 not kept. */
+  sortOrder?: number
 }
 
 /** Story 425: where a change keeps the order a page it made or moved stood in: `siblings/<parent>` or `siblings/root`. */
@@ -1582,6 +1584,24 @@ export class ChangeRepository {
       .where('v.version_date', '<=', DbDate.toDb(to))
       .execute()
     return Number(rows[0]?.n ?? 0)
+  }
+
+  /** Story 833: who undid a change, and when; null where nothing standing says. */
+  async revertOf(id: string): Promise<{ id: string; by: string | null; at: Date } | null> {
+    const row = await this.#db.q
+      .selectFrom('content_transfer_run')
+      .select(['id', 'made_by', 'started_at'])
+      .where('reverts_run_id', '=', id)
+      .where('status', '=', 'applied')
+      .orderBy('started_at', 'desc')
+      .executeTakeFirst()
+    return row
+      ? {
+          id: String(row.id),
+          by: (row.made_by as string | null) ?? null,
+          at: DbDate.fromDb(row.started_at) ?? new Date(0),
+        }
+      : null
   }
 
   /** Marks a change reverted, as a run's revert does. */
