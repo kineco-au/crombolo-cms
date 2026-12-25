@@ -193,6 +193,14 @@ export async function releasesChanged(db: Db): Promise<void> {
 }
 
 /**
+ * Tells the other nodes that something went live or came down (story 829), so each tells its open
+ * back offices as the node that wrote it has. An `inbox` instruction, as `releasesChanged` is.
+ */
+export async function publishedChanged(db: Db, by: string): Promise<void> {
+  await appendCacheInstruction(db, { kind: 'inbox', payload: { published: true }, by })
+}
+
+/**
  * Moves the checkpoint on by `by`, holding its row until `tx` commits. An upsert,
  * so a row lost to a truncate is started again rather than silently not counted.
  */

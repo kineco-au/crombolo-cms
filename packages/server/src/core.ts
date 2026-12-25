@@ -35,6 +35,7 @@ import {
   type JobWake,
   notifyJobs,
   OwnerSetupNeededError,
+  publishedChanged,
   RedirectRepository,
   SITE_OWNER,
   UserGroupRepository,
@@ -245,7 +246,7 @@ export interface CoreHooks {
   onInboxChanged?: () => void
   /** A release, or what is scheduled, changed, on any node (story 791). */
   onReleasesChanged?: () => void
-  /** Something went live or came down, by a write on this node (story 829). */
+  /** Something went live or came down, on any node (story 829). */
   onPublished?: () => void
   /** Story 636: this server steps aside for an upgrade its release cannot follow, or stops doing so. */
   holding?: CachePollerOptions['holding']
@@ -859,7 +860,14 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       wake('search')
     },
     nudge: () => wake('events'),
-    published: () => hooks.onPublished?.(),
+    published: () => {
+      hooks.onPublished?.()
+      void publishedChanged(db, schema.nodeId).catch((error: unknown) =>
+        log.error('Could not tell the other servers of a publish: {error}', {
+          error: String(error),
+        }),
+      )
+    },
     changes: true,
     // Story 672: the approvers an administrator's publish without approval passed over.
     tell: (tx, told) => tellApprovers(tx, { email, backOfficeUrl: backOfficeUrl(config) }, told),
@@ -1382,8 +1390,10 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
         return
       }
       if (kind === 'public-files') return hooks.onSiteFiles?.('public')
-      if (kind === 'inbox')
-        return payload.releases === true ? hooks.onReleasesChanged?.() : hooks.onInboxChanged?.()
+      if (kind === 'inbox') {
+        if (payload.releases === true) return hooks.onReleasesChanged?.()
+        return payload.published === true ? hooks.onPublished?.() : hooks.onInboxChanged?.()
+      }
       if (kind === 'commerce') {
         commerceCache?.expire(commerceItemsOf(payload))
         return

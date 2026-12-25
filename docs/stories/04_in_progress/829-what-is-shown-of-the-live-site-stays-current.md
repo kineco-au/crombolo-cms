@@ -85,8 +85,10 @@ The switcher is two links always in view, not a menu, so nothing asks "as it ope
   new `onPublished` hook in core.ts that server.ts sends on the event hub as the Inbox's event is). A save,
   a schedule set, a move, a sort, a rollback, trashing and deleting do not. The back office follows it as
   `inbox-count.js` follows `Crombolo:Inbox` and calls the same `ask`. It is anyone's publish, bounded by the
-  30 seconds and the hidden tab. It reaches the back offices of the node that wrote, as the document
-  events do; library elements, which have a sink of their own, do not raise it.
+  30 seconds and the hidden tab. The node that wrote tells its back offices at once, and the other nodes
+  by an `inbox` instruction saying `published` (`publishedChanged` in `cluster.ts`), as a release's change
+  reaches them: a person's socket and their publish need not be on one node. Library elements, which have a
+  sink of their own, do not raise it.
 - **Gap:** the live Inbox count (`toReview`) and the state come from what this site last learned from the live
   site, which only a check or a live Inbox read changes; a read shows that, and an extension's `state` and
   `between` as they answer now.

@@ -9,9 +9,11 @@ import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import {
   appendCacheInstruction,
   ContentEventRepository,
+  cacheInstructionsAfter,
   DbDate,
   latestCacheInstructionId,
   pruneCacheInstructions,
+  publishedChanged,
   queueCounts,
   WebhookDeliveryRepository,
 } from '@crombolo/data'
@@ -209,6 +211,19 @@ describe('an open back office told something went live or came down (story 829)'
     expect((await ops.publishBranch(actor, page, null, true)).ok).toBe(true)
     await settle()
     expect(count()).toBe(3)
+  })
+
+  test('the other nodes are told by an instruction that moves no checkpoint', async () => {
+    const { db } = await site()
+    const before = (await latestCacheInstructionId(db)) ?? 0
+    await publishedChanged(db, 'node-a')
+    expect(
+      (await cacheInstructionsAfter(db, before)).map(
+        ({ kind, payload, createdBy, checkpoint }) => ({ kind, payload, createdBy, checkpoint }),
+      ),
+    ).toEqual([
+      { kind: 'inbox', payload: { published: true }, createdBy: 'node-a', checkpoint: null },
+    ])
   })
 })
 
