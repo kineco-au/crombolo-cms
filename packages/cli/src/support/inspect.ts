@@ -8,6 +8,7 @@ import {
   type ReportDrawing,
   type ReportHeadEntry,
   type ReportHeadMissing,
+  type ReportProblem,
   reportText,
 } from '@crombolo/core'
 
@@ -16,6 +17,7 @@ type Printed = (report: DeveloperReport, width: number) => string[]
 /** By the flag that asks for it; the first is what is printed when none is asked for. */
 export const PARTS = {
   components: (report, width) => componentLines(report.components, width),
+  problems: (report) => problemLines(report),
   head: (report) => headLines(report),
 } as const satisfies Record<string, Printed>
 
@@ -116,6 +118,73 @@ function headLines({ head, components }: DeveloperReport): string[] {
       const said = typeof value === 'string' ? value : reportText(value)
       return line(HEAD_WORDS[kind], name ? `${name}  ${said}` : said, by)
     }),
+  ]
+}
+
+/** Each component that threw, with what it threw. */
+const threw = (components: readonly ReportComponent[]): string[] =>
+  components.flatMap((one) => [
+    ...one.drawings.flatMap((drawing) =>
+      drawing.threw === undefined ? [] : [`${one.name} threw: ${oneLine(drawing.threw)}`],
+    ),
+    ...threw(one.children),
+  ])
+
+const drawingOf = (
+  components: readonly ReportComponent[],
+  id: number | null,
+): ReportDrawing | undefined => {
+  for (const one of components) {
+    const found = one.drawings.find((drawing) => drawing.id === id) ?? drawingOf(one.children, id)
+    if (found) return found
+  }
+  return undefined
+}
+
+/** Whether anything is wrong with the page's code, which `--problems` fails for. */
+export const hasProblems = ({ problems, status, components }: DeveloperReport): boolean =>
+  status === 'failed' || threw(components).length > 0 || (problems?.list.length ?? 0) > 0
+
+/** Type errors, missing components and words, each with its component; and whether types were checked. */
+function problemLines(report: DeveloperReport): string[] {
+  const { problems, components, page } = report
+  if (!problems) return []
+  const { list, types } = problems
+  const line = (...parts: Array<string | undefined>) => `    ${parts.filter(Boolean).join('  ')}`
+  const said = (one: ReportProblem): string => {
+    const by = drewIt(components, one.by)
+    switch (one.kind) {
+      case 'type':
+        return line(`${one.file}:${one.line}`, oneLine(one.message), by)
+      case 'missing':
+        return line(
+          `${one.typeName ?? one.type ?? 'A block'} has no component`,
+          one.of === 'block' ? `a block on ${page.name}` : page.name,
+          drewIt(components, drawingOf(components, one.by)?.by ?? null),
+        )
+      case 'gap':
+        return line(oneLine(one.reason), one.was && `was ${oneLine(one.was)}`, by)
+      case 'dictionary':
+        return line(one.key, by)
+    }
+  }
+  const words = list.find((one) => one.kind === 'dictionary')
+  const language = words?.name ?? words?.culture
+  const parts: Array<[string, Array<ReportProblem['kind']>]> = [
+    ['Type errors', ['type']],
+    ['Missing components', ['missing', 'gap']],
+    [language ? `No words in ${language}` : 'No words', ['dictionary']],
+  ]
+  return [
+    ...threw(components).map((what) => `  ${what}`),
+    ...parts.flatMap(([title, kinds]) => {
+      const own = list.filter(({ kind }) => kinds.includes(kind))
+      return own.length > 0 ? [`  ${title}`, ...own.map(said)] : []
+    }),
+    ...(hasProblems(report) ? [] : ['  No problems.']),
+    ...(types.state === 'checked'
+      ? []
+      : [`  ${(types.note ?? 'types were not checked').replace(/^t/, 'T')}`]),
   ]
 }
 
