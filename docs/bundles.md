@@ -816,7 +816,8 @@ implementation serves Settings → Extensions, the remote protocol and the CLI
   the Marketplace still lists packages, with the `bun add` line to commit and
   deploy instead of an Install button, and Installed has no Uninstall. It is
   off by default where a schema store is configured, which already says the
-  nodes' disks do not last.
+  nodes' disks do not last. A host can keep both working there
+  ([The Marketplace through the host](#the-marketplace-through-the-host)).
 - **It needs a writable site directory and network egress.** Both fail cleanly:
   a read-only filesystem and an unreachable registry each get a specific error,
   not a subprocess stack trace.
@@ -961,10 +962,76 @@ without a restart.
   and `_URL`) replaces the Marketplace's "add it to `package.json` and deploy":
   the banner shows the message and a link, each package not installed shows the
   link instead of the `bun add` line, and a refused install says the message.
+  To keep the buttons, give the site [a handler](#the-marketplace-through-the-host).
 - **Output should import only what the host provides.** A bundle's back-office
   files are served as they are, so an import of a package the host has not put
   on the node fails in the browser. The import map covers the vendored client
   (`@umbraco-cms/backoffice/*`), and nothing else is promised.
+
+### The Marketplace through the host
+
+A host can keep the Marketplace and Installed working on a site of several servers, or one whose
+disks do not last (story 824): the back office's buttons ask the host's own code, which puts the
+files in place, and Crombolo does the rest. Give it as `installsThrough` in
+`crombolo.config.ts`. It is read only while `runtimeInstalls` is off, and
+`installsElsewhere` is then not shown.
+
+```ts
+import { defineConfig } from '@crombolo/crombolo'
+import type { ExtensionHost } from '@crombolo/crombolo/host'
+import { hosting } from './hosting.ts'
+
+const host: ExtensionHost = {
+  // Take the work and answer at once; `job` is the same if it is asked again.
+  install: ({ job, id, package: name, version, integrity }) =>
+    hosting.start(job, { put: { id, name, version, integrity } }),
+  upgrade: ({ job, id, package: name, version, integrity }) =>
+    hosting.start(job, { put: { id, name, version, integrity } }),
+  remove: ({ job, id }) => hosting.start(job, { takeOut: id }),
+  // { state: 'working', message: 'Copying files to 3 servers' }, { state: 'done' }
+  // or { state: 'failed', reasons: ['Server 2 has no space left.'] }
+  status: ({ job, step }) => hosting.stands(job, step),
+  restart: ({ job }) => hosting.restart(job),
+  noAnswerMinutes: 30,
+}
+
+export default defineConfig({ runtimeInstalls: false, installsThrough: host })
+```
+
+- **What the host does.** `install`, `upgrade`, `remove` and `restart` answer `{ ok: true }`, or
+  `{ ok: false, reasons }`, shown as they are given. On each server the files go in with
+  `installExtension` and out with `removeExtension` ("A host installs with the CMS's own
+  install", above). `installExtension` writes the integrity Crombolo checks. *Done* means ready to
+  start: the files are on every server, and what the host makes for the extension, such as the
+  owner of its tables, is there.
+- **What it is given:** the job's id, the extension's id and package, the exact version and its
+  integrity, and who asked (`requestedBy`). An upgrade has the version it replaces, `from`, and a
+  removal whether the data goes, `dropData`. A handler never sees the settings or the grant.
+- **What Crombolo does.** The right to install, the consent and the site's signature policy are
+  checked before the host is asked. A version the registry gives no integrity for is refused. Once the host is done, Crombolo checks that what
+  arrived is the version and integrity agreed to and asks for no more, then saves the settings,
+  grants it and starts it. Anything else stays off, and the screen says why. No public function
+  grants.
+- **An upgrade with server code** is granted, and then `restart` is asked for. `status` is asked
+  with `step: 'restart'` after that, by whichever server is up, until it is done.
+- **A removal** turns the extension off, asks the host, and takes out the grant, the settings and,
+  where they were chosen, the content and data only once the files are gone. If the host refuses
+  or fails, nothing is lost, and *Enable* or *Uninstall* goes on from there. Whether the content can be put back
+  is checked before the host is asked; if it no longer can once the files are gone, the screen says so.
+- **One job at a time for each extension,** run by one server at a time and kept in the database,
+  so it outlives a restart. Each call is given ten seconds. One that throws or runs over is no
+  answer, and is asked again, so take the same `job` twice without doing it twice.
+- **A host that stops answering.** After a minute the screens say since when, and someone who may
+  install can give up. After `noAnswerMinutes` the job fails by itself. *Working* counts as an
+  answer. A later *done* grants and removes nothing.
+- **Content.** What an install applies is written as on any site, so with `runtimeInstalls` off content
+  that carries templates is not applied, and the job says so. `applyBundleContentOnInstall` holds here too.
+- **What is kept.** The latest job of each extension: a new one takes its place, and one that
+  ended 30 days ago goes when any other starts.
+- **From the command line,** `crombolo extension install`, `upgrade` and `uninstall` with
+  `--profile` wait for the host and say how it ended. `extension jobs` lists the jobs and
+  `extension give-up` gives up on one. In the site's own folder the first three install there,
+  without the host.
 
 ### A site package with code
 

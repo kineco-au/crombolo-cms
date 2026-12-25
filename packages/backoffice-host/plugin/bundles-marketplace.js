@@ -130,7 +130,7 @@ export default class CromboloBundlesMarketplaceElement extends UmbLitElement {
       }
       this._signatures = new Map(this._signatures).set(item.name, checked)
       // Story 459: an upgrade names what it replaces that this site changed, before it runs.
-      if (item.installedVersion) {
+      if (this.#installed(item)) {
         const changes = await upgradePreview(item.name).catch(() => null)
         this._upgrades = new Map(this._upgrades).set(item.name, changes?.lines ?? [])
       }
@@ -173,7 +173,7 @@ export default class CromboloBundlesMarketplaceElement extends UmbLitElement {
             ? nothing
             : html`<uui-button
                 look="primary"
-                label=${item.installedVersion ? `Upgrade to ${item.version}` : 'Install'}
+                label=${this.#installed(item) ? `Upgrade to ${item.version}` : 'Install'}
                 .state=${this._busy === item.name ? 'waiting' : undefined}
                 @click=${() => this.#install(item, false)}></uui-button>`
         }
@@ -256,7 +256,7 @@ export default class CromboloBundlesMarketplaceElement extends UmbLitElement {
   }
 
   #contentChoice(item) {
-    if (!item.carries?.content || item.installedVersion || !this._installs) return nothing
+    if (!item.carries?.content || this.#installed(item) || !this._installs) return nothing
     if (underWay(this.#job(item))) return nothing
     if (!this._appliesContent)
       return html`<p class="meta">Its content is added separately on this site.</p>`
@@ -343,11 +343,15 @@ export default class CromboloBundlesMarketplaceElement extends UmbLitElement {
     return job.kind === 'remove' && !underWay(job) ? undefined : job
   }
 
+  /** The version installed; what arrived for an install that did not work is not. */
+  #installed(item) {
+    return this.#job(item)?.kind === 'install' ? null : item.installedVersion
+  }
+
   /** What an installed version, a job and a person's rights leave to do with one in the list. */
   #actions(item) {
     const job = this.#job(item)
-    // What arrived for an install that did not work is not installed.
-    const installed = job?.kind === 'install' ? null : item.installedVersion
+    const installed = this.#installed(item)
     if (underWay(job))
       return html`
         ${installed ? this.#installedTag(job.from ?? installed) : nothing}

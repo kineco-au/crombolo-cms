@@ -184,8 +184,17 @@ describe(`installing through a host (${dialectUnderTest})`, () => {
     const held = await h.server.db.query<{ agreed: string }>('SELECT agreed FROM extension_job')
     expect(JSON.stringify(held)).not.toContain('hunter2')
 
+    // From here on every file of the site's stays as the host left it; .crombolo/ is Crombolo's own.
+    const files = () =>
+      [...new Bun.Glob('**/*').scanSync({ cwd: dir, dot: true, onlyFiles: true })]
+        .filter((file) => !file.startsWith('.crombolo/') && !file.startsWith('site.sqlite'))
+        .sort()
+        .map((file) => [file, Bun.hash(readFileSync(join(dir, file))).toString()])
+    const left = files()
+
     finish = true
     expect(await ended(h)).toMatchObject({ state: 'done', message: null })
+    expect(files()).toEqual(left)
     expect(await grantOf(h)).toMatchObject({ version: '1.0.0', permissions: GRANT })
     expect(await (await about(h)).json()).toEqual({
       version: '1.0.0',

@@ -66,13 +66,20 @@ Tried beside 0.111.1.
   in CI. Types are checked in development alone, and both say when they were not. `docs/rendering.md`, "A page's problems".
 - **The type check runs again when a type changes (806).** In development it ran as components changed, and not when a
   definition was applied.
+- **The Marketplace installs through your host (824).** On several servers, or on servers whose disks do not last, a site's
+  config can name the host's own code, `installsThrough`, and the Marketplace and Installed then work as they do on one server. The
+  host puts the files in place; Crombolo checks that what arrived is what was agreed to, and grants it. The screens show
+  what the host is doing, since when it has not answered, and why something was refused. A removal deletes the files first, and
+  loses nothing if that fails. `crombolo extension install`, `upgrade` and `uninstall` with `--profile` wait for the host, and `extension
+  jobs` and `extension give-up` are new. Both screens fit a phone. `docs/bundles.md`, "The Marketplace through the host".
 - **Migration 169** (`AddDeveloperReports`) only adds: `developer_report`, which holds a report for five minutes.
 - **Migration 170** (`AddSessionSignedInWith`) only adds: `signed_in_with` on `user_login_session`, how a session was signed in. For a
   session from before the upgrade it is empty, and its dialog opens the sign-in page as it did.
+- **Migration 171** (`AddExtensionJobs`) only adds: `extension_job`, what a site's host is asked to install, upgrade or remove.
 
 ### Upgrade notes
 
-- **Two migrations, 169 and 170,** run as the server starts. Both only add, so an older server beside this one carries on.
+- **Three migrations, 169, 170 and 171,** run as the server starts. All only add, so an older server beside this one carries on.
 - **The developer tools are off on a production site** unless `CROMBOLO_DEVELOPER_TOOLS=true` is set, and then only people with the
   Code permission have them.
 - **A session from before the upgrade** still opens the sign-in page in a pop-up when it ends. One signed in afterwards has the

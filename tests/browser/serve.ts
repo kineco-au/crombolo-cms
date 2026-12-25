@@ -71,6 +71,7 @@ import {
   MERGE_ONLY_SCREEN_PAGE,
   PLAUSIBLE_URL,
 } from './fixtures.ts'
+import { serveHostSite } from './host-site.ts'
 import { servePlausible } from './plausible.ts'
 
 const repo = join(import.meta.dir, '../..')
@@ -1240,11 +1241,15 @@ const mergeOnlySite = await createServer(
 Bun.serve(mergeOnlySite.serveOptions)
 console.log(`its merge only site on http://127.0.0.1:${port + 8} (site ${mergeOnlyRoot})`)
 
+const hosted = await serveHostSite(port + 10, port + 11)
+console.log(`its site with a host on http://127.0.0.1:${port + 10} (site ${hosted.root})`)
+
 // A process signs its forms with one key, which is that of the last site to start here: the suite's own is put back.
 const formKey = await formSigningSecret(server.db)
 setActionFormSigner((form, place) => signActionForm(formKey, form, place))
 
 const stop = async () => {
+  await hosted.close()
   await mergeOnlySite.close()
   await cartSite.close()
   await shopWeb.close()

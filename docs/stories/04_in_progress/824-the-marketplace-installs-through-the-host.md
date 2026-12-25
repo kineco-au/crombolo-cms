@@ -76,26 +76,41 @@ no handler; the restart notice after a change of settings, which is 825.
 
 - [ ] The design is approved, and the screens are as drawn.
 - [ ] On a phone the Marketplace's cards stack in one column, and in Installed the details sit under the list, with nothing cut off or scrolling sideways.
-- [ ] With a handler and `runtimeInstalls` off, someone with the right to installs, upgrades and removes an extension from the back
+- [x] With a handler and `runtimeInstalls` off, someone with the right to installs, upgrades and removes an extension from the back
       office. The handler is given the name, the exact version, the integrity, the job's id and who asked. Neither the `bun add` line
       nor the `installsElsewhere` link is shown.
-- [ ] Without the right, the consent or a signature the site takes, the handler is never called.
-- [ ] What is granted is exactly what was agreed, and only once the host says done. Another version, or one asking for more, is not granted.
-- [ ] A removal the host refuses or fails leaves the grant, settings, content and data as they were, and the extension can be turned on again.
-- [ ] What is under way is seen by another person, on another server, after a reload and after a restart.
-- [ ] A job with no answer says since when, can be given up on, and fails by itself after the limit. One that answers *working* does not.
+- [x] Without the right, the consent or a signature the site takes, the handler is never called.
+- [x] What is granted is exactly what was agreed, and only once the host says done. Another version, or one asking for more, is not granted.
+- [x] A removal the host refuses or fails leaves the grant, settings, content and data as they were, and the extension can be turned on again.
+- [x] What is under way is seen by another person, on another server, after a reload and after a restart.
+- [x] A job with no answer says since when, can be given up on, and fails by itself after the limit. One that answers *working* does not.
       A *done* after either grants nothing.
-- [ ] A second job for the same extension is refused, saying that one is under way.
-- [ ] A refusal and a failure show the host's reasons as given, as text and never as markup.
-- [ ] The CMS changes nothing in the site's folder for an install, an upgrade or the files of a removal.
-- [ ] **The command line,** each in the CLI reference and run by a test, with `-o json`, refusals and exit codes included:
+- [x] A second job for the same extension is refused, saying that one is under way.
+- [x] A refusal and a failure show the host's reasons as given, as text and never as markup.
+- [x] The CMS changes nothing in the site's folder for an install, an upgrade or the files of a removal.
+- [x] **The command line,** each in the CLI reference and run by a test, with `-o json`, refusals and exit codes included:
   - `crombolo extension install`, `upgrade` and `uninstall` with `--profile` go through the handler, wait and say how it ended.
     `--timeout` stops the waiting and leaves the job.
   - `crombolo extension jobs` lists what is under way, and `crombolo extension give-up <name>` gives up on one, here and with `--profile`.
   - In a site's own folder the first three install there, as now.
-- [ ] An older command line against a site with a handler shows a message that makes sense.
-- [ ] A site without a handler behaves as before.
-- [ ] The audit log names the person, and says that the host carried it out; giving up is in it too.
-- [ ] The handler and its types are in the supported API, with an example in `docs/bundles.md`. `docs/remote-protocol.md`,
+- [x] An older command line against a site with a handler shows a message that makes sense.
+- [x] A site without a handler behaves as before.
+- [x] The audit log names the person, and says that the host carried it out; giving up is in it too.
+- [x] The handler and its types are in the supported API, with an example in `docs/bundles.md`. `docs/remote-protocol.md`,
       `docs/configuration.md` and the release notes say it.
 - [ ] Tests on SQLite and Postgres, with two servers on one database, and a browser test.
+
+## Implementation
+
+- **The handler** is `installsThrough` in the config, typed `ExtensionHost` (`extension-handler.ts`), read only while
+  `runtimeInstalls` is off.
+- **Migration 171** adds `extension_job`. Two unique columns, null once a job has ended, let one be under way for each extension.
+- **The runner** (`extension-jobs.ts`) claims a job with a lease, asks the host outside any transaction, ten seconds a call, and
+  holds each change to its claim. Every server looks every five seconds while one is under way, every 30 otherwise.
+- **What is done around the files** is `host-installs.ts`; `bundleAdmin` uses it where there is a handler.
+- **The settings agreed to** wait sealed with the site's secret key, and leave the job as it ends.
+- **The remote** has the capability `extension-jobs`. The host's own refusal is 409 `host-refused`.
+- **The latest job of each extension is kept;** one that ended 30 days ago goes when another starts.
+- **On a phone** the Extensions tool takes away the back office's own least width of 920 px while it is open. The bar at the
+  top is the back office's, and its last button is still cut at 390 px.
+- **Open:** the browser test and the tests on Postgres run in CI. The optional line for each extension was left out.

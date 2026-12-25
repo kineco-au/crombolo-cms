@@ -67,6 +67,10 @@ export const MERGE_ONLY_MENU_CHILD = 'Autumn closures'
 /** Story 785: a page there a site's own panel publishes; publishing.browser.ts. */
 export const MERGE_ONLY_SCREEN_PAGE = 'Spring opening hours'
 
+/** Story 824: a site whose extensions its host installs, and the switch for what that host does. */
+export const HOST_SITE_URL = `http://127.0.0.1:${Number(process.env.CROMBOLO_BROWSER_PORT ?? 3210) + 10}`
+export const HOST_SITE_SWITCH = `http://127.0.0.1:${Number(process.env.CROMBOLO_BROWSER_PORT ?? 3210) + 11}`
+
 /** The closed site's published home page, which `serve.ts` makes. */
 export const CLOSED_SITE_HOME = 'Closed home'
 
