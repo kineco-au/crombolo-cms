@@ -11,6 +11,7 @@
  * (an import as well as a tag) and Razor's sections, are hidden.
  */
 import { PartialViewService, TemplateService } from '@umbraco-cms/backoffice/external/backend-api'
+import { callerOf } from './api.js'
 import { CODE_EDITOR_THEMES, TAILWIND_KINDS } from './code-editor-themes.js'
 import { classesIn } from './tailwind-classes-highlight.js'
 import {
@@ -104,20 +105,18 @@ const BUNDLER = 100
 
 let opened = 0
 
-function pluginApi() {
-  const href = document.querySelector('base')?.getAttribute('href') ?? '/umbraco/'
-  return `${href.replace(/\/$/, '')}/crombolo/api`
+const refused = {
+  reads: [],
+  otherwise: (status) => `the server answered ${status}`,
+  strict: true,
 }
+const readTypes = callerOf('editor-types', refused)
+const readClasses = callerOf('tailwind-classes', refused)
 
 /** What the server checks a view against, and in which JSX mode; no libs if it will not say. */
 async function typeLibs() {
   try {
-    const response = await fetch(`${pluginApi()}/editor-types`, {
-      credentials: 'include',
-      headers: { accept: 'application/json' },
-    })
-    if (!response.ok) throw new Error(`the server answered ${response.status}`)
-    const body = await response.json()
+    const body = await readTypes()
     return {
       libs: Array.isArray(body?.libs) ? body.libs : [],
       jsxImportSource:
@@ -136,12 +135,7 @@ async function typeLibs() {
 /** The site's Tailwind classes (story 452), or undefined when it has Tailwind off or will not say. */
 async function tailwindClasses() {
   try {
-    const response = await fetch(`${pluginApi()}/tailwind-classes`, {
-      credentials: 'include',
-      headers: { accept: 'application/json' },
-    })
-    if (!response.ok) throw new Error(`the server answered ${response.status}`)
-    const body = await response.json()
+    const body = await readClasses()
     return body?.enabled ? indexClassList(body) : undefined
   } catch (error) {
     console.warn('Crombolo could not fetch the Tailwind classes for the view editor', error)

@@ -11,6 +11,7 @@
  */
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
+import { callerOf } from './api.js'
 import { switchWorkspace } from './workspace-choosing.js'
 import {
   colourOf,
@@ -61,6 +62,8 @@ const day = (iso) => {
   const at = new Date(iso)
   return Number.isNaN(at.getTime()) ? '' : at.toLocaleDateString()
 }
+
+const readChanges = callerOf('changes', { headers: { accept: undefined }, strict: true })
 
 export default class CromboloWorkspacesListElement extends UmbLitElement {
   static properties = {
@@ -166,14 +169,10 @@ export default class CromboloWorkspacesListElement extends UmbLitElement {
 
   /** The latest changes, from which the Merged section picks the merges within its days. */
   async #mergedLately() {
-    const base = (document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(
-      /\/$/,
-      '',
+    const changes = await readChanges('?take=200').then(
+      (body) => body.items ?? [],
+      () => [],
     )
-    const response = await fetch(`${base}/crombolo/api/changes?take=200`, {
-      credentials: 'include',
-    }).catch(() => undefined)
-    const changes = response?.ok ? ((await response.json()).items ?? []) : []
     return changes.filter((c) => c.kind === 'published-workspace')
   }
 

@@ -53,7 +53,7 @@ export function problemOf(status, body) {
  * @param {Record<string, unknown>} [query]
  * @param {typeof fetch} [send]
  */
-export async function readLive(path, query = {}, send = undefined) {
+export async function readLive(path, query = {}, send) {
   try {
     return await callerAt(() => liveAddress(path, query), { send })()
   } catch (error) {

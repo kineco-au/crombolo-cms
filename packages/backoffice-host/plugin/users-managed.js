@@ -6,11 +6,12 @@
  * Where groups are defined outside the site (story 405), User Groups is read-only too,
  * each group linking to where it is defined.
  */
+import { callerOf } from './api.js'
 
-const base = () =>
-  (document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(/\/$/, '')
-
-export const MANAGED_ENDPOINT = () => `${base()}/crombolo/api/users-managed`
+const hrefOf = async (query, send) => {
+  const answer = await callerOf('users-managed', { send })(query).catch(() => null)
+  return typeof answer?.href === 'string' ? answer.href : null
+}
 
 /** The actions a directory's people have no use for here. */
 export const MANAGED_HIDDEN = [
@@ -51,15 +52,7 @@ export const OPEN_GROUP_IN_DIRECTORY = {
 }
 
 /** Where the directory defines this group, or null. */
-export async function groupHref(key, fetcher = fetch) {
-  const response = await fetcher(`${MANAGED_ENDPOINT()}?group=${encodeURIComponent(key)}`, {
-    credentials: 'include',
-    headers: { accept: 'application/json' },
-  }).catch(() => undefined)
-  if (!response?.ok) return null
-  const { href } = await response.json().catch(() => ({}))
-  return typeof href === 'string' ? href : null
-}
+export const groupHref = (key, send) => hrefOf(`?group=${encodeURIComponent(key)}`, send)
 
 export const API_USER_CONDITION = {
   type: 'condition',
@@ -95,15 +88,7 @@ export const OPEN_IN_DIRECTORY = {
 }
 
 /** Where the directory keeps this person, or null. */
-export async function directoryHref(key, fetcher = fetch) {
-  const response = await fetcher(`${MANAGED_ENDPOINT()}?user=${encodeURIComponent(key)}`, {
-    credentials: 'include',
-    headers: { accept: 'application/json' },
-  }).catch(() => undefined)
-  if (!response?.ok) return null
-  const { href } = await response.json().catch(() => ({}))
-  return typeof href === 'string' ? href : null
-}
+export const directoryHref = (key, send) => hrefOf(`?user=${encodeURIComponent(key)}`, send)
 
 /** What User Groups becomes where groups are defined outside the site (story 405). */
 export function applyGroupsManaged(extensionRegistry, { groupsManaged, groupsLinked }) {
@@ -124,11 +109,9 @@ export function applyManaged(extensionRegistry, { managed, linked }) {
 }
 
 export const onInit = async (_host, extensionRegistry) => {
-  const response = await fetch(MANAGED_ENDPOINT(), { credentials: 'include' }).catch(
-    () => undefined,
-  )
-  if (!response?.ok) return
-  const answer = await response.json()
+  const ask = callerOf('users-managed', { headers: { accept: undefined }, strict: true })
+  const answer = await ask().catch(() => undefined)
+  if (!answer) return
   applyManaged(extensionRegistry, answer)
   applyGroupsManaged(extensionRegistry, answer)
 }

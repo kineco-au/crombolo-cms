@@ -6,23 +6,11 @@
  * section (story 545, `live-site-away.js`). docs/configuration.md, "Members held by
  * another site".
  */
-
-const base = () =>
-  (globalThis.document?.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(
-    /\/$/,
-    '',
-  )
-
-export const SOURCE_ENDPOINT = () => `${base()}/crombolo/api/members-source`
+import { callerOf } from './api.js'
 
 /** Where members are kept, and whether that site answers; null when they are this site's own. */
-export async function membersSource(fetcher = fetch) {
-  const response = await fetcher(SOURCE_ENDPOINT(), {
-    credentials: 'include',
-    headers: { accept: 'application/json' },
-  }).catch(() => undefined)
-  if (!response?.ok) return null
-  const answer = await response.json().catch(() => ({}))
+export async function membersSource(send) {
+  const answer = await callerOf('members-source', { send })().catch(() => null)
   return typeof answer?.source === 'string' ? answer : null
 }
 
@@ -43,14 +31,10 @@ export const sourceState = {
 }
 
 /** How many of this site's pages have a rule naming the group. */
-export async function rulesNaming(key, fetcher = fetch) {
-  const response = await fetcher(
-    `${base()}/crombolo/api/member-groups/${encodeURIComponent(key)}/rules`,
-    { credentials: 'include', headers: { accept: 'application/json' } },
-  ).catch(() => undefined)
-  if (!response?.ok) return null
-  return response.json().catch(() => null)
-}
+export const rulesNaming = (key, send) =>
+  callerOf('member-groups', { send, strict: true })(`/${encodeURIComponent(key)}/rules`).catch(
+    () => null,
+  )
 
 /** What the Members section says of where its members are. */
 export const keptAtLine = (source) => `Members are kept at ${source}.`

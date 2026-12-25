@@ -4,9 +4,10 @@
  * actions: a dialog with the shared value and each environment's own, the current one
  * marked, and the warning that none of it is secret. The field keeps the shared value.
  */
+import { callerOf } from './api.js'
 
-const base = () =>
-  (document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(/\/$/, '')
+const read = callerOf('environment-values', { strict: true })
+const save = callerOf('environment-values')
 
 export const ENVIRONMENT_VALUES_CONDITION = 'Crombolo.Condition.VariesByEnvironment'
 export const ENVIRONMENT_VALUES_ACTION = 'Crombolo.PropertyAction.EnvironmentValues'
@@ -15,18 +16,9 @@ export const ENVIRONMENT_VALUES_ACTION = 'Crombolo.PropertyAction.EnvironmentVal
 export const NOT_SECRET =
   'Every environment’s value is seen on every copy of the site and in every change: keep secrets in the site’s own settings.'
 
-const api = (path = '', init = {}) =>
-  fetch(`${base()}/crombolo/api/environment-values${path}`, {
-    credentials: 'include',
-    headers: { accept: 'application/json', 'content-type': 'application/json' },
-    ...init,
-  })
-
 /** The site's environments: which this is, which the schema names, and whether its values are read only. */
-export async function readEnvironments() {
-  const response = await api().catch(() => undefined)
-  return response?.ok ? response.json() : { current: '', names: [], readOnly: true }
-}
+export const readEnvironments = () =>
+  read().catch(() => ({ current: '', names: [], readOnly: true }))
 
 const pages = new Map()
 
@@ -35,8 +27,7 @@ export function readPageValues(key, fresh = false) {
   if (fresh || !pages.has(key))
     pages.set(
       key,
-      api(`/${encodeURIComponent(key)}`)
-        .then((r) => (r.ok ? r.json() : { items: [] }))
+      read(`/${encodeURIComponent(key)}`)
         .then((body) => body.items ?? [])
         .catch(() => []),
     )
@@ -45,18 +36,16 @@ export function readPageValues(key, fresh = false) {
 
 /** Sets one environment's value, or clears it with an empty one. */
 export async function saveValue(key, item, environment, value) {
-  const response = await api(`/${encodeURIComponent(key)}`, {
+  const body = await save(`/${encodeURIComponent(key)}`, {
     method: 'PUT',
-    body: JSON.stringify({
+    body: {
       alias: item.alias,
       culture: item.culture,
       segment: item.segment,
       environment,
       value: value === '' ? null : value,
-    }),
+    },
   })
-  const body = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(body.message ?? `The server answered ${response.status}.`)
   pages.set(key, Promise.resolve(body.items ?? []))
   return body.items ?? []
 }

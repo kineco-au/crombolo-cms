@@ -252,7 +252,6 @@ const uses = (source: string) => {
 const ITSELF: Record<string, { fetch: number; base: number; why: string }> = {
   'api.js': { fetch: 1, base: 1, why: 'the one way' },
   'approvals-words.js': { fetch: 0, base: 1, why: 'not moved yet' },
-  'comments-state.js': { fetch: 1, base: 1, why: 'not moved yet' },
   'commerce/picker-parts.js': { fetch: 0, base: 1, why: 'not moved yet' },
   'connection-guard.js': {
     fetch: 2,
@@ -260,40 +259,25 @@ const ITSELF: Record<string, { fetch: number; base: number; why: string }> = {
     why: "wraps the page's fetch, and asks beneath it whether the server is back",
   },
   'content-home-dashboard.js': { fetch: 0, base: 1, why: 'not moved yet' },
-  'content-locked.js': { fetch: 1, base: 1, why: 'not moved yet' },
   'covered-prompt.js': {
     fetch: 2,
     base: 0,
     why: 'sends a whole Request again, in the workspace just made',
   },
   'download.js': { fetch: 1, base: 0, why: 'saves a file and its name, not JSON' },
-  'environment-values.js': { fetch: 1, base: 1, why: 'not moved yet' },
-  'extension-owner.js': { fetch: 1, base: 1, why: 'not moved yet' },
-  'extension-screen.js': { fetch: 1, base: 1, why: 'not moved yet' },
   'file-body.js': {
     fetch: 1,
-    base: 1,
+    base: 0,
     why: "a refusal leaves the editor's notes empty and says nothing",
   },
   'handover-prompt.js': { fetch: 1, base: 0, why: 'sends a whole Request again' },
-  'inbox-count.js': { fetch: 1, base: 1, why: 'not moved yet' },
   'inbox-view.js': { fetch: 0, base: 1, why: 'not moved yet' },
-  'live-site.js': { fetch: 2, base: 1, why: 'not moved yet' },
-  'maintenance.js': { fetch: 1, base: 1, why: 'not moved yet' },
   'markdown-preview-app.js': {
     fetch: 1,
     base: 0,
     why: "reads a header of the previewed page, which is the site's",
   },
-  'media-access.js': { fetch: 2, base: 1, why: 'not moved yet' },
-  'media-jobs.js': { fetch: 1, base: 1, why: 'polled, and told apart by status' },
-  'member-sign-ins.js': { fetch: 1, base: 1, why: 'not moved yet' },
-  'members-managed.js': { fetch: 1, base: 1, why: 'not moved yet' },
-  'members-source.js': { fetch: 2, base: 1, why: 'not moved yet' },
-  'notices.js': { fetch: 1, base: 1, why: 'not moved yet' },
-  'notifications-dialog.js': { fetch: 2, base: 1, why: 'not moved yet' },
-  'page-sharing.js': { fetch: 1, base: 1, why: 'not moved yet' },
-  'preview-member.js': { fetch: 2, base: 1, why: 'not moved yet' },
+  'media-jobs.js': { fetch: 1, base: 0, why: 'polled, and told apart by status' },
   'publishing-contract.js': {
     fetch: 1,
     base: 1,
@@ -310,15 +294,13 @@ const ITSELF: Record<string, { fetch: number; base: number; why: string }> = {
   'session-guard.js': { fetch: 2, base: 1, why: "wraps the page's fetch, to sign in again" },
   'shared-code.js': {
     fetch: 1,
-    base: 1,
+    base: 0,
     why: 'a count of three trees, each address made by the count',
   },
   'sign-in/sign-in-dialog.js': { fetch: 0, base: 1, why: 'not moved yet' },
   'theme-sync.js': { fetch: 1, base: 0, why: "reads the new row's key from a header" },
   'translation-nav.js': { fetch: 0, base: 1, why: 'not moved yet' },
   'translation-new-job.js': { fetch: 0, base: 1, why: 'not moved yet' },
-  'tsx-editors.js': { fetch: 2, base: 1, why: 'not moved yet' },
-  'users-managed.js': { fetch: 3, base: 1, why: 'not moved yet' },
   'workflow-designer.js': { fetch: 0, base: 1, why: 'not moved yet' },
   'workspace-client.js': {
     fetch: 2,
@@ -328,8 +310,6 @@ const ITSELF: Record<string, { fetch: number; base: number; why: string }> = {
   'workspace-request.js': { fetch: 0, base: 1, why: 'not moved yet' },
   'workspace-review-bar.js': { fetch: 0, base: 1, why: 'not moved yet' },
   'workspace-review.js': { fetch: 0, base: 1, why: 'not moved yet' },
-  'workspaces-list.js': { fetch: 1, base: 1, why: 'not moved yet' },
-  'workspaces-page.js': { fetch: 1, base: 1, why: 'not moved yet' },
 }
 
 test('nothing in the plugin calls fetch or reads <base> but api.js and what is listed', () => {
