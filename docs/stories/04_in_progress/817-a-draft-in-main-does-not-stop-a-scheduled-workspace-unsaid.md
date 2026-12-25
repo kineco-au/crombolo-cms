@@ -59,14 +59,43 @@ Planned 2026-12-25, after reading the code:
 
 ## Acceptance criteria
 
-- [ ] Whoever saves a draft in Main that would stop a scheduled workspace knows it before leaving the page.
-- [ ] It is told once for a page, not at every save.
-- [ ] A language or a page the workspace does not publish is not warned of.
+- [x] Whoever saves a draft in Main that would stop a scheduled workspace knows it before leaving the page.
+- [x] It is told once for a page, not at every save.
+- [x] A language or a page the workspace does not publish is not warned of.
 - [ ] `crombolo content update`, here and with `--profile`, says the same, with `--accept scheduled` to go ahead.
-- [ ] A draft in a language the workspace does not publish no longer stops it.
-- [ ] A draft agreed to and then edited stops the workspace, its scheduler told; left alone, it does not.
-- [ ] *Save and publish* in one go is not asked about a draft it does not leave; nor is anyone where nothing is
+- [x] A draft in a language the workspace does not publish no longer stops it.
+- [x] A draft agreed to and then edited stops the workspace, its scheduler told; left alone, it does not.
+- [x] *Save and publish* in one go is not asked about a draft it does not leave; nor is anyone where nothing is
       scheduled, with nothing more read for it.
-- [ ] Release notes, under breaking changes: a program saving a draft in Main can now be refused with a `409`.
-- [ ] A draft saved before the workspace was scheduled is still asked about as it is scheduled.
+- [x] Release notes, under breaking changes: a program saving a draft in Main can now be refused with a `409`.
+- [x] A draft saved before the workspace was scheduled is still asked about as it is scheduled.
 - [ ] Tests on SQLite and Postgres; `docs/workspaces.md`, "In the way"; release notes.
+
+## Implementation
+
+- **Per language (plan 1).** `WorkspacePageMerge.cultures[].sharedEdited` carries Main's `edited` for each language;
+  `planWorkspaceMerge` raises `publishes-shared-draft` only where a language it publishes has a draft (a page in none
+  keeps the page's `edited`). `tests/workspace-languages.test.ts` changed with it: taking the site's Danish, nothing is
+  asked, as only English is published.
+- **At the checkpoint (plan 2).** `scheduled-in-main.ts` reads the plan its touches come from (`plannedIn`) and, for a
+  page whose latest event this write moved and whose draft the plan would publish, adds the page, with no field, to what
+  is in the way: the dialog of `789` says "Spring sale changes this on 4 January" / "Home" / *Save anyway*, *Cancel*.
+  No new sentence. A save published in the same request leaves no draft; a write publishing in a second step
+  (`askBeforeServing`) marks the page in `MainWriter.serving` and is not asked of the draft between.
+- **Asked once (plan 3).** Not asked, only the scheduler told, where the page already had a draft in a language
+  published (read at `begin`, from `edited`) and this person has an event on it in Main since the time was set and
+  since its last publish. The command line on the box (`operator`) is asked each time.
+- **Agreements (plan 4).** Scheduling names each draft agreed to as `publishes-shared-draft:<page>@<event>` in
+  `go_live_accepted` (`draftsNamed`, through a new `named` option of the go-live service). `mergeBlockers` takes a named
+  agreement over one by kind or page. Accepting again replaces a named one (`acceptedAgain`). One naming no event, kept
+  before the upgrade, or held by an approval or a release, is named at the first edit let through, at the event the
+  draft was at (`draftPinned`, `WorkspaceGoLiveRepository.agreed`); an approval's check and publish add the time's named
+  agreements to its own. A scheduled one published first (the silent writer) moves an agreement on to its own event
+  (`draftMoved`). No migration.
+- **Choices.** A draft is an item with no `field` in `scheduled`. A release is not named at scheduling, only at the
+  first edit; scheduling it, or an approved workspace, again re-agrees to the draft as it is.
+- **Gaps.** `crombolo content update` has no `--profile`, so only the local command was built and tested; the criterion
+  is unticked. A publish in Main of one language of a page that keeps a draft in another moves its latest event, and is
+  asked about as an edit. Postgres runs in CI only; the browser test `scheduled-clashes.browser.ts` (new: *Save anyway*
+  on a draft) has not run here, but the same was seen on a throwaway site.
+
