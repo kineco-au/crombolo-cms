@@ -45,7 +45,7 @@ it from there. A change is made in the back office, or in a copy of the site and
   Whether it may change or remove content is not decided.
 - **Asking first.** Whether a command that removes something on a hosted site says what it would do and waits for
   `--yes`, as `workspace publish` does.
-- **Files read from here.** `media import` and `content update --file` send what is on this computer: as a push's media
+- **Files read from here.** `media import` and `content update --set-file` send what is on this computer: as a push's media
   goes, or another way.
 
 ## Acceptance criteria
