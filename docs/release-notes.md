@@ -27,6 +27,10 @@ point at `docs/stories/`.
   props, what it drew and its time. For whoever has the Code permission, in development and where a production site turns the
   tools on as above. A preview link, a workspace's site and the live site never carry it. `docs/rendering.md`, "Developer
   tools in preview".
+- **How an address was answered (805).** The developer tools' Route tab, and `crombolo content inspect <page> --route`, say which
+  domain, language and template a page's address was matched to, the middleware that ran in order, and a redirect with the
+  component that made it; and what a visitor is sent: whether the copy is shared, for how long, and which files make it each
+  member's own. `docs/rendering.md`, "How an address was answered".
 - **Migration 169** (`AddDeveloperReports`) only adds: `developer_report`, which holds a report for five minutes.
 
 ## v0.111.1 — 2026-12-25
