@@ -303,7 +303,6 @@ it.
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `715` | A page opened as it was at a version in its history | should | M | backlog | 368, 592, 714 |
-| `833` | Whoever may publish a change may undo it (queued for 0.113.0) | should | L | in progress | — |
 | `835` | The code a workspace needs goes in as it is published | should | XL | ready | — |
 
 ### Epic T — Types and templates

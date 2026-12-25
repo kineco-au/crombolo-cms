@@ -71,7 +71,7 @@ Drawn and approved by the maintainer, 2026-12-25, with its words: <https://claud
 - [x] The *Undo* button is as the approved design, offered only to those who may.
 - [x] `crombolo revert`, in a site's own folder and with `--profile`, follows the same rule and gives the same refusal,
       with `-o json`, and a test runs it as someone who may and someone who may not.
-- [ ] `docs/changes.md` and `docs/permissions.md` say who may, with tests on SQLite and Postgres and release notes.
+- [x] `docs/changes.md` and `docs/permissions.md` say who may, with tests on SQLite and Postgres and release notes. (Postgres runs in CI.)
 
 The last waits for Postgres, which runs in CI. The browser test (`tests/browser/change-undo.browser.ts`) has not run.
 
