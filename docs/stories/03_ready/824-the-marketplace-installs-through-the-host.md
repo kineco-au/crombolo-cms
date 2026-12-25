@@ -64,7 +64,7 @@ Read in the code at 0.112.0:
 3. **`bundleAdmin`** splits what it does before the files, the files, and what it does after, so that a site with no handler runs the
    three together as today and one with a handler runs them around the job.
 4. **The routes** of the back office and of the remote's `bundle-manage` answer a job in place of a result where there is a handler.
-5. **The screens:** drawn as artboards 57 and 58, not yet approved, with working, no answer since, refused, failed and given up on, in Marketplace and Installed.
+5. **The screens:** drawn as artboards 57, 58 and 59 (on a phone), not yet approved, with working, no answer since, refused, failed and given up on, in Marketplace and Installed.
 6. **The command line,** below.
 
 **Optional, if it fits:** a short line for each installed extension, given by the host and shown on Installed.
@@ -75,6 +75,7 @@ no handler; the restart notice after a change of settings, which is 825.
 ## Acceptance criteria
 
 - [ ] The design is approved, and the screens are as drawn.
+- [ ] On a phone the Marketplace's cards stack in one column, and in Installed the details sit under the list, with nothing cut off or scrolling sideways.
 - [ ] With a handler and `runtimeInstalls` off, someone with the right to installs, upgrades and removes an extension from the back
       office. The handler is given the name, the exact version, the integrity, the job's id and who asked. Neither the `bun add` line
       nor the `installsElsewhere` link is shown.
