@@ -723,6 +723,7 @@ site (`--profile`).
   has a sensitive property of that name, or an entry the post made holds it as one. A message, an address or a record's name
   that repeats a sensitive answer is withheld too, and so is whatever an operation not performed `shows`, and its e-mail, in
   a post with a sensitive answer.
+- **What it logged** is kept with it and listed in *Logs* ([`logging.md`](logging.md), "What a preview logged"; story 803).
 - **Bounds:** the newest 50 posts of a visit in each workspace, 500 characters of a value, 50 fields, and 40,000 characters
   in all for a post.
 

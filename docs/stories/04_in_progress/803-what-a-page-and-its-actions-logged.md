@@ -44,15 +44,34 @@ Drawn and approved by the maintainer, 2026-12-24, with its words: <https://claud
 
 ## Acceptance criteria
 
-- [ ] A line written by a component during a developer render is listed with its level and that
+- [x] A line written by a component during a developer render is listed with its level and that
       component, and one written by an action with its post.
-- [ ] Crombolo's warnings and errors for that page and its posts are listed, and its information lines only with *Show
+- [x] Crombolo's warnings and errors for that page and its posts are listed, and its information lines only with *Show
       everything* on.
-- [ ] A line written by another person's request, or by a background job, is not listed. One written in `after()` is, with
+- [x] A line written by another person's request, or by a background job, is not listed. One written in `after()` is, with
       what asked for it.
-- [ ] With the tools off, `console` is untouched.
-- [ ] Past the limit the oldest go, and the panel says how many.
-- [ ] The log and the server's output hold the same lines they did before this story.
-- [ ] **The command line:** `crombolo content inspect <page> --logs`, with `--everything` for Crombolo's information lines. `cli:spec` updated.
-- [ ] The back office is as drawn, with its words.
+- [x] With the tools off, `console` is untouched.
+- [x] Past the limit the oldest go, and the panel says how many.
+- [x] The log and the server's output hold the same lines they did before this story.
+- [x] **The command line:** `crombolo content inspect <page> --logs`, with `--everything` for Crombolo's information lines. `cli:spec` updated.
+- [x] The back office is as drawn, with its words.
 - [ ] Tests on SQLite and Postgres, a browser test, `docs/logging.md`, release notes.
+
+## Implementation
+
+- **The recorder** is `packages/render/src/developer-lines.ts`: `console` is wrapped only while a page or a post is recorded, and a line goes to the
+  recorder of the async scope that wrote it. Crombolo's lines come from a log sink beside the file's and the console's
+  (`logging.ts`). A job woken by a request runs outside its scope.
+- **Kept** as `logs` in the report and in the post's scratch record. No migration. What `after()` writes is added by an update alone, so a row that has
+  gone stays gone.
+- **A workspace's process** sends its lines back as `logged`, before the answer they are of.
+- **The panel:** `developer-tools-logs.js` and `developer-tools-logs-model.js`. It lists the lines of every post *Activity* lists, as a post that
+  redirects belongs to another page. The command lists those of the page asked for, as `--activity` does.
+- **Choices:** a post's link opens it in *Activity*. A middleware's line has its name, with nothing to select. A post's own Crombolo
+  line reads *Crombolo, SignUpForm, posted 14:02:11*. A size in all, beside the two hundred, for the row's sake. A line over 20,000 characters in a
+  post is not kept. The panel reads again for some thirty seconds while `after()` has not ended.
+- **The command, in a site folder,** prints what the page's code writes on stderr, so that `-o json` stays its answer alone.
+- **Gaps:** see `docs/logging.md`, "What a preview logged", *Not listed*.
+- **Seen in a browser,** 2026-12-25, on the Harbourstone site in a workspace: a page's and a post's lines, one from `after()`, each level, a line
+  selected, a post opened, *Show everything* remembered after a reload, and nothing logged. *The newest 200 of 348* was not seen, only tested.
+- **Unticked:** Postgres, and `tests/browser/developer-logs.browser.ts`, run in CI.
