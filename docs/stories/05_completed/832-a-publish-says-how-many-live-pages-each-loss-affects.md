@@ -56,7 +56,7 @@ Planned 2026-12-25 with the maintainer.
 - [x] They are counted in a few queries for the whole plan, not one for each item or page.
 - [x] `crombolo workspace status` and `crombolo workspace publish --dry-run` say them, in a site's own folder and with
       `--profile`, with `-o json`, and a test runs each.
-- [ ] They are in the supported API and `docs/changes.md`, with tests on SQLite and Postgres and release notes.
+- [x] They are in the supported API and `docs/changes.md`, with tests on SQLite and Postgres and release notes. (Postgres runs in CI.)
 
 ## Implementation
 
