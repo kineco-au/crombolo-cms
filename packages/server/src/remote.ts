@@ -133,6 +133,7 @@ import { createMediaLibraryRoutes } from './remote-media-library.ts'
 import { createMemberRoutes } from './remote-members.ts'
 import { createMembersFileRoutes } from './remote-members-file.ts'
 import { createMembersHeldRoutes } from './remote-members-held.ts'
+import { REMOTE_API_PATH, REMOTE_DISCOVERY_PATH } from './remote-paths.ts'
 import type { PeopleExchange } from './remote-people.ts'
 import { createPublishedRoutes } from './remote-published.ts'
 import { createReceivedRoutes } from './remote-received.ts'
@@ -149,7 +150,6 @@ import { publishSchema, type SchemaStore } from './schema-store.ts'
 import { openSecret, sealSecret, usableSecretKey } from './secrets.ts'
 import type { SettingsScope } from './settings-edits.ts'
 import { exportSite } from './site-file.ts'
-import { REMOTE_DISCOVERY_PATH } from './site-public.ts'
 import { replaceSummary } from './site-replace.ts'
 import { SITE_SEARCHES, type SiteSearchesHost } from './site-searches.ts'
 import { createSiteTablesRoutes, type TablesSource } from './site-tables.ts'
@@ -167,8 +167,7 @@ import { workspaceHeaderOf } from './workspace-header.ts'
 import { lockedRefusal, mayUse, STAGED_WHOLE, sentReadOnly } from './workspaces.ts'
 
 export const REMOTE_PROTOCOL_VERSION = '1'
-export { REMOTE_DISCOVERY_PATH }
-export const REMOTE_API_PATH = '/crombolo/remote/v1'
+export { REMOTE_API_PATH, REMOTE_DISCOVERY_PATH }
 
 /** How long a finished job's file stays downloadable, and its row with it. */
 const JOB_FILE_SECONDS = 60 * 60

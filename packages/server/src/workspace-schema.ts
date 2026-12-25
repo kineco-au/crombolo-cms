@@ -83,6 +83,7 @@ import {
   mergeDatabaseFile,
   mergeKeyedLines,
 } from './database-files.ts'
+import { mergeTypeDefinition } from './definition-merge.ts'
 import {
   componentDefinitionFiles,
   DefinitionsRefused,
@@ -92,7 +93,6 @@ import {
   isMainOnlyKey,
   isMemberTypeKey,
   isWorkflowKey,
-  mergeTypeDefinition,
   openDefinitionTree,
   saidOf,
   shownProblems,

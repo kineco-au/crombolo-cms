@@ -9,7 +9,7 @@ import {
   type BuiltInMediaType,
   SYSTEM_CONTENT_TYPES,
   SYSTEM_MEDIA_TYPES,
-} from '@crombolo/data'
+} from '@crombolo/data/store'
 import type { SchemaContentType, SchemaDataType, SchemaProperty } from './model.ts'
 
 /** Every seeded data type, in the file vocabulary; the seed is the one definition. */

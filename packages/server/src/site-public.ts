@@ -10,9 +10,9 @@ import { SCRIPTING_FILE, serveStaticFile } from '@crombolo/backoffice-host'
 import { hashedAddress, splitHashedAddress } from '@crombolo/render'
 import { BUNDLE_SECTIONS, hashFile, type PublicSource } from '@crombolo/transfer'
 import { isSitePath } from './middleware.ts'
+import { REMOTE_DISCOVERY_PATH } from './remote-paths.ts'
 
-/** Where a CLI finds out what a server is: never a site's to answer. */
-export const REMOTE_DISCOVERY_PATH = '/.well-known/crombolo-remote'
+export { REMOTE_DISCOVERY_PATH }
 
 /** Above this, `site build` says what is making the bundle heavy. */
 export const PUBLIC_WARNING_BYTES = 100 * 1024 ** 2

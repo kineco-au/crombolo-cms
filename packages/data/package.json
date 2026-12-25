@@ -19,6 +19,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./store": "./src/store.ts",
     "./tables-builder": "./src/custom-tables/builder.ts"
   },
   "files": [

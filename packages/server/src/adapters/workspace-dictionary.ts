@@ -14,9 +14,13 @@ import type {
 import { normaliseUuid } from '@crombolo/core'
 import { type Db, DictionaryRepository, WorkspaceFileRepository } from '@crombolo/data'
 import { anythingScheduled, filesInTheWay } from '../scheduled-in-main.ts'
+import { readDictionaryLines, WORKSPACE_DICTIONARY } from './workspace-dictionary-read.ts'
 
-/** Where a workspace keeps its dictionary among its files. */
-export const WORKSPACE_DICTIONARY = 'content/dictionary.jsonl'
+export {
+  readDictionaryLines,
+  WORKSPACE_DICTIONARY,
+  workspaceDictionary,
+} from './workspace-dictionary-read.ts'
 
 /** The dictionary as the file holds it: a line per item, by name. Pure. */
 export function writeDictionaryLines(items: readonly DictionaryItemModel[]): string {
@@ -32,19 +36,6 @@ export function writeDictionaryLines(items: readonly DictionaryItemModel[]): str
     )
     .map((line) => `${line}\n`)
     .join('')
-}
-
-/** The items a file holds; a line that is not one is left out. Pure. */
-export function readDictionaryLines(text: string): DictionaryItemModel[] {
-  const out: DictionaryItemModel[] = []
-  for (const line of text.split('\n')) {
-    if (!line.trim()) continue
-    try {
-      const item = JSON.parse(line) as DictionaryItemModel
-      if (item.key && item.name) out.push(item)
-    } catch {}
-  }
-  return out
 }
 
 /** Main's dictionary, as a workspace's file holds it. */
@@ -238,25 +229,6 @@ export async function applyDictionaryLines(tx: Db, text: string): Promise<void> 
   const keep = new Set(wanted.map((w) => normaliseUuid(w.key)))
   const gone = now.filter((i) => !keep.has(normaliseUuid(i.key)))
   for (const item of gone.reverse()) await repo.delete(item.key).catch(() => 'NotFound')
-}
-
-/** The dictionary a workspace's site renders with (story 392): its own, else Main's. */
-export async function workspaceDictionary(db: Db, workspaceId: number) {
-  const text = (await new WorkspaceFileRepository(db).files(workspaceId, WORKSPACE_DICTIONARY)).get(
-    WORKSPACE_DICTIONARY,
-  )
-  if (text === undefined) return undefined
-  const items = readDictionaryLines(text)
-  const byKey = new Map(items.map((i) => [normaliseUuid(i.key), i]))
-  const translations = new Map<string, Map<string, string>>()
-  for (const item of items)
-    translations.set(item.name, new Map(item.translations.map((t) => [t.isoCode, t.translation])))
-  const outline = items.map((i) => ({
-    key: normaliseUuid(i.key),
-    name: i.name,
-    parentName: i.parentKey ? (byKey.get(normaliseUuid(i.parentKey))?.name ?? null) : null,
-  }))
-  return { translations, outline }
 }
 
 /**
