@@ -40,6 +40,7 @@ import {
   isDeferredSource,
 } from './deferred.ts'
 import {
+  currentReads,
   type DrawnEntry,
   drawnMarkup,
   handedDrawn,
@@ -47,7 +48,7 @@ import {
   outsideDrawing,
   recordDrawn,
 } from './developer-render.ts'
-import { drawnReport, type FoundComponent } from './developer-report.ts'
+import { drawnData, drawnReport, type FoundComponent } from './developer-report.ts'
 import type { EmailProps, EmailRenderResult } from './email.ts'
 import { type ExtensionFieldsPort, NO_EXTENSION_FIELDS } from './extension-fields.ts'
 import { formsScope, rememberFormFile } from './form-component.ts'
@@ -552,7 +553,7 @@ export class Renderer {
       await this.#componentsDrawn(drawing.entries),
       (error) => this.describeError(error).message,
     )
-    const drawn: DrawnReport = { ms, components }
+    const drawn: DrawnReport = { ms, components, data: await drawnData(content, drawing) }
     if (result.status === 'error') {
       const { message, location } = this.describeError(result.error)
       drawn.error = { message, ...(location ? { location: this.#onSite(location) } : {}) }
@@ -704,6 +705,11 @@ export class Renderer {
     const menu = (alias: string) => menus.get(alias.trim().toLowerCase())?.items ?? []
     const root = nav.ancestors(content).at(-1) ?? content
     const settings = (await this.#cache.settings(root.key, culture)) ?? null
+    currentReads()?.draws(content, {
+      settings,
+      member,
+      language: culture ?? snapshot.defaultCulture ?? null,
+    })
     const origin = (request.origin ?? 'http://localhost').replace(/\/$/, '')
     const props: PageProps = {
       model: content,

@@ -14,6 +14,7 @@ export {
   type RefusalStatus,
   type ReportComponent,
   type ReportDrawing,
+  type ReportProperty,
   Result,
   reportText,
 } from '@crombolo/common'

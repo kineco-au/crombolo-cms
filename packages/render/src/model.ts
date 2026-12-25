@@ -9,6 +9,8 @@
 
 import { type FieldError, isFileTreeAlias, type Product, type TemporaryOrder } from '@crombolo/core'
 import type { PropertiesFor } from './definitions.ts'
+import { heldByShop, resolving, type SaysSource, type ValueSource } from './developer-reads.ts'
+import { currentReads } from './developer-render.ts'
 import type { RawHtml } from './html.ts'
 import type { MediaWithCrops } from './media.ts'
 import type { MenuItem } from './menus.ts'
@@ -51,6 +53,9 @@ export interface PublishedProperty {
   /** The data type's configuration, for converters that depend on it. */
   config?: Record<string, unknown>
 }
+
+/** How a value found is given: as `value()`, as `text()`, or for a report, which asks no shop. */
+type Reading = 'value' | 'now' | 'report'
 
 export interface PublishedContentInit {
   key: string
@@ -161,6 +166,23 @@ export class PublishedContent<Properties = any> {
       property.config,
     )
 
+  #as(reading: Reading, property: PublishedProperty): unknown {
+    if (reading === 'now') return this.#convertNow(property)
+    return reading === 'report' && heldByShop(property)
+      ? referencesOf(property)
+      : this.#convert(property)
+  }
+
+  static {
+    resolving.value = (content, alias, options) => {
+      let source: ValueSource = { from: 'nothing' }
+      const value = content.#resolve(alias, options, 'report', (said) => {
+        source = said
+      })
+      return { value, source }
+    }
+  }
+
   /**
    * A Media Picker's picks as a list, whether the picker allows one or many.
    * Media is looked up as it is read (story 197): `await model.media('hero')`.
@@ -183,14 +205,17 @@ export class PublishedContent<Properties = any> {
     alias: Alias,
     options: ValueOptions = {},
   ): ReferencesOf<ValueOf<Properties, Alias>> {
+    currentReads()?.read(this, alias)
     return referencesOf(this.#find(alias, options)) as ReferencesOf<ValueOf<Properties, Alias>>
   }
 
   getProperty(alias: AliasOf<Properties>): PublishedProperty | undefined {
+    currentReads()?.read(this, alias)
     return this.properties.find((property) => property.alias === alias)
   }
 
   hasValue(alias: AliasOf<Properties>, options: ValueOptions = {}): boolean {
+    currentReads()?.read(this, alias)
     const found = this.#find(alias, options)
     return found !== undefined && found.value !== null && found.value !== ''
   }
@@ -207,24 +232,52 @@ export class PublishedContent<Properties = any> {
   }
 
   #read(alias: string, options: ValueOptions, now = false): unknown {
-    const convert = now ? this.#convertNow : this.#convert
+    const said = currentReads()?.value(this, alias, options)
+    return this.#resolve(alias, options, now ? 'now' : 'value', said)
+  }
+
+  #resolve(alias: string, options: ValueOptions, reading: Reading, said?: SaysSource): unknown {
     const exact = this.#find(alias, options)
-    if (exact && exact.value !== null && exact.value !== '') return convert(exact)
+    if (exact && exact.value !== null && exact.value !== '') {
+      said?.({ from: 'own', property: exact })
+      return this.#as(reading, exact)
+    }
 
     switch (options.fallback) {
       case 'defaultValue':
+        said?.({ from: options.default === undefined ? 'nothing' : 'default' })
         return options.default ?? null
       case 'language': {
         for (const culture of this.#fallbackChain) {
           const found = this.#find(alias, { ...options, culture })
-          if (found && found.value !== null && found.value !== '') return convert(found)
+          if (found && found.value !== null && found.value !== '') {
+            said?.({ from: 'language', property: found })
+            return this.#as(reading, found)
+          }
         }
         break
       }
       case 'ancestors': {
         for (const ancestor of this.#ancestors) {
-          const found = ancestor.#read(alias, { ...options, fallback: 'none' }, now)
-          if (found !== null && found !== undefined && found !== '') return found
+          let source: ValueSource | undefined
+          const found = ancestor.#resolve(
+            alias,
+            { ...options, fallback: 'none' },
+            reading,
+            said &&
+              ((its) => {
+                source = its
+              }),
+          )
+          if (found !== null && found !== undefined && found !== '') {
+            if (source)
+              said?.(
+                source.from === 'own'
+                  ? { ...source, from: 'ancestor', page: ancestor.name }
+                  : source,
+              )
+            return found
+          }
         }
         break
       }
@@ -232,7 +285,11 @@ export class PublishedContent<Properties = any> {
         break
     }
 
-    if (options.default !== undefined) return options.default
+    if (options.default !== undefined) {
+      said?.({ from: 'default' })
+      return options.default
+    }
+    said?.({ from: 'nothing' })
     return exact?.value ?? null
   }
 

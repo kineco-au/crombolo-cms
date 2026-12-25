@@ -4,14 +4,19 @@
  */
 import {
   type ReportComponent,
+  type ReportData,
   type ReportDrawing,
+  type ReportElement,
   type ReportNote,
+  type ReportProperty,
   type ReportWriter,
   reportWriter,
 } from '@crombolo/common'
+import { SINGLE_BLOCK_EDITOR_ALIAS } from '@crombolo/core'
+import { heldByShop, resolving, type ValueSource } from './developer-reads.ts'
 import type { Drawing, DrawnEntry } from './developer-render.ts'
 import { RawHtml } from './html.ts'
-import { MediaWithCrops, PublishedMedia } from './media.ts'
+import { ImageCropperValue, MediaWithCrops, PublishedMedia } from './media.ts'
 import { PublishedContent } from './model.ts'
 import { PublishedElement, RichTextValue } from './values.ts'
 
@@ -178,4 +183,121 @@ export function drawnReport(
     ;(parent?.children ?? roots).push(node)
   }
   return { html: page, components: together([roots]) }
+}
+
+// ------------------------------------------------------------------ what it was given
+
+/** What the values of a page and its blocks come to, beside the props. */
+const MOST_DATA = 200_000
+
+/** The blocks a value holds, counted: each drawn is listed by itself. */
+class HeldBlocks {
+  constructor(readonly count: number) {}
+}
+
+/** As `describeValue`, with a file by its address and blocks by how many. */
+function describeData(value: object): ReportNote | undefined {
+  if (value instanceof HeldBlocks) return { $: 'blocks', count: value.count }
+  if (value instanceof ImageCropperValue)
+    return value.src ? { $: 'media', url: value.src } : undefined
+  const note = describeValue(value)
+  if (note?.$ !== 'media') return note
+  const { url } = value instanceof MediaWithCrops ? value.media : (value as PublishedMedia)
+  return url ? { ...note, url } : note
+}
+
+interface Read {
+  alias: string
+  value: unknown
+  source: ValueSource
+}
+
+/** Each read once its value is there: rich text as its markup, and '' as nothing. */
+const settled = (reads: readonly Read[]): Promise<Read[]> =>
+  Promise.all(
+    reads.map(async ({ alias, value, source }) => {
+      const given = await Promise.resolve(value).catch((error) => error)
+      const editor = 'property' in source ? source.property.editorAlias : undefined
+      const shown =
+        given === '' || given === undefined
+          ? null
+          : given instanceof RichTextValue
+            ? given.markup
+            : editor === 'Umbraco.BlockList' || editor === 'Umbraco.BlockGrid'
+              ? new HeldBlocks(Array.isArray(given) ? given.length : 0)
+              : editor === SINGLE_BLOCK_EDITOR_ALIAS && given
+                ? new HeldBlocks(1)
+                : given
+      return { alias, value: shown, source }
+    }),
+  )
+
+/** A value read for the report alone, whose failing is only ever its own. */
+function attempt<T>(read: () => T): T | Error {
+  try {
+    return read()
+  } catch (error) {
+    return error instanceof Error ? error : new Error(String(error))
+  }
+}
+
+/** A block's properties: it has no fallback, so each is its own or nothing. */
+const readsOf = (element: PublishedElement): Read[] =>
+  [...new Set(element.properties.map(({ alias }) => alias))].map((alias) => {
+    const property = element.properties.find((one) => one.alias === alias)
+    if (!property || property.value === null || property.value === '')
+      return { alias, value: null, source: { from: 'nothing' } }
+    const value = attempt(() =>
+      heldByShop(property) ? element.references(alias) : element.value(alias),
+    )
+    return { alias, value, source: { from: 'own', property } }
+  })
+
+/** What a developer render's page and blocks hold, and what else it read. */
+export async function drawnData(content: PublishedContent, drawing: Drawing): Promise<ReportData> {
+  const { asked, settings, words, drawn } = drawing.reads
+  const aliases = new Set([...content.properties.map(({ alias }) => alias), ...asked.keys()])
+  const page = [...aliases].map((alias): Read => {
+    const read = attempt(() => resolving.value?.(content, alias, asked.get(alias)?.options ?? {}))
+    return read instanceof Error || !read
+      ? { alias, value: read, source: { from: 'nothing' } }
+      : { alias, ...read }
+  })
+  const blocks = new Map(
+    drawing.entries.flatMap(({ block }) => (block ? [[block.contentKey, block] as const] : [])),
+  )
+
+  const writer = reportWriter({ describe: describeData, most: MOST_DATA })
+  const written = (reads: readonly Read[]): ReportProperty[] =>
+    reads.map(({ alias, value, source }) => ({
+      alias,
+      value: writer.value(alias, value),
+      from: source.from,
+      ...('property' in source ? { culture: source.property.culture } : {}),
+      ...('page' in source ? { page: source.page } : {}),
+    }))
+  const element = async (one: PublishedElement): Promise<ReportElement> => ({
+    type: one.contentType.alias,
+    properties: written(await settled(readsOf(one))),
+  })
+
+  const data: ReportData = {
+    properties: written(await settled(page)),
+    blocks: {},
+    language: drawn?.language ?? content.culture,
+    visitor: drawn?.member ? { groups: [...drawn.member.roles] } : null,
+    settings: [...settings],
+    dictionary: [...words.values()].map(({ key, text, wanted, culture }) => ({
+      key,
+      value: writer.value(key, text),
+      wanted,
+      culture,
+    })),
+  }
+  for (const [key, { content: own, settings }] of blocks)
+    data.blocks[key] = {
+      ...(await element(own)),
+      ...(settings ? { settings: await element(settings) } : {}),
+    }
+  return data
 }

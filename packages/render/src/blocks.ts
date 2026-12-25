@@ -132,7 +132,7 @@ async function renderBlock(
     const file = `components/content-types/${alias || '<element type>'}.tsx`
     const missing = `<div class="crombolo-block-missing" style="padding: 12px; border: 1px dashed #b45309; color: #b45309; font: 14px sans-serif;">No component renders the “${escapeHtml(alias || 'unknown')}” block. Create <code>${escapeHtml(file)}</code>. Visitors see nothing here.</div>${inside}`
     return recordDrawn(
-      { kind: 'block', name: alias, alias, missing: true, props: {}, of },
+      { kind: 'block', name: alias, alias, missing: true, props: {}, of, block: item },
       () => missing,
     )
   }
@@ -149,6 +149,7 @@ async function renderBlock(
       alias,
       props: props as unknown as Record<string, unknown>,
       of,
+      block: item,
     },
     () => renderChild((component as BlockComponent)(props) as Child),
   )

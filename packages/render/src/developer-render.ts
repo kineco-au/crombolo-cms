@@ -7,7 +7,9 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { ReportComponentKind, ReportSubject } from '@crombolo/common'
 import { isOutcome } from '@crombolo/core'
+import { DrawnReads } from './developer-reads.ts'
 import { RawHtml } from './html.ts'
+import type { BlockItem } from './values.ts'
 
 /** What is about to be drawn, as whoever draws it knows it. */
 export interface Drawn {
@@ -23,6 +25,7 @@ export interface Drawn {
   missing?: true
   props: Readonly<Record<string, unknown>>
   of?: ReportSubject
+  block?: BlockItem
 }
 
 /** One drawing, as it is recorded. */
@@ -88,6 +91,9 @@ function current(): Frame | undefined {
 
 /** Whether what is drawn here is recorded. */
 export const isDeveloperRender = (): boolean => current() !== undefined
+
+/** What the developer render under way here has read; undefined where nobody asked for one. */
+export const currentReads = (): DrawnReads | undefined => current()?.drawing.reads
 
 /** Runs what is no part of the page being drawn, such as an e-mail or another page. */
 export const outsideDrawing = <T>(run: () => T): T =>
@@ -176,6 +182,7 @@ export class Drawing {
   readonly #of = Math.random().toString(36).slice(2, 10)
   readonly #threw = new Set<unknown>()
   readonly started = performance.now()
+  readonly reads = new DrawnReads()
   over = false
 
   run<T>(draw: () => T): T {
