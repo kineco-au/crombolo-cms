@@ -63,6 +63,7 @@
         "@crombolo/deepl": "workspace:*",
         "@crombolo/delivery-client": "workspace:*",
         "@crombolo/entra": "workspace:*",
+        "@crombolo/google-analytics": "workspace:*",
         "@crombolo/mcp": "workspace:*",
         "@crombolo/next-integration": "workspace:*",
         "@crombolo/plausible": "workspace:*",
@@ -263,6 +264,14 @@
         "@crombolo/data": "workspace:*",
         "@crombolo/render": "workspace:*",
         "kysely": "0.29.6",
+      },
+    },
+    "packages/google-analytics": {
+      "name": "@crombolo/google-analytics",
+      "version": "0.111.0",
+      "dependencies": {
+        "@crombolo/core": "workspace:*",
+        "jose": "^6.2.12",
       },
     },
     "packages/mcp": {
@@ -558,6 +567,8 @@
     "@crombolo/entra": ["@crombolo/entra@workspace:packages/entra"],
 
     "@crombolo/extension": ["@crombolo/extension@workspace:packages/extension"],
+
+    "@crombolo/google-analytics": ["@crombolo/google-analytics@workspace:packages/google-analytics"],
 
     "@crombolo/mcp": ["@crombolo/mcp@workspace:packages/mcp"],
 
