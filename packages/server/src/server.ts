@@ -4322,7 +4322,7 @@ export async function createServer(
   }
 
   /**
-   * Story 802: what answers a preview's post while its person has Page tools on, and
+   * Story 802: what answers a preview's post while its person has the developer tools on, and
    * keeps what it did with their visit; any other's is answered as it is, with nothing read.
    */
   async function postWatcher(
@@ -4341,7 +4341,8 @@ export async function createServer(
     )
       return asIs
     const editor = await editorOf(request)
-    if (!editor || !developerOffice(request, editor)) return asIs
+    if (!editor || developerToolsRefusal(config, editor) || !developerOffice(request, editor))
+      return asIs
     const form = await request
       .clone()
       .formData()

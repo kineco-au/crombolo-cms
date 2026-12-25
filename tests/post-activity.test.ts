@@ -467,6 +467,15 @@ describe('a post in a preview', () => {
     await turn(h, true)
   })
 
+  test('is not kept for someone without Code, who has Page tools on', async () => {
+    const writer = await signInAsGroup(h, 'writer')
+    await enter(writer, home)
+    await turn(writer, true)
+    const before = (await rows()).length
+    expect((await send(writer, 'club.plain', { note: 'mine' })).status).toBe(303)
+    expect((await rows()).length).toBe(before)
+  })
+
   test('keeps the newest of a visit’s, and goes with it', async () => {
     for (let n = 0; n < POSTS_KEPT + 2; n++)
       await send(h, 'club.plain', { note: `n${n}` }, { json: true })
