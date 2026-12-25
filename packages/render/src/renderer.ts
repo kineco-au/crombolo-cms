@@ -546,13 +546,24 @@ export class Renderer {
     const { result, drawing, ms } = await developerRender(() =>
       this.#renderPage(content, template, culture, request),
     )
-    const { html, components } = drawnReport(
+    const { html, components, answeredBy } = drawnReport(
       drawing,
       result.status === 'ok' ? result.html : undefined,
       await this.#componentsDrawn(drawing.entries),
       (error) => this.describeError(error).message,
     )
-    const drawn: DrawnReport = { ms, components }
+    const file = this.componentPath(template)
+    const drawn: DrawnReport = {
+      ms,
+      components,
+      template: file
+        ? { file: this.#onSite(this.#shownPath(file)) }
+        : { file: null, extension: template.split('/')[0] as string },
+    }
+    if (result.status === 'outcome') {
+      const by = answeredBy(result.outcome)
+      if (by !== undefined) drawn.outcomeBy = by
+    }
     if (result.status === 'error') {
       const { message, location } = this.describeError(result.error)
       drawn.error = { message, ...(location ? { location: this.#onSite(location) } : {}) }

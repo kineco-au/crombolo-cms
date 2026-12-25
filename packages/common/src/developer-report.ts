@@ -3,6 +3,7 @@
  * developer render makes, and how a value a component was given is written in it.
  * docs/rendering.md, "What drew a page".
  */
+import type { MiddlewareStage } from './middleware.ts'
 import { namesASecret } from './secret-names.ts'
 
 /** Raised only when a report's parts change their meaning; a new part leaves it. */
@@ -93,6 +94,45 @@ export interface ReportComponent {
   children: ReportComponent[]
 }
 
+/** A middleware of the page's address (story 805), in the order the chain has it. */
+export interface ReportMiddleware {
+  name: string
+  stage: MiddlewareStage
+  /** Whether it ran as this page was drawn. One that did not has a matcher that takes the address. */
+  ran: boolean
+}
+
+/** What a signed-out visitor is sent at the page's address, as it is published (story 805). */
+export interface ReportVisitor {
+  /** `redirected`: the page sends them on. `notRendered`: it could not be drawn to tell. */
+  status: 'shared' | 'notShared' | 'membersOnly' | 'unpublished' | 'redirected' | 'notRendered'
+  /** The `Cache-Control` it is sent with; none where the site says nothing. */
+  cacheControl?: string
+  /** How many seconds a shared copy is used without asking again; null where none are said. */
+  keptFor: number | null
+  /** The files that make the page each signed-in member's own, as `components/shared/hello.tsx`. */
+  memberFiles: string[]
+  location?: string
+  message?: string
+}
+
+/** How the page's address was matched, and what a visitor there is sent (story 805). */
+export interface ReportRoute {
+  /** The path; null for a page with no address yet. */
+  address: string | null
+  /** The domain it matched, as the site has it; null where it matched none. */
+  domain: string | null
+  language: { code: string; name: string } | null
+  /** What the page's type is called. */
+  typeName: string | null
+  /** What drew it; null where its type has none. An extension's has no file. */
+  template: { file: string | null; extension?: string } | null
+  middleware: ReportMiddleware[]
+  /** Why the middleware could not be loaded, which a visitor is answered with an error for. */
+  middlewareError?: string
+  visitor: ReportVisitor
+}
+
 export interface DeveloperReport {
   version: typeof DEVELOPER_REPORT_VERSION
   id: string
@@ -103,15 +143,20 @@ export interface DeveloperReport {
   workspace: { key: string; name: string } | null
   /** `outcome`: its code answered with a redirect or a refusal. */
   status: 'drawn' | 'outcome' | 'failed' | 'noTemplate'
-  outcome?: { status: number; location?: string }
+  /** `by` is the number of the drawing whose code answered. */
+  outcome?: { status: number; location?: string; by?: number }
   error?: { message: string; location?: string }
   /** The whole render. */
   ms: number
   components: ReportComponent[]
+  route?: ReportRoute
 }
 
 /** What a render hands back for its report: all but what the server knows. */
-export type DrawnReport = Pick<DeveloperReport, 'error' | 'ms' | 'components'>
+export type DrawnReport = Pick<DeveloperReport, 'error' | 'ms' | 'components'> & {
+  template?: ReportRoute['template']
+  outcomeBy?: number
+}
 
 // ------------------------------------------------------------------ markers
 

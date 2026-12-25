@@ -101,7 +101,12 @@ export function drawnReport(
   /** An error in words, naming files a person can open. */
   say: (error: unknown) => string,
   writer: ReportWriter = reportWriter({ describe: describeValue }),
-): { html: string | undefined; components: ReportComponent[] } {
+): {
+  html: string | undefined
+  components: ReportComponent[]
+  /** The number of the drawing whose code answered with this redirect or refusal. */
+  answeredBy: (outcome: unknown) => number | undefined
+} {
   const { entries } = drawing
   const shown = (id: number) => found.get(id)?.own !== true
   const { within, placed, order, html: page } = drawing.finish(html, shown)
@@ -154,9 +159,11 @@ export function drawnReport(
       },
     })
   }
+  const listedAs = (entry: DrawnEntry) =>
+    shown(entry.id) ? entry.id : (writtenBy(entry) ?? parentOf(entry.id))
   for (const entry of entries) {
     if (entry.threw === undefined) continue
-    const id = shown(entry.id) ? entry.id : (writtenBy(entry) ?? parentOf(entry.id))
+    const id = listedAs(entry)
     const node = id === undefined ? undefined : nodes.get(id)
     if (node) node.drawing.threw ??= say(entry.threw)
   }
@@ -177,5 +184,9 @@ export function drawnReport(
     const parent = node.drawing.within === null ? undefined : nodes.get(node.drawing.within)
     ;(parent?.children ?? roots).push(node)
   }
-  return { html: page, components: together([roots]) }
+  const answeredBy = (outcome: unknown) => {
+    const entry = entries.find(({ answered }) => answered !== undefined && answered === outcome)
+    return entry && listedAs(entry)
+  }
+  return { html: page, components: together([roots]), answeredBy }
 }
