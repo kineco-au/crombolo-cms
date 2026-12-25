@@ -127,7 +127,7 @@ export class CromboloModuleEditorElement extends UmbLitElement {
     this._problem = undefined
     let answered = false
     try {
-      const stopped = await before?.(this, { name, path, content })
+      const stopped = before && (await before(this, { name, path, content }))
       const result =
         stopped ??
         (await (making ? files.create(folder, name, content) : files.save(path, content)))
