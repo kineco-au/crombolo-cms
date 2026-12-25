@@ -28,6 +28,7 @@ const METHODS = [
   'error',
   'assert',
 ] as const
+/** `trace` is never wrapped: the wrapper would be in the stack it writes. */
 const itself = () => METHODS.map((method) => Object.getOwnPropertyDescriptor(console, method))
 const own = itself()
 const same = () => {
@@ -57,6 +58,7 @@ describe('console', () => {
     first.resolve()
     await a
     expect(same()).toBe(false)
+    expect(console.trace).toBe(own[METHODS.indexOf('trace')]?.value)
     second.resolve()
     await b
     expect(same()).toBe(true)

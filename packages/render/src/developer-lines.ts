@@ -284,7 +284,8 @@ export async function sendingLines<T>(
 
 // ------------------------------------------------------------------ the console
 
-type Method = 'log' | 'info' | 'debug' | 'dir' | 'table' | 'trace' | 'warn' | 'error' | 'assert'
+/** Not `trace`, whose output would have the wrapper in its stack. */
+type Method = 'log' | 'info' | 'debug' | 'dir' | 'table' | 'warn' | 'error' | 'assert'
 
 const LEVELS: Record<Method, WrittenLine['level']> = {
   log: 'info',
@@ -292,7 +293,6 @@ const LEVELS: Record<Method, WrittenLine['level']> = {
   debug: 'info',
   dir: 'info',
   table: 'info',
-  trace: 'info',
   warn: 'warning',
   error: 'error',
   assert: 'error',

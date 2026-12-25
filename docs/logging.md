@@ -98,7 +98,7 @@ information lines.
   still not to the log's files. What Crombolo logs goes where it went. In a workspace that changed its code the site's code runs in a
   process of its own, whose `console` is shown nowhere: here is the one place its lines are.
 - **`console` is wrapped only while something is looked into:** a developer render, or a post of someone with the tools on, in
-  that process. It is `log`, `info`, `debug`, `dir`, `table` and `trace` (information), `warn`, and `error` and a failed `assert`. When
+  that process. It is `log`, `info`, `debug`, `dir` and `table` (information), `warn`, and `error` and a failed `assert`. When
   the last one ends, the same functions are put back. One that never ends is listened to for five minutes. A function the site
   puts in the place of one of these is left there.
 - **Whose line it is** comes from the async scope of the code that wrote it, so another person's request, or a job, running at the
@@ -113,8 +113,8 @@ information lines.
   ([`actions.md`](actions.md), "What a preview's posts did"): one that repeats a password is not kept, and one that repeats a sensitive
   answer reads *Withheld* to someone who may not see one. One over 20,000 characters is not looked through, and says only that it is too
   large.
-- **Not listed:** what is written with a reference to `console.log` taken before the page was asked for, with `console.write` or
-  `process.stdout`; what is written after the answer outside `after()`; and a middleware's lines where it answered in the
+- **Not listed:** what is written with a reference to `console.log` taken before the page was asked for, with `console.write`,
+  `process.stdout` or `console.trace`, whose stack would then not be the same; what is written after the answer outside `after()`; and a middleware's lines where it answered in the
   page's place, which leaves no report.
 
 The report's `logs` and each post's (`packages/common/src/developer-logs.ts`) are filled by the recorder in
