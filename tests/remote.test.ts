@@ -311,6 +311,8 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'changes',
         // Story 729: a change staged under its own name.
         'changes-named',
+        // Story 834: staged again, a source keeps the edits made in its workspace.
+        'staging-keeps-edits',
         'workspace-links',
         // Story 241: installed bundles, managed as Settings → Bundles does.
         'bundle-manage',

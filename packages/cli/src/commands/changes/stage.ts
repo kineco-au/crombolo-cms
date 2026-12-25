@@ -10,7 +10,7 @@ export default class ChangesStage extends BaseCommand {
   static override description = [
     "The site works out what changed since the source's base, what was published from it last, and stages that into the workspace, three ways against Main, to be looked at and published there. It never publishes.",
     'The first staging from a source names its base: --base now for the site as it is, or --base <change key> for the site as that change left it. Nothing is deleted unless --prune.',
-    'Staged again from the same source, it replaces the workspace it was staged into before. With --keep-edits it is merged into that workspace instead, and what was edited there is kept. Where both changed the same thing, or the workspace is locked, waiting for approval, approved or scheduled, nothing is staged and each conflict is listed.',
+    'Staged again from the same source, it replaces the workspace it was staged into before. With --keep-edits that workspace is updated instead, and what was edited there is kept. Where both changed the same thing, or the workspace is locked, waiting for approval, approved or scheduled, nothing is staged and each conflict is listed.',
   ].join('\n\n')
   static override examples = [
     '<%= config.bin %> changes stage ./site --into "CI" --source ci/main --base now --profile riverside --env staging',

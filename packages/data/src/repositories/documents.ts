@@ -2169,7 +2169,8 @@ export class DocumentRepository {
         mine: fromDbBool(c.published),
         theirs: fromDbBool(theirsCulture?.published),
         here: fromDbBool(c.published) && (await ownEvent(c.published_event_id)),
-        sharedEdited: !fresh && fromDbBool(theirsCulture?.edited),
+        sharedEdited:
+          !fresh && theirsCulture !== undefined && (await this.#draftIn(theirsId, theirsCulture)),
       })
     }
     // Story 470: a page in languages has a name in each, and its own name is only the default
@@ -7992,6 +7993,9 @@ export class DocumentRepository {
               'dcv.published',
               'dcv.edited',
               'dcv.available',
+              'dcv.language_id',
+              'dcv.published_event_id',
+              'dcv.published_name',
               'l.iso_code',
             ])
             .where('dcv.node_id', 'in', ids)
@@ -7999,6 +8003,40 @@ export class DocumentRepository {
           (row) => Number(row.node_id),
         ),
       )) ?? []
+    )
+  }
+
+  /**
+   * Whether a page has a draft in a language of Main's. One taken down is marked `edited` by that
+   * alone, so it is held against what it last published.
+   */
+  async #draftIn(
+    nodeId: number,
+    row: Pick<
+      Selectable<CoreTables['document_culture_variation']>,
+      'language_id' | 'name' | 'published' | 'edited' | 'published_event_id' | 'published_name'
+    >,
+  ): Promise<boolean> {
+    if (fromDbBool(row.published) || row.published_event_id === null) return fromDbBool(row.edited)
+    if ((row.name ?? '') !== (row.published_name ?? '')) return true
+    const own = Number(row.published_event_id)
+    const shared = Math.max(own, (await this.#publishedEventId(nodeId)) ?? 0)
+    const newest = await this.#read('id', 'newest-values', nodeId, async (ids) =>
+      grouped(
+        await this.#db.q
+          .selectFrom('property_value')
+          .select((eb) => ['node_id', 'language_id', eb.fn.max('event_id').as('event_id')])
+          .where('node_id', 'in', ids)
+          .where('workspace_id', 'is', null)
+          .groupBy(['node_id', 'language_id'])
+          .execute(),
+        (value) => Number(value.node_id),
+      ),
+    )
+    return (newest ?? []).some((value) =>
+      value.language_id === null
+        ? Number(value.event_id) > shared
+        : Number(value.language_id) === Number(row.language_id) && Number(value.event_id) > own,
     )
   }
 

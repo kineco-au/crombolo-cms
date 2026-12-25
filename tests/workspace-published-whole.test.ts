@@ -373,6 +373,24 @@ describe(`what a merge makes of each page (${dialectUnderTest}, story 793)`, () 
     expect(await s.live(fresh)).toEqual({ [EN]: 'Six', [DA]: 'Seks' })
   }, 60_000)
 
+  test('a language brought back is held up by a draft in Main alone, also once another is published', async () => {
+    const s = await site()
+    const back = await s.page({ [EN]: 'Five', [DA]: 'Fem' })
+    await s.unpublish(back, {}, [DA])
+    await s.save(back, { [EN]: 'Five', [DA]: 'Fem ny' })
+    await s.send('PUT', `${V1}/document/${back}/publish`, { publishSchedules: [{ culture: EN }] })
+    const ws = await s.opened()
+    await s.send(
+      'POST',
+      `${PUBLISHING}/bring-back`,
+      { page: back, cultures: [DA] },
+      { workspace: ws },
+    )
+    expect((await s.plan(ws)).findings.map(({ id }) => id)).toEqual([
+      `publishes-shared-draft:${back}`,
+    ])
+  }, 60_000)
+
   test('a Library item as a page', async () => {
     const s = await site()
     const banner = await s.item('Banner')
