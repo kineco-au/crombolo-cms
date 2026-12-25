@@ -110,6 +110,7 @@ import {
   type ImportToStage,
 } from './import-staging.ts'
 import { answerInbox, createInbox, INBOX, INBOX_FILTERS, INBOX_TRANSLATIONS } from './inbox.ts'
+import { letGo } from './let-go.ts'
 import type { InstallOutcome } from './marketplace.ts'
 import { MediaFileStore, mediaStoreFor } from './media-files.ts'
 import { type MediaStore, streamOf } from './media-store.ts'
@@ -1304,6 +1305,7 @@ export function createRemote(options: RemoteOptions): Remote {
       try {
         read = readBundle(dir, config.siteDir)
         carried = read.carried
+        letGo(read.set.nodes.length)
         structural = carriesSections(carried)
         // A bundle's value migrations are code too (story 300), and so are its templates (336).
         code = [

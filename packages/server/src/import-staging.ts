@@ -16,6 +16,7 @@ import { ApprovalRefused } from './approvals.ts'
 import { codeFilesOf } from './change-code.ts'
 import type { ChangeTransfer, StagedContent } from './change-transfer.ts'
 import type { CromboloConfig } from './config.ts'
+import { letGo } from './let-go.ts'
 import { RequestRefused, type WorkspaceRequests } from './workspace-requests.ts'
 
 export type { StagedContent }
@@ -230,6 +231,7 @@ export function createImportStaging(options: ImportStagingOptions) {
         staged.detail ? `${staged.title}. ${staged.detail}` : staged.title,
         staged.status,
       )
+    letGo(staged.pages.length)
     const notStaged = [...staged.leftOut]
     const said = staged.notes?.length ? { notes: staged.notes.map((n) => n.says) } : {}
     if (staged.conflicts.length > 0 && !staged.workspace)

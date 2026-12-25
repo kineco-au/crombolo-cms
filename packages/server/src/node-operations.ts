@@ -69,6 +69,7 @@ import { installedExtensions, upgradedSince, waitingIn } from './extension-versi
 import { createFileIntake, TemporaryFileMissingError } from './file-intake.ts'
 import { createFileItemCheck, type FileWinners } from './file-items.ts'
 import { kindGate } from './kinds-in-main.ts'
+import { letGo } from './let-go.ts'
 import type { MediaFileStore } from './media-files.ts'
 import { createPageComments, type PageComments } from './page-comments.ts'
 import { createRedirectTracker, NO_REDIRECT_TRACKING, type RedirectTracker } from './redirects.ts'
@@ -603,10 +604,13 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
           ),
         }
       const findings = new Map<number, MergeFinding[]>()
+      let planning = 0
       for (const workspace of list) {
-        const { found } = await planned(workspace)
+        const { plan, found } = await planned(workspace)
+        planning += plan.pages.length
         if (found.length > 0) findings.set(workspace.id, found)
       }
+      letGo(planning)
       // Story 659: a live file a staged change's own replaces is a change to its media.
       const kept = (
         await Promise.all(
