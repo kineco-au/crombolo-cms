@@ -51,10 +51,41 @@ The switcher is two links always in view, not a menu, so nothing asks "as it ope
 
 - [ ] The label between the two sites, the reason the live site isn't answering and the Inbox's count change, with no
       reload, at each of the times above.
-- [ ] None of them sends the live site a request.
-- [ ] A hidden tab asks nothing, and everything that shows the answer shares one request.
+- [x] None of them sends the live site a request.
+- [x] A hidden tab asks nothing, and everything that shows the answer shares one request.
 - [ ] A site with no live site named makes no more requests than before.
 - [ ] What is shown changes in place, without moving focus.
-- [ ] A read that fails or is late changes nothing on screen.
-- [ ] No command: it adds no operation.
-- [ ] Unit tests of when it asks; `docs/extensions.md`, "The live site", says when a handler is asked; release notes.
+- [x] A read that fails or is late changes nothing on screen.
+- [x] No command: it adds no operation.
+- [x] Unit tests of when it asks; `docs/extensions.md`, "The live site", says when a handler is asked; release notes.
+
+## Implementation
+
+- **When it asks** is `live-site-asks-model.js`, no DOM, tested with a clock the test turns
+  (`tests/live-site-asks.test.ts`, `tests/support/test-clock.ts`). The read at load counts as the first, so
+  nothing asked in the first 30 seconds is made before then. A wait already pending takes every ask after it.
+  Each read starts the five minutes again. Hiding the tab drops the pending ask and the timer; showing it
+  asks, at once or once 30 seconds from the last read are up.
+- **What asks** is `keepCurrent` in `live-site.js`, started by `onInit` only after an answer names a live
+  site, so a site with none starts no timer and adds no listener: `visibilitychange`, `crombolo:published`,
+  `crombolo:inbox-changed` (raised by the Inbox's server event, by sending for approval and as the tab shows),
+  and `navigationend` when the section changes (`section/<x>` or `live/section/<x>`); a move within a section
+  does not ask.
+- **The read** is `readAgain`: the same `GET <plugin>/api/live-site`, never the check. It shows its answer
+  only if it answered, if no newer read began and if nothing else set `liveSiteState` while it was out (a check,
+  the Inbox's list); an answer equal to what is shown tells no one. The switcher, its mark and the Inbox's count
+  follow `liveSiteState` already; nothing else changed for them.
+- **Docs:** `docs/extensions.md`, "The live site", "When they are asked"; `docs/backoffice-hosting.md`, "The two
+  sides", "Read again"; release notes.
+- **Gap:** Umbraco's own Publish and Unpublish buttons raise no `crombolo:published` (only calls of
+  `@crombolo/crombolo/publishing` do), so after them the read comes with the next move to another section, the
+  tab shown again, the Inbox changing or the five minutes. Following them would mean Umbraco's
+  `request-reload-structure-for-entity`, which also follows every save.
+- **Gap:** the live Inbox count (`toReview`) and the state come from what this site last learned from the live
+  site, which only a check or a live Inbox read changes; a read shows that, and an extension's `state` and
+  `between` as they answer now.
+- **Seen** on a site naming a live site that does not answer: one `GET` at load; a move to another section
+  inside 30 seconds of load read at 30 seconds; `crombolo:published` read at once; a hidden tab asked nothing for
+  a publish and a move, and read as it showed; no `POST …/check` at all. Not seen: a label changing on screen
+  (no handler answering `between` there), focus kept, and a site with no live site named (read in the code).
+
