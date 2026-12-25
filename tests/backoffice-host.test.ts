@@ -8,8 +8,11 @@ import {
   isSpaRoute,
   type PackageManifest,
   PLUGIN_PATH_PLACEHOLDER,
+  renderAgentShell,
   renderBackOfficeShell,
+  renderDeviceShell,
   renderLoginShell,
+  renderRemoteApprovalShell,
   resolveGraphic,
   resolveStaticFile,
   toResponseModels,
@@ -245,6 +248,18 @@ describe('shell', () => {
     expect(html).not.toContain('disable-local-login')
   })
 
+  test('the approval pages are dark before their script has loaded, with the light-lettered logo', () => {
+    for (const html of [
+      renderDeviceShell(paths, importmap, { title: 'B', userCode: '"><b>' }),
+      renderAgentShell(paths, importmap, { title: 'B', request: 'r' }),
+      renderRemoteApprovalShell(paths, importmap, { title: 'B', job: 'j' }),
+    ]) {
+      expect(html).toContain('background-color: var(--crombolo-sunrise-sky, #28120a)')
+      expect(html).toMatch(/logo-image="[^"]*graphics\/login-logo-alternative-dark"/)
+      expect(html).not.toContain('"><b>')
+    }
+  })
+
   test('the login shell carries the return url so sign-in resumes the flow', () => {
     const html = renderLoginShell(paths, importmap, {
       defaultUiLanguage: 'en-US',
@@ -354,13 +369,22 @@ describe('graphics', () => {
     }
   })
 
-  test('the sign-in page finds the look it shares with the dialog, wherever the back office is', async () => {
-    const page = await Bun.file('packages/backoffice-host/assets/login.js').text()
-    const shared = /from '(\.\.\/[^']+sunrise\.js)'/.exec(page)?.[1] as string
-    for (const at of [paths, createBackOfficePaths({ backOfficePath: '/admin' })]) {
-      const { pathname } = new URL(shared, `https://site.test${at.backOfficePath}/login/login.js`)
-      expect(resolveStaticFile(at, pathname)?.file).toEndWith('plugin/sign-in/sunrise.js')
-    }
+  test.each([
+    ['login.js', ['sunrise.js']],
+    ['device.js', ['approval-page.js', 'sunrise.js']],
+    ['agent.js', ['approval-page.js', 'sunrise.js']],
+    ['remote-approval.js', ['approval-page.js', 'sunrise.js']],
+  ])('%s finds the look it shares, wherever the back office is', async (script, files) => {
+    const page = await Bun.file(`packages/backoffice-host/assets/${script}`).text()
+    const shared = [...page.matchAll(/from '(\.\.\/[^']+)'/g)].map((found) => found[1] as string)
+    expect(shared.map((path) => path.split('/').at(-1) as string)).toEqual(files)
+    for (const at of [paths, createBackOfficePaths({ backOfficePath: '/admin' })])
+      for (const path of shared) {
+        const { pathname } = new URL(path, `https://site.test${at.backOfficePath}/login/${script}`)
+        expect(resolveStaticFile(at, pathname)?.file).toEndWith(
+          `plugin/sign-in/${path.split('/').at(-1)}`,
+        )
+      }
   })
 
   test("no longer serves Umbraco's login illustration, which nothing asked for", () => {
