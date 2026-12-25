@@ -1410,7 +1410,7 @@ Story 799. The components that drew a page's draft, as `content inspect` prints 
 
 | | |
 | --- | --- |
-| `POST <api>/environments/{id}/inspect/{page}[?culture=<code>]` | draws the page and answers its report: `version`, `id`, `made`, `page`, `workspace`, `status`, `ms`, `components`, `data`, `route`, and `head`, what its head says, where a page was drawn ([`rendering.md`](rendering.md#what-drew-a-page)) |
+| `POST <api>/environments/{id}/inspect/{page}[?culture=<code>][&types=settled]` | draws the page and answers its report: `version`, `id`, `made`, `page`, `workspace`, `status`, `ms`, `components`, `data`, `route`, `problems`, what is wrong with its code, and `head`, what its head says, where a page was drawn. `types=settled` waits for a type check that is running ([`rendering.md`](rendering.md#what-drew-a-page)) |
 
 - **`{page}`** is a key, or a path encoded as one segment. `Crombolo-Workspace` names a workspace by its key.
 - **Who:** a person, or CI whose rule's groups give it the area, with Code and Read on the page; else 403 `forbidden`. A

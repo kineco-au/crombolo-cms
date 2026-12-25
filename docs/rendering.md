@@ -1966,6 +1966,34 @@ one: Main's preview and a workspace's.
 - **The outline** is round everything between a component's markers, which may be text or several elements, in a closed shadow
   root at the end of `<html>`. A part that arrives later is found as it arrives.
 
+### A page's problems
+
+What is wrong with a page's code, in one list (story 806): `problems` in a report, *Problems* in the panel, and
+`crombolo content inspect <page> --problems`. The code's problems alone: content, such as a picture with no alternative text,
+is not looked at.
+
+- **Type errors** in the files the page used: those its components are in, and what those import. They are the findings of the
+  type check that live reload runs in development, `crombolo components check`'s `tsc`. One in a file no component is in is
+  listed by the nearest component that imports it. An error in a type's definition (`homePage.type.ts`), which a page reads
+  only as a type, is not the page's.
+- **Missing components:** a block whose type has none, as the preview's placeholder says; the page's own type with none; and
+  each `<Gap>` the page drew, with its reason, by the component it is in.
+- **No words:** a dictionary item a component or a form's type asked for that is empty, there being no item or no words in the
+  language or those it falls back to. One another language stands in for is not listed, nor is a `{#key}` in a page's content.
+- **A template that throws** is said first, and counts as one.
+- **Whether types were checked** is `problems.types.state`: `checked`; `checking`; `unchecked`; or `off`, on a site that is not
+  in development. `note` says why. A file that does not parse stops `tsc` checking any types, a workspace that changed anything
+  under `components/` or `schema/` does not draw from the files checked, and with live reload off nothing checks them: each is
+  `unchecked`. The panel says *Types were not checked.*, except beside other problems on a site that is not in development.
+- **The preview never waits for the check.** A report made during one says `checking`; when it ends the kept report is put
+  right, and the panel, which says *Checking types…*, reads it again each second until then.
+- **The command waits,** and with live reload off runs the check itself in development. It exits 20 (`problems_found`) where
+  there are any problems and 0 where there are none, also where types were not checked, which it says in words and in
+  `problems.types`: a check in CI that must have looked reads `.problems.types.state`.
+
+`packages/server/src/report-problems.ts` puts the list together. `missed` (`developer-render.ts`) is how a component's own
+render says what it has not got; only a developer render keeps it.
+
 ### What a page's head says
 
 A page's title, description and sharing tags are in its head, where a preview does not show them. A report has them as

@@ -1397,13 +1397,17 @@ export class PublishedCache {
   }
 
   /** What the fields of a form's type need in `culture`: their words, and what a source offers. */
-  async fieldTools(culture?: string | null): Promise<{
+  async fieldTools(
+    culture?: string | null,
+    /** Told of each item a text names that has no words. */
+    noWords?: (name: string) => void,
+  ): Promise<{
     word(text: string): string
     choices(source: ChoiceSource): ChoiceOption[]
   }> {
     const snapshot = await this.snapshot()
     const view = this.#view(snapshot, culture)
-    const word = dictionaryWordIn(snapshot, culture ?? null)
+    const word = dictionaryWordIn(snapshot, culture ?? null, noWords)
     return {
       word: (text) => resolveDictionaryWords(text, word),
       choices: (source) => resolveChoices(snapshot, view, culture ?? null, source),
@@ -1520,11 +1524,14 @@ type WordSnapshot = Pick<
 export function dictionaryWordIn(
   snapshot: WordSnapshot,
   culture: string | null,
+  noWords?: (name: string) => void,
 ): (name: string) => string | undefined {
   const named = new Map(snapshot.dictionaryOutline.map((item) => [item.name.toLowerCase(), item]))
   return (name) => {
     const item = named.get(name.toLowerCase())
-    return item ? translate(snapshot, item.name, culture) || item.name : undefined
+    const words = item && translate(snapshot, item.name, culture)
+    if (!words) noWords?.(name)
+    return item && (words || item.name)
   }
 }
 

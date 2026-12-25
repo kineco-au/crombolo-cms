@@ -122,6 +122,7 @@ export default class CromboloDeveloperToolsElement extends UmbLitElement {
     clearTimeout(this.#quiet)
     this.#heard?.removeEventListener('load', this.#onLoad, true)
     this.#page?.stop()
+    this.#state?.stop()
     this.#panel?.close()
     this.#heard = undefined
     this.#page = undefined

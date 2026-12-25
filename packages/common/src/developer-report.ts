@@ -6,6 +6,7 @@
 import type { ReportPost } from './developer-activity.ts'
 import type { MiddlewareStage } from './middleware.ts'
 import type { ReportHead } from './report-head.ts'
+import type { ReportProblem, ReportProblems } from './report-problems.ts'
 import { namesASecret } from './secret-names.ts'
 
 /** Raised only when a report's parts change their meaning; a new part leaves it. */
@@ -233,6 +234,8 @@ export interface DeveloperReport {
   activity?: ReportPost[]
   timing?: ReportTiming
   route?: ReportRoute
+  /** What is wrong with its code (story 806). */
+  problems?: ReportProblems
   /** What its head says (story 807); absent where no page was drawn. */
   head?: ReportHead
 }
@@ -244,6 +247,8 @@ export type DrawnReport = Pick<
 > & {
   template?: ReportRoute['template']
   outcomeBy?: number
+  /** What its components said was missing as they drew. */
+  missed?: ReportProblem[]
 }
 
 // ------------------------------------------------------------------ markers

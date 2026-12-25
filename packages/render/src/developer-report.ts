@@ -9,6 +9,7 @@ import {
   type ReportElement,
   type ReportLookups,
   type ReportNote,
+  type ReportProblem,
   type ReportProperty,
   type ReportTiming,
   type ReportWriter,
@@ -412,3 +413,14 @@ export async function drawnData(content: PublishedContent, drawing: Drawing): Pr
     }
   return data
 }
+
+/** What was said to be missing, each by the nearest component the report lists. */
+export const drawnMissed = (
+  { entries, missed }: Drawing,
+  found: ReadonlyMap<number, FoundComponent>,
+): ReportProblem[] =>
+  missed.map((one) => {
+    let by = one.by
+    while (by !== null && found.get(by)?.own) by = entries[by - 1]?.by ?? null
+    return { ...one, by }
+  })

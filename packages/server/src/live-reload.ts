@@ -122,9 +122,30 @@ export function createLiveReload(options: LiveReloadOptions = {}): LiveReload {
   }
 }
 
+/** One of `tsc`'s errors, its file as `tsc` names it. */
+export interface TypeProblem {
+  file: string
+  line: number
+  message: string
+}
+
+/** What a type check came to, or that it has not yet; `note` is why it did not, or did not finish. */
+export interface TypeFindings {
+  state: 'checked' | 'checking' | 'unchecked' | 'off'
+  problems: TypeProblem[]
+  note?: string
+}
+
+/** The type check as a developer report asks for it. */
+export interface TypeChecks {
+  latest(): TypeFindings
+  /** Once no check is running. */
+  settled(): Promise<TypeFindings>
+}
+
 export interface TypeWatchOptions {
   /** One check; aborted when a newer change starts another. */
-  check(signal: AbortSignal): Promise<{ checked: boolean; problems: string[] }>
+  check(signal: AbortSignal): Promise<{ checked: boolean; problems: string[]; note?: string }>
   /** A finished check's findings, only when they differ from the last. */
   onFindings(findings: { problems: string[]; types: LiveTypes }): void
 }
@@ -135,21 +156,28 @@ export interface TypeWatchOptions {
  */
 export function createTypeWatch(options: TypeWatchOptions) {
   let running: AbortController | undefined
+  let under: Promise<void> | undefined
   let last: string | undefined
+  let latest: TypeFindings = { state: 'checking', problems: [] }
 
   const run = async () => {
     running?.abort()
     const controller = new AbortController()
     running = controller
+    latest = { state: 'checking', problems: [] }
     try {
       const result = await options.check(controller.signal)
-      if (controller.signal.aborted || !result.checked) return
+      if (controller.signal.aborted) return
+      latest = typeFindings(result)
+      if (!result.checked) return
       const key = result.problems.join('\n')
       if (key === last) return
       last = key
       options.onFindings({ problems: result.problems, types: typesOf(result.problems) })
     } catch (error) {
-      if (!controller.signal.aborted) throw error
+      if (controller.signal.aborted) return
+      latest = notChecked('the check failed to run')
+      throw error
     } finally {
       if (running === controller) running = undefined
     }
@@ -158,7 +186,13 @@ export function createTypeWatch(options: TypeWatchOptions) {
   return {
     /** Checks again, stopping a check already running. */
     schedule(): Promise<void> {
-      return run()
+      under = run()
+      return under
+    },
+    latest: () => latest,
+    async settled(): Promise<TypeFindings> {
+      while (running) await under?.catch(() => {})
+      return latest
     },
     stop() {
       running?.abort()
@@ -166,23 +200,59 @@ export function createTypeWatch(options: TypeWatchOptions) {
   }
 }
 
-const TSC_LINE = /^(.+?)\((\d+),\d+\):\s*error\s+TS\d+:\s*(.*)$/
+const TSC_LINE = /^(.+?)\((\d+),\d+\):\s*error\s+TS(\d+):\s*(.*)$/
+
+const errorsIn = (problems: readonly string[]) =>
+  problems.flatMap((line) => {
+    const [, file, row, code, message] = TSC_LINE.exec(line) ?? []
+    return file && message !== undefined
+      ? [{ file, line: Number(row), code: Number(code), message }]
+      : []
+  })
+
+export const notChecked = (why: string): TypeFindings => ({
+  state: 'unchecked',
+  problems: [],
+  note: `types were not checked: ${why}`,
+})
+
+/**
+ * A check's findings. `tsc` checks no types at all while a file does not parse (its TS1 errors), and
+ * may not where its own set-up is wrong, so neither counts as checked.
+ */
+export function typeFindings(result: {
+  checked: boolean
+  problems: readonly string[]
+  note?: string
+}): TypeFindings {
+  if (!result.checked)
+    return {
+      state: 'unchecked',
+      problems: [],
+      note: result.note ?? 'types were not checked',
+    }
+  const errors = errorsIn(result.problems)
+  const problems = errors.map(({ file, line, message }) => ({ file, line, message }))
+  const loose = result.problems.find((line) => /^error TS\d+/.test(line))
+  const setUp = errors.find(({ file }) => file.endsWith('.json'))
+  const wrong =
+    loose ??
+    (setUp && `${setUp.file}: ${setUp.message}`) ??
+    (errors.length === 0 ? result.problems[0] : undefined)
+  if (wrong) return { ...notChecked(wrong), problems }
+  const unread = errors[0]
+  return unread && errors.every(({ code }) => code >= 1000 && code < 2000)
+    ? { ...notChecked(`${unread.file} does not parse`), problems }
+    : { state: 'checked', problems }
+}
 
 /** The banner's summary of `tsc`'s lines: how many errors, and the first. */
 export function typesOf(problems: readonly string[]): LiveTypes {
-  const errors = problems.filter((line) => TSC_LINE.test(line))
-  const match = errors[0] ? TSC_LINE.exec(errors[0]) : null
+  const errors = errorsIn(problems)
+  const [first] = errors
   return {
     count: errors.length,
-    ...(match
-      ? {
-          first: {
-            file: match[1] as string,
-            line: Number(match[2]),
-            message: match[3] as string,
-          },
-        }
-      : {}),
+    ...(first ? { first: { file: first.file, line: first.line, message: first.message } } : {}),
   }
 }
 

@@ -51,6 +51,12 @@ point at `docs/stories/`.
   domain, language and template a page's address was matched to, the middleware that ran in order, and a redirect with the
   component that made it; and what a visitor is sent: whether the copy is shared, for how long, and which files make it each
   member's own. `docs/rendering.md`, "How an address was answered".
+- **A page's problems in one list (806).** *Problems*, a tab of the developer tools, lists what is wrong with a page's code:
+  type errors in the files it used, blocks with no component and gaps, and dictionary items with no words, each with its
+  component, outlined when selected. `crombolo content inspect <page> --problems` prints the same and exits 20 for any, for a check
+  in CI. Types are checked in development alone, and both say when they were not. `docs/rendering.md`, "A page's problems".
+- **The type check runs again when a type changes (806).** In development it ran as components changed, and not when a
+  definition was applied.
 - **Migration 169** (`AddDeveloperReports`) only adds: `developer_report`, which holds a report for five minutes.
 - **Migration 170** (`AddSessionSignedInWith`) only adds: `signed_in_with` on `user_login_session`, how a session was signed in. For a
   session from before the upgrade it is empty, and its dialog opens the sign-in page as it did.

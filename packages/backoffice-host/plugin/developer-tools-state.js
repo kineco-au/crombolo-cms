@@ -12,6 +12,8 @@ import {
   treeOf,
 } from './developer-tools-model.js'
 
+const aWhile = () => new Promise((resolve) => setTimeout(resolve, 1000))
+
 export class DeveloperToolsState {
   /** The page's report; the last one until the next is read. */
   report = undefined
@@ -33,6 +35,7 @@ export class DeveloperToolsState {
   #readPosts
   #changed
   #keepHover
+  #wait
   #asked = undefined
   #pointed = undefined
 
@@ -42,9 +45,11 @@ export class DeveloperToolsState {
    *   read: (id: string) => Promise<any>,
    *   readPosts?: (workspace: string) => Promise<any[]>,
    *   changed: () => void,
+   *   wait?: () => Promise<void>,
    *   hover?: boolean,
    *   keepHover?: (on: boolean) => void,
-   * }} options `page` as `pageIn` answers it; `keepHover` remembers *Select on hover*
+   * }} options `page` as `pageIn` answers it; `keepHover` remembers *Select on hover*;
+   *   `wait` passes the time between two readings of a report still being made
    */
   constructor({
     page,
@@ -53,12 +58,14 @@ export class DeveloperToolsState {
     changed,
     hover = false,
     keepHover = () => {},
+    wait = aWhile,
   }) {
     this.#page = page
     this.#read = read
     this.#readPosts = readPosts
     this.#changed = changed
     this.#keepHover = keepHover
+    this.#wait = wait
     this.mode = hover ? 'hover' : 'off'
   }
 
@@ -80,15 +87,36 @@ export class DeveloperToolsState {
     this.#page.mode(this.mode)
     this.#outline()
     this.#changed()
+    void this.#follow(id)
     await this.posted()
+  }
+
+  /** Reads the report again until the type check it was made during is done (story 806). */
+  async #follow(id) {
+    while (this.report?.problems?.types.state === 'checking') {
+      await this.#wait()
+      if (this.#asked !== id) return
+      const report = await this.#read(id).catch(() => undefined)
+      if (!report || this.#asked !== id) return
+      if (report.problems.types.state === 'checking') continue
+      this.report = report
+      this.tree = treeOf(report)
+      this.#changed()
+    }
+  }
+
+  /** The panel is closed: nothing more is read. */
+  stop() {
+    this.#asked = undefined
   }
 
   /** The page in the frame has posted, or has been drawn again: what its posts did is read. */
   async posted() {
     const { report } = this
+    const asked = this.#asked
     if (!report) return
     const posts = await this.#readPosts(report.workspace?.key ?? '').catch(() => undefined)
-    if (!posts || this.report !== report) return
+    if (!posts || this.#asked !== asked) return
     this.posts = posts
     this.#changed()
   }

@@ -1431,7 +1431,7 @@ permissions are checked, and each is audited as theirs.
 | `crombolo media folder new <path>` | makes the folders along the path that are missing, and nothing when they are all there |
 | `crombolo media access show\|set <item>` | who can see and change it, as its Permissions dialog does ([`rendering.md`](rendering.md#protected-media)) |
 | `crombolo content show <page> --references` | what uses a page |
-| `crombolo content inspect <page> [--data] [--activity] [--timing] [--route] [--head] [--workspace <name>] [--culture <code>]` | what drew its draft: components, files, props and times; with `--data`, the values it was given and what else it read; with `--activity`, what the posts of your newest preview of it did; with `--timing`, what its time went on, by component and lookup; with `--route`, how its address was answered and what a visitor is sent; with `--head`, what its head says and what is missing from it. Needs Code, and the developer tools on ([`rendering.md`](rendering.md#what-drew-a-page)) |
+| `crombolo content inspect <page> [--data] [--activity] [--timing] [--route] [--problems] [--head] [--workspace <name>] [--culture <code>]` | what drew its draft: components, files, props and times; with `--data`, the values it was given and what else it read; with `--activity`, what the posts of your newest preview of it did; with `--timing`, what its time went on, by component and lookup; with `--route`, how its address was answered and what a visitor is sent; with `--problems`, what is wrong with its code, exiting 20 for any; with `--head`, what its head says and what is missing from it. Needs Code, and the developer tools on ([`rendering.md`](rendering.md#what-drew-a-page)) |
 
 - **An item** is named by its path (`/Gallery/hero.jpg`) or its key, on a hosted site
   too: the routes resolve the path there.
@@ -1571,7 +1571,7 @@ its findings are its output. `packages/cli/src/errors.ts` is this table.
 | 8 | `refused` | findings outstanding, a permission, a protected environment |
 | 9 | `unavailable` | the database or the remote could not be reached |
 | 10 | `io` | a file could not be read or written |
-| 20 | outcome `problems_found` | `status`, `types check`, `components check` found problems |
+| 20 | outcome `problems_found` | `status`, `types check`, `components check`, `content inspect --problems` found problems |
 | 21 | outcome `blocked` | `site apply --dry-run`, `upgrade check`: a person must resolve something first |
 | 130 | `interrupted` | stopped by a signal |
 

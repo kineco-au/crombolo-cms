@@ -5,7 +5,12 @@
  * docs/rendering.md, "What drew a page".
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
-import type { ReportComponentKind, ReportLookup, ReportSubject } from '@crombolo/common'
+import type {
+  ReportComponentKind,
+  ReportLookup,
+  ReportProblem,
+  ReportSubject,
+} from '@crombolo/common'
 import { isOutcome } from '@crombolo/core'
 import { DrawnReads } from './developer-reads.ts'
 import { RawHtml } from './html.ts'
@@ -51,6 +56,9 @@ export interface DrawnLookup {
   started: number
   ms?: number
 }
+
+/** What a component said was missing as it drew. */
+export type Missed = Extract<ReportProblem, { kind: 'gap' | 'dictionary' }>
 
 interface Frame {
   drawing: Drawing
@@ -178,6 +186,14 @@ export function describeDrawn(what: Partial<Drawn>): void {
   if (entry) Object.assign(entry, what)
 }
 
+/** Keeps what the component drawing now has not got, where that is asked for. */
+export function missed(what: DistributiveOmit<Missed, 'by'>): void {
+  const frame = current()
+  frame?.drawing.missed.push({ ...what, by: frame.entry?.id ?? null })
+}
+
+type DistributiveOmit<T, K extends keyof T> = T extends unknown ? Omit<T, K> : never
+
 /** What the component drawing now was handed already drawn, which is in it wherever it puts it. */
 export function handedDrawn(html: RawHtml): void {
   const frame = current()
@@ -226,6 +242,7 @@ export function countRenders(by: 1 | -1 | 0): boolean {
 /** What one developer render recorded. */
 export class Drawing {
   readonly entries: DrawnEntry[] = []
+  readonly missed: Missed[] = []
   /** The drawing each one with no place of its own was found in. */
   readonly #kept = new Map<number, number>()
   readonly #of = Math.random().toString(36).slice(2, 10)

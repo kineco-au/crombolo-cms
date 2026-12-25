@@ -16,6 +16,7 @@ import {
 import { normaliseUuid, ObjectTypes } from '@crombolo/core'
 import {
   ContentTypeRepository,
+  changeDeveloperReport,
   type Db,
   describeRefFailure,
   developerReport,
@@ -27,14 +28,28 @@ import {
 } from '@crombolo/data'
 import type { DeveloperRenderResult, LanguageVersion } from '@crombolo/render'
 import type { CromboloConfig } from './config.ts'
+import type { TypeChecks, TypeFindings } from './live-reload.ts'
+import { logger } from './logging.ts'
 import { postsOf } from './post-activity.ts'
 import type { RemoteContext } from './remote-context.ts'
 import { reportHead } from './report-head.ts'
+import {
+  reportProblems,
+  type SiteFolders,
+  TYPES_OF_A_WORKSPACE,
+  withTypes,
+} from './report-problems.ts'
 import { routeTable, write } from './route-table.ts'
 import { workspaceHeaderOf } from './workspace-header.ts'
 
 /** The capability a site answers `crombolo content inspect` under. */
 export const CONTENT_INSPECT = 'content-inspect'
+
+/** Whether a request for a report waits for the type check, as the command's `--problems` does. */
+export const waitsForTypes = (url: URL): boolean => url.searchParams.get('types') === 'settled'
+
+/** Seconds one may go without sending anything: an upper limit, not how long a check should take. */
+export const TYPE_CHECK_IDLE_SECONDS = 120
 
 export const DEVELOPER_TOOLS_OFF =
   'The developer tools are turned off on this site: CROMBOLO_DEVELOPER_TOOLS=true turns them on.'
@@ -137,6 +152,10 @@ export interface DeveloperRenderAsked {
   /** The page's languages and their addresses, which its head should link to. */
   versions?: readonly LanguageVersion[]
   route?: ReportRoute
+  /** The site's type check. */
+  types: TypeChecks
+  /** Whether the report waits for one that is running; else it is put right once that is done. */
+  waits?: boolean
 }
 
 /**
@@ -146,15 +165,17 @@ export interface DeveloperRenderAsked {
 export async function keepReport(
   db: Db,
   result: DeveloperRenderResult,
-  { principal, page, workspace, versions = [], route }: DeveloperRenderAsked,
+  asked: DeveloperRenderAsked,
+  folders: SiteFolders,
 ): Promise<DeveloperReport | undefined> {
+  const { principal, page, workspace, versions = [], route } = asked
   const { drawn } = result
   if (!drawn && result.status !== 'noTemplate') return undefined
   const changed = workspace
     ? new Set(
-        (await new WorkspaceFileRepository(db).changes(workspace.id, 'components/')).map(
-          ({ path }) => path,
-        ),
+        (await new WorkspaceFileRepository(db).changes(workspace.id))
+          .map(({ path }) => path)
+          .filter((path) => /^(components|schema)\//.test(path)),
       )
     : undefined
   const components = drawn?.components ?? []
@@ -188,7 +209,26 @@ export async function keepReport(
     ...(result.status === 'ok' ? { head: await reportHead(db, result.html, versions) } : {}),
     ...(route ? { route } : {}),
   }
+  // The check reads the site's own files, which a workspace that changed any does not draw from.
+  const types =
+    changed?.size && asked.types.latest().state !== 'off' ? TYPES_OF_A_WORKSPACE : asked.types
+  const problems = await reportProblems(db, report, drawn?.missed ?? [], workspace)
+  const withFindings = (findings: TypeFindings) => {
+    report.problems = withTypes(problems, findings, report.components, folders)
+  }
+  withFindings(asked.waits ? await types.settled() : types.latest())
   await keepDeveloperReport(db, principal.id, report)
+  if (report.problems?.types.state === 'checking')
+    void types
+      .settled()
+      .then((findings) => {
+        if (findings.state === 'checking') return
+        withFindings(findings)
+        return changeDeveloperReport(db, principal.id, report)
+      })
+      .catch((error: unknown) =>
+        logger('render').debug('A report was not put right: {error}', { error: String(error) }),
+      )
   return report
 }
 
@@ -201,7 +241,12 @@ export interface DeveloperToolsOptions {
   draw(
     request: Request,
     key: string,
-    asked: { principal: Principal; culture: string | null; workspace?: Workspace },
+    asked: {
+      principal: Principal
+      culture: string | null
+      workspace?: Workspace
+      waits: boolean
+    },
   ): Promise<DeveloperReport | undefined>
 }
 
@@ -236,6 +281,7 @@ export function createDeveloperTools(options: DeveloperToolsOptions) {
         const report = await options.draw(request, resolved.node.key, {
           principal,
           culture: url.searchParams.get('culture'),
+          waits: waitsForTypes(url),
           ...(workspace ? { workspace } : {}),
         })
         if (!report) return problem(403, { code: 'forbidden', title: `You may not see "${ref}".` })

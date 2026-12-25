@@ -6793,75 +6793,6 @@
           ]
         },
         {
-          "name": "head",
-          "type": "object",
-          "description": "what the page’s head says; absent where no page was drawn",
-          "fields": [
-            {
-              "name": "missing",
-              "type": "array",
-              "description": "title, description, canonical, a language with no link, or structured data that does not parse",
-              "items": {
-                "type": "object",
-                "fields": [
-                  {
-                    "name": "kind",
-                    "type": "string"
-                  },
-                  {
-                    "name": "culture",
-                    "type": "string"
-                  },
-                  {
-                    "name": "name",
-                    "type": "string"
-                  },
-                  {
-                    "name": "line",
-                    "type": "integer"
-                  },
-                  {
-                    "name": "column",
-                    "type": "integer"
-                  },
-                  {
-                    "name": "by",
-                    "type": "integer",
-                    "nullable": true
-                  }
-                ]
-              }
-            },
-            {
-              "name": "entries",
-              "type": "array",
-              "description": "each with the number of the drawing that wrote it, under by",
-              "items": {
-                "type": "object",
-                "fields": [
-                  {
-                    "name": "kind",
-                    "type": "string"
-                  },
-                  {
-                    "name": "name",
-                    "type": "string"
-                  },
-                  {
-                    "name": "value",
-                    "type": "string"
-                  },
-                  {
-                    "name": "by",
-                    "type": "integer",
-                    "nullable": true
-                  }
-                ]
-              }
-            }
-          ]
-        },
-        {
           "name": "route",
           "type": "object",
           "description": "how its address was matched, and what a visitor there is sent",
@@ -6977,6 +6908,162 @@
               ]
             }
           ]
+        },
+        {
+          "name": "problems",
+          "type": "object",
+          "description": "what is wrong with the page’s code",
+          "fields": [
+            {
+              "name": "types",
+              "type": "object",
+              "fields": [
+                {
+                  "name": "state",
+                  "type": "string",
+                  "description": "checked, checking, unchecked, or off where the site is not in development"
+                },
+                {
+                  "name": "note",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "name": "list",
+              "type": "array",
+              "description": "each a type, missing, gap or dictionary problem, with the number of the drawing it is about, under by",
+              "items": {
+                "type": "object",
+                "fields": [
+                  {
+                    "name": "kind",
+                    "type": "string"
+                  },
+                  {
+                    "name": "file",
+                    "type": "string"
+                  },
+                  {
+                    "name": "line",
+                    "type": "integer"
+                  },
+                  {
+                    "name": "message",
+                    "type": "string"
+                  },
+                  {
+                    "name": "of",
+                    "type": "string"
+                  },
+                  {
+                    "name": "type",
+                    "type": "string",
+                    "nullable": true
+                  },
+                  {
+                    "name": "typeName",
+                    "type": "string"
+                  },
+                  {
+                    "name": "reason",
+                    "type": "string"
+                  },
+                  {
+                    "name": "was",
+                    "type": "string"
+                  },
+                  {
+                    "name": "key",
+                    "type": "string"
+                  },
+                  {
+                    "name": "culture",
+                    "type": "string",
+                    "nullable": true
+                  },
+                  {
+                    "name": "name",
+                    "type": "string"
+                  },
+                  {
+                    "name": "by",
+                    "type": "integer",
+                    "nullable": true
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "head",
+          "type": "object",
+          "description": "what the page’s head says; absent where no page was drawn",
+          "fields": [
+            {
+              "name": "missing",
+              "type": "array",
+              "description": "title, description, canonical, a language with no link, or structured data that does not parse",
+              "items": {
+                "type": "object",
+                "fields": [
+                  {
+                    "name": "kind",
+                    "type": "string"
+                  },
+                  {
+                    "name": "culture",
+                    "type": "string"
+                  },
+                  {
+                    "name": "name",
+                    "type": "string"
+                  },
+                  {
+                    "name": "line",
+                    "type": "integer"
+                  },
+                  {
+                    "name": "column",
+                    "type": "integer"
+                  },
+                  {
+                    "name": "by",
+                    "type": "integer",
+                    "nullable": true
+                  }
+                ]
+              }
+            },
+            {
+              "name": "entries",
+              "type": "array",
+              "description": "each with the number of the drawing that wrote it, under by",
+              "items": {
+                "type": "object",
+                "fields": [
+                  {
+                    "name": "kind",
+                    "type": "string"
+                  },
+                  {
+                    "name": "name",
+                    "type": "string"
+                  },
+                  {
+                    "name": "value",
+                    "type": "string"
+                  },
+                  {
+                    "name": "by",
+                    "type": "integer",
+                    "nullable": true
+                  }
+                ]
+              }
+            }
+          ]
         }
       ],
       "args": [
@@ -7027,17 +7114,23 @@
           "description": "what its time went on: each component, slowest first, and the lookups it made"
         },
         {
-          "name": "--head",
-          "type": "boolean",
-          "description": "what its head says, and what is missing from it"
-        },
-        {
           "name": "--route",
           "type": "boolean",
           "description": "how its address was answered, and what a visitor there is sent"
+        },
+        {
+          "name": "--problems",
+          "type": "boolean",
+          "description": "type errors, missing components and dictionary items with no words; exits 20 for any"
+        },
+        {
+          "name": "--head",
+          "type": "boolean",
+          "description": "what its head says, and what is missing from it"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"],
+      "outcomes": ["problems_found"]
     },
     {
       "name": "content menu add",
@@ -30908,7 +31001,7 @@
     {
       "code": 20,
       "name": "problems_found",
-      "description": "The check found problems: `status`, `types check`, `components check`, `content check`."
+      "description": "The check found problems: `status`, `types check`, `components check`, `content check`, `content inspect --problems`."
     },
     {
       "code": 21,

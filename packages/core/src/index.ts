@@ -20,6 +20,7 @@ export {
   type ReportLookup,
   type ReportLookups,
   type ReportPost,
+  type ReportProblem,
   type ReportProperty,
   type ReportText,
   Result,
