@@ -8,7 +8,7 @@
 
 import type { PackageManifestImportmap } from './manifests.ts'
 import type { BackOfficePaths } from './paths.ts'
-import { earlyThemeScript } from './theme-early.ts'
+import { earlyThemeScript, THEME_HIGH_CONTRAST } from './theme-early.ts'
 
 export interface ShellSettings {
   /** GlobalSettings.DefaultUILanguage — the initial UI language. */
@@ -119,18 +119,21 @@ export function renderLoginShell(
   <link rel="stylesheet" href="${assets}/css/light.css" />
   <link rel="stylesheet" href="${paths.pluginPath}/branding/theme.css" />
   <script>${earlyThemeScript(paths)}</script>
-  <style>body { margin: 0; padding: 0; background-color: var(--uui-color-background, #fff7ea); }</style>
+  <style>
+    body { margin: 0; padding: 0; color: var(--crombolo-sunrise-ink, #fff3e2); background-color: var(--crombolo-sunrise-sky, #28120a); }
+    html:has([data-theme="${THEME_HIGH_CONTRAST}"]) body { background-color: var(--uui-color-background, #fff); }
+  </style>
   <script type="importmap">
 ${JSON.stringify(importmap, null, 2)}
   </script>
   <script type="module" src="${paths.backOfficePath}/login/login.js"></script>
 </head>
 <body class="uui-font uui-text" style="margin: 0; padding: 0; overflow: hidden">
-${noscript(`${graphics}/login-logo-alternative`)}
+${noscript(`${graphics}/login-logo-alternative-dark`)}
 <crombolo-login
   lang="${escapeHtml(settings.defaultUiLanguage)}"
   return-url="${escapeHtml(settings.returnUrl ?? paths.backOfficePath)}"
-  logo-image="${graphics}/login-logo"
+  logo-image="${graphics}/login-logo-dark"
   logo-image-alternative="${graphics}/login-logo-alternative"
   ${settings.usernameIsEmail ? 'username-is-email' : ''}
   ${settings.allowUserInvite ? 'allow-user-invite' : ''}

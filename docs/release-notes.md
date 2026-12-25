@@ -9,6 +9,10 @@ point at `docs/stories/`.
 - **A new logo (823).** The mark is now three layers, cream, gold and cream, that read as a *C*. It is in the back office, the
   browser tab, the getting-started page, the built-in holding page and a new site from the starter. A site's own images do not
   change.
+- **Signing in looks like Crombolo (808).** The sign-in page is a dark sky with circles rising from the bottom of the
+  window, and the dialog shown when a session ends is a dark card over the page you were on, which stays in view behind
+  it. Both are the same in the light, dark and system themes; High contrast has plain colours and no circles. In a short
+  window, or zoomed in, the fields go on one line. How signing in works has not changed.
 - **A workspace someone looks at takes less memory (822).** The process that draws a workspace's changed templates no longer
   loads sign-in, the database's migrations, the back office's API or the rest of the server, none of which it used. As many
   workspaces are shown at once as before.

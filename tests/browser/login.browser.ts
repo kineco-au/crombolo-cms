@@ -38,6 +38,70 @@ async function signInAs(page: Page, email: string, password: string) {
   await settle(page)
 }
 
+/** Whether every field and button of the sign-in page can be reached, with nothing over it. */
+async function expectClear(page: Page) {
+  for (const control of [
+    page.locator('input[name="username"]'),
+    page.locator('input[name="password"]'),
+    page.getByRole('button', { name: 'Sign in', exact: true }),
+  ]) {
+    await control.scrollIntoViewIfNeeded()
+    await expect(control).toBeInViewport({ ratio: 0.99 })
+    await control.click({ trial: true })
+  }
+}
+
+test('the sign-in page can be used at any size', async ({ page }) => {
+  await page.goto('/crombolo/login')
+  for (const [width, height] of [
+    [1616, 900],
+    [1616, 360],
+    [844, 390],
+    [390, 844],
+    [320, 420],
+    [320, 256],
+    [720, 450],
+  ] as const) {
+    await page.setViewportSize({ width, height })
+    await expectClear(page)
+  }
+})
+
+test('the circles are decoration, and forced colours have none', async ({ page }) => {
+  await page.goto('/crombolo/login')
+  const circles = page.locator('crombolo-login .circles')
+  await expect(circles).toBeVisible()
+  await expect(circles).toHaveAttribute('aria-hidden', 'true')
+  await page.emulateMedia({ forcedColors: 'active' })
+  await expect(circles).toBeHidden()
+})
+
+test('a refusal marks the password, and High contrast has no circles', async ({
+  page,
+  diagnostics,
+}) => {
+  diagnostics.allowed.push('401')
+  await page.goto('/crombolo/login')
+  const login = page.locator('crombolo-login')
+  await expect(login.locator('.circles')).toHaveCount(1)
+  await expect(page.locator('input[name="username"]')).toHaveAttribute('autocomplete', 'username')
+  await expect(page.locator('input[name="password"]')).toHaveAttribute(
+    'autocomplete',
+    'current-password',
+  )
+  await page.locator('input[name="username"]').fill('nobody@example.com')
+  await page.locator('input[name="password"]').fill('not-the-password')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(login.getByRole('alert')).toHaveText('Those credentials were not recognised.')
+  await expect(login.locator('uui-input#password')).toHaveClass('mistyped')
+
+  await page.evaluate(() => localStorage.setItem('umb-theme-alias', 'umb-high-contrast-theme'))
+  await page.reload()
+  await expect(page.locator('input[name="username"]')).toBeVisible()
+  await expect(login.locator('.circles')).toHaveCount(0)
+  await expect(login).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+})
+
 test('an invited user sets a password from their link; a forgotten one is reset from the sign-in screen', async ({
   page,
   browser,

@@ -1,6 +1,6 @@
 /**
  * The dialog shown when a session ends while the backoffice is open: crombolo's
- * own, laid out as the login page is. Signing in opens the login page in a
+ * own, with the login page's look. Signing in opens the login page in a
  * pop-up, as the client's dialog does, so what was on screen stays put.
  *
  * Closes once whichever comes first reports the session back: the sign-in it
@@ -9,8 +9,8 @@
 import { UMB_AUTH_CONTEXT } from '@umbraco-cms/backoffice/auth'
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbModalBaseElement } from '@umbraco-cms/backoffice/modal'
-import { UMB_SERVER_CONTEXT } from '@umbraco-cms/backoffice/server'
 import { managementUrl } from '../api.js'
+import { logo, markContrast, sunriseStyles } from './sunrise.js'
 
 /** The identity provider the client signs in at the login page for; nothing displays it. */
 const PROVIDER = 'Umbraco'
@@ -18,7 +18,6 @@ const LOGO = managementUrl('/security/back-office/graphics/login-logo-alternativ
 
 export class CromboloSignInDialogElement extends UmbModalBaseElement {
   static properties = {
-    _logo: { state: true },
     _busy: { state: true },
     _error: { state: true },
   }
@@ -28,15 +27,21 @@ export class CromboloSignInDialogElement extends UmbModalBaseElement {
 
   constructor() {
     super()
-    this.consumeContext(UMB_SERVER_CONTEXT, (server) => {
-      this._logo = `${server?.getServerUrl() ?? ''}${LOGO}`
-    })
     this.consumeContext(UMB_AUTH_CONTEXT, (auth) => {
       this.#auth = auth
       this.observe(auth?.isAuthorized, (authorized) => {
         if (authorized) this.#close()
       })
     })
+  }
+
+  connectedCallback() {
+    super.connectedCallback()
+    markContrast(this)
+    // The client's dialog is an opaque box: cleared, the page underneath shows through.
+    const around = this.closest('umb-persistent-modal-dialog, uui-modal-dialog')
+    around?.style.setProperty('--uui-modal-dialog-background', 'none')
+    around?.style.setProperty('--uui-modal-dialog-border-radius', '0')
   }
 
   get #timedOut() {
@@ -68,9 +73,9 @@ export class CromboloSignInDialogElement extends UmbModalBaseElement {
 
   render() {
     return html`<div id="layout">
-      <uui-box id="card">
-        ${this._logo ? html`<img id="logo" src=${this._logo} alt="" />` : nothing}
-        <h1 class="uui-h3">${this.#timedOut ? 'Your session has ended' : 'Sign in'}</h1>
+      <div id="card">
+        ${logo(`${LOGO}-dark`, LOGO)}
+        <h1>${this.#timedOut ? 'Your session has ended' : 'Sign in'}</h1>
         ${this.#timedOut ? html`<p>Sign in again to carry on where you left off.</p>` : nothing}
         ${this._error ? html`<p id="error">${this._error}</p>` : nothing}
         <uui-button
@@ -80,47 +85,67 @@ export class CromboloSignInDialogElement extends UmbModalBaseElement {
           .state=${this._busy ? 'waiting' : undefined}
           @click=${() => this.#signIn()}
         ></uui-button>
-      </uui-box>
+      </div>
     </div>`
   }
 
-  static styles = css`
-    :host {
-      display: block;
-      width: 100vw;
-      height: 100vh;
-      background: var(--uui-color-surface-alt, #f4f4f4);
-    }
-    #layout {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      height: 100%;
-      padding: 16px;
-      box-sizing: border-box;
-    }
-    #card {
-      width: 100%;
-      max-width: 400px;
-    }
-    #logo {
-      display: block;
-      height: 48px;
-      margin-bottom: var(--uui-size-space-4, 12px);
-    }
-    h1 {
-      margin: 0 0 var(--uui-size-space-4, 12px);
-    }
-    p {
-      margin: 0 0 var(--uui-size-space-5, 18px);
-    }
-    #error {
-      color: var(--uui-color-danger-standalone, #d42054);
-    }
-    uui-button {
-      width: 100%;
-    }
-  `
+  static styles = [
+    sunriseStyles,
+    css`
+      :host {
+        display: block;
+        width: 100vw;
+        height: 100vh;
+        height: 100dvh;
+        overflow: hidden auto;
+        /* Over the half black the client already lays on the page, this makes the dimming drawn. */
+        background: rgb(220 99 55 / 10%);
+        backdrop-filter: blur(3px);
+      }
+      :host([high-contrast]) {
+        background: rgb(0 0 0 / 20%);
+      }
+      #layout {
+        display: grid;
+        place-items: center;
+        min-height: 100%;
+        box-sizing: border-box;
+        padding: 16px;
+      }
+      #card {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        box-sizing: border-box;
+        width: 100%;
+        max-width: 460px;
+        padding: 32px 36px;
+        border-radius: 28px;
+        background: var(--crombolo-sunrise-sky);
+        box-shadow: 0 24px 60px rgb(30 10 0 / 45%);
+      }
+      :host([high-contrast]) #card {
+        border: 3px solid;
+        border-radius: 0;
+        background: var(--uui-color-surface);
+        box-shadow: none;
+      }
+      #logo {
+        align-self: flex-start;
+        height: 32px;
+      }
+      @media (forced-colors: active) {
+        #card {
+          border: 3px solid;
+        }
+      }
+      @media (max-width: 480px) {
+        #card {
+          padding: 28px;
+        }
+      }
+    `,
+  ]
 }
 
 customElements.define('crombolo-sign-in-dialog', CromboloSignInDialogElement)

@@ -231,7 +231,12 @@ describe('shell', () => {
     })
     expect(html).toContain('<crombolo-login')
     expect(html).toContain('return-url="/crombolo"')
-    expect(html).toContain('graphics/login-logo')
+    // Cream-lettered on the dark sky, and the plain one for High contrast.
+    expect(html).toMatch(/logo-image="[^"]*graphics\/login-logo-dark"/)
+    expect(html).toMatch(/logo-image-alternative="[^"]*graphics\/login-logo-alternative"/)
+    // Without scripts, the words and the logo are the light ones too.
+    expect(html).toMatch(/src="[^"]*graphics\/login-logo-alternative-dark"/)
+    expect(html).toContain('color: var(--crombolo-sunrise-ink, #fff3e2)')
     expect(html).toContain('src="/crombolo/login/login.js"')
     // Boolean attributes are present or absent, not ="true"/="false".
     expect(html).toContain('username-is-email')
@@ -346,6 +351,15 @@ describe('graphics', () => {
       // The lettering is the dark theme's text colour, never the cocoa that vanished on it.
       expect(svg).toContain('fill="#f6ede4"')
       expect(svg).not.toContain('fill="#54321f"')
+    }
+  })
+
+  test('the sign-in page finds the look it shares with the dialog, wherever the back office is', async () => {
+    const page = await Bun.file('packages/backoffice-host/assets/login.js').text()
+    const shared = /from '(\.\.\/[^']+sunrise\.js)'/.exec(page)?.[1] as string
+    for (const at of [paths, createBackOfficePaths({ backOfficePath: '/admin' })]) {
+      const { pathname } = new URL(shared, `https://site.test${at.backOfficePath}/login/login.js`)
+      expect(resolveStaticFile(at, pathname)?.file).toEndWith('plugin/sign-in/sunrise.js')
     }
   })
 

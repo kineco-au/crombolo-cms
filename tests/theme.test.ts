@@ -145,6 +145,25 @@ describe('the light palette', () => {
   })
 })
 
+// Story 808: the sign-in's words and controls stand on whichever band of the sky is behind them.
+describe('the sunrise sign-in', () => {
+  const sunrise = (name: string) => tokens('theme.css')[`--crombolo-sunrise-${name}`] as string
+  const bands = ['sky', 'band-one', 'band-two', 'band-three', 'band-four']
+
+  test.each([
+    ['ink', 4.5, [...bands, 'field', 'notice']],
+    ['refusal', 4.5, bands],
+    ['line', 3, [...bands, 'field']],
+    ['refusal-line', 3, [...bands, 'field']],
+    ['button', 3, bands],
+    ['button-hover', 3, bands],
+    ['button-text', 4.5, ['button', 'button-hover']],
+  ] as const)('%s clears %d:1 on all it stands on', (name, least, grounds) => {
+    for (const ground of grounds)
+      expect([ground, contrast(sunrise(name), sunrise(ground)) >= least]).toEqual([ground, true])
+  })
+})
+
 // Story 545: the live side's frame, dark where this side's is light, and a hue of its own in
 // the dark, each pair clearing contrast.
 describe('the live side', () => {
