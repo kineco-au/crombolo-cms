@@ -73,7 +73,7 @@ export class DeveloperToolsState {
     keepHover = () => {},
     everything = false,
     keepEverything = () => {},
-    later = setTimeout,
+    later = (run, ms) => setTimeout(run, ms),
   }) {
     this.#page = page
     this.#read = read
