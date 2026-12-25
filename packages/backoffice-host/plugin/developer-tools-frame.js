@@ -25,10 +25,11 @@ export function originOfFrame(frame) {
  *   ready: (report: string) => void,
  *   over: (id: number | null) => void,
  *   pick: (id: number) => void,
+ *   posted?: () => void,
  * }} heard the frame, and what is called for each thing its page says
  * @param {any} [on] the window the page's messages come to
  */
-export function pageIn({ frame, ready, over, pick }, on = globalThis.window) {
+export function pageIn({ frame, ready, over, pick, posted }, on = globalThis.window) {
   const receive = (event) => {
     const from = frame()
     if (!from?.contentWindow || event.source !== from.contentWindow) return
@@ -38,6 +39,7 @@ export function pageIn({ frame, ready, over, pick }, on = globalThis.window) {
     if (said.does === 'ready' && REPORT.test(said.report)) ready(said.report)
     if (said.does === 'over' && (said.id === null || isDrawing(said.id))) over(said.id)
     if (said.does === 'pick' && isDrawing(said.id)) pick(said.id)
+    if (said.does === 'posted') posted?.()
   }
   on.addEventListener('message', receive)
   const say = (does, more) => {
@@ -53,6 +55,8 @@ export function pageIn({ frame, ready, over, pick }, on = globalThis.window) {
     mode: (mode) => say('mode', { mode }),
     outline: (shown, { dashed = false, scroll = false } = {}) =>
       say('outline', { shown, dashed, scroll }),
+    /** One of the preview's own addresses, on the origin it is on. */
+    url: (path) => new URL(path, originOfFrame(frame() ?? {}) ?? globalThis.location?.href).href,
     stop: () => on.removeEventListener('message', receive),
   }
 }

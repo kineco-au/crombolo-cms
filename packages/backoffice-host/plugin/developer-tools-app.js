@@ -6,7 +6,12 @@ import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { UMB_NOTIFICATION_CONTEXT } from '@umbraco-cms/backoffice/notification'
 import { UMB_PREVIEW_CONTEXT } from '@umbraco-cms/backoffice/preview'
-import { readDeveloperTools, readReport, switchDeveloperTools } from './developer-tools.js'
+import {
+  readActivity,
+  readDeveloperTools,
+  readReport,
+  switchDeveloperTools,
+} from './developer-tools.js'
 
 /** How long a page that has loaded may take to say which report is its own. */
 const QUIET = 1500
@@ -83,10 +88,12 @@ export default class CromboloDeveloperToolsElement extends UmbLitElement {
       },
       over: (id) => this.#state?.over(id),
       pick: (id) => this.#state?.pick(id),
+      posted: () => this.#state?.posted(),
     })
     this.#state = new DeveloperToolsState({
       page: this.#page,
       read: readReport,
+      readPosts: readActivity,
       changed: () => this.#panel?.draw(),
       hover: kept.hover,
       keepHover: (hover) => {

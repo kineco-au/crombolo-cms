@@ -24,6 +24,12 @@ export const readReport = async (id) => {
   return ok ? body : undefined
 }
 
+/** What this person's posts in a preview did, newest first; undefined where it could not be read. */
+export const readActivity = async (workspace) => {
+  const { ok, body } = await settled(read(`/activity?workspace=${encodeURIComponent(workspace)}`))
+  return ok ? body.posts : undefined
+}
+
 export const DEVELOPER_TOOLS_APP = {
   type: 'previewApp',
   alias: 'Crombolo.PreviewApps.DeveloperTools',

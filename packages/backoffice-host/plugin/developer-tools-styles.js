@@ -78,5 +78,14 @@ export const PANEL_STYLES = `
   .kv dt { color: var(--soft); }
   .kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+  .post { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%;
+    padding: 9px 12px; border: 0; background: none; text-align: left; }
+  .post strong { overflow-wrap: anywhere; }
+  .tag.good { background: #d9f2e3; color: #0b5a35; }
+  .part { padding: 8px 12px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+  .part .sec { margin-bottom: 4px; }
+  .part .kv { padding: 0; }
+  .held { display: flex; justify-content: space-between; gap: 10px; }
+  .held a { flex: none; font-weight: 700; }
   a { color: var(--uui-color-interactive, #8f3a20); }
 `

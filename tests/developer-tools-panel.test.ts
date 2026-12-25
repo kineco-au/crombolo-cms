@@ -1,10 +1,10 @@
 /**
- * Story 800: what the developer tools' panel shows of a report, what it has selected as the page is
+ * Stories 800 and 802: what the developer tools' panel shows of a report and of a preview's posts, what it has selected as the page is
  * pointed at and drawn again, and who it and the page's script listen to. No browser: the page's
  * script runs here against the few parts of a document it reads.
  */
 import { describe, expect, test } from 'bun:test'
-import type { DeveloperReport, ReportComponent, ReportDrawing } from '@crombolo/common'
+import type { DeveloperReport, ReportComponent, ReportDrawing, ReportPost } from '@crombolo/common'
 import {
   DEVELOPER_SCRIPT,
   DEVELOPER_MESSAGE as PAGE_MESSAGE,
@@ -14,6 +14,7 @@ const PLUGIN = '../packages/backoffice-host/plugin'
 // biome-ignore lint/suspicious/noExplicitAny: the back office's own scripts have no types
 type Loose = any
 const model = (await import(`${PLUGIN}/developer-tools-model.js`)) as Loose
+const activity = (await import(`${PLUGIN}/developer-tools-activity-model.js`)) as Loose
 const { DeveloperToolsState } = (await import(`${PLUGIN}/developer-tools-state.js`)) as Loose
 const { DEVELOPER_MESSAGE, originOfFrame, pageIn } = (await import(
   `${PLUGIN}/developer-tools-frame.js`
@@ -399,6 +400,100 @@ describe('what is selected', () => {
   })
 })
 
+describe('the posts', () => {
+  const post = (id: string, more: Partial<ReportPost> = {}): ReportPost => ({
+    id,
+    at: '2026-01-01T09:41:00Z',
+    name: 'SignUpForm',
+    action: 'site.signUp',
+    page: 'h',
+    answer: 'accepted',
+    status: 303,
+    errors: [],
+    sent: [],
+    intercepted: [],
+    made: [],
+    queued: [],
+    ...more,
+  })
+  const page = { mode: () => {}, outline: () => {}, url: (path: string) => `https://p${path}` }
+
+  test('say each thing in words, what is withheld as Withheld', () => {
+    expect(activity.saidText('5')).toBe('5')
+    expect(activity.saidText({ $: 'withheld' })).toBe('Withheld')
+    expect(activity.saidText({ $: 'text', start: 'Once', length: 900 })).toBe(
+      'Once… (900 characters)',
+    )
+    expect(activity.saidText({ $: 'file', name: 'me.png', size: 2048 })).toBe('me.png (2 KB)')
+    const email = { id: 'e1', to: 'maya@example.com', subject: 'Welcome' }
+    expect(activity.heldWords({ does: 'Send an email', email })).toEqual({
+      said: 'Email to maya@example.com: Welcome',
+      email: 'e1',
+    })
+    expect(activity.heldWords({ does: 'Pay', shows: { $: 'withheld' } })).toEqual({
+      said: 'Pay',
+      shows: 'Withheld',
+    })
+    expect(activity.madeWords([{ kind: 'member', name: 'Maya' }])).toBe(
+      '1 temporary record: member Maya',
+    )
+    const two = [
+      { kind: 'member', name: 'Maya' },
+      { kind: 'entry', name: { $: 'withheld' } },
+    ]
+    expect(activity.madeWords(two)).toBe('2 temporary records: member Maya, entry Withheld')
+  })
+
+  test('are read for the page’s own place, again after each post, the newest open', async () => {
+    let posts = [post('a')]
+    const asked: string[] = []
+    const inside = report({ id: 'r2', workspace: { key: 'spring', name: 'Spring' } })
+    const state = new DeveloperToolsState({
+      page,
+      read: async (id: string) => ({ r1: report(), r2: inside })[id],
+      readPosts: async (workspace: string) => {
+        asked.push(workspace)
+        return posts
+      },
+      changed: () => {},
+    })
+    // Said before there is a page, there is nowhere to read them for.
+    await state.posted()
+    expect(asked).toEqual([])
+    await state.ready('r1')
+    const open = () =>
+      state.posts.map((one: ReportPost) => activity.isPostOpen(state.posts, one, state.openedPosts))
+    expect(open()).toEqual([true])
+    posts = [post('b'), ...posts]
+    await state.posted()
+    expect(open()).toEqual([true, false])
+    state.openPost('a', true)
+    state.openPost('b', false)
+    posts = [post('c'), ...posts]
+    await state.ready('r2')
+    expect(open()).toEqual([true, false, true])
+    expect(asked).toEqual(['', '', 'spring'])
+    expect(state.pageUrl('/x')).toBe('https://p/x')
+  })
+
+  test('stay as they were where they could not be read', async () => {
+    let fails = false
+    const state = new DeveloperToolsState({
+      page,
+      read: async () => report(),
+      readPosts: async () => {
+        if (fails) throw new Error('offline')
+        return [post('a')]
+      },
+      changed: () => {},
+    })
+    await state.ready('r1')
+    fails = true
+    await state.posted()
+    expect(state.posts).toHaveLength(1)
+  })
+})
+
 type Listener = (event: Loose) => void
 const listening = () => {
   const on = new Map<string, Listener[]>()
@@ -429,6 +524,7 @@ describe('the back office’s side', () => {
         ready: (id: string) => heard.push(['ready', id]),
         over: (id: number | null) => heard.push(['over', id]),
         pick: (id: number) => heard.push(['pick', id]),
+        posted: () => heard.push(['posted']),
       },
       office,
     )
@@ -449,18 +545,16 @@ describe('the back office’s side', () => {
     from(message('over', { id: 4 }))
     from(message('over', { id: null }))
     from(message('pick', { id: 4 }))
-    const all = [
-      ['ready', ID],
-      ['over', 4],
-      ['over', null],
-      ['pick', 4],
-    ]
+    from(message('posted'))
+    const all = [['ready', ID], ['over', 4], ['over', null], ['pick', 4], ['posted']]
     expect(heard).toEqual(all)
+    expect(page.url('/crombolo/x')).toBe('https://www.example.com/crombolo/x')
 
     from(message('pick', { id: 4 }), { origin: 'https://example.com' })
     from(message('pick', { id: 4 }), { origin: 'http://www.example.com' })
     from(message('pick', { id: 4 }), { origin: 'null' })
     from(message('pick', { id: 4 }), { source: {} })
+    from(message('posted'), { source: {} })
     from({ does: 'pick', id: 4 })
     from(null)
     from(message('ready', { report: '../document/1' }))
@@ -510,6 +604,14 @@ describe('the page’s side', () => {
     const sent: Loose[][] = []
     const parent = { postMessage: (...all: Loose[]) => sent.push(all) }
     Object.assign(window, { parent, innerWidth: 800, innerHeight: 600, scrollX: 0, scrollY: 0 })
+    let loaded: Loose
+    window.PerformanceObserver = class {
+      constructor(then: Loose) {
+        loaded = then
+      }
+      observe() {}
+    }
+    const load = (...urls: string[]) => loaded({ getEntries: () => urls.map((name) => ({ name })) })
     const element = () => {
       const made: Loose = {
         style: {},
@@ -609,7 +711,7 @@ describe('the page’s side', () => {
       (root?.children ?? [])
         .filter((one: Loose) => one.children.length > 0)
         .map((one: Loose) => [one.children[0].textContent, one.style.left, one.style.width])
-    return { sent, say, on, outlines }
+    return { sent, say, on, outlines, load }
   }
   const MARKED =
     '<!--c:1-->a<!--c:2-->bc<!--/c:2--><!--c:3--><!--/c:3-->d<!--c:4-->e<!--/c:4--><!--/c:1-->'
@@ -640,6 +742,14 @@ describe('the page’s side', () => {
     expect(outlines()).toHaveLength(3)
     say('outline', { shown: [] })
     expect(outlines()).toEqual([])
+  })
+
+  test('says that an action was posted to, and nothing of what', () => {
+    const { sent, load } = page(MARKED)
+    load('https://www.example.com/media/a.jpg', 'https://www.example.com/crombolo/actions-guide')
+    expect(sent).toHaveLength(1)
+    load('https://www.example.com/crombolo/actions/shop.add?note=hello')
+    expect(sent.at(-1)).toEqual([{ crombolo: PAGE_MESSAGE, does: 'posted' }, OFFICE])
   })
 
   test('says what is pointed at and picked by number and place, only while asked to', () => {

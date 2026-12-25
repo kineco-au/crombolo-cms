@@ -24,8 +24,13 @@ export class DeveloperToolsState {
   /** `off`, `pick` (*Pick from page*) or `hover` (*Select on hover*). */
   mode = 'off'
 
+  /** What the preview's posts did, newest first, and those opened (true) or closed (false). */
+  posts = []
+  openedPosts = new Map()
+
   #page
   #read
+  #readPosts
   #changed
   #keepHover
   #asked = undefined
@@ -35,14 +40,23 @@ export class DeveloperToolsState {
    * @param {{
    *   page: { mode: Function, outline: Function },
    *   read: (id: string) => Promise<any>,
+   *   readPosts?: (workspace: string) => Promise<any[]>,
    *   changed: () => void,
    *   hover?: boolean,
    *   keepHover?: (on: boolean) => void,
    * }} options `page` as `pageIn` answers it; `keepHover` remembers *Select on hover*
    */
-  constructor({ page, read, changed, hover = false, keepHover = () => {} }) {
+  constructor({
+    page,
+    read,
+    readPosts = async () => [],
+    changed,
+    hover = false,
+    keepHover = () => {},
+  }) {
     this.#page = page
     this.#read = read
+    this.#readPosts = readPosts
     this.#changed = changed
     this.#keepHover = keepHover
     this.mode = hover ? 'hover' : 'off'
@@ -66,6 +80,27 @@ export class DeveloperToolsState {
     this.#page.mode(this.mode)
     this.#outline()
     this.#changed()
+    await this.posted()
+  }
+
+  /** The page in the frame has posted, or has been drawn again: what its posts did is read. */
+  async posted() {
+    const { report } = this
+    if (!report) return
+    const posts = await this.#readPosts(report.workspace?.key ?? '').catch(() => undefined)
+    if (!posts || this.report !== report) return
+    this.posts = posts
+    this.#changed()
+  }
+
+  openPost(id, open) {
+    this.openedPosts.set(id, open)
+    this.#changed()
+  }
+
+  /** One of the preview's own addresses. */
+  pageUrl(path) {
+    return this.#page.url(path)
   }
 
   /** The page in the frame has no report. */
