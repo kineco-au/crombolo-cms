@@ -214,8 +214,8 @@ export interface RenderRequest {
   origin?: string
   /** The address requested, as the visitor sent it. */
   url?: string
-  /** Site-wide search and sharing values. */
-  seo?: SeoSiteDefaults
+  /** Site-wide search and sharing values, or how to read them for the page's culture. */
+  seo?: SeoSiteDefaults | ((culture: string | null) => Promise<SeoSiteDefaults>)
   /** Aborts when nobody is waiting for the page any more: the visitor disconnected. */
   signal?: AbortSignal
   /** Site search scoped to whoever is asking, for `search()`. */
@@ -762,7 +762,10 @@ export class Renderer {
         absolute: (target) => absoluteUrl(target.url, origin),
         alternates: (target) => urlsIn(snapshot, target.key),
       },
-      seo: request.seo ?? { siteName: '', indexable: true },
+      seo: (typeof request.seo === 'function' ? await request.seo(culture) : request.seo) ?? {
+        siteName: '',
+        indexable: true,
+      },
       signal,
     }
 

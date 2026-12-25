@@ -1,19 +1,35 @@
 /**
  * Which language's name, file, words and crops a media item has in a language (story 581):
- * the one place that says so. docs/stories, 581, "Implementation".
+ * the one place that says so, which everything showing media asks.
+ * docs/data-model.md, "Media by language".
  */
-import type { DocumentAggregate } from './documents.ts'
+import type { DocumentValue } from './documents.ts'
 
 /** What an item whose type varies by language says of its languages. */
 export interface MediaLanguages {
-  /** Its names, by language; one with no name, or a blank one, is not there. */
+  /** Its names, by language; a language with none, or a blank one, is not there. */
   names: Readonly<Record<string, string>>
-  /** The languages whose file it holds; every one when the file is shared. */
+  /** The languages it holds a file for, or that one file is for all of them. */
   files: readonly string[] | 'shared'
   /** The site's default language. */
   default: string | null
   /** Whether it is left out of a language it is missing from, rather than shown as in the default. */
   leftOut: boolean
+}
+
+/** An item with everything it holds, in every language. */
+export interface MediaInLanguages<V = DocumentValue> {
+  name: string
+  values: readonly V[]
+  /** Absent for one that does not vary. */
+  languages?: MediaLanguages | undefined
+}
+
+/** An item in one language: `culture` is the one its name and values are from, null for all. */
+export interface MediaView<V = DocumentValue> {
+  culture: string | null
+  name: string
+  values: V[]
 }
 
 const same = (a: string | null | undefined, b: string | null | undefined) =>
@@ -44,11 +60,24 @@ export function shownMediaCulture(
   return fallback
 }
 
-/** The values an item has in one language: that language's, and those every language shares. Pure. */
-export const valuesInCulture = <V extends { culture: string | null }>(
-  values: readonly V[],
-  culture: string,
-): V[] => values.filter((value) => value.culture === null || same(value.culture, culture))
+/** An item as it is shown in a language (null: the default), or undefined where it is left out. Pure. */
+export function mediaInCulture<V extends { alias: string; culture: string | null }>(
+  item: MediaInLanguages<V>,
+  culture: string | null,
+): MediaView<V> | undefined {
+  if (!item.languages) return { culture: null, name: item.name, values: [...item.values] }
+  const shown = shownMediaCulture(item.languages, culture)
+  if (shown === undefined) return undefined
+  const own = item.values.filter((value) => same(value.culture, shown))
+  const theirs = new Set(own.map((value) => value.alias))
+  return {
+    culture: shown,
+    name: item.languages.names[shown] as string,
+    values: item.values.filter(
+      (value) => own.includes(value) || (value.culture === null && !theirs.has(value.alias)),
+    ),
+  }
+}
 
 const FILE = 'umbracoFile'
 
@@ -65,12 +94,41 @@ export function fileAddress(value: unknown): string | null {
   return typeof src === 'string' && src ? src : null
 }
 
-/** Every file an item's values name, each once, by the language it is for. Pure. */
+/** The file an item's values name for each language, or for all of them (null). Pure. */
 export function mediaFiles(
-  media: Pick<DocumentAggregate, 'values'>,
+  values: ReadonlyArray<Pick<DocumentValue, 'alias' | 'culture' | 'segment' | 'value'>>,
 ): Array<{ culture: string | null; src: string }> {
-  return media.values.flatMap((value) => {
+  return values.flatMap((value) => {
     const src = value.alias === FILE && !value.segment ? fileAddress(value.value) : null
     return src ? [{ culture: value.culture, src }] : []
   })
+}
+
+/**
+ * What an item of a type that varies says of its languages. One named in none is the default
+ * language's, under the name it has in the tree. Pure.
+ */
+export function mediaLanguagesOf(
+  item: {
+    name: string
+    names: Iterable<readonly [culture: string, name: string | null]>
+    values: ReadonlyArray<Pick<DocumentValue, 'alias' | 'culture' | 'segment' | 'value'>>
+  },
+  site: { default: string | null; leftOut: boolean },
+): MediaLanguages {
+  const all = [...item.names]
+  const named = all.filter((entry): entry is [string, string] => isNamed(entry[1]))
+  const names =
+    all.length === 0 && site.default !== null
+      ? { [site.default]: item.name }
+      : Object.fromEntries(named)
+  const files = mediaFiles(item.values)
+  return {
+    names,
+    files: files.some((file) => file.culture === null)
+      ? 'shared'
+      : files.map((file) => file.culture as string),
+    default: site.default,
+    leftOut: site.leftOut,
+  }
 }

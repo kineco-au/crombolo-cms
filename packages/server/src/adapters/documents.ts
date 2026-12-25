@@ -451,6 +451,7 @@ export function createMediaSource(
         parentId: item.parentId,
         path: item.path,
         access: item.access,
+        ...(item.languages ? { languages: item.languages } : {}),
         sortOrder: item.sortOrder,
         createDate: item.createDate,
         updateDate: item.updateDate,

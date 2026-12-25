@@ -55,6 +55,7 @@ import {
   type RenderRequest,
   type RequestMember,
   requestScope,
+  type SeoSiteDefaults,
   sendingLines,
   setActionFormSigner,
   type WrittenLines,
@@ -153,7 +154,6 @@ export type PlainRequest = Pick<
   | 'member'
   | 'origin'
   | 'url'
-  | 'seo'
   | 'preview'
   | 'developer'
   | 'antiforgery'
@@ -161,7 +161,12 @@ export type PlainRequest = Pick<
   | 'product'
   | 'order'
   | 'outcome'
-> & { headers?: Array<[string, string]>; flash?: PageActions['flash']; place?: string }
+> & {
+  seo?: SeoSiteDefaults
+  headers?: Array<[string, string]>
+  flash?: PageActions['flash']
+  place?: string
+}
 
 /** A form's field as it crosses: its text, or a file's name, type and bytes. */
 export type PlainField = [string, string | { file: string; type: string; data: string }]

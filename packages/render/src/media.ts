@@ -209,6 +209,10 @@ export class PublishedMedia {
   readonly updateDate: Date
   /** Who it says may read and change it (story 196). */
   readonly access: MediaItemAccess
+  /** The language its name, file and words are in; null where it is one for every language. */
+  readonly culture: string | null
+  /** The languages it is available in; none where it is one for every language. */
+  readonly cultures: readonly string[]
 
   constructor(init: {
     key: string
@@ -222,6 +226,8 @@ export class PublishedMedia {
     createDate?: Date
     updateDate?: Date
     access?: MediaItemAccess
+    culture?: string | null
+    cultures?: readonly string[]
   }) {
     this.key = init.key
     this.id = init.id
@@ -231,6 +237,8 @@ export class PublishedMedia {
     this.parentId = init.parentId ?? -1
     this.path = init.path ?? `${this.parentId},${init.id}`
     this.access = init.access ?? OPEN_MEDIA
+    this.culture = init.culture ?? null
+    this.cultures = init.cultures ?? []
     this.sortOrder = init.sortOrder ?? 0
     this.createDate = init.createDate ?? new Date(0)
     this.updateDate = init.updateDate ?? this.createDate

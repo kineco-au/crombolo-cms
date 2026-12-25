@@ -16,6 +16,7 @@ import {
   type MediaPolicy,
   type MediaRule,
   mediaFileOf,
+  mediaFiles,
   NEW_MEDIA_READ,
   NEW_MEDIA_WRITE,
   type NewMediaRead,
@@ -143,14 +144,90 @@ export async function recordFiles(
   aggregate: Pick<DocumentAggregate, 'values'>,
 ): Promise<void> {
   if (kind === 'media') {
+    const files = mediaFiles(aggregate.values)
+    const byLanguage = files.some((file) => file.culture !== null)
     await db.q
       .updateTable('content')
-      .set({ file_url: mediaFileOf(aggregate) })
+      .set({ file_url: byLanguage ? await firstFile(db, files) : mediaFileOf(aggregate) })
       .where('node_id', '=', nodeId)
       .execute()
+    if (byLanguage)
+      await answerForFiles(
+        db,
+        nodeId,
+        files.map((file) => file.src),
+      )
     return
   }
   await recordNodeFiles(db, [{ nodeId, values: aggregate.values }])
+}
+
+/** The default language's file, or the first there is. */
+async function firstFile(db: Db, files: ReturnType<typeof mediaFiles>): Promise<string | null> {
+  const main = await db.q
+    .selectFrom('language')
+    .select('iso_code')
+    .where('is_default', '=', db.dialect.boolValue(true) as boolean)
+    .executeTakeFirst()
+  const own = files.find(
+    (file) => file.culture?.toLowerCase() === String(main?.iso_code ?? '').toLowerCase(),
+  )
+  return (own ?? files[0])?.src ?? null
+}
+
+/**
+ * Story 581: an item with a file for a language answers for each until it leaves the store:
+ * one it no longer shows, as when its type stopped varying, still goes with the item.
+ */
+export async function answerForFiles(
+  db: Db,
+  nodeId: number,
+  urls: readonly string[],
+): Promise<void> {
+  const held = await db.q
+    .selectFrom('media_file')
+    .select('url')
+    .where('node_id', '=', nodeId)
+    .execute()
+  const added = [...new Set(urls)].filter((url) => !held.some((row) => row.url === url))
+  if (added.length > 0)
+    await db.q
+      .insertInto('media_file')
+      .values(added.map((url) => ({ node_id: nodeId, url })))
+      .execute()
+}
+
+/** The media item answering for each of these addresses, in any language. */
+export async function fileOwners(db: Db, urls: readonly string[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>()
+  const of = (rows: ReadonlyArray<{ url: string | null; id: unknown }>) => {
+    for (const row of rows) if (row.url && !out.has(row.url)) out.set(row.url, Number(row.id))
+  }
+  for (const some of inChunks([...new Set(urls)]))
+    of(
+      await db.q
+        .selectFrom('content as c')
+        .innerJoin('node as n', 'n.id', 'c.node_id')
+        .select(['c.file_url as url', 'n.id'])
+        .where('c.file_url', 'in', some)
+        .where('n.node_object_type', '=', ObjectTypes.Media)
+        .orderBy('n.trashed')
+        .orderBy('n.id')
+        .execute(),
+    )
+  for (const some of inChunks(urls.filter((url) => !out.has(url))))
+    of(
+      await db.q
+        .selectFrom('media_file as f')
+        .innerJoin('node as n', 'n.id', 'f.node_id')
+        .select(['f.url', 'n.id'])
+        .where('f.url', 'in', some)
+        .where('n.node_object_type', '=', ObjectTypes.Media)
+        .orderBy('n.trashed')
+        .orderBy('n.id')
+        .execute(),
+    )
+  return out
 }
 
 /** The same of several items, none of them media. */
@@ -502,7 +579,7 @@ export class MediaAccessRepository {
   async byUrl(urls: string | readonly string[]): Promise<MediaByUrl | undefined> {
     const wanted = [...new Set(typeof urls === 'string' ? [urls] : urls)]
     if (wanted.length === 0) return undefined
-    const row = await this.#db.q
+    const items = this.#db.q
       .selectFrom('content as c')
       .innerJoin('node as n', 'n.id', 'c.node_id')
       .select([
@@ -514,11 +591,16 @@ export class MediaAccessRepository {
         'c.write_policy',
         'c.creator_member_key',
       ])
-      .where('c.file_url', 'in', wanted)
       .where('n.node_object_type', '=', ObjectTypes.Media)
       .orderBy('n.id')
       .limit(1)
-      .executeTakeFirst()
+    const row =
+      (await items.where('c.file_url', 'in', wanted).executeTakeFirst()) ??
+      // Another language's file (story 581).
+      (await items
+        .innerJoin('media_file as f', 'f.node_id', 'n.id')
+        .where('f.url', 'in', wanted)
+        .executeTakeFirst())
     if (!row) return undefined
     // The nearest rule above it, by the ancestor ids its path already holds: a
     // lookup per ancestor rather than a match against every node (story 246).

@@ -17,6 +17,7 @@ import {
 } from '@crombolo/core'
 import { type Db, MediaAccessRepository } from '@crombolo/data/store'
 import {
+  currentCulture,
   type DrawEmail,
   type EntriesPort,
   markPersonal,
@@ -150,13 +151,13 @@ function memberServices(
     const media: SiteServices['media'] = {
       async get(key: string): Promise<Result<PublishedMedia, 404>> {
         if (!UUID.test(key)) return notFound
-        const item = await cache.media?.byKey(key)
+        const item = await cache.media?.byKey(key, currentCulture())
         if (!item || !(await readable(item))) return notFound
         return ok(item)
       },
       async children(folderKey: string): Promise<Result<PublishedMedia[], 404>> {
         if (!UUID.test(folderKey)) return notFound
-        const folder = await cache.media?.byKey(folderKey)
+        const folder = await cache.media?.byKey(folderKey, currentCulture())
         if (!folder || !(await readable(folder))) return notFound
         const rows = await db.q
           .selectFrom('node')
@@ -167,7 +168,11 @@ function memberServices(
           .orderBy('sort_order')
           .orderBy('id')
           .execute()
-        const found = (await cache.media?.byKeys(rows.map((row) => row.unique_id))) ?? new Map()
+        const found =
+          (await cache.media?.byKeys(
+            rows.map((row) => row.unique_id),
+            currentCulture(),
+          )) ?? new Map()
         const items: PublishedMedia[] = []
         for (const row of rows) {
           const item = found.get(row.unique_id.toLowerCase())

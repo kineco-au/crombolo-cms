@@ -261,7 +261,8 @@ export interface SeoHostOptions {
 
 export interface SeoHost {
   settings(): Promise<SeoSettingsState>
-  siteDefaults(): Promise<SeoSiteDefaults>
+  /** As a language has them (null: the default): a media item's address is each language's own. */
+  siteDefaults(culture?: string | null): Promise<SeoSiteDefaults>
   /**
    * `/sitemap.xml`, or with a published Product catalogue (story 570) an index of
    * `/sitemap-pages.xml` and `/sitemap-products-<n>.xml`, each answered here too.
@@ -468,38 +469,47 @@ export function createSeoHost(options: SeoHostOptions): SeoHost {
   }
 
   /** A media item's address when given its key, else the address as written. */
-  const imageAddress = async (value: string): Promise<string | undefined> => {
+  const imageAddress = async (
+    value: string,
+    culture: string | null,
+  ): Promise<string | undefined> => {
     const trimmed = value.trim()
     if (!trimmed) return undefined
     if (!UUID.test(trimmed)) return trimmed
-    return (await cache.media?.byKey(trimmed))?.url
+    return (await cache.media?.byKey(trimmed, culture))?.url
   }
 
   let typesMemo: { at: number; types: Record<string, SeoMapping> } | undefined
-  /** Each type's `[seo]` values (story 317), a fixed image as its address. */
-  const typeMappings = async (): Promise<Record<string, SeoMapping>> => {
-    if (typesMemo && Date.now() - typesMemo.at < SETTINGS_TTL_MS) return typesMemo.types
-    const stored = await new ContentTypeRepository(db).seoMappings().catch(() => ({}))
+  const storedMappings = async (): Promise<Record<string, SeoMapping>> => {
+    if (!typesMemo || Date.now() - typesMemo.at >= SETTINGS_TTL_MS)
+      typesMemo = {
+        at: Date.now(),
+        types: await new ContentTypeRepository(db).seoMappings().catch(() => ({})),
+      }
+    return typesMemo.types
+  }
+  /** Each type's `[seo]` values (story 317), a fixed image as its address in a language. */
+  const typeMappings = async (culture: string | null): Promise<Record<string, SeoMapping>> => {
+    const stored = await storedMappings()
     const types: Record<string, SeoMapping> = {}
     for (const [alias, mapping] of Object.entries(stored)) {
       const image =
         mapping.image && UUID.test(mapping.image)
-          ? await imageAddress(mapping.image)
+          ? await imageAddress(mapping.image, culture)
           : mapping.image
       types[alias] = { ...mapping, ...(image ? { image } : { image: undefined }) }
     }
-    typesMemo = { at: Date.now(), types }
     return types
   }
 
-  const siteDefaults: SeoHost['siteDefaults'] = async () => {
+  const siteDefaults: SeoHost['siteDefaults'] = async (culture = null) => {
     const { effective } = await settings()
     return {
       siteName: effective.siteName,
       titleSuffix: effective.titleSuffix || undefined,
-      defaultImage: await imageAddress(effective.defaultImage),
+      defaultImage: await imageAddress(effective.defaultImage, culture),
       indexable: effective.indexable,
-      types: await typeMappings(),
+      types: await typeMappings(culture),
     }
   }
 
@@ -535,14 +545,14 @@ export function createSeoHost(options: SeoHostOptions): SeoHost {
     const meta = await effectiveMeta(content, {
       origin: publicOrigin(request, config),
       alternates: urlsIn(snapshot, content.key),
-      site: await siteDefaults(),
+      site: await siteDefaults(content.culture),
     })
     // A size only when the image is a media item: the page's own, or a site default given by key.
     const media =
       meta.image.source === 'page'
         ? (await content.media(SEO_ALIASES.image))[0]?.media
         : meta.image.source === 'site' && UUID.test(effective.defaultImage.trim())
-          ? await cache.media?.byKey(effective.defaultImage.trim())
+          ? await cache.media?.byKey(effective.defaultImage.trim(), content.culture)
           : undefined
     const size = (alias: string) => {
       const value = Number(media?.value(alias))
@@ -722,7 +732,11 @@ export function createSeoHost(options: SeoHostOptions): SeoHost {
     if (!draft) return Response.json({ message: 'That page could not be found.' }, { status: 404 })
     const origin = publicOrigin(request, config)
     const snapshot = await cache.snapshot()
-    const context = { origin, alternates: urlsIn(snapshot, key), site: await siteDefaults() }
+    const context = {
+      origin,
+      alternates: urlsIn(snapshot, key),
+      site: await siteDefaults(draft.culture),
+    }
     const meta = await effectiveMeta(draft.content, context)
     // Said only when what search engines see now is not this: unpublished, or changed since.
     const live = draft.live ? await effectiveMeta(draft.live, context) : undefined

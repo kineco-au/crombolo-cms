@@ -903,7 +903,7 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
             ...(scratchNode ? { node: scratchNode, url: content.url } : {}),
             culture,
             draft: request.preview === true,
-            request: plainOf(request),
+            request: await plainOf(request, culture),
             revision: revision(),
             site: site !== undefined,
             place: {
@@ -1037,13 +1037,12 @@ export async function workspaceProcessList(db: Db) {
   return out
 }
 
-function plainOf(request: RenderRequest): PlainRequest {
+async function plainOf(request: RenderRequest, culture: string | null): Promise<PlainRequest> {
   const plain: PlainRequest = {}
   for (const key of [
     'member',
     'origin',
     'url',
-    'seo',
     'preview',
     'developer',
     'antiforgery',
@@ -1053,6 +1052,8 @@ function plainOf(request: RenderRequest): PlainRequest {
     'outcome',
   ] as const)
     if (request[key] !== undefined) (plain as Record<string, unknown>)[key] = request[key]
+  if (request.seo)
+    plain.seo = typeof request.seo === 'function' ? await request.seo(culture) : request.seo
   if (request.actions?.flash) plain.flash = request.actions.flash
   if (request.actions?.place) plain.place = request.actions.place
   if (request.headers) plain.headers = [...request.headers.entries()]

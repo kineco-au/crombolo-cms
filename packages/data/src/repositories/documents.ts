@@ -22,7 +22,10 @@ import {
   fileIconFor,
   variesByCulture as flagVariesByCulture,
   isFileType,
+  isNamed,
   type MediaItemAccess,
+  type MediaLanguages,
+  mediaLanguagesOf,
   normaliseUuid,
   ObjectTypes,
   type Page,
@@ -77,7 +80,7 @@ import { recordSearchRemovals, searchesOutsideDatabase } from '../search-provide
 import type { CoreTables } from '../tables.gen.ts'
 import { TREE_GROUP_FOLDER, TREE_GROUP_ITEM } from '../tree-groups.ts'
 import { AccessPageError, inTheWay } from './access-pages.ts'
-import { recordFiles, recordNodeFiles } from './media-access.ts'
+import { fileOwners, recordFiles, recordNodeFiles } from './media-access.ts'
 import { NodeRepository, type NodeRow } from './nodes.ts'
 import { type PageAccess, PublicAccessRepository, storedAccess } from './public-access.ts'
 import type { PageMarkers, ServedLanguage } from './served-before.ts'
@@ -622,6 +625,8 @@ export interface CurrentNodeRow {
   updateDate: Date
   /** A media item's own read and write settings (story 196); `inherit` for anything else. */
   access: MediaItemAccess
+  /** Its languages, where its type varies by language (story 581). */
+  languages?: MediaLanguages
 }
 
 /** Ids in slices small enough for either dialect's parameter limit. */
@@ -1424,7 +1429,7 @@ export class DocumentRepository {
       published: wd.published,
       edited: wd.edited,
       values,
-      variants,
+      variants: await this.#mediaVariants(node.id, variants),
       revision: await this.#revision(node.id),
     }
   }
@@ -3208,50 +3213,65 @@ export class DocumentRepository {
         'head.text as draft_name',
         'head.version_date',
         'ct.alias as content_type_alias',
+        'ct.variations',
+        'ct.leave_out_where_missing',
         'c.content_type_id',
         'c.read_policy',
         'c.write_policy',
         'c.creator_member_key',
-        'c.file_url',
       ])
       .where('n.node_object_type', '=', this.objectType)
       .where('n.trashed', '=', this.#db.dialect.boolValue(false) as boolean)
     let rows: Awaited<ReturnType<typeof select.execute>>
-    if (!filter)
+    if (filter?.urls !== undefined) {
+      const urls = [...new Set(filter.urls)]
+      const ids = new Map<number, number>()
+      for (const [url, id] of await fileOwners(this.#db, urls)) ids.set(id, urls.indexOf(url))
+      rows = []
+      for (const slice of slices([...ids.keys()]))
+        rows.push(...(await select.where('n.id', 'in', slice).execute()))
+      const at = (row: { id: unknown }) => ids.get(Number(row.id)) ?? 0
+      rows.sort((a, b) => at(a) - at(b) || Number(a.id) - Number(b.id))
+    } else if (!filter)
       rows = await select.orderBy('n.level').orderBy('n.sort_order').orderBy('n.id').execute()
     else {
       const [column, wanted] =
         filter.keys !== undefined
           ? ['n.unique_id', [...new Set(filter.keys.map(normaliseUuid))]]
-          : filter.ids !== undefined
-            ? ['n.id', [...new Set(filter.ids)]]
-            : ['c.file_url', [...new Set(filter.urls ?? [])]]
+          : ['n.id', [...new Set(filter.ids ?? [])]]
       rows = []
       for (const slice of slices<string | number>(wanted))
         rows.push(...(await select.where(sql.ref(column), 'in', slice).execute()))
       const order = new Map(wanted.map((value, index) => [String(value), index]))
       const at = (row: (typeof rows)[number]) =>
         order.get(
-          column === 'n.unique_id'
-            ? normaliseUuid(String(row.unique_id))
-            : column === 'n.id'
-              ? String(Number(row.id))
-              : String(row.file_url),
+          column === 'n.unique_id' ? normaliseUuid(String(row.unique_id)) : String(Number(row.id)),
         ) ?? 0
       rows.sort((a, b) => at(a) - at(b) || Number(a.id) - Number(b.id))
     }
     const languages = await this.#languages()
     const typesById = new Map<number, PropertyTypeRow[]>()
     const rowsById = await this.#currentValueRowsFor(rows.map((row) => Number(row.id)))
+    const varying = rows.filter((row) => flagVariesByCulture(Number(row.variations ?? 0)))
+    const names = await this.#languageNames(
+      'document_culture_variation',
+      varying.map((row) => Number(row.id)),
+    )
+    const main = languages.find((l) => l.isDefault)?.isoCode ?? null
     const out: CurrentNodeRow[] = []
     for (const row of rows) {
       const typeId = Number(row.content_type_id)
       if (!typesById.has(typeId)) typesById.set(typeId, await this.#propertyTypes(typeId))
       const propertyTypes = typesById.get(typeId) as PropertyTypeRow[]
+      const name = String(row.draft_name ?? row.text ?? '')
+      const values =
+        propertyTypes.length === 0
+          ? []
+          : this.#valuesFromRows(rowsById.get(Number(row.id)) ?? [], propertyTypes, languages)
       out.push({
         id: Number(row.id),
         key: normaliseUuid(String(row.unique_id)),
-        name: String(row.draft_name ?? row.text ?? ''),
+        name,
         contentTypeAlias: String(row.content_type_alias),
         parentId: Number(row.parent_id),
         path: String(row.path),
@@ -3266,13 +3286,44 @@ export class DocumentRepository {
             ? normaliseUuid(String(row.creator_member_key))
             : null,
         },
-        values:
-          propertyTypes.length === 0
-            ? []
-            : this.#valuesFromRows(rowsById.get(Number(row.id)) ?? [], propertyTypes, languages),
+        values,
+        ...(varying.includes(row)
+          ? {
+              languages: mediaLanguagesOf(
+                {
+                  name,
+                  names: (names.get(Number(row.id)) ?? []).map((n) => [n.culture ?? '', n.name]),
+                  values,
+                },
+                { default: main, leftOut: fromDbBool(row.leave_out_where_missing) },
+              ),
+            }
+          : {}),
       })
     }
     return out
+  }
+
+  /**
+   * An item's variants as media has them: one for all languages where its type does not vary,
+   * and otherwise one for each language it has a name in, the default where it has none at all.
+   */
+  async #mediaVariants(nodeId: number, variants: DocumentVariant[]): Promise<DocumentVariant[]> {
+    if (this.kind !== 'media') return variants
+    const varies = await this.#variesByCulture(nodeId)
+    const plain = variants.length === 1 && variants[0]?.culture === null
+    if (plain !== varies) return varies ? variants.filter((v) => isNamed(v.name)) : variants
+    const main = (await this.#languages()).find((l) => l.isDefault)?.isoCode
+    const own =
+      variants.find((v) => v.culture?.toLowerCase() === main?.toLowerCase()) ?? variants[0]
+    if (!own || (varies && !main)) return variants
+    return [
+      {
+        ...own,
+        culture: varies ? (main as string) : null,
+        name: varies ? own.name : ((await this.#draftHead(nodeId))?.name ?? own.name),
+      },
+    ]
   }
 
   /**
@@ -8174,7 +8225,7 @@ export class DocumentRepository {
     const publishDate = DbDate.fromDb(row.published_date) ?? null
     const cultureRows = await this.#cultureRows(node.id)
     if (cultureRows.length === 0) {
-      return [
+      return this.#mediaVariants(node.id, [
         {
           culture: null,
           segment: null,
@@ -8184,9 +8235,9 @@ export class DocumentRepository {
           updateDate,
           publishDate,
         },
-      ]
+      ])
     }
-    return cultureRows.map((cultureRow) => ({
+    const variants = cultureRows.map((cultureRow) => ({
       culture: String(cultureRow.iso_code),
       segment: null,
       name: String(cultureRow.name ?? ''),
@@ -8200,6 +8251,7 @@ export class DocumentRepository {
       updateDate,
       publishDate,
     }))
+    return this.#mediaVariants(node.id, variants)
   }
 
   async #writeCultureVariations(

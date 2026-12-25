@@ -52,9 +52,12 @@ export interface ValueContext<Content = unknown, Media = unknown> {
   form?(key: string): PickedForm | undefined
   /**
    * A media item by key, looked up in the media cache (story 197); absent where
-   * nothing resolves media. Lookups made together go to the database as one.
+   * nothing resolves media. Lookups made together go to the database as one. It is as
+   * the culture being read shows it, and undefined where it is left out of that culture.
    */
   media?(key: string): Promise<Media | undefined>
+  /** Whether a media item there is none of in this culture is one of another (story 581). */
+  mediaLeftOut?(key: string): Promise<boolean>
   /**
    * What `{#name}` in a text reads as in this culture (story 297): a dictionary
    * item's words, or undefined when no item has the name. Absent, a text is as written.
@@ -404,6 +407,8 @@ const IMAGE_TAG = /<img\b[^>]*>/gi
 const IMAGE_UDI = /\sdata-udi\s*=\s*(["'])umb:\/\/media\/([0-9a-fA-F-]{32,36})\1/i
 const IMAGE_SRC = /(\ssrc\s*=\s*)(["'])([^"']*)\2/i
 
+const isInLanguage = (item: unknown) => item instanceof PublishedMedia && item.culture !== null
+
 /** The media keys the markup's images name by `data-udi`. */
 function imageKeys(markup: string): string[] {
   if (!markup.includes('data-udi')) return []
@@ -417,14 +422,16 @@ function imageKeys(markup: string): string[] {
 
 /**
  * Each image's `src` set to its media item's current address, its query kept,
- * as Umbraco's `HtmlImageSourceParser` does; one whose item is not found is left.
+ * as Umbraco's `HtmlImageSourceParser` does; one whose item is not found is left, and one
+ * whose item has nothing to show in this language has none, never another language's.
  */
 function replaceImages(markup: string, urlOf: (key: string) => string | undefined): string {
   return markup.replace(IMAGE_TAG, (tag) => {
     const key = keyFromReference(IMAGE_UDI.exec(tag)?.[2])
     const url = key ? urlOf(key) : undefined
-    if (!url) return tag
+    if (url === undefined) return tag
     return tag.replace(IMAGE_SRC, (_, before: string, quote: string, src: string) => {
+      if (url === '') return `${before}${quote}${quote}`
       const query = src.split('?')[1]
       return `${before}${quote}${(query ? `${url}?${query}` : url).replaceAll(quote, quote === '"' ? '%22' : '%27')}${quote}`
     })
@@ -458,17 +465,23 @@ export function resolveLocalLinks(
   if (media.size === 0) return replaceLinks(markup, (key) => pageUrl(key) ?? '#')
   return Promise.all(
     [...media].map(async (key) => [key, await context?.media?.(key)] as const),
-  ).then((found) => {
+  ).then(async (found) => {
     const urls = new Map(
       found.flatMap(([key, item]) =>
         item && context?.mediaUrlOf ? [[key, context.mediaUrlOf(item)] as const] : [],
       ),
     )
+    const none = new Set<string>()
+    for (const [key, item] of images.length > 0 ? found : [])
+      if (item ? isInLanguage(item) && !urls.get(key) : await context?.mediaLeftOut?.(key))
+        none.add(key)
     const linked = replaceLinks(
       markup,
       (key) => pageUrl(key) ?? (key ? urls.get(key) : undefined) ?? '#',
     )
-    return images.length > 0 ? replaceImages(linked, (key) => urls.get(key)) : linked
+    return images.length > 0
+      ? replaceImages(linked, (key) => (none.has(key) ? '' : urls.get(key) || undefined))
+      : linked
   })
 }
 

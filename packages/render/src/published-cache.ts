@@ -439,7 +439,7 @@ export async function menuIn(
   const wanted = alias.trim().toLowerCase()
   const element = menuElements(view).find((e) => menuAliasOf(e) === wanted)
   if (!element) return undefined
-  const items = media ? await media.byKeys(menuMediaKeys(element)) : new Map()
+  const items = media ? await media.byKeys(menuMediaKeys(element), view.culture) : new Map()
   return buildMenu(element, {
     content: (key) => menuPage(view, key),
     media: (key) => items.get(key.toLowerCase()),
@@ -455,7 +455,9 @@ export async function menusIn(
   if (!view) return out
   const elements = menuElements(view)
   if (elements.length === 0) return out
-  const items = media ? await media.byKeys(elements.flatMap(menuMediaKeys)) : new Map()
+  const items = media
+    ? await media.byKeys(elements.flatMap(menuMediaKeys), view.culture)
+    : new Map()
   for (const element of elements) {
     const alias = menuAliasOf(element)
     if (alias === undefined || out.has(alias)) continue
@@ -856,7 +858,7 @@ export class PublishedCache {
       culture: culture ?? snapshot.defaultCulture ?? null,
       content: (key) => view?.byKey.get(key.toLowerCase()),
       element: (key) => view?.elements.get(key.toLowerCase()),
-      media: this.#mediaLookup(),
+      ...this.#mediaIn(culture ?? snapshot.defaultCulture ?? null),
       commerce: SCOPE_COMMERCE,
       form: this.#formsIn(view),
       word: dictionaryWordIn(snapshot, culture ?? null),
@@ -1012,7 +1014,6 @@ export class PublishedCache {
         key.toLowerCase(),
         new Map([...translations].map(([culture, text]) => [culture.toLowerCase(), text])),
       )
-    const media = this.#mediaLookup()
     const redirects = (await source.loadRedirects?.()) ?? []
     const elementNodes = (await source.loadElements?.()) ?? []
     const contentTypeAliases = new Map(
@@ -1293,7 +1294,7 @@ export class PublishedCache {
       const context: ValueContext<PublishedContent, PublishedMedia> = {
         culture,
         content: (key) => view.byKey.get(key.toLowerCase()),
-        media,
+        ...this.#mediaIn(culture),
         // Read lazily: the map is filled just below, with this very context, so an
         // element picking another element resolves too.
         element: (key) => view.elements.get(key.toLowerCase()),
@@ -1377,9 +1378,15 @@ export class PublishedCache {
     }
   }
 
-  #mediaLookup(): (key: string) => Promise<PublishedMedia | undefined> {
+  /** Media as a culture shows it. */
+  #mediaIn(culture: string | null) {
     const media = this.#options.media
-    return media ? (key) => media.byKey(key) : NO_MEDIA
+    return {
+      media: media
+        ? (key: string): Promise<PublishedMedia | undefined> => media.byKey(key, culture)
+        : NO_MEDIA,
+      mediaLeftOut: async (key: string) => (await media?.item(key)) !== undefined,
+    }
   }
 
   /** What a form picker holds: one of the site's forms, or a Library element that shows one. */

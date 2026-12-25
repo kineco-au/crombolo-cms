@@ -8850,6 +8850,17 @@ export async function createServer(
     return response
   }
 
+  /** The item whose file is served, in the language the file is for. */
+  const servedItem = async (key: string, urls: readonly string[]) => {
+    const item = await mediaCache.item(key)
+    if (!item?.languages) return mediaCache.byKey(key)
+    for (const url of urls) {
+      const found = await mediaCache.byUrl(url)
+      if (found) return found
+    }
+    return mediaCache.byKey(key)
+  }
+
   /**
    * An uploaded file from the media store; an image with a resize or crop query
    * is served as that variant, computed once and cached in the store.
@@ -8908,7 +8919,7 @@ export async function createServer(
     // A file's bytes never change at its address — a replacement is placed in a
     // new folder — so it is kept for a year unless its media item or type says
     // otherwise (story 057). Resized images follow their original.
-    const item = isProtected || !owner ? undefined : await mediaCache.byKey(owner.key)
+    const item = isProtected || !owner ? undefined : await servedItem(owner.key, urls)
     const chosen = item
       ? lifetimeFor(
           caching,
@@ -9204,7 +9215,7 @@ export async function createServer(
       origin: publicOrigin(request, config),
       url: request.url,
       headers: withoutBackOfficeCookies(request.headers, names),
-      seo: await seo.siteDefaults(),
+      seo: (culture: string | null) => seo.siteDefaults(culture),
       signal: request.signal,
       staff: async () => (await editorOf(request)) !== undefined,
       // Story 570: an address beneath a catalogue that no page answers.
