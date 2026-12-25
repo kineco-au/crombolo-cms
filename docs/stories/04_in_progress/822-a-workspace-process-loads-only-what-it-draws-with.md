@@ -46,8 +46,58 @@ Maintainer, 2026-12-25: **the memory saved is left free.** As many run at once a
 ## Acceptance criteria
 
 - [ ] A workspace's process holds at least 25 MB less in the 512 MB test, or the story says why not.
-- [ ] It loads neither sign-in, the migrations, `transfer` nor the Management API's routes, held by a test, or the story
+- [x] It loads neither sign-in, the migrations, `transfer` nor the Management API's routes, held by a test, or the story
       says which it still needs and why.
 - [ ] Pages, forms, actions, routes, middleware and islands in a workspace work as they did.
 - [ ] As many run at once as before; `docs/operations.md` has the new figure for one.
-- [ ] No command: it adds no operation. Release notes.
+- [x] No command: it adds no operation. Release notes.
+
+## Implementation
+
+On a Mac, 2026-12-25, each row with those before it. Memory is the peak of a fresh process that only loads the code, five
+runs; modules is what it loaded.
+
+| Step | Memory | Modules |
+| --- | --- | --- |
+| before | 64 to 70 MB | 1,131 |
+| 1. sign-in, `transfer`, the Management API and `jose` gone | 43 to 47 MB | 824 |
+| 2. the migrations, and what writes and syncs definitions, gone | 38 to 42 MB | 615 |
+| 3. `@crombolo/crombolo` no longer brings the server | 39 to 41 MB | 624 |
+
+**Step 3 is what a real page gains, and was not in this story's findings.** A component that takes any value from
+`@crombolo/crombolo` (`usePage`, `Blocks`, `Form`, `defineForm`) loaded that package's `index.ts`, which imported the whole
+server, so the first page drawn put back everything steps 1 and 2 took out. With the Harbourstone demo's footer loaded after
+the process's own code:
+
+| | Mac, peak | Linux container, resident |
+| --- | --- | --- |
+| before | 147 to 150 MB | 207 to 212 MB (108 to 111 before the footer) |
+| after steps 1 and 2 | 150 to 152 MB | 171 to 196 MB (79) |
+| after step 3 | 42 to 45 MB | 81 to 82 MB (76 to 78) |
+
+What was done:
+
+- **Small helpers moved to files of their own,** the old file giving the same names: `entry-answers.ts` (from
+  `site-entries.ts`), `live-interceptions.ts` (`intercepted.ts`), `action-generations.ts` (`actions.ts`),
+  `declared-routes.ts` (`routes.ts`), `version.ts` (`config.ts`), `host-config.ts` (`host-token.ts`), `remote-paths.ts`
+  (`remote.ts`, `site-public.ts`), `definition-merge.ts` (`definition-tree.ts`), and the reading halves of
+  `adapters/workspace-dictionary.ts` and `workspace-languages.ts`. `bun run release:version` now writes `version.ts`.
+- **Three entry points of internal packages:** `@crombolo/data/store`, all of it but the migrations and the first
+  administrator's seed; `@crombolo/schema/reading`, definitions and forms read and not written; `@crombolo/server/site`, what
+  a site's config and components take. The first two are part of their package's `index.ts`, so each module is loaded once.
+- **Four constants and helpers left migration files,** each of which brought in the whole chain: `tree-groups.ts`,
+  `now-live.ts`, `event-names.ts`, and `STATE_AUDIT_LOG` in `audit.ts`.
+- **`@crombolo/crombolo` imports the server when a site is started,** in `crombolo()` and `cromboloServer()`, and in the
+  deprecated `createServer`, `checkBundleCode` and `installBundleCode`, which were asynchronous already. Its names are the
+  same. In a workspace's process none of them is called.
+- `tests/workspace-process-loads.test.ts` holds what the process loads, alone and with the entry points a component imports.
+  Every component of the four sites in `sites/` that a workspace loads was also loaded after it once, by hand: nothing heavy.
+
+What was left:
+
+- **`migrations.ts`, one file,** which runs migrations and holds none: the settings in `key_value` are read through it.
+- **The built-in types and data types** in `data/src/schema/`, which definitions are read against.
+- **Kysely** (254 modules), which every query is written with.
+- **The repositories the process does not use.** Naming only those it does saves 2 MB more, for a list to keep.
+
+`workspaceProcessShare` is as it was. The 512 MB test and `docs/operations.md`'s figure are still to do.
