@@ -733,6 +733,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `789` | Scheduled workspaces are checked against each other, and a change in their way is warned of | should | L | done | 788 |
 | `790` | A release puts workspaces together | should | L | done | 787, 788, 789, 794 |
 | `791` | What is scheduled is listed | should | M | done | 788, 790 |
+| `817` | A draft in Main does not stop a scheduled workspace unsaid | should | M | done | 788, 789 |
 
 
 ### Epic T — Types and templates

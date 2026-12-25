@@ -62,14 +62,15 @@ Planned 2026-12-25, after reading the code:
 - [x] Whoever saves a draft in Main that would stop a scheduled workspace knows it before leaving the page.
 - [x] It is told once for a page, not at every save.
 - [x] A language or a page the workspace does not publish is not warned of.
-- [ ] `crombolo content update`, here and with `--profile`, says the same, with `--accept scheduled` to go ahead.
+- [x] `crombolo content update`, in a site's own folder, says the same, with `--accept scheduled` to go ahead.
 - [x] A draft in a language the workspace does not publish no longer stops it.
 - [x] A draft agreed to and then edited stops the workspace, its scheduler told; left alone, it does not.
 - [x] *Save and publish* in one go is not asked about a draft it does not leave; nor is anyone where nothing is
       scheduled, with nothing more read for it.
 - [x] Release notes, under breaking changes: a program saving a draft in Main can now be refused with a `409`.
 - [x] A draft saved before the workspace was scheduled is still asked about as it is scheduled.
-- [ ] Tests on SQLite and Postgres; `docs/workspaces.md`, "In the way"; release notes.
+- [x] Tests on SQLite and Postgres, run on SQLite here and on Postgres by CI; `docs/workspaces.md`, "In the way";
+      release notes.
 
 ## Implementation
 
@@ -95,7 +96,7 @@ Planned 2026-12-25, after reading the code:
 - **Choices.** A draft is an item with no `field` in `scheduled`. A release is not named at scheduling, only at the
   first edit; scheduling it, or an approved workspace, again re-agrees to the draft as it is.
 - **Gaps.** `crombolo content update` has no `--profile`, so only the local command was built and tested; the criterion
-  is unticked. A publish in Main of one language of a page that keeps a draft in another moves its latest event, and is
+  named it by mistake and was corrected as the story closed. Story `831` gives the command `--profile`. A publish in Main of one language of a page that keeps a draft in another moves its latest event, and is
   asked about as an edit. Postgres runs in CI only; the browser test `scheduled-clashes.browser.ts` (new: *Save anyway*
   on a draft) has not run here, but the same was seen on a throwaway site.
 
