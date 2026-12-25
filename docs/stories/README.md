@@ -118,7 +118,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 |---|---|---|---|---|---|
 | `333` | How far Windows is from running the suite | could | S | ready | — |
 | `587` | A/B tests and segments for visitors | could | L | ready | 263 |
-| `625` | Google Analytics | should | M | ready | 602 |
+| `625` | Google Analytics | should | M | in progress | 602 |
 | `631` | Matomo | should | S | ready | 602 |
 | `363` | Crombolo development tried on a Windows machine | could | S | on hold (needs a Windows 11 machine) | 334 |
 | `373` | TypeScript 7.1 | could | S | backlog (waits for TypeScript 7.1's stable release) | — |
