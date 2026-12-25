@@ -190,7 +190,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `185` | Several API nodes behind one load balancer | should | L | ready | 187 |
 | `819` | A first start and an import hold less at once (queued for 0.113.0) | should | M | ready | 698 |
 | `820` | A small site stops workspace processes sooner | should | S | ready | 818 |
-| `821` | The server takes less memory to load (queued for 0.113.0) | should | S | ready | 698 |
+| `821` | The server takes less memory to load (queued for 0.113.0) | should | S | in progress | 698 |
 
 ### Epic N — The assistant (closed with 179)
 
@@ -305,9 +305,9 @@ it.
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `715` | A page opened as it was at a version in its history | should | M | backlog | 368, 592, 714 |
-| `832` | A publish says how many live pages each loss affects | should | M | ready | — |
-| `833` | Whoever may publish a change may undo it | should | L | ready | — |
-| `834` | A site bundle staged again keeps edits made in its workspace | should | L | ready | — |
+| `832` | A publish says how many live pages each loss affects (queued for 0.113.0) | should | M | in progress | — |
+| `833` | Whoever may publish a change may undo it (queued for 0.113.0) | should | L | ready | — |
+| `834` | A site bundle staged again keeps edits made in its workspace (queued for 0.113.0) | should | L | ready | — |
 
 ### Epic T — Types and templates
 

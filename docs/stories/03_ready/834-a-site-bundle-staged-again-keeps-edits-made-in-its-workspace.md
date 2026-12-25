@@ -1,6 +1,6 @@
 # 834 — A site bundle staged again keeps edits made in its workspace
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** L · **Release:** to be decided
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** L · **Release:** 0.113.0
 **Depends on:** —
 
 ## Story

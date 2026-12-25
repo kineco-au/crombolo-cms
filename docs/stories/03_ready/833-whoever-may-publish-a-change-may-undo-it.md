@@ -1,6 +1,6 @@
 # 833 — Whoever may publish a change may undo it
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** L · **Release:** to be decided
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** L · **Release:** 0.113.0
 **Depends on:** —
 
 ## Story

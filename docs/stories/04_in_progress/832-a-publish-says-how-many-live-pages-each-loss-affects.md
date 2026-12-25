@@ -1,6 +1,6 @@
 # 832 — A publish says how many live pages each loss affects
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** M · **Release:** to be decided
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** M · **Release:** 0.113.0
 **Depends on:** —
 
 ## Story
