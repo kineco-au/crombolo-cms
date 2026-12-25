@@ -99,6 +99,10 @@ with no circles. Both are the same in the light, dark and system themes; High co
 colours have plain colours and no circles. They share `plugin/sign-in/sunrise.js`, whose tokens are in
 `theme.css`.
 
+The pages a command-line sign-in, an agent and a push are approved on (story 810) have the circles too,
+with their words on a card of the same dark and the logo once, on the card. They share
+`plugin/sign-in/approval-page.js`, which draws the circles, the card and the logo round what each says.
+
 The circles are CSS and hidden from screen readers: `circles()` and `circlesStyles`, for any element
 that fills a page. One rule places them at every size:
 
@@ -120,10 +124,14 @@ that fills a page. One rule places them at every size:
 | `--crombolo-sunrise-button-text` | `#2f150a` | Text on the button |
 | `--crombolo-sunrise-refusal` | `#ffb4a8` | A refusal's words |
 | `--crombolo-sunrise-refusal-line` | `#ff9d8f` | The edge of the field it is about |
+| `--crombolo-sunrise-dimmed` | `#dcc0aa` | Secondary text on the approval pages' card |
+| `--crombolo-sunrise-choice` | `#8a6450` | The edge of a choice not chosen, on that card; the chosen one's is the button's caramel |
+| `--crombolo-sunrise-edge` | `#7d4a2c` | That card's edge, decoration only |
 
 On the lightest band the text is 7.5:1, a refusal 4.8:1, a field's edge 3.2:1 and the button 4.7:1.
 The focus ring is the ink and not `--crombolo-orange-deep`, which is 2.3:1 there. `tests/theme.test.ts`
-checks each on every band.
+checks each on every band. On the card, the sky's colour, secondary text is 10.3:1, a choice's edge
+3.4:1 and the chosen one's 10.1:1.
 
 ## Keeping Umbraco's name out
 

@@ -33,11 +33,29 @@ Taken by the maintainer, 2026-12-24:
 
 ## Acceptance criteria
 
-- [ ] Each of the three pages is as drawn, in each of its states: asking, allowed, refused, expired.
-- [ ] What is being approved, and the buttons, can be read and reached on a phone, in a short window and
+- [x] Each of the three pages is as drawn, in each of its states: asking, allowed, refused, expired.
+- [x] What is being approved, and the buttons, can be read and reached on a phone, in a short window and
       at 200% zoom.
-- [ ] Text meets WCAG AA. High contrast has no circles.
+- [x] Text meets WCAG AA. High contrast has no circles.
 - [ ] Their browser tests pass with nothing changed but the look. Release notes.
+
+## Implementation
+
+- **Shared by the three, in `plugin/sign-in/approval-page.js`:** `approvalPage()` draws `808`'s circles, the card and the logo
+  round what a page says, and `approvalStyles` has the card. `sunrise.js`, the sign-in page and the dialog are untouched: the
+  dialog's card is wider, with no edge and its logo at the left.
+- **The shell** (`renderStandaloneShell`) has the sign-in page's dark ground before its script. Only these three use it.
+- **Three colours more** in `theme.css`, in `docs/brand.md`: secondary text, a choice's edge and the card's edge.
+- **Where the page's words differ from the drawing's, the page's stay.** A wrong code says *It may have expired or been used. Start
+  the sign-in again from the command line.*
+- **A refused code's field is marked,** as drawn, but not when the server could not be reached.
+- **As drawn, and different from before:** *Continue* is caramel, a push's *Decline* is plain and not red, the code is not in a
+  fixed-width face, a finished sign-in's words are not green, and the code's label has no asterisk (it is still required).
+- **The focus ring of a choice** goes round the whole choice.
+- **Seen on a real site,** 2026-12-25: the command line's and the agent's pages in every state, and the push's with its answers made up in the
+  browser; seven window sizes, High contrast, both forced palettes, and axe with nothing found in light, dark and High contrast.
+- **Gap:** a real push waiting for approval has not been tried by hand. The browser tests run in CI:
+  `approval-pages.browser.ts` is new.
 
 ## Notes
 

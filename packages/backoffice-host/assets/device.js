@@ -5,8 +5,13 @@
  */
 import { css, html, LitElement, nothing } from '@umbraco-cms/backoffice/external/lit'
 import '@umbraco-cms/backoffice/external/uui'
+import { approvalPage, approvalStyles } from '../crombolo/sign-in/approval-page.js'
+import { markContrast } from '../crombolo/sign-in/sunrise.js'
 
 const API = '/umbraco/management/api/v1/security/back-office'
+
+/** The one failure that says nothing about the code. */
+const UNREACHABLE = 'Could not reach the server.'
 
 class CromboloDeviceElement extends LitElement {
   static properties = {
@@ -30,6 +35,7 @@ class CromboloDeviceElement extends LitElement {
 
   connectedCallback() {
     super.connectedCallback()
+    markContrast(this)
     if (this.userCode) this.#look(this.userCode)
   }
 
@@ -47,7 +53,7 @@ class CromboloDeviceElement extends LitElement {
       const problem = await response.json().catch(() => ({}))
       this._error = problem.detail ?? problem.title ?? 'That code is not waiting.'
     } catch {
-      this._error = 'Could not reach the server.'
+      this._error = UNREACHABLE
     } finally {
       this._busy = false
     }
@@ -71,7 +77,7 @@ class CromboloDeviceElement extends LitElement {
         ? 'Signed in. You can close this window and go back to your terminal.'
         : 'Declined. Nothing was signed in.'
     } catch {
-      this._error = 'Could not reach the server.'
+      this._error = UNREACHABLE
     } finally {
       this._busy = false
     }
@@ -101,81 +107,61 @@ class CromboloDeviceElement extends LitElement {
     return html`
       <form @submit=${this.#submitCode}>
         <uui-form-layout-item>
-          <uui-label for="code" slot="label" required>The code your terminal shows</uui-label>
-          <uui-input id="code" name="code" label="The code your terminal shows" autocomplete="off" required .value=${this.userCode ?? ''}></uui-input>
+          <uui-label for="code" slot="label">The code your terminal shows</uui-label>
+          <uui-input id="code" name="code" class=${this._error && this._error !== UNREACHABLE ? 'mistyped' : ''} label="The code your terminal shows" autocomplete="off" required .value=${this.userCode ?? ''}></uui-input>
         </uui-form-layout-item>
         ${this._error ? html`<p id="error" role="alert">${this._error}</p>` : nothing}
-        <uui-button type="submit" look="primary" label="Continue" .state=${this._busy ? 'waiting' : undefined}></uui-button>
+        <uui-button type="submit" look="primary" color="positive" label="Continue" .state=${this._busy ? 'waiting' : undefined}></uui-button>
       </form>`
   }
 
   render() {
-    return html`
-      <div id="layout">
-        <uui-box id="card">
-          ${this.logoImage ? html`<img id="logo" src=${this.logoImage} alt="" />` : nothing}
-          <h1 class="uui-h3">Sign in from your terminal</h1>
-          ${this.#body()}
-        </uui-box>
-      </div>
-    `
+    return approvalPage(
+      this.logoImage,
+      html`<h1>Sign in from your terminal</h1>
+        ${this.#body()}`,
+    )
   }
 
-  static styles = css`
-    :host {
-      display: block;
-      min-height: 100vh;
-      background: var(--uui-color-surface-alt, #f4f4f4);
-      color: var(--uui-color-text);
-    }
-    #layout {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      min-height: 100vh;
-      padding: 16px;
-      box-sizing: border-box;
-    }
-    #card {
-      width: 100%;
-      max-width: 420px;
-    }
-    #logo {
-      display: block;
-      height: 48px;
-      margin-bottom: var(--uui-size-space-4, 12px);
-    }
-    h1 {
-      margin: 0 0 var(--uui-size-space-5, 18px);
-    }
-    form {
-      display: flex;
-      flex-direction: column;
-      gap: var(--uui-size-space-4, 12px);
-    }
-    uui-input {
-      width: 100%;
-    }
-    #code {
-      font-family: monospace;
-      font-size: 1.75rem;
-      letter-spacing: 0.15em;
-      text-align: center;
-      margin: var(--uui-size-space-4, 12px) 0;
-    }
-    #actions {
-      display: flex;
-      gap: var(--uui-size-space-3, 9px);
-    }
-    #error {
-      margin: 0;
-      color: var(--uui-color-danger-standalone, #d42054);
-    }
-    #notice {
-      margin: 0;
-      color: var(--uui-color-positive, #0b8152);
-    }
-  `
+  static styles = [
+    approvalStyles,
+    css`
+      uui-form-layout-item {
+        margin: 0;
+      }
+      uui-label {
+        font-size: 15px;
+      }
+      uui-input {
+        width: 100%;
+        vertical-align: bottom;
+      }
+      uui-input.mistyped {
+        --uui-input-border-width: 2px;
+        --uui-input-border-color: var(--uui-color-invalid);
+      }
+      p#code {
+        padding: 8px;
+        border-radius: 14px;
+        background: var(--crombolo-sunrise-field);
+        font-size: 34px;
+        font-weight: 900;
+        letter-spacing: 0.08em;
+        text-align: center;
+      }
+      :host([high-contrast]) p#code {
+        border: 2px solid;
+        border-radius: 4px;
+        background: none;
+      }
+      @media (max-width: 480px) {
+        p#code {
+          font-size: 24px;
+          letter-spacing: normal;
+        }
+      }
+    `,
+  ]
 }
 
 customElements.define('crombolo-device', CromboloDeviceElement)

@@ -158,6 +158,8 @@ describe('the sunrise sign-in', () => {
     ['button', 3, bands],
     ['button-hover', 3, bands],
     ['button-text', 4.5, ['button', 'button-hover']],
+    ['dimmed', 4.5, ['sky']],
+    ['choice', 3, ['sky']],
   ] as const)('%s clears %d:1 on all it stands on', (name, least, grounds) => {
     for (const ground of grounds)
       expect([ground, contrast(sunrise(name), sunrise(ground)) >= least]).toEqual([ground, true])

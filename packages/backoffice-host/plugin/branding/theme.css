@@ -154,6 +154,10 @@
   --crombolo-sunrise-button-text: #2f150a;
   --crombolo-sunrise-refusal: #ffb4a8;
   --crombolo-sunrise-refusal-line: #ff9d8f;
+  /* On the approval pages' card (story 810), which is the sky's colour. */
+  --crombolo-sunrise-dimmed: #dcc0aa;
+  --crombolo-sunrise-choice: #8a6450;
+  --crombolo-sunrise-edge: #7d4a2c;
 }
 
 /*
