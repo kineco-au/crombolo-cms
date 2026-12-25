@@ -115,7 +115,11 @@ function once(missed: readonly ReportProblem[], components: readonly ReportCompo
   const said = new Set<string>()
   return missed.filter((one) => {
     const what =
-      one.kind === 'gap' ? [one.reason, one.was] : one.kind === 'dictionary' ? [one.key] : [one]
+      one.kind === 'gap'
+        ? [one.reason, one.was]
+        : one.kind === 'dictionary'
+          ? [one.key.toLowerCase()]
+          : [one]
     const key = JSON.stringify([one.kind, one.by === null ? null : whose.get(one.by), ...what])
     return !said.has(key) && said.add(key)
   })
