@@ -64,7 +64,7 @@ Read in the code at 0.112.0:
 3. **`bundleAdmin`** splits what it does before the files, the files, and what it does after, so that a site with no handler runs the
    three together as today and one with a handler runs them around the job.
 4. **The routes** of the back office and of the remote's `bundle-manage` answer a job in place of a result where there is a handler.
-5. **The screens:** drawn as artboards 57, 58 and 59 (on a phone), not yet approved, with working, no answer since, refused, failed and given up on, in Marketplace and Installed.
+5. **The screens:** drawn as artboards 57, 58 and 59 (on a phone), approved 2026-12-25, with working, no answer since, refused, failed and given up on, in Marketplace and Installed.
 6. **The command line,** below.
 
 **Optional, if it fits:** a short line for each installed extension, given by the host and shown on Installed.
