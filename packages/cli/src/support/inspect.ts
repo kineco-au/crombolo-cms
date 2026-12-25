@@ -6,6 +6,9 @@ import {
   type DeveloperReport,
   type ReportComponent,
   type ReportDrawing,
+  type ReportFile,
+  type ReportPost,
+  type ReportText,
   reportText,
 } from '@crombolo/core'
 
@@ -14,6 +17,7 @@ type Printed = (report: DeveloperReport, width: number) => string[]
 /** By the flag that asks for it; the first is what is printed when none is asked for. */
 export const PARTS = {
   components: (report, width) => componentLines(report.components, width),
+  activity: (report, width) => activityLines(report.activity ?? [], width),
 } as const satisfies Record<string, Printed>
 
 export type InspectPart = keyof typeof PARTS
@@ -66,6 +70,67 @@ function componentLines(
       ...(props ? [cut(`${at}  ${oneLine(props)}`, width)] : []),
       ...(threw === undefined ? [] : [cut(`${at}  Threw: ${oneLine(threw)}`, width)]),
       ...componentLines(one.children, width, depth + 1),
+    ]
+  })
+}
+
+const sizeOf = (bytes: number) =>
+  bytes >= 1024 ? `${Math.round(bytes / 1024)} KB` : `${bytes} bytes`
+
+/** What was sent or said, as it was written. */
+const said = (value: ReportText | ReportFile): string =>
+  oneLine(
+    typeof value === 'string'
+      ? value
+      : value.$ === 'file'
+        ? `${value.name} (${sizeOf(value.size)})`
+        : value.$ === 'text'
+          ? `${value.start}… (${value.length} characters)`
+          : reportText(value),
+  )
+
+const answered = ({ answer, location, message, errors, status }: ReportPost): string => {
+  if (answer === 'accepted')
+    return location === undefined ? 'Accepted' : `Accepted, then sent to ${said(location)}`
+  const why = [
+    ...(message === undefined ? [] : [said(message)]),
+    ...errors.map((one) => `${one.field}: ${said(one.message)}`),
+  ]
+  return `${answer === 'threw' ? 'Threw' : 'Refused'} ${status}${why.length > 0 ? `  ${why.join(', ')}` : ''}`
+}
+
+/** What each post did, newest first. */
+function activityLines(posts: readonly ReportPost[], width: number): string[] {
+  if (posts.length === 0) return ['  No posts yet.']
+  return posts.flatMap((post) => {
+    const parts: Array<[string, string[]]> = [
+      ['Sent', post.sent.map(({ name, values }) => `${name}: ${values.map(said).join(', ')}`)],
+      [
+        'Not performed',
+        post.intercepted.map(({ does, shows, email }) =>
+          email
+            ? `Email to ${email.to}: ${email.subject}`
+            : `${said(does)}${shows === undefined ? '' : `  ${said(shows)}`}`,
+        ),
+      ],
+      [
+        'Made',
+        post.made.length > 0
+          ? [
+              `${post.made.length} temporary record${post.made.length === 1 ? '' : 's'}: ${post.made.map(({ kind, name }) => `${kind} ${said(name)}`).join(', ')}`,
+            ]
+          : [],
+      ],
+      ['Queued', post.queued.map((name) => `Job ${name}`)],
+    ]
+    const at = new Date(post.at).toLocaleTimeString('en-GB', { timeStyle: 'medium' })
+    return [
+      cut(`  ${at}  ${post.name}  ${answered(post)}`, width),
+      ...parts.flatMap(([title, lines]) =>
+        lines.map((line, index) =>
+          cut(`    ${(index === 0 ? title : '').padEnd(13)}  ${line}`, width),
+        ),
+      ),
     ]
   })
 }

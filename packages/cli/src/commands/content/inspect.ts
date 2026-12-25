@@ -10,11 +10,13 @@ export default class ContentInspect extends BaseCommand {
   static override summary = 'what drew a page: its components, their files, props and times'
   static override description = [
     'Draws the page’s draft as preview does, for a visitor who is not signed in, and lists the components that drew it, nested as they sit on the page. One drawn many times in a list is one line with its count, and the first’s props. A prop whose name reads as a password, token, secret or credential is withheld.',
+    '--activity lists what you posted from your newest preview of it with the developer tools on, newest first: what each form or action was sent, what it answered, what was not performed, and the temporary records and jobs it made. A sensitive answer is withheld from someone who may not see one.',
     'It needs Code, and a site with the developer tools on: in development they are, and elsewhere CROMBOLO_DEVELOPER_TOOLS=true turns them on.',
   ].join('\n\n')
   static override examples = [
     '<%= config.bin %> content inspect /Home',
     '<%= config.bin %> content inspect /Home --workspace "Spring sale"',
+    '<%= config.bin %> content inspect /Home --activity',
     '<%= config.bin %> content inspect /Home --profile production -o json',
   ]
   static override args = {
@@ -28,6 +30,7 @@ export default class ContentInspect extends BaseCommand {
     }),
     culture: Flags.string({ summary: 'in this language', helpValue: '<code>' }),
     components: Flags.boolean({ summary: 'the components that drew it, which is the default' }),
+    activity: Flags.boolean({ summary: 'what the posts of your newest preview of it did' }),
   }
   static override access = 'site' as const
   static override section = 'code' as const
@@ -97,6 +100,41 @@ export default class ContentInspect extends BaseCommand {
             { name: 'changed', type: 'boolean', optional: true },
             { name: 'drawings', type: 'array' },
             { name: 'children', type: 'array' },
+          ],
+        },
+      },
+      {
+        name: 'activity',
+        type: 'array',
+        optional: true,
+        description: 'what the posts of your newest preview of it did, newest first',
+        items: {
+          type: 'object',
+          fields: [
+            { name: 'id', type: 'string' },
+            { name: 'at', type: 'string' },
+            { name: 'name', type: 'string', description: 'the form, or the action' },
+            { name: 'action', type: 'string' },
+            { name: 'page', type: 'string', nullable: true },
+            { name: 'answer', type: 'string', description: 'accepted, refused or threw' },
+            { name: 'status', type: 'integer' },
+            {
+              name: 'location',
+              type: 'string',
+              optional: true,
+              description: 'an object where withheld or cut',
+            },
+            {
+              name: 'message',
+              type: 'string',
+              optional: true,
+              description: 'an object where withheld or cut',
+            },
+            { name: 'errors', type: 'array' },
+            { name: 'sent', type: 'array' },
+            { name: 'intercepted', type: 'array', description: 'what was not performed' },
+            { name: 'made', type: 'array', description: 'its temporary records' },
+            { name: 'queued', type: 'array', description: 'its jobs, by name' },
           ],
         },
       },
