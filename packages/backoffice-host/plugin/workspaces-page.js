@@ -34,6 +34,7 @@ import {
   mergeSections,
   PALETTE,
   PALETTE_NAMES,
+  toAccept,
   whoSees,
   workspaceFacts,
   workspacesApi,
@@ -394,7 +395,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
         plan,
         diff,
         accepted: new Set(
-          [...(was?.accepted ?? [])].filter((id) => plan.findings?.some((f) => f.id === id)),
+          [...(was?.accepted ?? [])].filter((id) => toAccept(plan).some((f) => f.id === id)),
         ),
         settled: was?.settled ?? [],
         says: was?.says ?? '',
@@ -1166,7 +1167,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     const toSettle = conflicts.length + linked.length
     // Story 769: an address that goes is asked about as it is merged, not ticked.
     const lost = new Set(lostRoutes(diff.routes).map((route) => route.accept))
-    const findings = (plan.findings ?? []).filter((f) => !lost.has(f.id))
+    const findings = toAccept(plan).filter((f) => !lost.has(f.id))
     const waiting = findings.filter((f) => !accepted.has(f.id)).length
     const blocked = [...(plan.pending ?? [])].filter((p) => p.conflict)
     // Story 462: a staged change waits until this site runs the extension version it names.

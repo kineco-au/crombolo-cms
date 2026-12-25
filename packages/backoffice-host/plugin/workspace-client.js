@@ -755,6 +755,12 @@ export function workspaceFacts(
   ]
 }
 
+/** Story 832: what a publish asks to be accepted, of its pages and of the site's types and files. Pure. */
+export const toAccept = (plan) => [
+  ...(plan.findings ?? []),
+  ...(plan.files?.items ?? []).filter((item) => item.accept),
+]
+
 const call = callerOf('workspaces')
 
 export const workspacesApi = {

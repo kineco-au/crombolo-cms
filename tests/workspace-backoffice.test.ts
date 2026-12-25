@@ -144,6 +144,7 @@ import {
   placeOf,
   rereading,
   sideBySide,
+  toAccept,
   UPDATE_LABEL,
   undoOf,
   undoRows,
@@ -1344,6 +1345,17 @@ describe('story 671: skipping a workflow on the send view', () => {
       detail: 'Priya Nair, today 09:42',
     })
   })
+})
+
+test('a publish asks for each page’s and each definition’s change to be accepted (story 832)', () => {
+  const retired = { id: 'property-retired:page.summary', accept: true, says: 'Gone. 1 page, live.' }
+  expect(
+    toAccept({
+      findings: [{ id: 'page-gone:1' }],
+      files: { items: [retired, { id: 'property-added:page.x', accept: false }] },
+    }),
+  ).toEqual([{ id: 'page-gone:1' }, retired])
+  expect(toAccept({ findings: [] })).toEqual([])
 })
 
 describe('the workspace controls read what the workspace holds again', () => {
