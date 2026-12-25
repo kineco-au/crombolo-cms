@@ -3,7 +3,7 @@
  * the one place that says so, which everything showing media asks.
  * docs/data-model.md, "Media by language".
  */
-import type { DocumentValue } from './documents.ts'
+import type { DocumentAggregate, DocumentValue } from './documents.ts'
 
 /** What an item whose type varies by language says of its languages. */
 export interface MediaLanguages {
@@ -76,6 +76,62 @@ export function mediaInCulture<V extends { alias: string; culture: string | null
     values: item.values.filter(
       (value) => own.includes(value) || (value.culture === null && !theirs.has(value.alias)),
     ),
+  }
+}
+
+/**
+ * An item in a language, for whoever looks after it: where it is not shown in the default, as
+ * the first language it is in. Pure.
+ */
+export function mediaViewOf<V extends { alias: string; culture: string | null }>(
+  item: MediaInLanguages<V>,
+  culture: string | null = null,
+): MediaView<V> {
+  const shown = mediaInCulture(item, culture)
+  if (shown) return shown
+  const first = item.languages && mediaCultures(item.languages)[0]
+  return (
+    (first === undefined ? undefined : mediaInCulture(item, first)) ?? {
+      culture: null,
+      name: item.name,
+      values: [...item.values],
+    }
+  )
+}
+
+/** A save changing an item in one language (null: the default), or everywhere where it does not vary. Pure. */
+export function mediaEdit(
+  item: Pick<DocumentAggregate, 'values' | 'variants' | 'languages'>,
+  culture: string | null,
+  edit: { name?: string | undefined; values?: Readonly<Record<string, unknown>> },
+): {
+  values: DocumentValue[]
+  variants: Array<{ culture: string | null; segment: string | null; name: string }>
+} {
+  const edited = Object.entries(edit.values ?? {})
+  const rest = item.values.filter(
+    (value) => !(value.alias in (edit.values ?? {}) && value.segment === null),
+  )
+  const iso = item.languages && (culture ?? mediaViewOf({ ...item, name: '' }).culture)
+  if (!iso)
+    return {
+      values: [
+        ...rest,
+        ...edited.map(([alias, value]) => ({ alias, culture: null, segment: null, value })),
+      ],
+      variants: item.variants.map((v) => ({
+        culture: v.culture,
+        segment: v.segment,
+        name: edit.name ?? v.name,
+      })),
+    }
+  const named = item.variants.find((v) => same(v.culture, iso)) ?? item.variants[0]
+  return {
+    values: [
+      ...rest.filter((value) => value.culture === null || same(value.culture, iso)),
+      ...edited.map(([alias, value]) => ({ alias, culture: iso, segment: null, value })),
+    ],
+    variants: [{ culture: iso, segment: null, name: edit.name ?? named?.name ?? '' }],
   }
 }
 

@@ -40,6 +40,8 @@ export function createFileIntake(store: MediaFileStore): ValueIntake {
     const editorOf = new Map(propertyTypes.map((p) => [p.alias, p.editorAlias]))
     const result: DocumentValue[] = [...values]
     const fills: DocumentValue[] = []
+    // One upload given to several languages is placed once.
+    const placedBy = new Map<string, PlacedFile>()
 
     for (const [index, value] of result.entries()) {
       const editor = editorOf.get(value.alias)
@@ -75,12 +77,13 @@ export function createFileIntake(store: MediaFileStore): ValueIntake {
       const temporaryId = temporaryIdOf(value.value)
       let placed: PlacedFile | undefined
       if (temporaryId) {
-        placed = await store.place(temporaryId)
+        placed = placedBy.get(temporaryId) ?? (await store.place(temporaryId))
         if (!placed)
           throw new TemporaryFileMissingError(
             `The upload for '${value.alias}' has expired or does not exist; upload it again.`,
           )
       }
+      if (temporaryId && placed) placedBy.set(temporaryId, placed)
       let stored: unknown
       if (editor === IMAGE_CROPPER_EDITOR_ALIAS) {
         const incoming = (value.value ?? {}) as Record<string, unknown>

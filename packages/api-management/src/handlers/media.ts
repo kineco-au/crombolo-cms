@@ -7,6 +7,7 @@ import type { MediaOperations, Refusal } from '@crombolo/content'
 import type { DocumentAggregate, DocumentTreeItem } from '@crombolo/core'
 import {
   invalidSkipTake,
+  mediaViewOf,
   notFound,
   problemDetails,
   problemResponse,
@@ -102,6 +103,10 @@ function toMediaRecycleBinItem(item: DocumentTreeItem) {
     variants: variantsOf(item),
   }
 }
+
+/** Where an item's file is served: in each language it is in, or once for all of them. */
+const urlsOf = (item: Awaited<ReturnType<MediaPort['urls']>>[number]) =>
+  item.byCulture ?? (item.url ? [{ culture: null, url: item.url }] : [])
 
 const refId = (value: unknown): string | null => {
   if (!value || typeof value !== 'object') return null
@@ -317,7 +322,10 @@ export function registerMediaHandlers(
     return Response.json(
       found.map((m) => ({
         id: m.key,
-        urlInfos: m.url ? [{ culture: null, url: query ? `${m.url}?${query}` : m.url }] : [],
+        urlInfos: urlsOf(m).map((each) => ({
+          ...each,
+          url: query ? `${each.url}?${query}` : each.url,
+        })),
       })),
     )
   })
@@ -327,7 +335,7 @@ export function registerMediaHandlers(
     return Response.json(
       found.map((m) => ({
         id: m.key,
-        urlInfos: m.url ? [{ culture: null, url: m.url }] : [],
+        urlInfos: urlsOf(m),
       })),
     )
   })
@@ -409,9 +417,11 @@ export function registerMediaHandlers(
     if (!page) return problemResponse(invalidSkipTake())
     const direction =
       ctx.url.searchParams.get('orderDirection') === 'Descending' ? 'Descending' : 'Ascending'
+    const culture = ctx.url.searchParams.get('orderCulture') || null
     const result = await port.collection(ctx.url.searchParams.get('id'), {
       ...page,
       filter: ctx.url.searchParams.get('filter') ?? undefined,
+      culture,
       orderBy: ctx.url.searchParams.get('orderBy') ?? 'sortOrder',
       orderDirection: direction,
     })
@@ -428,7 +438,9 @@ export function registerMediaHandlers(
           alias: media.contentTypeAlias,
         },
         extension:
-          (media.values.find((v) => v.alias === EXTENSION_ALIAS)?.value as string | null) || null,
+          (mediaViewOf({ ...media, name: '' }, culture).values.find(
+            (v) => v.alias === EXTENSION_ALIAS,
+          )?.value as string | null) || null,
         hasChildren: media.hasChildren,
         creator: media.creator,
         sortOrder: media.sortOrder,

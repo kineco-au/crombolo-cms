@@ -12,6 +12,7 @@ import {
   type DocumentAggregate,
   type DocumentValue,
   FILE_VALUE_EDITORS,
+  fileAddress,
   type MediaItemAccess,
   type MediaPolicy,
   type MediaRule,
@@ -228,6 +229,132 @@ export async function fileOwners(db: Db, urls: readonly string[]): Promise<Map<s
         .execute(),
     )
   return out
+}
+
+/** The files items and all below them answer for, in every language. */
+export async function filesOfNodes(
+  db: Db,
+  of: { branch: NodeRow } | { ids: readonly number[] },
+): Promise<string[]> {
+  const out = new Set<string>()
+  const add = (rows: ReadonlyArray<{ url: string | null }>) => {
+    for (const row of rows) if (row.url) out.add(row.url)
+  }
+  const read = async (within: number[] | NodeRow) => {
+    add(
+      await db.q
+        .selectFrom('node as n')
+        .innerJoin('content as c', 'c.node_id', 'n.id')
+        .select('c.file_url as url')
+        .where('c.file_url', 'is not', null)
+        .where('n.node_object_type', '=', ObjectTypes.Media)
+        .where((eb) =>
+          Array.isArray(within)
+            ? eb('n.id', 'in', within)
+            : eb.or([eb('n.id', '=', within.id), eb('n.path', 'like', `${within.path},%`)]),
+        )
+        .execute(),
+    )
+    add(
+      await db.q
+        .selectFrom('node as n')
+        .innerJoin('media_file as f', 'f.node_id', 'n.id')
+        .select('f.url')
+        .where((eb) =>
+          Array.isArray(within)
+            ? eb('n.id', 'in', within)
+            : eb.or([eb('n.id', '=', within.id), eb('n.path', 'like', `${within.path},%`)]),
+        )
+        .execute(),
+    )
+  }
+  if ('branch' in of) await read(of.branch)
+  else for (const ids of inChunks(of.ids)) await read(ids)
+  return [...out]
+}
+
+/**
+ * Which of these files nothing holds any more, once `nodeIds` were written or are gone: not an
+ * item or a page, a language of one, one its type stopped varying from, or an open workspace.
+ */
+export async function filesNotNeeded(
+  db: Db,
+  urls: readonly string[],
+  nodeIds: readonly number[] = [],
+): Promise<string[]> {
+  const asked = [...new Set(urls)].filter(Boolean)
+  if (asked.length === 0) return []
+  const needed = new Set<string>()
+  const owners = new Set(nodeIds)
+  for (const some of inChunks(asked)) {
+    for (const row of await db.q
+      .selectFrom('content')
+      .select('file_url as url')
+      .where('file_url', 'in', some)
+      .execute())
+      needed.add(String(row.url))
+    for (const row of await db.q
+      .selectFrom('node_file')
+      .select('url')
+      .where('url', 'in', some)
+      .execute())
+      needed.add(String(row.url))
+    for (const row of await db.q
+      .selectFrom('media_file')
+      .select('node_id')
+      .where('url', 'in', some)
+      .execute())
+      owners.add(Number(row.node_id))
+  }
+  const rows = (eb: 'nodes' | 'workspaces', ids: readonly number[]) =>
+    db.q
+      .selectFrom('property_value as v')
+      .innerJoin('property_type as p', 'p.id', 'v.property_type_id')
+      .innerJoin('data_type as d', 'd.node_id', 'p.data_type_id')
+      .select([
+        'v.node_id',
+        'v.workspace_id',
+        'v.property_type_id',
+        'v.language_id',
+        'v.segment',
+        'v.environment',
+        'v.is_current',
+        'v.varchar_value',
+        'v.text_value',
+      ])
+      .where('d.editor_alias', 'in', [...FILE_VALUE_EDITORS])
+      .where(eb === 'nodes' ? 'v.node_id' : 'v.workspace_id', 'in', ids)
+      .$if(eb === 'nodes', (q) => q.where('v.workspace_id', 'is', null))
+      .orderBy('v.id')
+      .execute()
+  const held = (found: Awaited<ReturnType<typeof rows>>, retired: boolean) => {
+    const groups = new Map<string, Map<number | null, (typeof found)[number]>>()
+    for (const row of found) {
+      const at = [row.workspace_id, row.node_id, row.property_type_id, row.segment, row.environment]
+      const group = groups.get(at.join('|')) ?? new Map<number | null, (typeof found)[number]>()
+      groups.set(at.join('|'), group.set(row.language_id, row))
+    }
+    for (const group of groups.values()) {
+      const shared = group.get(null)
+      // Shared now: what each language held is kept, for the type varying again.
+      const all = retired || (shared !== undefined && fromDbBool(shared.is_current))
+      for (const row of group.values()) {
+        const src = fileAddress(row.varchar_value ?? row.text_value)
+        if (src && (all || fromDbBool(row.is_current))) needed.add(src)
+      }
+    }
+  }
+  for (const ids of inChunks([...owners])) held(await rows('nodes', ids), false)
+  const open = await db.q.selectFrom('workspace').select('id').where('state', '=', 'open').execute()
+  for (const ids of inChunks(open.map((row) => Number(row.id))))
+    held(await rows('workspaces', ids), true)
+  return asked.filter((url) => !needed.has(url))
+}
+
+/** Items no longer answer for files gone from the store. */
+export async function forgetFiles(db: Db, urls: readonly string[]): Promise<void> {
+  for (const some of inChunks([...new Set(urls)]))
+    await db.q.deleteFrom('media_file').where('url', 'in', some).execute()
 }
 
 /** The same of several items, none of them media. */

@@ -5,6 +5,8 @@
  * format, because that is also how they are stored: one `property_data` row per
  * combination.
  */
+import { type MediaLanguages, mediaViewOf } from './media-languages.ts'
+
 export interface DocumentValue {
   alias: string
   culture: string | null
@@ -58,6 +60,8 @@ export interface DocumentAggregate {
   edited: boolean
   values: DocumentValue[]
   variants: DocumentVariant[]
+  /** A media item's languages, where its type varies by language (story 581). */
+  languages?: MediaLanguages
   /**
    * Which state of the draft this is (story 172): changes whenever a save,
    * publish, rollback or value upgrade changes what an editor would see. Opaque.
@@ -182,9 +186,15 @@ export function normaliseValueCulture(
   return propertyVariesByCulture ? culture : null
 }
 
-/** The file path a media item's `umbracoFile` holds, whether an upload or a cropper value. */
-export function mediaFileOf(media: Pick<DocumentAggregate, 'values'>): string | null {
-  const value = media.values.find((v) => v.alias === 'umbracoFile')?.value
+/**
+ * The file path a media item's `umbracoFile` holds, whether an upload or a cropper value: the
+ * default language's where it has one for each.
+ */
+export function mediaFileOf(
+  media: Pick<DocumentAggregate, 'values'> & { languages?: MediaLanguages },
+): string | null {
+  const values = media.languages ? mediaViewOf({ ...media, name: '' }).values : media.values
+  const value = values.find((v) => v.alias === 'umbracoFile')?.value
   if (typeof value === 'string') return value || null
   const src = (value as { src?: unknown } | null | undefined)?.src
   return typeof src === 'string' && src ? src : null

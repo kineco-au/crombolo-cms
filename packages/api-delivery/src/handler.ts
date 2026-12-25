@@ -300,10 +300,18 @@ function cartChange(
 
 /** The media tree as the media endpoints read it: by key, by path, and a page of children. */
 export interface DeliveryMediaPort {
-  /** Items by key, in the order asked; one gone or in the recycle bin is left out. */
-  byKeys(keys: readonly string[]): Promise<PublishedMedia[]>
+  /**
+   * The site's languages, the default first, where some media varies by language (story 581);
+   * undefined where none does, whose answers are the same in every language.
+   */
+  languages?(): Promise<readonly string[] | undefined>
+  /**
+   * Items by key, in the order asked, as they are in a language (null: the default); one gone,
+   * in the recycle bin or left out of the language is left out.
+   */
+  byKeys(keys: readonly string[], culture: string | null): Promise<PublishedMedia[]>
   /** The item at a path of names below the top level, matched in any case. */
-  byPath(path: string): Promise<PublishedMedia | undefined>
+  byPath(path: string, culture: string | null): Promise<PublishedMedia | undefined>
   /**
    * A page of a parent's children: those passing every filter and readable by
    * `member`, in `sort` order and then Umbraco's (sort order, then id), with
@@ -317,10 +325,11 @@ export interface DeliveryMediaPort {
       skip: number
       take: number
       readable: { rules: ReadonlyMap<number, MediaRule>; member: MediaMember | undefined }
+      culture: string | null
     },
   ): Promise<{ total: number; items: PublishedMedia[] }>
   /** Each item's path of lowercased names, `/folder/item/`, by id. */
-  paths(items: readonly PublishedMedia[]): Promise<Map<number, string>>
+  paths(items: readonly PublishedMedia[], culture: string | null): Promise<Map<number, string>>
 }
 
 export interface PreviewAccess {
@@ -460,6 +469,38 @@ export function mediaAccess(settings: DeliveryApiSettings, request: Request): bo
 export function requestedCulture(header: string | null): string | undefined {
   const value = header?.trim()
   return value && /^[\w-]*$/.test(value) ? value : undefined
+}
+
+/**
+ * The site's language an `Accept-Language` asks for: by weight, in any case, and `de` for
+ * `de-DE`. Null is the default: for `*`, no header, one naming no language, or several the site
+ * has none of. One the site lacks is answered as asked, where nothing is named in it. Pure.
+ */
+export function negotiatedCulture(
+  header: string | null,
+  languages: readonly string[],
+): string | null {
+  const ranges = (header ?? '')
+    .split(',')
+    .flatMap((part) => {
+      const [range = '', ...parameters] = part.split(';').map((each) => each.trim())
+      const weight = parameters.find((each) => /^q=/i.test(each))?.slice(2)
+      const q = weight === undefined ? 1 : Number(weight)
+      return /^(\*|[a-z]{1,8}(-[a-z0-9]{1,8})*)$/i.test(range) && q > 0 ? [{ range, q }] : []
+    })
+    .sort((a, b) => b.q - a.q)
+  for (const { range } of ranges) {
+    if (range === '*') return null
+    const parts = range.toLowerCase().split('-')
+    for (let length = parts.length; length > 0; length -= 1) {
+      const wanted = parts.slice(0, length).join('-')
+      const found =
+        languages.find((iso) => iso.toLowerCase() === wanted) ??
+        languages.find((iso) => iso.toLowerCase().startsWith(`${wanted}-`))
+      if (found) return found
+    }
+  }
+  return ranges.length === 1 ? (ranges[0]?.range ?? null) : null
 }
 
 /** The bearer token from the `Authorization` header only — never the query string. Pure. */
@@ -704,7 +745,7 @@ export function createDeliveryApi(ports: DeliveryApiPorts): DeliveryApi {
       access: (content) =>
         readable(content) ? accessTo(content.path, loadedRules, member) : 'forbidden',
       mediaAccess: (media) => mediaAccessTo(media, mediaRules, member),
-      media: async (keys) => (ports.media ? ports.media.byKeys(keys) : []),
+      media: async (keys) => (ports.media ? ports.media.byKeys(keys, culture ?? null) : []),
       commerce: ports.commerce
         ? {
             products: (refs) => {
@@ -924,6 +965,16 @@ export function createDeliveryApi(ports: DeliveryApiPorts): DeliveryApi {
 
   async function handleMedia(request: Request, url: URL, rest: string) {
     if (!mediaAccess(settings, request)) return bare(401)
+    const languages = await ports.media?.languages?.()
+    const culture = languages
+      ? negotiatedCulture(request.headers.get('accept-language'), languages)
+      : null
+    const response = await mediaAnswer(request, url, rest, culture)
+    if (languages) response?.headers.set('vary', 'Accept-Language')
+    return response
+  }
+
+  async function mediaAnswer(request: Request, url: URL, rest: string, culture: string | null) {
     const library = ports.media
     // A protected item is left out of every list for a caller who cannot read it.
     const member = await memberOf(request)
@@ -931,7 +982,7 @@ export function createDeliveryApi(ports: DeliveryApiPorts): DeliveryApi {
     const accessOf = (m: PublishedMedia) => mediaAccessTo(m, rules, member)
     const readable = (m: PublishedMedia) => accessOf(m) === 'allowed'
     const answer = async (items: readonly PublishedMedia[]) => {
-      const paths = library ? await library.paths(items) : new Map<number, string>()
+      const paths = library ? await library.paths(items, culture) : new Map<number, string>()
       const out = []
       for (const m of items) out.push(await apiMediaResponse(m, paths.get(m.id) ?? '/'))
       return out
@@ -939,7 +990,7 @@ export function createDeliveryApi(ports: DeliveryApiPorts): DeliveryApi {
     if (rest === 'items') {
       const ids = [...new Set(url.searchParams.getAll('id').map((id) => id.toLowerCase()))]
       for (const id of ids) if (!GUID.test(id)) return invalid('id', id)
-      const found = (library ? await library.byKeys(ids) : []).filter(readable)
+      const found = (library ? await library.byKeys(ids, culture) : []).filter(readable)
       return holding(Response.json(await answer(found)), found.map(mediaItem))
     }
     if (rest.startsWith('item/')) {
@@ -947,8 +998,8 @@ export function createDeliveryApi(ports: DeliveryApiPorts): DeliveryApi {
       const found = !library
         ? undefined
         : GUID.test(target)
-          ? (await library.byKeys([target.toLowerCase()]))[0]
-          : await library.byPath(decodeURIComponent(target))
+          ? (await library.byKeys([target.toLowerCase()], culture))[0]
+          : await library.byPath(decodeURIComponent(target), culture)
       if (!found) return bare(404)
       const access = accessOf(found)
       if (access !== 'allowed') return bare(access === 'unauthorized' ? 401 : 403)
@@ -970,8 +1021,8 @@ export function createDeliveryApi(ports: DeliveryApiPorts): DeliveryApi {
     if (!library || query.parent === '') parent = undefined
     else if (/^\/+$/.test(query.parent)) parent = 'root'
     else if (GUID.test(query.parent))
-      parent = (await library.byKeys([query.parent.toLowerCase()]))[0]
-    else parent = await library.byPath(decodeURIComponent(query.parent))
+      parent = (await library.byKeys([query.parent.toLowerCase()], culture))[0]
+    else parent = await library.byPath(decodeURIComponent(query.parent), culture)
     // Paged by the database, readable items only, so `total` counts what this caller may see.
     const page =
       parent && library
@@ -980,6 +1031,7 @@ export function createDeliveryApi(ports: DeliveryApiPorts): DeliveryApi {
             sort: query.sort,
             skip,
             take,
+            culture,
             readable: {
               rules,
               member:

@@ -8,9 +8,14 @@ import {
   type ContentTypeAggregate,
   DEFAULT_UPLOAD_SETTINGS,
   IMAGE_CROPPER_EDITOR_ALIAS,
+  isNamed,
+  mediaCultures,
   mediaFileOf,
+  mediaInCulture,
   normaliseUuid,
   ObjectTypes,
+  planMediaSave,
+  valuesAfter,
 } from '@crombolo/core'
 import {
   ContentTypeRepository,
@@ -83,7 +88,21 @@ export function createMediaPort(
   return {
     byKey: (key) => repo.byKey(key),
     forEditor: (item) => repo.forEditor(item),
-    validate: (input) => repo.validate(input, null),
+    async validate(input) {
+      const before = await repo.byKey(input.key)
+      const type = await repo.mediaTypeLanguages(
+        before ? { key: input.key } : { typeKey: input.contentTypeKey },
+      )
+      if (!type) return repo.validate(input, null)
+      const saved = planMediaSave(type, input, before)
+      // Refused by the save itself, which says why.
+      if ('refused' in saved) return []
+      const named = new Set(saved.variants.flatMap((v) => (isNamed(v.name) ? [v.culture] : [])))
+      return repo.validate(
+        { ...input, values: valuesAfter(saved, before) },
+        saved.touched.filter((iso) => named.has(iso)),
+      )
+    },
 
     originalParent: (key) => repo.originalParent(key),
     versions: (key) => repo.versions(key),
@@ -139,6 +158,7 @@ export function createMediaPort(
         parentId: parent.id,
         parentPath: parent.path,
         names: filter ? [filter] : [],
+        language: { culture: options.culture ?? null, missing: 'list' },
         sort: {
           field: COLLECTION_SORTS[options.orderBy ?? ''] ?? 'sortOrder',
           ascending: options.orderDirection !== 'Descending',
@@ -204,7 +224,21 @@ export function createMediaPort(
       const result = []
       for (const key of keys) {
         const media = await repo.byKey(key)
-        if (media) result.push({ key: media.key, url: mediaFileOf(media) })
+        if (!media) continue
+        const { languages } = media
+        result.push({
+          key: media.key,
+          url: mediaFileOf(media),
+          ...(languages
+            ? {
+                byCulture: mediaCultures(languages).flatMap((culture) => {
+                  const shown = mediaInCulture({ ...media, name: '' }, culture)
+                  const url = shown && mediaFileOf(shown)
+                  return url ? [{ culture, url }] : []
+                }),
+              }
+            : {}),
+        })
       }
       return result
     },

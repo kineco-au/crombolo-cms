@@ -11,6 +11,7 @@
  * Temporary uploads go to the store rather than to local disk, so a load-balanced
  * set can place an upload that a different node received.
  */
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { basename, extname } from 'node:path'
 import { isFileObjectKey } from '@crombolo/core'
 import {
@@ -61,6 +62,9 @@ const isUuid = (id: string) =>
 export interface MediaFileStoreOptions {
   lifetimeMs?: number
 }
+
+/** The files the write under way has placed. */
+const placing = new AsyncLocalStorage<string[]>()
 
 export class MediaFileStore {
   readonly store: MediaStore
@@ -139,6 +143,17 @@ export class MediaFileStore {
     return true
   }
 
+  /** Runs a write, taking back every file it placed where it fails (story 581). */
+  async whole<T>(write: () => Promise<T>): Promise<T> {
+    const placed: string[] = []
+    try {
+      return await placing.run(placed, write)
+    } catch (error) {
+      for (const src of placed) await this.remove(src).catch(() => {})
+      throw error
+    }
+  }
+
   /** Moves a temporary upload into the media root; undefined when it is gone or expired. */
   async place(id: string): Promise<PlacedFile | undefined> {
     const temporary = await this.temporary(id)
@@ -150,6 +165,7 @@ export class MediaFileStore {
     do folder = crypto.randomUUID().replaceAll('-', '').slice(0, 8)
     while ((await this.store.list(`${folder}/`)).length > 0)
     const key = `${folder}/${temporary.fileName}`
+    placing.getStore()?.push(`/media/${key}`)
     await this.store.put(key, bytes, { contentType: source.contentType })
     await this.deleteTemporary(id)
     const placed: PlacedFile = {

@@ -16,6 +16,7 @@ import {
 } from '@crombolo/backoffice-host/media-access-rules'
 import type { Actor, MediaOperations } from '@crombolo/content'
 import {
+  type DocumentAggregate,
   type DocumentValue,
   fallbackPermissions,
   hasPathAccess,
@@ -24,7 +25,9 @@ import {
   MEMBER_FILE_TYPES,
   MediaPermissions,
   type MediaPolicy,
+  mediaEdit,
   mediaFileOf,
+  mediaViewOf,
   normaliseUuid,
   ObjectTypes,
   parseMediaPolicy,
@@ -145,6 +148,9 @@ async function mediaDocuments(db: Db) {
   })
 }
 
+/** An item's values in the default language, or in all where it does not vary. */
+const valuesOf = (doc: DocumentAggregate) => mediaViewOf({ ...doc, name: '' }).values
+
 const propertyValue = (values: readonly DocumentValue[], alias: string) =>
   values.find((v) => v.alias === alias && v.segment === null)?.value
 
@@ -262,7 +268,7 @@ async function pageOf(
       path: await pathOf(db, key),
       type: row.alias,
       folder: folderType,
-      size: doc ? numberOf(propertyValue(doc.values, 'umbracoBytes')) : null,
+      size: doc ? numberOf(propertyValue(valuesOf(doc), 'umbracoBytes')) : null,
     })
   }
   return { total: Number(counted[0]?.n ?? 0), items }
@@ -391,8 +397,9 @@ export async function showMedia(
   const type = await new ContentTypeRepository(db, { kind: 'media' }).byKey(doc.contentTypeKey)
   const folder = !type?.properties.some((p) => p.alias === 'umbracoFile')
   const parent = node.parentId > 0 ? await new NodeRepository(db).byId(node.parentId) : undefined
-  const file = propertyValue(doc.values, 'umbracoFile')
-  const alt = propertyValue(doc.values, IMAGE_ALT_TEXT_ALIAS)
+  const values = valuesOf(doc)
+  const file = propertyValue(values, 'umbracoFile')
+  const alt = propertyValue(values, IMAGE_ALT_TEXT_ALIAS)
   const state = await describeMediaAccess({ db }, node.key)
   return {
     key: node.key,
@@ -405,10 +412,10 @@ export async function showMedia(
         ? { key: parent.key, name: parent.text ?? '', path: await pathOf(db, parent.key) }
         : null,
     file: mediaFileOf(doc),
-    size: numberOf(propertyValue(doc.values, 'umbracoBytes')),
-    width: numberOf(propertyValue(doc.values, 'umbracoWidth')),
-    height: numberOf(propertyValue(doc.values, 'umbracoHeight')),
-    extension: (propertyValue(doc.values, 'umbracoExtension') as string | undefined) || null,
+    size: numberOf(propertyValue(values, 'umbracoBytes')),
+    width: numberOf(propertyValue(values, 'umbracoWidth')),
+    height: numberOf(propertyValue(values, 'umbracoHeight')),
+    extension: (propertyValue(values, 'umbracoExtension') as string | undefined) || null,
     alt: typeof alt === 'string' && alt !== '' ? alt : null,
     focal: focalOf(file),
     access: state ? summarise(state) : '',
@@ -518,14 +525,12 @@ export async function updateMedia(
   }
 
   const changed: MediaUpdated['changed'] = []
-  let values = doc.values
+  const values = valuesOf(doc)
+  const edited: Record<string, unknown> = {}
   const name = node.text ?? ''
   if (change.name !== undefined && change.name !== name) changed.push('name')
   if (change.alt !== undefined && propertyValue(values, IMAGE_ALT_TEXT_ALIAS) !== change.alt) {
-    values = [
-      ...values.filter((v) => v.alias !== IMAGE_ALT_TEXT_ALIAS),
-      { alias: IMAGE_ALT_TEXT_ALIAS, culture: null, segment: null, value: change.alt },
-    ]
+    edited[IMAGE_ALT_TEXT_ALIAS] = change.alt
     changed.push('alt')
   }
   const fileValue = values.find((v) => v.alias === 'umbracoFile' && v.segment === null)
@@ -555,7 +560,7 @@ export async function updateMedia(
   }
   if (upload || changed.includes('focal')) {
     const was = (fileValue?.value ?? {}) as Record<string, unknown>
-    const next = upload
+    edited.umbracoFile = upload
       ? cropper
         ? {
             temporaryFileId: upload,
@@ -564,20 +569,11 @@ export async function updateMedia(
           }
         : { temporaryFileId: upload }
       : { ...was, focalPoint: focal }
-    values = [
-      ...values.filter((v) => !(v.alias === 'umbracoFile' && v.segment === null)),
-      { alias: 'umbracoFile', culture: null, segment: null, value: next },
-    ]
   }
   const saved = await writer.media.save(actor, node.key, {
     contentTypeKey: doc.contentTypeKey,
     parentKey: doc.parentKey,
-    values,
-    variants: doc.variants.map((v) => ({
-      culture: v.culture,
-      segment: v.segment,
-      name: change.name ?? v.name,
-    })),
+    ...mediaEdit(doc, null, { name: change.name, values: edited }),
   })
   if (!saved.ok)
     throw new MediaLibraryError(

@@ -25,6 +25,7 @@ import {
   MEMBER_FILE_TYPES,
   type MediaMember,
   type MediaRule,
+  mediaEdit,
   mediaFileOf,
   memberMay,
   nearestMediaRule,
@@ -536,7 +537,7 @@ export function createBundleMedia(deps: BundleMediaDeps) {
           if (!memberMay('write', own, await ruleAt(node.path), member))
             return refuse(403, 'You do not have permission to change this file.')
         }
-        let values = before.values
+        const edited: Record<string, unknown> = {}
         let metadata: BundleMediaMetadata = {}
         let temporary: string | undefined
         if (input.file) {
@@ -548,21 +549,14 @@ export function createBundleMedia(deps: BundleMediaDeps) {
           if (!choices.some((c) => c.key === before.contentTypeKey))
             return refuse(415, 'The new file must be the same kind of file as the one it replaces.')
           temporary = await stage(received.bytes, fileName)
-          values = [...values.filter((v) => v.alias !== 'umbracoFile'), fileValue(temporary)]
+          edited.umbracoFile = fileValue(temporary).value
           metadata = received.metadata
         }
         const name = input.name?.trim()
         const saved = await deps.operations.save(actor, key, {
           contentTypeKey: before.contentTypeKey,
           parentKey: before.parentKey,
-          values,
-          variants: name
-            ? before.variants.map((v) => ({ culture: v.culture, segment: v.segment, name }))
-            : before.variants.map((v) => ({
-                culture: v.culture,
-                segment: v.segment,
-                name: v.name,
-              })),
+          ...mediaEdit(before, null, { name: name || undefined, values: edited }),
         })
         if (!saved.ok) {
           if (temporary) await deps.files.deleteTemporary(temporary)

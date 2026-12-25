@@ -25,6 +25,8 @@ import {
   isNamed,
   type MediaItemAccess,
   type MediaLanguages,
+  type MediaSaved,
+  type MediaTypeLanguages,
   mediaLanguagesOf,
   normaliseUuid,
   ObjectTypes,
@@ -111,6 +113,7 @@ const withoutCulture = (flags: unknown) => Number(flags) & ~variationFlags(true,
 interface LanguageRow {
   id: number
   isoCode: string
+  name: string
   isDefault: boolean
   isMandatory: boolean
 }
@@ -221,6 +224,8 @@ export interface SaveDocumentInput {
   keepRetired?: boolean
   /** Its names as given, a sibling's or not: a change's, or a file's, or settled already (story 739). */
   keepNames?: boolean
+  /** What a save leaves as it is: these languages' values, and the shared ones (story 581). */
+  keeps?: MediaSaved['keeps']
 }
 
 /** How a removal or a restore is made. */
@@ -1414,6 +1419,7 @@ export class DocumentRepository {
             publishDate: null,
           }))
     const parent = node.parentId > 0 ? await this.#nodes.byId(node.parentId) : undefined
+    const seen = await this.#mediaVariants(node.id, variants)
     return {
       key: node.key,
       // A type made in the workspace is stored under a key of its own (story 376).
@@ -1429,7 +1435,8 @@ export class DocumentRepository {
       published: wd.published,
       edited: wd.edited,
       values,
-      variants: await this.#mediaVariants(node.id, variants),
+      variants: seen,
+      ...(await this.#mediaLanguages(node.id, { variants: seen, values })),
       revision: await this.#revision(node.id),
     }
   }
@@ -3326,6 +3333,36 @@ export class DocumentRepository {
     ]
   }
 
+  /** Its languages, where its type varies by language. */
+  async #mediaLanguages(
+    nodeId: number,
+    item: Pick<DocumentAggregate, 'variants' | 'values'>,
+  ): Promise<{ languages?: MediaLanguages }> {
+    if (this.kind !== 'media' || !(await this.#variesByCulture(nodeId))) return {}
+    const type = await this.#db.q
+      .selectFrom('content_type')
+      .select('leave_out_where_missing')
+      .where(
+        'node_id',
+        '=',
+        await this.#readTypeNodeId((await this.#contentTypeNodeId(nodeId)) as number),
+      )
+      .executeTakeFirst()
+    return {
+      languages: mediaLanguagesOf(
+        {
+          name: '',
+          names: item.variants.flatMap((v) => (v.culture ? [[v.culture, v.name] as const] : [])),
+          values: item.values,
+        },
+        {
+          default: (await this.#languages()).find((l) => l.isDefault)?.isoCode ?? null,
+          leftOut: fromDbBool(type?.leave_out_where_missing),
+        },
+      ),
+    }
+  }
+
   /**
    * The values an editor sees now, per node: the current ones, or, on a node
    * reading an older schema state, the latest at or before it. Read in slices.
@@ -3952,7 +3989,17 @@ export class DocumentRepository {
         // Main's node, its tree name and its files are untouched until a merge.
         await repo.#touch(node)
         const eventId = await repo.#insertWorkspaceEvent(node.id, 'save', name, input.userId)
-        await repo.#appendValues(node.id, eventId, state, contentTypeNodeId, input.values, node.key)
+        await repo.#appendValues(
+          node.id,
+          eventId,
+          state,
+          contentTypeNodeId,
+          input.values,
+          node.key,
+          {
+            keeps: input.keeps,
+          },
+        )
         await repo.#writeWorkspaceCultures(node.id, eventId, variants)
         await repo.#setWorkspaceDocument(node.id, { edited: true })
         return answer ? repo.#load(node) : undefined
@@ -3963,6 +4010,7 @@ export class DocumentRepository {
 
       await repo.#appendValues(node.id, eventId, state, contentTypeNodeId, input.values, node.key, {
         keepRetired: input.keepRetired,
+        keeps: input.keeps,
       })
       await repo.#writeCultureVariations(node.id, eventId, variants)
       await repo.#changedDraft(node.id)
@@ -6624,6 +6672,7 @@ export class DocumentRepository {
       edited: fromDbBool(row.edited),
       values,
       variants,
+      ...(await this.#mediaLanguages(node.id, { variants, values })),
       revision: revisionString(row.head_id as number | null, row.last_value_id as number | null),
     }
   }
@@ -6646,14 +6695,36 @@ export class DocumentRepository {
   async #readLanguages(): Promise<LanguageRow[]> {
     const rows = await this.#db.q
       .selectFrom('language')
-      .select(['id', 'iso_code', 'is_default', 'is_mandatory'])
+      .select(['id', 'iso_code', 'culture_name', 'is_default', 'is_mandatory'])
+      .orderBy('id')
       .execute()
     return rows.map((row) => ({
       id: Number(row.id),
+      name: String(row.culture_name ?? row.iso_code),
       isoCode: String(row.iso_code),
       isDefault: fromDbBool(row.is_default),
       isMandatory: fromDbBool(row.is_mandatory),
     }))
+  }
+
+  /** What a media item's type says of its languages, or undefined where it does not vary (story 581). */
+  async mediaTypeLanguages(
+    of: { key: string } | { typeKey: string },
+  ): Promise<MediaTypeLanguages | undefined> {
+    const typeNodeId = await this.#typeNodeIdOf(of)
+    if (this.kind !== 'media' || !typeNodeId || !(await this.#typeVaries(typeNodeId)))
+      return undefined
+    const varying = (await this.#propertyTypes(typeNodeId)).filter((p) => p.variesByCulture)
+    return {
+      languages: await this.#languages(),
+      varying: new Set(varying.map((p) => p.alias)),
+    }
+  }
+
+  async #typeNodeIdOf(of: { key: string } | { typeKey: string }): Promise<number | undefined> {
+    return 'key' in of
+      ? this.#nodes.byKey(of.key).then((node) => node && this.#contentTypeNodeId(node.id))
+      : ((await this.#nodes.byKey(of.typeKey)) ?? (await this.#workspaceTypeNode(of.typeKey)))?.id
   }
 
   /** The property aliases a document's type has, compositions included; undefined when there is no document. */
@@ -6698,10 +6769,7 @@ export class DocumentRepository {
     of: { key: string } | { typeKey: string },
     aliases: Iterable<string>,
   ): Promise<UnknownPropertyError | undefined> {
-    const typeNodeId =
-      'key' in of
-        ? await this.#nodes.byKey(of.key).then((node) => node && this.#contentTypeNodeId(node.id))
-        : ((await this.#nodes.byKey(of.typeKey)) ?? (await this.#workspaceTypeNode(of.typeKey)))?.id
+    const typeNodeId = await this.#typeNodeIdOf(of)
     if (!typeNodeId) return undefined
     const known = new Set((await this.#propertyTypes(typeNodeId)).map((p) => p.alias))
     for (const alias of aliases)
@@ -7146,7 +7214,11 @@ export class DocumentRepository {
     incoming: readonly DocumentValue[],
     nodeKey?: string,
     /** `made`: the item was just made, so it has no values yet. */
-    { keepRetired = false, made = false }: { keepRetired?: boolean; made?: boolean } = {},
+    {
+      keepRetired = false,
+      made = false,
+      keeps,
+    }: { keepRetired?: boolean; made?: boolean; keeps?: MediaSaved['keeps'] } = {},
   ): Promise<void> {
     const propertyTypes = await this.#propertyTypes(contentTypeNodeId)
     // Written to, retired ones too when kept; a value not sent is cleared only on a live one.
@@ -7228,8 +7300,10 @@ export class DocumentRepository {
     // property's environment values stay unless the save sends some for it: the
     // editor sends only the shared value (story 387).
     const sendsEnvironment = new Set(values.filter((v) => v.environment).map((v) => v.alias))
+    const kept = new Set((keeps?.cultures ?? []).map((iso) => idByIso.get(iso.toLowerCase())))
     for (const [key, row] of current) {
       if (seen.has(key)) continue
+      if (row.languageId === null ? keeps?.shared : kept.has(row.languageId)) continue
       const propertyType = byId.get(row.propertyTypeId)
       if (!propertyType) continue
       if (row.environment && !sendsEnvironment.has(propertyType.alias)) continue
@@ -7735,6 +7809,7 @@ export class DocumentRepository {
         'ctn.unique_id as content_type_key',
         'ct.icon as content_type_icon',
         'ct.list_view as content_type_collection',
+        'ct.variations',
         'd.published',
         'd.edited',
         'head.text as draft_name',
@@ -7756,20 +7831,33 @@ export class DocumentRepository {
       .where('dcv.node_id', 'in', ids)
       .execute()
     const culturesById = new Map<number, typeof cultures>()
+    // Media is there in a language it has a name in, and in all where its type does not vary.
+    const named = new Set<number>()
+    const main = (await this.#languages()).find((l) => l.isDefault)?.isoCode ?? null
+    if (this.kind === 'media')
+      for (const row of facts)
+        if (flagVariesByCulture(Number(row.variations))) named.add(Number(row.id))
     for (const row of cultures)
-      culturesById.set(Number(row.node_id), [...(culturesById.get(Number(row.node_id)) ?? []), row])
+      if (this.kind !== 'media' || (named.has(Number(row.node_id)) && isNamed(row.name)))
+        culturesById.set(Number(row.node_id), [
+          ...(culturesById.get(Number(row.node_id)) ?? []),
+          row,
+        ])
     const extensions = new Map<number, string>()
     if (this.objectType === ObjectTypes.Media)
+      // The default language's, where each has a file of its own.
       for (const row of await this.#db.q
         .selectFrom('property_value as pv')
         .innerJoin('property_type as pt', 'pt.id', 'pv.property_type_id')
-        .select(['pv.node_id', 'pv.varchar_value', 'pv.text_value'])
+        .leftJoin('language as l', 'l.id', 'pv.language_id')
+        .select(['pv.node_id', 'pv.varchar_value', 'pv.text_value', 'l.is_default'])
         .where('pv.node_id', 'in', ids)
         .where('pt.alias', '=', EXTENSION_ALIAS)
         .where('pv.is_current', '=', this.#db.dialect.boolValue(true) as boolean)
         .where('pv.workspace_id', 'is', null)
         .execute())
-        extensions.set(Number(row.node_id), String(row.varchar_value ?? row.text_value ?? ''))
+        if (!extensions.get(Number(row.node_id)) || fromDbBool(row.is_default))
+          extensions.set(Number(row.node_id), String(row.varchar_value ?? row.text_value ?? ''))
     // Every ancestor the page's paths name, parents included, in one read.
     const pathIds = (row: NodeRow) =>
       row.path
@@ -7878,7 +7966,7 @@ export class DocumentRepository {
           own.length === 0
             ? [
                 {
-                  culture: null,
+                  culture: named.has(row.id) ? main : null,
                   name: String(fact.draft_name ?? row.text ?? ''),
                   state: stateFor(fromDbBool(fact.published), fromDbBool(fact.edited), row.trashed),
                   scheduledForPublish: scheduled(row.id, null),

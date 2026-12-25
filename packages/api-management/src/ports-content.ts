@@ -552,12 +552,18 @@ export interface MediaPort {
       filter?: string
       orderBy: string
       orderDirection: 'Ascending' | 'Descending'
+      /** The language names are filtered and sorted in; the default when absent (story 581). */
+      culture?: string | null
     } & SkipTake,
   ): Promise<
     Page<DocumentAggregate & { sortOrder: number; creator: string | null; hasChildren: boolean }>
   >
-  /** The URL of each item's file, if it has one. */
-  urls(keys: readonly string[]): Promise<Array<{ key: string; url: string | null }>>
+  /** The URL of each item's file, if it has one; and of each language's, where it varies by language. */
+  urls(
+    keys: readonly string[],
+  ): Promise<
+    Array<{ key: string; url: string | null; byCulture?: Array<{ culture: string; url: string }> }>
+  >
   /** Media types an upload of this extension can become, as Umbraco matches them. */
   typesForExtension(
     extension: string,

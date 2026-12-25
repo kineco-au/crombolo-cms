@@ -9,8 +9,8 @@ import type { MediaCache, PublishedMedia } from '@crombolo/render'
 
 export function createDeliveryMediaPort(db: Db, media: MediaCache): DeliveryMediaPort {
   const listing = new MediaListingRepository(db)
-  const inOrder = async (keys: readonly string[]) => {
-    const found = await media.byKeys(keys)
+  const inOrder = async (keys: readonly string[], culture: string | null) => {
+    const found = await media.byKeys(keys, culture)
     return keys.flatMap((key) => {
       const item = found.get(key.toLowerCase())
       return item ? [item] : []
@@ -18,9 +18,10 @@ export function createDeliveryMediaPort(db: Db, media: MediaCache): DeliveryMedi
   }
   return {
     byKeys: inOrder,
-    async byPath(path) {
-      const node = await listing.byPath(path)
-      return node ? media.byKey(node.key) : undefined
+    languages: () => listing.languages(),
+    async byPath(path, culture) {
+      const node = await listing.byPath(path, culture)
+      return node ? media.byKey(node.key, culture) : undefined
     },
     async children(parent, query) {
       const page = await listing.children({
@@ -35,16 +36,17 @@ export function createDeliveryMediaPort(db: Db, media: MediaCache): DeliveryMedi
         skip: query.skip,
         take: query.take,
         readable: query.readable,
+        language: { culture: query.culture, missing: 'leaveOut' },
       })
-      return { total: page.total, items: await inOrder(page.keys) }
+      return { total: page.total, items: await inOrder(page.keys, query.culture) }
     },
-    async paths(items: readonly PublishedMedia[]) {
+    async paths(items: readonly PublishedMedia[], culture) {
       const ids = (item: PublishedMedia) =>
         item.path
           .split(',')
           .map(Number)
           .filter((id) => id > 0)
-      const names = await listing.names(items.flatMap(ids))
+      const names = await listing.names(items.flatMap(ids), culture)
       return new Map(
         items.map((item) => [
           item.id,

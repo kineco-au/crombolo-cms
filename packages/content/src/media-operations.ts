@@ -7,13 +7,17 @@
  */
 
 import {
+  type DocumentAggregate,
   type DocumentValue,
-  mediaFileOf,
+  type MediaSaved,
+  mediaFiles,
   memberMay,
   normaliseUuid,
   ObjectTypes,
+  planMediaSave,
   SYSTEM_MEDIA_TYPE_KEYS,
   SystemNodes,
+  valuesAfter,
 } from '@crombolo/core'
 import {
   appendCacheInstruction,
@@ -22,6 +26,9 @@ import {
   type Db,
   DocumentRepository,
   type DocumentRepositoryOptions,
+  filesNotNeeded,
+  filesOfNodes,
+  forgetFiles,
   InvalidParentError,
   MediaAccessRepository,
   NodeRepository,
@@ -34,7 +41,7 @@ import { actorName, actorUserKey, type MediaActor } from './actor.ts'
 import { branchKeys } from './bin-keys.ts'
 import { guardedByKind, type KindGate, type KindWriteTable } from './kind-gate.ts'
 import type { Refusal, Result, SelectionResult } from './operations.ts'
-import { mayChangeMedia } from './policy.ts'
+import { canonical, deniedSharedWrite, mayChangeMedia, mayUseCultures } from './policy.ts'
 
 /** A media item as a save sends it. */
 export interface MediaInput {
@@ -158,7 +165,11 @@ export interface MediaOperationsOptions {
   repository?: Omit<DocumentRepositoryOptions, 'kind'>
   events: MediaEventSink
   /** Where an item's file goes when the item is deleted for good. */
-  files?: { remove(path: string): Promise<void> }
+  files?: {
+    remove(path: string): Promise<void>
+    /** Runs a write, taking back the files it placed where it fails. */
+    whole?<T>(write: () => Promise<T>): Promise<T>
+  }
   /**
    * Told after every committed change, with the items it touched and the old
    * paths of any that moved, for the media cache held in this process.
@@ -267,13 +278,63 @@ const refuse = (kind: Refusal['kind'], status: number, reason: string): Refusal 
   reason,
 })
 
+/** A save the item's languages refuse, thrown so that nothing of it is kept. */
+class MediaRefusedError extends Error {
+  constructor(readonly refusal: Refusal) {
+    super(refusal.reason)
+  }
+}
+
 function refusalFrom(error: unknown, extra?: (error: unknown) => string | undefined): Refusal {
+  if (error instanceof MediaRefusedError) return error.refusal
   if (error instanceof WriteRejectedError) return refuse('conflict', 409, error.message)
   if (error instanceof InvalidParentError) return refuse('invalid', 400, error.message)
   if (error instanceof UnknownPropertyError) return refuse('invalid', 400, error.message)
   const reason = extra?.(error)
   if (reason) return refuse('invalid', 400, reason)
   throw error
+}
+
+/**
+ * A save without what it says of a language its user may not edit and leaves as it was: their
+ * back office sends the whole item. Pure.
+ */
+function withoutUntouched(
+  actor: MediaActor,
+  input: Pick<MediaInput, 'values' | 'variants'>,
+  before: DocumentAggregate,
+): Pick<MediaInput, 'values' | 'variants'> {
+  if (actor.kind !== 'user') return input
+  const same = new Set<string>()
+  for (const { culture } of [...input.variants, ...input.values]) {
+    if (!culture || mayUseCultures(actor.principal, [culture])) continue
+    if (saidOf(input, culture, before) === saidOf(before, culture, before))
+      same.add(culture.toLowerCase())
+  }
+  const stays = (each: { culture: string | null }) => !same.has((each.culture ?? '').toLowerCase())
+  return { variants: input.variants.filter(stays), values: input.values.filter(stays) }
+}
+
+/** What a save, or an item, says of one language, as text to compare. */
+function saidOf(
+  of: {
+    variants: ReadonlyArray<{ culture: string | null; name: string }>
+    values: readonly DocumentValue[]
+  },
+  culture: string,
+  before: DocumentAggregate,
+): string {
+  const here = (each: { culture: string | null }) =>
+    each.culture?.toLowerCase() === culture.toLowerCase()
+  const values = of.values.filter(
+    (each) => here(each) && each.value !== null && each.value !== undefined && each.value !== '',
+  )
+  return canonical([
+    (of.variants.find(here) ?? before.variants.find(here))?.name ?? '',
+    values
+      .map((each) => [each.alias, each.segment ?? '', canonical(each.value)])
+      .sort((a, b) => ((a[0] as string) < (b[0] as string) ? -1 : 1)),
+  ])
 }
 
 export type MediaOperations = ReturnType<typeof createMediaOperations>
@@ -483,21 +544,43 @@ export function createMediaOperations(options: MediaOperationsOptions) {
     return rows[0] ? normaliseUuid(String(rows[0].unique_id)) : undefined
   }
 
-  /** The files a branch holds, read before its rows go. */
-  /** The files a branch's items are served from, read from `file_url` in one query (story 246). */
-  const filesIn = async (root: NodeRow): Promise<string[]> => {
-    const rows = await db.q
-      .selectFrom('node as n')
-      .innerJoin('content as c', 'c.node_id', 'n.id')
-      .select('c.file_url')
-      .where((eb) => eb.or([eb('n.id', '=', root.id), eb('n.path', 'like', `${root.path},%`)]))
-      .where('n.node_object_type', '=', ObjectTypes.Media)
-      .where('c.file_url', 'is not', null)
-      .execute()
-    return rows.map((row) => String(row.file_url)).filter(Boolean)
+  /** The files a branch's items are served from, in every language, read before its rows go (story 246). */
+  const filesIn = (root: NodeRow): Promise<string[]> => filesOfNodes(db, { branch: root })
+  /** Removes those nothing holds any more: a copy, a workspace or another language may (story 581). */
+  const removeFiles = async (paths: readonly string[], nodeIds: readonly number[] = []) => {
+    if (!options.files || paths.length === 0) return
+    const gone = await filesNotNeeded(db, paths, nodeIds)
+    for (const path of gone) await options.files.remove(path)
+    await forgetFiles(db, gone)
   }
-  const removeFiles = async (paths: readonly string[]) => {
-    for (const path of paths) await options.files?.remove(path)
+  const whole = <T>(write: () => Promise<T>): Promise<T> =>
+    options.files?.whole ? options.files.whole(write) : write()
+
+  /** A save as an item's languages take it, or thrown as a refusal; undefined where it does not vary. */
+  const inLanguages = async (
+    tx: DocumentRepository,
+    actor: MediaActor,
+    of: { key: string } | { typeKey: string },
+    input: Pick<MediaInput, 'values' | 'variants'>,
+    before?: DocumentAggregate,
+  ): Promise<MediaSaved | undefined> => {
+    const type = await tx.mediaTypeLanguages(of)
+    if (!type) return undefined
+    const sent = before ? withoutUntouched(actor, input, before) : input
+    const saved = planMediaSave(type, sent, before)
+    if ('refused' in saved) throw new MediaRefusedError(refuse('invalid', 400, saved.refused))
+    if (actor.kind !== 'user') return saved
+    const barred = saved.touched.filter((iso) => !mayUseCultures(actor.principal, [iso]))
+    if (barred.length > 0)
+      throw new MediaRefusedError(
+        refuse('forbidden', 403, `You may not edit ${barred.join(', ')}, so nothing was saved.`),
+      )
+    const denied = before && deniedSharedWrite(actor.principal, before, valuesAfter(saved, before))
+    if (denied)
+      throw new MediaRefusedError(
+        refuse('forbidden', 403, `You may not change "${denied}": every language shares it.`),
+      )
+    return saved
   }
 
   /**
@@ -518,8 +601,7 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       for (;;) {
         const chunk = await db.q
           .selectFrom('node as n')
-          .leftJoin('content as c', 'c.node_id', 'n.id')
-          .select(['n.id', 'c.file_url'])
+          .select('n.id')
           .where((eb) => eb.or([eb('n.id', '=', root.id), eb('n.path', 'like', `${root.path},%`)]))
           .orderBy('n.level', 'desc')
           .orderBy('n.id')
@@ -528,6 +610,7 @@ export function createMediaOperations(options: MediaOperationsOptions) {
         if (chunk.length === 0) break
         const ids = chunk.map((row) => Number(row.id))
         const last = ids.includes(root.id)
+        const paths = await filesOfNodes(db, { ids })
         await commit(
           actor,
           async (tx) => {
@@ -540,7 +623,7 @@ export function createMediaOperations(options: MediaOperationsOptions) {
               : [],
           () => branches([root]),
         )
-        await removeFiles(chunk.flatMap((row) => (row.file_url ? [String(row.file_url)] : [])))
+        await removeFiles(paths)
         done += ids.length
         await progress(done, total)
         if (last) {
@@ -621,21 +704,21 @@ export function createMediaOperations(options: MediaOperationsOptions) {
         const userId = await userIdOf(actor)
         const { creatorMemberKey, stamp, ...fields } = input
         const creator = actor.kind === 'member' ? actor.member.key : (creatorMemberKey ?? null)
-        const created = await commit(
-          actor,
-          async (tx, txDb) => {
-            const doc = await tx.create({ ...fields, componentKey: null, userId })
-            // What the folder above says files created in it get.
-            const access = new MediaAccessRepository(txDb)
-            if (
-              stamp === false ||
-              input.contentTypeKey.toLowerCase() === SYSTEM_MEDIA_TYPE_KEYS.Folder
-            )
-              await access.setCreator(doc.key, creator)
-            else await access.stampNew(doc.key, creator)
-            return doc
-          },
-          (doc) => [{ type: 'created', key: doc.key }],
+        const write = async (tx: DocumentRepository, txDb: Db) => {
+          const saved = await inLanguages(tx, actor, { typeKey: input.contentTypeKey }, fields)
+          const doc = await tx.create({ ...fields, ...saved, componentKey: null, userId })
+          // What the folder above says files created in it get.
+          const access = new MediaAccessRepository(txDb)
+          if (
+            stamp === false ||
+            input.contentTypeKey.toLowerCase() === SYSTEM_MEDIA_TYPE_KEYS.Folder
+          )
+            await access.setCreator(doc.key, creator)
+          else await access.stampNew(doc.key, creator)
+          return doc
+        }
+        const created = await whole(() =>
+          commit(actor, write, (doc) => [{ type: 'created', key: doc.key }]),
         )
         return { ok: true, key: created.key }
       } catch (error) {
@@ -655,23 +738,36 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       if (unknown) return refuse('invalid', 400, unknown.message)
       try {
         const userId = await userIdOf(actor)
-        const updated = await commit(
-          actor,
-          (tx) =>
-            tx.update({
-              ...input,
-              key,
-              contentTypeKey: before.contentTypeKey,
-              parentKey: before.parentKey,
-              componentKey: null,
-              userId,
-            }),
-          (doc) => (doc ? [{ type: 'saved', key }] : []),
+        let was: string[] = []
+        const updated = await whole(() =>
+          commit(
+            actor,
+            async (tx) => {
+              const now = await tx.byKey(key)
+              if (!now) return undefined
+              const saved = await inLanguages(tx, actor, { key }, input, now)
+              was = mediaFiles(now.values).map((file) => file.src)
+              return tx.update({
+                ...input,
+                ...saved,
+                key,
+                contentTypeKey: before.contentTypeKey,
+                parentKey: before.parentKey,
+                componentKey: null,
+                userId,
+              })
+            },
+            (doc) => (doc ? [{ type: 'saved', key }] : []),
+          ),
         )
         if (!updated) return refuse('notFound', 404, NOT_FOUND)
         // A replaced file is no longer anyone's: Umbraco deletes it too.
-        const was = mediaFileOf(before)
-        if (was && was !== mediaFileOf(updated)) await removeFiles([was])
+        const now = new Set(mediaFiles(updated.values).map((file) => file.src))
+        const node = await nodes.byKey(key)
+        await removeFiles(
+          was.filter((src) => !now.has(src)),
+          node ? [node.id] : [],
+        )
         return { ok: true }
       } catch (error) {
         return refusalFrom(error, options.refusalReason)

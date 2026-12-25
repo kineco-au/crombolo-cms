@@ -234,6 +234,7 @@ export async function apiMediaResponse(
     path,
     createDate: iso(media.createDate),
     updateDate: iso(media.updateDate),
+    ...(media.culture === null ? {} : { cultures: [...media.cultures] }),
     ...(await mediaCore(media, undefined, true)),
     focalPoint: image.focalPoint,
     crops: image.src || image.crops.length > 0 ? crops(image) : null,
