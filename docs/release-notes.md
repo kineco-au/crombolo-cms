@@ -13,6 +13,8 @@ point at `docs/stories/`.
   window, and the dialog shown when a session ends is a dark card over the page you were on, which stays in view behind
   it. Both are the same in the light, dark and system themes; High contrast has plain colours and no circles. In a short
   window, or zoomed in, the fields go on one line. How signing in works has not changed.
+- **The approval pages match it (810).** The pages where you allow a command-line sign-in or an agent, or approve a push,
+  have the same dark sky and circles, with what is asked on a dark card. What they say and do has not changed.
 - **A workspace someone looks at takes less memory (822).** The process that draws a workspace's changed templates no longer
   loads sign-in, the database's migrations, the back office's API or the rest of the server, none of which it used. As many
   workspaces are shown at once as before.
