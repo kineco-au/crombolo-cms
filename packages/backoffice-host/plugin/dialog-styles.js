@@ -121,6 +121,15 @@ dialog.crombolo-release-dialog .choice .name { display: flex; align-items: cente
 dialog.crombolo-release-dialog .choice .value, dialog.crombolo-release-dialog .choice pre { margin: 0; max-height: 12rem; overflow: auto; overflow-wrap: anywhere; }
 dialog.crombolo-release-dialog .warning { margin-top: 10px; padding: var(--uui-size-space-3, 12px) var(--uui-size-space-4, 14px); border-radius: 8px; background: #fdf1d6; color: #5c4600; }
 dialog.crombolo-release-dialog [role='alert'] { margin: var(--uui-size-space-3, 12px) 0 0; color: var(--uui-color-danger-standalone, #d42054); }
+dialog.crombolo-undo-dialog { width: min(520px, calc(100vw - 2rem)); }
+dialog.crombolo-undo-dialog p { color: inherit; }
+dialog.crombolo-undo-dialog ul.rows { gap: 0; max-height: 50vh; overflow: auto; }
+dialog.crombolo-undo-dialog ul.rows li { display: flex; justify-content: space-between; gap: var(--uui-size-space-4, 16px); padding: 7px 0; border-bottom: 1px solid var(--uui-color-divider, #e9e9eb); }
+dialog.crombolo-undo-dialog ul.rows li:last-child { border-bottom: 0; }
+dialog.crombolo-undo-dialog p + ul.rows { border-top: 1px solid var(--uui-color-divider, #e9e9eb); }
+dialog.crombolo-undo-dialog ul.rows li span { overflow-wrap: anywhere; }
+dialog.crombolo-undo-dialog ul.rows li span:last-child { flex: none; max-width: 50%; color: var(--uui-color-text-alt, #515054); }
+dialog.crombolo-undo-dialog [role='alert'] { margin: var(--uui-size-space-3, 12px) 0 0; color: var(--uui-color-danger-standalone, #d42054); }
 dialog.crombolo-covered-dialog crombolo-callout { margin-bottom: var(--uui-size-space-4, 16px); }
 dialog.crombolo-without-approval-dialog { width: min(36rem, calc(100vw - 2rem)); }
 dialog.crombolo-without-approval-dialog h3 { margin: 0 0 var(--uui-size-space-2, 6px); font-size: 15px; font-weight: 700; }

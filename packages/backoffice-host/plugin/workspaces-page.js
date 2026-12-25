@@ -11,6 +11,8 @@ import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { changedActionRows } from './actions-model.js'
 import { callerOf } from './api.js'
 import { ask } from './ask.js'
+import { undoPublished } from './change-undo.js'
+import { UNDO_WORDS, undoneLine } from './change-undo-model.js'
 import { actionButtons } from './dialog-actions.js'
 import { filterPillStyles } from './filter-pills.js'
 import { middlewareSection } from './middleware-changes.js'
@@ -549,7 +551,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
   async #loadSummary(id) {
     this._summary = { id, loading: true }
     try {
-      const change = await readChange(`/${encodeURIComponent(id)}`)
+      const change = await readChange(`/${encodeURIComponent(id)}?undo=true`)
       const keys = [...new Set((change.pageChanges ?? []).map((p) => p.key))]
       const [found, addresses] = keys.length
         ? await Promise.all([
@@ -641,19 +643,26 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     const files = sections.find((x) => x.kind === 'files')?.rows.length ?? 0
     const edit = (key) =>
       new URL(`section/content/workspace/document/edit/${key}`, document.baseURI).pathname
+    const undone = change.status === 'reverted'
     const timed = wentLive && publishedModel(wentLive, change.finishedAt ?? change.startedAt)
     return html`<section class="detail"><div class="merge summary">
         <button type="button" class="link back" @click=${() => showWorkspace('main')}>← Workspaces</button>
         <div class="head">
           <span class="dot" style=${change.workspaceKey ? `background:${colourOf(change.workspaceKey)}` : ''}></span>
           <h2>${name}</h2>
-          <span class="merged-badge"><uui-icon name="icon-check"></uui-icon> Published</span>
+          ${
+            undone
+              ? html`<span class="merged-badge undone">${UNDO_WORDS.undone}</span>`
+              : html`<span class="merged-badge"><uui-icon name="icon-check"></uui-icon> Published</span>`
+          }
         </div>
         ${
-          timed
-            ? html`<p><strong>${name}</strong> ${timed.published}</p>
+          undone
+            ? html`<p class="hint">${undoneLine(change.undone, when)}</p>`
+            : timed
+              ? html`<p><strong>${name}</strong> ${timed.published}</p>
                 <p class="hint">${timed.scheduled}</p>`
-            : html`<p class="hint">Published ${when(change.finishedAt ?? change.startedAt)}</p>`
+              : html`<p class="hint">Published ${when(change.finishedAt ?? change.startedAt)}</p>`
         }
         <div class="chips">
           <span class="chip">${count(pages, 'page')}</span>
@@ -671,6 +680,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
                 </details>`,
               )}</div>`
         }
+        ${this._status ? html`<p class="hint" role="status">${this._status}</p>` : nothing}
       </div></section>
       ${actionButtons(
         {
@@ -678,8 +688,27 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
           label: 'See it in History',
           href: new URL('section/settings/dashboard/changes', document.baseURI).pathname,
         },
+        change.mayUndo && {
+          kind: 'danger',
+          label: UNDO_WORDS.undo,
+          onClick: () => this.#undoPublished(id, name),
+        },
         { kind: 'primary', label: 'Back to Main', onClick: () => showWorkspace('main') },
       )}`
+  }
+
+  /** Story 833: what it published put back, or a workspace opened that holds it as it was. */
+  async #undoPublished(id, name) {
+    this._status = ''
+    try {
+      const done = await undoPublished(id, name)
+      if (!done) return
+      workspacesChanged()
+      if (done.undoWorkspace) showWorkspace(done.undoWorkspace.key)
+      else this._summary = undefined
+    } catch (error) {
+      this._status = error.message
+    }
   }
 
   async #save(change, saved = 'Saved.') {
@@ -1760,6 +1789,10 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
       color: var(--uui-color-positive-emphasis, var(--uui-color-positive));
       font-size: var(--uui-type-small-size);
       font-weight: 700;
+    }
+    .merged-badge.undone {
+      background: var(--crombolo-terracotta-tint, var(--uui-color-surface-alt));
+      color: var(--uui-color-text);
     }
     .merged-list {
       margin: 0;

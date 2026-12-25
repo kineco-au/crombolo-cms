@@ -1,0 +1,73 @@
+/** Story 833: what the back office says and offers before a published workspace is undone. */
+import { describe, expect, test } from 'bun:test'
+import { undoDialog, undoneLine } from '../packages/backoffice-host/plugin/change-undo-model.js'
+
+const preview = {
+  items: [
+    { name: 'Home', becomes: 'back' },
+    { name: 'Offers', becomes: 'bin' },
+    { name: 'stylesheets/sale.css', becomes: 'removed' },
+  ],
+  covered: [],
+  inWorkspace: false,
+  mayChoose: false,
+  inTheWay: [],
+  says: [],
+}
+const labels = (model: { close: string; actions: Array<{ label: string }> }) => [
+  model.close,
+  ...model.actions.map((a) => a.label),
+]
+
+describe('the undo dialog', () => {
+  test('at once: what becomes of each thing', () => {
+    const model = undoDialog('Spring sale', preview)
+    expect(model.title).toBe('Undo Spring sale?')
+    expect(model.rows.map((r: { says: string }) => r.says)).toEqual([
+      'Goes back',
+      'To the recycle bin',
+      'Removed',
+    ])
+    expect(labels(model)).toEqual(['Cancel', 'Undo'])
+    expect(model.actions[0]?.body).toEqual({})
+  })
+
+  test('covered: named, and only in a workspace; an administrator has both', () => {
+    const covered = [{ workflow: 'Editorial review', items: ['Home', 'Offers'] }]
+    const held = undoDialog('Spring sale', { ...preview, covered, inWorkspace: true })
+    expect(held.lines).toEqual(['Editorial review covers Home and Offers.'])
+    expect(labels(held)).toEqual(['Cancel', 'Undo in a workspace'])
+    expect(held.actions[0]?.body).toEqual({ inWorkspace: true })
+    expect(labels(undoDialog('Spring sale', { ...preview, covered, mayChoose: true }))).toEqual([
+      'Cancel',
+      'Undo now',
+      'Undo in a workspace',
+    ])
+  })
+
+  test('changed again since: what by, and nothing but Close', () => {
+    const model = undoDialog('Spring sale', {
+      ...preview,
+      inTheWay: [
+        { name: 'Home', by: 'Opening hours' },
+        { name: 'Offers', by: null },
+      ],
+    })
+    expect(model.title).toBe("Spring sale can't be undone")
+    expect(model.lines).toEqual(['Changed again since:'])
+    expect(model.rows).toEqual([
+      { name: 'Home', says: 'Opening hours' },
+      { name: 'Offers', says: '' },
+    ])
+    expect(labels(model)).toEqual(['Close'])
+  })
+
+  test('undone: by whom and when, as far as it is known', () => {
+    const at = (iso: string) => `at ${iso}`
+    expect(undoneLine({ by: { name: 'Sam Reid' }, at: 'noon' }, at)).toBe(
+      'Undone by Sam Reid, at noon',
+    )
+    expect(undoneLine({ by: null, at: 'noon' }, at)).toBe('Undone, at noon')
+    expect(undoneLine(null, at)).toBe('Undone')
+  })
+})
