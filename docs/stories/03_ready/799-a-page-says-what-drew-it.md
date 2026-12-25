@@ -24,15 +24,15 @@ Maintainer, 2026-12-25:
 
 1. **Whoever holds Code (`code`) may ask for it,** and may read the page. It shows them nothing they could not print from a
    template. Not chosen: a permission of its own; administrators alone.
-2. **On a production site too,** with a setting to turn it off. Not chosen: off until turned on, as error details are;
-   development alone.
+2. **On in development, off on a production site until a setting turns it on,** as error details are. Not chosen: on
+   everywhere until turned off; development alone.
 
 Taken as defaults, not asked:
 
 - **A report is kept in the database,** as temporary records are, so any server of a site answers for it: five minutes, the
   newest twenty for a person.
-- **The setting** is `CROMBOLO_DEVELOPER_TOOLS`, on unless it is `false`. Off, the command and the switch say so or are not
-  there, and nothing is marked or kept.
+- **The setting** is `CROMBOLO_DEVELOPER_TOOLS`: `true` or `false` wins, and unset it is on in development alone. Off, the
+  command names the setting, the switch is not shown, and nothing is marked or kept.
 - **A value is withheld by its name:** one that reads as a password, token, secret or credential (`apiKey`, not a bare
   `key`, which pages and lists use for other things). The log hides nothing by name, so the rule is written here, once,
   for `801` to `803` as well. What is over a size, or cannot be written out, is named by its kind.
@@ -63,7 +63,8 @@ Taken as defaults, not asked:
       attribute, and a component there is in the report with no place on the page.
 - [ ] A template that throws gives the tree as far as it got and marks what threw.
 - [ ] Withheld values are withheld in the report as it is stored, and in the command's output.
-- [ ] With `CROMBOLO_DEVELOPER_TOOLS=false` no report can be asked for, and the command says why.
+- [ ] In production with nothing set, or with `CROMBOLO_DEVELOPER_TOOLS=false` anywhere, no report can be asked for and the
+      command names the setting. With `true` in production it works as in development.
 - [ ] A report is read only by whoever asked for it, with the permission, on any server of the site,
       and is gone after its time. Someone else, or no permission, is refused.
 - [ ] What a developer render adds to a page's time is measured on the demo site and written here.
