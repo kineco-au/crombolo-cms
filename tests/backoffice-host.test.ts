@@ -370,7 +370,7 @@ describe('graphics', () => {
   })
 
   test.each([
-    ['login.js', ['sunrise.js']],
+    ['login.js', ['form.js', 'requests.js', 'sunrise.js']],
     ['device.js', ['approval-page.js', 'sunrise.js']],
     ['agent.js', ['approval-page.js', 'sunrise.js']],
     ['remote-approval.js', ['approval-page.js', 'sunrise.js']],

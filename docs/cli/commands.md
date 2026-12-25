@@ -3636,7 +3636,7 @@ crombolo content history show /Home 1042 --diff
 What drew a page: its components, their files, props and times, and its data. Changes nothing.
 
 ```
-crombolo content inspect <page> [--profile <profile>] [--env <env>] [--workspace <workspace>] [--culture <culture>] [--components] [--data] [--head]
+crombolo content inspect <page> [--profile <profile>] [--env <env>] [--workspace <workspace>] [--culture <culture>] [--components] [--data] [--head] [--route]
 ```
 
 | Argument | Type | What it is |
@@ -3649,6 +3649,7 @@ crombolo content inspect <page> [--profile <profile>] [--env <env>] [--workspace
 | `--components` | boolean | The components that drew it, which is the default. |
 | `--data` | boolean | The values it and its blocks were given, where each came from, and what else it read. |
 | `--head` | boolean | What its head says, and what is missing from it. |
+| `--route` | boolean | How its address was answered, and what a visitor there is sent. |
 
 For example:
 
@@ -3658,6 +3659,7 @@ crombolo content inspect /Home --data
 crombolo content inspect /Home --workspace "Spring sale"
 crombolo content inspect /Home --profile production -o json
 crombolo content inspect /Home --head
+crombolo content inspect /Home --route
 ```
 
 **Output** (single, with `-o json`):
@@ -3679,6 +3681,7 @@ crombolo content inspect /Home --head
 - `outcome` (object)
   - `status` (integer)
   - `location` (string)
+  - `by` (integer)
 - `error` (object)
   - `message` (string)
   - `location` (string)
@@ -3716,6 +3719,28 @@ crombolo content inspect /Home --head
     - `name` (string)
     - `value` (string)
     - `by` (integer)
+- `route` (object)
+  - `address` (string)
+  - `domain` (string)
+  - `language` (object)
+    - `code` (string)
+    - `name` (string)
+  - `typeName` (string)
+  - `template` (object)
+    - `file` (string)
+    - `extension` (string)
+  - `middleware` (array of object)
+    - `name` (string)
+    - `stage` (string)
+    - `ran` (boolean)
+  - `middlewareError` (string)
+  - `visitor` (object)
+    - `status` (string)
+    - `cacheControl` (string)
+    - `keptFor` (integer)
+    - `memberFiles` (array of string)
+    - `location` (string)
+    - `message` (string)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
 

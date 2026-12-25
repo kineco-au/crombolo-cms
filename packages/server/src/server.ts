@@ -99,6 +99,7 @@ import {
   asMainWriter,
   byActor,
   ContentTypeRepository,
+  changeDeveloperReport,
   classifyContention,
   currentAuditContext,
   type Db,
@@ -274,6 +275,7 @@ import {
   mayBeFramed,
   withDeveloperScript,
 } from './developer-page.ts'
+import { type PageSharing, type RouteAsked, reportRoute, sentAfter } from './developer-route.ts'
 import { createDeveloperTools, developerToolsRefusal, keepReport } from './developer-tools.ts'
 import { answerInbox, createInbox, INBOX_CHANGED_EVENT } from './inbox.ts'
 import { createPageCommentRoutes } from './page-comments-routes.ts'
@@ -474,6 +476,7 @@ import {
   ACTION_FORM_FIELD,
   ACTION_STEP_FIELD,
   ACTIONS_PATH,
+  type DeveloperReport,
   type InterceptedOperation,
   type InterceptPlace,
   isLivePlace,
@@ -555,6 +558,7 @@ import {
 } from './members-remote.ts'
 import type { MemoryReport } from './memory-watch.ts'
 import {
+  type AnyMiddleware,
   hasMiddleware,
   isSitePath,
   type MiddlewareBudget,
@@ -5134,6 +5138,33 @@ export async function createServer(
     /** Story 725: where the request was made, and what its middleware intercepted. */
     place: InterceptPlace
     intercepted: InterceptedOperation[]
+    /** Story 805: which ran, in an editor's preview alone, and the report made of its page. */
+    ran?: Set<AnyMiddleware>
+    reported?: { person: string; report: DeveloperReport }
+  }
+
+  /** The chain round an editor's preview, for the report of a developer render in it. */
+  const previewChain = new AsyncLocalStorage<ChainRun>()
+
+  /** Story 805: what the middleware did to the answer, which is known once its report is kept. */
+  async function reportMiddleware({ reported, personal }: ChainRun, response: Response) {
+    const route = reported?.report.route
+    if (!reported || !route) return
+    const control = response.headers.get('cache-control')
+    const visitor = sentAfter(route.visitor, {
+      personal:
+        personal ||
+        response.headers
+          .getSetCookie()
+          .some((cookie) => !cookie.startsWith(`${ACTION_FLASH_COOKIE}=`)),
+      // A preview's page is private until a middleware says otherwise.
+      ...(control && control !== PRIVATE_NO_STORE ? { cacheControl: control } : {}),
+    })
+    if (visitor === route.visitor) return
+    await changeDeveloperReport(db, reported.person, {
+      ...reported.report,
+      route: { ...route, visitor },
+    })
   }
 
   /** Story 725: a stage's middleware at the request's place; crombolo's own handling outside it. */
@@ -5438,14 +5469,16 @@ export async function createServer(
       routed: false,
       place: await requestPlace(request),
       intercepted: [],
+      ...(preview ? { ran: new Set() } : {}),
     }
-    try {
-      const response = await inMiddleware(run, () =>
+    const answer = () =>
+      inMiddleware(run, () =>
         runStage({
           stage: 'request',
           chain: chain.request,
           request,
           budget: run.budget,
+          ran: run.ran,
           context: (current) => chainContext(current, run, {}),
           inner: (current) =>
             outsideChain(() => {
@@ -5454,6 +5487,9 @@ export async function createServer(
             }),
         }),
       )
+    try {
+      const response = await (preview ? previewChain.run(run, answer) : answer())
+      if (run.reported) await reportMiddleware(run, response)
       return await answerIntercepted(finishChain(response, run), run.intercepted, carryIntercepted)
     } catch (error) {
       return middlewareFailure(request, url, error)
@@ -8800,7 +8836,7 @@ export async function createServer(
     // whoever the visit is signed in as from its scratch store (story 733).
     const visiting = link?.workspace ? undefined : await members.visiting()
     const member = visiting?.member ?? (link ? undefined : await previewMember(request, principal))
-    return asDeveloper(request, editor, draft, async (developer) =>
+    return asDeveloper(request, editor, draft, { host, pathname }, async (developer) =>
       renderer.renderModel(draft.content, draft.culture, {
         ...(await pageRequest(request)),
         member,
@@ -8827,6 +8863,7 @@ export async function createServer(
     request: Request,
     editor: Principal | undefined,
     page: { content: PublishedContent; culture: string | null },
+    at: { host: string; pathname: string },
     render: (developer: { developer?: true }) => Promise<DeveloperRenderResult>,
   ): Promise<RenderResult> {
     const office =
@@ -8837,15 +8874,52 @@ export async function createServer(
     const result = await render({ developer: true })
     const shown = workspaceSiteScope.getStore()?.workspace
     const workspace = shown && (await new WorkspaceRepository(db).byId(shown.id))
+    const run = previewChain.getStore()
+    const asked = new URL((siteRequestAsked.getStore() ?? request).url)
     const report = await keepReport(db, result, {
       principal: editor,
       page: reportedPage(page),
       versions: await versionsOf(request, page.content.key),
       ...(workspace ? { workspace } : {}),
+      route: await routeReported(request, await requestPlace(request), {
+        page,
+        result,
+        // The back office's frame asks for a page by its key, which is no address of the site's.
+        ...(UUID_PATH.test(at.pathname) || UUID_PATH.test(asked.pathname)
+          ? {}
+          : { asked: { url: asked, ...at } }),
+        chain: async () => run?.chain,
+        ran: run?.ran ?? new Set(),
+        ...(workspace ? { workspace } : {}),
+      }),
     })
     if (report) developerPages.set(request, { report: report.id, office })
+    if (report && run) run.reported = { person: editor.id, report }
     return result
   }
+
+  /** Story 805: how a page's address was matched and what a visitor there is sent. */
+  const routeReported = (
+    request: Request,
+    place: InterceptPlace,
+    asked: Omit<RouteAsked, 'origin' | 'sharing'>,
+  ) =>
+    reportRoute(
+      { db, cache, caching },
+      {
+        ...asked,
+        origin: publicOrigin(request, config),
+        // Drawn once more, as the visitor's: what its code wraps is not done, nor listed as this page's.
+        sharing: (key, culture) =>
+          interceptIn(
+            place,
+            'the developer tools, for what a visitor is sent',
+            () => sharingOf(request, key, culture),
+            [],
+            core.interception,
+          ),
+      },
+    )
 
   /** The developer renders answering a request now, for the script each carries (story 800). */
   const developerPages = new WeakMap<Request, DeveloperPage>()
@@ -8923,6 +8997,7 @@ export async function createServer(
           chain: chain.route,
           request,
           budget: run.budget,
+          ran: run.ran,
           context: (current) => chainContext(current, run, { page: resolved?.content }),
           inner: (current) =>
             outsideChain(() => {
@@ -8970,6 +9045,7 @@ export async function createServer(
         chain: chain.page,
         request,
         budget: run.budget,
+        ran: run.ran,
         context: (current) => chainContext(current, run, { page: shown, member }),
         inner: (current) =>
           outsideChain(() => {
@@ -9111,6 +9187,13 @@ export async function createServer(
           page: reportedPage(draft),
           versions: await versionsOf(request, content.key),
           ...(workspace ? { workspace } : {}),
+          route: await routeReported(request, place, {
+            page: draft,
+            result,
+            chain: chainFor,
+            ran: new Set(),
+            ...(workspace ? { workspace } : {}),
+          }),
         })
       }
       if (!workspace) return work()
@@ -9123,17 +9206,19 @@ export async function createServer(
    * Whether a published page's copies are shared, and what stops it (story
    * 264): rendered as a signed-out visitor and sent nowhere, for the Info panel.
    */
-  async function pageSharing(request: Request, key: string, principal: Principal) {
-    if (!(await canReadDocument(principal, key, nodeLookup)))
-      return new Response('Not Found', { status: 404 })
-    const culture = new URL(request.url).searchParams.get('culture') || null
+  async function sharingOf(
+    request: Request,
+    key: string,
+    culture: string | null,
+  ): Promise<PageSharing> {
     const content = await cache.byKey(key, culture)
-    if (!content) return Response.json({ status: 'unpublished' })
+    if (!content) return { status: 'unpublished' }
     if ((await members.decide(content, undefined)).status !== 'allowed')
-      return Response.json({ status: 'membersOnly' })
+      return { status: 'membersOnly' }
     const address = new URL(content.url, publicOrigin(request, config))
     const page = new Request(address)
-    let personal = false
+    // A cart is each visitor's own, whatever it reads.
+    let personal = content.contentType.alias === COMMERCE_CART_TYPE_ALIAS
     const result = await renderer.renderModel(content, content.culture, {
       access: async (shown) => {
         const decision = await members.decide(shown, undefined)
@@ -9144,17 +9229,41 @@ export async function createServer(
       site: siteServicesFor(undefined),
       signDeferred,
       ...(await pageRequest(page)),
+      staff: async () => false,
     })
     if (result.status !== 'ok')
-      return Response.json({
+      return {
         status: 'notRendered',
-        message: result.status === 'error' ? result.error.message : undefined,
-      })
+        ...(result.status === 'error' ? { message: result.error.message } : {}),
+        ...(result.status === 'outcome' && result.outcome.location
+          ? { location: result.outcome.location }
+          : {}),
+      }
+    return {
+      status: personal || result.personal ? 'notShared' : 'shared',
+      lifetime: pageLifetime(result),
+      checkedWithoutRendering:
+        publishedValidator && validatorFor(caching, [content.contentType.alias]) === 'published',
+      memberFiles: result.memberFiles ?? [],
+      content,
+    }
+  }
+
+  /** What the Info panel is told of a page's copies. */
+  async function pageSharing(request: Request, key: string, principal: Principal) {
+    if (!(await canReadDocument(principal, key, nodeLookup)))
+      return new Response('Not Found', { status: 404 })
+    const culture = new URL(request.url).searchParams.get('culture') || null
+    const sharing = await sharingOf(request, key, culture)
+    if (sharing.status === 'notRendered')
+      return Response.json({ status: sharing.status, message: sharing.message })
+    if (sharing.status === 'unpublished' || sharing.status === 'membersOnly')
+      return Response.json(sharing)
+    const { status, content, lifetime, checkedWithoutRendering } = sharing
     const views = `${basename(config.componentsDir)}/`
-    const memberFiles = (result.memberFiles ?? []).map((file) =>
+    const memberFiles = sharing.memberFiles.map((file) =>
       file.startsWith(views) ? `/${file.slice(views.length)}` : file,
     )
-    const lifetime = pageLifetime(result)
     // Where its sharing is chosen: its own "Keep copies for", once its type has Caching.
     const types = new ContentTypeRepository(db)
     const type = await types.byAlias(content.contentType.alias)
@@ -9170,11 +9279,10 @@ export async function createServer(
       return false
     }
     return Response.json({
-      status: personal || result.personal ? 'notShared' : 'shared',
+      status,
       options: { keepFor: await hasKeepFor(type) },
       keptFor: lifetime === undefined ? null : lifetime === 'none' ? 0 : lifetime.maxAge,
-      checkedWithoutRendering:
-        publishedValidator && validatorFor(caching, [content.contentType.alias]) === 'published',
+      checkedWithoutRendering,
       memberFiles,
     })
   }
@@ -9296,7 +9404,8 @@ export async function createServer(
     const editor = preview ? await editorOf(request) : undefined
     const session = editor ? await members.visiting() : await members.session(request)
     const member = session?.member ?? (editor ? await previewMember(request, editor) : undefined)
-    return asDeveloper(request, editor, { content, culture }, async (developer) =>
+    const shown = { content, culture }
+    return asDeveloper(request, editor, shown, { host, pathname }, async (developer) =>
       renderer.renderModel(content, culture, {
         ...(await pageRequest(request)),
         member,

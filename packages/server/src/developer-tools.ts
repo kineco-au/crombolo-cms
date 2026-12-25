@@ -11,6 +11,7 @@ import {
   type ReportData,
   type ReportDrawing,
   type ReportProperty,
+  type ReportRoute,
 } from '@crombolo/common'
 import { ObjectTypes } from '@crombolo/core'
 import {
@@ -134,6 +135,7 @@ export interface DeveloperRenderAsked {
   workspace?: Pick<Workspace, 'id' | 'key' | 'name'>
   /** The page's languages and their addresses, which its head should link to. */
   versions?: readonly LanguageVersion[]
+  route?: ReportRoute
 }
 
 /**
@@ -143,7 +145,7 @@ export interface DeveloperRenderAsked {
 export async function keepReport(
   db: Db,
   result: DeveloperRenderResult,
-  { principal, page, workspace, versions = [] }: DeveloperRenderAsked,
+  { principal, page, workspace, versions = [], route }: DeveloperRenderAsked,
 ): Promise<DeveloperReport | undefined> {
   const { drawn } = result
   if (!drawn && result.status !== 'noTemplate') return undefined
@@ -173,6 +175,7 @@ export async function keepReport(
           outcome: {
             status: result.outcome.status,
             ...(result.outcome.location ? { location: result.outcome.location } : {}),
+            ...(drawn?.outcomeBy ? { by: drawn.outcomeBy } : {}),
           },
         }
       : {}),
@@ -181,6 +184,7 @@ export async function keepReport(
     components: changed ? withChanged(components, changed) : components,
     ...(drawn?.data ? { data: await withEveryProperty(db, drawn.data, page, workspace) } : {}),
     ...(result.status === 'ok' ? { head: await reportHead(db, result.html, versions) } : {}),
+    ...(route ? { route } : {}),
   }
   await keepDeveloperReport(db, principal.id, report)
   return report

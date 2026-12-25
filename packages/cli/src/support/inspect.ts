@@ -18,6 +18,7 @@ type Printed = (report: DeveloperReport, width: number) => string[]
 export const PARTS = {
   components: (report, width) => componentLines(report.components, width),
   data: (report, width) => dataLines(report, width),
+  route: (report) => routeLines(report),
   head: (report) => headLines(report),
 } as const satisfies Record<string, Printed>
 
@@ -163,21 +164,11 @@ const HEAD_WORDS = {
   structuredData: 'Structured data',
 } as const satisfies Record<ReportHeadEntry['kind'], string>
 
-/** The component a drawing is of, by the drawing's number. */
-function drewIt(components: readonly ReportComponent[], id: number | null): string | undefined {
-  for (const one of components) {
-    if (one.drawings.some((drawing) => drawing.id === id)) return one.name
-    const name = drewIt(one.children, id)
-    if (name) return name
-  }
-  return undefined
-}
-
 /** What the head does not say, and then what it does, each with the component that wrote it. */
 function headLines({ head, components }: DeveloperReport): string[] {
   if (!head) return []
   const line = (label: string, said: string, by: number | null) =>
-    `    ${[label.padEnd(16), oneLine(said), drewIt(components, by)].filter(Boolean).join('  ')}`
+    `    ${[label.padEnd(16), oneLine(said), componentOf(components, by)?.name].filter(Boolean).join('  ')}`
   const missing = (one: ReportHeadMissing): string =>
     one.kind === 'language'
       ? `    Link to ${one.name ?? one.culture}`
@@ -198,6 +189,117 @@ function headLines({ head, components }: DeveloperReport): string[] {
       return line(HEAD_WORDS[kind], name ? `${name}  ${said}` : said, by)
     }),
   ]
+}
+
+/** Seconds as a person says them: "5 minutes". */
+export function lasting(seconds: number): string {
+  const units: Array<[number, string]> = [
+    [86_400, 'day'],
+    [3_600, 'hour'],
+    [60, 'minute'],
+    [1, 'second'],
+  ]
+  const [size, name] = units.find(([size]) => seconds % size === 0) as [number, string]
+  const count = seconds / size
+  return `${count} ${name}${count === 1 ? '' : 's'}`
+}
+
+const componentOf = (
+  components: readonly ReportComponent[],
+  id: number | null | undefined,
+): ReportComponent | undefined => {
+  for (const one of components) {
+    const found = one.drawings.some((drawing) => drawing.id === id)
+      ? one
+      : componentOf(one.children, id)
+    if (found) return found
+  }
+  return undefined
+}
+
+function sharedWords(
+  { status, keptFor, memberFiles }: NonNullable<DeveloperReport['route']>['visitor'],
+  ran: boolean,
+) {
+  if (status !== 'shared' || keptFor === 0) return 'No'
+  return [
+    'Yes',
+    keptFor === null ? undefined : `for ${lasting(keptFor)}`,
+    memberFiles.length > 0 ? 'for signed-out visitors' : undefined,
+    ran ? undefined : 'before middleware',
+  ]
+    .filter(Boolean)
+    .join(', ')
+}
+
+/** How the address was answered, and what a visitor there is sent (story 805). */
+function routeLines({ route, page, outcome, components }: DeveloperReport): string[] {
+  if (!route) return ['  This site needs a newer crombolo to say how an address was answered.']
+  const { address, domain, language, typeName, template, middleware, visitor } = route
+  const by = componentOf(components, outcome?.by)
+  const rows = (heading: string, all: Array<[string, string] | undefined>) => {
+    const said = all.filter((row) => row !== undefined)
+    const wide = Math.max(...said.map(([label]) => label.length))
+    return [`  ${heading}`, ...said.map(([label, value]) => `    ${label.padEnd(wide)}  ${value}`)]
+  }
+  const listed = middleware.map(
+    ({ name, ran }, n) => `${n + 1}. ${name}${ran ? '' : '  (not run here)'}`,
+  )
+  const answered = rows('How it was answered', [
+    ['Address', address ?? 'None'],
+    address === null ? undefined : ['Domain', domain ?? 'None'],
+    language ? ['Language', `${language.name} (${language.code})`] : undefined,
+    ['Page', page.name],
+    ['Type', typeName ?? page.type],
+    ['Template', template ? (template.file ?? `the extension ${template.extension}`) : 'None'],
+    ...(route.middlewareError
+      ? [['Middleware', oneLine(route.middlewareError)] as [string, string]]
+      : listed.length === 0
+        ? [['Middleware', 'None'] as [string, string]]
+        : listed.map((one, n): [string, string] => [n === 0 ? 'Middleware' : '', one])),
+    [
+      'Redirect',
+      outcome?.location
+        ? `To ${outcome.location}${by ? ` by ${by.name}${by.file ? `  ${by.file}` : ''}` : ''}`
+        : 'None',
+    ],
+  ])
+  const sent = {
+    unpublished: () => [
+      '  What a visitor is sent',
+      '    Not published, so there is nothing to share yet.',
+    ],
+    notRendered: () => [
+      '  What a visitor is sent',
+      `    It could not be shown to check${visitor.message ? `: ${oneLine(visitor.message)}` : '.'}`,
+    ],
+    redirected: () =>
+      rows('What a visitor is sent', [['Redirect', `To ${visitor.location ?? ''}`]]),
+    drawn: () =>
+      rows('What a visitor is sent', [
+        [
+          'Shared copy',
+          sharedWords(
+            visitor,
+            middleware.every(({ ran }) => ran),
+          ),
+        ],
+        [
+          'Own for each member',
+          visitor.memberFiles.length > 0
+            ? `Yes: ${visitor.memberFiles.join(', ')}`
+            : visitor.status === 'membersOnly'
+              ? 'Yes'
+              : 'No',
+        ],
+      ]),
+  }
+  const { status } = visitor
+  const which =
+    status === 'unpublished' || status === 'notRendered' || status === 'redirected'
+      ? status
+      : 'drawn'
+  return [...answered, '', ...sent[which]()]
 }
 
 /** The page, and how its render ended. */

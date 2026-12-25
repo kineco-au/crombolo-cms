@@ -679,6 +679,12 @@ export class PublishedCache {
     return best?.domain.isoCode ?? snapshot.defaultCulture
   }
 
+  /** The domain a request matches, as the site has it, such as `example.com/es`; undefined for none. */
+  async domainFor(host: string, pathname: string): Promise<string | undefined> {
+    const snapshot = await this.snapshot()
+    return this.#domainFor(snapshot, host, normaliseRoute(pathname))?.domain.domainName
+  }
+
   async #resolve(host: string, asked: string): Promise<ResolvedRequest | undefined> {
     const snapshot = await this.snapshot()
     // A File's name may hold what a browser escapes its own way.

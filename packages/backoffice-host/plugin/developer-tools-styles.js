@@ -93,5 +93,9 @@ export const PANEL_STYLES = `
   .said .tag { margin: 0 4px 0 0; }
   .said a { font-weight: 700; }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+  .kv a { font-weight: 700; }
+  .ran { margin: 0; padding-left: 20px; }
+  .ran .k { white-space: nowrap; }
+  .said { padding: 10px 12px; overflow-wrap: anywhere; }
   a { color: var(--uui-color-interactive, #8f3a20); }
 `
