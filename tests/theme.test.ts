@@ -156,6 +156,7 @@ describe('the sunrise sign-in', () => {
     ['line', 3, [...bands, 'field']],
     ['refusal-line', 3, [...bands, 'field']],
     ['button', 3, bands],
+    ['button-hover', 3, bands],
     ['button-text', 4.5, ['button', 'button-hover']],
   ] as const)('%s clears %d:1 on all it stands on', (name, least, grounds) => {
     for (const ground of grounds)

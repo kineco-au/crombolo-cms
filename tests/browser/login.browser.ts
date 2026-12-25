@@ -38,7 +38,7 @@ async function signInAs(page: Page, email: string, password: string) {
   await settle(page)
 }
 
-/** Whether every field and button of the sign-in page can be reached, clear of the pastry. */
+/** Whether every field and button of the sign-in page can be reached, with nothing over it. */
 async function expectClear(page: Page) {
   for (const control of [
     page.locator('input[name="username"]'),
@@ -49,56 +49,41 @@ async function expectClear(page: Page) {
     await expect(control).toBeInViewport({ ratio: 0.99 })
     await control.click({ trial: true })
   }
-  const covered = await page.locator('crombolo-login').evaluate((login) => {
-    const root = login.shadowRoot as ShadowRoot
-    const picture = root.querySelector('.pastry') as HTMLElement
-    if (getComputedStyle(picture).display === 'none') return []
-    const sun = picture.getBoundingClientRect()
-    const [x, y] = [sun.left + sun.width / 2, sun.top + sun.height / 2]
-    return Array.from(root.querySelectorAll('uui-input, uui-button'))
-      .filter((control) => {
-        const box = control.getBoundingClientRect()
-        const dx = Math.max(box.left - x, 0, x - box.right)
-        const dy = Math.max(box.top - y, 0, y - box.bottom)
-        return Math.hypot(dx, dy) < sun.width / 2
-      })
-      .map((control) => control.getAttribute('label'))
-  })
-  expect(covered).toEqual([])
 }
 
-test('the sign-in page can be used at any size, and the pastry covers nothing', async ({
-  page,
-}) => {
+test('the sign-in page can be used at any size', async ({ page }) => {
   await page.goto('/crombolo/login')
   for (const [width, height] of [
-    [1440, 900],
+    [1616, 900],
+    [1616, 360],
+    [844, 390],
     [390, 844],
     [320, 420],
+    [320, 256],
     [720, 450],
-    [667, 320],
   ] as const) {
     await page.setViewportSize({ width, height })
     await expectClear(page)
   }
 })
 
-test('the sign-in page works without its picture', async ({ page, diagnostics }) => {
-  diagnostics.allowed.push('login-pastry')
-  await page.route('**/graphics/login-pastry', (route) => route.abort())
+test('the circles are decoration, and forced colours have none', async ({ page }) => {
   await page.goto('/crombolo/login')
-  await expect(page.locator('crombolo-login')).toHaveCSS('background-color', 'rgb(40, 18, 10)')
-  await expectClear(page)
+  const circles = page.locator('crombolo-login .circles')
+  await expect(circles).toBeVisible()
+  await expect(circles).toHaveAttribute('aria-hidden', 'true')
+  await page.emulateMedia({ forcedColors: 'active' })
+  await expect(circles).toBeHidden()
 })
 
-test('a refusal marks the password, and High contrast has no picture', async ({
+test('a refusal marks the password, and High contrast has no circles', async ({
   page,
   diagnostics,
 }) => {
   diagnostics.allowed.push('401')
   await page.goto('/crombolo/login')
   const login = page.locator('crombolo-login')
-  await expect(login.locator('.pastry')).toHaveCount(1)
+  await expect(login.locator('.circles')).toHaveCount(1)
   await expect(page.locator('input[name="username"]')).toHaveAttribute('autocomplete', 'username')
   await expect(page.locator('input[name="password"]')).toHaveAttribute(
     'autocomplete',
@@ -113,7 +98,7 @@ test('a refusal marks the password, and High contrast has no picture', async ({
   await page.evaluate(() => localStorage.setItem('umb-theme-alias', 'umb-high-contrast-theme'))
   await page.reload()
   await expect(page.locator('input[name="username"]')).toBeVisible()
-  await expect(login.locator('.pastry')).toHaveCount(0)
+  await expect(login.locator('.circles')).toHaveCount(0)
   await expect(login).toHaveCSS('background-color', 'rgb(255, 255, 255)')
 })
 
