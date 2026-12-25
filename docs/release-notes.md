@@ -128,7 +128,8 @@ point at `docs/stories/`.
   *Upgrading:* there is nothing to do for media that does not vary. A media type whose file already said `variesByCulture` was
   neither refused nor honoured before: its items now show each language's name and file, and one named in no language
   becomes the default language's. A media type or property that says `variesBySegment`, and a member type that says it varies at
-  all, are now refused by `crombolo schema check` and as the site starts: take the line out.
+  all, are now refused:
+  `crombolo schema check` says where, and no change to the site's types is applied until the line is taken out.
 
 ## v0.112.0 — 2026-12-25
 

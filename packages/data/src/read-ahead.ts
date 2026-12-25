@@ -125,10 +125,10 @@ export interface SharedReads {
 }
 
 /** Items in runs short enough for one query. */
-export const inChunks = <T>(items: Iterable<T>): T[][] => {
+export const inChunks = <T>(items: Iterable<T>, size = CHUNK): T[][] => {
   const all = [...items]
-  return Array.from({ length: Math.ceil(all.length / CHUNK) }, (_, n) =>
-    all.slice(n * CHUNK, (n + 1) * CHUNK),
+  return Array.from({ length: Math.ceil(all.length / size) }, (_, n) =>
+    all.slice(n * size, (n + 1) * size),
   )
 }
 

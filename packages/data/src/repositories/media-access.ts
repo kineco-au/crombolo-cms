@@ -231,6 +231,9 @@ export async function fileOwners(db: Db, urls: readonly string[]): Promise<Map<s
   return out
 }
 
+/** Files asked about at a time: a large bin is emptied in few statements (story 246). */
+const FILES = 5_000
+
 /** The files items and all below them answer for, in every language. */
 export async function filesOfNodes(
   db: Db,
@@ -269,7 +272,7 @@ export async function filesOfNodes(
     )
   }
   if ('branch' in of) await read(of.branch)
-  else for (const ids of inChunks(of.ids)) await read(ids)
+  else for (const ids of inChunks(of.ids, FILES)) await read(ids)
   return [...out]
 }
 
@@ -286,7 +289,7 @@ export async function filesNotNeeded(
   if (asked.length === 0) return []
   const needed = new Set<string>()
   const owners = new Set(nodeIds)
-  for (const some of inChunks(asked)) {
+  for (const some of inChunks(asked, FILES)) {
     for (const row of await db.q
       .selectFrom('content')
       .select('file_url as url')
@@ -359,7 +362,7 @@ export async function filesNotNeeded(
 
 /** Items no longer answer for files gone from the store. */
 export async function forgetFiles(db: Db, urls: readonly string[]): Promise<void> {
-  for (const some of inChunks([...new Set(urls)]))
+  for (const some of inChunks(new Set(urls), FILES))
     await db.q.deleteFrom('media_file').where('url', 'in', some).execute()
 }
 

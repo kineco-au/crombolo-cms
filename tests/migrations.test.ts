@@ -252,6 +252,8 @@ describe(`migrations (${dialectUnderTest})`, () => {
       'RemoveRequestsForOnePage',
       // Reads which pages a workspace only saved, to say what goes live now (story 793).
       'AddWorkspaceNowLive',
+      // Reads the files items of a type that already varied hold (story 581).
+      'AddMediaLanguages',
     ])
     expect(steps[2]?.statements?.some((sql) => /CREATE TABLE property_value/.test(sql))).toBe(true)
     // Nothing ran
