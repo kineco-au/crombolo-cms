@@ -5,10 +5,11 @@
  * shows it.
  * docs/rendering.md, "Page tools".
  */
-import { callerOf, managementUrl, settled, workspaceHeaders } from './api.js'
+import { callerAt, callerOf, managementUrl, settled } from './api.js'
 
 const read = callerOf('preview', { strict: true })
 const choose = callerOf('preview', { otherwise: 'The choice was not kept.' })
+const enter = callerAt(managementUrl, { workspace: true })
 
 /** `{ allowed, code, on }`: whether this user may have the tools here, with those that need Code, and has them on. */
 export const readDeveloperTools = async () => {
@@ -21,11 +22,8 @@ export const switchDeveloperTools = (on) =>
 
 /** Puts this browser's preview in the tab's workspace, or in Main. */
 export const enterPreview = (page) =>
-  fetch(
-    managementUrl(
-      `/document/${encodeURIComponent(page)}/preview-url?providerAlias=umbDocumentUrlProvider`,
-    ),
-    { credentials: 'include', headers: workspaceHeaders() },
+  settled(
+    enter(`/document/${encodeURIComponent(page)}/preview-url?providerAlias=umbDocumentUrlProvider`),
   )
 
 /** What drew a page, by its report's id; undefined once it is gone. */

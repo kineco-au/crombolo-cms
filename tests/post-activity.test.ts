@@ -468,7 +468,7 @@ describe('a post in a preview', () => {
   })
 
   test('is not kept for someone without Code, who has Page tools on', async () => {
-    const writer = await signInAsGroup(h, 'writer')
+    const writer = await signInAsGroup(h, 'writer', 'poster@example.com')
     await enter(writer, home)
     await turn(writer, true)
     const before = (await rows()).length

@@ -41,7 +41,7 @@ describe("the preview's bar", () => {
   test('is given its place by the fork, which shows no preview app itself', () => {
     const chunks = join(ROOT, 'packages/backoffice-dist/dist/chunks')
     const bar = readdirSync(chunks)
-      .filter((name) => name.endsWith('.js'))
+      .filter((name) => name.startsWith('preview.element-') && name.endsWith('.js'))
       .map((name) => readFileSync(join(chunks, name), 'utf8'))
       .find((source) => source.includes('Preview Mode'))
     expect(bar).toContain('<crombolo-preview-apps></crombolo-preview-apps>')
