@@ -146,6 +146,13 @@ export const screensOf = (field: { extensions?: unknown }): number =>
       ).length
     : 0
 
+const secretsOf = (field: { settings?: unknown }): string[] => {
+  const read = readSettings(field.settings)
+  return 'settings' in read
+    ? Object.entries(read.settings).flatMap(([key, setting]) => (setting.secret ? [key] : []))
+    : []
+}
+
 /** What a registry version declares, read from its packument. */
 export type RegistryDeclaration = BundlePackage['carries'] & {
   permissions: DeclaredPermission[]
@@ -154,6 +161,10 @@ export type RegistryDeclaration = BundlePackage['carries'] & {
   dist?: Dist
   id?: string
   screens?: number
+  /** The name it goes by. */
+  title?: string
+  /** Its settings that are kept secret, by key. */
+  secrets?: string[]
 }
 
 /**
@@ -210,6 +221,7 @@ export async function declaresAt(
       extensions?: unknown[]
       content?: boolean
       id?: string
+      name?: string
       server?: string
       permissions?: unknown
       settings?: unknown
@@ -225,6 +237,8 @@ export async function declaresAt(
       version: resolved,
       ...(typeof field.id === 'string' ? { id: field.id } : {}),
       screens: screensOf(field),
+      title: typeof field.name === 'string' ? field.name : name,
+      secrets: secretsOf(field),
       ...(dist ? { dist } : {}),
     }
   } catch {

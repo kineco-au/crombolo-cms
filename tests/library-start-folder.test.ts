@@ -13,6 +13,7 @@ import {
   cromboloPlan,
   entryAnswersMarkedMigration,
   entryWorkMigration,
+  extensionJobsMigration,
   formsTablesDroppedMigration,
   formTypesMigration,
   handlerRunsEmptiedMigration,
@@ -22,7 +23,6 @@ import {
   scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
-  sessionSignedInWithMigration,
   UserGroupRepository,
   workspaceHoldsMigration,
 } from '@crombolo/data'
@@ -347,7 +347,7 @@ describe('groups with the Library and no folder', () => {
           formsTablesDroppedMigration.to,
           workspaceHoldsMigration.to,
           scheduledClashesMigration.to,
-          sessionSignedInWithMigration.to,
+          extensionJobsMigration.to,
         ],
       )
       await migrate(db, cromboloPlan, { by: 'test' })

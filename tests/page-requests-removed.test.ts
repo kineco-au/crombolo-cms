@@ -10,6 +10,7 @@ import {
   type Db,
   entryAnswersMarkedMigration,
   entryWorkMigration,
+  extensionJobsMigration,
   formsTablesDroppedMigration,
   formTypesMigration,
   handlerRunsEmptiedMigration,
@@ -24,7 +25,6 @@ import {
   scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
-  sessionSignedInWithMigration,
   WorkspaceRepository,
   WorkspaceRequestRepository,
   webhooksInDatabaseMigration,
@@ -152,7 +152,7 @@ describe(`migration 152, before and after (${dialectUnderTest})`, () => {
         formsTablesDroppedMigration.to,
         workspaceHoldsMigration.to,
         scheduledClashesMigration.to,
-        sessionSignedInWithMigration.to,
+        extensionJobsMigration.to,
       ],
     )
     return { db, requests, page, part, step }

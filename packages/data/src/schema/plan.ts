@@ -63,6 +63,7 @@ import { environmentValuesMigration } from './environment-values.ts'
 import { exchangeActorMigration } from './exchange-actor.ts'
 import { extensionActivityMigration } from './extension-activity.ts'
 import { extensionItemsMigration } from './extension-items.ts'
+import { extensionJobsMigration } from './extension-jobs.ts'
 import { extensionSettingsMigration } from './extension-settings.ts'
 import { fileTypeWordingMigration } from './file-type-wording.ts'
 import { formHandlerNamesMigration } from './form-handler-names.ts'
@@ -355,4 +356,5 @@ export const cromboloPlan = new MigrationPlan([
   workspaceReleasesMigration,
   developerReportsMigration,
   sessionSignedInWithMigration,
+  extensionJobsMigration,
 ])

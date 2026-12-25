@@ -14,6 +14,7 @@ import {
   DbDate,
   entryAnswersMarkedMigration,
   entryWorkMigration,
+  extensionJobsMigration,
   formsTablesDroppedMigration,
   formTypesMigration,
   handlerRunsEmptiedMigration,
@@ -30,7 +31,6 @@ import {
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
   seedIdentity,
-  sessionSignedInWithMigration,
   WorkspaceRepository,
   webhooksInDatabaseMigration,
   workspaceActionsMigration,
@@ -142,7 +142,7 @@ describe(`migration 147, before and after (${dialectUnderTest})`, () => {
         formsTablesDroppedMigration.to,
         workspaceHoldsMigration.to,
         scheduledClashesMigration.to,
-        sessionSignedInWithMigration.to,
+        extensionJobsMigration.to,
       ],
     )
     await db.q

@@ -285,6 +285,7 @@ describe('the media verbs (story 088)', () => {
       'AddWorkspaceReleases',
       'AddDeveloperReports',
       'AddSessionSignedInWith',
+      'AddExtensionJobs',
     ])
     const held = async (key: string) =>
       (

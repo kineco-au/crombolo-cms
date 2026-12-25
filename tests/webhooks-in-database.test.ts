@@ -11,6 +11,7 @@ import {
   type Db,
   entryAnswersMarkedMigration,
   entryWorkMigration,
+  extensionJobsMigration,
   formsTablesDroppedMigration,
   formTypesMigration,
   handlerRunsEmptiedMigration,
@@ -24,7 +25,6 @@ import {
   scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
-  sessionSignedInWithMigration,
   WEBHOOK_FILES_TO_MOVE,
   WebhookRepository,
   WorkspaceFileRepository,
@@ -64,7 +64,7 @@ async function before151(db: Db): Promise<void> {
       formsTablesDroppedMigration.to,
       workspaceHoldsMigration.to,
       scheduledClashesMigration.to,
-      sessionSignedInWithMigration.to,
+      extensionJobsMigration.to,
     ],
   )
 }

@@ -9,8 +9,8 @@ import {
   ChangeRepository,
   cromboloPlan,
   DbDate,
+  extensionJobsMigration,
   migrate,
-  sessionSignedInWithMigration,
   WorkspaceRepository,
   WorkspaceRequestRepository,
   workspaceHoldsMigration,
@@ -434,7 +434,7 @@ describe(`migration 163 (${dialectUnderTest}, story 787)`, () => {
     await undoWorkspaceHolds(s.db)
     await s.db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       workspaceHoldsMigration.from,
-      sessionSignedInWithMigration.to,
+      extensionJobsMigration.to,
     ])
     expect((await migrate(s.db, cromboloPlan, { by: 'test' })).applied).toEqual([
       'AddWorkspaceHolds',
@@ -445,6 +445,7 @@ describe(`migration 163 (${dialectUnderTest}, story 787)`, () => {
       'AddWorkspaceReleases',
       'AddDeveloperReports',
       'AddSessionSignedInWith',
+      'AddExtensionJobs',
     ])
     const [waiting] = await new WorkspaceRequestRepository(s.db).waiting()
     expect(waiting).toMatchObject({ heldBy: null, approvedAt: null, passedAt: null })

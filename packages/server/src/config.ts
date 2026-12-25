@@ -30,6 +30,7 @@ import {
 } from '@crombolo/render'
 import type { ServerBundle } from './bundles.ts'
 import type { EmailPort } from './email.ts'
+import { type ExtensionHost, hostProblem } from './extension-handler.ts'
 import type { GitConfig } from './git-routes.ts'
 import { checkHost, type HostConfig } from './host-config.ts'
 import {
@@ -1102,6 +1103,11 @@ export interface CromboloConfig {
    */
   installsElsewhere?: { message: string; url?: string }
   /**
+   * The host's own code that adds, upgrades and removes extensions' files (story 824), so the
+   * Marketplace installs while `runtimeInstalls` is off. Read only then. In code only.
+   */
+  installsThrough?: ExtensionHost
+  /**
    * What this site takes of a bundle's signature (story 060):
    * `CROMBOLO_BUNDLE_SIGNATURES` and `CROMBOLO_BUNDLE_SOURCES`.
    */
@@ -1920,6 +1926,8 @@ function configFrom(overrides: Partial<CromboloConfig>, cwd: string): CromboloCo
   assertRole(merged.role)
   assertJobs(merged)
   siteAccessFrom(merged.siteAccess)
+  const installs = hostProblem(merged.installsThrough)
+  if (installs) throw new Error(`${installs} (docs/bundles.md)`)
   return merged
 }
 

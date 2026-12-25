@@ -1452,6 +1452,25 @@ The bundles the environment depends on, managed as its Settings → Extensions d
 - **The audit log** records `Install`, `Uninstall`, `Disable` and `Enable`
   against the bundle, as the back office does.
 
+### Extension jobs (`extension-jobs`)
+
+Where the site installs through its host (story 824, [`bundles.md`](bundles.md#the-marketplace-through-the-host)), an
+install and a removal start a job: their answer is `{ ok, message, job }`, with no
+`dependency`. The rights, the consent and the refusals are the ones above, checked before the host is asked.
+
+| | |
+| --- | --- |
+| `GET <api>/environments/{id}/extension-jobs` | `{ items }`, the latest job of each extension |
+| `POST <api>/environments/{id}/extension-jobs/{name}/give-up` | ends one its host no longer answers about, by the extension's id or package; needs what installing needs |
+
+- **A job** is `{ job, kind, id, packageName, name, version, from, state, restarting, message, reasons,
+  askedBy, askedAt, silentSince, endedAt, endedBy }`. `kind` is `install`, `upgrade` or `remove`. `state` is
+  `working`, `done`, `refused`, `failed`, `not-started` or `given-up`. `message` and `reasons` are the
+  host's text, to be shown as text.
+- **Refusals:** the host's own is 409 `host-refused`, its reasons in `items`; a second job for the same
+  extension is 409; giving up while the host answers is 409 `still-answering`, and on nothing 404 `not-found`.
+- **An older command line** prints `message`, *The host is installing Shop 2.0.0.*, and does not wait.
+
 ## The schema files (`schema-files`, `schema-edit`, optional)
 
 The site's `schema/` as the files it holds, read and changed by the definition

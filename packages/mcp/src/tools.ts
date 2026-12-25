@@ -91,6 +91,7 @@ export const DESTRUCTIVE_VERBS: ReadonlySet<string> = new Set([
   'reset-password',
   'reset-2fa',
   'abandon',
+  'give-up',
   'prune',
   'drop',
   'rotate',

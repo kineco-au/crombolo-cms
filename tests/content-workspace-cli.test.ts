@@ -15,6 +15,7 @@ import {
   DbDate,
   entryAnswersMarkedMigration,
   entryWorkMigration,
+  extensionJobsMigration,
   formsTablesDroppedMigration,
   formTypesMigration,
   handlerRunsEmptiedMigration,
@@ -28,7 +29,6 @@ import {
   scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
-  sessionSignedInWithMigration,
   WorkspaceRepository,
   webhooksInDatabaseMigration,
   workspaceActionsMigration,
@@ -385,7 +385,7 @@ describe('content commands in a named workspace', () => {
           formsTablesDroppedMigration.to,
           workspaceHoldsMigration.to,
           scheduledClashesMigration.to,
-          sessionSignedInWithMigration.to,
+          extensionJobsMigration.to,
         ],
       )
       await migrate(db, cromboloPlan, { by: 'test' })

@@ -273,6 +273,14 @@ export default defineConfig({
   applyBundleContentOnInstall: true,
   runtimeInstalls: false, // CROMBOLO_RUNTIME_INSTALLS
   installsElsewhere: { message: 'Extensions are installed by the hosting team.' },
+  installsThrough: {
+    install: () => ({ ok: true }),
+    upgrade: () => ({ ok: true }),
+    remove: () => ({ ok: true }),
+    status: () => ({ state: 'done' }),
+    restart: () => ({ ok: true }),
+    noAnswerMinutes: 30,
+  },
   marketplaceUrl: 'https://marketplace.crombolo.example', // CROMBOLO_MARKETPLACE_URL
   packageKeyword: 'crombolo-bundle',
   npmRegistry: 'https://registry.npmjs.org', // CROMBOLO_NPM_REGISTRY

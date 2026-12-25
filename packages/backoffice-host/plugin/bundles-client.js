@@ -66,6 +66,16 @@ export const enableBundle = (id) => json('/enable', { method: 'POST', body: { id
 export const uninstallBundle = (name, { dropData = false, dropContent = false } = {}) =>
   json('/uninstall', { method: 'POST', body: { name, dropData, dropContent } })
 
+/** What the site's host carries out for its extensions, or did last (story 824). */
+export const listJobs = () => json('/jobs')
+
+/** Ends a job the host no longer answers about. */
+export const giveUpJob = (id) =>
+  call('/give-up', { method: 'POST', body: { id } }).catch((error) => {
+    if (error.body?.message) return error.body
+    throw error
+  })
+
 /** Deletes the data an extension removed earlier left behind (story 328). */
 export const dropLeftData = (id) => json('/drop-left-data', { method: 'POST', body: { id } })
 

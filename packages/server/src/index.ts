@@ -129,11 +129,33 @@ export {
 } from './extension-discovery.ts'
 export { extensionEventNameProblems } from './extension-event-names.ts'
 export {
+  type ExtensionHost,
+  type HostAnswer,
+  type HostInstall,
+  type HostJob,
+  type HostRemoval,
+  type HostRequester,
+  type HostRestart,
+  type HostStatus,
+  type HostStatusRequest,
+  type HostUpgrade,
+  hostOf,
+  hostProblem,
+} from './extension-handler.ts'
+export {
   type InstallExtensionOptions,
   type InstallExtensionResult,
   installExtension,
   removeExtension,
 } from './extension-install.ts'
+export {
+  EXTENSION_JOBS,
+  EXTENSION_JOBS_EVENT,
+  type ExtensionJobView,
+  giveUpJob,
+  hostText,
+  jobsIn,
+} from './extension-jobs.ts'
 export {
   type ExtensionOffer,
   extensionFieldFindings,

@@ -91,6 +91,8 @@ import { answerContentQuery, contentQueryScope } from './content-query.ts'
 import { CONTENT_INSPECT, type DeveloperTools } from './developer-tools.ts'
 import type { EmailPort } from './email.ts'
 import { entryFormsOf } from './entry-forms.ts'
+import { hostOf } from './extension-handler.ts'
+import { EXTENSION_JOBS } from './extension-jobs.ts'
 import { entryAccess } from './form-entries-api.ts'
 import { FORM_ENTRIES_HELD, FORM_ENTRIES_WORDED } from './form-entries-remote.ts'
 import {
@@ -106,6 +108,7 @@ import {
   type ImportToStage,
 } from './import-staging.ts'
 import { answerInbox, createInbox, INBOX, INBOX_FILTERS, INBOX_TRANSLATIONS } from './inbox.ts'
+import type { InstallOutcome } from './marketplace.ts'
 import { MediaFileStore, mediaStoreFor } from './media-files.ts'
 import { type MediaStore, streamOf } from './media-store.ts'
 import { siteMemberPorts } from './member-admin.ts'
@@ -451,7 +454,7 @@ export function createRemote(options: RemoteOptions): Remote {
       ...(workspaceRoutes?.capabilities() ?? []),
       ...(changeRoutes?.capabilities() ?? []),
       ...(settings.approvals ? ['approvals'] : []),
-      ...(options.bundles && atLeast('read') ? ['bundle-manage'] : []),
+      ...(options.bundles && atLeast('read') ? ['bundle-manage', EXTENSION_JOBS] : []),
       ...(options.restart && atLeast('all') ? ['restart'] : []),
     ],
     environments: [environment()],
@@ -1545,6 +1548,13 @@ export function createRemote(options: RemoteOptions): Remote {
         return problem(403, { code: 'forbidden', title: 'You may not read this environment' })
       return Response.json(await bundles.installed())
     }
+    // Story 824: what the site's host carries out for its extensions.
+    if (what === 'jobs' && request.method === 'GET') {
+      if (!atLeast('read')) return notAtLevel('read', 'reads')
+      if (!may(principal, RemotePermissions.Pull) && !mayChange(principal))
+        return problem(403, { code: 'forbidden', title: 'You may not read this environment' })
+      return Response.json({ items: await bundles.jobs() })
+    }
     // Story 459: what an upgrade replaces that this site changed, before it runs.
     const upgrading = /^installed\/(.+)\/upgrade$/.exec(what)
     if (upgrading && request.method === 'GET') {
@@ -1624,9 +1634,22 @@ export function createRemote(options: RemoteOptions): Remote {
         ? Response.json(outcome)
         : problem(status, { code: 'not-found', title: outcome.message })
     }
+    /** A host's own refusal is said as its, with each reason (story 824). */
+    const refusal = (outcome: InstallOutcome) =>
+      outcome.job
+        ? {
+            code: 'host-refused',
+            title: `The host refused ${outcome.job.name}`,
+            detail: outcome.message,
+            items: outcome.job.reasons,
+          }
+        : { title: outcome.message }
     const installing = what === 'installed' && request.method === 'POST'
     const removing = /^installed\/[^/]/.test(what) && request.method === 'DELETE'
-    if (!installing && !removing) return new Response(null, { status: 405 })
+    // Story 824: held to the same rights as the install or the removal it ends.
+    const giving = /^jobs\/(.+)\/give-up$/.exec(what)
+    const givesUp = giving !== null && request.method === 'POST'
+    if (!installing && !removing && !givesUp) return new Response(null, { status: 405 })
     if (!mayChange(principal) || !may(principal, RemotePermissions.ApplyTypes))
       return problem(403, {
         code: 'forbidden-structure',
@@ -1640,7 +1663,19 @@ export function createRemote(options: RemoteOptions): Remote {
         detail:
           'It needs "Install code on this site" (Crombolo.Remote.InstallCode), which only a group that names it gives, administrators included.',
       })
-    if (!config.runtimeInstalls)
+    if (giving) {
+      const { status, ...outcome } = await bundles.giveUp(
+        actor,
+        decodeURIComponent(giving[1] as string),
+      )
+      return status === 200
+        ? Response.json(outcome)
+        : problem(status, {
+            code: status === 404 ? 'not-found' : 'still-answering',
+            title: outcome.message,
+          })
+    }
+    if (!config.runtimeInstalls && !hostOf(config))
       return problem(409, {
         code: 'installs-elsewhere',
         title: 'This site does not install bundles while it runs',
@@ -1659,7 +1694,7 @@ export function createRemote(options: RemoteOptions): Remote {
       })
       return outcome.ok
         ? Response.json(outcome)
-        : problem(409, { code: 'uninstall-refused', title: outcome.message })
+        : problem(409, { code: 'uninstall-refused', ...refusal(outcome) })
     }
     const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
     const name = typeof body.name === 'string' ? body.name : ''
@@ -1690,7 +1725,7 @@ export function createRemote(options: RemoteOptions): Remote {
         ],
       })
     }
-    return problem(409, { code: 'install-refused', title: outcome.message })
+    return problem(409, { code: 'install-refused', ...refusal(outcome) })
   }
 
   /** Undoes an apply (story 167), as `site revert` does here; files it replaced come back too. */
@@ -2327,6 +2362,10 @@ export function createRemote(options: RemoteOptions): Remote {
     // 543: version check; 544: settings take only secrets on a locked site, refused inside
     any('installed/*rest', 'allowed', ({ request, principal }, { rest }) =>
       manageBundles(request, principal, rest ? `installed/${rest}` : 'installed'),
+    ),
+    // 543: gives up on a job, installing and removing nothing
+    any('extension-jobs/*rest', 'allowed', ({ request, principal }, { rest }) =>
+      manageBundles(request, principal, rest ? `jobs/${rest}` : 'jobs'),
     ),
     write('PUT', 'bundles', 'content', ({ request, principal }) => applyBundle(request, principal)),
     read('runs', ({ url, principal }) => listRuns(url, principal)),

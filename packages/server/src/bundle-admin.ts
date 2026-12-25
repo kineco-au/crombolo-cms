@@ -23,6 +23,7 @@ import {
   appendCacheInstruction,
   ContentTypeRepository,
   type Db,
+  ExtensionJobRepository,
   ExtensionSettingRepository,
   ownerTablesIn,
   purgeOwnerTables,
@@ -48,6 +49,14 @@ import {
 import { componentsWritten } from './bundle-sections.ts'
 import { siteLayouts } from './components.ts'
 import { type CromboloConfig, contentLocked } from './config.ts'
+import {
+  type ExtensionJobs,
+  type ExtensionJobView,
+  giveUpJob,
+  jobsIn,
+  jobView,
+  underWayMessage,
+} from './extension-jobs.ts'
 import { type ExtensionLock, extensionLockFor } from './extension-lock.ts'
 import {
   type ExtensionOffer,
@@ -68,6 +77,7 @@ import {
   upgradeChanges,
 } from './extension-root.ts'
 import { grantRefusal } from './grant-policy.ts'
+import { createHostInstalls, type HostOptions } from './host-installs.ts'
 import { readKeyedLines, writeKeyedLines } from './keyed-lines.ts'
 import {
   createMarketplace,
@@ -108,6 +118,8 @@ export interface BundleActor {
 
 export interface InstalledBundles {
   installs: boolean
+  /** Installs go through the site's host, and what it carries out, the latest for each extension (story 824). */
+  jobs?: ExtensionJobView[]
   installsElsewhere: { message: string; url?: string } | null
   /** Code installed here that runs once the site restarts. */
   restartPending: RestartPending | null
@@ -184,6 +196,12 @@ export interface SettingsRequest {
 export interface BundleAdmin {
   /** What is installed; with `from`, each extension's settings as the workspace it names holds them. */
   installed(from?: SettingsRequest): Promise<InstalledBundles>
+  /** What the site's host carries out, or carried out last, for each extension (story 824). */
+  jobs(): Promise<ExtensionJobView[]>
+  /** Ends a job its host has gone silent on, by the extension's id or package. */
+  giveUp(actor: BundleActor, name: string): Promise<SwitchOutcome & { job?: ExtensionJobView }>
+  /** The runner of those jobs, where this server asks a host. */
+  hostJobs?: ExtensionJobs
   /** What installing a version would bring, with nothing installed. */
   inspect: Marketplace['inspect']
   install(actor: BundleActor, request: InstallRequest): Promise<InstallOutcome>
@@ -288,6 +306,8 @@ export function createBundleAdmin(options: {
   extensionLock?: ExtensionLock | null
   /** Story 544: where a settings request works, the workspace it names or Main. */
   settingsScope?: SettingsScope
+  /** Story 824: installs, upgrades and removals go through the site's host. */
+  host?: HostOptions
 }): BundleAdmin {
   const { db, config, marketplace, extensions, bundleGrants } = options
   const lock =
@@ -549,7 +569,50 @@ export function createBundleAdmin(options: {
     }
   }
 
+  const host = options.host
+    ? createHostInstalls(
+        {
+          db,
+          config,
+          marketplace,
+          extensions,
+          bundleGrants,
+          lock,
+          audit,
+          keepSettings,
+          startedNow,
+          dropData,
+        },
+        options.host,
+      )
+    : undefined
+  /** Refused while a host installs, upgrades or removes it: what is there now is about to change. */
+  const busy = async (name: string): Promise<SwitchOutcome | undefined> => {
+    if (!options.host) return undefined
+    const job = await new ExtensionJobRepository(db).underWay(name).catch(() => undefined)
+    return job ? { status: 409, ok: false, message: underWayMessage(job) } : undefined
+  }
+  const silentMs = options.host?.times?.silentMs
+
   return {
+    ...(host ? { hostJobs: host.jobs } : {}),
+    jobs: () => jobsIn(db, silentMs),
+
+    async giveUp(actor, name) {
+      const { job, ...outcome } = await giveUpJob(db, name, actor.name, silentMs)
+      if (!outcome.ok || !job) return outcome
+      await audit(
+        actor,
+        'Give up',
+        `${job.packageName}@${job.version}`,
+        `gave up on ${{ install: 'installing', upgrade: 'upgrading', remove: 'removing' }[job.kind]} it; the host had not answered`,
+      )
+      await (options.host?.tell() ??
+        appendCacheInstruction(db, { kind: 'extensions', payload: { jobs: true } }))
+      host?.jobs.wake()
+      return { ...outcome, job: jobView(job) }
+    },
+
     inspect: (name, version) => marketplace.inspect(name, version),
 
     async upgradePreview(name) {
@@ -564,8 +627,10 @@ export function createBundleAdmin(options: {
       if (place && !(place instanceof Response)) return place.run(() => this.installed())
       const drawn = drawnForms()
       return {
-        installs: config.runtimeInstalls,
-        installsElsewhere: config.runtimeInstalls ? null : (config.installsElsewhere ?? null),
+        installs: config.runtimeInstalls || host !== undefined,
+        installsElsewhere:
+          config.runtimeInstalls || host ? null : (config.installsElsewhere ?? null),
+        ...(host ? { jobs: await jobsIn(db, silentMs) } : {}),
         restartPending: restartPending(config.siteDir) ?? null,
         policy: config.bundlePolicy,
         left: await leftData(),
@@ -618,6 +683,7 @@ export function createBundleAdmin(options: {
     },
 
     async install(actor, request) {
+      if (host && !request.file) return host.install(actor, request)
       const locked = await lock?.install(request)
       if (locked && !locked.ok) return { ok: false, message: locked.message }
       const version = locked?.version ?? request.version
@@ -657,6 +723,14 @@ export function createBundleAdmin(options: {
     },
 
     async uninstall(actor, name, options = {}) {
+      if (host)
+        return host.uninstall(actor, name, {
+          dropData: options.dropData === true,
+          dropContent: options.dropContent ?? options.revertContent ?? false,
+        })
+      // Before anything of it goes: its grant, settings and content stay where its files do.
+      const refused = marketplace.removalRefused(name)
+      if (refused) return refused
       const locked = await lock?.uninstall(name)
       if (locked && !locked.ok) return { ok: false, message: locked.message }
       const before = find(name)
@@ -774,6 +848,8 @@ export function createBundleAdmin(options: {
       const pkg = find(id)
       if (!pkg)
         return { status: 404, ok: false, message: `No installed extension is called "${id}".` }
+      const crossing = await busy(pkg.id)
+      if (crossing) return crossing
       const asks = declaredPermissions(pkg)
       const missing = asks.filter((permission) => !request.grant.includes(permission))
       const extra = request.grant.filter((permission) => !asks.includes(permission))
@@ -813,6 +889,10 @@ export function createBundleAdmin(options: {
         `${pkg.packageName}@${pkg.version}`,
         `granted ${LEVEL_WORDS[level].label}: ${asks.join(', ') || 'nothing'}${delegateKey ? `, acting for ${delegateKey} when nobody is using it` : ''}`,
       )
+      if (options.host) {
+        await new ExtensionJobRepository(db).forgetEnded(pkg.id)
+        host?.jobs.wake()
+      }
       const state = bundleGrants.state(pkg)
       return afterSwitch(pkg, {
         status: 200,
@@ -872,12 +952,16 @@ export function createBundleAdmin(options: {
 
     async setEnabled(actor, id, enabled) {
       const pkg = find(id)
-      if (!pkg?.carries.server)
+      // One turned off for a removal that failed goes on again, with a server half or without.
+      const turnedOff = enabled && pkg && bundleGrants.state(pkg).status === 'off'
+      if (!pkg || !(pkg.carries.server || turnedOff))
         return {
           status: 404,
           ok: false,
           message: `No installed extension with a server half is called "${id}".`,
         }
+      const crossing = enabled ? await busy(pkg.id) : undefined
+      if (crossing) return crossing
       // Story 335: turning on an upper level is granting it again, held to the same rule.
       if (enabled) {
         const level = levelOf(bundleGrants.granted?.(pkg.id) ?? [])
@@ -903,6 +987,10 @@ export function createBundleAdmin(options: {
         `${pkg.packageName}@${pkg.version}`,
         enabled ? 'enabled; it runs again' : 'disabled; it is off',
       )
+      if (enabled && options.host) {
+        await new ExtensionJobRepository(db).forgetEnded(pkg.id)
+        host?.jobs.wake()
+      }
       const outcome = {
         status: 200,
         ok: true,

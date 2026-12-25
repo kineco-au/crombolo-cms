@@ -28,6 +28,7 @@ import {
   remoteBundles,
   withLocalBundles,
 } from '../../support/bundles.ts'
+import { followExtensionJob, waitFlag } from '../../support/extension-jobs.ts'
 import { profileFlags } from '../../support/remote.ts'
 
 const RESTART = 'Not live until `crombolo restart'
@@ -44,7 +45,7 @@ export default class ExtensionInstall extends BaseCommand {
   static override description = [
     "What Install does in Settings, under Extensions: `bun add` in a root of its own, extensions/<id>/, recorded in crombolo.extensions.json, never in the site's package.json; then the content the bundle carries with --apply-content. A bundle with server code names every permission it asks for with --grant, or nothing is installed: a newer version that asks for more is refused until the script grants it.",
     "An extension runs once it is granted what it asks for: --grant names every permission, exactly. Nothing is imported into crombolo.config.ts; to grant it from the site's code, list it under `extensions` there. Installed code runs after `crombolo restart`.",
-    'On a hosted site it needs CROMBOLO_REMOTE_ACCESS=all, "Change a site\'s structure and code" and "Install code on this site", which administrators have only when a group gives it to them.',
+    'On a hosted site it needs CROMBOLO_REMOTE_ACCESS=all, "Change a site\'s structure and code" and "Install code on this site", which administrators have only when a group gives it to them. Where that site installs through its host, it waits until the host is done and says how it ended; past --timeout the host carries on, and `crombolo extension jobs` shows it.',
     "--code-into installs a site package's own code into an empty directory, ready for a host to start it: the argument is then the site package's directory.",
   ].join('\n\n')
   static override examples = [
@@ -85,6 +86,7 @@ export default class ExtensionInstall extends BaseCommand {
       exclusive: ['profile', 'wire', 'grant', 'apply-content'],
     }),
     ...profileFlags,
+    ...waitFlag,
     'dry-run': Flags.boolean({ summary: 'say what it would install and grant; install nothing' }),
   }
   static override access = 'site' as const
@@ -102,7 +104,7 @@ export default class ExtensionInstall extends BaseCommand {
       { name: 'dir', type: 'string', nullable: true },
       { name: 'files', type: 'integer', nullable: true },
     ],
-    errors: ['refused', 'usage', 'auth', 'not_found', 'unavailable'],
+    errors: ['refused', 'usage', 'auth', 'not_found', 'conflict', 'timeout', 'unavailable'],
   } as const
 
   async run() {
@@ -172,10 +174,11 @@ export default class ExtensionInstall extends BaseCommand {
       })
       if (outcome.provenance) this.say(`  signed   ${describeProvenance(outcome.provenance)}`)
       this.say(`  ${outcome.message}`)
+      const job = outcome.job && (await followExtensionJob(this, site, outcome.job, flags.timeout))
       if (outcome.restartPending) this.say(`  ${RESTART}${profileArg(remote.site)}\`.`)
       return {
         name: spec.name,
-        version: outcome.dependency?.version ?? spec.version ?? null,
+        version: job?.version ?? outcome.dependency?.version ?? spec.version ?? null,
         restartPending: outcome.restartPending === true,
         wired: false,
         remote: remote.name,

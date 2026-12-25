@@ -28,6 +28,8 @@ import {
   uninstallBundle,
 } from './bundles-client.js'
 import './bundles-activity.js'
+import { JobsFollower, jobBox, jobStyles } from './bundles-jobs.js'
+import { jobTag, underWay } from './bundles-jobs-words.js'
 import { levelBlock, levelStyles } from './bundles-level.js'
 import { grantChoice, levelWords, unvouchedLine, vouchState } from './bundles-level-words.js'
 import { signatureBlock, signatureStyles, signatureWords } from './bundles-signature.js'
@@ -74,7 +76,10 @@ export default class CromboloBundlesInstalledElement extends UmbLitElement {
     _selected: { state: true },
     _policy: { state: true },
     _edits: { state: true },
+    _jobs: { state: true },
   }
+
+  #follower = new JobsFollower(this, () => this.#load())
 
   constructor() {
     super()
@@ -99,10 +104,11 @@ export default class CromboloBundlesInstalledElement extends UmbLitElement {
   }
 
   async #load() {
-    this._loading = true
+    this._loading = this._items.length === 0
     try {
       const result = await listInstalled()
-      this._items = result.items ?? []
+      this.#follower.keep(result.jobs)
+      this._items = this.#withJobs(result.items ?? [])
       this._installs = result.installs !== false
       this._restartPending = Boolean(result.restartPending)
       this._policy = result.policy
@@ -116,6 +122,42 @@ export default class CromboloBundlesInstalledElement extends UmbLitElement {
     } finally {
       this._loading = false
     }
+  }
+
+  /**
+   * Story 824: with one the site's host is bringing, or has not taken all of out, whose files
+   * are not here.
+   */
+  #withJobs(items) {
+    const listed = new Set(items.map((item) => item.packageName))
+    const others = (this._jobs ?? []).filter(
+      (job) =>
+        !listed.has(job.packageName) &&
+        (underWay(job) || (job.kind === 'remove' && job.state !== 'done')),
+    )
+    if (others.length === 0) return items
+    return [
+      ...items,
+      ...others.map(({ id, packageName, name, version }) => ({
+        id,
+        packageName,
+        name,
+        version,
+        on: false,
+        absent: true,
+      })),
+    ].sort((a, b) => a.name.localeCompare(b.name))
+  }
+
+  /** The job its details show; one that ended well has nothing more to say. */
+  #job(item) {
+    return this._jobs?.find((job) => job.packageName === item.packageName && job.state !== 'done')
+  }
+
+  /** What stands of it while the host works on it: the version an upgrade replaces, until it is done. */
+  #version(item) {
+    const job = this.#job(item)
+    return underWay(job) && job.from && !job.restarting ? job.from : item.version
   }
 
   /** Story 328: asked first, its data and the content it added kept unless ticked. */
@@ -133,6 +175,10 @@ export default class CromboloBundlesInstalledElement extends UmbLitElement {
         dropContent: this._dropContent,
       })
       this._removing = ''
+      if (outcome.job) {
+        await this.#follower.started(outcome.job)
+        return
+      }
       this._notice = outcome.message ?? ''
       if (outcome.ok) await this.#load()
     } catch (error) {
@@ -402,13 +448,13 @@ export default class CromboloBundlesInstalledElement extends UmbLitElement {
                     (item) => item.packageName,
                     (item) => html`<uui-ref-node
                       name=${item.name}
-                      detail=${`${item.packageName} ${item.version} · ${levelWords(item.level).label} · ${this.#words(item).label}`}
+                      detail=${this.#detail(item)}
                       selectable
                       select-only
                       ?selected=${item.packageName === this._selected}
                       @selected=${() => this.#pick(item)}
                       @deselected=${() => this.#pick(item)}
-                      @open=${() => this.#pick(item)}></uui-ref-node>`,
+                      @open=${() => this.#pick(item)}>${this.#tag(item)}</uui-ref-node>`,
                   )}
                 </uui-ref-list>`
           }
@@ -417,6 +463,68 @@ export default class CromboloBundlesInstalledElement extends UmbLitElement {
         ${this.#left()}
       </div>
     `
+  }
+
+  #detail(item) {
+    const what = `${item.packageName} ${this.#version(item)}`
+    return this._jobs
+      ? what
+      : `${what} · ${levelWords(item.level).label} · ${this.#words(item).label}`
+  }
+
+  /** Where the site's host installs: what it is doing to this one, or whether it is on. */
+  #tag(item) {
+    if (!this._jobs) return nothing
+    const job = this.#job(item)
+    if (underWay(job))
+      return html`<uui-tag look="secondary" color="warning">${jobTag(job)}</uui-tag>`
+    return item.on
+      ? html`<uui-tag look="secondary" color="positive">On</uui-tag>`
+      : html`<uui-tag look="secondary">Off</uui-tag>`
+  }
+
+  /** One the host is working on, or could not remove: what it is, and what can be done now. */
+  #jobDetails(item, job) {
+    const may = this._isAdmin
+    const enable =
+      may && !item.absent && !item.on
+        ? html`<uui-button
+            look="primary"
+            label="Enable"
+            .state=${this._busy === item.packageName ? 'waiting' : undefined}
+            @click=${() => this.#setEnabled(item, true)}></uui-button>`
+        : nothing
+    return html`<uui-box headline=${item.name}>
+      <dl>
+        <dt>npm package</dt>
+        <dd><code>${item.packageName}</code></dd>
+        <dt>Version</dt>
+        <dd>${this.#version(item)}</dd>
+        <dt>On this site</dt>
+        <dd>${item.on ? 'On' : 'Off'}</dd>
+      </dl>
+      ${jobBox(job)}
+      ${
+        underWay(job)
+          ? job.silentSince && may
+            ? html`<uui-button
+                look="secondary"
+                label="Give up"
+                @click=${() => this.#follower.giveUp(job)}></uui-button>`
+            : nothing
+          : may
+            ? html`<div class="actions">
+                  ${enable}
+                  <uui-button
+                    look="primary"
+                    color="danger"
+                    label="Uninstall"
+                    @click=${() => this.#uninstall(item)}></uui-button>
+                </div>
+                ${this._removing === item.packageName ? this.#removeDialog(item) : nothing}`
+            : nothing
+      }
+    </uui-box>`
   }
 
   /** Signed or not (story 060); an unsigned one under a site that wants signatures says so. */
@@ -517,6 +625,9 @@ export default class CromboloBundlesInstalledElement extends UmbLitElement {
   }
 
   #details(item) {
+    const job = this.#job(item)
+    if (job && (underWay(job) || (job.kind === 'remove' && !item.on)))
+      return this.#jobDetails(item, job)
     // Story 327: what it did, in place of its details while it is open.
     if (this._watching === item.packageName)
       return html`<crombolo-bundles-activity
@@ -540,6 +651,7 @@ export default class CromboloBundlesInstalledElement extends UmbLitElement {
         <dt>Signature</dt>
         <dd>${signatureBlock(this.#words(item))}</dd>
       </dl>
+      ${job ? jobBox(job) : nothing}
       ${this.#permissions(item)}
       <h4>Activity</h4>
       <p>
@@ -569,6 +681,7 @@ export default class CromboloBundlesInstalledElement extends UmbLitElement {
   static styles = [
     signatureStyles,
     levelStyles,
+    jobStyles,
     css`
     .asks {
       padding-left: 1.25em;
@@ -642,6 +755,20 @@ export default class CromboloBundlesInstalledElement extends UmbLitElement {
     .carries {
       display: flex;
       gap: var(--uui-size-space-2, 6px);
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--uui-size-space-3, 9px);
+      margin-top: var(--uui-size-space-4, 12px);
+    }
+    uui-ref-node uui-tag {
+      margin: 0 var(--uui-size-space-4, 12px) 0 auto;
+      flex: none;
+    }
+    #columns > * {
+      min-width: 0;
+      overflow-wrap: break-word;
     }
     .status span {
       display: block;

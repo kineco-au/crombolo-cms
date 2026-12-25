@@ -62,10 +62,12 @@ import {
   layoutAsked,
   type PackageInstaller,
   provenanceAt as provenanceAtRegistry,
+  type RegistryDeclaration,
   screensOf,
   signatureRefusal,
   sitePackageRefused,
 } from './extension-install.ts'
+import type { ExtensionJobView } from './extension-jobs.ts'
 import { grantRefusal } from './grant-policy.ts'
 import { logger } from './logging.ts'
 import {
@@ -233,6 +235,8 @@ export interface InstallOutcome {
   restartPending?: boolean
   /** Where the version checked was built, from its signature (story 060). */
   provenance?: ProvenanceResult
+  /** With a host that installs here (story 824): the job it was given, still under way when `ok`. */
+  job?: ExtensionJobView
   /** The file an install from a file keeps in the site, to commit: `bundles/acme-crm-1.2.0.tgz` (story 245). */
   file?: string
 }
@@ -252,6 +256,18 @@ export interface Marketplace {
   url(): string
   search(query: string | undefined): Promise<MarketplaceListing[]>
   installed(): Promise<InstalledListing[]>
+  /**
+   * What an install is refused for before anything is installed: its name, its version, the
+   * consent, the signature and the level. What the version declares when nothing is.
+   */
+  check(
+    name: string,
+    version: string | undefined,
+    request: { grant?: readonly string[]; isAdmin?: boolean },
+  ): Promise<
+    | { ok: true; declared: RegistryDeclaration; provenance: ProvenanceResult }
+    | (InstallOutcome & { ok: false })
+  >
   install(
     name: string,
     version: string | undefined,
@@ -295,6 +311,8 @@ export interface Marketplace {
       isAdmin?: boolean
     },
   ): Promise<InstallOutcome>
+  /** Why nothing is removed here, on a site that adds and removes extensions elsewhere. */
+  removalRefused(name: string): InstallOutcome | undefined
   uninstall(name: string): Promise<InstallOutcome>
 }
 
@@ -362,7 +380,7 @@ export function createMarketplace(options: MarketplaceOptions): Marketplace {
   const refusedBySignature = (
     label: string,
     provenance: ProvenanceResult,
-  ): InstallOutcome | undefined => {
+  ): (InstallOutcome & { ok: false }) | undefined => {
     const message = signatureRefusal(label, provenance, options.policy)
     return message ? { ok: false, message, provenance } : undefined
   }
@@ -373,7 +391,7 @@ export function createMarketplace(options: MarketplaceOptions): Marketplace {
     asked: readonly DeclaredPermission[],
     provenance: ProvenanceResult,
     request: { isAdmin?: boolean; grant?: readonly string[] },
-  ): InstallOutcome | undefined => {
+  ): (InstallOutcome & { ok: false }) | undefined => {
     const level = levelOf(asked.map((entry) => entry.permission))
     const why = grantRefusal({
       level,
@@ -418,6 +436,8 @@ export function createMarketplace(options: MarketplaceOptions): Marketplace {
       dist: _dist,
       id: _id,
       screens: _screens,
+      title: _title,
+      secrets: _secrets,
       ...carries
     } = declared
     return carries
@@ -461,6 +481,50 @@ export function createMarketplace(options: MarketplaceOptions): Marketplace {
           }
         : {}),
     }
+  }
+
+  const removalRefused: Marketplace['removalRefused'] = (name) =>
+    options.installs === false ? refusedHere(name, 'remove', options.installsElsewhere) : undefined
+
+  /** Everything that refuses an install before any file is touched, whoever then moves them. */
+  const check: Marketplace['check'] = async (name, version, request) => {
+    if (!isValidPackageName(name))
+      return { ok: false, message: `'${name}' is not a package name npm would accept.` }
+    if (version !== undefined && !isValidVersion(version))
+      return { ok: false, message: `'${version}' is not a version npm would accept.` }
+
+    // What the version being installed carries, read before anything is
+    // installed: server code needs an explicit yes (story 194), and only a
+    // bundle is installed here at all.
+    const declared = await declaresAt(name, version)
+    if (declared === 'unreachable')
+      return {
+        ok: false,
+        message: `The package registry could not say what ${name} contains, so it was not installed. Try again in a moment.`,
+      }
+    if (declared === 'not-a-bundle')
+      return {
+        ok: false,
+        message: `${name} is not an extension for this site, so it was not installed.`,
+      }
+    if (declared === 'site-package') return sitePackageRefused(name)
+    if (declared === 'schema-3') return schema3Refused(name)
+    if ('refused' in declared)
+      return {
+        ok: false,
+        message: `${name} is not an extension this site takes, so it was not installed: ${declared.refused.join('; ')}.`,
+      }
+    if (!consented(request, declared.permissions))
+      return grantNeeded(name, declared.permissions, '', layoutChoice(declared.layout), {
+        id: declared.id,
+        screens: declared.screens,
+      })
+    const provenance = await provenanceAt(name, declared.dist)
+    const refused = refusedBySignature(`${name}@${declared.version}`, provenance)
+    if (refused) return refused
+    const beyond = levelRefused(name, declared.permissions, provenance, request)
+    if (beyond) return beyond
+    return { ok: true, declared, provenance }
   }
 
   return {
@@ -548,44 +612,13 @@ export function createMarketplace(options: MarketplaceOptions): Marketplace {
       )
     },
 
+    check,
+
     async install(name, version, request = {}) {
       if (options.installs === false) return refusedHere(name, 'add', options.installsElsewhere)
-      if (!isValidPackageName(name))
-        return { ok: false, message: `'${name}' is not a package name npm would accept.` }
-      if (version !== undefined && !isValidVersion(version))
-        return { ok: false, message: `'${version}' is not a version npm would accept.` }
-
-      // What the version being installed carries, read before anything is
-      // installed: server code needs an explicit yes (story 194), and only a
-      // bundle is installed here at all.
-      const declared = await declaresAt(name, version)
-      if (declared === 'unreachable')
-        return {
-          ok: false,
-          message: `The package registry could not say what ${name} contains, so it was not installed. Try again in a moment.`,
-        }
-      if (declared === 'not-a-bundle')
-        return {
-          ok: false,
-          message: `${name} is not an extension for this site, so it was not installed.`,
-        }
-      if (declared === 'site-package') return sitePackageRefused(name)
-      if (declared === 'schema-3') return schema3Refused(name)
-      if ('refused' in declared)
-        return {
-          ok: false,
-          message: `${name} is not an extension this site takes, so it was not installed: ${declared.refused.join('; ')}.`,
-        }
-      if (!consented(request, declared.permissions))
-        return grantNeeded(name, declared.permissions, '', layoutChoice(declared.layout), {
-          id: declared.id,
-          screens: declared.screens,
-        })
-      const provenance = await provenanceAt(name, declared.dist)
-      const refused = refusedBySignature(`${name}@${declared.version}`, provenance)
-      if (refused) return refused
-      const beyond = levelRefused(name, declared.permissions, provenance, request)
-      if (beyond) return beyond
+      const checked = await check(name, version, request)
+      if (!checked.ok) return checked
+      const { declared, provenance } = checked
       // Pinned to the version whose tarball was checked, when one was.
       const outcome = await added(
         name,
@@ -613,7 +646,7 @@ export function createMarketplace(options: MarketplaceOptions): Marketplace {
           ok: false,
           message: `${name} is not an extension this site takes: ${declared.refused.join('; ')}.`,
         }
-      const { dist, permissions, ...carries } = declared
+      const { dist, permissions, title: _title, secrets: _secrets, ...carries } = declared
       return {
         ok: true,
         ...carries,
@@ -665,8 +698,11 @@ export function createMarketplace(options: MarketplaceOptions): Marketplace {
       }
     },
 
+    removalRefused,
+
     async uninstall(name) {
-      if (options.installs === false) return refusedHere(name, 'remove', options.installsElsewhere)
+      const refused = removalRefused(name)
+      if (refused) return refused
       if (!isValidPackageName(name))
         return { ok: false, message: `'${name}' is not a package name npm would accept.` }
       // Story 326: removing one is deleting its root and its line.
@@ -898,7 +934,7 @@ function grantNeeded(
   before = '',
   layout?: InstallOutcome['layout'],
   about: { id?: string; screens?: number } = {},
-): InstallOutcome {
+): InstallOutcome & { ok: false } {
   return {
     ok: false,
     needsGrant: true,

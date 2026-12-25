@@ -332,6 +332,8 @@ import { noticeAboutEmail } from './email-notice.ts'
 import { createEmailSettings, type EmailSettingsInput } from './email-settings.ts'
 import { entryForms } from './entry-forms.ts'
 import { activityPath, answerActivity } from './extension-activity.ts'
+import { hostOf } from './extension-handler.ts'
+import { EXTENSION_JOBS_EVENT } from './extension-jobs.ts'
 import { offerOf } from './extension-offers.ts'
 import {
   answerOwner,
@@ -360,6 +362,7 @@ import { refuseFormNames } from './form-names.ts'
 import { formsToPick, listedPick } from './form-picks.ts'
 import { FORMS_BEFORE_PATH, pageHasChanged, refuseFormsBefore } from './forms-before.ts'
 import { mayGrant } from './grant-policy.ts'
+import type { HostOptions } from './host-installs.ts'
 import { HOST_TOKEN_SECONDS, issueHostToken, reusedHostTokens } from './host-token.ts'
 import { canEncodeAvif, ImageProcessor, parseImagingQuery } from './imaging.ts'
 import type { BackgroundJobs } from './jobs.ts'
@@ -376,7 +379,7 @@ import {
 } from './live-reload.ts'
 import { firstAnswers, liveSiteAnswersOf, liveSiteStatus, mayOpenLiveSide } from './live-site.ts'
 import { configureLogging, logger } from './logging.ts'
-import { createMarketplace } from './marketplace.ts'
+import { type ContentOutcome, createMarketplace } from './marketplace.ts'
 import { createMcpEndpoint, type McpRunner } from './mcp-endpoint.ts'
 import { createMediaAccess } from './media-access.ts'
 import { createMemberAuth, MEMBER_ROUTE_PREFIX } from './member-auth.ts'
@@ -910,6 +913,8 @@ export interface ServerOptions {
    * and logs to stderr, as stdout is the command's answer.
    */
   besideSite?: boolean
+  /** Shorter waits on a host that installs (story 824), for a test. */
+  hostTimes?: HostOptions['times']
   /** Opens the database in place of connecting to the configured one. */
   openDatabase?: () => Promise<Db>
   /** Runs the MCP endpoint's `crombolo` calls (story 643); a test gives its own. */
@@ -1022,6 +1027,11 @@ export async function createServer(
         events.broadcast('notify', [BUNDLES_CHANGED_EVENT])
       } catch {}
     },
+    onExtensionJobs: () => {
+      try {
+        bundleAdmin.hostJobs?.wake()
+      } catch {}
+    },
   })
   const {
     diagnostics,
@@ -1123,6 +1133,35 @@ export async function createServer(
     wired: () => bundles?.mounted.map((bundle) => bundle.id) ?? [],
     changed: () => events.broadcast('notify', [BUNDLES_CHANGED_EVENT]),
   })
+  const applyExtensionContent = async (packageName: string): Promise<ContentOutcome> => {
+    // A package from the marketplace is for anyone, so nothing in it can be
+    // sealed; one that is is refused rather than half applied.
+    const result = await installBundleContent(db, config, {
+      bundle: packageName,
+      expects: 'extension',
+      // Its page types under components/ (story 509): installing an extension is installing code.
+      installTemplates: true,
+    }).catch((error: unknown) => {
+      if (error instanceof CommandError) return error
+      throw error
+    })
+    if (result instanceof CommandError)
+      return { applied: false, message: `Its content was not applied: ${result.message}` }
+    if (!result.runId) {
+      const reasons = [
+        ...result.problems,
+        ...result.check.outstanding.map((finding) => finding.message),
+      ]
+      return {
+        applied: false,
+        message: `Its content was not applied: ${reasons.join('; ') || 'the check refused it'}. Answer what it needs in Settings, under Changes, and import it from there.`,
+      }
+    }
+    // The content landed under a cache this process had already constructed.
+    cache.invalidate()
+    mediaCache.clear()
+    return { applied: true, runId: result.runId, message: 'Its content was applied.' }
+  }
   const marketplace = createMarketplace({
     registry: config.npmRegistry,
     keyword: config.packageKeyword,
@@ -1146,35 +1185,7 @@ export async function createServer(
     installs: config.runtimeInstalls,
     installsElsewhere: config.installsElsewhere,
     policy: config.bundlePolicy,
-    applyContent: async (packageName) => {
-      // A package from the marketplace is for anyone, so nothing in it can be
-      // sealed; one that is is refused rather than half applied.
-      const result = await installBundleContent(db, config, {
-        bundle: packageName,
-        expects: 'extension',
-        // Its page types under components/ (story 509): installing an extension is installing code.
-        installTemplates: true,
-      }).catch((error: unknown) => {
-        if (error instanceof CommandError) return error
-        throw error
-      })
-      if (result instanceof CommandError)
-        return { applied: false, message: `Its content was not applied: ${result.message}` }
-      if (!result.runId) {
-        const reasons = [
-          ...result.problems,
-          ...result.check.outstanding.map((finding) => finding.message),
-        ]
-        return {
-          applied: false,
-          message: `Its content was not applied: ${reasons.join('; ') || 'the check refused it'}. Answer what it needs in Settings, under Changes, and import it from there.`,
-        }
-      }
-      // The content landed under a cache this process had already constructed.
-      cache.invalidate()
-      mediaCache.clear()
-      return { applied: true, runId: result.runId, message: 'Its content was applied.' }
-    },
+    applyContent: applyExtensionContent,
   })
 
   const auth = new AuthService(new AuthStore(db))
@@ -1723,6 +1734,7 @@ export async function createServer(
           },
         )
       : undefined
+  const handler = hostOf(config)
   const bundleAdmin = createBundleAdmin({
     db,
     config,
@@ -1737,6 +1749,27 @@ export async function createServer(
       return bundle && bundleGrants.isOn(id) ? offerOf(bundle) : undefined
     },
     settingsScope: (request, principal) => settingsScope(request, principal),
+    ...(handler
+      ? {
+          host: {
+            handler,
+            reload: () => void bundleReloader.reload(),
+            settle: (id) => core.settleExtension(id),
+            applyContent: applyExtensionContent,
+            tell: () =>
+              appendCacheInstruction(db, {
+                kind: 'extensions',
+                payload: { jobs: true },
+                by: schema.nodeId,
+              }).then(() => {}),
+            changed: () => events.broadcast('notify', [EXTENSION_JOBS_EVENT]),
+            asks: owns,
+            paused: () =>
+              schema.compatibilityMode || Boolean(poller.behind || poller.holding || poller.paused),
+            ...(serverOptions.hostTimes ? { times: serverOptions.hostTimes } : {}),
+          },
+        }
+      : {}),
   })
   const actorOf = (principal: Principal, request: Request): BundleActor => ({
     id: principal.id,
@@ -6464,8 +6497,10 @@ export async function createServer(
           keyword: config.packageKeyword,
           appliesContent: config.applyBundleContentOnInstall,
           mayGrant: mayGrant(principal.isAdmin),
-          installs: config.runtimeInstalls,
-          installsElsewhere: config.runtimeInstalls ? null : (config.installsElsewhere ?? null),
+          installs: config.runtimeInstalls || handler !== undefined,
+          installsElsewhere:
+            config.runtimeInstalls || handler ? null : (config.installsElsewhere ?? null),
+          ...(handler ? { jobs: await bundleAdmin.jobs(), mayInstall: principal.isAdmin } : {}),
           items: await marketplace.search(url.searchParams.get('q') ?? undefined),
         })
       }
@@ -6559,7 +6594,24 @@ export async function createServer(
         return Response.json({
           ...(await bundleAdmin.installed({ request, principal })),
           mayGrant: granting,
+          ...(handler ? { mayInstall: principal.isAdmin } : {}),
         })
+      // Story 824: what the site's host carries out, and ending one it has gone silent on.
+      if (action === 'jobs' && request.method === 'GET')
+        return Response.json({ items: await bundleAdmin.jobs(), mayInstall: principal.isAdmin })
+      if (action === 'give-up' && request.method === 'POST') {
+        if (!principal.isAdmin)
+          return Response.json(
+            { ok: false, message: 'An administrator installs and removes extensions.' },
+            { status: 403 },
+          )
+        const body = (await request.json().catch(() => ({}))) as { id?: unknown }
+        const { status, ...outcome } = await bundleAdmin.giveUp(
+          actorOf(principal, request),
+          typeof body.id === 'string' ? body.id : '',
+        )
+        return Response.json(outcome, { status })
+      }
       // Story 459: what an upgrade replaces that this site changed, before it runs.
       const upgrading = /^installed\/(.+)\/upgrade$/.exec(action)
       if (upgrading && request.method === 'GET') {
@@ -8250,6 +8302,8 @@ export async function createServer(
     // 543: version check
     write('POST', 'enable', 'allowed', apiExtensions),
     write('POST', 'grant', 'allowed', apiExtensions),
+    // 543: gives up on a job, installing and removing nothing
+    write('POST', 'give-up', 'allowed', apiExtensions),
     // 544
     write('POST', 'settings', 'allowed', apiExtensions),
     write('POST', 'drop-left-data', 'allowed', apiExtensions),
@@ -10130,6 +10184,7 @@ export async function createServer(
   }
 
   core.memory?.start()
+  if (!serverOptions.besideSite) bundleAdmin.hostJobs?.begin()
   return {
     config,
     fetch,
@@ -10253,6 +10308,7 @@ export async function createServer(
       stopHeldWarnings()
       clearInterval(goLiveTimer)
       await goingLive
+      await bundleAdmin.hostJobs?.close()
       diagnostics.stop()
       // A run already going finishes first, or goes back in the queue: closing
       // the database under a job left its locks behind for whatever used it next.

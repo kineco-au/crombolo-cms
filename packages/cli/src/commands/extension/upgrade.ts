@@ -1,10 +1,11 @@
-import type { InstalledBundles, UpgradeChanges } from '@crombolo/server'
+import type { ExtensionJobView, InstalledBundles, UpgradeChanges } from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
 import { hostedOrHere, profileArg } from '../../profiles/choose.ts'
 import { acceptFlag } from '../../support/accept.ts'
 import { cliActor, remoteBundles, withLocalBundles } from '../../support/bundles.ts'
+import { followExtensionJob, waitFlag } from '../../support/extension-jobs.ts'
 import { confirm } from '../../support/prompt.ts'
 import { profileFlags } from '../../support/remote.ts'
 
@@ -18,7 +19,7 @@ export default class ExtensionUpgrade extends BaseCommand {
   static override summary =
     'install a newer version of an installed extension, here or on another site'
   static override description =
-    "Before it runs, it names what the upgrade replaces that this site changed since the extension was installed: each page it ships edited here, each content, media or data type it ships changed here, and each field the site added to one, whose values go with it. Then it asks, unless --yes. The upgrade takes the extension's own pages and types from the new version, and touches nothing else of the site. It grants the new version what the installed one was granted: one that asks for more is refused, and is installed with `crombolo extension install --grant`. On a hosted site it needs what `extension install` needs there."
+    "Before it runs, it names what the upgrade replaces that this site changed since the extension was installed: each page it ships edited here, each content, media or data type it ships changed here, and each field the site added to one, whose values go with it. Then it asks, unless --yes. The upgrade takes the extension's own pages and types from the new version, and touches nothing else of the site. It grants the new version what the installed one was granted: one that asks for more is refused, and is installed with `crombolo extension install --grant`. On a hosted site it needs what `extension install` needs there, and waits for the site's host as that does."
   static override examples = [
     '<%= config.bin %> extension upgrade @acme/shop',
     '<%= config.bin %> extension upgrade @acme/shop --version 2.1.0 --yes',
@@ -35,6 +36,7 @@ export default class ExtensionUpgrade extends BaseCommand {
     }),
     yes: Flags.boolean({ summary: 'go ahead without being asked' }),
     ...profileFlags,
+    ...waitFlag,
   }
   static override access = 'site' as const
   static override section = 'settings' as const
@@ -50,7 +52,16 @@ export default class ExtensionUpgrade extends BaseCommand {
       { name: 'restartPending', type: 'boolean' },
       { name: 'remote', type: 'string', nullable: true },
     ],
-    errors: ['usage', 'refused', 'auth', 'not_found', 'unavailable', 'confirmation_required'],
+    errors: [
+      'usage',
+      'refused',
+      'auth',
+      'not_found',
+      'conflict',
+      'timeout',
+      'unavailable',
+      'confirmation_required',
+    ],
   } as const
 
   async run() {
@@ -117,13 +128,15 @@ export default class ExtensionUpgrade extends BaseCommand {
       throw new CliError('refused', outcome.message)
     }
     this.say(`  ${outcome.message}`)
+    const started = (outcome as { job?: ExtensionJobView }).job
+    const job = site && started && (await followExtensionJob(this, site, started, flags.timeout))
     const content = (outcome as { content?: { message: string } }).content
     if (content) this.say(`  ${content.message}`)
     if (outcome.restartPending)
       this.say(`  Not live until \`crombolo restart${site ? profileArg(site) : ''}\`.`)
     return {
       name: item.packageName,
-      version: outcome.dependency?.version ?? flags.version ?? null,
+      version: job?.version ?? outcome.dependency?.version ?? flags.version ?? null,
       replaces: replacing,
       restartPending: outcome.restartPending === true,
       remote: site?.name ?? null,

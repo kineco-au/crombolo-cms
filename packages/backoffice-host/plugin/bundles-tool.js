@@ -26,6 +26,20 @@ export default class CromboloBundlesToolElement extends UmbLitElement {
     this._active = BUNDLE_TABS[0].path
   }
 
+  /** The back office keeps itself wider than a phone; this tool fits one (story 824). */
+  connectedCallback() {
+    super.connectedCallback()
+    this.#app = document.querySelector('umb-app')
+    this.#app?.style.setProperty('min-width', '0')
+  }
+
+  disconnectedCallback() {
+    this.#app?.style.removeProperty('min-width')
+    super.disconnectedCallback()
+  }
+
+  #app
+
   #routes = [
     ...BUNDLE_TABS.map((tab) => ({ path: tab.path, component: tab.load })),
     { path: '', pathMatch: 'full', redirectTo: BUNDLE_TABS[0].path },

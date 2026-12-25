@@ -916,7 +916,8 @@ a front five ports on, which a journey makes fail and answer again (story 461,
 on, has an extension installed with a root at `/shop` and a `web` node on the same
 database one port further (story 459, `extension-root.browser.ts`). The suite has no
 npm registry, so `serve.ts` installs it before the session as the CLI does, from a
-packed file.
+packed file. Another, ten ports on, installs through a host (story 824, `host-site.ts`), from a
+registry stub of its own; a journey posts what that host does next to its switch, one port further.
 
 | Spec                          | What it drives                                                                                                                                                                                                                                                                                                                                          |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -941,6 +942,7 @@ packed file.
 | `keyboard.browser.ts` | story 275: a workflow stage moved with the arrow keys and connected with Enter, each announced and keeping the focus; a save announced, and a dialog taking the focus and giving it back |
 | `intercepted.browser.ts` | story 728: Actions lists each action with what uses it, what it has intercepted and its rule; a module's panel the same, an operation linked to its file; the tree's mark |
 | `extension-root.browser.ts` | story 459: an extension's root listed in Installed and under Home with its owner line; its Title changed in a workspace and published; a write to its public route read back from the `web` node; removed in Installed, the dialog naming its root and the page under it, and the root restored from the recycle bin |
+| `host-installs.browser.ts` | story 824: an install through the host followed in its card and after a reload, given up on once the host is silent, a failure's reason shown as text, then installed; at 390 px nothing goes sideways; a removal that fails, turned on again, and one that is done |
 
 ### In the pipeline
 
