@@ -1638,6 +1638,7 @@ export function createRemote(options: RemoteOptions): Remote {
     const refusal = (outcome: InstallOutcome) =>
       outcome.job
         ? {
+            code: 'host-refused',
             title: `The host refused ${outcome.job.name}`,
             detail: outcome.message,
             items: outcome.job.reasons,

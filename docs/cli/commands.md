@@ -8332,6 +8332,35 @@ crombolo extension enable redirects --profile production
 
 **Fails with:** `usage`, `internal`, `not_found`, `auth`, `refused`, `unavailable`.
 
+### `crombolo extension give-up`
+
+Give up on an install, upgrade or removal the site's host has stopped answering about. Each run acts again.
+
+```
+crombolo extension give-up <name> [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `name` | string | The extension id or its package name. Required. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo extension give-up @acme/shop
+crombolo extension give-up shop --profile production
+```
+
+**Output** (single, with `-o json`):
+
+- `name` (string)
+- `job` (string)
+- `remote` (string)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
+
 ### `crombolo extension grant`
 
 Grant an installed extension what it asks for, here or on another site. Safe to run again: a second run changes nothing more.
@@ -8368,7 +8397,7 @@ crombolo extension grant @acme/bulk-editor --grant user.delegate --delegate-to 1
 Add an extension to this site, or another, as a dependency. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo extension install <bundle> [--accept <accept>] [--grant <grant>] [--delegate-to <delegate-to>] [--apply-content] [--layout <layout>] [--code-into <code-into>] [--profile <profile>] [--env <env>] [--dry-run]
+crombolo extension install <bundle> [--accept <accept>] [--grant <grant>] [--delegate-to <delegate-to>] [--apply-content] [--layout <layout>] [--code-into <code-into>] [--profile <profile>] [--env <env>] [--timeout <timeout>] [--dry-run]
 ```
 
 | Argument | Type | What it is |
@@ -8382,6 +8411,7 @@ crombolo extension install <bundle> [--accept <accept>] [--grant <grant>] [--del
 | `--code-into` | string | Install a site package's own code into this empty directory. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+| `--timeout` | integer | With --profile, seconds to wait for the site's host; it carries on after that. Default `1800`. |
 | `--dry-run` | boolean | Say what it would install and grant; install nothing. |
 
 For example:
@@ -8402,7 +8432,49 @@ crombolo extension install ./acme-site-bundle --code-into /srv/sites/acme
 - `dir` (string)
 - `files` (integer)
 
-**Fails with:** `usage`, `internal`, `refused`, `auth`, `not_found`, `unavailable`.
+**Fails with:** `usage`, `internal`, `refused`, `auth`, `not_found`, `conflict`, `timeout`, `unavailable`.
+
+### `crombolo extension jobs`
+
+The installs, upgrades and removals the site's host is carrying out, and how the last ones ended. Changes nothing.
+
+```
+crombolo extension jobs [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo extension jobs
+crombolo extension jobs --profile production
+```
+
+**Output** (single, with `-o json`):
+
+- `items` (array of object)
+  - `job` (string)
+  - `kind` (string)
+  - `id` (string)
+  - `packageName` (string)
+  - `name` (string)
+  - `version` (string)
+  - `from` (string)
+  - `state` (string)
+  - `restarting` (boolean)
+  - `message` (string)
+  - `reasons` (array of string)
+  - `askedBy` (string)
+  - `askedAt` (string)
+  - `silentSince` (string)
+  - `endedAt` (string)
+  - `endedBy` (string)
+
+**Fails with:** `usage`, `internal`, `auth`, `refused`, `not_found`, `unavailable`.
 
 ### `crombolo extension list`
 
@@ -8586,7 +8658,7 @@ crombolo extension show acme-forms --profile production
 Remove an installed extension, here or on another site. Each run acts again.
 
 ```
-crombolo extension uninstall <name> [--accept <accept>] [--profile <profile>] [--env <env>] [--drop-data] [--drop-content] [--yes] [--no-verify]
+crombolo extension uninstall <name> [--accept <accept>] [--profile <profile>] [--env <env>] [--timeout <timeout>] [--drop-data] [--drop-content] [--yes] [--no-verify]
 ```
 
 | Argument | Type | What it is |
@@ -8595,6 +8667,7 @@ crombolo extension uninstall <name> [--accept <accept>] [--profile <profile>] [-
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+| `--timeout` | integer | With --profile, seconds to wait for the site's host; it carries on after that. Default `1800`. |
 | `--drop-data` | boolean | Delete its tables and its data folder too, with no backup; kept otherwise. |
 | `--drop-content` | boolean | First take out the content its install applied; nothing is removed if that is refused. |
 | `--yes` | boolean | Go ahead without being asked. |
@@ -8616,14 +8689,14 @@ crombolo extension uninstall @acme/crm --drop-data --drop-content --yes
 - `forms` (array of object)
 - `remote` (string)
 
-**Fails with:** `usage`, `internal`, `refused`, `auth`, `not_found`, `unavailable`, `confirmation_required`.
+**Fails with:** `usage`, `internal`, `refused`, `auth`, `not_found`, `conflict`, `timeout`, `unavailable`, `confirmation_required`.
 
 ### `crombolo extension upgrade`
 
 Install a newer version of an installed extension, here or on another site. Each run acts again.
 
 ```
-crombolo extension upgrade <name> [--accept <accept>] [--version <version>] [--yes] [--profile <profile>] [--env <env>]
+crombolo extension upgrade <name> [--accept <accept>] [--version <version>] [--yes] [--profile <profile>] [--env <env>] [--timeout <timeout>]
 ```
 
 | Argument | Type | What it is |
@@ -8634,6 +8707,7 @@ crombolo extension upgrade <name> [--accept <accept>] [--version <version>] [--y
 | `--yes` | boolean | Go ahead without being asked. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+| `--timeout` | integer | With --profile, seconds to wait for the site's host; it carries on after that. Default `1800`. |
 
 For example:
 
@@ -8651,7 +8725,7 @@ crombolo extension upgrade @acme/shop --profile production
 - `restartPending` (boolean)
 - `remote` (string)
 
-**Fails with:** `usage`, `internal`, `refused`, `auth`, `not_found`, `unavailable`, `confirmation_required`.
+**Fails with:** `usage`, `internal`, `refused`, `auth`, `not_found`, `conflict`, `timeout`, `unavailable`, `confirmation_required`.
 
 ### `crombolo bundle digest`
 

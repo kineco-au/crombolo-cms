@@ -5,13 +5,14 @@ import { CliError } from '../../errors.ts'
 import { hostedOrHere, profileArg } from '../../profiles/choose.ts'
 import { acceptFlag } from '../../support/accept.ts'
 import { cliActor, remoteBundles, withLocalBundles } from '../../support/bundles.ts'
+import { followExtensionJob, waitFlag } from '../../support/extension-jobs.ts'
 import { confirm } from '../../support/prompt.ts'
 import { profileFlags } from '../../support/remote.ts'
 
 export default class ExtensionUninstall extends BaseCommand {
   static override summary = 'remove an installed extension, here or on another site'
   static override description =
-    'Stops it, forgets its grant and settings, and removes its root, extensions/<id>/, its build and its line in crombolo.extensions.json; one installed as a dependency before 0.61 is removed with `bun remove`. Its data, its tables and its data folder, and the content its install applied are kept unless --drop-data and --drop-content say otherwise, and nothing is backed up first. The forms that use its fields, which take no more entries without it, are named first. It asks before going on, unless --yes. A bundle with a server half changes the code the site loads, which takes effect at `crombolo restart`; a bundle still wired in crombolo.config.ts has to come out of `bundles` too. On a hosted site it needs CROMBOLO_REMOTE_ACCESS=all, "Change a site\'s structure and code" and "Install code on this site".'
+    'Stops it, forgets its grant and settings, and removes its root, extensions/<id>/, its build and its line in crombolo.extensions.json; one installed as a dependency before 0.61 is removed with `bun remove`. Its data, its tables and its data folder, and the content its install applied are kept unless --drop-data and --drop-content say otherwise, and nothing is backed up first. The forms that use its fields, which take no more entries without it, are named first. It asks before going on, unless --yes. A bundle with a server half changes the code the site loads, which takes effect at `crombolo restart`; a bundle still wired in crombolo.config.ts has to come out of `bundles` too. On a hosted site it needs CROMBOLO_REMOTE_ACCESS=all, "Change a site\'s structure and code" and "Install code on this site"; where that site installs through its host, it waits for the host and says how it ended.'
   static override examples = [
     '<%= config.bin %> extension uninstall @acme/crm',
     '<%= config.bin %> extension uninstall @acme/crm --profile production',
@@ -23,6 +24,7 @@ export default class ExtensionUninstall extends BaseCommand {
   static override flags = {
     accept: acceptFlag,
     ...profileFlags,
+    ...waitFlag,
     'drop-data': Flags.boolean({
       summary: 'delete its tables and its data folder too, with no backup; kept otherwise',
     }),
@@ -56,7 +58,16 @@ export default class ExtensionUninstall extends BaseCommand {
       },
       { name: 'remote', type: 'string', nullable: true },
     ],
-    errors: ['usage', 'refused', 'auth', 'not_found', 'unavailable', 'confirmation_required'],
+    errors: [
+      'usage',
+      'refused',
+      'auth',
+      'not_found',
+      'conflict',
+      'timeout',
+      'unavailable',
+      'confirmation_required',
+    ],
   } as const
 
   async run() {
@@ -102,6 +113,7 @@ export default class ExtensionUninstall extends BaseCommand {
         )
     if (!outcome.ok) throw new CliError('refused', outcome.message)
     this.say(`  ${outcome.message}`)
+    if (site && outcome.job) await followExtensionJob(this, site, outcome.job, flags.timeout)
     if (outcome.restartPending)
       this.say(`  Not live until \`crombolo restart${site ? profileArg(site) : ''}\`.`)
     return {

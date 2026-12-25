@@ -757,7 +757,7 @@ describe(`the remote and a host (${dialectUnderTest})`, () => {
     expect(await api(allowed, 'installed', post(wanted))).toMatchObject({
       status: 409,
       body: {
-        code: 'install-refused',
+        code: 'host-refused',
         title: 'The host refused Shop',
         items: ['Not on a Friday.'],
       },

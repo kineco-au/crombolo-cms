@@ -10017,6 +10017,47 @@
       "errors": ["usage", "internal", "not_found", "auth", "refused", "unavailable"]
     },
     {
+      "name": "extension give-up",
+      "description": "give up on an install, upgrade or removal the site's host has stopped answering about",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "job",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "remote",
+          "type": "string",
+          "nullable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "the extension id or its package name"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+    },
+    {
       "name": "extension grant",
       "description": "grant an installed extension what it asks for, here or on another site",
       "effects": "idempotent",
@@ -10154,12 +10195,135 @@
           "description": "a hosted site's environment"
         },
         {
+          "name": "--timeout",
+          "type": "integer",
+          "default": 1800,
+          "description": "with --profile, seconds to wait for the site's host; it carries on after that"
+        },
+        {
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what it would install and grant; install nothing"
         }
       ],
-      "errors": ["usage", "internal", "refused", "auth", "not_found", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "refused",
+        "auth",
+        "not_found",
+        "conflict",
+        "timeout",
+        "unavailable"
+      ]
+    },
+    {
+      "name": "extension jobs",
+      "description": "the installs, upgrades and removals the site's host is carrying out, and how the last ones ended",
+      "effects": "read_only",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "items",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "job",
+                "type": "string"
+              },
+              {
+                "name": "kind",
+                "type": "string",
+                "enum": ["install", "upgrade", "remove"]
+              },
+              {
+                "name": "id",
+                "type": "string",
+                "description": "the extension's id"
+              },
+              {
+                "name": "packageName",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "version",
+                "type": "string"
+              },
+              {
+                "name": "from",
+                "type": "string",
+                "nullable": true,
+                "description": "the version an upgrade replaces"
+              },
+              {
+                "name": "state",
+                "type": "string",
+                "enum": ["working", "done", "refused", "failed", "not-started", "given-up"]
+              },
+              {
+                "name": "restarting",
+                "type": "boolean"
+              },
+              {
+                "name": "message",
+                "type": "string",
+                "nullable": true
+              },
+              {
+                "name": "reasons",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "name": "askedBy",
+                "type": "string"
+              },
+              {
+                "name": "askedAt",
+                "type": "string"
+              },
+              {
+                "name": "silentSince",
+                "type": "string",
+                "nullable": true,
+                "description": "since when the host has not answered"
+              },
+              {
+                "name": "endedAt",
+                "type": "string",
+                "nullable": true
+              },
+              {
+                "name": "endedBy",
+                "type": "string",
+                "nullable": true,
+                "description": "who gave up on it"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "refused", "not_found", "unavailable"]
     },
     {
       "name": "extension list",
@@ -10518,6 +10682,12 @@
           "description": "a hosted site's environment"
         },
         {
+          "name": "--timeout",
+          "type": "integer",
+          "default": 1800,
+          "description": "with --profile, seconds to wait for the site's host; it carries on after that"
+        },
+        {
           "name": "--drop-data",
           "type": "boolean",
           "description": "delete its tables and its data folder too, with no backup; kept otherwise"
@@ -10544,6 +10714,8 @@
         "refused",
         "auth",
         "not_found",
+        "conflict",
+        "timeout",
         "unavailable",
         "confirmation_required"
       ]
@@ -10610,6 +10782,12 @@
           "name": "--env",
           "type": "string",
           "description": "a hosted site's environment"
+        },
+        {
+          "name": "--timeout",
+          "type": "integer",
+          "default": 1800,
+          "description": "with --profile, seconds to wait for the site's host; it carries on after that"
         }
       ],
       "errors": [
@@ -10618,6 +10796,8 @@
         "refused",
         "auth",
         "not_found",
+        "conflict",
+        "timeout",
         "unavailable",
         "confirmation_required"
       ]

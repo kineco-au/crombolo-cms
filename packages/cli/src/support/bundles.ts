@@ -9,6 +9,7 @@ import {
   type BundleAdmin,
   bootstrapDatabase,
   type CromboloConfig,
+  type ExtensionJobView,
   type InstalledBundles,
   localBundleAdmin,
   type ProvenanceResult,
@@ -81,6 +82,8 @@ export async function remoteBundles(remote: HostedSite) {
         message: string
         restartPending?: boolean
         dependency?: { version: string }
+        /** What the site's host has started (story 824); absent when it is done already. */
+        job?: ExtensionJobView
         provenance?: ProvenanceResult
       }>(base, {
         method: 'POST',
@@ -93,6 +96,7 @@ export async function remoteBundles(remote: HostedSite) {
         message: string
         restartPending?: boolean
         root?: { path: string }
+        job?: ExtensionJobView
       }>(
         `${base}/${encodeURIComponent(name)}${
           options.dropData || options.dropContent

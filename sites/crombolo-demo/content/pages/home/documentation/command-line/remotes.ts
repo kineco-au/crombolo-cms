@@ -218,6 +218,13 @@ crombolo extension disable redirects --profile production</code></pre>
 <p>For example:</p>
 <pre><code>crombolo extension enable redirects
 crombolo extension enable redirects --profile production</code></pre>
+<h2 id="extension-give-up"><code>crombolo extension give-up</code></h2>
+<p>Give up on an install, upgrade or removal the site's host has stopped answering about. Each run acts again.</p>
+<pre><code>crombolo extension give-up &lt;name&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>The extension id or its package name. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo extension give-up @acme/shop
+crombolo extension give-up shop --profile production</code></pre>
 <h2 id="extension-grant"><code>crombolo extension grant</code></h2>
 <p>Grant an installed extension what it asks for, here or on another site. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo extension grant &lt;name&gt; [--grant &lt;grant&gt;] [--delegate-to &lt;delegate-to&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
@@ -227,12 +234,19 @@ crombolo extension enable redirects --profile production</code></pre>
 crombolo extension grant @acme/bulk-editor --grant user.delegate --delegate-to 1e5b…-key --profile production</code></pre>
 <h2 id="extension-install"><code>crombolo extension install</code></h2>
 <p>Add an extension to this site, or another, as a dependency. Safe to run again: a second run changes nothing more.</p>
-<pre><code>crombolo extension install &lt;bundle&gt; [--accept &lt;accept&gt;] [--grant &lt;grant&gt;] [--delegate-to &lt;delegate-to&gt;] [--apply-content] [--layout &lt;layout&gt;] [--code-into &lt;code-into&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--dry-run]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>bundle</code></td><td>A package name, name@version, a packed .tgz, or with --code-into a site package. Required.</td></tr><tr><td><code>--accept</code></td><td>Scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>scheduled</code>.</td></tr><tr><td><code>--grant</code></td><td>A permission it asks for; name every one.</td></tr><tr><td><code>--delegate-to</code></td><td>With user.delegate: the user a job or an event acts for when nobody is using it.</td></tr><tr><td><code>--apply-content</code></td><td>Apply the content it carries too.</td></tr><tr><td><code>--layout</code></td><td>The site's layout its page templates sit in.</td></tr><tr><td><code>--code-into</code></td><td>Install a site package's own code into this empty directory.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would install and grant; install nothing.</td></tr></tbody></table>
+<pre><code>crombolo extension install &lt;bundle&gt; [--accept &lt;accept&gt;] [--grant &lt;grant&gt;] [--delegate-to &lt;delegate-to&gt;] [--apply-content] [--layout &lt;layout&gt;] [--code-into &lt;code-into&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--timeout &lt;timeout&gt;] [--dry-run]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>bundle</code></td><td>A package name, name@version, a packed .tgz, or with --code-into a site package. Required.</td></tr><tr><td><code>--accept</code></td><td>Scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>scheduled</code>.</td></tr><tr><td><code>--grant</code></td><td>A permission it asks for; name every one.</td></tr><tr><td><code>--delegate-to</code></td><td>With user.delegate: the user a job or an event acts for when nobody is using it.</td></tr><tr><td><code>--apply-content</code></td><td>Apply the content it carries too.</td></tr><tr><td><code>--layout</code></td><td>The site's layout its page templates sit in.</td></tr><tr><td><code>--code-into</code></td><td>Install a site package's own code into this empty directory.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--timeout</code></td><td>With --profile, seconds to wait for the site's host; it carries on after that. Default <code>1800</code>.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would install and grant; install nothing.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo extension install @acme/crm --grant content.read --grant members.read
 crombolo extension install @acme/crm@2.1.0 --grant documents.read --profile production
 crombolo extension install ./acme-site-bundle --code-into /srv/sites/acme</code></pre>
+<h2 id="extension-jobs"><code>crombolo extension jobs</code></h2>
+<p>The installs, upgrades and removals the site's host is carrying out, and how the last ones ended. Changes nothing.</p>
+<pre><code>crombolo extension jobs [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo extension jobs
+crombolo extension jobs --profile production</code></pre>
 <h2 id="extension-list"><code>crombolo extension list</code></h2>
 <p>The bundles this site, or another, has installed. Changes nothing.</p>
 <pre><code>crombolo extension list [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
@@ -276,16 +290,16 @@ crombolo extension settings @acme/crm apiKey=… --profile production</code></pr
 crombolo extension show acme-forms --profile production</code></pre>
 <h2 id="extension-uninstall"><code>crombolo extension uninstall</code></h2>
 <p>Remove an installed extension, here or on another site. Each run acts again.</p>
-<pre><code>crombolo extension uninstall &lt;name&gt; [--accept &lt;accept&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--drop-data] [--drop-content] [--yes] [--no-verify]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>The package name. Required.</td></tr><tr><td><code>--accept</code></td><td>Scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>scheduled</code>.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--drop-data</code></td><td>Delete its tables and its data folder too, with no backup; kept otherwise.</td></tr><tr><td><code>--drop-content</code></td><td>First take out the content its install applied; nothing is removed if that is refused.</td></tr><tr><td><code>--yes</code></td><td>Go ahead without being asked.</td></tr><tr><td><code>--no-verify</code></td><td>--yes, as it was called before 0.109.</td></tr></tbody></table>
+<pre><code>crombolo extension uninstall &lt;name&gt; [--accept &lt;accept&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--timeout &lt;timeout&gt;] [--drop-data] [--drop-content] [--yes] [--no-verify]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>The package name. Required.</td></tr><tr><td><code>--accept</code></td><td>Scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>scheduled</code>.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--timeout</code></td><td>With --profile, seconds to wait for the site's host; it carries on after that. Default <code>1800</code>.</td></tr><tr><td><code>--drop-data</code></td><td>Delete its tables and its data folder too, with no backup; kept otherwise.</td></tr><tr><td><code>--drop-content</code></td><td>First take out the content its install applied; nothing is removed if that is refused.</td></tr><tr><td><code>--yes</code></td><td>Go ahead without being asked.</td></tr><tr><td><code>--no-verify</code></td><td>--yes, as it was called before 0.109.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo extension uninstall @acme/crm
 crombolo extension uninstall @acme/crm --profile production
 crombolo extension uninstall @acme/crm --drop-data --drop-content --yes</code></pre>
 <h2 id="extension-upgrade"><code>crombolo extension upgrade</code></h2>
 <p>Install a newer version of an installed extension, here or on another site. Each run acts again.</p>
-<pre><code>crombolo extension upgrade &lt;name&gt; [--accept &lt;accept&gt;] [--version &lt;version&gt;] [--yes] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>The installed package name. Required.</td></tr><tr><td><code>--accept</code></td><td>Scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>scheduled</code>.</td></tr><tr><td><code>--version</code></td><td>The version to install; the latest otherwise.</td></tr><tr><td><code>--yes</code></td><td>Go ahead without being asked.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<pre><code>crombolo extension upgrade &lt;name&gt; [--accept &lt;accept&gt;] [--version &lt;version&gt;] [--yes] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--timeout &lt;timeout&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>The installed package name. Required.</td></tr><tr><td><code>--accept</code></td><td>Scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>scheduled</code>.</td></tr><tr><td><code>--version</code></td><td>The version to install; the latest otherwise.</td></tr><tr><td><code>--yes</code></td><td>Go ahead without being asked.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--timeout</code></td><td>With --profile, seconds to wait for the site's host; it carries on after that. Default <code>1800</code>.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo extension upgrade @acme/shop
 crombolo extension upgrade @acme/shop --version 2.1.0 --yes
@@ -555,6 +569,13 @@ crombolo extension disable redirects --profile production</code></pre>
 <p>For example:</p>
 <pre><code>crombolo extension enable redirects
 crombolo extension enable redirects --profile production</code></pre>
+<h2 id="extension-give-up"><code>crombolo extension give-up</code></h2>
+<p>Give up on an install, upgrade or removal the site's host has stopped answering about. Each run acts again.</p>
+<pre><code>crombolo extension give-up &lt;name&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>The extension id or its package name. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo extension give-up @acme/shop
+crombolo extension give-up shop --profile production</code></pre>
 <h2 id="extension-grant"><code>crombolo extension grant</code></h2>
 <p>Grant an installed extension what it asks for, here or on another site. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo extension grant &lt;name&gt; [--grant &lt;grant&gt;] [--delegate-to &lt;delegate-to&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
@@ -564,12 +585,19 @@ crombolo extension enable redirects --profile production</code></pre>
 crombolo extension grant @acme/bulk-editor --grant user.delegate --delegate-to 1e5b…-key --profile production</code></pre>
 <h2 id="extension-install"><code>crombolo extension install</code></h2>
 <p>Add an extension to this site, or another, as a dependency. Safe to run again: a second run changes nothing more.</p>
-<pre><code>crombolo extension install &lt;bundle&gt; [--accept &lt;accept&gt;] [--grant &lt;grant&gt;] [--delegate-to &lt;delegate-to&gt;] [--apply-content] [--layout &lt;layout&gt;] [--code-into &lt;code-into&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--dry-run]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>bundle</code></td><td>A package name, name@version, a packed .tgz, or with --code-into a site package. Required.</td></tr><tr><td><code>--accept</code></td><td>Scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>scheduled</code>.</td></tr><tr><td><code>--grant</code></td><td>A permission it asks for; name every one.</td></tr><tr><td><code>--delegate-to</code></td><td>With user.delegate: the user a job or an event acts for when nobody is using it.</td></tr><tr><td><code>--apply-content</code></td><td>Apply the content it carries too.</td></tr><tr><td><code>--layout</code></td><td>The site's layout its page templates sit in.</td></tr><tr><td><code>--code-into</code></td><td>Install a site package's own code into this empty directory.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would install and grant; install nothing.</td></tr></tbody></table>
+<pre><code>crombolo extension install &lt;bundle&gt; [--accept &lt;accept&gt;] [--grant &lt;grant&gt;] [--delegate-to &lt;delegate-to&gt;] [--apply-content] [--layout &lt;layout&gt;] [--code-into &lt;code-into&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--timeout &lt;timeout&gt;] [--dry-run]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>bundle</code></td><td>A package name, name@version, a packed .tgz, or with --code-into a site package. Required.</td></tr><tr><td><code>--accept</code></td><td>Scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>scheduled</code>.</td></tr><tr><td><code>--grant</code></td><td>A permission it asks for; name every one.</td></tr><tr><td><code>--delegate-to</code></td><td>With user.delegate: the user a job or an event acts for when nobody is using it.</td></tr><tr><td><code>--apply-content</code></td><td>Apply the content it carries too.</td></tr><tr><td><code>--layout</code></td><td>The site's layout its page templates sit in.</td></tr><tr><td><code>--code-into</code></td><td>Install a site package's own code into this empty directory.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--timeout</code></td><td>With --profile, seconds to wait for the site's host; it carries on after that. Default <code>1800</code>.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would install and grant; install nothing.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo extension install @acme/crm --grant content.read --grant members.read
 crombolo extension install @acme/crm@2.1.0 --grant documents.read --profile production
 crombolo extension install ./acme-site-bundle --code-into /srv/sites/acme</code></pre>
+<h2 id="extension-jobs"><code>crombolo extension jobs</code></h2>
+<p>The installs, upgrades and removals the site's host is carrying out, and how the last ones ended. Changes nothing.</p>
+<pre><code>crombolo extension jobs [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo extension jobs
+crombolo extension jobs --profile production</code></pre>
 <h2 id="extension-list"><code>crombolo extension list</code></h2>
 <p>The bundles this site, or another, has installed. Changes nothing.</p>
 <pre><code>crombolo extension list [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
@@ -613,16 +641,16 @@ crombolo extension settings @acme/crm apiKey=… --profile production</code></pr
 crombolo extension show acme-forms --profile production</code></pre>
 <h2 id="extension-uninstall"><code>crombolo extension uninstall</code></h2>
 <p>Remove an installed extension, here or on another site. Each run acts again.</p>
-<pre><code>crombolo extension uninstall &lt;name&gt; [--accept &lt;accept&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--drop-data] [--drop-content] [--yes] [--no-verify]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>The package name. Required.</td></tr><tr><td><code>--accept</code></td><td>Scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>scheduled</code>.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--drop-data</code></td><td>Delete its tables and its data folder too, with no backup; kept otherwise.</td></tr><tr><td><code>--drop-content</code></td><td>First take out the content its install applied; nothing is removed if that is refused.</td></tr><tr><td><code>--yes</code></td><td>Go ahead without being asked.</td></tr><tr><td><code>--no-verify</code></td><td>--yes, as it was called before 0.109.</td></tr></tbody></table>
+<pre><code>crombolo extension uninstall &lt;name&gt; [--accept &lt;accept&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--timeout &lt;timeout&gt;] [--drop-data] [--drop-content] [--yes] [--no-verify]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>The package name. Required.</td></tr><tr><td><code>--accept</code></td><td>Scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>scheduled</code>.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--timeout</code></td><td>With --profile, seconds to wait for the site's host; it carries on after that. Default <code>1800</code>.</td></tr><tr><td><code>--drop-data</code></td><td>Delete its tables and its data folder too, with no backup; kept otherwise.</td></tr><tr><td><code>--drop-content</code></td><td>First take out the content its install applied; nothing is removed if that is refused.</td></tr><tr><td><code>--yes</code></td><td>Go ahead without being asked.</td></tr><tr><td><code>--no-verify</code></td><td>--yes, as it was called before 0.109.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo extension uninstall @acme/crm
 crombolo extension uninstall @acme/crm --profile production
 crombolo extension uninstall @acme/crm --drop-data --drop-content --yes</code></pre>
 <h2 id="extension-upgrade"><code>crombolo extension upgrade</code></h2>
 <p>Install a newer version of an installed extension, here or on another site. Each run acts again.</p>
-<pre><code>crombolo extension upgrade &lt;name&gt; [--accept &lt;accept&gt;] [--version &lt;version&gt;] [--yes] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>The installed package name. Required.</td></tr><tr><td><code>--accept</code></td><td>Scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>scheduled</code>.</td></tr><tr><td><code>--version</code></td><td>The version to install; the latest otherwise.</td></tr><tr><td><code>--yes</code></td><td>Go ahead without being asked.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<pre><code>crombolo extension upgrade &lt;name&gt; [--accept &lt;accept&gt;] [--version &lt;version&gt;] [--yes] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--timeout &lt;timeout&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>The installed package name. Required.</td></tr><tr><td><code>--accept</code></td><td>Scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>scheduled</code>.</td></tr><tr><td><code>--version</code></td><td>The version to install; the latest otherwise.</td></tr><tr><td><code>--yes</code></td><td>Go ahead without being asked.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--timeout</code></td><td>With --profile, seconds to wait for the site's host; it carries on after that. Default <code>1800</code>.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo extension upgrade @acme/shop
 crombolo extension upgrade @acme/shop --version 2.1.0 --yes

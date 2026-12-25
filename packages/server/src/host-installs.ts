@@ -519,8 +519,14 @@ export function createHostInstalls(shared: Shared, options: HostOptions): HostIn
       const pkg = extensions.bundles().bundles.find((one) => one.packageName === name)
       const other = await busy(name)
       if (other) return other
-      if (!pkg) return { ok: false, message: `No installed extension is called "${name}".` }
-      if (!pkg.root && config.bundles.some((bundle) => bundle.id === pkg.id))
+      // Its files may have gone in a removal that then failed: the rest of it can still go.
+      const before = pkg
+        ? undefined
+        : (await repository.all()).find((job) => job.packageName === name)
+      const left = before?.kind === 'remove' && before.state !== 'done' ? before : undefined
+      if (!pkg && !left)
+        return { ok: false, message: `No installed extension is called "${name}".` }
+      if (pkg && !pkg.root && config.bundles.some((bundle) => bundle.id === pkg.id))
         return {
           ok: false,
           message: `${name} is wired in the site's crombolo.config.ts, as the site's own code: take it out of \`bundles\` and deploy that first.`,
@@ -539,10 +545,10 @@ export function createHostInstalls(shared: Shared, options: HostOptions): HostIn
       }
       return begun(actor, {
         kind: 'remove',
-        extensionId: pkg.id,
+        extensionId: (pkg?.id ?? left?.extensionId) as string,
         packageName: name,
-        title: pkg.name,
-        version: pkg.version,
+        title: (pkg?.name ?? left?.title) as string,
+        version: (pkg?.version ?? left?.version) as string,
         fromVersion: null,
         agreed: { dropData, dropContent, by: agreedActor(actor) },
       })
