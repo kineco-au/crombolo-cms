@@ -1294,6 +1294,12 @@ export async function createServer(
     cookies,
     applicationUrl: config.applicationUrl || undefined,
     allowLocalLogin: config.allowLocalLogin,
+    providers: () =>
+      config.backofficeIdentityProviders.map(({ oidc: { id, name } }) => ({
+        id,
+        name,
+        startUrl: (returnUrl) => backofficeExternal?.startUrl(id, returnUrl) ?? '',
+      })),
     twoFactor: {
       providersFor: (userKey) => twoFactor.providers(userKey),
       verify: (userKey, provider, code) =>
