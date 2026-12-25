@@ -1,5 +1,5 @@
 /** The back office's calls to a site's releases (story 790). */
-import { callerOf } from './workspace-client.js'
+import { callerOf } from './api.js'
 
 const call = callerOf('releases')
 const post = (path, body = {}) => call(path, { method: 'POST', body })
