@@ -3,6 +3,8 @@
 **Epic:** G — Trusting and extending bundles · **Priority:** could · **Size:** M · **Release:** to be decided
 **Depends on:** 824
 
+**Abandoned 2026-12-25** by the maintainer: those who asked for it show what they have to say in a list of their own.
+
 ## Story
 
 As someone who manages a site's extensions, I want Installed to show what my host has to say about each one, so that I know where

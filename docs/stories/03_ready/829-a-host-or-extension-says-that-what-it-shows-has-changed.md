@@ -16,9 +16,8 @@ Asked for by people who host Crombolo. Read in the code at 0.112.0:
   a live-side section opens or *Try again* is pressed.
 - **The back office's live-update channel** (`server-events.ts`) sends to everyone connected. It keeps each socket's user, but has no
   way yet to send to some of them.
-- **The host's line for each extension** (story `828`) will go out of date in the same way.
 
-One signal for all of them saves each new place from needing its own.
+One signal for both, and for what comes later, saves each new place from needing its own.
 
 ## To decide, when planned
 
@@ -38,7 +37,7 @@ One signal for all of them saves each new place from needing its own.
 - [ ] What is shown changes in place, without moving focus or losing anything typed, and a screen reader is told of a changed label
       politely.
 - [ ] An unknown name is refused, saying which names there are.
-- [ ] `liveSite.between` and `liveSite.state` use it, and `828`'s lines where that is built.
+- [ ] `liveSite.between` and `liveSite.state` use it.
 - [ ] A `crombolo` command sends one, in a site's own folder and with `--profile`, `-o json` included; it is in the CLI reference and
       run by a test.
 - [ ] It is in the supported API, with `docs/bundles.md`, `docs/backoffice-hosting.md` and the release notes.
