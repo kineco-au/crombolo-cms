@@ -77,6 +77,13 @@ export const PANEL_STYLES = `
     align-items: baseline; margin: 0; padding: 10px 12px; }
   .kv dt { color: var(--soft); }
   .kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+  .lines { margin: 0; padding: 0; list-style: none; }
+  .lines li { padding: 9px 12px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+  .lines li:first-child { border-top: 0; }
+  .lines .said { display: grid; grid-template-columns: 120px 1fr max-content; gap: 10px;
+    align-items: baseline; }
+  .said .tag { margin: 0 4px 0 0; }
+  .said a { font-weight: 700; }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
   a { color: var(--uui-color-interactive, #8f3a20); }
 `

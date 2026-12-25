@@ -3,6 +3,7 @@
  * developer render makes, and how a value a component was given is written in it.
  * docs/rendering.md, "What drew a page".
  */
+import type { ReportHead } from './report-head.ts'
 import { namesASecret } from './secret-names.ts'
 
 /** Raised only when a report's parts change their meaning; a new part leaves it. */
@@ -108,6 +109,8 @@ export interface DeveloperReport {
   /** The whole render. */
   ms: number
   components: ReportComponent[]
+  /** What its head says (story 807); absent where no page was drawn. */
+  head?: ReportHead
 }
 
 /** What a render hands back for its report: all but what the server knows. */

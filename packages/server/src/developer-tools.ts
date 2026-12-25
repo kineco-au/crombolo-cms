@@ -22,9 +22,10 @@ import {
   WorkspaceFileRepository,
   WorkspaceRepository,
 } from '@crombolo/data'
-import type { DeveloperRenderResult } from '@crombolo/render'
+import type { DeveloperRenderResult, LanguageVersion } from '@crombolo/render'
 import type { CromboloConfig } from './config.ts'
 import type { RemoteContext } from './remote-context.ts'
+import { reportHead } from './report-head.ts'
 import { routeTable, write } from './route-table.ts'
 import { workspaceHeaderOf } from './workspace-header.ts'
 
@@ -81,6 +82,8 @@ export interface DeveloperRenderAsked {
   principal: Principal
   page: { key: string; name: string; type: string; culture: string | null; url: string | null }
   workspace?: Pick<Workspace, 'id' | 'key' | 'name'>
+  /** The page's languages and their addresses, which its head should link to. */
+  versions?: readonly LanguageVersion[]
 }
 
 /**
@@ -90,7 +93,7 @@ export interface DeveloperRenderAsked {
 export async function keepReport(
   db: Db,
   result: DeveloperRenderResult,
-  { principal, page, workspace }: DeveloperRenderAsked,
+  { principal, page, workspace, versions = [] }: DeveloperRenderAsked,
 ): Promise<DeveloperReport | undefined> {
   const { drawn } = result
   if (!drawn && result.status !== 'noTemplate') return undefined
@@ -126,6 +129,7 @@ export async function keepReport(
     ...(drawn?.error ? { error: drawn.error } : {}),
     ms: Math.round((drawn?.ms ?? 0) * 100) / 100,
     components: changed ? withChanged(components, changed) : components,
+    ...(result.status === 'ok' ? { head: await reportHead(db, result.html, versions) } : {}),
   }
   await keepDeveloperReport(db, principal.id, report)
   return report

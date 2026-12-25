@@ -16,6 +16,7 @@ export default class ContentInspect extends BaseCommand {
     '<%= config.bin %> content inspect /Home',
     '<%= config.bin %> content inspect /Home --workspace "Spring sale"',
     '<%= config.bin %> content inspect /Home --profile production -o json',
+    '<%= config.bin %> content inspect /Home --head',
   ]
   static override args = {
     page: Args.string({ required: true, description: 'the page: a path or a uuid' }),
@@ -28,6 +29,7 @@ export default class ContentInspect extends BaseCommand {
     }),
     culture: Flags.string({ summary: 'in this language', helpValue: '<code>' }),
     components: Flags.boolean({ summary: 'the components that drew it, which is the default' }),
+    head: Flags.boolean({ summary: 'what its head says, and what is missing from it' }),
   }
   static override access = 'site' as const
   static override section = 'code' as const
@@ -99,6 +101,45 @@ export default class ContentInspect extends BaseCommand {
             { name: 'children', type: 'array' },
           ],
         },
+      },
+      {
+        name: 'head',
+        type: 'object',
+        optional: true,
+        description: 'what the page’s head says; absent where no page was drawn',
+        fields: [
+          {
+            name: 'missing',
+            type: 'array',
+            description:
+              'title, description, canonical, a language with no link, or structured data that does not parse',
+            items: {
+              type: 'object',
+              fields: [
+                { name: 'kind', type: 'string' },
+                { name: 'culture', type: 'string', optional: true },
+                { name: 'name', type: 'string', optional: true },
+                { name: 'line', type: 'integer', optional: true },
+                { name: 'column', type: 'integer', optional: true },
+                { name: 'by', type: 'integer', optional: true, nullable: true },
+              ],
+            },
+          },
+          {
+            name: 'entries',
+            type: 'array',
+            description: 'each with the number of the drawing that wrote it, under by',
+            items: {
+              type: 'object',
+              fields: [
+                { name: 'kind', type: 'string' },
+                { name: 'name', type: 'string', optional: true },
+                { name: 'value', type: 'string' },
+                { name: 'by', type: 'integer', nullable: true },
+              ],
+            },
+          },
+        ],
       },
     ],
     errors: ['usage', 'auth', 'not_found', 'refused', 'unavailable'],

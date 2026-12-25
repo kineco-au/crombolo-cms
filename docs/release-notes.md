@@ -27,6 +27,10 @@ point at `docs/stories/`.
   props, what it drew and its time. For whoever has the Code permission, in development and where a production site turns the
   tools on as above. A preview link, a workspace's site and the live site never carry it. `docs/rendering.md`, "Developer
   tools in preview".
+- **What a page's head says (807).** *Head*, a tab of the developer tools, lists a page's title, description, canonical address,
+  the addresses of its other languages, sharing tags and structured data, each with the component that wrote it, and first what is
+  missing: any of the first three, a language with no link to it, and structured data that does not parse, with the line it stops
+  at. `crombolo content inspect <page> --head` prints the same. `docs/rendering.md`, "What a page's head says".
 - **Migration 169** (`AddDeveloperReports`) only adds: `developer_report`, which holds a report for five minutes.
 
 ## v0.111.1 — 2026-12-25
