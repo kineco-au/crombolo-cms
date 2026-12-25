@@ -63,7 +63,7 @@ export async function giveValue(
     if (!going) return true
     await workspaces.dropPage(to.id, node.id)
     await workspaces.dropSchedule(to.id, node.id)
-    return going.kind === 'trash' ? own.binAtMerge(key) : own.delete(key)
+    return going.kind === 'trash' ? own.binAtMerge(key) : own.delete(key, { accessChecked: true })
   }
   if (field === '@published') {
     const [there, here] = [await theirs.workspaceLiveness(key), await own.workspaceLiveness(key)]

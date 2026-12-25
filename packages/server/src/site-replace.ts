@@ -121,6 +121,7 @@ export async function pruneSite(
             tops.map((row) => String(row.unique_id)),
           )
         : new Set<string>()
+    if (mode === 'replace-all') await repo.dropAccess(tops.map((row) => String(row.unique_id)))
     for (const row of tops) {
       const key = String(row.unique_id)
       if (mode === 'replace-all') {

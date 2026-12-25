@@ -305,7 +305,7 @@ export function createWorkspaceCopy(
             p.targetParentId === null ? null : (parentKeys.get(p.targetParentId) ?? null),
           )
         else if (p.kind === 'trash') await repo.binAtMerge(page.page)
-        else if (p.kind === 'delete') await repo.delete(page.page)
+        else if (p.kind === 'delete') await repo.delete(page.page, { accessChecked: true })
     })
   }
 

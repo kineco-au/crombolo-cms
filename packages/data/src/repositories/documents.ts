@@ -4903,6 +4903,45 @@ export class DocumentRepository {
    * A delete in a workspace: a page made there goes, with its branch; a Main
    * page is recorded as going, and goes at merge (story 375).
    */
+  /**
+   * Story 816: the rules of the pages in these branches, taken away before they are deleted one
+   * by one, as a page's sign-in page may go before it does. Those beneath `staying` keep theirs.
+   */
+  async dropAccess(keys: readonly string[], staying: readonly string[] = []): Promise<void> {
+    if (this.kind !== 'document' || this.#workspace !== undefined || keys.length === 0) return
+    const idsOf = async (some: readonly string[]) => {
+      const out = new Set<string>()
+      for (const part of inChunks(new Set(some.map(normaliseUuid))))
+        for (const node of await this.#nodes.byKeys(part)) out.add(String(node.id))
+      return out
+    }
+    const [going, kept] = [await idsOf(keys), await idsOf(staying)]
+    const under = (path: string, of: ReadonlySet<string>) =>
+      path.split(',').some((id) => of.has(id))
+    const rules = (
+      await this.#db.q
+        .selectFrom('public_access as a')
+        .innerJoin('node as n', 'n.id', 'a.node_id')
+        .select(['a.id', 'n.path'])
+        .execute()
+    ).filter(({ path }) => under(String(path), going) && !under(String(path), kept))
+    if (rules.length === 0) return
+    await dropRules(
+      this.#db,
+      rules.map(({ id }) => Number(id)),
+    )
+    await this.#publicAccessChanged(this.#db)
+  }
+
+  /** The other servers read a page's rule again. */
+  async #publicAccessChanged(tx: Db): Promise<void> {
+    await appendCacheInstruction(tx, {
+      kind: 'content',
+      payload: { publicAccess: true },
+      by: this.#nodeId,
+    })
+  }
+
   async #removeInWorkspace(
     key: string,
     kind: 'trash' | 'delete',
@@ -5025,12 +5064,7 @@ export class DocumentRepository {
       if (!node) return false
       if (!options.accessChecked) await this.#child(tx).#assertAccess('delete', [node])
       const { rules } = await deleteNodeRows(tx, { branch: node })
-      if (rules)
-        await appendCacheInstruction(tx, {
-          kind: 'content',
-          payload: { publicAccess: true },
-          by: this.#nodeId,
-        })
+      if (rules) await this.#publicAccessChanged(tx)
       // A page deleted from the bin was never served, but an item deleted
       // directly may have been: every node is told (story 174).
       await this.#child(tx).#instructContent(node.key)
@@ -8526,6 +8560,13 @@ async function keepWorkspacePages(tx: Db, branch: Pick<NodeRow, 'id' | 'path'>):
   }
 }
 
+async function dropRules(tx: Db, ids: readonly number[]): Promise<void> {
+  for (const some of inChunks(ids)) {
+    await tx.q.deleteFrom('public_access_rule').where('public_access_id', 'in', some).execute()
+    await tx.q.deleteFrom('public_access').where('id', 'in', some).execute()
+  }
+}
+
 /**
  * Every row a node owns, then the node, for a branch (`branch`: the node and all
  * below it, by path) or a set of nodes (`ids`), a statement per table over the
@@ -8613,10 +8654,7 @@ export async function deleteNodeRows(
   const rules = (
     await tx.q.selectFrom('public_access').select('id').where('node_id', 'in', nodes()).execute()
   ).map((row) => Number(row.id))
-  for (const some of inChunks(rules)) {
-    await tx.q.deleteFrom('public_access_rule').where('public_access_id', 'in', some).execute()
-    await tx.q.deleteFrom('public_access').where('id', 'in', some).execute()
-  }
+  await dropRules(tx, rules)
   await tx.q
     .deleteFrom('media_access_rule')
     .where('media_access_id', 'in', (eb) =>

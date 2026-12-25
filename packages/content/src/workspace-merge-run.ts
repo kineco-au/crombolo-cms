@@ -1538,6 +1538,7 @@ async function apply(
     }
     await out.written()
   }
+  let rulesDropped = false
   for (let n = 0; n < plan.pending.length; n++) {
     const sorts = []
     for (; plan.pending[n]?.pending.kind === 'sort'; n++) {
@@ -1556,13 +1557,12 @@ async function apply(
     // Story 411: so does one moved to the bin, which the bin may empty before the change is taken.
     if (pending.kind === 'delete' || pending.kind === 'trash') {
       const doc = await shared.byKey(key)
-      const rule = (pending.objectKind ?? 'document') === 'document' && (await rules.ruleOf(key))
       if (doc)
         out.removed.push({
           path: `${REMOVED_PAGE_PREFIX}${key}`,
           kind: 'page',
           class: 'none',
-          before: JSON.stringify(rule ? { ...doc, access: rule } : doc),
+          before: JSON.stringify(doc),
           after: null,
         })
     }
@@ -1598,6 +1598,13 @@ async function apply(
         await shared.moveToRecycleBin(key, { accessChecked: true })
       await record({ type: 'trashed', key })
     } else if (pending.kind === 'delete') {
+      if (!rulesDropped) {
+        rulesDropped = true
+        const still = plan.pending.slice(n).flatMap(({ pending: p }) => (p.key ? [p] : []))
+        const of = (kind: string) =>
+          still.flatMap((p) => (p.kind === kind ? [p.key as string] : []))
+        await sharedAll.ofKind('document').dropAccess(of('delete'), of('move'))
+      }
       await shared.delete(key, { accessChecked: true })
       await record({ type: 'deleted', key, name: pending.name })
     }

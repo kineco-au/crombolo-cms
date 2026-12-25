@@ -978,10 +978,9 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
   /** Pages deleted for good as one removal: a page and its sign-in page may go together. */
   const deleteTogether = async (tx: DocumentRepository, going: readonly NodeRow[]) => {
     const gone: Array<{ key: string; name: string | null }> = []
-    await tx.assertAccess(
-      'delete',
-      going.map((node) => node.key),
-    )
+    const keys = going.map((node) => node.key)
+    await tx.assertAccess('delete', keys)
+    await tx.dropAccess(keys)
     for (const node of going)
       if (await tx.delete(node.key, { accessChecked: true }))
         gone.push({ key: node.key, name: node.text ?? null })
@@ -1640,9 +1639,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         if (covered) return covered
       }
       // Story 411: one deleted from outside the bin, as it stood, for its change to carry.
-      const stood = node.trashed ? undefined : await repo.byKey(key)
-      const rule = stood && (await new PublicAccessRepository(db).ruleOf(key))
-      const was = stood && rule ? { ...stood, access: rule } : stood
+      const was = node.trashed ? undefined : await repo.byKey(key)
       const removed = await heldByAccess(actor, () =>
         commit(
           actor,

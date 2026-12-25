@@ -589,6 +589,38 @@ export const item = route('/shop/:id', { GET: () => ok(1) })
     expect(await new ExtensionItemRepository(db).removedTypes()).toEqual([])
   }, 120_000)
 
+  test('stays, all of it, while a page outside signs in on one of its pages (story 816)', async () => {
+    const { h, db, admin, install, type } = await site({ pages: home })
+    expect((await install(SHOP)).ok).toBe(true)
+    const members = '5a0b6f3e-4c1d-4e2a-9b7c-0d1e2f3a4c08'
+    await (await documents(db)).createAndPublish(draft(members, type, null, 'Members'), null)
+    expect((await h.post(`${V1}/member-group`, { name: 'Subscribers' })).status).toBe(201)
+    const rule = (login: string) => ({
+      memberUserNames: [],
+      memberGroupNames: ['Subscribers'],
+      loginDocument: { id: login },
+      errorDocument: { id: login },
+    })
+    const at = `${V1}/document/${members}/public-access`
+    expect((await h.post(at, rule(WIDGET))).status).toBeLessThan(300)
+    const says =
+      '@acme/shop was not removed. Used as the sign-in or no-access page of "Members". Give that page another first.'
+    const refused = await admin.uninstall(ACTOR, '@acme/shop')
+    expect(refused).toMatchObject({ ok: false, message: says })
+    const withContent = await admin.uninstall(ACTOR, '@acme/shop', { dropContent: true })
+    expect(withContent.ok).toBe(false)
+    expect(withContent.message).toContain('Used as the sign-in or no-access page of "Members".')
+    expect((await admin.installed()).items.some((item) => item.id === 'acme-shop')).toBe(true)
+    for (const page of [extensionRootKey('@acme/shop'), CATALOGUE, WIDGET])
+      expect((await nodeOf(db, page))?.trashed).toBe(false)
+
+    const other = '5a0b6f3e-4c1d-4e2a-9b7c-0d1e2f3a4c09'
+    await (await documents(db)).createAndPublish(draft(other, type, null, 'Other'), null)
+    expect((await h.put(at, rule(other))).status).toBe(200)
+    const removed = await admin.uninstall(ACTOR, '@acme/shop', { dropContent: true })
+    expect(removed.ok, removed.message).toBe(true)
+  }, 120_000)
+
   test('installed again with its root in the bin, the root comes back', async () => {
     const { db, admin, install } = await site({ pages: home })
     expect((await install(SHOP)).ok).toBe(true)

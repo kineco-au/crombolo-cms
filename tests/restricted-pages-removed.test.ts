@@ -110,6 +110,9 @@ describe(`a page others use to sign in stays (${dialectUnderTest}, story 816)`, 
 
   test('with the restricted page in the bin it follows, and is deleted after it or with it', async () => {
     const s = await site()
+    const own = await s.page('Bound')
+    await s.restrict(own, { login: s.members, denied: s.members })
+    await done(await s.trash(own))
     await done(await s.trash(s.members))
     await done(await s.trash(s.login))
     await refused(
@@ -212,8 +215,22 @@ describe(`in a workspace (${dialectUnderTest}, story 816)`, () => {
       await done(await s[remove](page, work))
       await done(await publish(s, work))
     }
+    // Both at once, the sign-in page first, and one moved out of its branch keeping its rule.
+    const area = await s.page('Area')
+    const [login, club, staying] = [
+      await s.page('Area sign-in', area),
+      await s.page('Club'),
+      await s.page('Staying', area),
+    ]
+    await s.restrict(club, { login, denied: login })
+    await s.restrict(staying)
+    const work = await opened(s, 'Both')
+    await done(await s.del(club, work))
+    await done(await s.send('PUT', `${V1}/document/${staying}/move`, { target: null }, work))
+    await done(await s.del(area, work))
+    await done(await publish(s, work))
     // In the bin a page keeps its rule; deleted, it is gone.
-    expect(await s.rules()).toEqual(['Members', 'Trashed'])
+    expect(await s.rules()).toEqual(['Members', 'Trashed', 'Staying'])
   }, 60_000)
 
   test('a page Main or the workspace uses is not removed there', async () => {

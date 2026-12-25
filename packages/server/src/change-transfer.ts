@@ -1034,7 +1034,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           normaliseUuid(i.path.slice(REMOVED_PAGE_PREFIX.length)),
           JSON.parse(i.before as string),
         ]),
-    ) as Map<string, DocumentAggregate & { access?: PageAccess }>
+    ) as Map<string, DocumentAggregate>
     // Story 395: a page's schedule, as the change set it.
     const schedules = new Map(
       items
@@ -1152,10 +1152,6 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         if (page.before) page.before.access = rule.before
         if (page.after) page.after.access = rule.after
       }
-      // Story 816: a page brought back comes back to those who might see it.
-      const had = action === 'delete' && removed.get(normaliseUuid(row.nodeKey))?.access
-      if (had && page.before && page.before.access === undefined)
-        page.before.access = pageAccess(had)
       const place = places.get(normaliseUuid(row.nodeKey))
       if (place) placeOn(page, place)
       // Story 782: read from the event the change left, as `before` is published as it is now.
