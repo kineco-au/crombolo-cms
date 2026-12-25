@@ -30,8 +30,9 @@ import type {
 } from '@crombolo/render'
 import { linesHere, recordIntercepted, withPageStylesheet } from '@crombolo/render'
 import type { CommerceCache } from './commerce-cache.ts'
-import { buildWorkspaceIslands } from './island-builds.ts'
+import { buildWorkspaceIslands, type IslandBuilder } from './island-builds.ts'
 import type { MiddlewareClock } from './middleware.ts'
+import { processEndings } from './process-endings.ts'
 import { scratchNodeOf } from './scratch-pages.ts'
 import type {
   ChildAfter,
@@ -234,8 +235,10 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
   const running = new Map<string, Running>()
   let next = 1
   let paused = false
-  /** The process ids building islands now. */
-  const builders = new Set<number>()
+  let closed = false
+  const endings = processEndings()
+  /** The processes building islands now. */
+  const builders = new Set<IslandBuilder>()
 
   const pausedAnswer = (): ProcessRender => ({
     type: 'rendered',
@@ -268,7 +271,12 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
     one.asking.clear()
     one.afters.clear()
     one.stopped.abort()
-    one.proc.kill()
+    endings.end(one.proc)
+  }
+
+  /** Once those stopped have gone, and the builds of their islands, which are killed with them. */
+  const gone = async () => {
+    await Promise.all([endings.gone(), ...[...builders].map((one) => one.exited)])
   }
 
   const sweep = () => {
@@ -323,7 +331,6 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
   /** Story 755: builds the islands of a generation its process has taken, which waits for them. */
   async function build(one: Running, hash: string) {
     const dir = workspaceGeneration(options.componentsCacheDir, one.workspace.key, String(hash))
-    let pid: number | undefined
     if (dir)
       await buildWorkspaceIslands({
         workspace: one.workspace,
@@ -332,10 +339,9 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
         // Within the time of the page that waits for it.
         limitMs: options.renderMs / 2,
         signal: one.stopped.signal,
-        onPid(started) {
-          if (started !== undefined) builders.add(started)
-          else if (pid !== undefined) builders.delete(pid)
-          pid = started
+        onStarted(builder) {
+          builders.add(builder)
+          void builder.exited.finally(() => builders.delete(builder))
         },
       })
     if (running.get(one.workspace.key) === one)
@@ -953,18 +959,20 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
     pidOf: (key: string) => running.get(key)?.proc.pid,
 
     /** The process ids running now, those building islands among them. */
-    pids: () => [...[...running.values()].map((one) => one.proc.pid), ...builders],
+    pids: () => [
+      ...[...running.values()].map((one) => one.proc.pid),
+      ...[...builders].map((one) => one.pid),
+    ],
 
     /**
      * Stops them all and waits for them to go. While paused none is started: their pages
      * answer `PreviewsPausedError`.
      */
     async pause(off: boolean): Promise<void> {
-      paused = off
+      paused = off || closed
       if (!off) return
-      const gone = [...running.values()].map((one) => one.proc.exited)
       for (const key of [...running.keys()]) stop(key, PREVIEWS_PAUSED, false, true)
-      await Promise.race([Promise.all(gone), Bun.sleep(2_000)])
+      await gone()
     },
 
     get size(): number {
@@ -974,10 +982,13 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
     /** Checks the limits now, as the timer does. */
     sweep,
 
-    /** Stops them all, as the node stops. */
-    close(): void {
+    /** Stops them all as the node stops, starting no more, and waits for them to go. */
+    async close(): Promise<void> {
       clearInterval(timer)
+      closed = true
+      paused = true
       for (const key of [...running.keys()]) stop(key, 'The site is stopping.')
+      await gone()
     },
   }
 }

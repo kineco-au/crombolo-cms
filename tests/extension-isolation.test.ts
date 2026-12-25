@@ -368,6 +368,56 @@ describe('an extension that cannot run apart from the CMS', () => {
     }
   }, 60_000)
 
+  // Windows has no asking: a process there is ended outright.
+  test.skipIf(process.platform === 'win32')(
+    'story 818: one that ignores being asked to end is killed, whether or not it was asked just before',
+    async () => {
+      const dir = siteDeclaring('extension-isolation-stubborn', {
+        '@acme/stubborn': {
+          json: {
+            exports: './index.js',
+            crombolo: { id: 'stubborn', name: 'Stubborn', server: 'stubborn' },
+          },
+          files: {
+            'index.js': `Deno.addSignalListener('SIGTERM', () => {})\nexport function stubborn() { return { id: 'stubborn', section: 'settings', capabilities: [] } }\n`,
+          },
+        },
+      })
+      const [pkg] = discoverBundles(dir).bundles
+      const extension = new ExtensionProcess({
+        pkg: pkg as never,
+        siteDir: dir,
+        home: join(dir, '.crombolo', 'extensions', 'stubborn'),
+        settings: {},
+        dialect: 'sqlite',
+        origins: [],
+        log: { info() {}, warn() {}, error() {} },
+      })
+      const alive = (pid: number) => {
+        try {
+          process.kill(pid, 0)
+          return true
+        } catch {
+          return false
+        }
+      }
+      await extension.start()
+      const pid = extension.pid as number
+      const resting = extension.rest(0)
+      expect(extension.pid).toBeUndefined()
+      expect(alive(pid)).toBe(true)
+      const asked = Date.now()
+      await extension.stop()
+      const took = Date.now() - asked
+      expect(alive(pid)).toBe(false)
+      expect(took).toBeGreaterThan(1_500)
+      expect(took).toBeLessThan(3_500)
+      expect(await resting).toBe(true)
+      await extension.stop()
+    },
+    60_000,
+  )
+
   test('one that dies as its code loads is reported in its own words, not as a broken pipe', async () => {
     // It throws before it reads its first message, so the CMS's write to it may fail: that
     // failure is not the reason, and must not hide what the extension wrote on its way out.

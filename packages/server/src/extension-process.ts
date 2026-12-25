@@ -46,6 +46,7 @@ import type { BundleCaller, BundleLog, ServerBundle } from './bundles.ts'
 import { type ActivityRecorder, personOf, timed } from './extension-activity.ts'
 import { extensionSqlProblem } from './extension-sql.ts'
 import { LIVE_SITE_HANDLER_MS } from './live-site.ts'
+import { processEndings } from './process-endings.ts'
 
 /** The Deno binary the `deno` package installed for this platform, or `CROMBOLO_DENO`. */
 export function denoBinary(): string {
@@ -281,6 +282,7 @@ export class ExtensionProcess {
   #options: ExtensionProcessOptions
   #serverFile: string | undefined
   #child: ReturnType<typeof Bun.spawn> | undefined
+  #endings = processEndings()
   #starting: Promise<void> | undefined
   #pending = new Map<number, Pending>()
   #replies = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>()
@@ -324,12 +326,16 @@ export class ExtensionProcess {
   }
 
   async #ensure(): Promise<void> {
-    if (this.#stopped) throw new ExtensionCallError(`The extension ${this.id} has been stopped.`)
+    this.#refuseStopped()
     if (this.#child) return
     this.#starting ??= this.#spawn().finally(() => {
       this.#starting = undefined
     })
     return this.#starting
+  }
+
+  #refuseStopped() {
+    if (this.#stopped) throw new ExtensionCallError(`The extension ${this.id} has been stopped.`)
   }
 
   async #spawn(): Promise<void> {
@@ -342,6 +348,7 @@ export class ExtensionProcess {
     const { pkg, home } = this.#options
     const build = join(home, 'build')
     this.#serverFile ??= await buildExtension(pkg, this.#options.siteDir, build)
+    this.#refuseStopped()
     const child = Bun.spawn(
       [
         denoBinary(),
@@ -483,7 +490,7 @@ export class ExtensionProcess {
   #kill() {
     const child = this.#child
     this.#child = undefined
-    child?.kill()
+    if (child) this.#endings.end(child)
   }
 
   #touch() {
@@ -509,17 +516,16 @@ export class ExtensionProcess {
     if (Date.now() - this.#usedAt < unusedMs) return false
     clearTimeout(this.#idle)
     this.#kill()
-    await child.exited
+    await this.#endings.gone()
     return true
   }
 
-  /** Stops it for good: the server is closing. */
+  /** Stops it for good, once each process it had has gone: the server is closing. */
   async stop(): Promise<void> {
     this.#stopped = true
     clearTimeout(this.#idle)
-    const child = this.#child
     this.#kill()
-    await child?.exited
+    await this.#endings.gone()
   }
 
   /** Stops it once what it is answering is answered, or has had a call's time: another took its place. */

@@ -565,6 +565,39 @@ test('what runs in the browser: client modules, those an <Island> mounts, and wh
   expect(changesBrowserCode(files, new Map())).toBe(false)
 })
 
+/** Code run as an island is built, which never ends. */
+const FOREVER = 'export const forever = () => { while (true) {} }\n'
+const FOREVER_MAP = `import { forever } from '../shared/forever.ts' with { type: 'macro' }
+export default forever()
+`
+
+const gone = (pid: number) => {
+  try {
+    process.kill(pid, 0)
+    return false
+  } catch {
+    return true
+  }
+}
+
+test('closing the workspaces’ processes ends a build of their islands, and waits for it', async () => {
+  const s = await site()
+  const key = await s.opened('Spring sale', {
+    '/content-types/contentPage.tsx': MAP_PAGE,
+    '/shared/forever.ts': FOREVER,
+    '/client/map.ts': FOREVER_MAP,
+  })
+  const processes = s.h.server.workspaceProcesses
+  const drawing = s.h.call(`${WORKSPACES}/${key}/render?path=/`)
+  for (let n = 0; n < 500 && (processes?.pids().length ?? 0) < 2; n++) await Bun.sleep(20)
+  const pids = processes?.pids() ?? []
+  expect(pids).toHaveLength(2)
+  await processes?.close()
+  expect(pids.map(gone)).toEqual([true, true])
+  expect(processes?.pids()).toEqual([])
+  await drawing
+}, 30_000)
+
 describe('a build of a workspace’s islands', () => {
   test('waits for the one before it, and Main’s goes before the workspaces’ that wait', async () => {
     const order: string[] = []
@@ -597,13 +630,12 @@ describe('a build of a workspace’s islands', () => {
     configureLogging({ logsDir: logs, level: 'info', console: false })
     const dir = join(root, '0123456789abcdef')
     mkdirSync(join(dir, 'client'), { recursive: true })
-    // Code run as it is built, which never ends.
-    writeFileSync(join(dir, 'forever.ts'), 'export const forever = () => { while (true) {} }\n')
+    writeFileSync(join(dir, 'forever.ts'), FOREVER)
     writeFileSync(
       join(dir, 'client', 'map.ts'),
       "import { forever } from '../forever.ts' with { type: 'macro' }\nexport default forever()\n",
     )
-    const pids: Array<number | undefined> = []
+    const pids: number[] = []
     const build = (limitMs: number, signal?: AbortSignal) =>
       buildWorkspaceIslands({
         workspace: { key: 'k', name: 'Spring sale' },
@@ -611,19 +643,11 @@ describe('a build of a workspace’s islands', () => {
         development: false,
         limitMs,
         ...(signal ? { signal } : {}),
-        onPid: (pid) => pids.push(pid),
+        onStarted: ({ pid }) => pids.push(pid),
       })
-    const gone = (pid: number | undefined) => {
-      try {
-        process.kill(pid as number, 0)
-        return false
-      } catch {
-        return true
-      }
-    }
     await build(1_000)
-    expect(pids).toEqual([expect.any(Number), undefined])
-    expect(gone(pids[0])).toBe(true)
+    expect(pids).toEqual([expect.any(Number)])
+    expect(gone(pids[0] as number)).toBe(true)
     expect(linesIn(logs)).toHaveLength(1)
     expect(linesIn(logs)[0]).toMatchObject({
       workspace: 'Spring sale',
@@ -635,8 +659,8 @@ describe('a build of a workspace’s islands', () => {
     const building = build(20_000, stopped.signal)
     setTimeout(() => stopped.abort(), 300)
     await building
-    expect(pids).toHaveLength(4)
-    expect(gone(pids[2])).toBe(true)
+    expect(pids).toHaveLength(2)
+    expect(gone(pids[1] as number)).toBe(true)
     expect(linesIn(logs)).toHaveLength(1)
   }, 20_000)
 })

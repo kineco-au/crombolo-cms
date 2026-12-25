@@ -226,6 +226,44 @@ describe(`a workspace's own process (${dialectUnderTest})`, () => {
   }, 10_000)
 })
 
+const STUBBORN_VIEW = `process.on('SIGTERM', () => {})\n${PID_VIEW}`
+
+describe(`closing the workspaces' processes (${dialectUnderTest})`, () => {
+  test('waits for each, killing together those that ignore being asked, and starts no more', async () => {
+    const { h, opened, rendered, saveView } = await site()
+    const processes = h.server.workspaceProcesses
+    const pids: number[] = []
+    const keys: string[] = []
+    for (const name of ['First', 'Second', 'Third']) {
+      const { key } = await opened(name)
+      await saveView('/parts/heading.tsx', STUBBORN_VIEW, key)
+      pids.push(pidIn((await rendered(key)).html))
+      keys.push(key)
+    }
+    expect(pids.every(alive)).toBe(true)
+    // Asked to end just before, and still ending.
+    processes?.stop(keys[0] as string)
+    expect(alive(pids[0] as number)).toBe(true)
+
+    const asked = Date.now()
+    await Promise.all([processes?.close(), processes?.close()])
+    expect(pids.some(alive)).toBe(false)
+    expect(Date.now() - asked).toBeLessThan(3_500)
+
+    await processes?.close()
+    await processes?.pause(false)
+    expect((await rendered(keys[1] as string)).status).toBe('paused')
+    expect(processes?.size).toBe(0)
+  }, 20_000)
+
+  test('with none running, there is nothing to wait for', async () => {
+    const { h } = await site()
+    await h.server.workspaceProcesses?.close()
+    await h.server.workspaceProcesses?.close()
+    expect(h.server.workspaceProcesses?.size).toBe(0)
+  })
+})
+
 type Listed = {
   key: string
   name: string | null

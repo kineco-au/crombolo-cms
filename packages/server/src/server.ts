@@ -10323,7 +10323,7 @@ export async function createServer(
       previewHub.stop()
       watcher?.close()
       viewWatcher?.close()
-      workspaceProcesses?.close()
+      await workspaceProcesses?.close()
       siteAssets.close()
       publicFiles.close()
       typeWatch?.stop()

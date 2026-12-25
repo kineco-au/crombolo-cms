@@ -28,6 +28,8 @@ export async function inBuildTurn<T>(build: () => Promise<T>, first = false): Pr
   }
 }
 
+export type IslandBuilder = Pick<Bun.Subprocess, 'pid' | 'exited'>
+
 export interface WorkspaceIslandBuild {
   workspace: { key: string; name?: string }
   /** The generation's folder. */
@@ -37,8 +39,8 @@ export interface WorkspaceIslandBuild {
   limitMs: number
   /** Aborted when the workspace's process stops. */
   signal?: AbortSignal
-  /** Told the build's process id, and undefined once it has ended. */
-  onPid?: (pid: number | undefined) => void
+  /** Told of the build's process as it starts. */
+  onStarted?: (builder: IslandBuilder) => void
 }
 
 /** Why it did not build, or undefined where it did, or where nobody waits for it any more. */
@@ -52,15 +54,11 @@ async function buildInChild(options: WorkspaceIslandBuild): Promise<string | und
       ['bun', BUILDER, options.dir, options.development ? 'development' : 'production'],
       { stdin: 'ignore', stdout: 'pipe', stderr: 'ignore', signal, killSignal: 'SIGKILL' },
     )
-    options.onPid?.(child.pid)
-    try {
-      const [said, code] = await Promise.all([new Response(child.stdout).text(), child.exited])
-      if (code === 0 || options.signal?.aborted) return undefined
-      if (late.aborted) return tooLong
-      return said.trim() || `The build stopped on its own (${child.signalCode ?? code}).`
-    } finally {
-      options.onPid?.(undefined)
-    }
+    options.onStarted?.(child)
+    const [said, code] = await Promise.all([new Response(child.stdout).text(), child.exited])
+    if (code === 0 || options.signal?.aborted) return undefined
+    if (late.aborted) return tooLong
+    return said.trim() || `The build stopped on its own (${child.signalCode ?? code}).`
   })
 }
 
