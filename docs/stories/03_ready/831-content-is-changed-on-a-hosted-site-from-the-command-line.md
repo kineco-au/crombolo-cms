@@ -34,19 +34,39 @@ and `access`; every `workspace` command; and `push`, `pull` and `import`, which 
 So a workspace can be opened, sent and published on a hosted site from the command line, but no page can be changed in
 it from there. A change is made in the back office, or in a copy of the site and pushed.
 
-## To decide, when planned
+## Decided
 
-- **One story or several.** Pages and publishing; blocks, menus and blueprints; the recycle bin and media; translations.
-  They share the protocol's shape and the sign-in, and little else.
-- **Publishing straight to a hosted site.** `349` said yes, as the person, with their permissions and the site's
-  workflows; `240` refused it. Where Main takes changes only from a workspace, `--workspace` and `--to-main` already say
-  what happens in a site's folder.
-- **What a CI job may do.** A CI token is refused for anything that changes people or decides an approval (story `160`).
-  Whether it may change or remove content is not decided.
-- **Asking first.** Whether a command that removes something on a hosted site says what it would do and waits for
-  `--yes`, as `workspace publish` does.
-- **Files read from here.** `media import` and `content update --set-file` send what is on this computer: as a push's media
-  goes, or another way.
+Planned 2026-12-25 with the maintainer.
+
+- **One story,** not split by area: every command in the context, in one release.
+- **Publishing straight to a hosted site is allowed,** under the rules of a site's own folder: `content publish` and
+  `content unpublish` act there as the person, with their permissions and the site's workflows. *A hosted site is not
+  published from here* goes.
+- **Where Main takes changes only from a workspace** (`mainWorkspaceOnly`), the hosted site refuses a direct change as it
+  does every other, in its own words. `--workspace <name>` keeps the change in a workspace there, and `--to-main` on
+  `content publish`, `unpublish` and `update` asks the site to make it through a workspace named after the page and
+  publish that at once, as in a folder. The other commands have no `--to-main` there, as they have none in a folder.
+
+Chosen, following what exists:
+
+- **The hosted site does the work.** Each operation's code moves out of the command line's package to where the server
+  can run it, so a folder and a hosted site run the same code and answer the same. One request for each operation, each
+  behind a capability.
+- **Pages are named by path or key** on a hosted site, as in a folder.
+- **`--workspace` names a workspace on the hosted site.**
+- **CI is refused,** as it is for an undo: these act for a person.
+- **Asking first is as in a folder:** `recycle-bin empty` asks without `--yes`; `content delete` does not.
+- **Files read here:** `--set-file` is read and sent as text; `media import` sends its files as `media update` sends one.
+
+## Plan
+
+1. **Move the operations** out of `packages/cli/src/support` (`pages.ts`, `tree.ts`, and what blocks, menus, blueprints,
+   media and the dictionary use), behaviour unchanged, proved by the tests there are.
+2. **The hosted site's side:** the routes, their capabilities, the conformance checks.
+3. **`--profile` and `--env`** on each command, pages first, then blocks, menus and blueprints, media, translations.
+4. **Publishing,** `--to-main` included, and `recycle-bin empty`.
+5. **The guard:** the test that lists every command that changes content and has no `--profile`.
+6. **Docs:** `docs/remote-protocol.md`, the CLI reference, `docs/workflows.md`, release notes.
 
 ## Acceptance criteria
 
@@ -60,8 +80,9 @@ it from there. A change is made in the back office, or in a copy of the site and
 - [ ] The routes are in `docs/remote-protocol.md`, each behind a capability, with a conformance check.
 - [ ] A test lists every command that changes content and has no `--profile`, with why, so the next one is noticed.
 - [ ] The commands are in the CLI reference, and a test runs each against a hosted site.
-- [ ] `docs/workflows.md` no longer says a hosted site is not published from the command line, if that is what is
-      decided.
+- [ ] `content publish` and `unpublish` act on a hosted site; where Main takes changes only from a workspace they are
+      refused as in a folder, and `--to-main` and `--workspace` work there. `docs/workflows.md` says so.
+- [ ] A CI job is refused each of them.
 - [ ] Tests on SQLite and Postgres, and release notes.
 
 ## Not in it
