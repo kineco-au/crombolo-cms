@@ -87,7 +87,10 @@ export const mark = defineRequestMiddleware(
     await confirmPublish(page)
     await expect.poll(says, { timeout: 20_000 }).toBe(region)
   } finally {
-    await page.evaluate(() => sessionStorage.removeItem('crombolo.workspace'))
+    // Publishing leaves the workspace, which loads the page again.
+    await expect(() =>
+      page.evaluate(() => sessionStorage.removeItem('crombolo.workspace')),
+    ).toPass()
     for (const file of ['shop', 'region'])
       await page.request.delete(`${FILES}/${encodeURIComponent(`/middleware/${word}-${file}.ts`)}`)
   }

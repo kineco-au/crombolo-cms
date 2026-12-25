@@ -53,9 +53,22 @@ async function save(page: Page, key: string, title: string, workspace?: string) 
   expect(saved.ok(), await saved.text()).toBe(true)
 }
 
+const opens: string[] = []
+
+// One left that can't be published is in the Inbox of every test after these.
+test.afterEach(async ({ page }) => {
+  for (const key of opens.splice(0)) {
+    // Refused where it has no time; a scheduled one can't be discarded.
+    await page.request.post(`${WORKSPACES}/${key}/unschedule`)
+    const gone = await page.request.delete(`${WORKSPACES}/${key}`)
+    expect(gone.ok(), await gone.text()).toBe(true)
+  }
+})
+
 async function workspace(page: Page, name: string, key: string, title: string): Promise<string> {
   const opened = await page.request.post(WORKSPACES, { data: { name } })
   const made = ((await opened.json()) as { key: string }).key
+  opens.push(made)
   await save(page, key, title, made)
   return made
 }
@@ -69,7 +82,12 @@ test('a page in the way of a scheduled workspace is asked about, then published'
   page,
   diagnostics,
 }) => {
-  diagnostics.allowed.push('Tree context is not set', 'repository is missing', '409')
+  diagnostics.allowed.push(
+    'Tree context is not set',
+    'repository is missing',
+    '409',
+    'changes this on 2 January 2090',
+  )
   const word = Math.random().toString(36).slice(2, 7)
   await signIn(page)
   const key = await homePage(page, `Prices ${word}`)

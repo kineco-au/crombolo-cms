@@ -439,6 +439,8 @@ test('Publish with descendants over a page a workflow covers keeps the change in
       }
     ).items.filter((w) => w.name === MERGE_ONLY_MENU_PAGE && w.state === 'open')
     expect(kept.map((w) => Boolean(w.sent))).toEqual([false])
+    // What the page still asks for in the workspace would answer 404 once it is gone.
+    await settle(page)
     const discarded = await page.request.delete(`${site}${WORKSPACES}/${kept[0]?.key}`)
     expect(discarded.ok(), await discarded.text()).toBe(true)
   } finally {
@@ -448,7 +450,10 @@ test('Publish with descendants over a page a workflow covers keeps the change in
 
 test('Publish with descendants, then Unpublish, go to Main in one step (story 778)', async ({
   page,
+  diagnostics,
 }) => {
+  // The page's live version, asked for as it is taken down.
+  diagnostics.allowed.push('/published')
   const site = MERGE_ONLY_URL
   await signInTo(page, site)
   const { key, title } = await openPage(page, site, MERGE_ONLY_MENU_PAGE)
