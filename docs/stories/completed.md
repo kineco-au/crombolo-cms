@@ -105,6 +105,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `809` | Sign in again without a pop-up | should | M | done | 808 |
 | `829` | What is shown of the live site stays current | should | S | done | 545 |
 | `830` | A host says that this site needs attention | should | S | done | 545 |
+| `582` | Click a part of the preview to edit it | should | XL | done | 466, 800, 801, 807 |
 
 ### Epic D — Members and identity
 

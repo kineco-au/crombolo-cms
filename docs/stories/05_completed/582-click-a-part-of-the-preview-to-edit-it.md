@@ -84,7 +84,7 @@ An empty field has nothing to click. A click on a part of another page asks befo
 - [x] It is as the approved design shows, a narrow window included.
 - [x] No `crombolo` command: it adds no operation, only a way to reach the editor. `components check` reports a template
       whose output cannot be matched.
-- [ ] Unit tests for the marks and what a click resolves to; a browser test of the whole journey.
+- [x] Unit tests for the marks and what a click resolves to; a browser test of the whole journey. (The browser test runs in CI.)
 - [x] `docs/rendering.md` and `docs/writing-components.md` say how a field is found, and what stops it. Release notes.
 
 ## Implementation
