@@ -8,9 +8,11 @@ import {
   DEVELOPER_REPORT_VERSION,
   type DeveloperReport,
   type ReportComponent,
+  type ReportDrawing,
 } from '@crombolo/common'
 import { ObjectTypes } from '@crombolo/core'
 import {
+  ContentTypeRepository,
   type Db,
   describeRefFailure,
   developerReport,
@@ -56,6 +58,25 @@ const withChanged = (
     children: withChanged(one.children, changed),
   }))
 
+const drawingsIn = (components: readonly ReportComponent[]): ReportDrawing[] =>
+  components.flatMap((one) => [...one.drawings, ...drawingsIn(one.children)])
+
+/** Says what the type of each page and block drawn is called. */
+async function nameTypes(
+  db: Db,
+  components: readonly ReportComponent[],
+  workspace: Pick<Workspace, 'id' | 'key'> | undefined,
+): Promise<void> {
+  const subjects = drawingsIn(components).flatMap(({ of }) => (of?.type ? [of] : []))
+  const names = await new ContentTypeRepository(db, {
+    ...(workspace ? { workspace: { id: workspace.id, key: workspace.key } } : {}),
+  }).namesByAlias([...new Set(subjects.map(({ type }) => type as string))])
+  for (const of of subjects) {
+    const name = names.get(of.type as string)
+    if (name) of.typeName = name
+  }
+}
+
 export interface DeveloperRenderAsked {
   principal: Principal
   page: { key: string; name: string; type: string; culture: string | null; url: string | null }
@@ -81,6 +102,7 @@ export async function keepReport(
       )
     : undefined
   const components = drawn?.components ?? []
+  await nameTypes(db, components, workspace)
   const report: DeveloperReport = {
     version: DEVELOPER_REPORT_VERSION,
     id: crypto.randomUUID(),

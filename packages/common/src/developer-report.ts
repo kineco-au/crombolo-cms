@@ -52,6 +52,8 @@ export interface ReportSubject {
   kind: 'page' | 'block'
   key: string
   type: string | null
+  /** What its type is called. */
+  typeName?: string
   /** A page's name. */
   name?: string
 }
