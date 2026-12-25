@@ -277,8 +277,11 @@ describe.skipIf(why !== undefined)(`a site within ${MEMORY_MB} MB`, () => {
       over.push(...overBudget(measured, BUDGETS[name]))
     }
     // Story 755: the workspace's islands were built in that memory too; looked for once all is measured.
-    const built = "find / -path '*-workspaces/*/.islands/out/manifest.json' 2>/dev/null | wc -l"
-    expect(site.exec('sh', '-c', built).trim()).toBe('1')
+    const kept = site.exec('sh', '-c', 'find /site/.crombolo/components-workspaces 2>&1; true')
+    const built = kept.split('\n').filter((path) => path.endsWith('/.islands/out/manifest.json'))
+    if (built.length !== 1)
+      console.log(kept, site.log.filter((line) => /island|workspace/i.test(line)).join('\n'))
+    expect(built).toHaveLength(1)
     // Story 699: how often a healthy site nears its limit, and that it never sheds.
     const said = (words: string) => site.log.filter((line) => line.includes(words)).length
     console.log(`  close to the limit ${said('Close to the memory limit')} times`)
