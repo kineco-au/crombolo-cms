@@ -6,6 +6,7 @@
  */
 import { publishedRange, type SiteSearchCount, tagFilters } from '@crombolo/core'
 import { currentSiteSearch } from './context.ts'
+import { timedLookup } from './developer-render.ts'
 import type { ExcerptSegment } from './excerpt.ts'
 import type { PublishedContent } from './model.ts'
 
@@ -79,7 +80,7 @@ export async function search(query: string, options: SearchOptions = {}): Promis
   if (!port) throw new Error('Site search is not available to this render.')
   const { range, problem } = publishedRange(options.from, options.to)
   if (problem) return { total: 0, items: [] }
-  return port(query, {
+  const asked = {
     culture: options.culture === undefined ? page.culture : options.culture,
     types: options.types ?? [],
     tags: tagFilters(options.tags),
@@ -87,5 +88,6 @@ export async function search(query: string, options: SearchOptions = {}): Promis
     counts: options.counts?.length ? options.counts : undefined,
     skip: Math.max(0, Math.floor(options.skip ?? 0)),
     take: Math.min(100, Math.max(1, Math.floor(options.take ?? 10))),
-  })
+  }
+  return timedLookup({ kind: 'search', name: 'search', args: [query] }, () => port(query, asked))
 }

@@ -47,8 +47,9 @@ import {
   markedText,
   outsideDrawing,
   recordDrawn,
+  timedMetadata,
 } from './developer-render.ts'
-import { drawnData, drawnReport, type FoundComponent } from './developer-report.ts'
+import { drawnData, drawnReport, drawnTiming, type FoundComponent } from './developer-report.ts'
 import type { EmailProps, EmailRenderResult } from './email.ts'
 import { type ExtensionFieldsPort, NO_EXTENSION_FIELDS } from './extension-fields.ts'
 import { formsScope, rememberFormFile } from './form-component.ts'
@@ -547,7 +548,7 @@ export class Renderer {
     const { result, drawing, ms } = await developerRender(() =>
       this.#renderPage(content, template, culture, request),
     )
-    const { html, components, answeredBy } = drawnReport(
+    const { html, components, answeredBy, listedAs } = drawnReport(
       drawing,
       result.status === 'ok' ? result.html : undefined,
       await this.#componentsDrawn(drawing.entries),
@@ -557,6 +558,7 @@ export class Renderer {
     const drawn: DrawnReport = {
       ms,
       components,
+      timing: drawnTiming(drawing, ms, listedAs),
       data: await drawnData(content, drawing),
       template: file
         ? { file: this.#onSite(this.#shownPath(file)) }
@@ -789,7 +791,8 @@ export class Renderer {
           const products = productReferencesIn(content.properties)
           if (products.length > 0)
             await (siteInScope() as SiteServices | undefined)?.commerce.prime(products)
-          if (page.generateMetadata) metadata.value = await page.generateMetadata(props)
+          if (page.generateMetadata)
+            metadata.value = await timedMetadata(() => page.generateMetadata?.(props))
           return this.#renderLayouts(alias, props, rendering, used)
         },
         {
