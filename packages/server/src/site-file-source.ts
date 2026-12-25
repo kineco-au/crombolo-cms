@@ -2,9 +2,12 @@
 import { currentSchemaState, type Db } from '@crombolo/data'
 import type { CromboloConfig } from './config.ts'
 import type { SiteFileSource } from './site-files.ts'
-import { createWorkspaceSchema } from './workspace-schema.ts'
+import { createWorkspaceSchema, type WorkspaceSchema } from './workspace-schema.ts'
 
-export async function siteFileSourceFor(db: Db, config: CromboloConfig): Promise<SiteFileSource> {
+export const siteFileSourceFor = (db: Db, config: CromboloConfig): Promise<SiteFileSource> =>
+  siteFileSchemaFor(db, config)
+
+export async function siteFileSchemaFor(db: Db, config: CromboloConfig): Promise<WorkspaceSchema> {
   const state = await currentSchemaState(db)
   return createWorkspaceSchema(db, config, {
     nodeId: config.nodeId,

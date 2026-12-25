@@ -65,7 +65,6 @@ import {
 import { isPending } from '../pending.ts'
 import { type Insertable, type Selectable, sql } from '../query.ts'
 import { grouped, inChunks, PagesInHand, ReadAhead, type SharedReads } from '../read-ahead.ts'
-import { TREE_GROUP_FOLDER, TREE_GROUP_ITEM } from '../schema/media-tree-order.ts'
 import {
   assertNodeMayWrite,
   BASELINE_NODE_STATE,
@@ -76,6 +75,7 @@ import {
 import { queueForSearch } from '../search.ts'
 import { recordSearchRemovals, searchesOutsideDatabase } from '../search-providers.ts'
 import type { CoreTables } from '../tables.gen.ts'
+import { TREE_GROUP_FOLDER, TREE_GROUP_ITEM } from '../tree-groups.ts'
 import { recordFiles, recordNodeFiles } from './media-access.ts'
 import { NodeRepository, type NodeRow } from './nodes.ts'
 import { type PageAccess, PublicAccessRepository, storedAccess } from './public-access.ts'
@@ -1841,6 +1841,36 @@ export class DocumentRepository {
     if (everything || (await this.#workspaceCultures(node.id, 'published')).length === 0)
       await this.#setWorkspaceDocument(node.id, { published: false, edited: true })
     return this.#load(node)
+  }
+
+  // ---------------------------------------------------------------- in the way (story 789)
+
+  /**
+   * An item's values as Main served them at these events, by the field a merge knows each by:
+   * what every language shares at `event`, and each language's at its own.
+   */
+  async servedFields(
+    nodeId: number,
+    event: number,
+    cultures: ReadonlyArray<{ languageId: number; eventId: number }> = [],
+  ): Promise<Map<string, unknown>> {
+    const typeId = await this.#contentTypeNodeId(nodeId)
+    if (typeId === undefined) return new Map()
+    const varies = await this.#variesByCulture(nodeId)
+    const languages = await this.#languages()
+    const values = await this.#readPublishedValues(
+      nodeId,
+      await this.#propertyTypes(typeId),
+      languages,
+      event,
+      varies ? cultures : languages.map((l) => ({ languageId: l.id, eventId: event })),
+    )
+    return new Map(
+      values.map((v) => [
+        `${v.alias}|${v.culture ?? ''}|${v.segment ?? ''}${v.environment ? `|${v.environment}` : ''}`,
+        v.value,
+      ]),
+    )
   }
 
   // ---------------------------------------------------------------- merging (story 380)

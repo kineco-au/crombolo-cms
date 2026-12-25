@@ -11,6 +11,7 @@ import {
   definitionRowTree,
   folderChange,
   folderInHref,
+  folderNamed,
   folderNode,
   foldersTo,
   kindByKey,
@@ -86,6 +87,19 @@ describe('one tree of content types', () => {
       method: 'PUT',
       body: { kind: 'pages', from: 'Blog/Posts', to: 'Blog/News' },
     })
+  })
+
+  test('a folder of forms is made and renamed the same way, with no kind', () => {
+    expect(folderNamed('new', '', 'Blog')).toEqual({ method: 'POST', body: { path: 'Blog' } })
+    expect(folderNamed('new', 'Blog', 'Posts')).toEqual({
+      method: 'POST',
+      body: { path: 'Blog/Posts' },
+    })
+    expect(folderNamed('rename', 'Blog', 'News')).toEqual({
+      method: 'PUT',
+      body: { from: 'Blog', to: 'News' },
+    })
+    expect(folderNamed('rename', 'Blog/Posts', 'News').body.to).toBe('Blog/News')
   })
 
   test('what an open type or a list opens down to', () => {

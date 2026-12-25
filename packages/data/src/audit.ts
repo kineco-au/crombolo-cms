@@ -11,9 +11,11 @@ import { DbDate } from './dialect.ts'
 import { sql } from './query.ts'
 import { inChunks, type ReadAhead } from './read-ahead.ts'
 import { NodeRepository } from './repositories/nodes.ts'
-import { STATE_AUDIT_LOG } from './schema/audit-log.ts'
 import { escapeLike } from './search-text.ts'
 import type { CoreTables } from './tables.gen.ts'
+
+/** The state the audit log's migration (033) leaves the database in. */
+export const STATE_AUDIT_LOG = '{6f1d4a8e-0033-4c1a-9e7d-3a5b8c2d4e33}'
 
 export type AuditCategory =
   | 'content'

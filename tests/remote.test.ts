@@ -21,6 +21,7 @@ import {
 import { loadBundle, openBundle } from '@crombolo/transfer'
 import { dialectUnderTest } from './support/db.ts'
 import {
+  BACKOFFICE,
   giveAdminsInstallCode,
   type Harness,
   ORIGIN,
@@ -229,6 +230,7 @@ describe(`discovery (${dialectUnderTest})`, () => {
         // Story 596: the words that mean the same, and the search indexes.
         'synonyms',
         'webhooks',
+        'content-inspect',
         'search-indexes',
         'content-history',
         'recycle-bin',
@@ -300,6 +302,8 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'schema-files',
         'schema-edit',
         // Stories 386 and 420: workspaces, on unless turned off, and changes.
+        // Story 790: workspaces that go live together.
+        'releases',
         'workspace-publish',
         // Story 788: a workspace given a time.
         'workspace-schedules',
@@ -485,6 +489,79 @@ describe(`pushing (${dialectUnderTest})`, () => {
     expect(job.state).toBe('done')
     // The import's cache instruction carries this node's id, which it skips: the push itself must say.
     expect((await h.server.cache.byKey(home))?.name).toBe('Home')
+  })
+
+  test('a push in the way of a scheduled workspace is refused, naming none, then made (story 789)', async () => {
+    const { h, home } = await remoteSite()
+    const file = await pushFile(h)
+    const page = await h.json<{ variants: Array<{ name: string }> }>(`${V1}/document/${home}`)
+    const named = (name: string) => ({
+      ...page,
+      variants: [{ culture: null, segment: null, name }],
+    })
+    const live = async () => {
+      const answer = await h.put(`${V1}/document/${home}/publish`, {
+        publishSchedules: [{ culture: null }],
+      })
+      expect(answer.status, await answer.clone().text()).toBe(200)
+    }
+    await h.put(`${V1}/document/${home}`, named('Renamed'))
+    await live()
+    const workspaces = `${BACKOFFICE}/crombolo/api/workspaces`
+    const { key } = (await (await h.post(workspaces, { name: 'Sale' })).json()) as { key: string }
+    const saved = await h.call(`${V1}/document/${home}`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', 'crombolo-workspace': key },
+      body: JSON.stringify(named('Sale home')),
+    })
+    expect(saved.status, await saved.clone().text()).toBe(200)
+    const at = new Date(Date.now() + 40 * 3600_000).toISOString()
+    const timed = await h.post(`${workspaces}/${key}/publish`, { at })
+    expect(timed.status, await timed.clone().text()).toBe(200)
+
+    const groups = await h.json<{ items: { id: string; alias: string }[] }>(
+      `${V1}/user-group?take=100`,
+    )
+    const accounts = `${BACKOFFICE}/crombolo/api/service-accounts`
+    const admins = groups.items.find((g) => g.alias === 'admin')?.id
+    const account = (await (
+      await h.post(accounts, { name: 'Deploys', groupKeys: [admins] })
+    ).json()) as { key: string }
+    const issued = (await (await h.post(`${accounts}/${account.key}/clients`, {})).json()) as {
+      clientId: string
+      secret: string
+    }
+    const signed = await h.server.fetch(
+      new Request(`${ORIGIN}${V1}/security/back-office/token`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          grant_type: 'client_credentials',
+          client_id: issued.clientId,
+          client_secret: issued.secret,
+        }).toString(),
+      }),
+    )
+    const { access_token } = (await signed.json()) as { access_token: string }
+
+    const { api, settle } = client(h, await tokenFor(h))
+    for (const who of [api, client(h, access_token).api]) {
+      const sent = (await (await push(who, file)).json()) as Job
+      const job = (await settle(sent.id)) as Job
+      expect(job).toMatchObject({
+        state: 'refused',
+        problem: { status: 409, code: 'ScheduledChange', scheduled: [{ at }] },
+      })
+      expect(JSON.stringify(job)).not.toContain('Sale')
+    }
+    const now = async () => (await h.json<typeof page>(`${V1}/document/${home}`)).variants[0]?.name
+    expect(await now()).toBe('Renamed')
+
+    const going: typeof api = (path, init) =>
+      api(path, { ...init, headers: { ...init?.headers, 'crombolo-accept': 'scheduled' } })
+    const made = (await (await push(going, file)).json()) as Job
+    expect(await settle(made.id)).toMatchObject({ state: 'done' })
+    expect(await now()).toBe('Home')
   })
 
   test('a push can be checked first: what it would recycle and remove, nothing written', async () => {

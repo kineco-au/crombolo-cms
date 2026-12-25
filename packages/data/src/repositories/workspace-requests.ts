@@ -107,7 +107,15 @@ export class WorkspaceRequestRepository {
       })
       .execute()
     const made = (await this.byKey(key)) as WorkspaceRequest
-    if (made.publishAt) await new ApprovalRepository(this.#db).holdForItsTime(made)
+    const released = await this.#db.q
+      .selectFrom('workspace')
+      .select('release_id')
+      .where('id', '=', input.workspaceId)
+      .where('release_id', 'is not', null)
+      .executeTakeFirst()
+    if (made.publishAt || released) await new ApprovalRepository(this.#db).holdForItsTime(made)
+    // Story 790: what stood in for a release gives way to the request itself.
+    if (released) await standIn(this.#db, input.workspaceId)
     await inboxChanged(this.#db)
     return made
   }
@@ -272,6 +280,16 @@ export class WorkspaceRequestRepository {
       .set({ held_by: normaliseUuid(userKey) })
       .where('id', '=', id)
       .where('held_by', 'is', null)
+      .execute()
+    await inboxChanged(this.#db)
+  }
+
+  /** Story 790: the time it was sent with taken off, as it goes live with its release. */
+  async dropTime(id: number): Promise<void> {
+    await this.#db.q
+      .updateTable('workspace_request')
+      .set({ publish_at: null })
+      .where('id', '=', id)
       .execute()
     await inboxChanged(this.#db)
   }

@@ -29,7 +29,15 @@ export interface RemoteJob {
   fileKey: string | null
   fileSize: number | null
   sha256: string | null
-  problem: { code: string; title: string; detail?: string; items?: string[] } | null
+  problem: {
+    code: string
+    title: string
+    detail?: string
+    items?: string[]
+    status?: number
+    /** What a push is in the way of (story 789). */
+    scheduled?: readonly unknown[]
+  } | null
   secret: string | null
   runId: string | null
   decidedBy: string | null

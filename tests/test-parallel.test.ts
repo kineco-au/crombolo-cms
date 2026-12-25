@@ -1,5 +1,6 @@
 /** `bun run test` shards the suite locally: when it does, how many, and how it adds up. */
 import { describe, expect, test } from 'bun:test'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ROOT } from '../scripts/packages.ts'
 import { changedTests } from '../scripts/test-first.ts'
@@ -180,4 +181,14 @@ test('the changed files run first are unit test files, each once', () => {
       'tests/b.test.tsx',
     ]),
   ).toEqual(['tests/a.test.ts', 'tests/b.test.tsx'])
+})
+
+test('no helper makes a hook as it loads: it would run for the first file of a process alone', () => {
+  const support = join(ROOT, 'tests', 'support')
+  const hooked = readdirSync(support, { recursive: true, encoding: 'utf8' })
+    .filter((file) => /\.tsx?$/.test(file))
+    .filter((file) =>
+      /^(before|after)(Each|All)\(/m.test(readFileSync(join(support, file), 'utf8')),
+    )
+  expect(hooked).toEqual([])
 })

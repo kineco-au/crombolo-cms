@@ -104,6 +104,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `808` | The sunrise sign-in | should | M | in progress | — |
 | `809` | Sign in again without a pop-up | should | M | backlog | 808 |
 | `810` | The approval pages match the sign-in | could | S | backlog | 808 |
+| `823` | The new logo | should | S | in progress | — |
 
 ### Epic D — Members and identity
 
@@ -111,6 +112,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 |---|---|---|---|---|---|
 | `590` | SAML sign-in and SCIM provisioning | could | L | ready | 031 |
 | `754` | An action signs a member in | should | M | ready | 733 |
+| `816` | A page with public access can be deleted | must | S | ready | — |
 
 ### Epic E — Cross-cutting
 
@@ -118,7 +120,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 |---|---|---|---|---|---|
 | `333` | How far Windows is from running the suite | could | S | ready | — |
 | `587` | A/B tests and segments for visitors | could | L | ready | 263 |
-| `625` | Google Analytics | should | M | ready | 602 |
 | `631` | Matomo | should | S | ready | 602 |
 | `363` | Crombolo development tried on a Windows machine | could | S | on hold (needs a Windows 11 machine) | 334 |
 | `373` | TypeScript 7.1 | could | S | backlog (waits for TypeScript 7.1's stable release) | — |
@@ -187,6 +188,10 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 |---|---|---|---|---|---|
 | `121` | Reads from a Postgres replica | could | M | ready | 174 |
 | `185` | Several API nodes behind one load balancer | should | L | ready | 187 |
+| `818` | A restart leaves no finished process behind | could | S | ready | 814 |
+| `819` | A first start and an import hold less at once | should | M | ready | 698 |
+| `820` | A small site stops workspace processes sooner | should | S | backlog | 818 |
+| `821` | The server takes less memory to load | should | S | ready | 698 |
 
 ### Epic N — The assistant (closed with 179)
 
@@ -209,11 +214,10 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `371` | Pages served as Markdown | could | M | abandoned | superseded by 450 |
 | `449` | A site's public files edited in the back office | could | M | abandoned | superseded by 450 |
 | `617` | The site about Crombolo goes live | must | M | ready | 614 |
-| `799` | A page says what drew it | should | L | ready | — |
-| `800` | Developer tools in preview, with the component tree | should | L | backlog | 799 |
+| `800` | Developer tools in preview, with the component tree | should | L | in progress | 799 |
 | `801` | The data a page was given | should | M | backlog | 799, 800 |
 | `802` | What a preview's posts did | should | M | backlog | 800 |
-| `803` | What a page and its actions logged | should | M | backlog | 799, 800 |
+| `803` | What a page and its actions logged | should | M | backlog | 799, 800, 802 |
 | `804` | What a page cost to draw | could | M | backlog | 799, 800 |
 | `805` | How an address was answered | could | S | backlog | 799, 800 |
 | `806` | A page's problems in one list | could | M | backlog | 799, 800 |
@@ -277,7 +281,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `648` | Server actions run in a worker, swapped when they change | could | L | backlog | 644, 647, 649 |
 | `649` | An action in a worker reaches the site through the server | could | L | backlog | 644 |
 | `776` | The command line's tests share a start | should | M | in progress | — |
-| `796` | Named test files run in parallel | should | S | in progress | — |
 
 ### Epic S — Workspaces and changes
 
@@ -310,9 +313,7 @@ it.
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `715` | A page opened as it was at a version in its history | should | M | backlog | 368, 592, 714 |
-| `789` | Scheduled workspaces are checked against each other, and a change in their way is warned of | should | L | in progress | 788 |
-| `790` | A release puts workspaces together | should | L | backlog | 787, 788, 789, 794 |
-| `791` | What is scheduled is listed | should | M | backlog | 788, 790 |
+| `817` | A draft in Main does not stop a scheduled workspace unsaid | should | M | ready | 788, 789 |
 
 ### Epic T — Types and templates
 

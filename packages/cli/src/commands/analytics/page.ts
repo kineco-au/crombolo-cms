@@ -17,6 +17,7 @@ interface PageFigures {
   before: { from: string; to: string }
   published: boolean
   reads: boolean
+  needs?: string | null
   cultures?: string[]
   addresses?: Array<{ host?: string; path: string; culture: string | null; until?: string }>
   figures?: {
@@ -26,6 +27,7 @@ interface PageFigures {
     days?: Array<{ day: string; views: number }>
     sources?: Share[]
     devices?: Share[]
+    note?: string
   } | null
   askedAt?: string | null
   problem?: { failure: string; message: string } | null
@@ -101,7 +103,7 @@ export default class AnalyticsPage extends BaseCommand {
       this.say(`  ${where}`)
       this.say(`  ${found.page.name ?? found.page.key}  ${found.period.from} to ${found.period.to}`)
       if (!found.published) this.say('  This page has not been published.')
-      else if (!found.reads) this.say('  Figures need an API key.')
+      else if (!found.reads) this.say(`  ${found.needs ?? 'Figures need an API key'}.`)
       else {
         const figures = found.figures
         if (found.problem) this.say(`  ${found.problem.message}`)
@@ -118,6 +120,7 @@ export default class AnalyticsPage extends BaseCommand {
               this.say(
                 `  ${name.padEnd(9)} ${shares.map((s) => `${s.name} ${s.visitors}`).join(', ')}`,
               )
+          if (figures.note) this.say(`  ${figures.note}`)
           if (found.askedAt) this.say(`  from ${found.tool}, ${found.askedAt}`)
         }
         for (const a of found.addresses ?? [])

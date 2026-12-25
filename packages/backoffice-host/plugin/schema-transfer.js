@@ -6,13 +6,13 @@
 
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
+import { base } from './api.js'
 import { downloadFile } from './download.js'
 import { exportUrl, fetchPending, uploadSchema } from './schema-transfer-client.js'
 import { ACCEPT, describeImport } from './schema-transfer-words.js'
 import './callout.js'
 
-const changesPath = () =>
-  `${(document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(/\/$/, '')}/section/settings/dashboard/changes`
+const changesPath = () => `${base()}/section/settings/dashboard/changes`
 
 export default class CromboloSchemaTransferElement extends UmbLitElement {
   static properties = {

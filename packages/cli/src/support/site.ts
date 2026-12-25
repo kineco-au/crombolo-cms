@@ -1,14 +1,18 @@
 /** The site the CLI runs in: the current directory and its `crombolo.config.ts`. */
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { type CromboloConfig, loadSiteConfig } from '@crombolo/server'
+import type { CromboloConfig } from '@crombolo/server'
 
 export const cwd = (): string => process.cwd()
 
 export const siteConfig = (): Promise<CromboloConfig> => siteConfigAt(cwd())
 
-/** The config of the site in `dir`, as a command run there reads it. */
-export const siteConfigAt = (dir: string): Promise<CromboloConfig> => loadSiteConfig(dir)
+/**
+ * The config of the site in `dir`, as a command run there reads it. The server is loaded only
+ * here: a command that never asks, such as `restart`, must not hold it (story 814).
+ */
+export const siteConfigAt = async (dir: string): Promise<CromboloConfig> =>
+  (await import('@crombolo/server')).loadSiteConfig(dir)
 
 export const hasSite = (): boolean => existsSync(join(cwd(), 'crombolo.config.ts'))
 

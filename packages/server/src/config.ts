@@ -31,7 +31,7 @@ import {
 import type { ServerBundle } from './bundles.ts'
 import type { EmailPort } from './email.ts'
 import type { GitConfig } from './git-routes.ts'
-import { checkHost, type HostConfig } from './host-token.ts'
+import { checkHost, type HostConfig } from './host-config.ts'
 import {
   checkIdentityProviders,
   exchangeAudienceClashes,
@@ -51,6 +51,8 @@ import type { SiteBackOfficeConfig } from './site-backoffice.ts'
 import type { SiteEventHandler } from './site-events.ts'
 import type { SiteDatabaseConfig, SiteQueryModules } from './site-queries.ts'
 import type { TelemetryOptions } from './telemetry.ts'
+
+export { VERSION } from './version.ts'
 
 /**
  * Runtime settings for a site. Umbraco's equivalents live in appsettings.json;
@@ -448,6 +450,11 @@ export interface CromboloConfig {
    * except under `bun test`.
    */
   liveReload: boolean
+  /**
+   * Whether someone with Code may ask what drew a page (story 799).
+   * `CROMBOLO_DEVELOPER_TOOLS`; on in development only.
+   */
+  developerTools: boolean
   /**
    * Whether webhooks, a form's send-to-URL workflow and an identity provider's
    * test may reach loopback, private and link-local addresses (stories 301,
@@ -1619,6 +1626,7 @@ function configFrom(overrides: Partial<CromboloConfig>, cwd: string): CromboloCo
     },
     // Resolved again below, once it is known whether this is development.
     errors: { showDetails: envFlag(setting('CROMBOLO_SHOW_ERROR_DETAILS')) ?? false },
+    developerTools: envFlag(setting('CROMBOLO_DEVELOPER_TOOLS')) ?? false,
     styles: { tailwind: envFlag(setting('CROMBOLO_STYLES_TAILWIND')) ?? true },
     liveReload: envFlag(setting('CROMBOLO_LIVE_RELOAD')) ?? false,
     allowPrivateAddresses: envFlag(setting('CROMBOLO_ALLOW_PRIVATE_ADDRESSES')) ?? false,
@@ -1834,6 +1842,8 @@ function configFrom(overrides: Partial<CromboloConfig>, cwd: string): CromboloCo
       envFlag(setting('CROMBOLO_SHOW_ERROR_DETAILS')) ??
       merged.development,
   }
+  merged.developerTools =
+    overrides.developerTools ?? envFlag(setting('CROMBOLO_DEVELOPER_TOOLS')) ?? merged.development
   merged.liveReload =
     overrides.liveReload ??
     envFlag(setting('CROMBOLO_LIVE_RELOAD')) ??
@@ -1994,8 +2004,6 @@ export function describeDatabase(
     return 'postgres'
   }
 }
-
-export const VERSION = '0.111.0'
 
 /** A whole number of seconds from the environment; undefined when unset or not one. */
 /** A positive number from a setting, else the default. */

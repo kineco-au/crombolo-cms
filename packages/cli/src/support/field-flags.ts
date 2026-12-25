@@ -43,7 +43,10 @@ export function fieldFlags(changing: boolean) {
     max: text(none('forms: the most, or the last date', '""'), '<number|date>'),
     step: text(none('forms: the step between numbers', '""'), '<number>'),
     maxlength: Flags.integer({ summary: none('forms: the most characters', '0') }),
-    accept: many(none('forms: a file extension an upload takes; give each', '""'), '<extension>'),
+    accept: many(
+      `${none('forms: a file extension an upload takes; give each', '""')}, or scheduled: go ahead with a change in the way of a scheduled workspace`,
+      '<extension>',
+    ),
     'max-size-kb': Flags.integer({
       summary: none('forms: the largest file an upload takes, in KB', '0'),
     }),
@@ -233,7 +236,11 @@ export async function fieldChangesOf(
   )
   const whole = (value: number | undefined) => (value === 0 ? null : value)
   say('maxlength', whole(flags.maxlength), `at most ${flags.maxlength} characters`, 'any length')
-  const accept = flags.accept
+  // Story 789: `--accept scheduled` is about the change, not the field.
+  const extensions = flags.accept?.filter((each) => each !== 'scheduled')
+  const accept = (
+    extensions?.length === flags.accept?.length || extensions?.length ? extensions : undefined
+  )
     ?.filter(Boolean)
     .map((extension) => (extension.startsWith('.') ? extension : `.${extension}`))
   say(

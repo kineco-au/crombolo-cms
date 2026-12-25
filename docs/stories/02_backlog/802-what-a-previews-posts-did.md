@@ -1,6 +1,6 @@
 # 802 — What a preview's posts did
 
-**Epic:** O — Building a site · **Priority:** should · **Size:** M · **Release:** to be decided
+**Epic:** O — Building a site · **Priority:** should · **Size:** M · **Release:** 0.112.0
 **Depends on:** 800
 
 ## Story
@@ -15,12 +15,13 @@ A preview's posts are intercepted. The page a post returns to lists what was hel
 workspace's *Temporary records* tab keeps what was made. What was sent, what the action answered and
 which fields it refused are shown nowhere.
 
-## Decisions
+## Decided
 
-Open, with what is recommended, to be put to the maintainer when this is planned:
+Nothing was left for the maintainer to choose, 2026-12-25. Taken as defaults, not asked:
 
-1. **Where it is kept.** Recommended: with the report (story `799`, decision 3), for as long as the
-   preview is open, and that person's own.
+- **Posts are kept with the visit's temporary records and go when they go,** not after a report's five minutes, so the list
+  and what it names end together. They are that person's own, and on any server of the site.
+- **Only posts made while the tools are on** are kept.
 
 ## Proposed
 
@@ -42,7 +43,8 @@ Drawn and approved by the maintainer, 2026-12-24, with its words: <https://claud
       refused, what was intercepted, the temporary records it made and any job it queued.
 - [ ] A password is never listed, and a sensitive answer reads *Withheld* to someone without the
       permission, in the panel, the endpoint's answer and the command.
-- [ ] One person's posts are not shown to another, and are gone when the report's time is up.
+- [ ] One person's posts are not shown to another, and are gone when the visit's temporary records are.
+- [ ] A post made with the tools off is not kept.
 - [ ] A post on a site with several servers is listed whichever server took it.
 - [ ] **The command line:** `crombolo content inspect <page> --activity` lists what the newest
       preview of it did. `cli:spec` updated.

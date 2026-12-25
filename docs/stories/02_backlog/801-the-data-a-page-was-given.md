@@ -1,6 +1,6 @@
 # 801 — The data a page was given
 
-**Epic:** O — Building a site · **Priority:** should · **Size:** M · **Release:** to be decided
+**Epic:** O — Building a site · **Priority:** should · **Size:** M · **Release:** 0.112.0
 **Depends on:** 799, 800
 
 ## Story
@@ -14,12 +14,13 @@ From the proposal [`developer-tools-in-preview.md`](../../proposals/developer-to
 To see a page's values or a block's, a developer writes them into the template and takes them out
 again. A missing dictionary item is an empty space on the page.
 
-## Decisions
+## Decided
 
-Open, with what is recommended, to be put to the maintainer when this is planned:
+Nothing was left for the maintainer to choose, 2026-12-25. Taken as defaults, not asked:
 
-1. **A fuller stand-in for the visitor.** Story 443's stand-in has groups and no properties, on
-   purpose. Recommended: left as it is.
+- **The visitor's stand-in** (story 443) is left as it is, with groups and no properties.
+- **Every property of the page is listed** to whoever may read the page: Crombolo has no right to read one property and not
+  another. A value is withheld by its name alone, as story `799` has it, and reads *Withheld* as drawn.
 
 ## Proposed
 
@@ -40,7 +41,7 @@ Drawn and approved by the maintainer, 2026-12-24, with its words: <https://claud
       back or was a default, and a selected block's the same.
 - [ ] It lists the language, the visitor, the settings read and each dictionary item read, marking
       those with no words in this language.
-- [ ] A property the person may not see in the back office is not shown here.
+- [ ] A page the person may not read shows nothing here, and a value under a name story `799` withholds reads *Withheld*.
 - [ ] **The command line:** `crombolo content inspect <page> --data`. `cli:spec` updated.
 - [ ] The back office is as drawn, with its words.
 - [ ] Tests on SQLite and Postgres, a browser test, `docs/rendering.md`, release notes.

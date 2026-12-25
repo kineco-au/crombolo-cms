@@ -54,6 +54,13 @@ through the Management API's webhook operations.
 | `Crombolo.WorkspaceUnscheduled` | its time taken off, with the `GoLiveAt` it had. One published by hand before its time raises `WorkspacePublished` alone |
 | `Crombolo.WorkspaceCannotPublish` | something is in the way of a scheduled workspace, with `GoLiveAt` and `Reason`; once for each new reason. It clearing raises nothing |
 | `Crombolo.WorkspaceNotPublished` | a workspace was not published at its time, with `GoLiveAt` and `Reason`. It is not tried again |
+| `Crombolo.ReleaseMade` | a release was made, with the workspaces in it (story 790) |
+| `Crombolo.ReleaseChanged` | it was changed: `Did` is `renamed`, `added`, `removed`, `settled` or `deleted` |
+| `Crombolo.ReleaseScheduled` | it was given a time to go live, with `GoLiveAt` (UTC) and its workspaces' keys; raised again when the time changes |
+| `Crombolo.ReleaseUnscheduled` | its time was taken off, with the `GoLiveAt` it had |
+| `Crombolo.ReleaseCannotPublish` | something is in its way while it is scheduled, with `GoLiveAt` and `Reason`; once for each new reason |
+| `Crombolo.ReleasePublished` | it was published, all of it, with its `Change`. Each workspace in it raises `WorkspacePublished` too |
+| `Crombolo.ReleaseNotPublished` | it was not published at its time, with `GoLiveAt` and `Reason`. It is not tried again |
 | `Crombolo.WorkspaceDiscarded` | a workspace discarded, by its owner, an administrator, or the discard of idle ones |
 | `Crombolo.WorkspaceConflicted` | a write to Main that brought an item an open workspace holds into conflict with it, with `Items: [{ Kind, Key?, Path?, Name }]`: a page, media or Library item by key, a file by path. Each item is raised once until it is settled in the workspace |
 | `Crombolo.CommerceProductChanged` | the shop said a product changed, with `Commerce: { Kind, Id, Handle, Tags }`, `Tags` the purge tags of the pages that read it. Sent at once, and again about 30 seconds later, when the shop has settled: purge both times. Only on a site that names a shop (story 568, [`commerce.md`](commerce.md)) |
@@ -72,6 +79,10 @@ Coming close to the limit raises none.
 A workspace event's payload is `{ Id, Workspace: { Key, Name, Owner, State }, By, Tool? }`
 with what the event names, whichever payload the webhook asks for. `Personal`, and
 `ChangePublished`'s `From: "own-workspace"`, went with the own workspace (story 670).
+
+A release event's payload is `{ Id, Release: { Key, Name, State, Workspaces }, By, Tool?, Did?, Change?,
+GoLiveAt?, Reason? }`, whichever payload the webhook asks for. `Workspaces` is the keys of the workspaces in
+it, never their names, and `Reason` names none of them.
 
 **A publish's pages** (story 783): `WorkspacePublished` names each page as Main holds it after the
 publish, an entry for each thing done to it:

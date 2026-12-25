@@ -6,41 +6,17 @@
  * in `media-access-rules.js`. docs/rendering.md, "Protected media".
  */
 
+import { callerOf } from './api.js'
 import { coveredFetch } from './covered-fetch.js'
-import { workspaceHeaders } from './workspace-client.js'
 
 export const MEDIA_ACCESS_MODAL = 'Crombolo.Modal.MediaAccess'
 
-const base = () =>
-  `${(document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(/\/$/, '')}/crombolo/api/media-access`
-
 /** The permissions of a folder or item, as the dialog shows them. */
-export const readMediaAccess = async (key) => {
-  const response = await fetch(`${base()}/${encodeURIComponent(key)}`, {
-    credentials: 'include',
-    headers: { accept: 'application/json', ...workspaceHeaders() },
-  })
-  if (!response.ok) throw new Error(problemFor(response.status))
-  return response.json()
-}
+export const readMediaAccess = (key) => read(`/${encodeURIComponent(key)}`)
 
 /** Sets them; answers the new state, or throws what went wrong. */
-export const saveMediaAccess = async (key, body) => {
-  const response = await coveredFetch(`${base()}/${encodeURIComponent(key)}`, {
-    method: 'PUT',
-    credentials: 'include',
-    headers: {
-      accept: 'application/json',
-      'content-type': 'application/json',
-      ...workspaceHeaders(),
-    },
-    body: JSON.stringify(body),
-  })
-  const answer = await response.json().catch(() => ({}))
-  if (!response.ok)
-    throw new Error(answer.reason ?? answer.detail ?? answer.title ?? problemFor(response.status))
-  return answer
-}
+export const saveMediaAccess = (key, body) =>
+  save(`/${encodeURIComponent(key)}`, { method: 'PUT', body })
 
 export const problemFor = (status) =>
   status === 403
@@ -48,6 +24,20 @@ export const problemFor = (status) =>
     : status === 404
       ? 'This media item could not be found.'
       : 'The permissions could not be loaded. Try again.'
+
+const read = callerOf('media-access', {
+  workspace: true,
+  reads: [],
+  otherwise: problemFor,
+  strict: true,
+})
+const readUsed = callerOf('media-access', { strict: true })
+const save = callerOf('media-access', {
+  workspace: true,
+  send: coveredFetch,
+  reads: ['reason', 'detail', 'title'],
+  otherwise: problemFor,
+})
 
 const MEDIA_WRITE = /\/management\/api\/v1\/media\/([0-9a-f-]{36})(\/move|\/move-to-recycle-bin)?$/i
 
@@ -85,13 +75,7 @@ export function bundleWarningFor(method, url, body, used) {
 }
 
 /** The folders site features use, for the warning above; none when they cannot be read. */
-export const readUsedFolders = async () => {
-  const response = await fetch(`${base()}/used`, {
-    credentials: 'include',
-    headers: { accept: 'application/json' },
-  }).catch(() => undefined)
-  return response?.ok ? response.json() : []
-}
+export const readUsedFolders = () => readUsed('/used').catch(() => [])
 
 /**
  * Asks before a rename, move or delete of a folder a site feature uses. A

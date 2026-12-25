@@ -1,22 +1,8 @@
 /** The analytics tool's setup and figures (story 602), at `<backoffice>/crombolo/api/analytics`. */
-const base = () => {
-  const href = document.querySelector('base')?.getAttribute('href') ?? '/umbraco/'
-  return href.replace(/\/$/, '')
-}
+import { base, callerOf } from './api.js'
 
-const json = async (path, init) => {
-  const response = await fetch(`${base()}/crombolo/api/analytics/${path}`, {
-    credentials: 'include',
-    headers: {
-      accept: 'application/json',
-      ...(init?.body ? { 'content-type': 'application/json' } : {}),
-    },
-    ...init,
-  })
-  const body = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(body.title ?? 'Analytics could not be loaded.')
-  return body
-}
+const call = callerOf('analytics', { otherwise: 'Analytics could not be loaded.' })
+const json = (path, init) => call(`/${path}`, init)
 
 export const topPagesHref = () => `${base()}/section/insights/view/top-pages`
 
@@ -38,10 +24,9 @@ export const statusChanged = () => {
 export const readSetup = () => json('setup')
 /** A tool's IDs; none given clears its connection. */
 export const saveConnection = (tool, body) =>
-  json(`connections/${encodeURIComponent(tool)}`, { method: 'PUT', body: JSON.stringify(body) })
+  json(`connections/${encodeURIComponent(tool)}`, { method: 'PUT', body })
 /** The tool that counts, and the websites counted, as `{ tool, websites: { [key]: counted } }`. */
-export const saveCounting = (body) =>
-  json('counting', { method: 'PUT', body: JSON.stringify(body) })
+export const saveCounting = (body) => json('counting', { method: 'PUT', body })
 export const checkConnection = (tool) =>
   json(`check?${new URLSearchParams({ tool })}`, { method: 'POST' })
 export const readPage = (query) => json(`page?${query}`)

@@ -1,8 +1,9 @@
 # Preview: tools for a developer, behind a switch
 
-**Status:** accepted, stories `799`–`807`; decisions open in each · **Date:** 2026-12-23, reviewed 2026-12-24
+**Status:** accepted, stories `799`–`807`, planned 2026-12-25 · **Date:** 2026-12-23, reviewed 2026-12-24
 
-**Written up as stories 2026-12-24.** The detail lives in them from here on.
+**Written up as stories 2026-12-24, and planned 2026-12-25.** The detail and the decisions live in them: where this doc says
+otherwise, the story is right.
 
 | Story | What |
 |---|---|
@@ -17,7 +18,7 @@
 | `807` | The page's head (open decision 13) |
 
 **Not written up:** *Where is this from*, and problems with the content. Each is for a proposal of its
-own (open decisions 10 and 11), which the maintainer has not yet decided.
+own (open decisions 10 and 11). The maintainer decided 2026-12-25 that content problems stay out of `806`.
 
 Give the preview a switch for developers. With it on, the page is rendered with each component's
 place marked, and the preview's toolbar opens a panel of tools beside the page: the components the

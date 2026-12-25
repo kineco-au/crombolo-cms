@@ -42,6 +42,7 @@ import {
 } from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
+import { acceptFlag } from './accept.ts'
 import { approvalHint, commandActor } from './acting.ts'
 import { shownValue } from './describe.ts'
 import {
@@ -318,6 +319,7 @@ export function saySaved(io: Io, workspace: Workspace | undefined, published: bo
 
 /** The flags every command that writes a page takes. */
 export const pageFlags = {
+  accept: acceptFlag,
   set: Flags.string({
     summary: 'a value, in the shorthand content files use; JSON for a toggle, number or list',
     helpValue: '<property>=<value>',

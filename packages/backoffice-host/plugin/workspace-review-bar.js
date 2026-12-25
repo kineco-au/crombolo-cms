@@ -9,6 +9,7 @@
  *   which workflow and when, the note, *Changed since*, and *Undo change*.
  */
 import { css, html, LitElement, nothing } from '@umbraco-cms/backoffice/external/lit'
+import { base as backOffice } from './api.js'
 import { inboxHref } from './inbox-model.js'
 import { markWorkspaceItem, workspaceRequestInFull } from './workflow-client.js'
 import { switchWorkspace } from './workspace-choosing.js'
@@ -17,9 +18,6 @@ import { itemPath, MARKED_WORDS as M, rejectionOf, reviewBar } from './workspace
 import { marksNow, watchMarks } from './workspace-marks.js'
 import { REVIEW_WORDS } from './workspace-review-model.js'
 import { UNDO_LABEL, undoChange } from './workspace-undo.js'
-
-const backOffice = () =>
-  (document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(/\/$/, '')
 
 /** Where the Inbox shows a workspace's request. */
 export const requestHref = (requestKey) =>

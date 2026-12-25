@@ -130,11 +130,16 @@ export const goLiveField = {
     'when it is scheduled (story 788): at, by, state (scheduled, cannot-publish or not-published) and reason',
 } as const
 
+/** What was not published, or can't be, first; then soonest first. Pure. */
+export const byTime = (one: ShownGoLive, other: ShownGoLive): number =>
+  Number(one.state === 'scheduled') - Number(other.state === 'scheduled') ||
+  one.at.localeCompare(other.at)
+
 /** A workspace's time in words. Pure. */
 export const goLiveWords = (time: ShownGoLive): string =>
   time.state === 'not-published'
-    ? `not published ${minute(time.at)}: ${time.reason}`
-    : `goes live ${minute(time.at)}, scheduled by ${time.by.name}${time.reason ? `; can’t be published: ${time.reason}` : ''}`
+    ? `not published ${minute(time.at)}${time.reason ? `: ${time.reason}` : ''}`
+    : `goes live ${minute(time.at)}, scheduled by ${time.by.name}${time.state === 'cannot-publish' ? `; can’t be published${time.reason ? `: ${time.reason}` : ''}` : ''}`
 
 /** One workflow's part as a line: its name, where it stands, and the stage waiting. Pure. */
 export function workflowLine(part: ShownWorkspaceRequest['workflows'][number]): string {

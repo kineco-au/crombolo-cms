@@ -13,6 +13,8 @@ import { describeRefFailure, resolveNodeRef } from '@crombolo/data'
 import { bootstrapDatabase } from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
+import { problemOf } from '../remote/client.ts'
+import { SCHEDULED_CHANGE } from './accept.ts'
 import { approvalHint } from './acting.ts'
 import { refusalWords } from './in-workspace.ts'
 import { type Io, siteConfig } from './site.ts'
@@ -117,6 +119,8 @@ export async function askPublishing(
   const site = await workSite({})
   try {
     const response = await site.call('POST', `publishing/${action}`, body)
+    const problem = response.ok ? undefined : await problemOf(response.clone())
+    if (problem?.problem.code === SCHEDULED_CHANGE) throw problem
     const answer = (await response.json().catch(() => ({}))) as Record<string, unknown>
     if (!response.ok)
       throw new CliError(

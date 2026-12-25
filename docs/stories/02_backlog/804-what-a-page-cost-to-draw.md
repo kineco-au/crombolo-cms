@@ -1,6 +1,6 @@
 # 804 — What a page cost to draw
 
-**Epic:** O — Building a site · **Priority:** could · **Size:** M · **Release:** to be decided
+**Epic:** O — Building a site · **Priority:** could · **Size:** M · **Release:** 0.112.0
 **Depends on:** 799, 800
 
 ## Story
@@ -14,13 +14,11 @@ From the proposal [`developer-tools-in-preview.md`](../../proposals/developer-to
 There is no profiler (`docs/diagnostics.md`, "Telemetry and profiling"). Story `799` times each
 component. This adds the lookups each made, and a view of both.
 
-## Decisions
+## Decided
 
-Open, with what is recommended, to be put to the maintainer when this is planned:
+Nothing was left for the maintainer to choose, 2026-12-25. Taken as defaults, not asked:
 
-1. **What is said of times that overlap.** A render that waits on several things at once gives times
-   that do not add up to the total. Recommended: each is its own time from call to answer, and the
-   view says so in a line.
+- **Times that overlap** are each their own, from call to answer, with the line that says so, as drawn.
 
 ## Proposed
 

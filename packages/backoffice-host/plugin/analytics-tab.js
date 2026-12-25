@@ -13,6 +13,7 @@ import {
   askedSays,
   chartOf,
   languageName,
+  needsSays,
   PERIODS,
   problemSays,
   sharesOf,
@@ -177,7 +178,7 @@ export default class CromboloAnalyticsTabElement extends UmbLitElement {
     if (this._message) return html`<p class="problem" role="alert">${this._message}</p>`
     if (!found) return html`<uui-loader></uui-loader>`
     if (!found.published) return html`<p>This page has not been published.</p>`
-    if (!found.reads) return html`<p>Figures need an API key.</p>`
+    if (!found.reads) return html`<p>${needsSays(found)}</p>`
     const figures = found.figures
     if (!figures)
       return found.problem
@@ -189,9 +190,10 @@ export default class CromboloAnalyticsTabElement extends UmbLitElement {
           <uui-icon name="icon-alert"></uui-icon><span>${problemSays(found.problem, found.askedAt)}</span>
         </p>`
       : nothing
+    const note = figures.note ? html`<p class="alt">${figures.note}</p>` : nothing
     if (figures.views === 0 && figures.before.views === 0)
-      return html`${warning}<p>No views in the last ${this._days} days.</p>`
-    return html`${warning}${this.#figures(figures)}${this.#addresses()}`
+      return html`${warning}<p>No views in the last ${this._days} days.</p>${note}`
+    return html`${warning}${this.#figures(figures)}${note}${this.#addresses()}`
   }
 
   render() {

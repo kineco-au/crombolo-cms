@@ -39,7 +39,12 @@ import {
   DELEGATE_NEEDS_PERSON,
   declaredPermissions,
 } from './bundle-grants.ts'
-import { CommandError, installBundleContent, revertSections } from './bundle-install.ts'
+import {
+  askOfRevert,
+  CommandError,
+  installBundleContent,
+  revertSections,
+} from './bundle-install.ts'
 import { componentsWritten } from './bundle-sections.ts'
 import { siteLayouts } from './components.ts'
 import { type CromboloConfig, contentLocked } from './config.ts'
@@ -528,7 +533,6 @@ export function createBundleAdmin(options: {
           ok: false,
           message: 'Keeping a secret setting needs CROMBOLO_SECRET_KEY set on the server.',
         }
-      const store = new ExtensionSettingRepository(db)
       const by = actor.email ?? actor.name
       const file = extensionSettingsFile(pkg.id)
       const workspace = currentWorkspace()
@@ -547,7 +551,8 @@ export function createBundleAdmin(options: {
         db,
         file,
         workspace ? undefined : (actor.id ?? undefined),
-        async () => {
+        async (tx) => {
+          const store = new ExtensionSettingRepository(tx)
           for (const [key, value] of workspace ? secrets : given)
             await store.set(
               pkg.id,
@@ -634,6 +639,7 @@ export function createBundleAdmin(options: {
       if (dropContent) {
         const run = await new TransferRunRepository(db).appliedForPackage(name)
         if (run) {
+          await askOfRevert(db, config, run.id)
           const reverted = await revertRun(db, run.id, {
             nodeId: config.nodeId,
             backOfficePath: config.backOfficePath,

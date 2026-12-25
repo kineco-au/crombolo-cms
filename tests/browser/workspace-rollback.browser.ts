@@ -9,6 +9,7 @@ import {
   expect,
   goToSection,
   settle,
+  showInTree,
   signIn,
   workspaceSwitch as switchButton,
   test,
@@ -92,6 +93,7 @@ test('Rollback in a workspace lists both histories and rolls the whole version b
     await expect(switchButton(page)).toContainText(`${NAME} back`)
 
     const tree = page.locator('umb-section-sidebar')
+    await showInTree(page, NAME)
     await expect(async () => {
       // A miss that opened another dialog is closed, so the next try can reach the tree.
       await page.keyboard.press('Escape')

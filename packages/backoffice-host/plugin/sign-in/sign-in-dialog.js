@@ -9,11 +9,12 @@
 import { UMB_AUTH_CONTEXT } from '@umbraco-cms/backoffice/auth'
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbModalBaseElement } from '@umbraco-cms/backoffice/modal'
-import { GRAPHICS, isHighContrast, markContrast, sunriseStyles } from './sunrise.js'
+import { managementUrl } from '../api.js'
+import { isHighContrast, markContrast, sunriseStyles } from './sunrise.js'
 
 /** The identity provider the client signs in at the login page for; nothing displays it. */
 const PROVIDER = 'Umbraco'
-const LOGO = `${GRAPHICS}login-logo-alternative`
+const LOGO = managementUrl('/security/back-office/graphics/login-logo-alternative')
 
 export class CromboloSignInDialogElement extends UmbModalBaseElement {
   static properties = {

@@ -12,6 +12,7 @@ import {
   cromboloPlan,
   type Db,
   DbDate,
+  developerReportsMigration,
   entryAnswersMarkedMigration,
   entryWorkMigration,
   formsTablesDroppedMigration,
@@ -26,13 +27,13 @@ import {
   ownWorkspacesNamedMigration,
   pageRequestsRemovedMigration,
   rolledBackToMigration,
+  scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
   seedIdentity,
   WorkspaceRepository,
   webhooksInDatabaseMigration,
   workspaceActionsMigration,
-  workspaceGoLiveMigration,
   workspaceHoldsMigration,
 } from '@crombolo/data'
 import { dialectUnderTest, migratedDb, undoOwnWorkspacesNamed } from './support/db.ts'
@@ -120,7 +121,7 @@ describe(`migration 147, before and after (${dialectUnderTest})`, () => {
 
     await undoOwnWorkspacesNamed(db)
     await db.exec(
-      'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [
         approvalNoticesMigration.to,
         ownWorkspacesNamedMigration.to,
@@ -140,7 +141,8 @@ describe(`migration 147, before and after (${dialectUnderTest})`, () => {
         entryWorkMigration.to,
         formsTablesDroppedMigration.to,
         workspaceHoldsMigration.to,
-        workspaceGoLiveMigration.to,
+        scheduledClashesMigration.to,
+        developerReportsMigration.to,
       ],
     )
     await db.q

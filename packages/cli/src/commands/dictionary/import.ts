@@ -8,6 +8,7 @@ import {
 } from '@crombolo/server'
 import { Args } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
+import { acceptFlag } from '../../support/accept.ts'
 import { dryRun } from '../../support/flags.ts'
 import { siteConfig } from '../../support/site.ts'
 
@@ -22,7 +23,7 @@ export default class DictionaryImport extends BaseCommand {
   static override args = {
     file: Args.string({ required: true, description: 'the .udt or .ts file' }),
   }
-  static override flags = { 'dry-run': dryRun }
+  static override flags = { accept: acceptFlag, 'dry-run': dryRun }
   static override audit = {
     category: 'settings',
     action: 'Import',

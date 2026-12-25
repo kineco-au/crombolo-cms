@@ -2,6 +2,7 @@
  * Service accounts' words and their one API (story 433). Pure but for `accountsApi`, so
  * the unit tests read them outside a browser.
  */
+import { callerOf } from './api.js'
 
 export const HEADLINE = 'Service accounts'
 export const INTRO = 'Custom credentials for connecting external systems and services.'
@@ -47,24 +48,10 @@ export function stopQuestion(action, what, uses) {
 export const oldSecretLine = (iso) =>
   iso ? `The old secret works until ${new Date(iso).toLocaleString()}` : ''
 
-const base = () =>
-  `${(document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(/\/$/, '')}/crombolo/api/service-accounts`
+const ask = callerOf('service-accounts', { otherwise: 'That did not work. Try again.' })
 
 /** Calls the service accounts API; a refusal throws with the server's words. */
-export async function accountsApi(method, path = '', body) {
-  const response = await fetch(`${base()}${path}`, {
-    method,
-    credentials: 'include',
-    headers: {
-      accept: 'application/json',
-      ...(body ? { 'content-type': 'application/json' } : {}),
-    },
-    ...(body ? { body: JSON.stringify(body) } : {}),
-  })
-  const result = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(result.message ?? 'That did not work. Try again.')
-  return result
-}
+export const accountsApi = (method, path = '', body = undefined) => ask(path, { method, body })
 
 /** The screen's address for one account. */
 export const accountHref = (key) =>

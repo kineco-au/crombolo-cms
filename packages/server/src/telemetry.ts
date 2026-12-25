@@ -11,7 +11,7 @@
  * `tests/telemetry.test.ts` holds every attribute to its allow-list.
  */
 
-import { type Db, queryFor } from '@crombolo/data'
+import { type Db, queryFor } from '@crombolo/data/store'
 import type { Sink } from '@logtape/logtape'
 import {
   type Attributes,
@@ -28,8 +28,8 @@ import {
   SpanStatusCode,
   trace,
 } from '@opentelemetry/api'
-import { VERSION } from './config.ts'
 import type { EmailPort } from './email.ts'
+import { VERSION } from './version.ts'
 
 export interface TelemetryOptions {
   /** The collector's base address, as `OTEL_EXPORTER_OTLP_ENDPOINT`, which wins. */

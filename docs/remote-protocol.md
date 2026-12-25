@@ -114,6 +114,7 @@ down notices (story 365).
     with what uses it, changed and given folders, and who may see an item read
     and set; `content-show` means a page can be read as `content show` gives it
     (see below).
+  - `content-inspect` means what drew a page can be asked for (story 799, see below).
   - `schema-files` and `schema-edit` mean the site's schema files can be read,
     and changed by the definition (see below).
   - `workspace-publish` means a workspace can be published into what the site serves
@@ -127,6 +128,8 @@ down notices (story 365).
   - `workspace-holds` means a workspace can be held once approved, and published or opened
     afterwards (story 787, see below).
   - `workspace-schedules` means a workspace can be given a time to go live at (story 788, see
+    below).
+  - `releases` means workspaces can be put together in a release and published as one (story 790, see
     below).
   - `restart` means the site can be restarted (see below).
   - `live-site` means another site may ask whether this one answers its account
@@ -351,6 +354,18 @@ pages, which needs Content; neither is ever CI's. `access` is the site's
 
 `push` is already false where the environment is protected and the person
 lacks the permission for that.
+
+### In the way of a scheduled workspace
+
+From 0.111.0 (story 789), any request that would change in Main what a scheduled workspace changes is refused
+and writes nothing: applying a bundle, publishing a workspace, a revert, a rollback, media and the
+schema files among them. It answers 409 as `application/problem+json`, with `operationStatus: 'ScheduledChange'` and `scheduled`,
+each `{ at, by, workspace?, items: [{ kind, key, name, field?, what? }], published? }`; `workspace` is there only for
+someone who may open it. The same request with the header `Crombolo-Accept: scheduled` goes ahead, and whoever scheduled it is
+told. An earlier site ignores the header.
+
+A push, which answers with a job, sends the header too: without it the job ends `refused`, its `problem` the same `409`. As
+others read the site's jobs, a job names no workspace.
 
 ## Jobs
 
@@ -740,6 +755,11 @@ caller, and the answer is `200` with `goLive`, or 409 with `blockers`, 403 or 40
 …/workspaces/{key}/unschedule` takes the time off. A workspace carries `goLive`, `{ at, by, state, reason,
 mayUnschedule }`. A client asked for a time sends nothing to a site without the capability, which
 would publish at once or schedule only its pages; `at` on `workspaces/{key}/send` needs it too.
+
+From 0.111.0 (story 789), one that changes what a workspace scheduled before it changes is 409 with
+`conflicts`, each `{ id, kind, key, name, field, what, with: { at, by, workspace? }, mine, theirs? }`; the
+same request with `answers`, `{ <id>: 'mine' | 'theirs' }`, settles them. `workspace` and `theirs` are there only
+for someone who may open the other. An approved one settled answers `reopened: true`, and is sent for approval again.
 
 A site offering `workspace-holds` (story 787) takes `hold: true` on an approval and on
 `workspaces/{key}/send`, which holds the workspace once approved: its last approval leaves it
@@ -1384,6 +1404,20 @@ confused with `media/{key}`, a push's or a pull's file.
   `SetPermissions` of `MediaAccess`, with the summary it came to; each as the person,
   with their address.
 
+## What drew a page (`content-inspect`, optional)
+
+Story 799. The components that drew a page's draft, as `content inspect` prints them.
+
+| | |
+| --- | --- |
+| `POST <api>/environments/{id}/inspect/{page}[?culture=<code>]` | draws the page and answers its report: `version`, `id`, `made`, `page`, `workspace`, `status`, `ms` and `components` ([`rendering.md`](rendering.md#what-drew-a-page)) |
+
+- **`{page}`** is a key, or a path encoded as one segment. `Crombolo-Workspace` names a workspace by its key.
+- **Who:** a person, or CI whose rule's groups give it the area, with Code and Read on the page; else 403 `forbidden`. A
+  page or workspace not found is 404.
+- **Turned off** on the site: 403 `turned-off`, its `title` naming `CROMBOLO_DEVELOPER_TOOLS`.
+- It changes nothing the site serves, so a locked site answers it too. The report is kept five minutes for who asked.
+
 ## Installed bundles (`bundle-manage`, optional)
 
 The bundles the environment depends on, managed as its Settings → Extensions does
@@ -1515,6 +1549,21 @@ level is `content`:
   view ([workspaces](workspaces.md#over-http)), with `conflicted` and
   `conflicts`, what it was last found in conflict over (story 407). An administrator reads
   one they are not in with `includePrivate=true`, as in the back office (story 401).
+
+## Releases (`releases`, optional)
+
+A host puts workspaces together and publishes them as one (story 790), at level `content`:
+`<api>/environments/{id}/releases` and what is below it are the back office's own routes, for the person
+([workspaces](workspaces.md#releases-story-790) lists them), and answer the same.
+
+- **A refusal** is `forbidden` (403), `conflict` (409) or `refused`, each thing in the way in `items`. A conflict between
+  its workspaces is under `conflicts`, and a workspace's own time that would go under `times`.
+- **A release that is not ready** is 409 `conflict`, saying what it waits for; nothing is written.
+- **Someone who may not open a workspace in it** is given its `owner`, `changes` and `state`, with no `key` or `name`.
+- `Crombolo-Accept: scheduled`, or `accept`, goes ahead with a release in the way of a scheduled workspace.
+- **What is scheduled** (story 791): `GET coming-up` answers `{ items }`, releases and the workspaces scheduled on their own in one order,
+  `GET stuck` `{ total }`, and `GET published?skip=&take=` `{ total, items }`. Each item has a `kind`, `release` or `workspace`. A
+  workspace the person may not open has its `owner` and no `key` or `name`, and a `reason` of null.
 
 ## Names from before 0.111
 

@@ -1,5 +1,6 @@
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
+import { acceptFlag } from '../../support/accept.ts'
 import {
   approvalSiteFlags,
   approvalSubjectArg,
@@ -22,6 +23,7 @@ export default class ApprovalsApprove extends BaseCommand {
   ]
   static override args = { workspace: approvalSubjectArg }
   static override flags = {
+    accept: acceptFlag,
     ...approvalSiteFlags,
     ...workspaceDecisionFlags,
     hold: Flags.boolean({ summary: 'hold it once approved, rather than publish it' }),

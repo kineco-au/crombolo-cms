@@ -1853,6 +1853,33 @@ A headless site previews in its app instead: with an app preview address set,
 the Preview button opens the app with a preview token, and the Delivery API
 answers it from drafts ([`delivery-api.md`](delivery-api.md), "Preview").
 
+### What drew a page
+
+A developer may ask which components drew a page (story 799): each with its file, what it was given, the page or block it
+drew and its time, nested as they sit on the page. `crombolo content inspect <page>` prints it for the page's draft.
+
+- **Who:** someone with [Code](permissions.md#what-code-reaches) who may read the page, on a site with the developer tools
+  on: `CROMBOLO_DEVELOPER_TOOLS`, on in development alone unless it says ([`configuration.md`](configuration.md)). Both are
+  checked on the server, for the command here and with `--profile`.
+- **Drawn for it.** The command draws the draft as preview does, for a visitor who is not signed in, with what the site's
+  code wraps [intercepted](actions.md#performed-only-on-the-live-site). In a workspace it is the workspace's page, drawn by
+  its own components, with those it changed marked.
+- **A developer render** (`developer: true` on `renderModel`) numbers each component as it draws and writes
+  `<!--c:12-->` before what it drew and `<!--/c:12-->` after. `withoutMarkers` gives back the page as any other render
+  draws it, byte for byte. None is written in a `<title>`, `<textarea>`, `<script>`, `<style>`, an attribute or an island: a
+  component there is in the report with `placed: false`. Any other render writes none, keeps nothing and runs no tracker.
+- **A script can tell:** comments change `firstChild` and `childNodes`. They change no selector.
+- **The report** (`DeveloperReport`, `@crombolo/common`) has a `version`, raised only when a part changes its meaning. A
+  component a list repeats is one entry with its `drawings`; a deferred part is at its place; an island is one entry. A
+  template that throws gives the tree as far as it got, `threw` on what threw. Crombolo's own components, such as
+  `<Blocks>`, are not listed: what they draw is under the component that wrote them.
+- **Withheld:** a value whose name reads as a password, token, secret, credential or API key (`namesASecret`), at any depth,
+  before the report is kept. A page, a block, a function or anything over a size is named by its kind. Nothing is withheld by
+  what it holds: a secret passed as `value` is shown.
+- **Kept** in `developer_report` (migration 169) for five minutes, the newest twenty a person, and swept with the temporary
+  records. `GET <backoffice>/crombolo/api/preview/report/<id>` reads one, for whoever asked for it alone; any server of the
+  site answers.
+
 ## Site settings
 
 A content type marked `siteSettings: true` holds what every page of a site

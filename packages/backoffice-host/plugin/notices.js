@@ -5,12 +5,10 @@
  */
 import { UmbContextConsumerController } from '@umbraco-cms/backoffice/context-api'
 import { UMB_NOTIFICATION_CONTEXT } from '@umbraco-cms/backoffice/notification'
+import { callerOf } from './api.js'
 import { savesDone } from './saved-in.js'
 
 const EVERY_MS = 15_000
-
-const base = () =>
-  (document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(/\/$/, '')
 
 /** How a notice is shown: its colour, and its words with the link, if it has one. Pure. */
 export const shownAs = (notice) => ({
@@ -22,12 +20,9 @@ export const shownAs = (notice) => ({
 })
 
 /** The person's notices not yet seen; none when the site cannot say. */
-export const takeNotices = async (fetcher = fetch) => {
-  const response = await fetcher(`${base()}/crombolo/api/notices/mine`, {
-    credentials: 'include',
-  }).catch(() => undefined)
-  if (!response?.ok) return []
-  const body = await response.json().catch(() => undefined)
+export const takeNotices = async (send) => {
+  const ask = callerOf('notices', { send, headers: { accept: undefined } })
+  const body = await ask('/mine').catch(() => undefined)
   return Array.isArray(body?.items) ? body.items : []
 }
 

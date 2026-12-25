@@ -32,6 +32,8 @@ import { type CromboloConfig, runsOnLocalhost } from './config.ts'
 import { migrateTables, pendingTablesSteps, type TablesChain } from './custom-tables.ts'
 import { logger } from './logging.ts'
 import { linkMediaFolders } from './media-folders.ts'
+import { watchScheduled } from './scheduled-in-main.ts'
+import { siteFileSchemaFor } from './site-file-source.ts'
 import { moveWebhookFiles } from './webhook-files-moved.ts'
 
 /** Production never auto-upgrades: an existing database with steps pending refuses to boot. */
@@ -181,7 +183,9 @@ export async function bootstrapDatabase(
   useSiteSearchProviders(db, config)
   // The newer release installed it: this one neither migrates nor seeds what it may not know.
   if (ahead) return { db, seededAdminPassword: undefined }
-  return { db, seededAdminPassword: await installDatabase(db, config, chains) }
+  const seededAdminPassword = await installDatabase(db, config, chains)
+  watchScheduled(db, { makeSchema: () => siteFileSchemaFor(db, config) })
+  return { db, seededAdminPassword }
 }
 
 /**

@@ -5,6 +5,7 @@
  * does nothing. docs/workspaces.md, "Scheduled".
  */
 import { normaliseUuid } from '@crombolo/core'
+import { releasesChanged } from '../cluster.ts'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
 import { rowLock } from '../query.ts'
@@ -31,7 +32,51 @@ export interface WorkspaceGoLive {
   told: string | null
   /** How the last whole try-out went: null before the first. */
   trial: 'passed' | 'failed' | null
+  /** Story 789: `reason` as someone who may open the workspace it is about reads it. */
+  about: { workspace: string; reason: string } | null
+  /** Story 789: Main as it stood when the time was set. */
+  main: MainThen | null
 }
+
+export interface MainItemThen {
+  parentId: number
+  trashed: boolean
+  live: boolean
+  /** The languages it is live in. */
+  cultures: string[]
+  schedule: string | null
+  head?: number | null
+}
+
+/** Story 789: what of Main a scheduled workspace rests on, beyond the fields a merge compares. */
+export interface MainThen {
+  /** By node; `head` is kept only of one it deletes. */
+  items: Record<string, MainItemThen>
+  /** The pages it names that already had another's name, and were to take a free one. */
+  named: string[]
+}
+
+/** Story 789: a conflict with another scheduled workspace, settled: its own value, or the other's. */
+export interface ScheduledAnswer {
+  kind: string
+  key: string
+  field: string
+  /** The item, as its scheduler is told of it. */
+  name: string
+  /** The other workspace, and who had scheduled it. */
+  with: string
+  by: string
+  /** A fingerprint of the other's value: the answer stands while it does. */
+  theirs: string
+  take: 'mine' | 'theirs'
+}
+
+const parsed = <T>(value: unknown): T | null =>
+  typeof value === 'string' && value ? (JSON.parse(value) as T) : null
+
+/** Story 789: what a workspace settled with others scheduled before it. Pure. */
+export const answersHeld = (row: Record<string, unknown>): ScheduledAnswer[] =>
+  parsed<ScheduledAnswer[]>(row.go_live_answers) ?? []
 
 type Row = Record<string, unknown>
 
@@ -51,6 +96,8 @@ export function goLiveOf(row: Row): WorkspaceGoLive | undefined {
     told: row.go_live_told ? String(row.go_live_told) : null,
     trial:
       row.go_live_trial === 'passed' || row.go_live_trial === 'failed' ? row.go_live_trial : null,
+    about: parsed(row.go_live_about),
+    main: parsed(row.go_live_main),
   }
 }
 
@@ -172,27 +219,33 @@ const NONE = {
   go_live_checked_at: null,
   go_live_claim: null,
   go_live_claimed_at: null,
+  go_live_main: null,
+  go_live_about: null,
 } as const
 
 /**
  * Story 788: a workspace scheduled, or approved and waiting, has a request that `stands_in`,
  * waiting on no workflow: a server on 0.110.0 running beside this one reads any waiting request
- * as a workspace to leave alone, and knows neither state. Nothing of this release lists it.
+ * as a workspace to leave alone, and knows neither state. Nothing of this release lists it. Story
+ * 790: one in a release has one too, unless a request of its own waits.
  */
 export async function standIn(db: Db, workspaceId: number): Promise<void> {
   const open = await db.q
     .selectFrom('workspace')
-    .select(['state', 'go_live_state', 'go_live_by', 'owner_key'])
+    .select(['state', 'go_live_state', 'go_live_by', 'owner_key', 'release_id'])
     .where('id', '=', workspaceId)
     .executeTakeFirst()
-  const approved = await db.q
+  const requests = await db.q
     .selectFrom('workspace_request')
-    .select('sent_by')
+    .select(['sent_by', 'state'])
     .where('workspace_id', '=', workspaceId)
-    .where('state', '=', 'approved')
-    .executeTakeFirst()
+    .where('state', 'in', ['approved', 'waiting'])
+    .where('stands_in', 'is', null)
+    .execute()
+  const approved = requests.find((r) => r.state === 'approved')
+  const released = open?.release_id !== null && !requests.some((r) => r.state === 'waiting')
   const scheduled = open?.go_live_state === 'scheduled' || open?.go_live_state === 'failed'
-  const wanted = open?.state === 'open' && (scheduled || approved !== undefined)
+  const wanted = open?.state === 'open' && (scheduled || approved !== undefined || released)
   const standing = await db.q
     .selectFrom('workspace_request')
     .select(['id', 'state'])
@@ -243,10 +296,19 @@ export class WorkspaceGoLiveRepository {
   /** Gives it a time, in place of any it had. */
   async set(
     id: number,
-    time: { at: Date; by: string; holds: string; accepted: readonly string[]; tried: boolean },
+    time: {
+      at: Date
+      by: string
+      holds: string
+      accepted: readonly string[]
+      tried: boolean
+      main?: MainThen
+      /** Story 790: when its release was given the time, by which it is ordered among others. */
+      setAt?: Date
+    },
   ): Promise<string> {
     const token = crypto.randomUUID()
-    const now = DbDate.toDb(new Date())
+    const now = DbDate.toDb(time.setAt ?? new Date())
     await this.#db.q
       .updateTable('workspace')
       .set({
@@ -260,6 +322,7 @@ export class WorkspaceGoLiveRepository {
         go_live_accepted: time.accepted.length > 0 ? JSON.stringify(time.accepted) : null,
         go_live_trial: time.tried ? 'passed' : null,
         go_live_checked_at: now,
+        go_live_main: time.main ? JSON.stringify(time.main) : null,
       })
       .where('id', '=', id)
       .where('state', '=', 'open')
@@ -279,6 +342,63 @@ export class WorkspaceGoLiveRepository {
       .executeTakeFirst()
     await standIn(this.#db, id)
     return Number(cleared.numUpdatedRows ?? 0) > 0
+  }
+
+  /** Story 789: what it settled with those scheduled before it, kept until it is published. */
+  async answers(id: number): Promise<ScheduledAnswer[]> {
+    const row = await this.#db.q
+      .selectFrom('workspace')
+      .select('go_live_answers')
+      .where('id', '=', id)
+      .executeTakeFirst()
+    return row ? answersHeld(row) : []
+  }
+
+  /**
+   * Those a merge into Main goes by now: a page's being live or deleted is settled only once the
+   * other has done it, where a field's answer is held to the value Main has.
+   */
+  async answersInMain(id: number): Promise<ScheduledAnswer[]> {
+    const all = await this.answers(id)
+    const whole = all.filter((a) => a.field === '@published' || a.field === '@deleted')
+    if (whole.length === 0) return all
+    const rows = await this.#db.q
+      .selectFrom('workspace')
+      .select('key')
+      .where('key', 'in', [...new Set(whole.map((a) => a.with))])
+      .where('state', '=', 'merged')
+      .execute()
+    const done = new Set(rows.map((row) => normaliseUuid(String(row.key))))
+    return all.filter((a) => !whole.includes(a) || done.has(normaliseUuid(a.with)))
+  }
+
+  async answer(id: number, answers: readonly ScheduledAnswer[]): Promise<void> {
+    await this.#db.q
+      .updateTable('workspace')
+      .set({ go_live_answers: answers.length > 0 ? JSON.stringify(answers) : null })
+      .where('id', '=', id)
+      .execute()
+  }
+
+  /** Story 789: Main as this time now rests on it, where another scheduled one has just changed it. */
+  async rebase(id: number, token: string, main: MainThen): Promise<void> {
+    await this.#db.q
+      .updateTable('workspace')
+      .set({ go_live_main: JSON.stringify(main) })
+      .where('id', '=', id)
+      .where('go_live_token', '=', token)
+      .execute()
+  }
+
+  /** Story 789: looked at on the next run, however lately it was: something came in its way. */
+  async checkSoon(ids: readonly number[]): Promise<void> {
+    if (ids.length === 0) return
+    await this.#db.q
+      .updateTable('workspace')
+      .set({ go_live_checked_at: null })
+      .where('id', 'in', [...ids])
+      .where('go_live_state', '=', 'scheduled')
+      .execute()
   }
 
   /** The open workspaces scheduled, by their time and then in the order they were scheduled. */
@@ -365,6 +485,7 @@ export class WorkspaceGoLiveRepository {
     token: string,
     reason: string | null,
     trial?: 'passed' | 'failed',
+    about: WorkspaceGoLive['about'] = null,
   ): Promise<boolean> {
     const news =
       reason === null
@@ -383,10 +504,20 @@ export class WorkspaceGoLiveRepository {
                 .executeTakeFirst()
             ).numUpdatedRows ?? 0,
           ) > 0
+    const was =
+      reason === null
+        ? await this.#db.q
+            .selectFrom('workspace')
+            .select('go_live_reason')
+            .where('id', '=', id)
+            .where('go_live_token', '=', token)
+            .executeTakeFirst()
+        : undefined
     await this.#db.q
       .updateTable('workspace')
       .set({
         go_live_reason: reason,
+        go_live_about: about ? JSON.stringify(about) : null,
         ...(reason === null ? { go_live_told: null } : {}),
         ...(trial ? { go_live_trial: trial } : {}),
       })
@@ -394,16 +525,24 @@ export class WorkspaceGoLiveRepository {
       .where('go_live_state', '=', 'scheduled')
       .where('go_live_token', '=', token)
       .execute()
+    // After the row: whoever schedules takes the two in that order.
+    if (was?.go_live_reason) await releasesChanged(this.#db)
     return news
   }
 
   /** Not published at its time, and why: it waits for a person. False when the claim is another's. */
-  async failed(id: number, claim: string, reason: string): Promise<boolean> {
+  async failed(
+    id: number,
+    claim: string,
+    reason: string,
+    about: WorkspaceGoLive['about'] = null,
+  ): Promise<boolean> {
     const done = await this.#db.q
       .updateTable('workspace')
       .set({
         go_live_state: 'failed',
         go_live_reason: reason,
+        go_live_about: about ? JSON.stringify(about) : null,
         go_live_claim: null,
         go_live_claimed_at: null,
       })
@@ -422,9 +561,34 @@ export class WorkspaceGoLiveRepository {
   async published(id: number, claim: string): Promise<void> {
     await this.#db.q
       .updateTable('workspace')
-      .set({ go_live_state: 'published', go_live_reason: null, go_live_told: null })
+      .set({
+        go_live_state: 'published',
+        go_live_reason: null,
+        go_live_told: null,
+        go_live_main: null,
+        go_live_answers: null,
+        go_live_about: null,
+      })
       .where('id', '=', id)
       .where('go_live_claim', '=', claim)
+      .execute()
+  }
+
+  /** Story 790: those of a release published at its time, on the transaction that published it. */
+  async publishedTogether(ids: readonly number[]): Promise<void> {
+    if (ids.length === 0) return
+    await this.#db.q
+      .updateTable('workspace')
+      .set({
+        go_live_state: 'published',
+        go_live_reason: null,
+        go_live_told: null,
+        go_live_main: null,
+        go_live_answers: null,
+        go_live_about: null,
+      })
+      .where('id', 'in', [...ids])
+      .where('go_live_at', 'is not', null)
       .execute()
   }
 

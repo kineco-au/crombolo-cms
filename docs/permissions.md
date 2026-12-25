@@ -26,6 +26,7 @@ A group's areas are the places of the back office its people open. Each has one 
 | Insights | `insights` | `Crombolo.Section.Insights` | What visitors search the site for |
 | Members | `members` | `Umb.Section.Members` | The people who sign in to the site itself |
 | Data | `data` | `Crombolo.Section.Data` | The site's own tables and its extensions', to read |
+| Releases | `releases` | `Crombolo.Section.Releases` | Workspaces that go live together, where workspaces are on |
 | Settings | `settings` | `Umb.Section.Settings` | Redirects, logs, webhooks, extensions and the site's other tools |
 | Users | `users` | `Umb.Section.Users` | The people who use the back office, and their groups |
 
@@ -47,6 +48,9 @@ would let deploy.
   while code is locked. A workspace runs its own around its site and preview, never the live site (story `771`).
 - **What they run with** is all the server has: `site()`, the network, and the process's environment. Nothing confines them,
   as an extension is confined ([`extension-threat-model.md`](extension-threat-model.md)).
+- **What drew a page** (story `799`): with the developer tools on, whoever holds Code may see the components of a page they
+  may read, with what each was given ([`rendering.md`](rendering.md#what-drew-a-page)). It shows nothing a template of theirs
+  could not print, and values named as secrets are withheld.
 
 What holds it back is the site's: `CROMBOLO_CODE=locked` lets nobody change code on that server, a workflow
 covering *Types and code* has every such change approved, and a site that takes changes only from a workspace takes
@@ -200,6 +204,15 @@ them (story `619`).
 - Each workspace answers `mayPublish` for the person asking; the back office's Publish
   button and the publish preview follow it, and the preview lists the same refusals a
   publish would (`refusals`).
+
+### A release (story 790)
+
+- **Made, renamed and deleted** by anyone with *Site*. The *Releases* area only shows the tab.
+- **A workspace is added and taken out** by whoever may publish it, and by an administrator.
+- **Published, scheduled and unscheduled** by whoever may publish every workspace in it. An administrator
+  may always unschedule.
+- **Settling a conflict** writes into the workspace whose value is not taken: it needs the right to change
+  that workspace, and what making that change there needs.
 
 ## Each change, directly and at a publish
 

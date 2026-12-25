@@ -17,6 +17,7 @@ import {
   s3MediaStore,
 } from '@crombolo/crombolo'
 import { deepl } from '@crombolo/deepl'
+import { googleAnalytics } from '@crombolo/google-analytics'
 import { plausible } from '@crombolo/plausible'
 import { redirects } from '@crombolo/simple-redirects'
 
@@ -83,6 +84,7 @@ export default defineConfig({
   allowPrivateAddresses: false, // CROMBOLO_ALLOW_PRIVATE_ADDRESSES
   immutableAssets: true, // config only: on unless in development
   liveReload: false, // CROMBOLO_LIVE_RELOAD
+  developerTools: false, // CROMBOLO_DEVELOPER_TOOLS
 
   // ── Database ────────────────────────────────────────────────────────────────
   // The Postgres address and password stay in CROMBOLO_POSTGRES_URL: there is no field.
@@ -180,7 +182,13 @@ export default defineConfig({
   translation: deepl({ key: process.env.DEEPL_API_KEY }), // the service jobs can be sent to; unset, none (docs/translation.md)
 
   // ── Analytics ───────────────────────────────────────────────────────────────
-  analytics: { tools: [plausible({ key: process.env.PLAUSIBLE_API_KEY })], consent: 'banner' }, // the tools Settings offers, their keys from the environment, and whether a page waits for the banner (docs/analytics.md)
+  analytics: {
+    tools: [
+      plausible({ key: process.env.PLAUSIBLE_API_KEY }),
+      googleAnalytics({ key: process.env.GOOGLE_ANALYTICS_KEY }),
+    ],
+    consent: 'banner',
+  }, // the tools Settings offers, their keys from the environment, and whether a page waits for the banner (docs/analytics.md)
 
   // ── Back office ─────────────────────────────────────────────────────────────
   backOfficePath: '/crombolo', // CROMBOLO_BACKOFFICE_PATH

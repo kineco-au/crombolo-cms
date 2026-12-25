@@ -3,37 +3,30 @@
  * marks on its fields and the links that open a thread. Read again when the server says
  * something changed, and when the tab's workspace does.
  */
+import { base as backOffice, callerOf, WORKSPACE_HEADER, workspaceHeaders } from './api.js'
 import { INBOX_CHANGED } from './inbox-count.js'
 import { currentSide } from './sides.js'
 import { switchWorkspace } from './workspace-choosing.js'
-import { currentWorkspace, workspaceHeaders } from './workspace-client.js'
+import { currentWorkspace } from './workspace-client.js'
 import { WORKSPACE_CHOSEN } from './workspace-contract.js'
 
 export const COMMENTS_PANEL = 'Crombolo.SidePanel.Comments'
 
-const backOffice = () =>
-  (document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(/\/$/, '')
+const NOT_REACHED = 'Comments could not be reached.'
+const ask = callerOf('comments', { otherwise: NOT_REACHED })
 
 /**
  * A request to the comments routes: its answer, or an error in the site's words. In the tab's
  * workspace, or the one `workspace` names by its key.
  */
-export async function commentsApi(method, path = '', body, workspace) {
-  const response = await fetch(`${backOffice()}/crombolo/api/comments${path}`, {
+export const commentsApi = (method, path = '', body = undefined, workspace = undefined) =>
+  ask(path, {
     method,
-    credentials: 'include',
-    headers: {
-      accept: 'application/json',
-      ...(body === undefined ? {} : { 'content-type': 'application/json' }),
-      ...(workspace ? { 'crombolo-workspace': workspace } : workspaceHeaders()),
-    },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  }).catch(() => undefined)
-  if (response?.status === 204) return undefined
-  const answer = await response?.json().catch(() => undefined)
-  if (!response?.ok) throw new Error(answer?.message ?? 'Comments could not be reached.')
-  return answer
-}
+    body,
+    headers: workspace ? { [WORKSPACE_HEADER]: workspace } : workspaceHeaders(),
+  }).catch((error) => {
+    throw error.status === undefined ? new Error(NOT_REACHED) : error
+  })
 
 const EMPTY = { threads: [], open: 0, error: undefined, draft: undefined, picked: undefined }
 

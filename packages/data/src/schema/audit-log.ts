@@ -7,11 +7,11 @@
  * entry still reads after its user or item is gone. It starts empty: history from
  * before this migration stays in the content versions it came from.
  */
+
+import { STATE_AUDIT_LOG } from '../audit.ts'
 import type { Db } from '../database.ts'
 import type { Migration } from '../migrations.ts'
 import { STATE_PROPERTY_SEARCHABLE } from './property-searchable.ts'
-
-export const STATE_AUDIT_LOG = '{6f1d4a8e-0033-4c1a-9e7d-3a5b8c2d4e33}'
 
 export const auditLogMigration: Migration = {
   from: STATE_PROPERTY_SEARCHABLE,

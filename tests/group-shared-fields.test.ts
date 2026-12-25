@@ -9,6 +9,7 @@ import { deniedSharedWrite, sharedPart } from '@crombolo/content/rules'
 import {
   ContentTypeRepository,
   cromboloPlan,
+  developerReportsMigration,
   entryAnswersMarkedMigration,
   entryWorkMigration,
   formsTablesDroppedMigration,
@@ -17,10 +18,10 @@ import {
   jobPlacesMigration,
   linkedWorkspacesMigration,
   migrate,
+  scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
   UserGroupRepository,
-  workspaceGoLiveMigration,
   workspaceHoldsMigration,
 } from '@crombolo/data'
 import { migratedDb, undoGroupSharedFields } from './support/db.ts'
@@ -407,7 +408,7 @@ test('an upgrade keeps what each group could do', async () => {
     } = await import('@crombolo/data')
     // Undoing 134 undoes what came after it too.
     await db.exec(
-      'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [
         groupSharedFieldsMigration.from,
         groupLibraryStartMigration.to,
@@ -439,7 +440,8 @@ test('an upgrade keeps what each group could do', async () => {
         entryWorkMigration.to,
         formsTablesDroppedMigration.to,
         workspaceHoldsMigration.to,
-        workspaceGoLiveMigration.to,
+        scheduledClashesMigration.to,
+        developerReportsMigration.to,
       ],
     )
     await migrate(db, cromboloPlan, { by: 'test' })

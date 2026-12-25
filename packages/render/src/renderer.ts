@@ -9,6 +9,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import type { DrawnReport } from '@crombolo/common'
 import {
   isOutcome,
   type Outcome,
@@ -21,6 +22,7 @@ import {
 } from '@crombolo/core'
 import { withHeadScript, withPageStylesheet } from './assets.ts'
 import { componentStackOf, trackComponent } from './component-stack.ts'
+import { developerRender } from './component-tracker.ts'
 import {
   type CommerceReads,
   emailScope,
@@ -34,14 +36,24 @@ import {
   DEFERRED_TAGS,
   type DeferredRequest,
   type DeferredScope,
+  isDeferredModule,
   isDeferredSource,
 } from './deferred.ts'
+import {
+  type DrawnEntry,
+  drawnMarkup,
+  handedDrawn,
+  markedText,
+  outsideDrawing,
+  recordDrawn,
+} from './developer-render.ts'
+import { drawnReport, type FoundComponent } from './developer-report.ts'
 import type { EmailProps, EmailRenderResult } from './email.ts'
 import { type ExtensionFieldsPort, NO_EXTENSION_FIELDS } from './extension-fields.ts'
 import { formsScope, rememberFormFile } from './form-component.ts'
-import { RawHtml } from './html.ts'
+import type { RawHtml } from './html.ts'
 import { beforeBodyEnd, ISLANDS_PATH, withIslandTags } from './islands.ts'
-import { type Child, renderToString } from './jsx-runtime.ts'
+import { type Child, renderChild, renderToString } from './jsx-runtime.ts'
 import type {
   PageOutcome,
   PageProps,
@@ -107,6 +119,8 @@ export interface RenderOptions {
   }
   /** The stylesheet every page links in its head (story 452): the server's Tailwind, hashed. */
   stylesheet?: () => string | undefined
+  /** What a developer's report calls `componentsDir`, where that is a copy of the site's: `components`. */
+  shownAs?: string
   /** What the forms under a folder of components say (story 741): read there, and not run. */
   siteForms?: (componentsDir: string) => SiteForms
   /** What draws and checks the fields of a form an extension makes (story 750). */
@@ -142,6 +156,9 @@ export type RenderResult =
   | { status: 'noTemplate'; content: PublishedContent }
   | { status: 'error'; error: Error; content: PublishedContent }
 
+/** Beside the answer of a developer render (story 799): what drew it. */
+export type DeveloperRenderResult = RenderResult & { drawn?: DrawnReport }
+
 const MAX_LAYOUT_DEPTH = 10
 
 /** Why a finished render's signal is aborted: whatever still listens can let go. */
@@ -153,7 +170,10 @@ const RENDERED = new Error('The page has rendered.')
  * or renders something other than a document, is left as it is.
  */
 export function withDoctype(html: string): string {
-  return /^\s*<html[\s>]/i.test(html) ? `<!DOCTYPE html>${html}` : html
+  // A developer render's comments may be before it (story 799); the doctype is before them.
+  return /^(?:<!--c~[^>]*-->)*\s*(?:<!--c~[^>]*-->)*<html[\s>]/i.test(html)
+    ? `<!DOCTYPE html>${html}`
+    : html
 }
 /** Umbraco's own guard against a login page that is itself protected. */
 const MAX_ACCESS_SUBSTITUTIONS = 8
@@ -193,6 +213,11 @@ export interface RenderRequest {
   search?: SiteSearchPort
   /** A back-office preview of a draft: blocks with no component say so (story 184). */
   preview?: boolean
+  /**
+   * Draws it as a developer render (story 799): each component's place in comments, and a report
+   * beside the answer. Only for someone who may ask for one.
+   */
+  developer?: boolean
   /** The signed-in member's anti-forgery token, written by `<AntiforgeryMeta />` (story 186). */
   antiforgery?: string
   /** The site's server actions, and what one answered the visitor with (story 219). */
@@ -277,12 +302,15 @@ export class Renderer {
   #importedFrom: string | undefined
   /** Per view file in the current generation: the files it or its imports have that mention `member`. */
   #memberFiles = new Map<string, string[]>()
+  /** What a report's files export and import, in the current generation (story 799). */
+  #viewFiles = new Map<string, ViewFile>()
   #renderTimeoutMs: number
   #islandsManifest: (generation: string | undefined) => string | undefined
 
   #extensionComponents: RenderOptions['extensionComponents']
   #stylesheet: RenderOptions['stylesheet']
   #siteForms: RenderOptions['siteForms']
+  #shownAs: string
   #extensionFields: ExtensionFieldsPort
 
   constructor(options: RenderOptions) {
@@ -295,6 +323,7 @@ export class Renderer {
     this.#extensionComponents = options.extensionComponents
     this.#stylesheet = options.stylesheet
     this.#siteForms = options.siteForms
+    this.#shownAs = options.shownAs ?? basename(this.#componentsDir)
     this.#extensionFields = options.extensionFields ?? NO_EXTENSION_FIELDS
     this.#islandsManifest =
       options.islandsManifest ??
@@ -326,6 +355,7 @@ export class Renderer {
       this.#modules.clear()
       this.#templatesBy.clear()
       this.#memberFiles.clear()
+      this.#viewFiles.clear()
       this.#importedFrom = dir
     }
     return dir
@@ -492,7 +522,7 @@ export class Renderer {
     content: PublishedContent,
     culture: string | null,
     request: RenderRequest = {},
-  ): Promise<RenderResult> {
+  ): Promise<DeveloperRenderResult> {
     const template = await this.#templateFor(
       request.order
         ? TEMPORARY_ORDER_TEMPLATE_ALIAS
@@ -501,7 +531,33 @@ export class Renderer {
           : content.contentType.alias,
     )
     if (!template) return { status: 'noTemplate', content }
-    return this.#renderPage(content, template, culture, request)
+    if (!request.developer)
+      return outsideDrawing(() => this.#renderPage(content, template, culture, request))
+    return this.#developerPage(content, template, culture, request)
+  }
+
+  /** Story 799: the page with its components' places in comments, and what drew it. */
+  async #developerPage(
+    content: PublishedContent,
+    template: string,
+    culture: string | null,
+    request: RenderRequest,
+  ): Promise<DeveloperRenderResult> {
+    const { result, drawing, ms } = await developerRender(() =>
+      this.#renderPage(content, template, culture, request),
+    )
+    const { html, components } = drawnReport(
+      drawing,
+      result.status === 'ok' ? result.html : undefined,
+      await this.#componentsDrawn(drawing.entries),
+      (error) => this.describeError(error).message,
+    )
+    const drawn: DrawnReport = { ms, components }
+    if (result.status === 'error') {
+      const { message, location } = this.describeError(result.error)
+      drawn.error = { message, ...(location ? { location: this.#onSite(location) } : {}) }
+    }
+    return { ...result, ...(html === undefined ? {} : { html }), drawn } as DeveloperRenderResult
   }
 
   async #renderPage(
@@ -535,7 +591,9 @@ export class Renderer {
     if (!this.componentPath(alias)) return { status: 'missing' }
     try {
       const html = await this.#withDeadline(alias, undefined, (signal, rendering) =>
-        emailScope(() => this.#renderLayouts(alias, { ...props, signal }, rendering)),
+        outsideDrawing(() =>
+          emailScope(() => this.#renderLayouts(alias, { ...props, signal }, rendering)),
+        ),
       )
       return html === undefined ? { status: 'missing' } : { status: 'ok', html }
     } catch (error) {
@@ -758,6 +816,118 @@ export class Renderer {
     }
   }
 
+  /** A shown path by the site's own folder, which a workspace's views are a copy of. */
+  #onSite = (shown: string) => shown.replace(/^[^/]+/, () => this.#shownAs)
+
+  /** A view of this generation, with what it exports and imports: read once, for a report. */
+  async #viewFile(file: string): Promise<ViewFile | undefined> {
+    const known = this.#viewFiles.get(file)
+    if (known) return known
+    try {
+      const source = readFileSync(file, 'utf8')
+      const module = (await import(pathToFileURL(file).href)) as Record<string, unknown>
+      const view = {
+        source,
+        exports: new Map(Object.entries(module).map(([name, value]) => [value, name])),
+        imports: viewTranspiler.scanImports(source).flatMap(({ path, kind }) => {
+          if (kind !== 'import-statement' || !path.startsWith('.')) return []
+          const target = resolveView(join(dirname(file), path))
+          return target ? [target] : []
+        }),
+      }
+      this.#viewFiles.set(file, view)
+      return view
+    } catch {
+      return undefined
+    }
+  }
+
+  /** Each component a developer render recorded, with its file: by its own function, else its name. */
+  async #componentsDrawn(entries: readonly DrawnEntry[]): Promise<Map<number, FoundComponent>> {
+    const views = this.#importedFrom ?? this.#componentsDir
+    const templateFile = (entry: DrawnEntry) => {
+      if (!entry.alias) return undefined
+      const alias = entry.kind === 'block' ? this.#templates('type').get(entry.alias) : entry.alias
+      return alias === undefined ? undefined : this.componentPath(alias)
+    }
+    const moduleFile = (module: string) => resolveView(join(views, module))
+    const files = new Map<string, ViewFile>()
+    const waiting = entries.flatMap((entry) => {
+      const file = entry.module ? moduleFile(entry.module) : templateFile(entry)
+      // An island's module may be code for the browser alone.
+      return file && entry.kind !== 'island' ? [file] : []
+    })
+    for (let file = waiting.pop(); file; file = waiting.pop()) {
+      if (files.has(file)) continue
+      const view = await this.#viewFile(file)
+      if (!view) continue
+      files.set(file, view)
+      waiting.push(...view.imports)
+    }
+    const exported = new Map<unknown, string>()
+    for (const [file, view] of files)
+      for (const value of view.exports.keys())
+        if (typeof value === 'function' && !exported.has(value)) exported.set(value, file)
+    const own = new Set<unknown>(Object.values(await import('./index.ts')))
+    const found = new Map<number, FoundComponent>()
+    /** The file of each found, as it is on disk. */
+    const at = new Map<number, string>()
+
+    const declaredIn = (entry: DrawnEntry, name: string): string | undefined => {
+      const declares = (file: string) =>
+        new RegExp(`\\b(?:function\\*?|const|let|var)\\s+${name.replace(/\$/g, '\\$')}\\b`).test(
+          files.get(file)?.source ?? '',
+        )
+      for (let by = entry.by; by !== undefined; by = entries[by - 1]?.by) {
+        const file = at.get(by)
+        if (file && declares(file)) return file
+      }
+      const all = [...files.keys()].filter(declares)
+      return all.length === 1 ? all[0] : undefined
+    }
+
+    for (const entry of entries) {
+      const said = typeof entry.type === 'function' ? entry.type.name : ''
+      const name = said && said !== 'default' && /^[\w$]+$/.test(said) ? said : undefined
+      const extension =
+        entry.extension ??
+        (entry.alias && !entry.missing && !templateFile(entry) && !exported.has(entry.type)
+          ? (entry.kind === 'block'
+              ? this.#extensionComponents?.templateAlias?.(entry.alias)
+              : entry.alias
+            )?.split('/')[0]
+          : undefined)
+      if (extension || entry.missing) {
+        found.set(entry.id, {
+          name: entry.name ?? entry.alias ?? 'Anonymous',
+          file: null,
+          ...(extension ? { extension } : {}),
+        })
+        continue
+      }
+      if (!entry.module && own.has(entry.type)) {
+        found.set(entry.id, { name: name ?? 'Anonymous', file: null, own: true })
+        continue
+      }
+      const file = entry.module
+        ? moduleFile(entry.module)
+        : (exported.get(entry.type) ?? (name ? declaredIn(entry, name) : undefined))
+      if (file) at.set(entry.id, file)
+      const shown =
+        file && this.#onSite(this.#shownPath(file.replace(/\.deferred-source(\.[jt]sx?)$/, '$1')))
+      found.set(entry.id, {
+        name:
+          entry.name ??
+          (entry.kind === 'template' ? entry.alias?.split('/').at(-1) : undefined) ??
+          name ??
+          (shown ? nameOfFile(shown) : 'Anonymous'),
+        file: shown ?? (entry.module ? `${this.#shownAs}/${entry.module}` : null),
+        ...(file && isDeferredModule(files.get(file)?.source ?? '') ? { part: true } : {}),
+      })
+    }
+    return found
+  }
+
   /** A `'use deferred'` part alone, for its own request: its module's export, rendered in place. */
   async #renderPart(part: DeferredRequest): Promise<string | undefined> {
     const segments = part.module.split('/')
@@ -789,12 +959,25 @@ export class Renderer {
     while (currentAlias && depth < MAX_LAYOUT_DEPTH) {
       rendering.alias = currentAlias
       const module = await this.#load(currentAlias, used)
-      if (!module) return depth === 0 || body === undefined ? undefined : withDoctype(body.value)
+      if (!module)
+        return depth === 0 || body === undefined ? undefined : withDoctype(markedText(body))
       const render = module.default as unknown as (props: object) => Child | Promise<Child>
       const layoutProps = body === undefined ? props : { ...props, children: body }
-      body = new RawHtml(
-        await trackComponent(currentAlias, () => renderToString(render(layoutProps) as Child)),
+      const drawing = currentAlias
+      const inside = body
+      const text = recordDrawn(
+        {
+          kind: depth === 0 ? 'template' : 'layout',
+          type: render,
+          alias: drawing,
+          props: layoutProps as Record<string, unknown>,
+        },
+        () => {
+          if (inside) handedDrawn(inside)
+          return trackComponent(drawing, () => renderChild(render(layoutProps) as Child))
+        },
       )
+      body = drawnMarkup(await text)
       currentAlias = module.layout
       depth += 1
     }
@@ -803,7 +986,7 @@ export class Renderer {
         `Layout chain for '${alias}' is longer than ${MAX_LAYOUT_DEPTH}; is it a cycle?`,
       )
     }
-    return body === undefined ? undefined : withDoctype(body.value)
+    return body === undefined ? undefined : withDoctype(markedText(body))
   }
 
   /**
@@ -904,6 +1087,20 @@ export class Renderer {
     this.#modules.set(file, module)
     return module
   }
+}
+
+interface ViewFile {
+  source: string
+  /** The name each value is exported by. */
+  exports: Map<unknown, string>
+  imports: string[]
+}
+
+/** A default export with no name of its own, by its file: `components/shared/card.tsx` is `card`. */
+function nameOfFile(shown: string): string {
+  const [folder, name] = shown.split('/').slice(-2)
+  const file = (name ?? folder ?? shown).replace(/\.[jt]sx?$/, '')
+  return file === 'page' || file === 'index' ? (folder ?? file) : file
 }
 
 const viewTranspiler = new Bun.Transpiler({ loader: 'tsx' })

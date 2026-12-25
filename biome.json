@@ -50,6 +50,16 @@
   },
   "overrides": [
     {
+      "includes": ["packages/backoffice-host/plugin/**/*.js"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noUndeclaredVariables": "error"
+          }
+        }
+      }
+    },
+    {
       "includes": ["sites/*/web/**", "packages/cli/next-app/**", "packages/next-integration/**"],
       "linter": {
         "domains": {

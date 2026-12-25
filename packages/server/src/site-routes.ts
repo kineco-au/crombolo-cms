@@ -15,7 +15,12 @@ import {
 import { type GenerationRoutes, loadRoutes, modulesIn } from '@crombolo/render'
 import type { ServerBundle } from './bundles.ts'
 import type { CromboloConfig } from './config.ts'
-import { type DeclaredRoute, routeMatcher, SITE_ROUTE_OWNER, siteRouteProblems } from './routes.ts'
+import {
+  type DeclaredRoute,
+  routeMatcher,
+  SITE_ROUTE_OWNER,
+  siteRouteProblems,
+} from './declared-routes.ts'
 
 /** The site routes a bundle declares, as they are checked and listed. */
 export const bundleSiteRoutes = (bundle: Pick<ServerBundle, 'id' | 'routes'>): DeclaredRoute[] =>

@@ -18,7 +18,7 @@ import {
   isPlainKey,
   WorkspaceFileRepository,
   type WorkspaceScope,
-} from '@crombolo/data'
+} from '@crombolo/data/store'
 import {
   type ExtensionFieldsPort,
   type GenerationMiddleware,
@@ -29,10 +29,10 @@ import {
   Renderer,
   ViewSnapshots,
 } from '@crombolo/render'
-import { type ActionRegistry, actionGenerations } from './actions.ts'
+import { type ActionRegistry, actionGenerations } from './action-generations.ts'
 import type { CromboloConfig } from './config.ts'
+import type { DeclaredRoute } from './declared-routes.ts'
 import { builtIslandFile, changesBrowserCode, hasIslands } from './islands.ts'
-import type { DeclaredRoute } from './routes.ts'
 import { formTransform, siteFormsReader } from './site-forms.ts'
 import { middlewareGenerations } from './site-middleware.ts'
 import { type CheckedRoutes, routeGenerations } from './site-routes.ts'
@@ -215,6 +215,7 @@ export function createWorkspaceViews(options: {
       renderer: new Renderer({
         cache,
         componentsDir: src,
+        shownAs: basename(options.config.componentsDir),
         snapshots,
         siteForms,
         ...(options.extensionFields ? { extensionFields: options.extensionFields } : {}),

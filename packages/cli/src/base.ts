@@ -97,8 +97,19 @@ export abstract class BaseCommand extends Command implements Io {
   override async init(): Promise<void> {
     await super.init()
     if ((this.constructor as typeof BaseCommand).access === 'none') return
-    const { gate } = await import('./support/gate.ts')
+    const [{ gate }, { readAccept }, { setProcessWriter }] = await Promise.all([
+      import('./support/gate.ts'),
+      import('./support/accept.ts'),
+      import('@crombolo/data'),
+    ])
     await gate(this, await this.gatedSites())
+    // Story 789: what it writes to Main is held to what is scheduled, as a request's is.
+    const { signedInPerson } = await import('./support/acting.ts')
+    setProcessWriter({
+      asked: signedInPerson() ?? 'operator',
+      goesAhead: readAccept(this.argv),
+      since: new Date(),
+    })
   }
 
   /**

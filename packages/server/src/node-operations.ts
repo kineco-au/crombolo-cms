@@ -43,6 +43,7 @@ import {
   ReadAhead,
   RedirectRepository,
   readWorkflows,
+  type ScheduledAnswer,
   type Workspace,
 } from '@crombolo/data'
 import type { PublishedCache } from '@crombolo/render'
@@ -69,6 +70,7 @@ import { kindGate } from './kinds-in-main.ts'
 import type { MediaFileStore } from './media-files.ts'
 import { createPageComments, type PageComments } from './page-comments.ts'
 import { createRedirectTracker, NO_REDIRECT_TRACKING, type RedirectTracker } from './redirects.ts'
+import { filesInTheWay, watchScheduled } from './scheduled-in-main.ts'
 import { promoteStaged, stagedMediaRefusals, sweepStaged } from './staged-media.ts'
 import {
   createTranslations,
@@ -146,6 +148,10 @@ export interface WorkspaceMerging {
       closing?: (tx: Db, change: { id: string; key: string }) => Promise<void>
       /** Story 788: made at the time it was scheduled for. */
       scheduledFor?: Date
+      /** Story 789: what each settled with others scheduled, by its id; as it holds them by default. */
+      answers?: ReadonlyMap<number, readonly ScheduledAnswer[]>
+      /** Story 790: the release these are published as. */
+      release?: { id: number; name: string }
     },
   ): Promise<WorkspaceMergeOutcome>
   /** Story 788: what follows a merge's commit, for one whose server stopped before it. */
@@ -425,9 +431,11 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         takeViews: options.takeViews,
       })
     : undefined
+  // Story 789: every write to Main is held to what is scheduled.
+  watchScheduled(db, { repository, ...(workspaceSchema ? { schema: workspaceSchema } : {}) })
   const files: WorkspaceFileMerging | undefined = workspaceSchema && {
-    async plan(workspaceId, tx) {
-      const planned = await workspaceSchema.plan(workspaceId, tx)
+    async plan(workspaceId, tx, before = []) {
+      const planned = await workspaceSchema.plan(workspaceId, tx, before as FileMergePlan[])
       return {
         conflicts: [
           ...planned.conflicts.map((c) =>
@@ -451,6 +459,15 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       }
     },
     async apply(tx, ready, undo) {
+      const { writes, befores } = ready as FileMergePlan
+      await filesInTheWay(
+        tx,
+        Object.entries(writes).map(([path, after]) => ({
+          path,
+          before: befores[path] ?? null,
+          after,
+        })),
+      )
       const applied = await workspaceSchema.apply(tx, ready as FileMergePlan, undo)
       const written = Object.keys((ready as FileMergePlan).writes)
       return {
@@ -601,7 +618,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         repository,
         events: contentEvents,
         actor: userActor(principal, {
-          via: `publishing ${list.length > 1 ? 'the workspaces' : 'the workspace'} ${names}${run.scheduledFor ? `, scheduled for ${describeTime(run.scheduledFor)}` : ''}`,
+          via: `publishing ${run.release ? `the release "${run.release.name}"` : `${list.length > 1 ? 'the workspaces' : 'the workspace'} ${names}`}${run.scheduledFor ? `, scheduled for ${describeTime(run.scheduledFor)}` : ''}`,
         }),
         userId: run.userId,
         userKey: principal.id,
@@ -613,6 +630,8 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         ...(run.still ? { still: run.still } : {}),
         ...(run.closing ? { closing: run.closing } : {}),
         ...(run.scheduledFor ? { scheduledFor: run.scheduledFor } : {}),
+        ...(run.answers ? { answers: run.answers } : {}),
+        ...(run.release ? { release: run.release } : {}),
         // Story 669: what a workflow covers goes to Main only on its approval, whoever merges.
         publishRefusal: async (key, action) =>
           run.approved || (contentLocked(options.config) && decidedElsewhere(list, key, action))

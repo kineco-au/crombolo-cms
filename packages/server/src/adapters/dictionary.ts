@@ -4,6 +4,7 @@ import { appendCacheInstruction, type Db, DictionaryRepository } from '@crombolo
 import { importDictionaryUdt } from '../dictionary-transfer.ts'
 import type { MediaFileStore } from '../media-files.ts'
 import { readUdt, type UdtItem, writeUdt } from '../udt.ts'
+import { heldDictionary } from './workspace-dictionary.ts'
 
 export function createDictionaryPort(
   db: Db,
@@ -73,7 +74,9 @@ export function createDictionaryPort(
         return { ok: false, status: 'ParentNotFound', reason: 'The parent item does not exist.' }
 
       // The same implementation `crombolo dictionary import` uses.
-      const outcome = await importDictionaryUdt(db, text, parentKey ?? null)
+      const outcome = await db.transaction((tx) =>
+        heldDictionary(tx, () => importDictionaryUdt(tx, text, parentKey ?? null)),
+      )
       await files.deleteTemporary(temporaryFileId)
       if (!outcome.ok)
         return {

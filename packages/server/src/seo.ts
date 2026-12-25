@@ -36,7 +36,7 @@ import {
   urlsIn,
 } from '@crombolo/render'
 import { exportSchemaSet, seoMappingProblems, seoMappingProperties } from '@crombolo/schema'
-import { createSchemaFileWriter, schemaFiles } from './adapters/schema-files.ts'
+import { createSchemaFileWriter, definitionsSaved, schemaFiles } from './adapters/schema-files.ts'
 import { type CromboloConfig, contentLocked, type NotFoundRule } from './config.ts'
 import { type KeyedItem, readKeyedLines, writeKeyedLines } from './keyed-lines.ts'
 import { any, type Gate, type RouteTable, read, routeTable, write } from './route-table.ts'
@@ -459,8 +459,8 @@ export function createSeoHost(options: SeoHostOptions): SeoHost {
       await saveOwn()
       return Response.json(await settings())
     }
-    const saved = await recordSettingsEdit(db, SETTINGS_SEO_FILE, principal.id, () =>
-      saveSeoSettings(db, config, parsed.overrides),
+    const saved = await recordSettingsEdit(db, SETTINGS_SEO_FILE, principal.id, (tx) =>
+      saveSeoSettings(tx, config, parsed.overrides),
     )
     if (!saved.ok) return Response.json({ message: saved.message }, { status: 400 })
     memo = { at: Date.now(), state: saved.settings }
@@ -706,7 +706,9 @@ export function createSeoHost(options: SeoHostOptions): SeoHost {
         { status: 400 },
       )
     const mapping = Object.keys(seo).length > 0 ? seo : null
-    await repo.setSeo(type.key, mapping)
+    await definitionsSaved(db, schemaFiles(config), (on) =>
+      new ContentTypeRepository(on).setSeo(type.key, mapping),
+    )
     await writer.write({ ...type, seo: mapping })
     typesMemo = undefined
     return Response.json({ seo: mapping ?? {}, pages: await repo.contentCount(type.key) })

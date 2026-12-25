@@ -1,6 +1,6 @@
 # 810 — The approval pages match the sign-in
 
-**Epic:** C — The backoffice, end to end · **Priority:** could · **Size:** S · **Release:** 0.111.0
+**Epic:** C — The backoffice, end to end · **Priority:** could · **Size:** S · **Release:** 0.112.0
 **Depends on:** 808
 
 ## Story
@@ -17,19 +17,18 @@ old look.
 
 ## Design
 
-Drawn and approved by the maintainer, 2026-12-24: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>,
-artboard 64. The words are today's. The pastry has no glaze, as in `808`.
+Approved by the maintainer, 2026-12-25: <https://claude.ai/artifact/WRDWdgrFxBtYEHpCdyYrLF>, artboard 75. The words are today's.
 
 ## Decisions
 
 Taken by the maintainer, 2026-12-24:
 
-1. **They change,** with the same sky and pastry as the sign-in page.
-2. **The words stand on the dialog's dark card,** over the sky, with the pastry coming up behind it.
+1. **They change,** with the sign-in page's circles.
+2. **The words stand on the dialog's dark card,** over the circles, with the logo once, on the card.
 
 ## Proposed
 
-- The sky, the pastry and the colours are `808`'s, from the same files.
+- The circles and the colours are `808`'s, from the same files.
 - What each page says, asks and sends does not change.
 
 ## Acceptance criteria
@@ -37,7 +36,7 @@ Taken by the maintainer, 2026-12-24:
 - [ ] Each of the three pages is as drawn, in each of its states: asking, allowed, refused, expired.
 - [ ] What is being approved, and the buttons, can be read and reached on a phone, in a short window and
       at 200% zoom.
-- [ ] Text meets WCAG AA. High contrast has no picture.
+- [ ] Text meets WCAG AA. High contrast has no circles.
 - [ ] Their browser tests pass with nothing changed but the look. Release notes.
 
 ## Notes

@@ -23,6 +23,8 @@ const NOT_SETTINGS: Record<string, string> = {
   CROMBOLO_BACKUP_REASON: 'given to the backup command, not read',
   DEEPL_API_KEY:
     "a site's own: its crombolo.config.ts reads it and gives it to deepl(), named in a comment",
+  GOOGLE_ANALYTICS_KEY:
+    "a site's own: its crombolo.config.ts reads it and gives it to googleAnalytics(), named in a comment",
   PLAUSIBLE_API_KEY:
     "a site's own: its crombolo.config.ts reads it and gives it to plausible(), named in a comment",
   PATH: "the system's own search path, where a backup looks for pg_dump and Docker",

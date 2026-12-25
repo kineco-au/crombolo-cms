@@ -7,7 +7,7 @@ export default page(walkthroughPage, {
     'en-US': 'Members-only pages in the back office',
     'es-ES': 'Páginas solo para miembros en el panel',
   },
-  order: 19,
+  order: 21,
   values: {
     umbracoUrlName: 'members-only-pages-in-the-back-office',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/members-only-pages-in-the-back-office.md`,

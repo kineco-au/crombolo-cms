@@ -1,6 +1,6 @@
 # 807 — What a page's head says
 
-**Epic:** O — Building a site · **Priority:** could · **Size:** S · **Release:** to be decided
+**Epic:** O — Building a site · **Priority:** could · **Size:** S · **Release:** 0.112.0
 **Depends on:** 799, 800
 
 ## Story
@@ -14,13 +14,12 @@ From the proposal [`developer-tools-in-preview.md`](../../proposals/developer-to
 Added on review, 2026-12-24 (the proposal's open decision 13). A page's title, description and
 sharing tags are in its head, where a preview does not show them.
 
-## Decisions
+## Decided
 
-Open, with what is recommended, to be put to the maintainer when this is planned:
+Nothing was left for the maintainer to choose, 2026-12-25. Taken as defaults, not asked:
 
-1. **What is called missing.** Recommended: no title, no description, no canonical address, a
-   language of the page with no link to it, and structured data that does not parse. Nothing is
-   judged for length or wording.
+- **What is called missing:** no title, no description, no canonical address, a language of the page with no link to it, and
+  structured data that does not parse. Nothing is judged for its length or its words.
 
 ## Proposed
 

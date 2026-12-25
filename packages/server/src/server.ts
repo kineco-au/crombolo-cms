@@ -96,6 +96,7 @@ import {
 import {
   ApprovalNoticeRepository,
   appendCacheInstruction,
+  asMainWriter,
   byActor,
   ContentTypeRepository,
   classifyContention,
@@ -259,8 +260,11 @@ import type { CommerceCache } from './commerce-cache.ts'
 import type { ShopCustomerSessions } from './commerce-customers.ts'
 import type { CommerceHandleIndex } from './commerce-handles.ts'
 import { cartCookieName } from './commerce-site.ts'
+import { createDeveloperTools, keepReport } from './developer-tools.ts'
 import { answerInbox, createInbox, INBOX_CHANGED_EVENT } from './inbox.ts'
 import { createPageCommentRoutes } from './page-comments-routes.ts'
+import { RELEASES_CHANGED_EVENT } from './releases-list.ts'
+import { askFor, goesAheadOf, inTheWayResponse, watchScheduled } from './scheduled-in-main.ts'
 import { createTranslationRoutes } from './translation-routes.ts'
 
 /** `/sitemap.xml`, and with a catalogue its pages' and products' files (story 570). */
@@ -970,6 +974,11 @@ export async function createServer(
         events.broadcast('notify', [INBOX_CHANGED_EVENT])
       } catch {}
     },
+    onReleasesChanged: () => {
+      try {
+        events.broadcast('notify', [RELEASES_CHANGED_EVENT])
+      } catch {}
+    },
     onExtensionsChanged: () => {
       // An instruction heard while this server is still being built has no hub to tell yet.
       try {
@@ -1368,6 +1377,14 @@ export async function createServer(
    * non-browser client may still present a real bearer token.
    */
   async function authenticate(request: Request): Promise<Principal | undefined> {
+    const principal = await callerOf(request)
+    // Story 789: whoever asks for a change is who is asked whether to go ahead with it; an
+    // extension's own call is not, but in a person's request.
+    if (!actingPrincipalOf(request)) askFor(principal)
+    return principal
+  }
+
+  async function callerOf(request: Request): Promise<Principal | undefined> {
     // An extension's call through `api`, made in this process (story 308).
     const acting = actingPrincipalOf(request)
     if (acting) return acting
@@ -1836,6 +1853,8 @@ export async function createServer(
     middlewareSwitch,
     analytics,
     synonyms,
+    // Made further down, with the workspace scope.
+    developerTools: () => developerTools,
     webhooks: remoteWebhooks,
     onSearchQueued: () => wake('search'),
     restart: serverOptions.restart,
@@ -2121,7 +2140,7 @@ export async function createServer(
         }
       : undefined,
     // The request as it came, before the back office's cookies were hidden from the site.
-    principal: (request) => authenticate(siteRequestAsked.getStore() ?? request),
+    principal: (request) => callerOf(siteRequestAsked.getStore() ?? request),
     ...(membersSource
       ? {
           memberGroups: async () => (await membersSource.groups()).map((g) => g.name),
@@ -2148,6 +2167,7 @@ export async function createServer(
   const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
   const UUID_PATH = /^\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i
   const previewMemberPath = `${paths.pluginPath}/api/preview-member`
+  const previewReportPath = `${paths.pluginPath}/api/preview/report`
 
   /**
    * Which groups this user previews as a member of (story 443): `GET` lists the
@@ -2704,6 +2724,7 @@ export async function createServer(
     hasTemplate: (type) => sharedRenderer.templateOf(type) !== undefined,
     onViewsChange,
   })
+  watchScheduled(db, { told: (ids) => workspacesApi.goLive.tellNow(ids) })
   // Story 375: a request in a workspace, with the workspace held while it runs.
   const workspaceScope = createWorkspaceScope(db, {
     enabled: () => workspacesOn(config),
@@ -2771,7 +2792,7 @@ export async function createServer(
     onError: (error) => {
       const answered = busyResponse(error)
       if (answered) apiLog.warn('A write gave up waiting for another: {error}', { error })
-      return answered ?? membersSourceResponse(error)
+      return answered ?? inTheWayResponse(error) ?? membersSourceResponse(error)
     },
     onNotImplemented: config.development
       ? (operation, request) => notImplemented.record(operation, request)
@@ -3524,9 +3545,18 @@ export async function createServer(
     // A request dispatched from inside another (an extension's call) shares its audit context.
     if (currentAuditContext()) return traced(request)
     // Story 400: the Main files a request writes are checked against open workspaces as it ends.
-    return withAuditContext(() =>
-      withConflictWatch(core.operations.conflicts, db, () => traced(request)),
-    )
+    // Story 789: and held to what is scheduled, whoever turns out to ask.
+    const after: Array<() => void> = []
+    const writer = { goesAhead: goesAheadOf(request), since: new Date(), after }
+    try {
+      return await asMainWriter(writer, () =>
+        withAuditContext(() =>
+          withConflictWatch(core.operations.conflicts, db, () => traced(request)),
+        ),
+      )
+    } finally {
+      for (const work of after) work()
+    }
   }
 
   async function traced(request: Request): Promise<Response> {
@@ -3552,6 +3582,8 @@ export async function createServer(
         const answered = await inRequest(`${method} ${route}`, () =>
           inWorkspaceSite(request, () => answer(request)),
         ).catch((error: unknown) => {
+          const inTheWay = inTheWayResponse(error)
+          if (inTheWay) return inTheWay
           const busy = busyResponse(error)
           if (!busy) throw error
           if (classifyContention(error) === 'pool')
@@ -4941,7 +4973,7 @@ export async function createServer(
     const named = readCookie(request, PREVIEW_WORKSPACE_COOKIE)
     const linked = readCookie(request, PREVIEW_LINK_COOKIE)
     if (!named && !linked) return undefined
-    const editor = readCookie(request, PREVIEW_COOKIE) ? await authenticate(request) : undefined
+    const editor = readCookie(request, PREVIEW_COOKIE) ? await callerOf(request) : undefined
     let asked: { principal: Principal; workspace: string; link?: boolean } | undefined
     if (editor) {
       const claims = named ? readPreviewWorkspace(previewSecret, named) : undefined
@@ -4989,7 +5021,7 @@ export async function createServer(
   }
 
   /** The editor a site request comes from, read from the request as it was asked (story 446). */
-  const editorOf = (request: Request) => authenticate(siteRequestAsked.getStore() ?? request)
+  const editorOf = (request: Request) => callerOf(siteRequestAsked.getStore() ?? request)
 
   /** A site's own file or script, which a page loads, rather than a page. */
   const isSiteAsset = (pathname: string): boolean =>
@@ -5814,6 +5846,15 @@ export async function createServer(
       const principal = await authenticate(request)
       if (!principal) return new Response('Unauthorized', { status: 401 })
       return choosePreviewMember(request, principal)
+    }
+    return undefined
+  }
+  const apiPreviewReport: PluginApiHandler = async ({ request, pathname }) => {
+    // Non-contract, Code: what drew a page, for whoever asked for it (story 799).
+    if (pathname.startsWith(`${previewReportPath}/`)) {
+      const principal = await authenticate(request)
+      if (!principal) return new Response('Unauthorized', { status: 401 })
+      return developerTools.report(principal, pathname.slice(previewReportPath.length + 1))
     }
     return undefined
   }
@@ -6935,6 +6976,16 @@ export async function createServer(
     }
     return undefined
   }
+  // Story 790: workspaces that go live together.
+  const apiReleases: PluginApiHandler = async ({ request, pathname }) => {
+    const principal = await authenticate(request)
+    if (!principal) return new Response('Unauthorized', { status: 401 })
+    return workspacesApi.releaseRoutes.handle(
+      request,
+      principal,
+      pathname.slice(`${paths.pluginPath}/api/releases`.length),
+    )
+  }
   // Story 785: one publishing action in one request, for the back office and a site's own code.
   const apiPublishing: PluginApiHandler = async ({ request, pathname }) => {
     const action = pathname.slice(`${paths.pluginPath}/api/publishing/`.length)
@@ -8042,6 +8093,7 @@ export async function createServer(
     any('page-sharing/*rest', 'allowed', apiPageSharing),
     any('file-item/*rest', 'allowed', apiFileItem),
     any('preview-member', 'allowed', apiPreviewMember),
+    read('preview/report/:id', apiPreviewReport),
     // classified inside media-access
     any('media-access/*rest', 'allowed', apiMediaAccess),
     // classified inside git-routes
@@ -8156,6 +8208,8 @@ export async function createServer(
     read('workspaces/processes', apiWorkspaceProcesses),
     // classified inside workspaces
     any('workspaces/*rest', 'allowed', apiWorkspaces),
+    // classified inside releases
+    any('releases/*rest', 'allowed', apiReleases),
     // classified inside workspaces: a page's action is refused on a locked site, a merge as merges are
     any('publishing/:action', 'allowed', apiPublishing),
     // classified inside changes-api
@@ -8894,6 +8948,58 @@ export async function createServer(
     const chosen = chosenGroups(keys, groups)
     return chosen.length > 0 ? previewStandIn(chosen.map((g) => g.name)) : undefined
   }
+
+  /**
+   * Story 799: a page's draft drawn as a developer render, signed out and sent nowhere, for the
+   * report of what drew it. Undefined where whoever asks may not read it.
+   */
+  const developerTools = createDeveloperTools({
+    db,
+    config,
+    mayPreviewIn,
+    async draw(request, key, { principal, culture, workspace }) {
+      const work = async () => {
+        const draft = await draftModel(key, culture, principal, workspace)
+        if (!draft) return undefined
+        const { content } = draft
+        const address = new URL(content.url, publicOrigin(request, config))
+        const place = {
+          preview: true,
+          workspace: workspace?.name,
+          ...(workspace ? { workspaceKey: workspace.key } : {}),
+        }
+        const result = await interceptIn(
+          place,
+          `the developer tools, for the page ${address.pathname}`,
+          async () =>
+            renderer.renderModel(content, draft.culture, {
+              ...(await pageRequest(new Request(address))),
+              search: siteSearchFor(db, cache, undefined),
+              site: siteServicesFor(undefined),
+              preview: true,
+              developer: true,
+              actions: { place: actionPlaceField(true) },
+            }),
+          [],
+          core.interception,
+        )
+        return keepReport(db, result, {
+          principal,
+          page: {
+            key: content.key,
+            name: content.name,
+            type: content.contentType.alias,
+            culture: draft.culture,
+            url: content.url,
+          },
+          ...(workspace ? { workspace } : {}),
+        })
+      }
+      if (!workspace) return work()
+      const site = await workspaceSites.siteFor({ id: workspace.id, key: workspace.key })
+      return workspaceSiteScope.run({ ...site, drafts: true }, work)
+    },
+  })
 
   /**
    * Whether a published page's copies are shared, and what stops it (story
@@ -9672,10 +9778,19 @@ export async function createServer(
       mergedFrom: (bundleId) => importStaging.mergedFrom(bundleId),
     },
     async remoteAs(request, principal) {
-      return (
-        (await remote.handleAs(request, new URL(request.url), principal)) ??
-        new Response(null, { status: 404 })
-      )
+      const writer = { asked: principal, goesAhead: goesAheadOf(request), since: new Date() }
+      try {
+        return await asMainWriter(
+          writer,
+          async () =>
+            (await remote.handleAs(request, new URL(request.url), principal)) ??
+            new Response(null, { status: 404 }),
+        )
+      } catch (error) {
+        const refused = inTheWayResponse(error)
+        if (refused) return refused
+        throw error
+      }
     },
     snapshots,
     commerce: core.commerce,

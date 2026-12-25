@@ -155,6 +155,7 @@ import { stagerServerOf } from './stager-server.ts'
 // bundle without a terminal needs the plan and the refusals as well.
 export {
   applySections,
+  askOfRevert,
   type BundleSummary,
   type CarriedSections,
   CONTENT_OBJECT_TYPES,

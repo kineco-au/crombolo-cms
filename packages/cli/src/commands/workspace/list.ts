@@ -1,8 +1,9 @@
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { type LinkedStanding, linkReader, standingWords } from '../../support/linked-workspaces.ts'
+import { comingUp, othersScheduled } from '../../support/releases.ts'
 import { onSite, siteFlags, whereField } from '../../support/workspace-commands.ts'
-import { goLiveWords, type ShownGoLive } from '../../support/workspace-requests.ts'
+import { byTime, goLiveWords, type ShownGoLive } from '../../support/workspace-requests.ts'
 
 export default class WorkspaceList extends BaseCommand {
   static override summary = 'the workspaces you may use there, newest first'
@@ -16,7 +17,7 @@ export default class WorkspaceList extends BaseCommand {
     ...siteFlags,
     all: Flags.boolean({ summary: 'every one, for an administrator', exclusive: ['page'] }),
     scheduled: Flags.boolean({
-      summary: 'only those with a time, soonest first',
+      summary: 'only those with a time: what can’t be, or was not, published, then soonest first',
       exclusive: ['page'],
     }),
     page: Flags.string({
@@ -36,7 +37,7 @@ export default class WorkspaceList extends BaseCommand {
         type: 'array',
         items: { type: 'object' },
         description:
-          'each workspace: `sent` while it is read only for approval, `approvedAt` since when it is approved and not published, `goLive` when it is scheduled (at, by, state and reason); one linked to its copy on another site has `linked`, as `workspace status` says it',
+          'each workspace: `sent` while it is read only for approval, `approvedAt` since when it is approved and not published, `goLive` when it is scheduled (at, by, state and reason), `release` when it is in one; one linked to its copy on another site has `linked`, as `workspace status` says it',
       },
       {
         name: 'mine',
@@ -50,7 +51,7 @@ export default class WorkspaceList extends BaseCommand {
         type: 'array',
         items: { type: 'object' },
         description:
-          'with --page: who else changed it in the last seven days, each `owner` and `at`, with `workspace` only where you may open it',
+          'with --page: who else changed it in the last seven days, each `owner` and `at`, with `workspace` only where you may open it; with --scheduled: the scheduled ones you may not open, each `owner`, `changes`, `goLive`, and `release` when it is in one',
       },
     ],
     errors: ['usage', 'auth', 'not_found', 'refused'],
@@ -71,13 +72,17 @@ export default class WorkspaceList extends BaseCommand {
           approvedAt?: string | null
           linked?: unknown
           goLive?: ShownGoLive
+          release?: { key: string; name: string }
         }>
       }>('GET', `workspaces${flags.all ? '?all=true' : ''}`)
       const items = flags.scheduled
         ? all
             .filter((w) => w.goLive)
-            .sort((a, b) => (a.goLive?.at ?? '').localeCompare(b.goLive?.at ?? ''))
+            .sort((a, b) => byTime(a.goLive as ShownGoLive, b.goLive as ShownGoLive))
         : all
+      // Story 791: one on an earlier release says nothing of those the person may not open.
+      const others =
+        flags.scheduled && site.offers('releases') ? othersScheduled(await comingUp(site)) : []
       // Story 730: each linked one's copy on another site, asked there where a profile reaches it.
       const reader = linkReader(site)
       const links = new Map<string, LinkedStanding>()
@@ -89,7 +94,7 @@ export default class WorkspaceList extends BaseCommand {
       } finally {
         await reader.close()
       }
-      if (items.length === 0)
+      if (items.length + others.length === 0)
         this.say(flags.scheduled ? '  No workspace is scheduled.' : '  No workspaces.')
       for (const w of items) {
         const link = links.get(w.key)
@@ -102,10 +107,15 @@ export default class WorkspaceList extends BaseCommand {
               ? '  waiting for approval'
               : ''
         this.say(
-          `  ${w.name.padEnd(32)} ${w.state.padEnd(7)} ${(w.updatedAt ?? '').slice(0, 16)}${sent}${w.conflicts ? `  ${w.conflicts} in conflict` : ''}${link ? `  linked to ${standingWords(link)}` : ''}`,
+          `  ${w.name.padEnd(32)} ${w.state.padEnd(7)} ${(w.updatedAt ?? '').slice(0, 16)}${sent}${w.release ? `  in release ${w.release.name}` : ''}${w.conflicts ? `  ${w.conflicts} in conflict` : ''}${link ? `  linked to ${standingWords(link)}` : ''}`,
         )
       }
+      for (const one of others)
+        this.say(
+          `  ${`${one.owner}’s workspace`.padEnd(32)} ${goLiveWords(one.goLive)}${one.release ? `  in release ${one.release.name}` : ''}`,
+        )
       return {
+        ...(flags.scheduled ? { others } : {}),
         items: items.map(({ linked: _, ...w }) => {
           const link = links.get(w.key)
           return link ? { ...w, linked: link } : w

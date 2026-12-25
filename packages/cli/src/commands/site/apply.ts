@@ -6,6 +6,7 @@ import { Args, Flags } from '@oclif/core'
 import { BaseCommand, type CommandAccess } from '../../base.ts'
 import * as ops from '../../operations/commands.ts'
 import { hostedOrHere } from '../../profiles/choose.ts'
+import { acceptFlag } from '../../support/accept.ts'
 import {
   describeBundle,
   describePlaced,
@@ -55,6 +56,7 @@ export default class SiteApply extends BaseCommand {
     }),
   }
   static override flags = {
+    accept: acceptFlag,
     ...transferFlags,
     label: Flags.string({ summary: 'a label for the run', helpValue: '<text>' }),
     'backup-taken': backupTaken,

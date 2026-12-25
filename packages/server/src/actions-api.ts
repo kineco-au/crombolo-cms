@@ -27,6 +27,7 @@ import {
   folderPath,
   renameFolder,
 } from './definition-folders.ts'
+import { filesInTheWay } from './scheduled-in-main.ts'
 
 /** Main's text of one action module, by its path under `actions/`; undefined for none. */
 export function actionModuleText(componentsDir: string, path: string): string | undefined {
@@ -134,6 +135,14 @@ export async function changeActionFolder(
   const from = folderPath(body.from)
   const inside = actionModules(options.componentsDir).modules.filter((module) =>
     module.path.startsWith(`${from}/`),
+  )
+  await filesInTheWay(
+    options.db,
+    inside.map(({ path }) => ({
+      path: `components/${ACTIONS_DIR}/${path}`,
+      before: readFileSync(join(options.componentsDir, ACTIONS_DIR, path), 'utf8'),
+      after: null,
+    })),
   )
   const result = await renameFolder('actions', from, body.to, options)
   if (!result.ok) return result

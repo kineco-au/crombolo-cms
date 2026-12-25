@@ -1,5 +1,6 @@
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
+import { acceptFlag } from '../../support/accept.ts'
 import { dryRun } from '../../support/flags.ts'
 import { workspaceFlag } from '../../support/in-workspace.ts'
 import {
@@ -23,6 +24,7 @@ export default class MediaMove extends BaseCommand {
   static override usage = 'media move ITEM... --to <path|uuid|/>'
   static override args = { item: itemsArg('media') }
   static override flags = {
+    accept: acceptFlag,
     to: Flags.string({
       required: true,
       summary: 'the folder to move them into; / for the top level',

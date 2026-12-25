@@ -138,7 +138,7 @@ describe('skipping a workflow from the command line (story 671)', () => {
     made('Quick', 'policy', 'Terms')
     const merged = run('workspace', 'send', 'Quick', '--without-approval', 'Editorial')
     expect(merged.code, merged.out + merged.err).toBe(0)
-    expect(merged.out).toContain('Quick  merged')
+    expect(merged.out).toContain('Quick  published')
     expect(merged.out).toContain('Editorial  skipped')
 
     made('Notices', 'notice', 'Hours')

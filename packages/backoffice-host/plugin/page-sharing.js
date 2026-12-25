@@ -5,20 +5,13 @@
  * which view files show the signed-in member, which make it rendered for each
  * member. Each file links to its editor. docs/rendering.md, "Caching, inferred".
  */
+import { base as backOffice, callerOf } from './api.js'
 
-const backOffice = () =>
-  (document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(/\/$/, '')
+const ask = callerOf('page-sharing', { reads: [], strict: true })
 
 /** What the server says about a page's copies. */
-export const readPageSharing = async (key, culture) => {
-  const query = culture ? `?culture=${encodeURIComponent(culture)}` : ''
-  const response = await fetch(
-    `${backOffice()}/crombolo/api/page-sharing/${encodeURIComponent(key)}${query}`,
-    { credentials: 'include', headers: { accept: 'application/json' } },
-  )
-  if (!response.ok) throw new Error(`The server answered ${response.status}.`)
-  return response.json()
-}
+export const readPageSharing = (key, culture) =>
+  ask(`/${encodeURIComponent(key)}${culture ? `?culture=${encodeURIComponent(culture)}` : ''}`)
 
 /** Seconds as a person says them: "5 minutes", "1 hour". */
 export const duration = (seconds) => {

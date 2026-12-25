@@ -4,15 +4,28 @@
  * server claims it; it is published in one transaction with its time, so a restart neither
  * publishes twice nor loses it. docs/workspaces.md, "Scheduled".
  */
+
+import { AsyncLocalStorage } from 'node:async_hooks'
 import type { Principal } from '@crombolo/api-management/domain'
-import type { WorkspaceMergeOutcome } from '@crombolo/content'
+import {
+  inReleaseWords,
+  type ScheduledConflict,
+  type Touches,
+  valueHash,
+  type WorkspaceMergeOutcome,
+} from '@crombolo/content'
 import { normaliseUuid, type SchemaWorkflow } from '@crombolo/core'
 import {
   ApprovalNoticeRepository,
+  asMainWriter,
   ContentBusyError,
   type Db,
   type GoLiveEvent,
+  InTheWayError,
+  mainStamps,
   readWorkflows,
+  type ScheduledAnswer,
+  type ScheduledChange,
   standIn,
   UserRepository,
   WORKSPACE_CANNOT_PUBLISH,
@@ -20,8 +33,10 @@ import {
   WORKSPACE_SCHEDULED,
   WORKSPACE_UNSCHEDULED,
   type Workspace,
+  WorkspaceFileRepository,
   type WorkspaceGoLive,
   WorkspaceGoLiveRepository,
+  WorkspaceReleaseRepository,
   WorkspaceRepository,
   WorkspaceRequestRepository,
   WriteRejectedError,
@@ -30,6 +45,18 @@ import {
 } from '@crombolo/data'
 import { ApprovalRefused, describeTime } from './approvals.ts'
 import { logger } from './logging.ts'
+import {
+  ACCEPT_SCHEDULED,
+  answerTo,
+  betweenScheduled,
+  changeFor,
+  fieldLabels,
+  mainSince,
+  mainThen,
+  mayOpen,
+  touchesIn,
+  waysWords,
+} from './scheduled-in-main.ts'
 import {
   RequestRefused,
   type ScheduledApproval,
@@ -69,6 +96,13 @@ export const GO_LIVE_REASONS = {
   rights: (name: string) => `${name} can’t publish it`,
   covered: (workflow: string) => `it now needs approval through ${workflow}`,
   main: (items: readonly string[]) => `Main has changed ${listedShort(items)} since`,
+  // Story 789: `who` is the workspace, or whoever scheduled it to someone who may not open it.
+  before: (who: string, items: readonly string[]) =>
+    `${who} changes ${listedShort(items)} before it`,
+  notBefore: (who: string, items: readonly string[]) =>
+    `${who} no longer changes ${listedShort(items)} before it`,
+  address: (who: string, page: string) =>
+    `"${page}" is at the address of a page ${who} changes: rename one of them first.`,
 } as const
 
 /** "Prices", "Prices and News", "Prices, News and 3 more". Pure. */
@@ -100,6 +134,43 @@ export function lateBy(at: Date, now: Date): string | undefined {
 const AGAIN = 'the workflows changed'
 
 const workflowsNow = async (db: Db): Promise<string> => JSON.stringify(await readWorkflows(db))
+
+/** Story 789: a conflict with one scheduled before, as whoever settles it is asked. */
+export interface AskedConflict {
+  /** Answered by this: it names the other's value, so one changed since is asked again. */
+  id: string
+  kind: string
+  key: string
+  name: string
+  field: string
+  /** The field in words; none for the whole of an item. */
+  what?: string
+  with: { at: string; by: string; workspace?: { key: string; name: string } }
+  mine: unknown
+  /** Only to someone who may open the other. */
+  theirs?: unknown
+}
+
+/** Story 789: not scheduled until each is settled. */
+export class ConflictsWithScheduled extends RequestRefused {
+  constructor(readonly conflicts: readonly AskedConflict[]) {
+    const who = conflicts[0]?.with
+    super(
+      `${conflicts.length} conflict${conflicts.length === 1 ? '' : 's'} with ${who?.workspace?.name ?? who?.by}`,
+      409,
+      conflicts.map((c) => (c.what ? `${c.name}: ${c.what}` : c.name)),
+    )
+  }
+}
+
+/** Another scheduled, and what it changes. */
+interface Other {
+  workspace: Workspace
+  touches: Touches
+}
+
+export const conflictId = (c: ScheduledConflict) =>
+  `${c.key}|${c.field}|${valueHash(c.theirs).slice(0, 12)}`
 
 /** What a merge met. */
 interface Met {
@@ -134,6 +205,16 @@ export interface GoLiveOptions {
     accepted: readonly string[],
     approval: ScheduledApproval | undefined,
   ): Promise<Met>
+  /** Story 789: tried after those going live before it, all undone; what stands in its way. */
+  rehearseAfter(
+    before: readonly Workspace[],
+    /** One, or those of a release (story 790), each with what it settled. */
+    those: ReadonlyArray<{ workspace: Workspace; answers: readonly ScheduledAnswer[] }>,
+    principal: Principal,
+    accepted: readonly string[],
+  ): Promise<string[]>
+  /** Story 789: ends an approval, its time with it, as settling the workspace changes what it does. */
+  reopen(principal: Principal, workspace: Workspace): Promise<unknown>
   /** Publishes one no workflow covers, as this person. */
   merge(
     workspace: Workspace,
@@ -158,11 +239,25 @@ export interface GoLiveOptions {
   /** The files of a publish some server stopped in, put where the database says it got to. */
   recover(): Promise<void>
   nudge(): void
+  /** Story 790: the releases, which go live as their workspaces' time does. */
+  releases?(): ReleaseTimer | undefined
+}
+
+/** Story 790: a release's part in the timer's run, by its id. */
+export interface ReleaseTimer {
+  /** What follows one published by a server that stopped there. */
+  settle(stale: Date): Promise<void>
+  publish(id: number, now: Date): Promise<{ key: string; reason?: string } | undefined>
+  /** `soon` looks at it however lately it was. */
+  check(id: number, now: Date, soon: boolean): Promise<void>
+  /** Those scheduled with no workspace left in them. */
+  emptied(): Promise<void>
 }
 
 export interface GoLiveTold {
   kind: 'cannot-publish' | 'not-published'
-  workspace: { key: string; name: string }
+  /** The workspace, or (story 790) the release. */
+  workspace: { key: string; name: string; release?: true }
   at: Date
   reason: string
   to: { key: string; name: string }
@@ -175,8 +270,12 @@ export interface GoLiveRun {
   checked: Array<{ key: string; reason: string | null }>
 }
 
+/** Story 789: what it tries and publishes, it has checked against the others itself. */
+const quietly = <T>(work: () => Promise<T>): Promise<T> =>
+  asMainWriter({ goesAhead: true, silent: true, since: new Date() }, work)
+
 /** Nothing wrong with the workspace: the site was too busy, so it is asked again. */
-const busy = (error: unknown) =>
+export const isBusy = (error: unknown) =>
   error instanceof ContentBusyError || error instanceof WriteRejectedError
 
 export function createWorkspaceGoLive(options: GoLiveOptions) {
@@ -184,6 +283,8 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
   const times = (tx: Db = db) => new WorkspaceGoLiveRepository(tx)
   const workspaces = new WorkspaceRepository(db)
   const log = logger('go-live')
+  // What follows a request is not cut off with it, nor holds its locks.
+  const outside = AsyncLocalStorage.snapshot()
 
   const nameOf = async (key: string): Promise<string> =>
     (await new UserRepository(db).byKeys([key]))[0]?.name ?? 'Its scheduler'
@@ -202,12 +303,149 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
       : undefined
   }
 
+  /** Story 789: the others scheduled, in the order they go live, before and after this time. Story
+   * 790: those of its own release go live with it, and a release's keep together among others. */
+  const othersOf = async (
+    workspace: Workspace,
+    at: Date,
+    setAt?: Date,
+  ): Promise<{ before: Workspace[]; after: Workspace[] }> => {
+    const before: Workspace[] = []
+    const after: Workspace[] = []
+    const others: Workspace[] = []
+    for (const id of await times().scheduled()) {
+      const other = id === workspace.id ? workspace : await workspaces.byId(id)
+      if (other?.goLive?.state === 'scheduled') others.push(other)
+    }
+    const place = (one: Workspace) =>
+      one.release
+        ? Math.min(
+            one.id,
+            ...others.flatMap((o) => (o.release?.id === one.release?.id ? [o.id] : [])),
+          )
+        : one.id
+    for (const other of others) {
+      if (other.id === workspace.id || !other.goLive) continue
+      if (other.release && other.release.id === workspace.release?.id) continue
+      const apart =
+        other.goLive.at.getTime() - at.getTime() ||
+        // A time just set is the last of its minute.
+        (setAt
+          ? other.goLive.setAt.getTime() - setAt.getTime() || place(other) - place(workspace)
+          : -1)
+      ;(apart < 0 ? before : after).push(other)
+    }
+    return { before, after }
+  }
+
+  /** Story 789: `workspace` as `reader` may know it: by name, or by who scheduled it. */
+  const saidTo = async (other: Workspace, reader: Principal | undefined): Promise<string> =>
+    (await mayOpen(db, other, reader))
+      ? other.name
+      : await nameOf(other.goLive?.by ?? other.ownerKey)
+
+  /**
+   * Story 789: what a workspace and those going before it change apart, the last of them to change
+   * a field being the one it meets, less what is settled for the value the other still has; and
+   * what was settled with one that no longer does it.
+   */
+  const clashesBefore = async (
+    workspace: Workspace,
+    before: readonly Workspace[],
+    answers: readonly ScheduledAnswer[],
+  ) => {
+    const met = new Map<string, { other: Workspace; conflict: ScheduledConflict }>()
+    const addresses: Array<{ other: Workspace; page: string }> = []
+    if (before.length > 0) {
+      const own: Other = { workspace, touches: await touchesIn(db, workspace, []) }
+      for (const other of before) {
+        const found = await betweenScheduled(
+          db,
+          { workspace: other, touches: await touchesIn(db, other) },
+          own,
+        )
+        for (const conflict of found.conflicts)
+          met.set(`${conflict.key}|${conflict.field}`, { other, conflict })
+        for (const page of found.addresses) addresses.push({ other, page })
+      }
+    }
+    const answered = new Set<ScheduledAnswer>()
+    const open: Array<{ other: Workspace; conflict: ScheduledConflict }> = []
+    for (const each of met.values()) {
+      const answer = answers.find(
+        (a) =>
+          a.key === each.conflict.key &&
+          a.field === each.conflict.field &&
+          a.with === each.other.key &&
+          a.theirs === valueHash(each.conflict.theirs),
+      )
+      if (answer) answered.add(answer)
+      else open.push(each)
+    }
+    const stale: ScheduledAnswer[] = []
+    for (const answer of answers) {
+      if (answered.has(answer) || met.has(`${answer.key}|${answer.field}`)) continue
+      const other = await workspaces.byKey(answer.with)
+      // Published before it: Main has the value it was settled for, which its merge asks of.
+      if (other?.state !== 'merged') stale.push(answer)
+    }
+    return { open, addresses, stale, answered: [...answered] }
+  }
+
+  /** Story 789: what one scheduled before it does, as a reason, and as someone who may open that one reads it. */
+  const reasonBefore = async (
+    workspace: Workspace,
+    before: readonly Workspace[],
+    answers: readonly ScheduledAnswer[],
+  ): Promise<{ reason: string; about: WorkspaceGoLive['about'] } | undefined> => {
+    const { open, addresses, stale } = await clashesBefore(workspace, before, answers)
+    const about = async (other: Workspace, words: (who: string) => string) => ({
+      reason: words(await saidTo(other, undefined)),
+      about: { workspace: other.key, reason: words(other.name) },
+    })
+    const first = open[0]
+    if (first) {
+      const names = open.filter((o) => o.other.id === first.other.id).map((o) => o.conflict.name)
+      return about(first.other, (who) => GO_LIVE_REASONS.before(who, [...new Set(names)]))
+    }
+    const address = addresses[0]
+    if (address)
+      return about(address.other, (who) => asReason(GO_LIVE_REASONS.address(who, address.page)))
+    const gone = stale[0]
+    if (!gone) return undefined
+    const names = [...new Set(stale.filter((a) => a.with === gone.with).map((a) => a.name))]
+    const other = await workspaces.byKey(gone.with)
+    if (other) return about(other, (who) => GO_LIVE_REASONS.notBefore(who, names))
+    return { reason: GO_LIVE_REASONS.notBefore(await nameOf(gone.by), names), about: null }
+  }
+
+  /** Story 789: tried after those going before it, where none of them changes a file. */
+  const triedAfter = async (
+    those: ReadonlyArray<{ workspace: Workspace; answers: readonly ScheduledAnswer[] }>,
+    before: readonly Workspace[],
+    setter: Principal,
+    accepted: readonly string[],
+  ): Promise<string | undefined> => {
+    const ready = before.filter((b) => b.goLive?.reason === null)
+    if (ready.length === 0) return undefined
+    const files = new WorkspaceFileRepository(db)
+    for (const one of [...ready, ...those.map((t) => t.workspace)])
+      if ((await files.changes(one.id)).length > 0) return undefined
+    const all = [...new Set([...ready.flatMap((b) => b.goLive?.accepted ?? []), ...accepted])]
+    return (await options.rehearseAfter(ready, those, setter, all))[0]
+  }
+
   /** Why it can't be published as this person now, or null; `whole` tries all of it out too. */
   const wrongWith = async (
     workspace: Workspace,
     goLive: WorkspaceGoLive,
     whole: boolean,
-  ): Promise<{ reason: string | null; setter?: Principal; approval?: ScheduledApproval }> => {
+  ): Promise<{
+    reason: string | null
+    about?: WorkspaceGoLive['about']
+    setter?: Principal
+    approval?: ScheduledApproval
+  }> => {
     const name = await nameOf(goLive.by)
     const setter = await requests.senderOf(goLive.by)
     if (!setter) return { reason: GO_LIVE_REASONS.signIn(name) }
@@ -223,6 +461,14 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
     if (approval?.holds && approval.holds !== holds)
       return { reason: GO_LIVE_REASONS.changedApproved }
     if (goLive.holds !== holds) return { reason: GO_LIVE_REASONS.changed }
+    const answers = await times().answers(workspace.id)
+    if (goLive.main) {
+      const moved = await mainSince(db, await touchesIn(db, workspace, answers), goLive.main)
+      if (moved.length > 0) return { reason: GO_LIVE_REASONS.main(moved) }
+    }
+    const { before } = await othersOf(workspace, goLive.at, goLive.setAt)
+    const inFront = await reasonBefore(workspace, before, answers)
+    if (inFront) return inFront
     const accepted = approval ? approval.accepted : goLive.accepted
     const blocker = (await options.inItsWay(workspace, accepted))[0]
     if (blocker) return { reason: asReason(blocker) }
@@ -230,6 +476,8 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
       const met = await options.rehearse(workspace, setter, accepted, approval)
       if (met.refusals[0]) return { reason: saidOf(name, met.refusals[0]) }
       if (met.blockers[0]) return { reason: asReason(met.blockers[0]) }
+      const after = await triedAfter([{ workspace, answers }], before, setter, accepted)
+      if (after) return { reason: asReason(after) }
     }
     return { reason: null, setter, ...(approval ? { approval } : {}) }
   }
@@ -252,12 +500,15 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
     workspace: Workspace,
     goLive: WorkspaceGoLive,
     reason: string,
+    about: WorkspaceGoLive['about'] = null,
   ) => {
+    const other = about ? await workspaces.byKey(about.workspace) : undefined
+    const reader = other ? await requests.senderOf(goLive.by) : undefined
     await options.tell({
       kind,
       workspace: { key: workspace.key, name: workspace.name },
       at: goLive.at,
-      reason,
+      reason: about && other && (await mayOpen(db, other, reader)) ? about.reason : reason,
       to: { key: goLive.by, name: await nameOf(goLive.by) },
     })
     options.nudge()
@@ -267,17 +518,21 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
   const check = async (workspace: Workspace, now: Date): Promise<string | null> => {
     const goLive = workspace.goLive
     if (goLive?.state !== 'scheduled') return null
+    if (workspace.release) {
+      await options.releases?.()?.check(workspace.release.id, now, true)
+      return null
+    }
     await db.transaction((tx) => standIn(tx, workspace.id))
     const near = goLive.at.getTime() - now.getTime() <= TRIED_BEFORE_MS
     const whole = near && goLive.trial !== 'passed'
-    const { reason } = await wrongWith(workspace, goLive, whole)
+    const { reason, about = null } = await wrongWith(workspace, goLive, whole)
     const trial = !whole ? undefined : reason === null ? 'passed' : 'failed'
     const news = await db.transaction(async (tx) => {
-      const fresh = await times(tx).found(workspace.id, goLive.token, reason, trial)
+      const fresh = await times(tx).found(workspace.id, goLive.token, reason, trial, about)
       if (fresh && reason) await raise(WORKSPACE_CANNOT_PUBLISH, workspace, goLive, { reason, tx })
       return fresh
     })
-    if (news && reason) await tell('cannot-publish', workspace, goLive, reason)
+    if (news && reason) await tell('cannot-publish', workspace, goLive, reason, about)
     if (reason === null && goLive.told)
       await new ApprovalNoticeRepository(db).goLiveSettled(workspace.key)
     return reason
@@ -288,9 +543,10 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
     goLive: WorkspaceGoLive,
     claim: string,
     reason: string,
+    about: WorkspaceGoLive['about'] = null,
   ): Promise<boolean> => {
     const failed = await db.transaction(async (tx) => {
-      if (!(await times(tx).failed(workspace.id, claim, reason))) return false
+      if (!(await times(tx).failed(workspace.id, claim, reason, about))) return false
       await new ApprovalNoticeRepository(tx).goLiveSettled(workspace.key)
       await raise(WORKSPACE_NOT_PUBLISHED, workspace, goLive, { reason, tx })
       return true
@@ -302,8 +558,26 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
       workspace,
       `"${workspace.name}" was not published at ${describeTime(goLive.at)}: ${reason}`,
     )
-    await tell('not-published', workspace, goLive, reason)
+    await tell('not-published', workspace, goLive, reason, about)
+    await recheckOthers(workspace.id)
     return true
+  }
+
+  /** Story 789: the others scheduled, looked at again now one of them has changed its time or gone. */
+  const recheckOthers = async (id?: number, release?: number): Promise<void> => {
+    const looked = new Set<number>(release === undefined ? [] : [release])
+    for (const other of await times().scheduled()) {
+      if (other === id) continue
+      const workspace = await workspaces.byId(other)
+      if (workspace?.release && looked.has(workspace.release.id)) continue
+      if (workspace?.release) looked.add(workspace.release.id)
+      if (workspace)
+        await each(
+          'Checking',
+          workspace.name,
+          async () => void (await check(workspace, new Date())),
+        )
+    }
   }
 
   /** Publishes one that is due, or says why not; undefined where another server has it. */
@@ -313,20 +587,23 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
   ): Promise<{ published: true } | { reason: string } | undefined> => {
     const goLive = workspace.goLive
     if (goLive?.state !== 'scheduled') return undefined
+    // Story 789: after those due before it, which another server may be publishing now.
+    const { before } = await othersOf(workspace, goLive.at, goLive.setAt)
+    if (before.length > 0) return undefined
     const claim = await times().claim(
       workspace.id,
       goLive.token,
       new Date(Date.now() - CLAIM_STALE_MS),
     )
     if (!claim) return undefined
-    const failed = async (reason: string) =>
-      (await notPublished(workspace, goLive, claim, reason)) ? { reason } : undefined
+    const failed = async (reason: string, about?: WorkspaceGoLive['about']) =>
+      (await notPublished(workspace, goLive, claim, reason, about)) ? { reason } : undefined
     try {
       if (now.getTime() - goLive.at.getTime() > LATE_AT_MOST_MS)
         return await failed(GO_LIVE_REASONS.siteDown)
       const workflows = await workflowsNow(db)
-      const { reason, setter, approval } = await wrongWith(workspace, goLive, true)
-      if (reason !== null || !setter) return await failed(reason ?? GO_LIVE_REASONS.failed)
+      const { reason, about, setter, approval } = await wrongWith(workspace, goLive, true)
+      if (reason !== null || !setter) return await failed(reason ?? GO_LIVE_REASONS.failed, about)
       const late = lateBy(goLive.at, now)
       const scheduled = {
         at: goLive.at,
@@ -338,6 +615,12 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
           if (!(await times(tx).claimed(workspace.id, claim))) return GO_LIVE_REASONS.failed
           if ((await workspaceHolds(tx, workspace.id)) !== goLive.holds)
             return GO_LIVE_REASONS.changed
+          // Story 789: moved, deleted or taken down in Main between the check and here.
+          const now = await times(tx).locked(workspace.id)
+          const moved = now.goLive?.main
+            ? await mainSince(tx, await touchesIn(tx, workspace), now.goLive.main)
+            : []
+          if (moved.length > 0) return GO_LIVE_REASONS.main(moved)
           return (await workflowsNow(tx)) === workflows ? undefined : AGAIN
         },
         closing: (tx: Db) => times(tx).published(workspace.id, claim),
@@ -366,7 +649,7 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
         log.error('What follows publishing "{name}" failed', { name: workspace.name, error })
         return { published: true }
       }
-      if (busy(error)) {
+      if (isBusy(error)) {
         await times().release(workspace.id, claim)
         return undefined
       }
@@ -400,13 +683,28 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
     await each('Finishing', 'requests', () =>
       requests.finishLeft(new Date(now.getTime() - 120_000)),
     )
+    const releases = options.releases?.()
+    await each('Finishing', 'releases', async () => releases?.settle(stale))
+    await each('Looking at', 'releases', async () => releases?.emptied())
     for (const request of await new WorkspaceRequestRepository(db).approved())
       await each('Checking', request.key, () =>
         db.transaction((tx) => standIn(tx, request.workspaceId)),
       )
+    const seen = new Set<number>()
     for (const id of await times().scheduled(now)) {
       const workspace = await workspaces.byId(id)
       if (!workspace) continue
+      if (workspace.release) {
+        const { id: release, name } = workspace.release
+        if (seen.has(release)) continue
+        seen.add(release)
+        await each('Publishing', name, async () => {
+          const done = await releases?.publish(release, now)
+          if (done?.reason) run.failed.push({ key: done.key, reason: done.reason })
+          else if (done) run.published.push(done.key)
+        })
+        continue
+      }
       await each('Publishing', workspace.name, async () => {
         const done = await publish(workspace, now)
         if (done && 'published' in done) run.published.push(workspace.key)
@@ -416,6 +714,13 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
     for (const id of await times().scheduled()) {
       const workspace = await workspaces.byId(id)
       if (!workspace?.goLive || workspace.goLive.at.getTime() <= now.getTime()) continue
+      if (workspace.release) {
+        const { id: release, name } = workspace.release
+        if (seen.has(release)) continue
+        seen.add(release)
+        await each('Checking', name, async () => releases?.check(release, now, false))
+        continue
+      }
       const { token } = workspace.goLive
       await each('Checking', workspace.name, async () => {
         const before = new Date(now.getTime() - CHECK_EVERY_MS)
@@ -426,6 +731,80 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
     return run
   }
 
+  /** Story 789: conflicts as `reader` is asked of them. */
+  const askedOf = async (
+    open: ReadonlyArray<{ other: Workspace; conflict: ScheduledConflict }>,
+    reader: Principal,
+  ): Promise<AskedConflict[]> => {
+    const labels = await fieldLabels(
+      db,
+      open.map((o) => o.conflict),
+    )
+    // A place is told by its page's name, not where the database keeps it.
+    const places = await mainStamps(
+      db,
+      open.flatMap(({ conflict: c }) =>
+        c.field === '@place' ? [Number(c.mine), Number(c.theirs)] : [],
+      ),
+    )
+    const said = (field: string, value: unknown) =>
+      field === '@place' ? (places.get(Number(value))?.name ?? '') : (value ?? null)
+    const out: AskedConflict[] = []
+    for (const { other, conflict } of open) {
+      const sees = await mayOpen(db, other, reader)
+      const time = other.goLive as WorkspaceGoLive
+      const what = labels.get(conflict.field)
+      out.push({
+        id: conflictId(conflict),
+        kind: conflict.kind,
+        key: conflict.key,
+        name: conflict.name,
+        field: conflict.field,
+        ...(what ? { what } : {}),
+        with: {
+          at: time.at.toISOString(),
+          by: await nameOf(time.by),
+          ...(sees ? { workspace: { key: other.key, name: other.name } } : {}),
+        },
+        mine: said(conflict.field, conflict.mine),
+        ...(sees ? { theirs: said(conflict.field, conflict.theirs) } : {}),
+      })
+    }
+    return out
+  }
+
+  /** Story 789: those going live after this one that it would leave to be settled. */
+  const clashesAfter = async (
+    own: Other,
+    after: readonly Workspace[],
+    reader: Principal,
+  ): Promise<ScheduledChange[]> => {
+    const out: ScheduledChange[] = []
+    for (const other of after) {
+      const found = await betweenScheduled(db, own, {
+        workspace: other,
+        touches: await touchesIn(db, other, []),
+      })
+      const settled = await times().answers(other.id)
+      const open = found.conflicts.filter(
+        (c) =>
+          !settled.some(
+            (a) =>
+              a.key === c.key &&
+              a.field === c.field &&
+              a.with === own.workspace.key &&
+              a.theirs === valueHash(c.theirs),
+          ),
+      )
+      const items = [
+        ...open,
+        ...found.addresses.map((name) => ({ kind: 'document', key: '', name, field: '@address' })),
+      ]
+      if (items.length > 0) out.push(await changeFor(db, other, items, reader))
+    }
+    return out
+  }
+
   /** Whether this person may take its time off: an administrator, or whoever may publish it. */
   const mayTakeOff = async (principal: Principal, workspace: Workspace): Promise<boolean> =>
     principal.isAdmin ||
@@ -433,6 +812,21 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
       (await options.rightsRefusals(workspace, principal)).length === 0)
 
   return {
+    /** Story 790: what a release's time is checked and set with, workspace by workspace. */
+    parts: {
+      othersOf,
+      saidTo,
+      clashesBefore,
+      clashesAfter,
+      askedOf,
+      triedAfter,
+      wrongWith,
+      nameOf,
+      recheckOthers,
+      outside,
+      quietly,
+    },
+
     mayTakeOff,
 
     /**
@@ -442,9 +836,16 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
     async schedule(
       principal: Principal,
       workspace: Workspace,
-      asked: { at: Date; accept?: readonly string[]; rehearse?: boolean },
-    ): Promise<WorkspaceMergeOutcome | undefined> {
+      asked: {
+        at: Date
+        accept?: readonly string[]
+        rehearse?: boolean
+        /** Story 789: each conflict with one scheduled before it, by its id. */
+        answers?: Readonly<Record<string, 'mine' | 'theirs'>>
+      },
+    ): Promise<{ outcome: WorkspaceMergeOutcome | undefined; reopened?: true }> {
       if (workspace.state !== 'open') throw new ApprovalRefused(GO_LIVE_SAID.published, 409)
+      if (workspace.release) throw new ApprovalRefused(inReleaseWords(workspace.release), 409)
       const now = new Date()
       if (Number.isNaN(asked.at.getTime()) || asked.at.getTime() <= now.getTime())
         throw new ApprovalRefused(GO_LIVE_SAID.past, 400)
@@ -466,11 +867,54 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
         const refused = await options.refusals(workspace, person, approval)
         if (refused.length > 0) throw new RequestRefused(GO_LIVE_SAID.notEvery, 403, refused)
       }
+      // Story 789: what others scheduled change, before it and after.
+      const { before, after } = await othersOf(workspace, asked.at)
+      const kept = await times().answers(workspace.id)
+      const clashes = await clashesBefore(workspace, before, kept)
+      if (clashes.addresses.length > 0)
+        throw new RequestRefused(
+          GO_LIVE_SAID.cannot,
+          409,
+          await Promise.all(
+            clashes.addresses.map(async ({ other, page }) =>
+              GO_LIVE_REASONS.address(await saidTo(other, principal), page),
+            ),
+          ),
+        )
+      const given = clashes.open.flatMap(({ other, conflict }) => {
+        const take = asked.answers?.[conflictId(conflict)]
+        return take ? [{ conflict, answer: answerTo(conflict, other, take) }] : []
+      })
+      const unsettled = clashes.open.filter((o) => !given.some((g) => g.conflict === o.conflict))
+      if (unsettled.length > 0)
+        throw new ConflictsWithScheduled(await askedOf(unsettled, principal))
+      const settledWithMain = kept.filter((a) => !clashes.stale.includes(a))
+      const answers = [
+        ...settledWithMain.filter(
+          (a) => !given.some((g) => g.answer.key === a.key && g.answer.field === a.field),
+        ),
+        ...given.map((g) => g.answer),
+      ]
+      const touches = await touchesIn(db, workspace, answers)
+      if (!asked.accept?.includes(ACCEPT_SCHEDULED)) {
+        const inTheWay = await clashesAfter({ workspace, touches }, after, principal)
+        if (inTheWay.length > 0) throw new InTheWayError(waysWords(inTheWay), inTheWay)
+      }
+      const main = await mainThen(db, touches)
       const met = await options.rehearse(workspace, setter, accepted, approval)
       if (met.refusals.length > 0)
         throw new RequestRefused(GO_LIVE_SAID.notEvery, 403, met.refusals)
       if (met.blockers.length > 0) throw new RequestRefused(GO_LIVE_SAID.cannot, 409, met.blockers)
-      if (asked.rehearse) return met.outcome
+      const together = await triedAfter([{ workspace, answers }], before, setter, accepted)
+      if (together) throw new RequestRefused(GO_LIVE_SAID.cannot, 409, [together])
+      if (asked.rehearse) return { outcome: met.outcome }
+      // Settled, it is not what was approved.
+      if (approval && given.length > 0) {
+        await options.reopen(principal, workspace)
+        await times().answer(workspace.id, answers)
+        await recheckOthers(workspace.id)
+        return { outcome: met.outcome, reopened: true }
+      }
       await db.transaction(async (tx) => {
         if (approval) {
           const request = await new WorkspaceRequestRepository(tx).locked(approval.requestId)
@@ -481,6 +925,7 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
         if (
           !found.open ||
           sent ||
+          (await new WorkspaceReleaseRepository(tx).openFor([workspace.id])).size > 0 ||
           found.goLive?.token !== workspace.goLive?.token ||
           (await workspaceHolds(tx, workspace.id)) !== holds
         )
@@ -491,7 +936,9 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
           holds,
           accepted,
           tried: asked.at.getTime() - now.getTime() <= TRIED_BEFORE_MS,
+          main,
         })
+        await times(tx).answer(workspace.id, answers)
         const notices = new ApprovalNoticeRepository(tx)
         await notices.goLiveSettled(workspace.key)
         await notices.noLongerReady(workspace.key)
@@ -504,7 +951,8 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
         workspace,
         `Scheduled "${workspace.name}" for ${describeTime(asked.at)}${workspace.goLive ? `, in place of ${describeTime(workspace.goLive.at)}` : ''}`,
       )
-      return met.outcome
+      await recheckOthers(workspace.id)
+      return { outcome: met.outcome }
     },
 
     /** Takes its time off: open as it was, or approved and waiting where it was approved. */
@@ -512,11 +960,14 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
       const { goLive } = workspace
       if (workspace.state !== 'open') throw new ApprovalRefused(GO_LIVE_SAID.published, 409)
       if (!goLive) throw new ApprovalRefused(GO_LIVE_SAID.none, 409)
+      if (workspace.release) throw new ApprovalRefused(inReleaseWords(workspace.release), 409)
       if (!(await mayTakeOff(principal, workspace)))
         throw new ApprovalRefused(GO_LIVE_SAID.mayNotTakeOff, 403)
       await db.transaction(async (tx) => {
         const found = await times(tx).locked(workspace.id)
         if (!found.open) throw new ApprovalRefused(GO_LIVE_SAID.published, 409)
+        if ((await new WorkspaceReleaseRepository(tx).openFor([workspace.id])).size > 0)
+          throw new ApprovalRefused(GO_LIVE_SAID.meanwhile, 409)
         if (!(await times(tx).clear(workspace.id)))
           throw new ApprovalRefused(GO_LIVE_SAID.none, 409)
         await new ApprovalNoticeRepository(tx).goLiveSettled(workspace.key)
@@ -532,6 +983,64 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
         workspace,
         `Took "${workspace.name}" off its time, ${describeTime(goLive.at)}`,
       )
+      await recheckOthers(workspace.id)
+    },
+
+    /**
+     * Story 789: looks again at every one scheduled, one having been published by hand. Nobody
+     * waits for it: where a command has ended and closed its database, the timer looks instead.
+     */
+    recheckOthers: (release?: number): Promise<void> =>
+      outside(() =>
+        quietly(() => recheckOthers(undefined, release)).catch((error) =>
+          log.debug('Looking again at what is scheduled stopped: {error}', { error }),
+        ),
+      ),
+
+    /** Story 789: tells the schedulers of these what has just come in their way. */
+    tellNow: (ids: readonly number[]): void =>
+      outside(
+        () =>
+          void quietly(async () => {
+            for (const id of ids) {
+              const workspace = await workspaces.byId(id)
+              if (workspace)
+                await each(
+                  'Checking',
+                  workspace.name,
+                  async () => void (await check(workspace, new Date())),
+                )
+            }
+            // The timer looks at them soon, whatever stopped this.
+          }).catch(() => {}),
+      ),
+
+    /** Story 789: refuses an approval that would give it a time before one it clashes with. */
+    async inTheWayAt(workspace: Workspace, at: Date, reader: Principal): Promise<void> {
+      const { after } = await othersOf(workspace, at)
+      const touches = await touchesIn(db, workspace)
+      const inTheWay = await clashesAfter({ workspace, touches }, after, reader)
+      if (inTheWay.length > 0) throw new InTheWayError(waysWords(inTheWay), inTheWay)
+    },
+
+    /**
+     * Story 789: what each scheduled one is in the way of, or waits on, as `reader` may know it: a
+     * reason naming a workspace only to someone who may open it.
+     */
+    async reasonFor(workspace: Workspace, reader: Principal | 'operator'): Promise<string | null> {
+      const { reason = null, about } = workspace.goLive ?? {}
+      const other = about ? await workspaces.byKey(about.workspace) : undefined
+      return about && other && (await mayOpen(db, other, reader)) ? about.reason : reason
+    },
+
+    /** Story 789: whether what is in its way is settled with another scheduled one, on its screen. */
+    async unsettled(workspace: Workspace): Promise<boolean> {
+      const { goLive } = workspace
+      if (goLive?.state !== 'scheduled' || !goLive.reason) return false
+      const answers = await times().answers(workspace.id)
+      const { before } = await othersOf(workspace, goLive.at, goLive.setAt)
+      const { open, stale } = await clashesBefore(workspace, before, answers)
+      return open.length > 0 || stale.length > 0
     },
 
     /** Checks one now, however lately it was: as it is scheduled on its approval. */
@@ -542,7 +1051,7 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
 
     /** The timer's run: publishes what is due, in the order it was scheduled, then checks the rest. */
     run(now = new Date()): Promise<GoLiveRun> {
-      running ??= runOnce(now).finally(() => {
+      running ??= quietly(() => runOnce(now)).finally(() => {
         running = undefined
       })
       return running

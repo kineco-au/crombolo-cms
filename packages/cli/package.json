@@ -1,6 +1,6 @@
 {
   "name": "@crombolo/cli",
-  "version": "0.111.0",
+  "version": "0.111.1",
   "description": "The crombolo command line: scaffolding a site, schema, views, domains, content transfer and upgrades.",
   "license": "Apache-2.0",
   "author": "Crombolo",
@@ -161,6 +161,9 @@
       },
       "recycle-bin": {
         "description": "what has been deleted, before it is gone for good"
+      },
+      "release": {
+        "description": "releases: workspaces that go live together"
       },
       "remote": {
         "description": "a hosted site's trusted CI jobs, its pull and push jobs, and the pushes waiting for approval"

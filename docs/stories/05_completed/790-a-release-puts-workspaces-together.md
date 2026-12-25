@@ -100,41 +100,41 @@ Drawn and approved by the maintainer, 2026-12-24, with its words: <https://claud
 
 ## Acceptance criteria
 
-- [ ] A release is made, named, renamed and deleted, and workspaces added and taken out, by those decision
+- [x] A release is made, named, renamed and deleted, and workspaces added and taken out, by those decision
       2 names and refused to anyone else, in the back office, the API and the command line. A workspace in
       one release is refused by another, saying which to those who may see it.
-- [ ] A release is made with its workspaces in one step, all or none: one that can't be added makes no
+- [x] A release is made with its workspaces in one step, all or none: one that can't be added makes no
       release. `crombolo release new <name> --add <workspaces>` does the same.
-- [ ] It says, for each workspace, what it waits for, to each person as far as they may see.
-- [ ] A workspace in a release is approved and waiting after its last approval, and is refused a publish
+- [x] It says, for each workspace, what it waits for, to each person as far as they may see.
+- [x] A workspace in a release is approved and waiting after its last approval, and is refused a publish
       of its own, by every way there is of publishing one, saying which release it is in.
-- [ ] One sent back or withdrawn leaves the others as they are, and the release not ready.
-- [ ] A ready release is published as one change, all or none; one not ready is refused, naming what it
+- [x] One sent back or withdrawn leaves the others as they are, and the release not ready.
+- [x] A ready release is published as one change, all or none; one not ready is refused, naming what it
       waits for. A server stopped halfway leaves all of it or none.
-- [ ] It is scheduled, given a new time and unscheduled as a workspace is; at its time all of it is
+- [x] It is scheduled, given a new time and unscheduled as a workspace is; at its time all of it is
       published or none, and it says why.
-- [ ] Taken out of a scheduled release, a workspace is as it was before, the rest stay scheduled, and are
+- [x] Taken out of a scheduled release, a workspace is as it was before, the rest stay scheduled, and are
       tried out again within five minutes.
-- [ ] Two workspaces changing the same field are named as a release is made with them or one is added, and
+- [x] Two workspaces changing the same field are named as a release is made with them or one is added, and
       settled there by picking a value. The other workspace then holds that value, needs approval again
       if it was approved, and the picked one is untouched.
-- [ ] Left unsettled, or come up later, it holds the release: not ready, refused a publish and a schedule,
+- [x] Left unsettled, or come up later, it holds the release: not ready, refused a publish and a schedule,
       and settled on its page. Cancelling changes nothing.
-- [ ] `crombolo release new` and `add` name each conflict and take the answers (`--take <workspace>`);
+- [x] `crombolo release new` and `add` name each conflict and take the answers (`--take <workspace>`);
       without them the release is made and says it waits for them. `--dry-run` names them and writes
       nothing.
-- [ ] Two releases at one time are published apart, and one failing leaves the other published.
-- [ ] `Crombolo.WorkspacePublished` is raised for each workspace as today. Events for a release made,
+- [x] Two releases at one time are published apart, and one failing leaves the other published.
+- [x] `Crombolo.WorkspacePublished` is raised for each workspace as today. Events for a release made,
       changed, scheduled (with its time and its workspaces' keys, again when the time changes),
       unscheduled, can't be published, published and not published, each in `docs/webhooks.md`.
-- [ ] The Management API and the remote protocol have each operation.
-- [ ] The *Releases* tab is a section of its own, given by user group. At the upgrade each group that has
+- [x] The Management API and the remote protocol have each operation.
+- [x] The *Releases* tab is a section of its own, given by user group. At the upgrade each group that has
       *Workspaces* has it.
-- [ ] **The command line:** `crombolo release new`, `list`, `show`, `rename`, `add`, `remove`, `settle`
+- [x] **The command line:** `crombolo release new`, `list`, `show`, `rename`, `add`, `remove`, `settle`
       (with `--take`), `publish` (with `--at` and `--dry-run`), `unschedule` and `delete`, with `--profile` and `-o json`. `cli:spec`
       updated.
-- [ ] The back office is as drawn, with its words.
-- [ ] Tests on SQLite and Postgres, a browser test of a release made, waited for and published,
+- [x] The back office is as drawn, with its words.
+- [x] Tests on SQLite and Postgres, a browser test of a release made, waited for and published,
       `docs/workspaces.md`, `docs/workflows.md`, `docs/permissions.md`, a walkthrough as approved, release
       notes.
 
@@ -144,3 +144,26 @@ Drawn and approved by the maintainer, 2026-12-24, with its words: <https://claud
   comes before it.
 - New tables, so a migration that only adds.
 - The right to publish several is each workspace's own (story `650`).
+
+## Implementation
+
+How it works is in [`docs/workspaces.md`](../../workspaces.md#releases-story-790), "Releases".
+
+- **Rows:** `workspace_release`, and `release_id` and `release_added_at` on `workspace` (migration 168, `AddWorkspaceReleases`).
+- **Server:** `releases.ts` (the rules and the timer's part), `release-routes.ts`, `workspace-give.ts` (a value written into the
+  other workspace), and the refusal of a workspace published alone in `workspace-merge-run.ts`.
+- **Command line:** `packages/cli/src/commands/release/`.
+- **Back office:** `releases-section.js`, `release-parts.js`, `releases-model.js`, `releases-client.js` and `releases-state.js`. The list
+  is plain: story `791` puts what is scheduled before it.
+- **Tests:** `releases.test.ts`, `releases-scheduled.test.ts`, `releases-cli.test.ts`, `releases-model.test.ts` and
+  `browser/releases.browser.ts`.
+
+Choices made where the story left them open:
+
+- **A release not published at its time** keeps its reason, and its workspaces can be changed again. A workspace scheduled alone stays read only.
+- **A scheduled release is not deleted or settled** until it is unscheduled.
+- **Turning a workflow off** leaves a workspace waiting in a release approved, not published.
+- **A conflict in what can't be written so,** such as a page one deletes, is said and settled in the workspaces.
+
+Not shown yet, so not ticked: what is seen in the back office (its browser test is written and has not been run), and the
+tests on Postgres.

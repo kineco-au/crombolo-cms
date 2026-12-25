@@ -11,6 +11,7 @@
  * the file to the same rules on save, so this only spares a round trip.
  */
 // For its side effect: registers `umb-input-document`, which the shell loads lazily.
+import { base } from './api.js'
 import './alias-input.js'
 import { kebabAlias } from './alias-model.js'
 import { ask } from './ask.js'
@@ -268,11 +269,7 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
     this._message = undefined
     try {
       await switchWorkspace(row.key, { reopen: false })
-      const base = (document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(
-        /\/$/,
-        '',
-      )
-      history.pushState(null, '', `${base}/section/content`)
+      history.pushState(null, '', `${base()}/section/content`)
     } catch (error) {
       this._message = error.message
     }

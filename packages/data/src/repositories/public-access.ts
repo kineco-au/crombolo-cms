@@ -12,6 +12,7 @@
 import { normaliseUuid } from '@crombolo/core'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
+import { Locks } from '../locks.ts'
 import { inChunks } from '../read-ahead.ts'
 import { NodeRepository } from './nodes.ts'
 
@@ -347,6 +348,10 @@ export class PublicAccessRepository {
    * three nodes could not be found.
    */
   async save(input: PublicAccessInput): Promise<PublicAccessEntry | undefined> {
+    return this.#db.locks.withLock(Locks.ContentTree, () => this.#save(input))
+  }
+
+  async #save(input: PublicAccessInput): Promise<PublicAccessEntry | undefined> {
     const node = await this.#nodes.byKey(input.nodeKey)
     const login = await this.#nodes.byKey(input.loginNodeKey)
     const error = await this.#nodes.byKey(input.errorNodeKey)
@@ -420,15 +425,19 @@ export class PublicAccessRepository {
   async remove(nodeKey: string): Promise<boolean> {
     const node = await this.#nodes.byKey(nodeKey)
     if (!node) return false
-    const row = await this.#db.q
-      .selectFrom('public_access')
-      .select('id')
-      .where('node_id', '=', node.id)
-      .executeTakeFirst()
-    const id = row?.id
-    if (id === undefined) return false
-    await this.#db.q.deleteFrom('public_access_rule').where('public_access_id', '=', id).execute()
-    await this.#db.q.deleteFrom('public_access').where('id', '=', id).execute()
-    return true
+    return this.#db.locks.withLock(Locks.ContentTree, () =>
+      this.#db.transaction(async (tx) => {
+        const row = await tx.q
+          .selectFrom('public_access')
+          .select('id')
+          .where('node_id', '=', node.id)
+          .executeTakeFirst()
+        const id = row?.id
+        if (id === undefined) return false
+        await tx.q.deleteFrom('public_access_rule').where('public_access_id', '=', id).execute()
+        await tx.q.deleteFrom('public_access').where('id', '=', id).execute()
+        return true
+      }),
+    )
   }
 }

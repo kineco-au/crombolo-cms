@@ -4,15 +4,13 @@
  * key; what the switch offers; and the calls the switch and its panels make.
  */
 
+import { apiUrl, callerOf, headerFor, WORKSPACE_HEADER, workspaceHeaders } from './api.js'
 import { unreachable } from './connection-guard-model.js'
 import { currentSide } from './sides.js'
 import { CHOSEN_KEY, readStored, writeStored } from './workspace-contract.js'
 import { goLiveAbout, goLiveTag } from './workspace-go-live-model.js'
 
-export const WORKSPACE_HEADER = 'Crombolo-Workspace'
-
-const base = () =>
-  (document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(/\/$/, '')
+export { callerOf, headerFor, WORKSPACE_HEADER, workspaceHeaders }
 
 /** A fixed palette with enough contrast on white, so a colour is never chosen or stored. */
 export const PALETTE = [
@@ -93,6 +91,13 @@ export const contrast = (a, b) => {
 export const inkOn = (background) =>
   contrast(background, LIGHT_INK) >= contrast(background, DARK_INK) ? LIGHT_INK : DARK_INK
 
+/** Story 790: "In release January launch". */
+export const inRelease = (release) => `In release ${release.name}`
+
+/** Why one is not published by itself. */
+const heldWords = (workspace) =>
+  workspace?.release ? inRelease(workspace.release) : 'You may not publish this workspace.'
+
 /**
  * The grid of workspaces on Main's page: each one's status, as an icon and words, and
  * whether it may be merged from there. A conflicted one is settled in the workspace
@@ -124,7 +129,7 @@ export function mergeRows(workspaces) {
         w.conflicts > 0 && !w.approvedAt && !w.goLive
           ? { enabled: false, why: 'Settle its conflicts in the workspace first.' }
           : !w.mayPublish
-            ? { enabled: false, why: 'You may not publish this workspace.' }
+            ? { enabled: false, why: heldWords(w) }
             : w.goLive && w.goLive.state !== 'not-published'
               ? { enabled: false, why: goLiveTag(w.goLive).says }
               : {
@@ -153,20 +158,6 @@ export const currentWorkspace = (storage = globalThis.sessionStorage) =>
  */
 export const chooseWorkspace = (workspace, storage = globalThis.sessionStorage) =>
   writeStored(CHOSEN_KEY, workspace, storage)
-
-/** The header a Management API call goes with: the tab's workspace, none for Main. Pure. */
-export const headerFor = (chosen) => (chosen?.key && chosen.key !== 'main' ? chosen.key : undefined)
-
-/**
- * The header for Crombolo's own designer calls, forms and workflows (story 392), which
- * do not go through the Management API's client. None on the live side, which is in no
- * workspace (story 545).
- */
-export const workspaceHeaders = (storage, side = currentSide()) => {
-  if (side === 'live') return {}
-  const header = headerFor(currentWorkspace(storage))
-  return header ? { [WORKSPACE_HEADER]: header } : {}
-}
 
 export const PURPOSE_HEADER = 'Crombolo-Purpose'
 
@@ -264,7 +255,7 @@ export function controlsFor({ current, workspaces, changes = 0 }) {
     merge: !current
       ? { enabled: false, why: inShared }
       : !mayPublishHere(current, workspaces)
-        ? { enabled: false, why: 'You may not publish this workspace.' }
+        ? { enabled: false, why: heldWords(view ?? current) }
         : changes === 0
           ? { enabled: false, why: 'It holds no changes to publish.' }
           : { enabled: true },
@@ -764,21 +755,7 @@ export function workspaceFacts(
   ]
 }
 
-async function call(path, init = {}) {
-  const response = await fetch(`${base()}/crombolo/api/workspaces${path}`, {
-    credentials: 'include',
-    headers: { accept: 'application/json', 'content-type': 'application/json' },
-    ...init,
-    ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
-  })
-  const body = response.status === 204 ? {} : await response.json().catch(() => ({}))
-  if (!response.ok)
-    throw Object.assign(new Error(body.message ?? `The server answered ${response.status}.`), {
-      body,
-      status: response.status,
-    })
-  return body
-}
+const call = callerOf('workspaces')
 
 export const workspacesApi = {
   mine: () => call('/mine'),
@@ -845,7 +822,7 @@ export const workspacesApi = {
    * Throws as `fetch` does where no answer came, a gateway's for a server it can't reach included.
    */
   publishing: async (action, body, headers = {}) => {
-    const response = await fetch(`${base()}/crombolo/api/publishing/${action}`, {
+    const response = await fetch(apiUrl('publishing', `/${action}`), {
       method: 'POST',
       credentials: 'include',
       headers: { accept: 'application/json', 'content-type': 'application/json', ...headers },
@@ -885,7 +862,7 @@ export const workspacesApi = {
   editable: (key) => call(`/${key}/editable`, { method: 'POST' }),
   /** Story 458: a staged workspace rejected, and what goes back as a change bundle to download. */
   sendBack: async (key) => {
-    const response = await fetch(`${base()}/crombolo/api/workspaces/${key}/send-back`, {
+    const response = await fetch(apiUrl('workspaces', `/${key}/send-back`), {
       method: 'POST',
       credentials: 'include',
       headers: { accept: 'application/gzip, application/json' },

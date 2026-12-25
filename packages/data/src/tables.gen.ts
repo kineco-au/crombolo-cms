@@ -456,6 +456,13 @@ export interface CoreTables {
     redirect_uri: string | null
     scopes: string
   }
+  developer_report: {
+    data: string
+    id: Generated<number>
+    made_at: Timestamp
+    person: string
+    report_key: string
+  }
   device_authorization: {
     actor_id: string | null
     actor_name: string | null
@@ -1287,13 +1294,16 @@ export interface CoreTables {
     colour: string | null
     created_at: Timestamp
     description: string | null
+    go_live_about: string | null
     go_live_accepted: string | null
+    go_live_answers: string | null
     go_live_at: Timestamp | null
     go_live_by: string | null
     go_live_checked_at: Timestamp | null
     go_live_claim: string | null
     go_live_claimed_at: Timestamp | null
     go_live_holds: string | null
+    go_live_main: string | null
     go_live_reason: string | null
     go_live_set_at: Timestamp | null
     go_live_state: string | null
@@ -1308,6 +1318,8 @@ export interface CoreTables {
     now_live: string | null
     owner_key: string
     personal: Default<Bool>
+    release_added_at: Timestamp | null
+    release_id: number | null
     schema_built: Default<Bool>
     staged_changes: string | null
     state: Generated<string>
@@ -1430,6 +1442,30 @@ export interface CoreTables {
     node_id: string
     reason: string
     workspace_key: string
+  }
+  workspace_release: {
+    change_key: string | null
+    created_at: Timestamp
+    created_by: string
+    go_live_about: string | null
+    go_live_at: Timestamp | null
+    go_live_by: string | null
+    go_live_checked_at: Timestamp | null
+    go_live_claim: string | null
+    go_live_claimed_at: Timestamp | null
+    go_live_reason: string | null
+    go_live_set_at: Timestamp | null
+    go_live_state: string | null
+    go_live_token: string | null
+    go_live_told: string | null
+    go_live_trial: string | null
+    id: Generated<number>
+    key: string
+    name: string
+    open_name: string | null
+    published_at: Timestamp | null
+    published_by: string | null
+    state: string
   }
   workspace_request: {
     accepted: string | null

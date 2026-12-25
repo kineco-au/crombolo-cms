@@ -10,7 +10,7 @@ export default page(contentPage, {
     umbracoUrlAlias: 'docs/reference/command-line/workspaces',
     'en-US': {
       title: 'Workspaces and changes',
-      intro: `Open a workspace, change it, check it, and push and publish it as one change; list the changes a site holds, and revert one.`,
+      intro: `Open a workspace, change it, check it, and push and publish it as one change; publish several together as a release; list the changes a site holds, and revert one.`,
       body: html`<h2 id="workspace-address"><code>crombolo workspace address</code></h2>
 <p>Where a workspace’s site is looked at, as you. Each run acts again.</p>
 <pre><code>crombolo workspace address &lt;workspace&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--path &lt;path&gt;]</code></pre>
@@ -60,7 +60,7 @@ crombolo workspace diff &quot;Spring sale&quot; --against production --to rivers
 <h2 id="workspace-list"><code>crombolo workspace list</code></h2>
 <p>The workspaces you may use there, newest first. Changes nothing.</p>
 <pre><code>crombolo workspace list [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--all] [--scheduled] [--page &lt;page&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--all</code></td><td>Every one, for an administrator.</td></tr><tr><td><code>--scheduled</code></td><td>Only those with a time, soonest first.</td></tr><tr><td><code>--page</code></td><td>Only those that change this page, by its key or path (/Home/Visit): yours, and who else is changing it.</td></tr></tbody></table>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--all</code></td><td>Every one, for an administrator.</td></tr><tr><td><code>--scheduled</code></td><td>Only those with a time: what can’t be, or was not, published, then soonest first.</td></tr><tr><td><code>--page</code></td><td>Only those that change this page, by its key or path (/Home/Visit): yours, and who else is changing it.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo workspace list
 crombolo workspace list --all
@@ -82,14 +82,15 @@ crombolo workspace open &quot;Spring sale&quot; --from riverside --from-env prod
 <pre><code>crombolo workspace pages &quot;Spring sale&quot; --failing</code></pre>
 <h2 id="workspace-publish"><code>crombolo workspace publish</code></h2>
 <p>Publish workspaces, all or none: a dry run says what it would do and runs the checks. Each run acts again.</p>
-<pre><code>crombolo workspace publish &lt;workspaces&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--dry-run] [--yes] [--at &lt;at&gt;] [--accept-lossy &lt;accept-lossy&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>workspaces</code></td><td>One or more, by name or key, separated by commas. Required.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, changing nothing.</td></tr><tr><td><code>--yes</code></td><td>Publish, rather than only saying what would.</td></tr><tr><td><code>--at</code></td><td>Schedule it for this time instead, as an ISO date and time.</td></tr><tr><td><code>--accept-lossy</code></td><td>A change that loses data, removes or renames, by its id or kind; repeatable.</td></tr><tr><td><code>--without-approval</code></td><td>An administrator publishes it without the approval it waits for; needs --reason.</td></tr><tr><td><code>--reason</code></td><td>Why it is published without approval; recorded, and told to its approvers.</td></tr></tbody></table>
+<pre><code>crombolo workspace publish &lt;workspaces&gt; [--accept &lt;accept&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--dry-run] [--yes] [--at &lt;at&gt;] [--accept-lossy &lt;accept-lossy&gt;] [--settle &lt;settle&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>workspaces</code></td><td>One or more, by name or key, separated by commas. Required.</td></tr><tr><td><code>--accept</code></td><td>Scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>scheduled</code>.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, changing nothing.</td></tr><tr><td><code>--yes</code></td><td>Publish, rather than only saying what would.</td></tr><tr><td><code>--at</code></td><td>Schedule it for this time instead, as an ISO date and time.</td></tr><tr><td><code>--accept-lossy</code></td><td>A change that loses data, removes or renames, by its id or kind; repeatable.</td></tr><tr><td><code>--settle</code></td><td>With --at: settle a conflict with one scheduled before it, by its id, or all=mine|theirs; repeatable.</td></tr><tr><td><code>--without-approval</code></td><td>An administrator publishes it without the approval it waits for; needs --reason.</td></tr><tr><td><code>--reason</code></td><td>Why it is published without approval; recorded, and told to its approvers.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo workspace publish &quot;Spring sale&quot; --dry-run
 crombolo workspace publish &quot;Spring sale&quot; --yes --accept-lossy property-retired
 crombolo workspace publish &quot;Spring sale&quot; --yes --accept-lossy route-removed
 crombolo workspace publish &quot;Spring sale,Footer&quot; --yes
 crombolo workspace publish &quot;Spring sale&quot; --at 2027-03-01T09:00:00Z --yes
+crombolo workspace publish &quot;New pricing&quot; --at 2027-03-08T09:00:00Z --settle all=mine --yes
 crombolo workspace publish &quot;Recall notice&quot; --without-approval --reason &quot;Product recall&quot; --yes</code></pre>
 <h2 id="workspace-pull"><code>crombolo workspace pull</code></h2>
 <p>Bring changes from another site: those published there that this site lacks, or one of its workspaces to work on here. Each run acts again.</p>
@@ -144,8 +145,8 @@ crombolo workspace resolve &quot;Spring sale&quot; components/banner.tsx --file 
 crombolo workspace resolve &quot;Spring sale&quot; linked:components/banner.tsx --theirs</code></pre>
 <h2 id="workspace-send"><code>crombolo workspace send</code></h2>
 <p>Send a workspace for approval: the last approval publishes it, unless it is held. Each run acts again.</p>
-<pre><code>crombolo workspace send &lt;workspace&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--note &lt;note&gt;] [--at &lt;at&gt;] [--hold] [--dry-run] [--without-approval &lt;without-approval&gt;] [--accept-lossy &lt;accept-lossy&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>workspace</code></td><td>The workspace, by its name or key, or main for what the site holds. Required.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--note</code></td><td>What you say to the approvers.</td></tr><tr><td><code>--at</code></td><td>When it goes live once approved, as an ISO date and time.</td></tr><tr><td><code>--hold</code></td><td>Hold it once approved, rather than publish it.</td></tr><tr><td><code>--dry-run</code></td><td>Make the checks sending makes, sending nothing.</td></tr><tr><td><code>--without-approval</code></td><td>A workflow to skip, by its name or alias, where it lets you; repeatable.</td></tr><tr><td><code>--accept-lossy</code></td><td>A change that loses data, removes or renames, by its id or kind; repeatable.</td></tr></tbody></table>
+<pre><code>crombolo workspace send &lt;workspace&gt; [--accept &lt;accept&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--note &lt;note&gt;] [--at &lt;at&gt;] [--hold] [--dry-run] [--without-approval &lt;without-approval&gt;] [--accept-lossy &lt;accept-lossy&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>workspace</code></td><td>The workspace, by its name or key, or main for what the site holds. Required.</td></tr><tr><td><code>--accept</code></td><td>Scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>scheduled</code>.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--note</code></td><td>What you say to the approvers.</td></tr><tr><td><code>--at</code></td><td>When it goes live once approved, as an ISO date and time.</td></tr><tr><td><code>--hold</code></td><td>Hold it once approved, rather than publish it.</td></tr><tr><td><code>--dry-run</code></td><td>Make the checks sending makes, sending nothing.</td></tr><tr><td><code>--without-approval</code></td><td>A workflow to skip, by its name or alias, where it lets you; repeatable.</td></tr><tr><td><code>--accept-lossy</code></td><td>A change that loses data, removes or renames, by its id or kind; repeatable.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo workspace send &quot;Spring sale&quot; --note &quot;Ready for launch&quot;
 crombolo workspace send &quot;Spring sale&quot; --at 2027-03-01T09:00:00Z
@@ -209,6 +210,72 @@ crombolo workspace update &quot;Spring sale&quot; stylesheets/site.css --keep mi
 <p>For example:</p>
 <pre><code>crombolo workspaces
 crombolo workspaces --profile riverside --env production</code></pre>
+<h2 id="release-add"><code>crombolo release add</code></h2>
+<p>Put workspaces in a release, all or none. Each run acts again.</p>
+<pre><code>crombolo release add &lt;release&gt; &lt;workspaces&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--take &lt;take&gt;] [--dry-run] [--yes]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>release</code></td><td>The release, by its name or key. Required.</td></tr><tr><td><code>workspaces</code></td><td>One or more, by name or key, separated by commas. Required.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--take</code></td><td>Settle each conflict this workspace is in with its value, or one with &lt;conflict&gt;=&lt;workspace&gt;; repeatable.</td></tr><tr><td><code>--dry-run</code></td><td>Name each conflict, changing nothing.</td></tr><tr><td><code>--yes</code></td><td>Take off the times these workspaces were scheduled for.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo release add &quot;January launch&quot; &quot;Spring sale&quot;
+crombolo release add &quot;January launch&quot; &quot;Spring sale,New pricing&quot; --take &quot;New pricing&quot;</code></pre>
+<h2 id="release-delete"><code>crombolo release delete</code></h2>
+<p>Delete a release, leaving its workspaces as they are. Each run acts again.</p>
+<pre><code>crombolo release delete &lt;release&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--dry-run] [--yes]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>release</code></td><td>The release, by its name or key. Required.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, changing nothing.</td></tr><tr><td><code>--yes</code></td><td>Delete it, rather than only saying what would happen.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo release delete &quot;January launch&quot; --yes</code></pre>
+<h2 id="release-list"><code>crombolo release list</code></h2>
+<p>What is coming up, releases and workspaces scheduled on their own, and what was published last. Changes nothing.</p>
+<pre><code>crombolo release list [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo release list</code></pre>
+<h2 id="release-new"><code>crombolo release new</code></h2>
+<p>Make a release: workspaces that go live together. Each run acts again.</p>
+<pre><code>crombolo release new &lt;name&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--add &lt;add&gt;] [--take &lt;take&gt;] [--dry-run] [--yes]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>What to call it. Required.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--add</code></td><td>The workspaces in it, by name or key, separated by commas.</td></tr><tr><td><code>--take</code></td><td>Settle each conflict this workspace is in with its value, or one with &lt;conflict&gt;=&lt;workspace&gt;; repeatable.</td></tr><tr><td><code>--dry-run</code></td><td>Name each conflict, changing nothing.</td></tr><tr><td><code>--yes</code></td><td>Take off the times these workspaces were scheduled for.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo release new &quot;January launch&quot;
+crombolo release new &quot;January launch&quot; --add &quot;Spring sale,New pricing&quot;
+crombolo release new &quot;January launch&quot; --add &quot;Spring sale,New pricing&quot; --take &quot;New pricing&quot;</code></pre>
+<h2 id="release-publish"><code>crombolo release publish</code></h2>
+<p>Publish a release, all of it or none: a dry run says what it would do and runs the checks. Each run acts again.</p>
+<pre><code>crombolo release publish &lt;release&gt; [--accept &lt;accept&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--dry-run] [--yes] [--at &lt;at&gt;] [--accept-lossy &lt;accept-lossy&gt;] [--settle &lt;settle&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>release</code></td><td>The release, by its name or key. Required.</td></tr><tr><td><code>--accept</code></td><td>Scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>scheduled</code>.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, changing nothing.</td></tr><tr><td><code>--yes</code></td><td>Publish, rather than only saying what would.</td></tr><tr><td><code>--at</code></td><td>Schedule it for this time instead, as an ISO date and time.</td></tr><tr><td><code>--accept-lossy</code></td><td>A change that loses data, removes or renames, by its id or kind; repeatable.</td></tr><tr><td><code>--settle</code></td><td>With --at: settle a conflict with one scheduled before it, by its id, or all=mine|theirs; repeatable.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo release publish &quot;January launch&quot; --dry-run
+crombolo release publish &quot;January launch&quot; --yes
+crombolo release publish &quot;January launch&quot; --at 2027-03-01T09:00:00Z --yes</code></pre>
+<h2 id="release-remove"><code>crombolo release remove</code></h2>
+<p>Take a workspace out of a release, leaving the rest as they are. Each run acts again.</p>
+<pre><code>crombolo release remove &lt;release&gt; &lt;workspace&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--dry-run]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>release</code></td><td>The release, by its name or key. Required.</td></tr><tr><td><code>workspace</code></td><td>The workspace, by its name or key. Required.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, changing nothing.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo release remove &quot;January launch&quot; &quot;New pricing&quot;</code></pre>
+<h2 id="release-rename"><code>crombolo release rename</code></h2>
+<p>Rename a release. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo release rename &lt;release&gt; &lt;name&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>release</code></td><td>The release, by its name or key. Required.</td></tr><tr><td><code>name</code></td><td>Its new name. Required.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo release rename &quot;January launch&quot; &quot;Early launch&quot;</code></pre>
+<h2 id="release-settle"><code>crombolo release settle</code></h2>
+<p>Settle the conflicts between the workspaces of a release. Each run acts again.</p>
+<pre><code>crombolo release settle &lt;release&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--take &lt;take&gt;] [--dry-run]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>release</code></td><td>The release, by its name or key. Required.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--take</code></td><td>Settle each conflict this workspace is in with its value, or one with &lt;conflict&gt;=&lt;workspace&gt;; repeatable.</td></tr><tr><td><code>--dry-run</code></td><td>Name each conflict, changing nothing.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo release settle &quot;January launch&quot; --take &quot;New pricing&quot;
+crombolo release settle &quot;January launch&quot; --take 1f0c2a9be4d35c77=&quot;Spring sale&quot;</code></pre>
+<h2 id="release-show"><code>crombolo release show</code></h2>
+<p>A release: its workspaces, what it waits for, and each conflict. Changes nothing.</p>
+<pre><code>crombolo release show &lt;release&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>release</code></td><td>The release, by its name or key. Required.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo release show &quot;January launch&quot;</code></pre>
+<h2 id="release-unschedule"><code>crombolo release unschedule</code></h2>
+<p>Take a scheduled release's time off, so it does not go live. Each run acts again.</p>
+<pre><code>crombolo release unschedule &lt;release&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--dry-run]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>release</code></td><td>The release, by its name or key. Required.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, changing nothing.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo release unschedule &quot;January launch&quot;</code></pre>
 <h2 id="changes"><code>crombolo changes</code></h2>
 <p>The changes made there, newest first, or one of them with what it holds. Changes nothing.</p>
 <pre><code>crombolo changes [&lt;change&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--take &lt;take&gt;]</code></pre>
@@ -246,15 +313,15 @@ crombolo changes expect --cancel</code></pre>
 crombolo changes stage site.tgz --into &quot;CI&quot; --source ci/main --dry-run</code></pre>
 <h2 id="revert"><code>crombolo revert</code></h2>
 <p>Undo a change as a change of its own, or reopen its work as a workspace to carry on with. Each run acts again.</p>
-<pre><code>crombolo revert &lt;change&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--to-workspace &lt;to-workspace&gt;] [--yes]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>change</code></td><td>The change, by its id. Required.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--to-workspace</code></td><td>Reopen its work in a workspace of this name.</td></tr><tr><td><code>--yes</code></td><td>Revert it, rather than only saying so.</td></tr></tbody></table>
+<pre><code>crombolo revert &lt;change&gt; [--accept &lt;accept&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--to-workspace &lt;to-workspace&gt;] [--yes]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>change</code></td><td>The change, by its id. Required.</td></tr><tr><td><code>--accept</code></td><td>Scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>scheduled</code>.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--to-workspace</code></td><td>Reopen its work in a workspace of this name.</td></tr><tr><td><code>--yes</code></td><td>Revert it, rather than only saying so.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo revert 6f1c… --yes
 crombolo revert 6f1c… --to-workspace &quot;Spring sale, again&quot; --yes</code></pre>`,
     },
     'es-ES': {
       title: 'Workspaces and changes',
-      intro: `Open a workspace, change it, check it, and push and publish it as one change; list the changes a site holds, and revert one.`,
+      intro: `Open a workspace, change it, check it, and push and publish it as one change; publish several together as a release; list the changes a site holds, and revert one.`,
       body: html`<h2 id="workspace-address"><code>crombolo workspace address</code></h2>
 <p>Where a workspace’s site is looked at, as you. Each run acts again.</p>
 <pre><code>crombolo workspace address &lt;workspace&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--path &lt;path&gt;]</code></pre>
@@ -304,7 +371,7 @@ crombolo workspace diff &quot;Spring sale&quot; --against production --to rivers
 <h2 id="workspace-list"><code>crombolo workspace list</code></h2>
 <p>The workspaces you may use there, newest first. Changes nothing.</p>
 <pre><code>crombolo workspace list [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--all] [--scheduled] [--page &lt;page&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--all</code></td><td>Every one, for an administrator.</td></tr><tr><td><code>--scheduled</code></td><td>Only those with a time, soonest first.</td></tr><tr><td><code>--page</code></td><td>Only those that change this page, by its key or path (/Home/Visit): yours, and who else is changing it.</td></tr></tbody></table>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--all</code></td><td>Every one, for an administrator.</td></tr><tr><td><code>--scheduled</code></td><td>Only those with a time: what can’t be, or was not, published, then soonest first.</td></tr><tr><td><code>--page</code></td><td>Only those that change this page, by its key or path (/Home/Visit): yours, and who else is changing it.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo workspace list
 crombolo workspace list --all
@@ -326,14 +393,15 @@ crombolo workspace open &quot;Spring sale&quot; --from riverside --from-env prod
 <pre><code>crombolo workspace pages &quot;Spring sale&quot; --failing</code></pre>
 <h2 id="workspace-publish"><code>crombolo workspace publish</code></h2>
 <p>Publish workspaces, all or none: a dry run says what it would do and runs the checks. Each run acts again.</p>
-<pre><code>crombolo workspace publish &lt;workspaces&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--dry-run] [--yes] [--at &lt;at&gt;] [--accept-lossy &lt;accept-lossy&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>workspaces</code></td><td>One or more, by name or key, separated by commas. Required.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, changing nothing.</td></tr><tr><td><code>--yes</code></td><td>Publish, rather than only saying what would.</td></tr><tr><td><code>--at</code></td><td>Schedule it for this time instead, as an ISO date and time.</td></tr><tr><td><code>--accept-lossy</code></td><td>A change that loses data, removes or renames, by its id or kind; repeatable.</td></tr><tr><td><code>--without-approval</code></td><td>An administrator publishes it without the approval it waits for; needs --reason.</td></tr><tr><td><code>--reason</code></td><td>Why it is published without approval; recorded, and told to its approvers.</td></tr></tbody></table>
+<pre><code>crombolo workspace publish &lt;workspaces&gt; [--accept &lt;accept&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--dry-run] [--yes] [--at &lt;at&gt;] [--accept-lossy &lt;accept-lossy&gt;] [--settle &lt;settle&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>workspaces</code></td><td>One or more, by name or key, separated by commas. Required.</td></tr><tr><td><code>--accept</code></td><td>Scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>scheduled</code>.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, changing nothing.</td></tr><tr><td><code>--yes</code></td><td>Publish, rather than only saying what would.</td></tr><tr><td><code>--at</code></td><td>Schedule it for this time instead, as an ISO date and time.</td></tr><tr><td><code>--accept-lossy</code></td><td>A change that loses data, removes or renames, by its id or kind; repeatable.</td></tr><tr><td><code>--settle</code></td><td>With --at: settle a conflict with one scheduled before it, by its id, or all=mine|theirs; repeatable.</td></tr><tr><td><code>--without-approval</code></td><td>An administrator publishes it without the approval it waits for; needs --reason.</td></tr><tr><td><code>--reason</code></td><td>Why it is published without approval; recorded, and told to its approvers.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo workspace publish &quot;Spring sale&quot; --dry-run
 crombolo workspace publish &quot;Spring sale&quot; --yes --accept-lossy property-retired
 crombolo workspace publish &quot;Spring sale&quot; --yes --accept-lossy route-removed
 crombolo workspace publish &quot;Spring sale,Footer&quot; --yes
 crombolo workspace publish &quot;Spring sale&quot; --at 2027-03-01T09:00:00Z --yes
+crombolo workspace publish &quot;New pricing&quot; --at 2027-03-08T09:00:00Z --settle all=mine --yes
 crombolo workspace publish &quot;Recall notice&quot; --without-approval --reason &quot;Product recall&quot; --yes</code></pre>
 <h2 id="workspace-pull"><code>crombolo workspace pull</code></h2>
 <p>Bring changes from another site: those published there that this site lacks, or one of its workspaces to work on here. Each run acts again.</p>
@@ -388,8 +456,8 @@ crombolo workspace resolve &quot;Spring sale&quot; components/banner.tsx --file 
 crombolo workspace resolve &quot;Spring sale&quot; linked:components/banner.tsx --theirs</code></pre>
 <h2 id="workspace-send"><code>crombolo workspace send</code></h2>
 <p>Send a workspace for approval: the last approval publishes it, unless it is held. Each run acts again.</p>
-<pre><code>crombolo workspace send &lt;workspace&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--note &lt;note&gt;] [--at &lt;at&gt;] [--hold] [--dry-run] [--without-approval &lt;without-approval&gt;] [--accept-lossy &lt;accept-lossy&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>workspace</code></td><td>The workspace, by its name or key, or main for what the site holds. Required.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--note</code></td><td>What you say to the approvers.</td></tr><tr><td><code>--at</code></td><td>When it goes live once approved, as an ISO date and time.</td></tr><tr><td><code>--hold</code></td><td>Hold it once approved, rather than publish it.</td></tr><tr><td><code>--dry-run</code></td><td>Make the checks sending makes, sending nothing.</td></tr><tr><td><code>--without-approval</code></td><td>A workflow to skip, by its name or alias, where it lets you; repeatable.</td></tr><tr><td><code>--accept-lossy</code></td><td>A change that loses data, removes or renames, by its id or kind; repeatable.</td></tr></tbody></table>
+<pre><code>crombolo workspace send &lt;workspace&gt; [--accept &lt;accept&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--note &lt;note&gt;] [--at &lt;at&gt;] [--hold] [--dry-run] [--without-approval &lt;without-approval&gt;] [--accept-lossy &lt;accept-lossy&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>workspace</code></td><td>The workspace, by its name or key, or main for what the site holds. Required.</td></tr><tr><td><code>--accept</code></td><td>Scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>scheduled</code>.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--note</code></td><td>What you say to the approvers.</td></tr><tr><td><code>--at</code></td><td>When it goes live once approved, as an ISO date and time.</td></tr><tr><td><code>--hold</code></td><td>Hold it once approved, rather than publish it.</td></tr><tr><td><code>--dry-run</code></td><td>Make the checks sending makes, sending nothing.</td></tr><tr><td><code>--without-approval</code></td><td>A workflow to skip, by its name or alias, where it lets you; repeatable.</td></tr><tr><td><code>--accept-lossy</code></td><td>A change that loses data, removes or renames, by its id or kind; repeatable.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo workspace send &quot;Spring sale&quot; --note &quot;Ready for launch&quot;
 crombolo workspace send &quot;Spring sale&quot; --at 2027-03-01T09:00:00Z
@@ -453,6 +521,72 @@ crombolo workspace update &quot;Spring sale&quot; stylesheets/site.css --keep mi
 <p>For example:</p>
 <pre><code>crombolo workspaces
 crombolo workspaces --profile riverside --env production</code></pre>
+<h2 id="release-add"><code>crombolo release add</code></h2>
+<p>Put workspaces in a release, all or none. Each run acts again.</p>
+<pre><code>crombolo release add &lt;release&gt; &lt;workspaces&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--take &lt;take&gt;] [--dry-run] [--yes]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>release</code></td><td>The release, by its name or key. Required.</td></tr><tr><td><code>workspaces</code></td><td>One or more, by name or key, separated by commas. Required.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--take</code></td><td>Settle each conflict this workspace is in with its value, or one with &lt;conflict&gt;=&lt;workspace&gt;; repeatable.</td></tr><tr><td><code>--dry-run</code></td><td>Name each conflict, changing nothing.</td></tr><tr><td><code>--yes</code></td><td>Take off the times these workspaces were scheduled for.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo release add &quot;January launch&quot; &quot;Spring sale&quot;
+crombolo release add &quot;January launch&quot; &quot;Spring sale,New pricing&quot; --take &quot;New pricing&quot;</code></pre>
+<h2 id="release-delete"><code>crombolo release delete</code></h2>
+<p>Delete a release, leaving its workspaces as they are. Each run acts again.</p>
+<pre><code>crombolo release delete &lt;release&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--dry-run] [--yes]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>release</code></td><td>The release, by its name or key. Required.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, changing nothing.</td></tr><tr><td><code>--yes</code></td><td>Delete it, rather than only saying what would happen.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo release delete &quot;January launch&quot; --yes</code></pre>
+<h2 id="release-list"><code>crombolo release list</code></h2>
+<p>What is coming up, releases and workspaces scheduled on their own, and what was published last. Changes nothing.</p>
+<pre><code>crombolo release list [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo release list</code></pre>
+<h2 id="release-new"><code>crombolo release new</code></h2>
+<p>Make a release: workspaces that go live together. Each run acts again.</p>
+<pre><code>crombolo release new &lt;name&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--add &lt;add&gt;] [--take &lt;take&gt;] [--dry-run] [--yes]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>What to call it. Required.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--add</code></td><td>The workspaces in it, by name or key, separated by commas.</td></tr><tr><td><code>--take</code></td><td>Settle each conflict this workspace is in with its value, or one with &lt;conflict&gt;=&lt;workspace&gt;; repeatable.</td></tr><tr><td><code>--dry-run</code></td><td>Name each conflict, changing nothing.</td></tr><tr><td><code>--yes</code></td><td>Take off the times these workspaces were scheduled for.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo release new &quot;January launch&quot;
+crombolo release new &quot;January launch&quot; --add &quot;Spring sale,New pricing&quot;
+crombolo release new &quot;January launch&quot; --add &quot;Spring sale,New pricing&quot; --take &quot;New pricing&quot;</code></pre>
+<h2 id="release-publish"><code>crombolo release publish</code></h2>
+<p>Publish a release, all of it or none: a dry run says what it would do and runs the checks. Each run acts again.</p>
+<pre><code>crombolo release publish &lt;release&gt; [--accept &lt;accept&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--dry-run] [--yes] [--at &lt;at&gt;] [--accept-lossy &lt;accept-lossy&gt;] [--settle &lt;settle&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>release</code></td><td>The release, by its name or key. Required.</td></tr><tr><td><code>--accept</code></td><td>Scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>scheduled</code>.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, changing nothing.</td></tr><tr><td><code>--yes</code></td><td>Publish, rather than only saying what would.</td></tr><tr><td><code>--at</code></td><td>Schedule it for this time instead, as an ISO date and time.</td></tr><tr><td><code>--accept-lossy</code></td><td>A change that loses data, removes or renames, by its id or kind; repeatable.</td></tr><tr><td><code>--settle</code></td><td>With --at: settle a conflict with one scheduled before it, by its id, or all=mine|theirs; repeatable.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo release publish &quot;January launch&quot; --dry-run
+crombolo release publish &quot;January launch&quot; --yes
+crombolo release publish &quot;January launch&quot; --at 2027-03-01T09:00:00Z --yes</code></pre>
+<h2 id="release-remove"><code>crombolo release remove</code></h2>
+<p>Take a workspace out of a release, leaving the rest as they are. Each run acts again.</p>
+<pre><code>crombolo release remove &lt;release&gt; &lt;workspace&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--dry-run]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>release</code></td><td>The release, by its name or key. Required.</td></tr><tr><td><code>workspace</code></td><td>The workspace, by its name or key. Required.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, changing nothing.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo release remove &quot;January launch&quot; &quot;New pricing&quot;</code></pre>
+<h2 id="release-rename"><code>crombolo release rename</code></h2>
+<p>Rename a release. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo release rename &lt;release&gt; &lt;name&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>release</code></td><td>The release, by its name or key. Required.</td></tr><tr><td><code>name</code></td><td>Its new name. Required.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo release rename &quot;January launch&quot; &quot;Early launch&quot;</code></pre>
+<h2 id="release-settle"><code>crombolo release settle</code></h2>
+<p>Settle the conflicts between the workspaces of a release. Each run acts again.</p>
+<pre><code>crombolo release settle &lt;release&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--take &lt;take&gt;] [--dry-run]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>release</code></td><td>The release, by its name or key. Required.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--take</code></td><td>Settle each conflict this workspace is in with its value, or one with &lt;conflict&gt;=&lt;workspace&gt;; repeatable.</td></tr><tr><td><code>--dry-run</code></td><td>Name each conflict, changing nothing.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo release settle &quot;January launch&quot; --take &quot;New pricing&quot;
+crombolo release settle &quot;January launch&quot; --take 1f0c2a9be4d35c77=&quot;Spring sale&quot;</code></pre>
+<h2 id="release-show"><code>crombolo release show</code></h2>
+<p>A release: its workspaces, what it waits for, and each conflict. Changes nothing.</p>
+<pre><code>crombolo release show &lt;release&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>release</code></td><td>The release, by its name or key. Required.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo release show &quot;January launch&quot;</code></pre>
+<h2 id="release-unschedule"><code>crombolo release unschedule</code></h2>
+<p>Take a scheduled release's time off, so it does not go live. Each run acts again.</p>
+<pre><code>crombolo release unschedule &lt;release&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--dry-run]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>release</code></td><td>The release, by its name or key. Required.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, changing nothing.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo release unschedule &quot;January launch&quot;</code></pre>
 <h2 id="changes"><code>crombolo changes</code></h2>
 <p>The changes made there, newest first, or one of them with what it holds. Changes nothing.</p>
 <pre><code>crombolo changes [&lt;change&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--take &lt;take&gt;]</code></pre>
@@ -490,8 +624,8 @@ crombolo changes expect --cancel</code></pre>
 crombolo changes stage site.tgz --into &quot;CI&quot; --source ci/main --dry-run</code></pre>
 <h2 id="revert"><code>crombolo revert</code></h2>
 <p>Undo a change as a change of its own, or reopen its work as a workspace to carry on with. Each run acts again.</p>
-<pre><code>crombolo revert &lt;change&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--to-workspace &lt;to-workspace&gt;] [--yes]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>change</code></td><td>The change, by its id. Required.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--to-workspace</code></td><td>Reopen its work in a workspace of this name.</td></tr><tr><td><code>--yes</code></td><td>Revert it, rather than only saying so.</td></tr></tbody></table>
+<pre><code>crombolo revert &lt;change&gt; [--accept &lt;accept&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--to-workspace &lt;to-workspace&gt;] [--yes]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>change</code></td><td>The change, by its id. Required.</td></tr><tr><td><code>--accept</code></td><td>Scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>scheduled</code>.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--to-workspace</code></td><td>Reopen its work in a workspace of this name.</td></tr><tr><td><code>--yes</code></td><td>Revert it, rather than only saying so.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo revert 6f1c… --yes
 crombolo revert 6f1c… --to-workspace &quot;Spring sale, again&quot; --yes</code></pre>`,

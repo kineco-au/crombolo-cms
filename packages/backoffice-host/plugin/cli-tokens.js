@@ -6,20 +6,12 @@
 
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
-import { ask } from './ask.js'
-import {
-  createButton,
-  expiryChoices,
-  HEADLINE,
-  INTRO,
-  NONE,
-  revokeQuestion,
-  SHOWN_ONCE,
-  tokenLine,
-} from './cli-tokens-words.js'
+import { settled } from './api.js'
+import { revokeToken, tokensBox, tokensCaller, tokensStyles } from './cli-tokens-table.js'
+import { createButton, expiryChoices, INTRO, SHOWN_ONCE } from './cli-tokens-words.js'
 
-/** The plugin's API, under the back office wherever it is mounted. */
-export const TOKENS_API = `${(document.querySelector('base')?.getAttribute('href') ?? '/crombolo/').replace(/\/$/, '')}/crombolo/api/cli-tokens`
+const readTokens = tokensCaller('', { strict: true })
+const makeToken = tokensCaller('The token could not be made.')
 
 export default class CromboloCliTokensElement extends UmbLitElement {
   static properties = {
@@ -46,8 +38,8 @@ export default class CromboloCliTokensElement extends UmbLitElement {
 
   async #load() {
     try {
-      const response = await fetch(TOKENS_API, { credentials: 'include' })
-      this._state = response.ok ? await response.json() : { enabled: false }
+      const { ok, body } = await settled(readTokens())
+      this._state = ok ? body : { enabled: false }
       this._days ??= this._state.defaultDays
     } catch {
       this._error = 'Could not load your tokens.'
@@ -56,14 +48,10 @@ export default class CromboloCliTokensElement extends UmbLitElement {
 
   async #create() {
     this._error = ''
-    const response = await fetch(TOKENS_API, {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ name: this._name, days: Number(this._days) }),
-    })
-    const body = await response.json().catch(() => ({}))
-    if (!response.ok) this._error = body.message ?? 'The token could not be made.'
+    const { ok, message, body } = await settled(
+      makeToken('', { method: 'POST', body: { name: this._name, days: Number(this._days) } }),
+    )
+    if (!ok) this._error = message
     else {
       this._made = body
       this._name = ''
@@ -72,12 +60,7 @@ export default class CromboloCliTokensElement extends UmbLitElement {
   }
 
   async #revoke(token) {
-    if (!(await ask(this, { headline: revokeQuestion(token.name), confirmLabel: 'Revoke' }))) return
-    const response = await fetch(`${TOKENS_API}/${token.key}`, {
-      method: 'DELETE',
-      credentials: 'include',
-    })
-    if (!response.ok) this._error = 'That token could not be revoked.'
+    if (!(await revokeToken(this, token))) return
     if (this._made?.key === token.key) this._made = undefined
     await this.#load()
   }
@@ -117,11 +100,11 @@ export default class CromboloCliTokensElement extends UmbLitElement {
 
   render() {
     if (!this._state?.enabled) return nothing
-    const items = this._state.items ?? []
-    return html`<uui-box headline=${HEADLINE}>
-      <p class="muted">${INTRO}</p>
-      ${this._error ? html`<p class="error">${this._error}</p>` : nothing}
-      ${
+    return tokensBox({
+      intro: INTRO,
+      error: this._error,
+      items: this._state.items,
+      above: html`${
         this._made
           ? html`<div class="made">
               <strong>${SHOWN_ONCE}</strong>
@@ -130,69 +113,34 @@ export default class CromboloCliTokensElement extends UmbLitElement {
             </div>`
           : nothing
       }
-      ${this.#renderNew()}
-      ${
-        items.length === 0
-          ? html`<p>${NONE}</p>`
-          : html`<ul>
-              ${items.map(
-                (token) => html`<li>
-                  <div>
-                    <strong>${token.name}</strong>
-                    <small>${tokenLine(token)}</small>
-                  </div>
-                  <uui-button look="secondary" color="danger" label="Revoke" @click=${() => this.#revoke(token)}></uui-button>
-                </li>`,
-              )}
-            </ul>`
-      }
-    </uui-box>`
+      ${this.#renderNew()}`,
+      onRevoke: (token) => this.#revoke(token),
+    })
   }
 
-  static styles = css`
-    ul {
-      list-style: none;
-      margin: 0;
-      padding: 0;
-    }
-    li {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: var(--uui-size-space-4);
-      padding: var(--uui-size-space-3) 0;
-      border-bottom: 1px solid var(--uui-color-divider);
-    }
-    li div {
-      display: flex;
-      flex-direction: column;
-    }
-    .new {
-      display: flex;
-      gap: var(--uui-size-space-3);
-      align-items: center;
-      margin-bottom: var(--uui-size-space-4);
-    }
-    .made {
-      display: flex;
-      flex-direction: column;
-      gap: var(--uui-size-space-2);
-      padding: var(--uui-size-space-4);
-      margin-bottom: var(--uui-size-space-4);
-      border: 1px solid var(--uui-color-positive);
-      border-radius: var(--uui-border-radius);
-    }
-    code {
-      word-break: break-all;
-    }
-    small,
-    .muted {
-      color: var(--uui-color-text-alt);
-    }
-    .error {
-      color: var(--uui-color-danger-standalone);
-    }
-  `
+  static styles = [
+    tokensStyles,
+    css`
+      .new {
+        display: flex;
+        gap: var(--uui-size-space-3);
+        align-items: center;
+        margin-bottom: var(--uui-size-space-4);
+      }
+      .made {
+        display: flex;
+        flex-direction: column;
+        gap: var(--uui-size-space-2);
+        padding: var(--uui-size-space-4);
+        margin-bottom: var(--uui-size-space-4);
+        border: 1px solid var(--uui-color-positive);
+        border-radius: var(--uui-border-radius);
+      }
+      code {
+        word-break: break-all;
+      }
+    `,
+  ]
 }
 
 customElements.define('crombolo-cli-tokens', CromboloCliTokensElement)

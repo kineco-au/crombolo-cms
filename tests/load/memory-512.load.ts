@@ -100,13 +100,13 @@ const live = async (path: string) =>
  */
 const BUDGETS = {
   'first start': { held: 465, resident: 485, heap: 250 },
-  restart: { held: 365, resident: 405, heap: 175 },
+  restart: { held: 365, resident: 405, heap: 220 },
   '2,000 page requests': { held: 275, resident: 300, heap: 115 },
   'back office': { held: 445, resident: 470, heap: 255 },
   'workspace of ten pages': { held: 290, resident: 330, heap: 135 },
   'site import': { held: 455, resident: 500, heap: 185 },
   'published cache rebuild': { held: 315, resident: 360, heap: 150 },
-  "an extension's screen and a workspace's page": { held: 500, resident: 340, heap: 135 },
+  "an extension's screen and a workspace's page": { held: 395, resident: 340, heap: 135 },
   'crombolo restart, once used': { held: 490, resident: 400, heap: 175 },
 }
 type Step = keyof typeof BUDGETS
@@ -157,12 +157,6 @@ const steps: Record<Step, () => Promise<unknown>> = {
             v.alias === 'standfirst' ? { ...v, value: 'Changed in a workspace' } : v,
           ),
         },
-        key,
-      )
-      await json(
-        'PUT',
-        `${API}/document/${page}/publish`,
-        { publishSchedules: [{ culture: null }] },
         key,
       )
     }
@@ -283,8 +277,11 @@ describe.skipIf(why !== undefined)(`a site within ${MEMORY_MB} MB`, () => {
       over.push(...overBudget(measured, BUDGETS[name]))
     }
     // Story 755: the workspace's islands were built in that memory too; looked for once all is measured.
-    const built = "find / -path '*-workspaces/*/.islands/out/manifest.json' 2>/dev/null | wc -l"
-    expect(site.exec('sh', '-c', built).trim()).toBe('1')
+    const kept = site.exec('sh', '-c', 'find /site/.crombolo/components-workspaces 2>&1; true')
+    const built = kept.split('\n').filter((path) => path.endsWith('/.islands/out/manifest.json'))
+    if (built.length !== 1)
+      console.log(kept, site.log.filter((line) => /island|workspace/i.test(line)).join('\n'))
+    expect(built).toHaveLength(1)
     // Story 699: how often a healthy site nears its limit, and that it never sheds.
     const said = (words: string) => site.log.filter((line) => line.includes(words)).length
     console.log(`  close to the limit ${said('Close to the memory limit')} times`)

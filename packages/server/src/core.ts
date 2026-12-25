@@ -159,7 +159,7 @@ import {
   siteJobHandlers,
   siteJobProblems,
 } from './owner-jobs.ts'
-import { recoverPublishes } from './publish-journal.ts'
+import { ensureDatabaseId, recoverPublishes } from './publish-journal.ts'
 import { createRedirectTracker } from './redirects.ts'
 import { withRemoteMedia } from './remote-media.ts'
 import { lockGate } from './route-table.ts'
@@ -240,6 +240,8 @@ export interface CoreHooks {
   siteName?: () => Promise<string>
   /** What waits on people changed, on any node (story 595). */
   onInboxChanged?: () => void
+  /** A release, or what is scheduled, changed, on any node (story 791). */
+  onReleasesChanged?: () => void
   /** Story 636: this server steps aside for an upgrade its release cannot follow, or stops doing so. */
   holding?: CachePollerOptions['holding']
   /** An extension was started, stopped or unmounted on this node while it runs (story 346). */
@@ -549,7 +551,10 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   // becomes the schema directory for this boot. Everything after here — loading,
   // validation, hashing, sync, the writer — works on files exactly as it always has.
   // Story 788: the files of a publish a server stopped in, before anything reads them.
-  if (owns) await recoverPublishes(db, config, config.nodeId)
+  if (owns) {
+    await ensureDatabaseId(db)
+    await recoverPublishes(db, config, config.nodeId)
+  }
   const copied = await useSchemaStore(config)
   if (config.schemaStore)
     schemaLog.info('Schema read from {store}: {count} files in {dir}', {
@@ -1321,7 +1326,8 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
         return
       }
       if (kind === 'public-files') return hooks.onSiteFiles?.('public')
-      if (kind === 'inbox') return hooks.onInboxChanged?.()
+      if (kind === 'inbox')
+        return payload.releases === true ? hooks.onReleasesChanged?.() : hooks.onInboxChanged?.()
       if (kind === 'commerce') {
         commerceCache?.expire(commerceItemsOf(payload))
         return

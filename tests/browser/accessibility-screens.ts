@@ -528,6 +528,16 @@ export const SCREENS: Screen[] = [
     open: (page) => at(page, '/crombolo/section/insights', 'crombolo-insights-tree'),
   },
   {
+    name: 'Releases',
+    covers: ['Crombolo.Section.Releases', 'Crombolo.SectionLayout.Releases'],
+    open: (page) => at(page, '/crombolo/section/releases', 'crombolo-releases-section'),
+  },
+  {
+    name: 'New release',
+    covers: [],
+    open: (page) => at(page, '/crombolo/section/releases?new=1', 'crombolo-releases-section'),
+  },
+  {
     name: 'Top pages',
     covers: ['Crombolo.SectionView.Insights.TopPages'],
     open: async (page) => {

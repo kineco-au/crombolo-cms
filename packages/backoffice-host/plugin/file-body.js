@@ -16,6 +16,7 @@ import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { UMB_PROPERTY_DATASET_CONTEXT } from '@umbraco-cms/backoffice/property'
 import { UmbFormControlMixin } from '@umbraco-cms/backoffice/validation'
+import { apiUrl } from './api.js'
 import {
   bodyProblem,
   editingName,
@@ -29,12 +30,9 @@ import {
   sizeText,
 } from './file-kinds.js'
 
-const base = () =>
-  (document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(/\/$/, '')
-
 /** Where the server keeps what this editor shows of a File. */
 export const fileItemUrl = (key, part) =>
-  `${base()}/crombolo/api/file-item/${encodeURIComponent(key)}${part ? `/${part}` : ''}`
+  apiUrl('file-item', `/${encodeURIComponent(key)}${part ? `/${part}` : ''}`)
 
 /** The code editor's language for each kind it edits. */
 export const CODE_LANGUAGE = { json: 'json', xml: 'xml', html: 'html', svg: 'xml' }

@@ -203,6 +203,37 @@ its handler runs. The Management API's write operations are classified by operat
 `tests/locked-writes.test.ts`. What each class covers is in
 [`docs/configuration.md`](configuration.md), "What a locked site takes".
 
+### Calls from the back office
+
+A screen in `packages/backoffice-host/plugin` calls the server through `api.js`, never `fetch` itself:
+`callerOf('releases')` calls `<back office>/crombolo/api/releases…`, and `callerAt` any other address, such as one
+from `managementUrl`. The page's `<base>` is read there alone, by `base()`.
+
+- A refused call is thrown, an `Error` with `status` and `body`. Its words are the refusal's `detail`, `message`,
+  `title` or `error`, the first it has, else the caller's `otherwise`. A screen that shows a refusal in place
+  asks through `settled` or `answered`. A call that got no answer throws what `fetch` threw, with no `status`.
+- The tab's workspace is sent only by a caller made with `{ workspace: true }`; without it a call is Main's.
+- A write a workflow may cover goes through `coveredFetch`, given as `send`.
+
+`tests/backoffice-api.test.ts` lists the few files that use `fetch` themselves, each with why, and fails for any other.
+
+### Actions, Routes and Middleware
+
+The three rows of Components whose modules are server code share their screens (story 812): the tree in
+`module-tree.js`, the editor in `module-editor.js` and the list's frame in `module-overview.js`, each a class the
+row's own file extends with a `row` saying what differs. A fix to all three goes in the shared file.
+
+### Trees, token lists and shop pickers
+
+Screens that are nearly the same share what they repeat (story 813), and each keeps its own file and tag:
+
+- **A tree of the back office's own** extends `CromboloTreeElement` (`tree-parts.js`): which rows are open, a row with
+  its menu, the form that asks a name, sending a change and reading again. Forms (`definition-tree.js`) and Actions,
+  Routes and Middleware (`module-tree.js`) extend it; the four rows of types do through `types-tree.js`.
+- **Command-line tokens,** a person's own and another's, draw and revoke through `cli-tokens-table.js`.
+- **The shop's pickers** extend `commerce/shop-asked.js`, which asks the shop, asks a busy one again and says why it
+  can't be asked.
+
 ### Generated files
 
 After a change to a command, a setting, a guide, a template, the supported API or the vendored
@@ -381,6 +412,8 @@ crombolo/
 │   ├── core/                      # domain primitives — problem details, notifications, paging
 │   ├── contracts/                 # OpenApi.json (vendored from Umbraco release-18.2.0, never edited; src/overrides.ts) + types
 │   ├── data/                      # dialect seam, drivers, Kysely query layer, migrations, repositories, bundle tables
+│   │                              #    `./store` is all but the migrations, for a workspace's process (story 822), as are
+│   │                              #    `./reading` of schema/ and `./site` of server/, which a site's components load
 │   ├── content/                   # every page and media write and its rules, whoever starts it (docs/architecture.md)
 │   ├── auth/                      # OAuth2 + PKCE, reference tokens, cookie redaction
 │   ├── api-management/            # contract-first router, authorization, ports, handlers; `./domain` is all but the
@@ -405,6 +438,7 @@ crombolo/
 │   ├── commerce-sample/           # opt-in: a commerce platform held in memory, for tests and trying a shop out (docs/commerce.md)
 │   ├── shopify/                   # opt-in: Shopify as a commerce platform; test/recorded/ holds its answers for the suite to replay
 │   ├── deepl/                     # opt-in: DeepL as a translation service (docs/translation.md); tested against a stand-in
+│   ├── google-analytics/          # opt-in: Google Analytics as the site's analytics tool (docs/analytics.md); tested against a stand-in
 │   ├── plausible/                 # opt-in: Plausible as the site's analytics tool (docs/analytics.md); tested against a stand-in
 │   ├── translation-sample/        # opt-in: a translation service that marks each text, for tests and trying one out
 │   ├── typesense/                 # opt-in: site search by a Typesense server (docs/search.md); test/checks.ts runs against a stand-in and the real one

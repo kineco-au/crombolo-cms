@@ -1,6 +1,6 @@
 {
   "name": "@crombolo/server",
-  "version": "0.111.0",
+  "version": "0.111.1",
   "description": "Internal to crombolo, with no compatibility promise: use @crombolo/crombolo. The crombolo HTTP server: routing, configuration, media stores and background jobs.",
   "license": "Apache-2.0",
   "author": "Crombolo",
@@ -22,6 +22,7 @@
     "./remote-credentials": "./src/remote-credentials.ts",
     "./atomic-write": "./src/atomic-write.ts",
     "./settings": "./src/settings.ts",
+    "./site": "./src/site.ts",
     "./worker": "./src/worker.ts"
   },
   "files": [

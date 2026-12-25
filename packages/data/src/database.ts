@@ -5,7 +5,8 @@ import { existsSync } from 'node:fs'
 import { ambient, ambientFor, cutOffs, untilCutOff } from './ambient.ts'
 import { ContentBusyError } from './busy.ts'
 import { type Dialect, type DialectName, dialectFor } from './dialect.ts'
-import { createLockManager, DEFAULT_LOCK_TIMEOUT_MS, type LockManager } from './locks.ts'
+import { createLockManager, DEFAULT_LOCK_TIMEOUT_MS, type LockManager, locksHeld } from './locks.ts'
+import { throughCheckpoint } from './main-checkpoint.ts'
 import { type Query, queryFor } from './query.ts'
 
 export interface Db {
@@ -218,9 +219,13 @@ class SqliteDb implements Db {
       this.#db.exec(readOnlyHandles.has(this.#db) ? 'BEGIN' : 'BEGIN IMMEDIATE')
       const store = { owner: this.#db, tx: tx as unknown }
       try {
-        const result = await untilCutOff(() => ambient.run(store, () => fn(tx)), signal)
+        const done = await untilCutOff(
+          () => ambient.run(store, () => throughCheckpoint(tx, locksHeld(), () => fn(tx))),
+          signal,
+        )
         this.#db.exec('COMMIT')
-        return result
+        done.committed()
+        return done.value
       } catch (error) {
         // SQLite ends the transaction itself on some failures, a full disk among them: what
         // failed is what is said, not that there was nothing left to roll back.
@@ -381,31 +386,55 @@ class PostgresDb implements Db {
    * transaction Postgres has already aborted.
    */
   transaction<T>(fn: (tx: Db) => Promise<T>): Promise<T> {
-    return this.transactionWith({}, fn)
+    return this.#begun({}, false, fn)
   }
 
-  /** A transaction that begins with `settings` set for it too, in the same statement as its limits. */
-  async transactionWith<T>(
+  /**
+   * A lock's own transaction, begun with `settings` set in the same statement as its limits:
+   * what is written under the lock is written, and looked at, in another (story 789).
+   */
+  transactionWith<T>(
     settings: Readonly<Record<string, string>>,
+    fn: (tx: Db) => Promise<T>,
+  ): Promise<T> {
+    return this.#begun(settings, true, fn)
+  }
+
+  async #begun<T>(
+    settings: Readonly<Record<string, string>>,
+    lockOnly: boolean,
     fn: (tx: Db) => Promise<T>,
   ): Promise<T> {
     if (this.#inTransaction) return fn(this)
     const signal = cutOffs.getStore()
     if (signal?.aborted) throw signal.reason
-    return this.#connected((connection) =>
+    let committed = () => {}
+    const value = await this.#connected((connection) =>
       connection.begin(async (sql) => {
         if (this.#readOnly) await sql.unsafe('SET TRANSACTION READ ONLY')
         await sql.unsafe(setLocal({ ...POSTGRES_TRANSACTION_LIMITS, ...settings }))
         for (const statement of this.#prelude) await sql.unsafe(statement)
         const tx = new PostgresDb(sql, this.locks, true, undefined, this.#readOnly)
-        const store = { owner: this, tx: tx as unknown }
+        // A confined one sees an owner's tables alone, and writes nothing of Main's.
+        const store = {
+          owner: this,
+          tx: tx as unknown,
+          lockOnly: lockOnly || this.#prelude.length > 0,
+        }
         try {
-          return await untilCutOff(() => ambient.run(store, () => fn(tx)), signal)
+          const done = await untilCutOff(
+            () => ambient.run(store, () => throughCheckpoint(tx, locksHeld(), () => fn(tx))),
+            signal,
+          )
+          committed = done.committed
+          return done.value
         } finally {
           store.tx = undefined
         }
       }),
     )
+    committed()
+    return value
   }
 
   /** A `REPEATABLE READ, READ ONLY` transaction: one snapshot for every statement in it. */

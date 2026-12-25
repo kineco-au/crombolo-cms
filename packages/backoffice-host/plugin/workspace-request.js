@@ -8,6 +8,7 @@
  */
 import { css, html, nothing, svg } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
+import { base as backOffice } from './api.js'
 import { ask } from './ask.js'
 import { actionButtons, actionElement } from './dialog-actions.js'
 import { useDialogStyles } from './dialog-styles.js'
@@ -44,9 +45,6 @@ import {
 import { STAGE_BOX, standingModel } from './workspace-standing-model.js'
 import { UNDO_LABEL, undoChange } from './workspace-undo.js'
 import { showWorkspace, workspacesChanged } from './workspaces-state.js'
-
-const backOffice = () =>
-  (document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(/\/$/, '')
 
 /** Story 666: where a marked item opens, a page or a file; none for another kind. */
 const openHref = (row) =>
@@ -520,7 +518,7 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
             onClick: () => this.#change(),
           },
         request.state === 'approved' &&
-          request.can?.merge && {
+          request.can?.publish && {
             kind: 'primary',
             label: PUBLISH_LABEL,
             disabled: this._busy,

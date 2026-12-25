@@ -2,7 +2,7 @@
   "$schema": "../../backoffice-dist/dist/umbraco-package-schema.json",
   "name": "Crombolo",
   "id": "Crombolo.Core",
-  "version": "0.111.0",
+  "version": "0.111.1",
   "allowPublicAccess": false,
   "extensions": [
     {
@@ -1524,6 +1524,23 @@
       "name": "Crombolo Data Layout",
       "element": "/crombolo-plugin/data-section.js",
       "forSection": "Crombolo.Section.Data"
+    },
+    {
+      "type": "section",
+      "alias": "Crombolo.Section.Releases",
+      "name": "Crombolo Releases Section",
+      "weight": 100,
+      "meta": {
+        "label": "Releases",
+        "pathname": "releases"
+      }
+    },
+    {
+      "type": "sectionLayout",
+      "alias": "Crombolo.SectionLayout.Releases",
+      "name": "Crombolo Releases Layout",
+      "element": "/crombolo-plugin/releases-section.js",
+      "forSection": "Crombolo.Section.Releases"
     },
     {
       "type": "workspaceInfoApp",

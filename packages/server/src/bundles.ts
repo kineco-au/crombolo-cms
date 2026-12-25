@@ -875,8 +875,8 @@ export function createBundleRedirects(options: {
   // drop it does not take effect until something else does. The capability does
   // this rather than the bundle, which cannot be relied on to remember.
   const invalidate = () => options.cache?.invalidate()
-  const recorded = <T>(write: () => Promise<T>) =>
-    recordSettingsEdit(db, SITE_REDIRECTS_FILE, by, write)
+  const recorded = <T>(write: (redirects: RedirectRepository) => Promise<T>) =>
+    recordSettingsEdit(db, SITE_REDIRECTS_FILE, by, (tx) => write(new RedirectRepository(tx)))
 
   /** Runs `fn` where the call works; a refusal's words in its place. */
   const within = async <T>(
@@ -950,7 +950,7 @@ export function createBundleRedirects(options: {
       const rule: RedirectInput = { ...checked.value, source: 'manual' }
       const outcome = await within(true, async (file): Promise<BundleRedirectSaved> => {
         if (!file) {
-          const stored = await recorded(() => redirects.save(rule))
+          const stored = await recorded((own) => own.save(rule))
           invalidate()
           return { ok: true, rule: report(stored) }
         }
@@ -986,7 +986,7 @@ export function createBundleRedirects(options: {
           return { ok: false, message: NOT_EDITABLE[found.source], reason: 'notEditable' }
         // The rule keeps its key, so a change carrying it changes it rather than replacing it.
         if (!file || !rules) {
-          await recorded(() => redirects.putManual(id, rule))
+          await recorded((own) => own.putManual(id, rule))
           invalidate()
           const stored = await redirects.byKey(id)
           return stored
@@ -1015,7 +1015,7 @@ export function createBundleRedirects(options: {
         // anyway, so it is refused rather than silently reverted.
         if (found.source !== 'manual') return 'notEditable'
         if (!file || !rules) {
-          await recorded(() => redirects.delete(id))
+          await recorded((own) => own.delete(id))
           invalidate()
           return 'deleted'
         }

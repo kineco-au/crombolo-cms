@@ -1314,6 +1314,52 @@ export class ChangeRepository {
     return { items, pages }
   }
 
+  /**
+   * Story 791: the change each published workspace or release made, by the workspace's key or the
+   * change's, and how many pages, items and files it holds.
+   */
+  async published(asked: {
+    workspaces?: readonly string[]
+    changes?: readonly string[]
+  }): Promise<Map<string, { id: string; changes: number }>> {
+    const out = new Map<string, { id: string; changes: number }>()
+    const find = async (by: 'workspace_key' | 'change_key', keys: readonly string[]) => {
+      if (keys.length === 0) return
+      const rows = await this.#db.q
+        .selectFrom('content_transfer_run')
+        .select(['id', 'workspace_key', 'change_key'])
+        .where(by, 'in', [...keys])
+        .where('change_kind', '=', 'merge')
+        .orderBy('started_at')
+        .execute()
+      for (const row of rows)
+        out.set(normaliseUuid(String(row[by])), { id: String(row.id), changes: 0 })
+    }
+    await find('workspace_key', asked.workspaces ?? [])
+    await find('change_key', asked.changes ?? [])
+    const ids = [...out.values()].map((one) => one.id)
+    if (ids.length === 0) return out
+    const counted = [
+      await this.#db.q
+        .selectFrom('content_transfer_change')
+        .select(['run_id', (eb) => eb.fn.countAll<number>().as('n')])
+        .where('run_id', 'in', ids)
+        .groupBy('run_id')
+        .execute(),
+      await this.#db.q
+        .selectFrom('change_item')
+        .select(['run_id', (eb) => eb.fn.countAll<number>().as('n')])
+        .where('run_id', 'in', ids)
+        .where('kind', '!=', 'page')
+        .groupBy('run_id')
+        .execute(),
+    ]
+    for (const row of counted.flat())
+      for (const one of out.values())
+        if (one.id === String(row.run_id)) one.changes += Number(row.n)
+    return out
+  }
+
   /** The site's changes, newest first. */
   async list(skip = 0, take = 50): Promise<{ total: number; items: Change[] }> {
     const total = Number(

@@ -7,6 +7,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { ambient, cutOffs, insideTransaction } from './ambient.ts'
 import { ContentBusyError, DEFAULT_RETRY, type RetryPolicy, retryContention } from './busy.ts'
 import type { Db } from './database.ts'
+import { beginAtCheckpoint } from './main-checkpoint.ts'
 
 export const DEFAULT_LOCK_TIMEOUT_MS = 15_000
 /** How long a request may hold a content lock before its work is undone (story 559). */
@@ -122,6 +123,9 @@ function heldAtMost<T>(
  */
 const held = new AsyncLocalStorage<Set<LockId>>()
 
+/** The locks this chain holds, for a transaction it begins (story 789). */
+export const locksHeld = (): ReadonlySet<LockId> => held.getStore() ?? new Set()
+
 /**
  * Runs `fn` directly when this chain already holds `id`; otherwise takes it. The
  * first lock a request takes bounds how long it holds them all. Migrations' lock
@@ -143,7 +147,11 @@ async function reentrant<T>(
     const holding = new Set(current)
     holding.add(id)
     try {
-      const run = () => held.run(holding, fn)
+      const run = () =>
+        held.run(holding, async () => {
+          await beginAtCheckpoint(id)
+          return fn()
+        })
       return await (bounded ? heldAtMost(request, id, watch, run) : run())
     } finally {
       holding.clear()

@@ -7,8 +7,9 @@
  */
 import { blockComponentLoader, isPreview } from './context.ts'
 import type { PropertiesFor } from './definitions.ts'
+import { drawnMarkup, markedText, recordDrawn } from './developer-render.ts'
 import { escapeHtml, RawHtml } from './html.ts'
-import { type Child, renderToString } from './jsx-runtime.ts'
+import { type Child, renderChild } from './jsx-runtime.ts'
 import type {
   BlockGridArea,
   BlockGridItem,
@@ -70,10 +71,10 @@ export async function Blocks(props: BlocksProps): Promise<RawHtml> {
   if (items.length === 0) return new RawHtml('')
   if (!isGrid(items)) {
     const parts = await Promise.all(items.map((item) => renderBlock(item, props.components)))
-    return new RawHtml(parts.join(''))
+    return drawnMarkup(parts.join(''))
   }
   const columns = props.columns ?? (items as Partial<{ gridColumns: number }>).gridColumns ?? 12
-  return new RawHtml(
+  return drawnMarkup(
     `<div class="umb-block-grid" data-grid-columns="${columns}" style="${css({ '--umb-block-grid--grid-columns': columns })}">${await layout(items, columns, props.components)}</div>`,
   )
 }
@@ -96,7 +97,7 @@ async function layout(
             ).join('')}</div>`
           : ''
       const alias = escapeHtml(aliasOf(item.content))
-      const inner = await renderBlock(item, components, areas ? new RawHtml(areas) : undefined)
+      const inner = await renderBlock(item, components, areas ? drawnMarkup(areas) : undefined)
       return `<div class="umb-block-grid__layout-item" data-content-element-type-alias="${alias}" data-content-element-type-key="${escapeHtml(item.content.contentType.key)}" data-element-key="${escapeHtml(item.contentKey)}" data-col-span="${columnSpan}" data-row-span="${rowSpan}" style="${css({ '--umb-block-grid--item-column-span': columnSpan, '--umb-block-grid--item-row-span': rowSpan })}">${inner}</div>`
     }),
   )
@@ -121,13 +122,19 @@ async function renderBlock(
   children?: RawHtml,
 ): Promise<string> {
   const alias = aliasOf(item.content)
+  const inside = children ? markedText(children) : ''
+  const of = { kind: 'block' as const, key: item.contentKey, type: alias || null }
   const component =
     (alias ? components?.[alias] : undefined) ??
     (alias ? await blockComponentLoader()?.(alias) : undefined)
   if (!component) {
-    if (!isPreview()) return children?.value ?? ''
+    if (!isPreview()) return inside
     const file = `components/content-types/${alias || '<element type>'}.tsx`
-    return `<div class="crombolo-block-missing" style="padding: 12px; border: 1px dashed #b45309; color: #b45309; font: 14px sans-serif;">No component renders the “${escapeHtml(alias || 'unknown')}” block. Create <code>${escapeHtml(file)}</code>. Visitors see nothing here.</div>${children?.value ?? ''}`
+    const missing = `<div class="crombolo-block-missing" style="padding: 12px; border: 1px dashed #b45309; color: #b45309; font: 14px sans-serif;">No component renders the “${escapeHtml(alias || 'unknown')}” block. Create <code>${escapeHtml(file)}</code>. Visitors see nothing here.</div>${inside}`
+    return recordDrawn(
+      { kind: 'block', name: alias, alias, missing: true, props: {}, of },
+      () => missing,
+    )
   }
   const props: BlockProps = {
     content: item.content as BlockProps['content'],
@@ -135,5 +142,14 @@ async function renderBlock(
     block: item,
     ...(children ? { children } : {}),
   }
-  return renderToString((component as BlockComponent)(props) as Child)
+  return recordDrawn(
+    {
+      kind: 'block',
+      type: component,
+      alias,
+      props: props as unknown as Record<string, unknown>,
+      of,
+    },
+    () => renderChild((component as BlockComponent)(props) as Child),
+  )
 }

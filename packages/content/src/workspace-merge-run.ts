@@ -21,6 +21,7 @@ import {
   keepMergedComments,
   LinkedWorkspaceRepository,
   Locks,
+  lookAtCheckpoint,
   type Named,
   type NameTaken,
   nameTakenWords,
@@ -30,6 +31,7 @@ import {
   PublishBlockedError,
   ReadAhead,
   type SaveDocumentInput,
+  type ScheduledAnswer,
   type ScheduleEntryAt,
   type ServedLanguage,
   type StagedChange,
@@ -38,6 +40,10 @@ import {
   TransferRunRepository,
   type Workspace,
   WorkspaceFileRepository,
+  WorkspaceGoLiveRepository,
+  type WorkspacePageMerge,
+  type WorkspacePending,
+  WorkspaceReleaseRepository,
   WorkspaceRepository,
 } from '@crombolo/data'
 import type { Actor } from './actor.ts'
@@ -46,12 +52,16 @@ import { mergedPages, type PageOutcome, scheduledOutcomes } from './merged-pages
 import {
   fieldWords,
   type LinkedMergeConflict,
+  livenessSettled,
   type MergeConflict,
   type MergeFinding,
   type MergePlan,
   mergeBlockers,
   type PageMergePlan,
   planWorkspaceMerge,
+  type SettledFor,
+  settledBy,
+  settlePlan,
 } from './workspace-merge.ts'
 
 export interface WorkspaceMergeOptions {
@@ -102,6 +112,13 @@ export interface WorkspaceMergeOptions {
   closing?(tx: Db, change: { id: string; key: string }): Promise<void>
   /** Story 788: made at the time it was scheduled for, which its event says. */
   scheduledFor?: Date
+  /** Story 789: what each settled with others scheduled, by its id; as it holds them by default. */
+  answers?: ReadonlyMap<number, readonly ScheduledAnswer[]>
+  /**
+   * Story 790: the release they are published as, or tried out in. A workspace in any other open
+   * one is refused.
+   */
+  release?: { id: number; name: string }
 }
 
 /** How a merge plans and writes a workspace's files, which the server knows. */
@@ -113,6 +130,8 @@ export interface WorkspaceFileMerging {
   plan(
     workspaceId: number,
     tx: Db,
+    /** What those merged before it make ready, whose files it is planned on top of. */
+    before?: readonly unknown[],
   ): Promise<{
     conflicts: string[]
     findings: Array<{ id: string; kind: string; says: string }>
@@ -143,6 +162,10 @@ export class MergeUndo {
   #restores: Array<() => void> = []
   #ended: Array<() => void> = []
   #undone = false
+  /** The change being made, where it publishes no workspace: a revert's. */
+  change?: string
+  /** Every file it writes, in the one journal it keeps (`publish-journal.ts`). */
+  journal?: { add(entries: ReadonlyArray<readonly [target: string, text: string | null]>): void }
 
   constructor(
     /** The workspaces merged together, by id. */
@@ -231,7 +254,7 @@ async function recordChange(
 ): Promise<string> {
   const changes = new ChangeRepository(tx)
   const first = list[0] as Workspace
-  const name = list.map((w) => w.name).join(', ')
+  const name = options.release?.name ?? list.map((w) => w.name).join(', ')
   // Story 436: a change another workspace's merge applied already is held, and not again.
   const applied = (options.appliedChanges ?? []).filter((c) => !c.linked)
   const linked = (options.appliedChanges ?? []).filter((c) => c.linked)
@@ -252,7 +275,7 @@ async function recordChange(
   await changes.items(id, items)
   const runs = new TransferRunRepository(tx)
   await runs.recordAll(
-    pages.map((page) => ({
+    oncePerPage(pages).map((page) => ({
       runId: id,
       nodeKey: page.key,
       kind: page.kind,
@@ -278,6 +301,25 @@ interface PageChange {
   eventId: number | null
 }
 
+/** A page several of the workspaces changed, once: as it was before the first, and after the last. Pure. */
+function oncePerPage(pages: readonly PageChange[]): PageChange[] {
+  const out = new Map<string, PageChange>()
+  for (const page of pages) {
+    const first = out.get(page.key)
+    out.set(
+      page.key,
+      first
+        ? {
+            ...first,
+            action: page.action === 'recycle' ? page.action : first.action,
+            eventId: page.eventId,
+          }
+        : page,
+    )
+  }
+  return [...out.values()]
+}
+
 class Rehearsed extends Error {}
 
 /** Main's definitions, the merge's files laid over them, refuse what the merge would write. */
@@ -288,8 +330,16 @@ export async function previewWorkspaceMerge(
   db: Db,
   repository: DocumentRepositoryOptions | undefined,
   workspace: Workspace,
+  /** Story 789: what it settles with others scheduled; what it holds, by default. */
+  answers?: readonly ScheduledAnswer[],
 ): Promise<MergePlan> {
-  return planFor(new DocumentRepository(db, repository), new WorkspaceRepository(db), workspace, db)
+  return planFor(
+    new DocumentRepository(db, repository),
+    new WorkspaceRepository(db),
+    workspace,
+    db,
+    answers,
+  )
 }
 
 /** What a workspace's merge would ask about these of Main's pages, as they stand now. */
@@ -334,10 +384,18 @@ async function planFor(
   workspaces: WorkspaceRepository,
   workspace: Workspace,
   db: Db,
+  answers?: readonly ScheduledAnswer[],
 ): Promise<MergePlan> {
+  const settled = settledBy(
+    answers ?? (await new WorkspaceGoLiveRepository(db).answersInMain(workspace.id)),
+  )
   const pages = []
   for (const kind of KINDS)
-    pages.push(...(await shared.ofKind(kind).inWorkspace(workspace.id).workspaceMergePages()))
+    pages.push(
+      ...(await shared.ofKind(kind).inWorkspace(workspace.id).workspaceMergePages()).map((page) =>
+        livenessSettled(page, settled),
+      ),
+    )
   // Story 793: a page with a publish time of its own goes live then, not with the merge.
   const times = new Map<string, ScheduleEntryAt[]>()
   for (const row of await workspaces.scheduled(workspace.id))
@@ -353,6 +411,10 @@ async function planFor(
     if (schedule) page.schedule = schedule
   }
   const pending = await workspaces.pending(workspace.id)
+  // Story 789: one another took to the bin, settled as its own, comes back where it was.
+  for (const page of pages)
+    if (page.trashed && !page.made && settled(page.key, '@deleted')?.take === 'mine')
+      if (!pending.some((p) => p.nodeId === page.nodeId)) pending.push(await backFromBin(db, page))
   const where = new Map<number, { parentId: number; head: number | null }>()
   const reads = new ReadAhead()
   reads.expect(
@@ -372,23 +434,54 @@ async function planFor(
     p.objectKind = kind
     // Story 430: a move recorded while the page stood in the bin takes it out.
     const leaves = p.kind === 'move' && p.baseParentId !== null && BINS.includes(p.baseParentId)
-    if (!node.trashed || leaves)
+    if (!node.trashed || leaves || p.kind === 'trash')
       where.set(p.nodeId, {
         parentId: node.parentId,
         head: await reader.ofKind(kind).sharedHeadEvent(node.id),
       })
   }
-  const plan = planWorkspaceMerge(
-    pages,
-    pending,
+  const plan = settlePlan(
+    planWorkspaceMerge(pages, pending, where, workspace.asPublished ? { asPublished: true } : {}),
+    settled,
     where,
-    workspace.asPublished ? { asPublished: true } : {},
   )
   plan.findings.push(...(await sharedNoLongerFits(reader, db, plan)))
   plan.findings.push(...(await stillBeside(shared, workspace, plan)))
   const linked = await linkedConflicts(shared, db, workspace, plan)
   if (linked.length > 0) plan.linked = linked
   return plan
+}
+
+/** Story 789: the move that takes a page out of the bin, to the parent it was beneath. */
+async function backFromBin(db: Db, page: WorkspacePageMerge): Promise<WorkspacePending> {
+  const [node, was] = [
+    await db.q
+      .selectFrom('node')
+      .select(['parent_id', 'text'])
+      .where('id', '=', page.nodeId)
+      .executeTakeFirst(),
+    await db.q
+      .selectFrom('document')
+      .select('original_parent_id')
+      .where('node_id', '=', page.nodeId)
+      .executeTakeFirst(),
+  ]
+  const from = Number(node?.parent_id)
+  return {
+    objectKind: page.kind,
+    key: page.key,
+    nodeId: page.nodeId,
+    name: String(node?.text ?? ''),
+    kind: 'move',
+    // One that went with its branch goes back where that branch was.
+    targetParentId: BINS.includes(from)
+      ? Number(was?.original_parent_id ?? SystemNodes.Root)
+      : from,
+    sortOrder: null,
+    baseParentId: from,
+    baseSortOrder: null,
+    baseEventId: null,
+  }
 }
 
 /** Story 739: the pages a site file or a change brought two of one name of, which stay so. */
@@ -582,7 +675,10 @@ function saveOf(plan: PageMergePlan, userId: number | undefined) {
 type Done = Extract<WorkspaceMergeOutcome, { ok: true }>
 
 /** Fields two workspaces both take for one page, with different values: named before anything merges. */
-function betweenThem(plans: ReadonlyArray<{ workspace: Workspace; plan: MergePlan }>): string[] {
+function betweenThem(
+  plans: ReadonlyArray<{ workspace: Workspace; plan: MergePlan }>,
+  settled: (workspace: Workspace) => SettledFor,
+): string[] {
   const taken = new Map<string, { workspace: string; value: unknown; name: string }>()
   const out: string[] = []
   for (const { workspace, plan } of plans)
@@ -590,6 +686,7 @@ function betweenThem(plans: ReadonlyArray<{ workspace: Workspace; plan: MergePla
       for (const field of page.take) {
         const id = `${page.page.key}|${field.field}`
         const before = taken.get(id)
+        if (before && settled(workspace)(page.page.key, field.field)) continue
         if (!before)
           taken.set(id, { workspace: workspace.name, value: field.mine, name: page.name })
         else if (JSON.stringify(before.value ?? null) !== JSON.stringify(field.mine ?? null))
@@ -598,6 +695,25 @@ function betweenThem(plans: ReadonlyArray<{ workspace: Workspace; plan: MergePla
           )
       }
   return out
+}
+
+/** Story 790: what a workspace in a release says of being published alone. Pure. */
+export const inReleaseWords = (release: { name: string }) => `In release ${release.name}`
+
+/** Those in an open release besides this one, read under each one's row lock. */
+async function inAnotherRelease(
+  tx: Db,
+  list: readonly Workspace[],
+  own: number | undefined,
+): Promise<string[]> {
+  const ids = list.map((w) => w.id).sort((a, b) => a - b)
+  for (const id of ids) await new WorkspaceGoLiveRepository(tx).locked(id)
+  const releases = await new WorkspaceReleaseRepository(tx).openFor(ids)
+  return list.flatMap((w) => {
+    const held = releases.get(w.id)
+    if (!held || held.id === own) return []
+    return [list.length > 1 ? `"${w.name}": ${inReleaseWords(held)}` : inReleaseWords(held)]
+  })
 }
 
 /**
@@ -637,7 +753,13 @@ export async function runWorkspaceMerge(
         const workspaces = new WorkspaceRepository(tx)
         const first: Array<{ workspace: Workspace; plan: MergePlan }> = []
         for (const workspace of list) {
-          const plan = await planFor(shared, workspaces, workspace, tx)
+          const plan = await planFor(
+            shared,
+            workspaces,
+            workspace,
+            tx,
+            options.answers?.get(workspace.id),
+          )
           const more = options.findings?.get(workspace.id) ?? []
           first.push({
             workspace,
@@ -648,7 +770,7 @@ export async function runWorkspaceMerge(
         const fileBlockers: string[] = []
         for (const workspace of list) {
           const planned = files
-            ? await files.plan(workspace.id, tx)
+            ? await files.plan(workspace.id, tx, [...filePlans])
             : { conflicts: [], findings: [], ready: null }
           filePlans.push(planned.ready)
           const accepted = options.accepted ?? []
@@ -713,10 +835,11 @@ export async function runWorkspaceMerge(
         const blockers = [
           ...mergedAlready,
           ...(stopped ? [stopped] : []),
+          ...(options.rehearse ? [] : await inAnotherRelease(tx, list, options.release?.id)),
           ...accessBlockers,
           ...scheduleBlockers,
           ...fileBlockers,
-          ...betweenThem(first),
+          ...betweenThem(first, (w) => settledBy(options.answers?.get(w.id) ?? [])),
           ...first.flatMap(({ workspace, plan }) =>
             mergeBlockers(plan, options.accepted ?? []).map((b) =>
               list.length > 1 ? `In "${workspace.name}": ${b}` : b,
@@ -821,14 +944,27 @@ export async function runWorkspaceMerge(
           if (files) {
             const applied = await files.apply(tx, filePlans[n], undo)
             written.push(applied)
-            items.push(...(applied.items ?? []))
+            for (const item of applied.items ?? []) {
+              // Story 790: a file more than one of them writes is one item, from before the first.
+              const held = items.findIndex((i) => i.kind === item.kind && i.path === item.path)
+              const [before] = held >= 0 ? items.splice(held, 1) : []
+              items.push(
+                before
+                  ? {
+                      ...item,
+                      before: before.before,
+                      class: before.class === 'breaking' ? before.class : item.class,
+                    }
+                  : item,
+              )
+            }
             afterPages = applied.afterPages
           }
           // Each after the first is planned again against Main as the ones before left it.
           const plan =
             n === 0
               ? (first[0] as { plan: MergePlan }).plan
-              : await planFor(shared, workspaces, workspace, tx)
+              : await planFor(shared, workspaces, workspace, tx, options.answers?.get(workspace.id))
           const writer = shared.reading({
             settled: new ReadAhead(),
             transaction: new PagesInHand(),
@@ -954,7 +1090,10 @@ export async function runWorkspaceMerge(
             : {}),
           ...(named.length > 0 ? { named, warnings: named.map(nameTakenWords) } : {}),
         }
-        if (options.rehearse) throw new Rehearsed()
+        if (options.rehearse) {
+          await lookAtCheckpoint()
+          throw new Rehearsed()
+        }
       }),
     )
   } catch (error) {

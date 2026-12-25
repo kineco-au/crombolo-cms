@@ -4,13 +4,15 @@
  * waits for the merge, it says what the merge takes, publishes and does, what
  * conflicts, and what must be accepted by name before it goes ahead.
  */
-import { sameValue, threeWay } from '@crombolo/core'
+import { normaliseUuid, sameValue, threeWay } from '@crombolo/core'
 import {
   type MergeField,
   mergeBlockLanguages,
+  type ScheduledAnswer,
   type WorkspacePageMerge,
   type WorkspacePending,
 } from '@crombolo/data'
+import { valueHash } from './scheduled-clash.ts'
 
 /** A field both the workspace and Main changed, differently. */
 export interface MergeConflict {
@@ -270,7 +272,8 @@ function planPending(
   if (
     pending.kind === 'move' &&
     pending.baseParentId !== null &&
-    now.parentId !== pending.baseParentId
+    now.parentId !== pending.baseParentId &&
+    now.parentId !== pending.targetParentId
   )
     return { pending, conflict: `"${pending.name}" was moved in Main since.` }
   if (
@@ -345,6 +348,70 @@ export function planWorkspaceMerge(
         says: `"${p.pending.name}" was deleted in Main; the workspace's changes to it are not published.`,
       })
   return { pages: planned, pending: pendingPlans, conflicts, findings }
+}
+
+/** Story 789: what was settled with another scheduled workspace, for one item's field. */
+export type SettledFor = (key: string, field: string) => ScheduledAnswer | undefined
+
+export const settledBy = (answers: readonly ScheduledAnswer[]): SettledFor => {
+  const held = new Map(answers.map((a) => [`${normaliseUuid(a.key)}|${a.field}`, a]))
+  return (key, field) => held.get(`${normaliseUuid(key)}|${field}`)
+}
+
+/**
+ * Story 789: a page as its answers have it live, before its merge is planned: kept live over
+ * another's taking it down, or left live where the other keeps it. Pure.
+ */
+export function livenessSettled(page: WorkspacePageMerge, settled: SettledFor): WorkspacePageMerge {
+  const live = settled(page.key, '@published') ?? settled(page.key, '@deleted')
+  if (!live) return page
+  if (live.take === 'theirs')
+    return {
+      ...page,
+      published: { ...page.published, mine: page.published.mine || page.published.theirs },
+      cultures: page.cultures.map((c) => ({ ...c, mine: c.mine || c.theirs })),
+    }
+  return {
+    ...page,
+    published: {
+      ...page.published,
+      theirs: page.published.theirs || page.published.base === true,
+    },
+    cultures: page.cultures.map((c) => ({ ...c, theirs: c.theirs || c.base === true })),
+  }
+}
+
+/**
+ * Story 789: a plan with the conflicts settled as it was scheduled taken out: its own value goes
+ * over the other's, or the field is left alone. An answer stands while Main has the value it was
+ * given for. Pure.
+ */
+export function settlePlan(
+  plan: MergePlan,
+  settled: SettledFor,
+  shared: ReadonlyMap<number, { parentId: number }>,
+): MergePlan {
+  const conflicts = plan.conflicts.filter((c) => {
+    const answer = settled(c.key, c.field)
+    if (!answer || answer.theirs !== valueHash(c.theirs)) return true
+    const page = plan.pages.find((p) => p.page.key === c.key)
+    const field = page?.page.fields.find((f) => f.field === c.field)
+    if (answer.take === 'mine' && page && field) page.take.push(field)
+    return false
+  })
+  const pages = plan.pages.filter(
+    ({ page }) => page.made || settled(page.key, '@deleted')?.take !== 'theirs',
+  )
+  const pending = plan.pending.flatMap((each) => {
+    const { key, kind, nodeId } = each.pending
+    if (key === null) return [each]
+    const answer = settled(key, kind === 'move' ? '@place' : '@deleted')
+    if (!answer) return [each]
+    if (answer.take === 'theirs') return []
+    const stands = kind !== 'move' || answer.theirs === valueHash(shared.get(nodeId)?.parentId)
+    return [stands ? { pending: each.pending } : each]
+  })
+  return { ...plan, pages, pending, conflicts }
 }
 
 /** A field as a person reads it: `its name`, `its template`, `who may see it`, or the property, with its language. */

@@ -3,12 +3,7 @@
  * an extension ships is edited like the site's own, and lost on its reinstall or upgrade.
  * Shown by `extension-owner-line.js`.
  */
-
-const base = () =>
-  (globalThis.document?.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(
-    /\/$/,
-    '',
-  )
+import { callerOf } from './api.js'
 
 /** The line to show for an owner as the server answers it; null for an item none owns. */
 export const ownerLine = (answer) =>
@@ -20,17 +15,14 @@ const asked = new Map()
  * Who owns an item, or null for the site's own. Asked once for a minute: what an
  * extension owns changes only when one is installed or removed.
  */
-export function ownerOf(key, fetcher = fetch) {
+export function ownerOf(key, send) {
   if (!key) return Promise.resolve(null)
   if (!asked.has(key)) {
     asked.set(
       key,
-      fetcher(`${base()}/crombolo/api/extensions/owner/${encodeURIComponent(key)}`, {
-        credentials: 'include',
-        headers: { accept: 'application/json' },
-      })
-        .then((response) => (response.ok ? response.json() : null))
-        .catch(() => null),
+      callerOf('extensions/owner', { send, strict: true })(`/${encodeURIComponent(key)}`).catch(
+        () => null,
+      ),
     )
     setTimeout(() => asked.delete(key), 60_000)
   }

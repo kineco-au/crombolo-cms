@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import {
   cromboloPlan,
   type Db,
+  developerReportsMigration,
   entryAnswersMarkedMigration,
   entryWorkMigration,
   formsTablesDroppedMigration,
@@ -21,6 +22,7 @@ import {
   migrate,
   pageRequestsRemovedMigration,
   readKeyValue,
+  scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
   WEBHOOK_FILES_TO_MOVE,
@@ -30,7 +32,6 @@ import {
   webhookChangesInWorkspaces,
   webhooksInDatabaseMigration,
   workspaceActionsMigration,
-  workspaceGoLiveMigration,
   workspaceHoldsMigration,
 } from '@crombolo/data'
 import {
@@ -46,7 +47,7 @@ import { migratedDb, undoWebhooksInDatabase } from './support/db.ts'
 async function before151(db: Db): Promise<void> {
   await undoWebhooksInDatabase(db)
   await db.exec(
-    'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     [
       mergeChoicesMigration.to,
       webhooksInDatabaseMigration.to,
@@ -62,7 +63,8 @@ async function before151(db: Db): Promise<void> {
       entryWorkMigration.to,
       formsTablesDroppedMigration.to,
       workspaceHoldsMigration.to,
-      workspaceGoLiveMigration.to,
+      scheduledClashesMigration.to,
+      developerReportsMigration.to,
     ],
   )
 }

@@ -9,6 +9,7 @@ import {
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
+import { acceptFlag } from '../../support/accept.ts'
 
 /** `--delegate-to` as a grant stores it; the CLI has no user of its own (story 325). */
 const delegateOf = (value: string | undefined): string | null => {
@@ -59,6 +60,7 @@ export default class ExtensionInstall extends BaseCommand {
     }),
   }
   static override flags = {
+    accept: acceptFlag,
     grant: Flags.string({
       multiple: true,
       summary: 'a permission it asks for; name every one',

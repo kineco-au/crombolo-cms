@@ -1,6 +1,7 @@
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../../base.ts'
 import { CliError } from '../../../errors.ts'
+import { acceptFlag } from '../../../support/accept.ts'
 import { heldIn, workspaceFlag } from '../../../support/in-workspace.ts'
 import { accessFields, whoFor, withMembers } from '../../../support/members.ts'
 import { profileFlags } from '../../../support/remote.ts'
@@ -24,6 +25,7 @@ export default class ContentAccessSet extends BaseCommand {
     }),
   }
   static override flags = {
+    accept: acceptFlag,
     group: Flags.string({
       summary: 'a member group it is for',
       helpValue: '<name>',

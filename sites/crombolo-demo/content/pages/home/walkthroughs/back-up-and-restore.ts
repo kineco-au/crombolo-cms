@@ -4,7 +4,7 @@ import { walkthroughPage } from '../../../../components/content-types/walkthroug
 
 export default page(walkthroughPage, {
   name: { 'en-US': 'Back up and restore', 'es-ES': 'Copia de seguridad y restauración' },
-  order: 22,
+  order: 24,
   values: {
     umbracoUrlName: 'back-up-and-restore',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/back-up-and-restore.md`,

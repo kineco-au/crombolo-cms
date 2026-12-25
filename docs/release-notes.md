@@ -6,10 +6,50 @@ point at `docs/stories/`.
 
 ## Unreleased
 
-- **Signing in looks like Crombolo (808).** The sign-in page is a dark morning sky with a cromboloni rising in it, and
-  the dialog shown when a session ends is a dark card over the page you were on, which stays in view behind it. Both are
-  the same in the light, dark and system themes; High contrast has plain colours and no picture. In a short window, or
-  zoomed in, the fields go on one line. How signing in works has not changed.
+- **Signing in looks like Crombolo (808).** The sign-in page is a dark sky with circles rising from the bottom of the
+  window, and the dialog shown when a session ends is a dark card over the page you were on, which stays in view behind
+  it. Both are the same in the light, dark and system themes; High contrast has plain colours and no circles. In a short
+  window, or zoomed in, the fields go on one line. How signing in works has not changed.
+- **A workspace someone looks at takes less memory (822).** The process that draws a workspace's changed templates no longer
+  loads sign-in, the database's migrations, the back office's API or the rest of the server, none of which it used. As many
+  workspaces are shown at once as before.
+- **What drew a page (799).** `crombolo content inspect <page>` lists the components that drew a page's draft, nested as they
+  sit on it, each with its file, what it was given and how long it took, here, in a workspace (`--workspace`) and on a hosted
+  site (`--profile`). It needs the Code permission. Values named as passwords, tokens, secrets or credentials are withheld. On in
+  development; a production site turns it on with `CROMBOLO_DEVELOPER_TOOLS=true`. `docs/rendering.md`, "What drew a page".
+- **Migration 169** (`AddDeveloperReports`) only adds: `developer_report`, which holds a report for five minutes.
+
+## v0.111.1 — 2026-12-25
+
+Tried beside 0.111.0 and 0.110.0.
+
+- **`crombolo restart` no longer runs a small site out of memory (814).** On 512 MB, with a workspace open, the command
+  could take the site down with it: it loaded the whole server only to signal the one running. It now takes about 45 MB in place
+  of 170 MB.
+- **An action can be saved again after the connection drops (815).** *Save* stayed off until the screen was left, and what
+  was typed was lost.
+- **A refused change gives its reason in more places (811).** On a site whose content is locked, or for an item a
+  workflow covers, some back office screens said only that it could not be done; they now say why.
+- **Google Analytics (625).** A site that uses Google Analytics connects it as Plausible is connected: name
+  `googleAnalytics({ key: process.env.GOOGLE_ANALYTICS_KEY })` from the new `@crombolo/google-analytics` in
+  `analytics.tools`, and give its Measurement ID and Property ID in Settings, Analytics. Nothing is fetched from or sent
+  to Google, and none of its cookies is set, until the site's banner allows it. With a service account's key, as Google's
+  JSON or as base64, each page's Analytics tab and Top pages show Google's figures, and `crombolo analytics` works for it with
+  `--tool google-analytics`. The tab says so where Google leaves out small numbers. `docs/analytics.md`, "Setting up Google
+  Analytics", has the steps, a setting of the data stream that a Next.js or single-page site must turn off, and the
+  addresses for a content security policy. `@crombolo/google-analytics` is published for the first time with this release.
+- **A tool of a site's own says what figures need (625).** What its `missing()` answers now stands where its figures would, in
+  place of *Figures need an API key*, and a page's figures can carry a `note`.
+
+### Upgrade notes
+
+- No migration, and nothing to do for a site that does not use Google Analytics.
+- On 512 MB, upgrade the site's own packages for the `crombolo restart` fix: the command runs the site's copy.
+
+## v0.111.0 — 2026-12-24
+
+Tried beside 0.110.0.
+
 - **A workspace is scheduled, and published at its time (788).** *Publish* asks *Go live*: *Now*, or *At a scheduled
   time*. All of the workspace goes live together then, its pages, media, types and code, as whoever set the time and on
   the rights they have at that moment. Until then it is read only. It is checked while it waits: when something comes in its way it says
@@ -35,6 +75,39 @@ point at `docs/stories/`.
   there, as for any publish. Do not schedule a workspace until every server is upgraded: a server on the release before does not show
   the time, and an administrator who publishes without approval there still publishes at once. A request already waiting with a time will go live whole
   at that time, not at its approval.
+- **Breaking: a program that writes to Main can now be refused (789).** While a workspace is scheduled, a change in Main to
+  something it changes is refused with `409`, saying what and when: in the Management API, the remote protocol, an import, a push,
+  site code acting for someone and the command line. It is the same for an administrator and a service account. To go ahead, send `Crombolo-Accept: scheduled`, or give
+  the command `--accept scheduled`; whoever scheduled the workspace is told. With nothing scheduled nothing changes.
+- **Scheduled workspaces are checked against each other, and a change in their way is warned of (789).** Two may change the
+  same page in different fields and both go live. Where they change the same field, the one scheduled later
+  chooses which value goes live as it is scheduled, and is asked again if the other's value changes. In the back office, publishing or
+  saving something in Main that a scheduled workspace changes asks first: *Publish anyway* or *Save anyway*. So does publishing
+  another workspace, a last approval, undoing a change and rolling back. Someone who may not open the scheduled workspace is told who scheduled it and when, not its name.
+  New: *Settle* on a workspace that can't be published, `--accept scheduled` on the commands that write to
+  Main, `crombolo workspace publish --settle`, and `inTheWay` and `scheduledConflicts` in its JSON. `docs/workspaces.md`, "In the way".
+- **Migration 167** (`AddScheduledClashes`) only adds: `go_live_main`, `go_live_answers` and `go_live_about` on `workspace`.
+- **To do when upgrading (789):** have scripts, CI jobs and API clients that write to Main expect the `409`, and decide which should
+  go ahead. Until every server is upgraded, one on the release before neither warns nor settles.
+- **Workspaces go live together in a release (790).** *Releases*, a new tab at the end of the row, puts workspaces together
+  by name. Each keeps its own people and approvals; the release says what it waits for, and once every one is ready it is published now
+  or at a time, all of it or none, as one change. A workspace is in one release at most, and is not published alone while it is
+  in one. Two that change the same thing differently are settled by picking a value, which is written into the other
+  workspace; that one needs approval again if it was approved. Whoever may publish a workspace adds it and takes it out;
+  publishing the release needs the right to publish all of it. Someone who may not open a workspace in it sees whose it is, not its name.
+  New: `crombolo release`, *Add to release* on a workspace, `releases` on the remote protocol, `release` and `mayRelease` on a
+  workspace, and the events `Crombolo.ReleaseMade`, `ReleaseChanged`, `ReleaseScheduled`, `ReleaseUnscheduled`,
+  `ReleaseCannotPublish`, `ReleasePublished` and `ReleaseNotPublished`. `docs/workspaces.md`, "Releases".
+- **Migration 168** (`AddWorkspaceReleases`) only adds: `workspace_release`, `release_id` and `release_added_at` on `workspace`, and
+  the *Releases* section for each user group that has *Site*.
+- **To do when upgrading (790):** take *Releases* from any user group that should not see the tab. Make no release until
+  every server is upgraded: one on the release before does not show them.
+- **What is scheduled is listed (791).** *Releases* opens on *Coming up*: what was not published or can't be, then each
+  release and each workspace scheduled on its own, by day in your own time zone, then the releases not scheduled. Publish, schedule, change a
+  time or unschedule from there. The tab counts what needs attention, of those you may act on, and changes as things do.
+  *Published* lists releases and workspaces published by schedule, newest first. A workspace you may not open is listed by whose it is.
+  `crombolo release list` now has the workspaces scheduled on their own too (`scheduled` and `publishedWorkspaces` in its JSON), and
+  `crombolo workspace list --scheduled` those you may not open (`others`). `docs/workspaces.md`, "What is listed".
 - **A toast says where a change was saved (792).** Where a change made in Main goes into a workspace, *Saved in
   <workspace>* shows in place of *Document saved*: *Save as new workspace*, *Save into workspace*, a change a workflow
   covers, and a publish kept because it could not go live. After a site's own button leaves its change in a workspace,
@@ -54,8 +127,8 @@ point at `docs/stories/`.
   and a live one changed there. A page taken down in Main stays down, with its changes, until it is brought back; one
   taken down in the workspace comes down. Each language follows the same rule by itself, and Library items are as
   pages. No page is left live with a newer draft behind it. In a workspace a page has *Save*, *Save and preview* and a
-  menu with *Unpublish* or *Bring back*; *Save and publish* and *Publish with descendants* are Main's alone, and
-  *Schedule publish* stays in the menu for now. Publishing says first what goes live, comes down and stays down, and
+  menu with *Unpublish* or *Bring back*; *Save and publish*, *Publish with descendants* and
+  *Schedule publish* are Main's alone. Publishing says first what goes live, comes down and stays down, and
   afterwards what did; `crombolo workspace publish --dry-run` and `workspace status` say the same (`goesLive`,
   `comesDown`, `staysDown`, `scheduled`). New: `crombolo content bring-back <page> --workspace <name>`, `bringBack(page)`
   in `@crombolo/crombolo/publishing`, `publishing/bring-back`, and `stays` and `scheduled` on each page of a workspace's
@@ -116,8 +189,8 @@ point at `docs/stories/`.
 - **Publishing a page in a workspace is refused (793),** through the Management API, the remote protocol, an API client,
   a site's own code, `publish()` and the command line: `content publish --workspace`, and `--publish` with `--workspace`
   on `content new`, `update` and `rollback`. Take it out of your scripts, as saving is enough, and use `content
-  bring-back` for a page that is down. `--at` and `--until` still set a time there. Taking down a page made in the
-  workspace is refused too.
+  bring-back` for a page that is down. `--at` and `--until` are refused there too (788): schedule the workspace. So is
+  taking down a page made in the workspace.
 - **Publishing needs Publish on each page it makes live (793),** and Unpublish on each it takes down. Someone who may only
   update works in the workspace, and someone who may publish its pages publishes it. A workflow's approval lets it through as before.
 - **A whole site staged in place of this one from a file of drafts made before 0.111.0 is refused (793)** where it holds

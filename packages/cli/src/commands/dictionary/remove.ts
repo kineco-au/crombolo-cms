@@ -2,6 +2,7 @@ import type { DictionaryRepository } from '@crombolo/data'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
+import { acceptFlag } from '../../support/accept.ts'
 import { changeDictionaryItem } from '../../support/dictionary.ts'
 import { dryRun } from '../../support/flags.ts'
 
@@ -26,6 +27,7 @@ export default class DictionaryRemove extends BaseCommand {
     name: Args.string({ required: true, description: "the item's name" }),
   }
   static override flags = {
+    accept: acceptFlag,
     children: Flags.boolean({ summary: 'remove the items below it too' }),
     'dry-run': dryRun,
   }

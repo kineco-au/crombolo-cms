@@ -4,7 +4,7 @@ import { walkthroughPage } from '../../../../components/content-types/walkthroug
 
 export default page(walkthroughPage, {
   name: { 'en-US': 'Your first server action', 'es-ES': 'Tu primera acción de servidor' },
-  order: 29,
+  order: 31,
   values: {
     umbracoUrlName: 'your-first-server-action',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/your-first-server-action.md`,

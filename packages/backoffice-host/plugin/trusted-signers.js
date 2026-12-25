@@ -9,29 +9,13 @@ import { UMB_CURRENT_USER_CONTEXT } from '@umbraco-cms/backoffice/current-user'
 import { css, html, nothing, repeat } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { umbConfirmModal } from '@umbraco-cms/backoffice/modal'
+import { callerOf } from './api.js'
 import { switchedOffWords } from './trusted-signers-words.js'
 
-const base = () => {
-  const href = document.querySelector('base')?.getAttribute('href') ?? '/umbraco/'
-  return `${href.replace(/\/$/, '')}/crombolo/api/bundles/signers`
-}
-
-/** The answer and its body; an outcome the server refused carries its message. */
-async function call(path, method = 'GET', body) {
-  const response = await fetch(`${base()}${path}`, {
-    method,
-    credentials: 'include',
-    headers: {
-      accept: 'application/json',
-      ...(body ? { 'content-type': 'application/json' } : {}),
-    },
-    ...(body ? { body: JSON.stringify(body) } : {}),
-  })
-  const json = await response.json().catch(() => ({}))
-  if (!response.ok)
-    throw new Error(json.message ?? `The list could not be changed (${response.status}).`)
-  return json
-}
+const ask = callerOf('bundles/signers', {
+  otherwise: (status) => `The list could not be changed (${status}).`,
+})
+const call = (path, method = 'GET', body = undefined) => ask(path, { method, body })
 
 const KINDS = {
   user: 'User key',

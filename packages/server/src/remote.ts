@@ -30,6 +30,7 @@ import {
   AuditLog,
   auditRecord,
   type Db,
+  InTheWayError,
   type RemoteJob,
   RemoteJobRepository,
   RemoteTrustRepository,
@@ -62,6 +63,7 @@ import { type BundleAdmin, settingsIn } from './bundle-admin.ts'
 import { userKeyOf } from './bundle-api.ts'
 import { codeChanges, installedCode, planCode } from './bundle-code-install.ts'
 import {
+  askOfRevert,
   checkBundleContent,
   installBundleContent,
   readBundle,
@@ -86,6 +88,7 @@ import {
   workspacesOn,
 } from './config.ts'
 import { answerContentQuery, contentQueryScope } from './content-query.ts'
+import { CONTENT_INSPECT, type DeveloperTools } from './developer-tools.ts'
 import type { EmailPort } from './email.ts'
 import { entryFormsOf } from './entry-forms.ts'
 import { entryAccess } from './form-entries-api.ts'
@@ -131,6 +134,7 @@ import { createMediaLibraryRoutes } from './remote-media-library.ts'
 import { createMemberRoutes } from './remote-members.ts'
 import { createMembersFileRoutes } from './remote-members-file.ts'
 import { createMembersHeldRoutes } from './remote-members-held.ts'
+import { REMOTE_API_PATH, REMOTE_DISCOVERY_PATH } from './remote-paths.ts'
 import type { PeopleExchange } from './remote-people.ts'
 import { createPublishedRoutes } from './remote-published.ts'
 import { createReceivedRoutes } from './remote-received.ts'
@@ -142,11 +146,11 @@ import { createUserRoutes } from './remote-users.ts'
 import { type RemoteWebhooksHost, WEBHOOKS } from './remote-webhooks.ts'
 import { createWorkspaceRoutes, type WorkspaceRouteOptions } from './remote-workspaces.ts'
 import { any, lockGate, mount, type RouteTable, read, routeTable, write } from './route-table.ts'
+import { askFor, inTheWayOfJob } from './scheduled-in-main.ts'
 import { publishSchema, type SchemaStore } from './schema-store.ts'
 import { openSecret, sealSecret, usableSecretKey } from './secrets.ts'
 import type { SettingsScope } from './settings-edits.ts'
 import { exportSite } from './site-file.ts'
-import { REMOTE_DISCOVERY_PATH } from './site-public.ts'
 import { replaceSummary } from './site-replace.ts'
 import { SITE_SEARCHES, type SiteSearchesHost } from './site-searches.ts'
 import { createSiteTablesRoutes, type TablesSource } from './site-tables.ts'
@@ -164,8 +168,7 @@ import { workspaceHeaderOf } from './workspace-header.ts'
 import { lockedRefusal, mayUse, STAGED_WHOLE, sentReadOnly } from './workspaces.ts'
 
 export const REMOTE_PROTOCOL_VERSION = '1'
-export { REMOTE_DISCOVERY_PATH }
-export const REMOTE_API_PATH = '/crombolo/remote/v1'
+export { REMOTE_API_PATH, REMOTE_DISCOVERY_PATH }
 
 /** How long a finished job's file stays downloadable, and its row with it. */
 const JOB_FILE_SECONDS = 60 * 60
@@ -206,6 +209,8 @@ export interface RemoteOptions {
   /** Story 602: the analytics tool's setup and figures. */
   analytics?: AnalyticsHost
   synonyms?: SynonymsHost
+  /** Story 799: what drew a page, for `crombolo content inspect`. */
+  developerTools?: () => DeveloperTools
   /** Story 708: the environment's webhooks, for `crombolo webhooks`. */
   webhooks?: RemoteWebhooksHost
   /** Something was queued for search to index. */
@@ -302,6 +307,8 @@ interface Problem {
   title: string
   detail?: string
   items?: string[]
+  /** Each conflict with one scheduled before it (story 789). */
+  conflicts?: unknown[]
 }
 
 const problem = (status: number, body: Problem) =>
@@ -419,6 +426,7 @@ export function createRemote(options: RemoteOptions): Remote {
       ...(options.analytics ? [ANALYTICS] : []),
       ...(options.synonyms ? [SYNONYMS] : []),
       ...(options.webhooks ? [WEBHOOKS] : []),
+      ...(options.developerTools ? [CONTENT_INSPECT] : []),
       ...searchIndexRoutes.capabilities,
       ...(options.operations ? ['content-history', 'recycle-bin'] : []),
       ...(approvalRoutes?.capabilities ?? []),
@@ -984,14 +992,19 @@ export function createRemote(options: RemoteOptions): Remote {
         await work()
       } catch (error) {
         await jobs
-          .update(id, {
-            state: 'failed',
-            problem: {
-              code: 'failed',
-              title: 'The job failed',
-              detail: error instanceof Error ? error.message : String(error),
-            },
-          })
+          .update(
+            id,
+            error instanceof InTheWayError
+              ? { state: 'refused', stage: null, problem: inTheWayOfJob(error) }
+              : {
+                  state: 'failed',
+                  problem: {
+                    code: 'failed',
+                    title: 'The job failed',
+                    detail: error instanceof Error ? error.message : String(error),
+                  },
+                },
+          )
           .catch(() => {})
       }
     })()
@@ -1726,6 +1739,7 @@ export function createRemote(options: RemoteOptions): Remote {
         title: "Reverting that run changes this site's structure",
         detail: 'It needs CROMBOLO_REMOTE_ACCESS=all and Crombolo.Remote.ApplyTypes.',
       })
+    await askOfRevert(db, config, runId)
     const result = await revertRun(db, runId, {
       force: body.force === true,
       nodeId: config.nodeId,
@@ -2236,6 +2250,14 @@ export function createRemote(options: RemoteOptions): Remote {
     any(`${WEBHOOKS}/*rest`, 'allowed', ({ request, principal }, { rest }) =>
       options.webhooks ? options.webhooks.handle(request, rest ?? '', principal) : nothingHere(),
     ),
+    // Story 799: it changes nothing a visitor or an editor sees, so a locked site allows it.
+    any('inspect/*rest', 'allowed', async ({ request, url, principal }, { rest }) =>
+      options.developerTools
+        ? options
+            .developerTools()
+            .routes.handle(request, `inspect/${rest ?? ''}`, { request, url, principal }, gate)
+        : nothingHere(),
+    ),
     // Finding pages by their facts (story 183), as the signed-in user, as in the back office.
     write('POST', 'content/query', 'allowed', async ({ request, principal }) => {
       if (!hasSection(principal, 'site'))
@@ -2507,6 +2529,7 @@ export function createRemote(options: RemoteOptions): Remote {
       if (!settings.enabled) return notEnabled()
       // A CI token is good here and nowhere else; a person's is the back office's own.
       const principal = (await ci.principalOf(request)) ?? (await options.authenticate(request))
+      askFor(principal)
       if (!principal)
         return problem(401, {
           code: 'sign-in-required',

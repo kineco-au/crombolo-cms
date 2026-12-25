@@ -1,12 +1,10 @@
 /** Settings → Search, Site search (story 629): whether it is ready, reloading it, and how far that is. */
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
+import { callerOf } from './api.js'
 import { askAgainIn, siteSearchSays } from './site-search-status-model.js'
 
-const address = () => {
-  const href = document.querySelector('base')?.getAttribute('href') ?? '/umbraco/'
-  return `${href.replace(/\/$/, '')}/crombolo/api/site-search`
-}
+const ask = callerOf('site-search', { strict: true })
 
 const ICONS = {
   ready: 'icon-check',
@@ -37,17 +35,11 @@ export default class CromboloSiteSearchStatusElement extends UmbLitElement {
   async #ask(method = 'GET') {
     clearTimeout(this.#timer)
     try {
-      const response = await fetch(address(), {
-        method,
-        credentials: 'include',
-        headers: { accept: 'application/json' },
-      })
-      // 409: someone else has just started one, which the next answer shows.
-      if (response.status === 409) return await this.#ask()
-      if (!response.ok) throw new Error()
-      this._state = await response.json()
+      this._state = await ask('', { method })
       this._message = undefined
-    } catch {
+    } catch (error) {
+      // 409: someone else has just started one, which the next answer shows.
+      if (error.status === 409) return await this.#ask()
       this._message =
         method === 'POST' ? 'Site search was not reloaded.' : 'Site search could not be checked.'
     }

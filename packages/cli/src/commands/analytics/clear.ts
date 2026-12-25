@@ -22,7 +22,7 @@ export default class AnalyticsClear extends BaseCommand {
   ]
   static override flags = {
     tool: Flags.string({
-      summary: 'the tool, by its name: plausible; the only one when left out',
+      summary: 'the tool, by its name: plausible or google-analytics; the only one when left out',
       helpValue: '<tool>',
     }),
     yes: Flags.boolean({ summary: "don't ask" }),

@@ -20,6 +20,7 @@ import {
 } from '@crombolo/schema'
 import { recordEdit } from './adapters/change-recording.ts'
 import { type MovedFile, moveFiles } from './file-moves.ts'
+import { filesInTheWay } from './scheduled-in-main.ts'
 import type { FileAnswer, TypeFilesOptions } from './type-files.ts'
 
 /** What a type may become: for each other kind, what stops it and what it would lose. */
@@ -157,10 +158,17 @@ export async function changeKind(
   const dirs = { schemaDir: options.schemaDir, componentsDir: options.componentsDir }
   const before = readFileSync(at.file, 'utf8')
   const text = changeKindText(at.def, at.model, kind, definitionPlaces(at.loaded, dirs))
-  writeFileSync(at.file, text)
   const moved: MovedFile[] = []
   let removed: { file: string; text: string } | undefined
   const sharedAt = join(options.componentsDir, 'shared', `${at.type.alias}.tsx`)
+  const goes = kind === 'compositions' ? at.template : undefined
+  await filesInTheWay(options.db, [
+    { path: shown(options, at.file), before, after: text },
+    ...(goes
+      ? [{ path: shown(options, goes), before: readFileSync(goes, 'utf8'), after: null }]
+      : []),
+  ])
+  writeFileSync(at.file, text)
   if (kind === 'compositions' && at.template) {
     if (choice === 'keep') {
       if (existsSync(sharedAt)) {

@@ -18,7 +18,7 @@ import {
   settingsProblems,
   withExtensionStores,
 } from '@crombolo/core'
-import { type Db, now } from '@crombolo/data'
+import { type Db, now } from '@crombolo/data/store'
 import {
   EXTENSION_FIELD_UNCHECKED,
   type ExtensionFieldReady,

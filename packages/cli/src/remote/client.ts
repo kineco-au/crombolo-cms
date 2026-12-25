@@ -14,6 +14,7 @@ import {
   saveSignIn,
 } from '@crombolo/server/remote-credentials'
 import { BUNDLE_FORMAT_VERSION, OLDEST_BUNDLE_FORMAT_VERSION } from '@crombolo/transfer'
+import { acceptHeaders } from '../support/accept.ts'
 
 export const PROTOCOL_VERSION = '1'
 
@@ -72,11 +73,14 @@ export interface Problem {
   title: string
   detail?: string
   items?: string[]
+  /** Each scheduled workspace a change is in the way of, and what (story 789). */
+  scheduled?: unknown[]
 }
 
 export class RemoteError extends Error {
   constructor(readonly problem: Problem) {
-    super(problem.detail ? `${problem.title}: ${problem.detail}` : problem.title)
+    const { title, detail } = problem
+    super(detail ? (detail.startsWith(title) ? detail : `${title}: ${detail}`) : title)
   }
 }
 
@@ -372,6 +376,7 @@ export class RemoteClient {
         })
       const headers = new Headers(init.headers)
       headers.set('authorization', `Bearer ${token}`)
+      for (const [name, value] of Object.entries(acceptHeaders())) headers.set(name, value)
       return this.#http(url, { ...init, headers })
     }
     const first = await attempt(false)
@@ -487,13 +492,16 @@ export class TimedOut extends Error {
 }
 
 export async function problemOf(response: Response): Promise<RemoteError> {
-  const body = (await response.json().catch(() => ({}))) as Partial<Problem>
+  const body = (await response.json().catch(() => ({}))) as Partial<Problem> & {
+    operationStatus?: string
+  }
   return new RemoteError({
     status: response.status,
-    code: body.code ?? `http-${response.status}`,
+    code: body.code ?? body.operationStatus ?? `http-${response.status}`,
     title: body.title ?? `The remote answered ${response.status}`,
     ...(body.detail ? { detail: body.detail } : {}),
     ...(body.items ? { items: body.items } : {}),
+    ...(body.scheduled ? { scheduled: body.scheduled } : {}),
   })
 }
 

@@ -6,6 +6,7 @@
  */
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
+import { base, callerOf } from './api.js'
 import {
   arrivalText,
   connectionLines,
@@ -18,29 +19,16 @@ import {
   when,
 } from './commerce-dashboard-words.js'
 
-const base = () =>
-  (document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(/\/$/, '')
-
-const api = () => `${base()}/crombolo/api/commerce`
+const ask = callerOf('commerce', { otherwise: 'The shop is not answering.' })
 
 const pageLink = (page) =>
   html`<a href=${`${base()}/section/content/workspace/document/edit/${page.key}`}>${page.name || 'Untitled page'}</a>`
 
-async function call(path, init) {
-  let response
-  try {
-    response = await fetch(`${api()}/${path}`, {
-      credentials: 'include',
-      headers: { accept: 'application/json' },
-      ...init,
-    })
-  } catch {
-    throw new Error('The site could not be reached.')
-  }
-  const body = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(body.message || 'The shop is not answering.')
-  return body
-}
+const call = (path, init) =>
+  ask(`/${path}`, init).catch((error) => {
+    if (error.status === undefined) throw new Error('The site could not be reached.')
+    throw error
+  })
 
 export default class CromboloCommerceDashboardElement extends UmbLitElement {
   static properties = {

@@ -1,6 +1,7 @@
 import { Args } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
+import { acceptFlag } from '../../support/accept.ts'
 import { dryRun } from '../../support/flags.ts'
 import { workspaceField, workspaceFlag } from '../../support/in-workspace.ts'
 import { refersToLibrary } from '../../support/library.ts'
@@ -27,7 +28,7 @@ export default class ContentSort extends BaseCommand {
       description: 'a page under it, by name, path or uuid; name more after it',
     }),
   }
-  static override flags = { 'dry-run': dryRun, workspace: workspaceFlag }
+  static override flags = { accept: acceptFlag, 'dry-run': dryRun, workspace: workspaceFlag }
   static override access = 'site' as const
   static override section = 'site' as const
   static override spec = {

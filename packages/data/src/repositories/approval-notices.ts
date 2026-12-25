@@ -27,7 +27,7 @@ export interface ApprovalNotice {
    * What went ahead: a workspace merged, a page written in Main, or (story 684) an item of a
    * kind a workflow covers, a media or Library item or a file, written there.
    */
-  subject: { kind: 'workspace' | 'page' | 'item'; key: string; name: string }
+  subject: { kind: 'workspace' | 'page' | 'item' | 'release'; key: string; name: string }
   /** The workflows it went ahead without, by name. */
   workflows: string[]
   reason: string
@@ -112,7 +112,9 @@ export class ApprovalNoticeRepository {
       goLiveAt: DbDate.fromDb(row.go_live_at) ?? null,
       subject: {
         kind:
-          row.subject_kind === 'page' || row.subject_kind === 'item'
+          row.subject_kind === 'page' ||
+          row.subject_kind === 'item' ||
+          row.subject_kind === 'release'
             ? row.subject_kind
             : 'workspace',
         key: normaliseUuid(String(row.subject_key)),

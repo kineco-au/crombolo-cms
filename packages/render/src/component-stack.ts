@@ -5,7 +5,7 @@
  * calls for each component.
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { type Child, COMPONENT_TRACKER, isPromise } from './jsx-runtime.ts'
+import { isPromise } from './jsx-runtime.ts'
 
 const STACK = Symbol.for('crombolo.componentStack')
 const owners = new AsyncLocalStorage<readonly string[]>()
@@ -35,14 +35,14 @@ export function trackComponent<T>(name: string, call: () => T): T {
   }
 }
 
-/** Starts recording component stacks in this process. */
-export function enableComponentStack(): void {
-  ;(globalThis as Record<symbol, unknown>)[COMPONENT_TRACKER] = (name: string, call: () => Child) =>
-    trackComponent(name, call)
-}
+const ON = Symbol.for('crombolo.componentStacks')
 
-function tracking(): boolean {
-  return (globalThis as Record<symbol, unknown>)[COMPONENT_TRACKER] !== undefined
+/** Whether component stacks are recorded in this process. */
+export const tracking = (): boolean => (globalThis as Record<symbol, unknown>)[ON] === true
+
+/** Turns component stacks on in this process; `enableComponentStack` has the runtime ask for them. */
+export function recordStacks(): void {
+  ;(globalThis as Record<symbol, unknown>)[ON] = true
 }
 
 /** The components that were rendering when this was thrown, outermost first. */

@@ -6,6 +6,7 @@
  * live-side section opens, or as Try again is pressed. docs/backoffice-hosting.md, "The two
  * sides".
  */
+import { callerOf } from './api.js'
 import {
   backOfficeBase,
   below,
@@ -19,28 +20,13 @@ import {
   withSide,
 } from './sides.js'
 
-const base = () =>
-  (globalThis.document?.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(
-    /\/$/,
-    '',
-  )
-
-export const LIVE_SITE_ENDPOINT = () => `${base()}/crombolo/api/live-site`
-
-const ask = async (fetcher, init = {}) => {
-  const path = init.method === 'POST' ? '/check' : ''
-  const response = await fetcher(`${LIVE_SITE_ENDPOINT()}${path}`, {
-    credentials: 'include',
-    headers: { accept: 'application/json' },
-    ...init,
-  }).catch(() => undefined)
-  if (!response?.ok) return null
-  const answer = await response.json().catch(() => null)
+const ask = async (send, path = '', init = undefined) => {
+  const answer = await callerOf('live-site', { send })(path, init).catch(() => null)
   return answer?.names ? answer : null
 }
 
 /** What this site last learned of the live site, or null where none is named. */
-export const readLiveSite = (fetcher = fetch) => ask(fetcher)
+export const readLiveSite = (send) => ask(send)
 
 let reading
 
@@ -80,7 +66,7 @@ export function checkLiveSite(options = {}) {
   const now = Date.now()
   if (!options.fresh && checking && now - checkedAt < CHECK_SHARED_MS) return checking
   checkedAt = now
-  checking = ask(options.fetcher ?? fetch, { method: 'POST' }).then((answer) => {
+  checking = ask(options.fetcher, '/check', { method: 'POST' }).then((answer) => {
     const next = answer ?? (current ? { ...current, state: 'not-answering' } : null)
     liveSiteState.set(next)
     return next

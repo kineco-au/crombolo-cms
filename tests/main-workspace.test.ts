@@ -12,6 +12,7 @@ import {
   cromboloPlan,
   type Db,
   DbDate,
+  developerReportsMigration,
   entryAnswersMarkedMigration,
   entryWorkMigration,
   formsTablesDroppedMigration,
@@ -28,6 +29,7 @@ import {
   pageRequestsRemovedMigration,
   remoteTrustGroupsMigration,
   rolledBackToMigration,
+  scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
   translationServiceMigration,
@@ -35,7 +37,6 @@ import {
   webhooksInDatabaseMigration,
   workflowsInMainMigration,
   workspaceActionsMigration,
-  workspaceGoLiveMigration,
   workspaceHandoversMigration,
   workspaceHoldsMigration,
   workspaceMarksMigration,
@@ -166,7 +167,7 @@ describe(`migration 137 (${dialectUnderTest})`, () => {
     await undoMainWorkspace(db)
     // Undoing 137 undoes what came after it too.
     await db.exec(
-      'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [
         mainWorkspaceMigration.from,
         mainWorkspaceMigration.to,
@@ -196,7 +197,8 @@ describe(`migration 137 (${dialectUnderTest})`, () => {
         entryWorkMigration.to,
         formsTablesDroppedMigration.to,
         workspaceHoldsMigration.to,
-        workspaceGoLiveMigration.to,
+        scheduledClashesMigration.to,
+        developerReportsMigration.to,
       ],
     )
     await migrate(db, cromboloPlan, { by: 'test' })

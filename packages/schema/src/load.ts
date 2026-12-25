@@ -16,7 +16,7 @@ import {
   OLD_LAYOUT_MESSAGE,
   type SchemaWorkflow,
 } from '@crombolo/core'
-import { SYSTEM_CONTENT_TYPES, SYSTEM_MEDIA_TYPES } from '@crombolo/data'
+import { SYSTEM_CONTENT_TYPES, SYSTEM_MEDIA_TYPES } from '@crombolo/data/store'
 import { BUILTIN_DATA_TYPES } from './builtin.ts'
 import {
   canonicalContentType,

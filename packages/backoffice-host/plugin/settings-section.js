@@ -21,6 +21,7 @@ import { UmbRouteNotFoundElement } from '@umbraco-cms/backoffice/router'
 import { UmbTextStyles } from '@umbraco-cms/backoffice/style'
 import { aliasToPath, pathFolderName } from '@umbraco-cms/backoffice/utils'
 import { UmbViewController } from '@umbraco-cms/backoffice/view'
+import { callerOf } from './api.js'
 import {
   ADVANCED_MENU,
   advancedTool,
@@ -39,18 +40,11 @@ import { SPLIT_STYLES, savedPosition, savePosition } from './section-split.js'
 import './settings-card.js'
 import { liveSiteState } from './live-site.js'
 
-const base = () =>
-  (document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(/\/$/, '')
+const readAttention = callerOf('settings-attention', { strict: true })
 
 /** The cards whose feature needs a secret that is not set, each with what to say (story 602). */
-const attention = async () => {
-  const response = await fetch(`${base()}/crombolo/api/settings-attention`, {
-    credentials: 'include',
-    headers: { accept: 'application/json' },
-  })
-  if (!response.ok) throw new Error(`settings-attention responded ${response.status}`)
-  return new Map((await response.json()).items.map((item) => [item.card, item.reason]))
-}
+const attention = async () =>
+  new Map((await readAttention()).items.map((item) => [item.card, item.reason]))
 
 const menuOf = (manifest, menu) => manifest.meta?.menus?.includes(menu) === true
 

@@ -15,6 +15,7 @@ import { bootstrapDatabase, siteDocumentOperations } from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
 import { chooseSite } from '../profiles/choose.ts'
+import { acceptFlag } from './accept.ts'
 import { approvalHint, commandActor } from './acting.ts'
 import { many } from './flags.ts'
 import {
@@ -37,6 +38,7 @@ export const publishArgs = {
 }
 
 export const publishFlags = {
+  accept: acceptFlag,
   descendants: Flags.boolean({ summary: 'the branch below it too' }),
   culture: many('only this culture; repeatable', '<iso>'),
   at: Flags.string({ summary: 'schedule it for this time instead', helpValue: '<time>' }),

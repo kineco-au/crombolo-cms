@@ -3,6 +3,7 @@ import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
 import { hostedOrHere, profileArg } from '../../profiles/choose.ts'
+import { acceptFlag } from '../../support/accept.ts'
 import { cliActor, remoteBundles, withLocalBundles } from '../../support/bundles.ts'
 import { confirm } from '../../support/prompt.ts'
 import { profileFlags } from '../../support/remote.ts'
@@ -20,6 +21,7 @@ export default class ExtensionUninstall extends BaseCommand {
     name: Args.string({ required: true, description: 'the package name' }),
   }
   static override flags = {
+    accept: acceptFlag,
     ...profileFlags,
     'drop-data': Flags.boolean({
       summary: 'delete its tables and its data folder too, with no backup; kept otherwise',

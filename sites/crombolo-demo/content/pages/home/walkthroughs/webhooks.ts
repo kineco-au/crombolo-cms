@@ -4,7 +4,7 @@ import { walkthroughPage } from '../../../../components/content-types/walkthroug
 
 export default page(walkthroughPage, {
   name: { 'en-US': 'Webhooks', 'es-ES': 'Webhooks' },
-  order: 15,
+  order: 17,
   values: {
     umbracoUrlName: 'webhooks',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/webhooks.md`,

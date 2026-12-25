@@ -4,6 +4,7 @@ import { bootstrapDatabase } from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import * as ops from '../../operations/commands.ts'
+import { acceptFlag } from '../../support/accept.ts'
 import {
   counted,
   describeBundle,
@@ -51,6 +52,7 @@ export default class SiteImport extends BaseCommand {
     }),
   }
   static override flags = {
+    accept: acceptFlag,
     replace: Flags.boolean({
       summary: 'replace this site: what it loses is recycled',
     }),

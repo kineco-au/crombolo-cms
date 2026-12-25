@@ -17,6 +17,7 @@ import {
 } from '@crombolo/core'
 import {
   appendCacheInstruction,
+  askAhead,
   ContentTypeRepository,
   type Db,
   DocumentRepository,
@@ -374,6 +375,7 @@ export function createMediaOperations(options: MediaOperationsOptions) {
   ): Promise<string | undefined> => {
     if (inline || !options.background || rows.length === 0) return undefined
     if ((await branchSize(rows)) <= largeBranch) return undefined
+    await askAhead(db, rows, job === MEDIA_JOBS.move)
     const by: QueuedBy = { name: actorName(actor), userKey: actorUserKey(actor) }
     return options.background(by.name).enqueue(job, { ...payload, by })
   }

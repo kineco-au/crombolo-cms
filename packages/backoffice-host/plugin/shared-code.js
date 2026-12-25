@@ -6,8 +6,8 @@
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { UMB_MENU_CONTEXT } from '@umbraco-cms/backoffice/menu'
+import { managementUrl, workspaceHeaders } from './api.js'
 import { sharedCodeCount } from './shared-code-count.js'
-import { workspaceHeaders } from './workspace-client.js'
 
 /** The menu whose items are the three trees. */
 export const CODE_TREES = { type: 'menu', alias: 'Umb.Menu.Templating', name: 'Shared code' }
@@ -15,9 +15,6 @@ export const CODE_TREES = { type: 'menu', alias: 'Umb.Menu.Templating', name: 'S
 /** Whether an address opens one of this row's files, which keeps the row open. */
 export const opensSharedCode = (pathname) =>
   /\/workspace\/(partial-view|stylesheet|script)(-root|-folder)?\//.test(pathname)
-
-const API = () =>
-  `${(document.querySelector('base')?.getAttribute('href') ?? '/crombolo/').replace(/\/$/, '')}/management/api/v1`
 
 export class CromboloSharedCodeElement extends UmbLitElement {
   static properties = {
@@ -41,7 +38,7 @@ export class CromboloSharedCodeElement extends UmbLitElement {
   #count = async () => {
     this._count = await sharedCodeCount(
       (url) => fetch(url, { credentials: 'include', headers: workspaceHeaders() }),
-      API(),
+      managementUrl(),
     )
   }
 

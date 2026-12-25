@@ -47,6 +47,7 @@ export default class TypesPropertyAdd extends BaseCommand {
     tab: Flags.string({ summary: 'the tab it goes in', helpValue: '<tab>' }),
     ...fieldFlags(false),
     ...editFlags,
+    accept: fieldFlags(false).accept,
   }
   static override access = 'site' as const
   static override section = 'settings' as const

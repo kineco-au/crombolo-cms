@@ -2,26 +2,17 @@
  * Settings → Schema's calls (story 342): the waiting import, an upload, and
  * applying or discarding it. The cookie carries the session.
  */
+import { apiUrl, callerOf, settled } from './api.js'
 
-const base = () =>
-  `${(document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(/\/$/, '')}/crombolo/api/schema-transfer`
+export const exportUrl = () => apiUrl('schema-transfer', '/export')
 
-export const exportUrl = () => `${base()}/export`
+const ask = callerOf('schema-transfer', {
+  otherwise: (status) => `The schema import answered ${status}.`,
+})
 
-async function call(path, init = {}) {
-  const response = await fetch(`${base()}${path}`, {
-    credentials: 'include',
-    ...init,
-    headers: { accept: 'application/json', ...(init.headers ?? {}) },
-  })
-  const body = await response.json().catch(() => ({}))
-  if (!response.ok)
-    return {
-      ok: false,
-      message: body.message ?? `The schema import answered ${response.status}.`,
-      problems: body.problems ?? [],
-    }
-  return { ok: true, ...body }
+async function call(path, init) {
+  const { ok, message, body } = await settled(ask(path, init))
+  return ok ? { ok, ...body } : { ok, message, problems: body?.problems ?? [] }
 }
 
 /** The import waiting for approval, if any, and whether this site takes imports. */

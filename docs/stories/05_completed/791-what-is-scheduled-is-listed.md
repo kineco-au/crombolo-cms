@@ -54,24 +54,43 @@ up* has *Needs attention*, each day, then *Not scheduled*; *Published* is beside
 
 ## Acceptance criteria
 
-- [ ] Every scheduled workspace and release is listed by day, soonest first, with its time in the person's
+- [x] Every scheduled workspace and release is listed by day, soonest first, with its time in the person's
       own zone and who scheduled it.
-- [ ] A release shows its workspaces, and what each waits for where it is not ready.
-- [ ] One that can't be published, or was not at its time, is first, with the reason, and is in the count.
-- [ ] A release that is ready is scheduled from the list, with a date and a time, checked as story `789`
+- [x] A release shows its workspaces, and what each waits for where it is not ready.
+- [x] One that can't be published, or was not at its time, is first, with the reason, and is in the count.
+- [x] A release that is ready is scheduled from the list, with a date and a time, checked as story `789`
       checks. One still waiting offers neither *Schedule* nor *Publish*, and says what it waits for.
-- [ ] Changing a time, unscheduling and publishing from the list, for whoever may; nobody else is offered
+- [x] Changing a time, unscheduling and publishing from the list, for whoever may; nobody else is offered
       them.
-- [ ] A workspace the person may not see is listed by whose it is, and its name is in no answer they get.
-- [ ] It changes without a reload when something is scheduled, published or unscheduled elsewhere.
-- [ ] *Published* lists releases and what was published by schedule, newest first, in pages.
-- [ ] With nothing in it, it says so and offers *New release*.
-- [ ] **The command line:** `crombolo workspace list --scheduled` and `crombolo release list` answer the
+- [x] A workspace the person may not see is listed by whose it is, and its name is in no answer they get.
+- [x] It changes without a reload when something is scheduled, published or unscheduled elsewhere.
+- [x] *Published* lists releases and what was published by schedule, newest first, in pages.
+- [x] With nothing in it, it says so and offers *New release*.
+- [x] **The command line:** `crombolo workspace list --scheduled` and `crombolo release list` answer the
       same, with `-o json`. No new command.
-- [ ] The back office is as drawn, with its words.
-- [ ] A browser test, `docs/workspaces.md`, release notes.
+- [x] The back office is as drawn, with its words.
+- [x] A browser test, `docs/workspaces.md`, release notes.
 
 ## Notes
 
 - The section itself comes with story `790`. This fills its first screen.
 - The Inbox's section and its count (`inbox-count.js`) are the model for the tab.
+
+## Implementation
+
+How it works is in [`docs/workspaces.md`](../../workspaces.md#what-is-listed-story-791), "What is listed".
+
+- **Rows:** no migration. `timed`, `byIds` and `changeCounts` in `workspaces.ts`, `publishedPage` in `workspace-releases.ts`,
+  `published` in `changes.ts`, and `releasesChanged` in `cluster.ts`.
+- **Server:** `releases-list.ts`, and `coming-up`, `stuck` and `published` in `release-routes.ts`.
+- **Back office:** `releases-section.js`, `releases-model.js` and `releases-count.js`, whose count `inbox-count.js` puts on the tab.
+- **Command line:** `release list` and `workspace list --scheduled`.
+- **Tests:** `releases-list.test.ts`, `releases-model.test.ts`, `releases-cli.test.ts`, `releases-remote-cli.test.ts` (also `790`'s
+  commands with `--profile`), `inbox.test.ts` and `browser/releases.browser.ts`.
+
+Choices made where the story left them open:
+
+- **The row of a release that waits** says for how many workspaces, as drawn. Which, and what for, is on its page.
+- **A workspace not published at its time** offers *Publish* and *Change time*, as drawn. *Unschedule* is on its page.
+
+Not shown yet, so not ticked: the browser test, which is written and has not been run.

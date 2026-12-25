@@ -168,7 +168,7 @@
         {
           "name": "--tool",
           "type": "string",
-          "description": "the tool, by its name: plausible; the one counting when left out"
+          "description": "the tool, by its name: plausible or google-analytics; the one counting when left out"
         },
         {
           "name": "--profile",
@@ -291,7 +291,7 @@
         {
           "name": "--tool",
           "type": "string",
-          "description": "the tool, by its name: plausible; the only one when left out"
+          "description": "the tool, by its name: plausible or google-analytics; the only one when left out"
         },
         {
           "name": "--yes",
@@ -427,7 +427,7 @@
           "name": "tool",
           "type": "string",
           "required": true,
-          "description": "the tool, by its name: plausible"
+          "description": "the tool, by its name: plausible or google-analytics"
         },
         {
           "name": "--profile",
@@ -900,7 +900,7 @@
         {
           "name": "--tool",
           "type": "string",
-          "description": "the tool, by its name: plausible; the only one when left out"
+          "description": "the tool, by its name: plausible or google-analytics; the only one when left out"
         },
         {
           "name": "--value",
@@ -1211,6 +1211,12 @@
           "type": "string",
           "required": true,
           "description": "the workspace sent for approval, by its name or key"
+        },
+        {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
           "name": "--profile",
@@ -1774,6 +1780,12 @@
           "name": "--workspace",
           "type": "string",
           "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
           "name": "--without-approval",
@@ -2788,6 +2800,12 @@
       ],
       "args": [
         {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+        },
+        {
           "name": "--by",
           "type": "string",
           "required": true,
@@ -3527,6 +3545,12 @@
           "description": "in this workspace, by its name or key, opened if there is none; main for the site"
         },
         {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+        },
+        {
           "name": "--without-approval",
           "type": "boolean",
           "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
@@ -3644,6 +3668,12 @@
           "description": "the page: a path or a uuid; a uuid on a hosted site"
         },
         {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+        },
+        {
           "name": "--workspace",
           "type": "string",
           "description": "in this workspace, by its name or key, opened if there is none; main for the site"
@@ -3754,6 +3784,12 @@
           "type": "string",
           "required": true,
           "description": "the page: a path or a uuid; a uuid on a hosted site"
+        },
+        {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
           "name": "--group",
@@ -3980,6 +4016,12 @@
           "description": "put it last"
         },
         {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+        },
+        {
           "name": "--culture",
           "type": "string",
           "description": "the language the values and name are in, for a page that varies by language"
@@ -4082,6 +4124,12 @@
           "description": "put it last"
         },
         {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+        },
+        {
           "name": "--culture",
           "type": "string",
           "description": "the language the values and name are in, for a page that varies by language"
@@ -4162,6 +4210,12 @@
           "type": "string",
           "required": true,
           "description": "the block: its alias or its key"
+        },
+        {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
           "name": "--culture",
@@ -4264,6 +4318,12 @@
           "name": "--alias",
           "type": "string",
           "description": "its alias; \"\" for none"
+        },
+        {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
           "name": "--culture",
@@ -5462,6 +5522,12 @@
           "description": "the page: a path or a uuid; library:/… for a Library element"
         },
         {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+        },
+        {
           "name": "--to",
           "type": "string",
           "required": true,
@@ -5529,6 +5595,12 @@
           "type": "string",
           "required": true,
           "description": "the page: a path or a uuid; name more after it"
+        },
+        {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
           "name": "--dry-run",
@@ -6333,6 +6405,197 @@
       "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
     },
     {
+      "name": "content inspect",
+      "description": "what drew a page: its components, their files, props and times",
+      "effects": "read_only",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "version",
+          "type": "integer",
+          "description": "raised when a part changes its meaning"
+        },
+        {
+          "name": "id",
+          "type": "string"
+        },
+        {
+          "name": "made",
+          "type": "string"
+        },
+        {
+          "name": "page",
+          "type": "object",
+          "fields": [
+            {
+              "name": "key",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            },
+            {
+              "name": "type",
+              "type": "string"
+            },
+            {
+              "name": "culture",
+              "type": "string",
+              "nullable": true
+            },
+            {
+              "name": "url",
+              "type": "string",
+              "nullable": true
+            }
+          ]
+        },
+        {
+          "name": "workspace",
+          "type": "object",
+          "nullable": true,
+          "description": "null in Main",
+          "fields": [
+            {
+              "name": "key",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "description": "drawn, outcome, failed or noTemplate"
+        },
+        {
+          "name": "outcome",
+          "type": "object",
+          "description": "the redirect or refusal its code answered with",
+          "fields": [
+            {
+              "name": "status",
+              "type": "integer"
+            },
+            {
+              "name": "location",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "error",
+          "type": "object",
+          "description": "what a component threw",
+          "fields": [
+            {
+              "name": "message",
+              "type": "string"
+            },
+            {
+              "name": "location",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "ms",
+          "type": "number"
+        },
+        {
+          "name": "components",
+          "type": "array",
+          "description": "each with its drawings, and the components in it under children",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "kind",
+                "type": "string"
+              },
+              {
+                "name": "file",
+                "type": "string",
+                "nullable": true
+              },
+              {
+                "name": "extension",
+                "type": "string"
+              },
+              {
+                "name": "missing",
+                "type": "boolean"
+              },
+              {
+                "name": "changed",
+                "type": "boolean"
+              },
+              {
+                "name": "drawings",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "name": "children",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "page",
+          "type": "string",
+          "required": true,
+          "description": "the page: a path or a uuid"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "as this workspace has it, by its name or key"
+        },
+        {
+          "name": "--culture",
+          "type": "string",
+          "description": "in this language"
+        },
+        {
+          "name": "--components",
+          "type": "boolean",
+          "description": "the components that drew it, which is the default"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+    },
+    {
       "name": "content menu add",
       "description": "add an item to a menu: a page, a media item, an address, or a heading",
       "effects": "non_idempotent",
@@ -6407,6 +6670,12 @@
           "name": "--after",
           "type": "string",
           "description": "put it after this item"
+        },
+        {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
           "name": "--publish",
@@ -6494,6 +6763,12 @@
           "description": "put it at the top of the menu"
         },
         {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+        },
+        {
           "name": "--publish",
           "type": "boolean",
           "description": "publish the menu too, so templates and the Delivery API follow"
@@ -6557,6 +6832,12 @@
           "type": "string",
           "required": true,
           "description": "the item: its labels from the top, or its key"
+        },
+        {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
           "name": "--publish",
@@ -6648,6 +6929,12 @@
           "description": "the page: a path or a uuid; name more after it"
         },
         {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+        },
+        {
           "name": "--to",
           "type": "string",
           "required": true,
@@ -6715,6 +7002,12 @@
           "name": "--blueprint",
           "type": "string",
           "description": "the blueprint it starts from, by name or key"
+        },
+        {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
           "name": "--set",
@@ -6831,6 +7124,12 @@
           "type": "string",
           "required": true,
           "description": "the page: a path or a uuid"
+        },
+        {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
           "name": "--descendants",
@@ -7014,6 +7313,12 @@
           "description": "the version: its key, `previous` or `latest-published`"
         },
         {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+        },
+        {
           "name": "--culture",
           "type": "string[]",
           "description": "restore this language alone"
@@ -7167,6 +7472,12 @@
           "description": "a page under it, by name, path or uuid; name more after it"
         },
         {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+        },
+        {
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what it would do, and change nothing"
@@ -7246,6 +7557,12 @@
           "type": "string",
           "required": true,
           "description": "the page: a path or a uuid"
+        },
+        {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
           "name": "--descendants",
@@ -7382,6 +7699,12 @@
           "description": "the page: a path or a uuid"
         },
         {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+        },
+        {
           "name": "--descendants",
           "type": "boolean",
           "description": "the branch below it too"
@@ -7492,6 +7815,12 @@
           "type": "string",
           "required": true,
           "description": "the page: a path or a uuid; library:/… for a Library item"
+        },
+        {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
           "name": "--set",
@@ -7718,6 +8047,12 @@
           "description": "the .udt or .ts file"
         },
         {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+        },
+        {
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what it would do, and change nothing"
@@ -7795,6 +8130,12 @@
           "description": "the item's name"
         },
         {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+        },
+        {
           "name": "--parent",
           "type": "string",
           "description": "the item it goes under"
@@ -7837,6 +8178,12 @@
           "type": "string",
           "required": true,
           "description": "the item's name"
+        },
+        {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
           "name": "--children",
@@ -7885,6 +8232,12 @@
           "description": "what it is called from now on"
         },
         {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+        },
+        {
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what it would do, and change nothing"
@@ -7924,6 +8277,12 @@
           "type": "string",
           "required": true,
           "description": "the translation"
+        },
+        {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
           "name": "--culture",
@@ -9081,6 +9440,12 @@
           "description": "a package name, name@version, a packed .tgz, or with --code-into a site package"
         },
         {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+        },
+        {
           "name": "--grant",
           "type": "string[]",
           "description": "a permission it asks for; name every one"
@@ -9325,6 +9690,12 @@
           "description": "in this workspace, by its name or key, opened if there is none; main for the site"
         },
         {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+        },
+        {
           "name": "--without-approval",
           "type": "boolean",
           "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
@@ -9458,6 +9829,12 @@
           "description": "the package name"
         },
         {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+        },
+        {
           "name": "--profile",
           "type": "string",
           "description": "act on the site this profile names, rather than this one"
@@ -9534,6 +9911,12 @@
           "type": "string",
           "required": true,
           "description": "the installed package name"
+        },
+        {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
           "name": "--version",
@@ -9695,6 +10078,12 @@
           "description": "in this workspace, by its name or key, opened if there is none; main for the site"
         },
         {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+        },
+        {
           "name": "--without-approval",
           "type": "boolean",
           "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
@@ -9759,6 +10148,12 @@
           "name": "--workspace",
           "type": "string",
           "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
           "name": "--without-approval",
@@ -10843,6 +11238,12 @@
           "description": "the language code, such as fr-FR"
         },
         {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+        },
+        {
           "name": "--name",
           "type": "string",
           "description": "its name; from the code when absent"
@@ -10949,6 +11350,12 @@
           "description": "the language code, such as fr-FR"
         },
         {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+        },
+        {
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what would change, and change nothing"
@@ -11012,6 +11419,12 @@
           "type": "string",
           "required": true,
           "description": "the language code, such as fr-FR"
+        },
+        {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
           "name": "--name",
@@ -11318,6 +11731,12 @@
           "description": "in this workspace, by its name or key, opened if there is none; main for the site"
         },
         {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+        },
+        {
           "name": "--without-approval",
           "type": "boolean",
           "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
@@ -11421,6 +11840,12 @@
           "type": "string",
           "required": true,
           "description": "the media item: a path or a uuid; name more after it"
+        },
+        {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
           "name": "--dry-run",
@@ -11641,6 +12066,12 @@
           "description": "in this workspace, by its name or key, opened if there is none; main for the site"
         },
         {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+        },
+        {
           "name": "--without-approval",
           "type": "boolean",
           "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
@@ -11730,6 +12161,12 @@
           "name": "--workspace",
           "type": "string",
           "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
           "name": "--without-approval",
@@ -11878,6 +12315,12 @@
           "type": "string",
           "required": true,
           "description": "the media item: a path or a uuid; name more after it"
+        },
+        {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
           "name": "--to",
@@ -12169,6 +12612,12 @@
           "name": "--workspace",
           "type": "string",
           "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
           "name": "--without-approval",
@@ -13885,6 +14334,12 @@
       "confirmation_bypass_arg": "--yes",
       "args": [
         {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+        },
+        {
           "name": "--from",
           "type": "string",
           "description": "the site to copy, by its profile"
@@ -14061,6 +14516,12 @@
       "confirmation_bypass_arg": "--auto-approve",
       "args": [
         {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+        },
+        {
           "name": "--from",
           "type": "string",
           "description": "the site to copy, by its profile"
@@ -14198,6 +14659,12 @@
       ],
       "confirmation_bypass_arg": "--yes",
       "args": [
+        {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+        },
         {
           "name": "--content",
           "type": "boolean",
@@ -14378,6 +14845,12 @@
           "description": "the item: a key, the path it was at, or its name"
         },
         {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+        },
+        {
           "name": "--to",
           "type": "string",
           "description": "restore it here instead: a path or uuid, or / for the top level; a uuid on a hosted site"
@@ -14404,6 +14877,752 @@
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+    },
+    {
+      "name": "release add",
+      "description": "put workspaces in a release, all or none",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "release",
+          "type": "object",
+          "nullable": true,
+          "description": "key, name, state (empty, waiting, conflict, ready, scheduled, cannot-publish, not-published or published), says, what it waits for, goLive, workspaces and conflicts"
+        },
+        {
+          "name": "added",
+          "type": "boolean"
+        },
+        {
+          "name": "conflicts",
+          "type": "array",
+          "description": "where two of its workspaces change one thing differently: id, name, what, and sides, each a workspace and its value; --take answers them",
+          "items": {
+            "type": "object"
+          }
+        }
+      ],
+      "confirmation_bypass_arg": "--yes",
+      "args": [
+        {
+          "name": "release",
+          "type": "string",
+          "required": true,
+          "description": "the release, by its name or key"
+        },
+        {
+          "name": "workspaces",
+          "type": "string",
+          "required": true,
+          "description": "one or more, by name or key, separated by commas"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        },
+        {
+          "name": "--take",
+          "type": "string[]",
+          "description": "settle each conflict this workspace is in with its value, or one with <conflict>=<workspace>; repeatable"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "name each conflict, changing nothing"
+        },
+        {
+          "name": "--yes",
+          "type": "boolean",
+          "description": "take off the times these workspaces were scheduled for"
+        }
+      ],
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "conflict",
+        "refused",
+        "confirmation_required"
+      ]
+    },
+    {
+      "name": "release delete",
+      "description": "delete a release, leaving its workspaces as they are",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "release",
+          "type": "object",
+          "nullable": true,
+          "description": "key, name, state (empty, waiting, conflict, ready, scheduled, cannot-publish, not-published or published), says, what it waits for, goLive, workspaces and conflicts"
+        },
+        {
+          "name": "deleted",
+          "type": "boolean"
+        }
+      ],
+      "confirmation_bypass_arg": "--yes",
+      "args": [
+        {
+          "name": "release",
+          "type": "string",
+          "required": true,
+          "description": "the release, by its name or key"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "say what it would do, changing nothing"
+        },
+        {
+          "name": "--yes",
+          "type": "boolean",
+          "description": "delete it, rather than only saying what would happen"
+        }
+      ],
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "conflict",
+        "refused",
+        "confirmation_required"
+      ]
+    },
+    {
+      "name": "release list",
+      "description": "what is coming up, releases and workspaces scheduled on their own, and what was published last",
+      "effects": "read_only",
+      "cardinality": "bounded",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "releases",
+          "type": "array",
+          "description": "each not published yet, as `release show` gives it: first what can’t be, or was not, published, then soonest first, then those not scheduled",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "published",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "scheduled",
+          "type": "array",
+          "description": "each workspace scheduled on its own, in the same order: owner, changes, state and goLive, with its key and name only where you may open it",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "publishedWorkspaces",
+          "type": "array",
+          "description": "each workspace published at its time on its own, newest first: owner, changes, publishedAt and publishedBy, with its key and name only where you may open it",
+          "items": {
+            "type": "object"
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "refused"]
+    },
+    {
+      "name": "release new",
+      "description": "make a release: workspaces that go live together",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "release",
+          "type": "object",
+          "nullable": true,
+          "description": "key, name, state (empty, waiting, conflict, ready, scheduled, cannot-publish, not-published or published), says, what it waits for, goLive, workspaces and conflicts"
+        },
+        {
+          "name": "made",
+          "type": "boolean"
+        },
+        {
+          "name": "conflicts",
+          "type": "array",
+          "description": "where two of its workspaces change one thing differently: id, name, what, and sides, each a workspace and its value; --take answers them",
+          "items": {
+            "type": "object"
+          }
+        }
+      ],
+      "confirmation_bypass_arg": "--yes",
+      "args": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "what to call it"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        },
+        {
+          "name": "--add",
+          "type": "string",
+          "description": "the workspaces in it, by name or key, separated by commas"
+        },
+        {
+          "name": "--take",
+          "type": "string[]",
+          "description": "settle each conflict this workspace is in with its value, or one with <conflict>=<workspace>; repeatable"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "name each conflict, changing nothing"
+        },
+        {
+          "name": "--yes",
+          "type": "boolean",
+          "description": "take off the times these workspaces were scheduled for"
+        }
+      ],
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "conflict",
+        "refused",
+        "confirmation_required"
+      ]
+    },
+    {
+      "name": "release publish",
+      "description": "publish a release, all of it or none: a dry run says what it would do and runs the checks",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "release",
+          "type": "object",
+          "fields": [
+            {
+              "name": "key",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "published",
+          "type": "boolean"
+        },
+        {
+          "name": "blockers",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "changeId",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "goesLiveAt",
+          "type": "string",
+          "nullable": true,
+          "description": "with --at: when it goes live, or would"
+        },
+        {
+          "name": "goesLive",
+          "type": "array",
+          "description": "the pages it makes live (story 793)",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "cultures",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "comesDown",
+          "type": "array",
+          "description": "the pages it takes down",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "cultures",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "staysDown",
+          "type": "array",
+          "description": "the pages it changes that stay down",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "cultures",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "scheduled",
+          "type": "array",
+          "description": "the pages with a time of their own",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "cultures",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "inTheWay",
+          "type": "array",
+          "description": "each scheduled workspace it is in the way of (story 789): at, by, workspace where you may open it, and items; --accept scheduled goes ahead",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "scheduledConflicts",
+          "type": "array",
+          "description": "with --at: each conflict with one scheduled before it (story 789): id, name, what, with, mine and theirs; --settle answers each",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "warnings",
+          "type": "array",
+          "description": "the names pages could not have, and what they are called",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "nothingToDo",
+          "type": "boolean",
+          "description": "there when it changes nothing in Main"
+        }
+      ],
+      "confirmation_bypass_arg": "--yes",
+      "args": [
+        {
+          "name": "release",
+          "type": "string",
+          "required": true,
+          "description": "the release, by its name or key"
+        },
+        {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "say what it would do, changing nothing"
+        },
+        {
+          "name": "--yes",
+          "type": "boolean",
+          "description": "publish, rather than only saying what would"
+        },
+        {
+          "name": "--at",
+          "type": "string",
+          "description": "schedule it for this time instead, as an ISO date and time"
+        },
+        {
+          "name": "--accept-lossy",
+          "type": "string[]",
+          "description": "a change that loses data, removes or renames, by its id or kind; repeatable"
+        },
+        {
+          "name": "--settle",
+          "type": "string[]",
+          "description": "with --at: settle a conflict with one scheduled before it, by its id, or all=mine|theirs; repeatable"
+        }
+      ],
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused",
+        "conflict",
+        "confirmation_required"
+      ],
+      "outcomes": ["conflicts_found", "lossy_unaccepted"]
+    },
+    {
+      "name": "release remove",
+      "description": "take a workspace out of a release, leaving the rest as they are",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "release",
+          "type": "object",
+          "nullable": true,
+          "description": "key, name, state (empty, waiting, conflict, ready, scheduled, cannot-publish, not-published or published), says, what it waits for, goLive, workspaces and conflicts"
+        },
+        {
+          "name": "removed",
+          "type": "boolean"
+        }
+      ],
+      "args": [
+        {
+          "name": "release",
+          "type": "string",
+          "required": true,
+          "description": "the release, by its name or key"
+        },
+        {
+          "name": "workspace",
+          "type": "string",
+          "required": true,
+          "description": "the workspace, by its name or key"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "say what it would do, changing nothing"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused"]
+    },
+    {
+      "name": "release rename",
+      "description": "rename a release",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "release",
+          "type": "object",
+          "nullable": true,
+          "description": "key, name, state (empty, waiting, conflict, ready, scheduled, cannot-publish, not-published or published), says, what it waits for, goLive, workspaces and conflicts"
+        }
+      ],
+      "args": [
+        {
+          "name": "release",
+          "type": "string",
+          "required": true,
+          "description": "the release, by its name or key"
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "its new name"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused"]
+    },
+    {
+      "name": "release settle",
+      "description": "settle the conflicts between the workspaces of a release",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "release",
+          "type": "object",
+          "nullable": true,
+          "description": "key, name, state (empty, waiting, conflict, ready, scheduled, cannot-publish, not-published or published), says, what it waits for, goLive, workspaces and conflicts"
+        },
+        {
+          "name": "settled",
+          "type": "integer",
+          "description": "how many conflicts it settled"
+        }
+      ],
+      "args": [
+        {
+          "name": "release",
+          "type": "string",
+          "required": true,
+          "description": "the release, by its name or key"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        },
+        {
+          "name": "--take",
+          "type": "string[]",
+          "description": "settle each conflict this workspace is in with its value, or one with <conflict>=<workspace>; repeatable"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "name each conflict, changing nothing"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused"]
+    },
+    {
+      "name": "release show",
+      "description": "a release: its workspaces, what it waits for, and each conflict",
+      "effects": "read_only",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "release",
+          "type": "object",
+          "nullable": true,
+          "description": "key, name, state (empty, waiting, conflict, ready, scheduled, cannot-publish, not-published or published), says, what it waits for, goLive, workspaces and conflicts"
+        }
+      ],
+      "args": [
+        {
+          "name": "release",
+          "type": "string",
+          "required": true,
+          "description": "the release, by its name or key"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "refused"]
+    },
+    {
+      "name": "release unschedule",
+      "description": "take a scheduled release's time off, so it does not go live",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "release",
+          "type": "object",
+          "nullable": true,
+          "description": "key, name, state (empty, waiting, conflict, ready, scheduled, cannot-publish, not-published or published), says, what it waits for, goLive, workspaces and conflicts"
+        },
+        {
+          "name": "wasAt",
+          "type": "string",
+          "nullable": true,
+          "description": "the time it had"
+        },
+        {
+          "name": "unscheduled",
+          "type": "boolean"
+        }
+      ],
+      "args": [
+        {
+          "name": "release",
+          "type": "string",
+          "required": true,
+          "description": "the release, by its name or key"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "say what it would do, changing nothing"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused"]
     },
     {
       "name": "remote approve",
@@ -14435,6 +15654,12 @@
           "type": "string",
           "required": true,
           "description": "the job id the push printed"
+        },
+        {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
           "name": "--profile",
@@ -14944,6 +16169,12 @@
           "description": "the change, by its id"
         },
         {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+        },
+        {
           "name": "--profile",
           "type": "string",
           "description": "a hosted site, by its profile, rather than this folder’s"
@@ -15206,6 +16437,12 @@
           "name": "--workspace",
           "type": "string",
           "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
           "name": "--without-approval",
@@ -15629,6 +16866,12 @@
           "description": "in this workspace, by its name or key, opened if there is none; main for the site"
         },
         {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+        },
+        {
           "name": "--without-approval",
           "type": "boolean",
           "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
@@ -15751,6 +16994,12 @@
           "name": "--workspace",
           "type": "string",
           "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
           "name": "--without-approval",
@@ -15890,6 +17139,12 @@
           "name": "bundle",
           "type": "string",
           "description": "a site package's directory or .tgz, or `.` for this site's content files"
+        },
+        {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
           "name": "--under",
@@ -16248,6 +17503,12 @@
           "description": "a site package's directory or .tgz, or `.` for this site's content files"
         },
         {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+        },
+        {
           "name": "--under",
           "type": "string",
           "description": "place the bundle under this page"
@@ -16421,6 +17682,12 @@
           "name": "dir",
           "type": "string",
           "description": "the site directory; this one when left out"
+        },
+        {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
           "name": "--profile",
@@ -16737,6 +18004,12 @@
           "description": "a whole-site file (crombolo site export)"
         },
         {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+        },
+        {
           "name": "--replace",
           "type": "boolean",
           "description": "replace this site: what it loses is recycled"
@@ -16846,6 +18119,12 @@
           "name": "run",
           "type": "string",
           "description": "the run id: `crombolo site runs` lists them"
+        },
+        {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
           "name": "--last",
@@ -17637,6 +18916,12 @@
           "description": "the words and phrases"
         },
         {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+        },
+        {
           "name": "--culture",
           "type": "string",
           "description": "the one language they are in; every language when not given"
@@ -17815,6 +19100,12 @@
           "description": "any word in the group, or its id"
         },
         {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+        },
+        {
           "name": "--yes",
           "type": "boolean",
           "description": "don't ask"
@@ -17879,6 +19170,12 @@
           "type": "string",
           "required": true,
           "description": "any word in the group, or its id"
+        },
+        {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
           "name": "--add",
@@ -18510,6 +19807,12 @@
           "description": "the job: its id, or a page (a path or a uuid) with --to"
         },
         {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+        },
+        {
           "name": "--profile",
           "type": "string",
           "description": "act on the site this profile names, rather than this one"
@@ -18888,6 +20191,12 @@
           "name": "file",
           "type": "string",
           "description": "the translated XLIFF file"
+        },
+        {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
           "name": "--profile",
@@ -19384,6 +20693,12 @@
           "type": "string",
           "required": true,
           "description": "the job: its id, or a page (a path or a uuid) with --to"
+        },
+        {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
           "name": "--profile",
@@ -20479,6 +21794,12 @@
           "description": "in this workspace, by its name or key, opened if there is none; main for the site"
         },
         {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+        },
+        {
           "name": "--without-approval",
           "type": "boolean",
           "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
@@ -20810,7 +22131,7 @@
         {
           "name": "--accept",
           "type": "string[]",
-          "description": "forms: a file extension an upload takes; give each"
+          "description": "forms: a file extension an upload takes; give each, or scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
           "name": "--max-size-kb",
@@ -21026,6 +22347,12 @@
           "description": "in this workspace, by its name or key, opened if there is none; main for the site"
         },
         {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+        },
+        {
           "name": "--without-approval",
           "type": "boolean",
           "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
@@ -21141,6 +22468,12 @@
           "name": "--workspace",
           "type": "string",
           "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
           "name": "--without-approval",
@@ -21269,6 +22602,12 @@
           "name": "--workspace",
           "type": "string",
           "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
           "name": "--without-approval",
@@ -21442,7 +22781,7 @@
         {
           "name": "--accept",
           "type": "string[]",
-          "description": "forms: a file extension an upload takes; give each; \"\" for none"
+          "description": "forms: a file extension an upload takes; give each; \"\" for none, or scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
           "name": "--max-size-kb",
@@ -21685,6 +23024,12 @@
           "description": "in this workspace, by its name or key, opened if there is none; main for the site"
         },
         {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+        },
+        {
           "name": "--without-approval",
           "type": "boolean",
           "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
@@ -21805,6 +23150,12 @@
           "name": "--workspace",
           "type": "string",
           "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
           "name": "--without-approval",
@@ -21994,6 +23345,12 @@
           "description": "in this workspace, by its name or key, opened if there is none; main for the site"
         },
         {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+        },
+        {
           "name": "--without-approval",
           "type": "boolean",
           "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
@@ -22121,6 +23478,12 @@
           "description": "in this workspace, by its name or key, opened if there is none; main for the site"
         },
         {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+        },
+        {
           "name": "--without-approval",
           "type": "boolean",
           "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
@@ -22241,6 +23604,12 @@
           "name": "--workspace",
           "type": "string",
           "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
           "name": "--without-approval",
@@ -22364,6 +23733,12 @@
           "name": "--workspace",
           "type": "string",
           "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
           "name": "--without-approval",
@@ -22712,6 +24087,12 @@
           "name": "--workspace",
           "type": "string",
           "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
           "name": "--without-approval",
@@ -27182,7 +28563,7 @@
         {
           "name": "items",
           "type": "array",
-          "description": "each workspace: `sent` while it is read only for approval, `approvedAt` since when it is approved and not published, `goLive` when it is scheduled (at, by, state and reason); one linked to its copy on another site has `linked`, as `workspace status` says it",
+          "description": "each workspace: `sent` while it is read only for approval, `approvedAt` since when it is approved and not published, `goLive` when it is scheduled (at, by, state and reason), `release` when it is in one; one linked to its copy on another site has `linked`, as `workspace status` says it",
           "items": {
             "type": "object"
           }
@@ -27198,7 +28579,7 @@
         {
           "name": "others",
           "type": "array",
-          "description": "with --page: who else changed it in the last seven days, each `owner` and `at`, with `workspace` only where you may open it",
+          "description": "with --page: who else changed it in the last seven days, each `owner` and `at`, with `workspace` only where you may open it; with --scheduled: the scheduled ones you may not open, each `owner`, `changes`, `goLive`, and `release` when it is in one",
           "items": {
             "type": "object"
           }
@@ -27228,7 +28609,7 @@
         {
           "name": "--scheduled",
           "type": "boolean",
-          "description": "only those with a time, soonest first"
+          "description": "only those with a time: what can’t be, or was not, published, then soonest first"
         },
         {
           "name": "--page",
@@ -27525,6 +28906,22 @@
           }
         },
         {
+          "name": "inTheWay",
+          "type": "array",
+          "description": "each scheduled workspace it is in the way of (story 789): at, by, workspace where you may open it, and items; --accept scheduled goes ahead",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "scheduledConflicts",
+          "type": "array",
+          "description": "with --at: each conflict with one scheduled before it (story 789): id, name, what, with, mine and theirs; --settle answers each",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
           "name": "routes",
           "type": "array",
           "items": {
@@ -27568,6 +28965,12 @@
           "description": "one or more, by name or key, separated by commas"
         },
         {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+        },
+        {
           "name": "--profile",
           "type": "string",
           "description": "a hosted site, by its profile, rather than this folder’s"
@@ -27601,6 +29004,11 @@
           "name": "--accept-lossy",
           "type": "string[]",
           "description": "a change that loses data, removes or renames, by its id or kind; repeatable"
+        },
+        {
+          "name": "--settle",
+          "type": "string[]",
+          "description": "with --at: settle a conflict with one scheduled before it, by its id, or all=mine|theirs; repeatable"
         },
         {
           "name": "--without-approval",
@@ -28266,6 +29674,12 @@
           "description": "the workspace, by its name or key, or main for what the site holds"
         },
         {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+        },
+        {
           "name": "--profile",
           "type": "string",
           "description": "a hosted site, by its profile, rather than this folder’s"
@@ -28485,6 +29899,12 @@
           "type": "object",
           "nullable": true,
           "description": "when it is scheduled (story 788): at, by, state (scheduled, cannot-publish or not-published) and reason"
+        },
+        {
+          "name": "release",
+          "type": "object",
+          "nullable": true,
+          "description": "the release it is in: key and name"
         },
         {
           "name": "conflicts",

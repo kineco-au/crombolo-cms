@@ -12,7 +12,7 @@ import {
   SYSTEM_CONTENT_TYPES,
   SYSTEM_MEDIA_TYPES,
   SYSTEM_MEMBER_TYPE,
-} from '@crombolo/data'
+} from '@crombolo/data/store'
 import { systemPropertyKeys } from './builtin.ts'
 import type { SchemaTypeKind } from './model.ts'
 

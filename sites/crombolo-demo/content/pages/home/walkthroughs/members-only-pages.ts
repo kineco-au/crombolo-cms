@@ -4,7 +4,7 @@ import { walkthroughPage } from '../../../../components/content-types/walkthroug
 
 export default page(walkthroughPage, {
   name: { 'en-US': 'Members-only pages', 'es-ES': 'Páginas solo para miembros' },
-  order: 20,
+  order: 22,
   values: {
     umbracoUrlName: 'members-only-pages',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/members-only-pages.md`,

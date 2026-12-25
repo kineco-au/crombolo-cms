@@ -3,22 +3,31 @@
  * its time passed before it was approved; then the last approval leaves it approved and read
  * only, whoever may merge it merges it as its sender, and opening it takes its approvals away.
  */
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 import {
   ApprovalNoticeRepository,
   ChangeRepository,
   cromboloPlan,
   DbDate,
+  developerReportsMigration,
   migrate,
   WorkspaceRepository,
   WorkspaceRequestRepository,
-  workspaceGoLiveMigration,
   workspaceHoldsMigration,
 } from '@crombolo/data'
 import { webhookPayload } from '../packages/server/src/webhooks.ts'
 import { dialectUnderTest, undoWorkspaceHolds } from './support/db.ts'
 import { allWaitingOnLocks, holdRow } from './support/held-row.ts'
-import { API, type Shown, type Site, site, WORKSPACES } from './support/waiting-workspaces.ts'
+import {
+  API,
+  closeSites,
+  type Shown,
+  type Site,
+  site,
+  WORKSPACES,
+} from './support/waiting-workspaces.ts'
+
+afterEach(closeSites)
 
 /** "Launch", which changes Privacy, sent held and approved by Legal. */
 async function approved(s: Site, body: Record<string, unknown> = { hold: true }) {
@@ -425,13 +434,16 @@ describe(`migration 163 (${dialectUnderTest}, story 787)`, () => {
     await undoWorkspaceHolds(s.db)
     await s.db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       workspaceHoldsMigration.from,
-      workspaceGoLiveMigration.to,
+      developerReportsMigration.to,
     ])
     expect((await migrate(s.db, cromboloPlan, { by: 'test' })).applied).toEqual([
       'AddWorkspaceHolds',
       'AddWorkspaceNowLive',
       'AddPublishedNames',
       'AddWorkspaceGoLive',
+      'AddScheduledClashes',
+      'AddWorkspaceReleases',
+      'AddDeveloperReports',
     ])
     const [waiting] = await new WorkspaceRequestRepository(s.db).waiting()
     expect(waiting).toMatchObject({ heldBy: null, approvedAt: null, passedAt: null })

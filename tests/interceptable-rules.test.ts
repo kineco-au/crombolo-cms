@@ -27,10 +27,10 @@ import { actionGenerations } from '../packages/server/src/actions.ts'
 import { checkComponents } from '../packages/server/src/components.ts'
 import {
   interceptIn,
-  liveInterceptions,
   type SiteInterception,
   siteInterception,
 } from '../packages/server/src/intercepted.ts'
+import { liveInterceptions } from '../packages/server/src/live-interceptions.ts'
 import { configureLogging } from '../packages/server/src/logging.ts'
 import { writeFiles } from './support/schema-files.ts'
 

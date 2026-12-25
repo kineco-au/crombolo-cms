@@ -32,6 +32,7 @@ import { recordAudit } from './adapters/audit.ts'
 import { isWorkflowKey } from './definition-tree.ts'
 import { openPageSaid } from './members-remote.ts'
 import { type Gate, read, routeTable, write } from './route-table.ts'
+import { filesInTheWay } from './scheduled-in-main.ts'
 import type { SharedCheck } from './shared-check.ts'
 import { FileMergeRefused, type WorkspaceSchema } from './workspace-schema.ts'
 
@@ -103,6 +104,7 @@ async function pagesSaid(db: Db, pages: readonly TransferChange[]) {
           .innerJoin('document as d', 'd.node_id', 'n.id')
           .select(['n.unique_id'])
           .where('n.unique_id', 'in', part)
+          .where('n.workspace_id', 'is', null)
           .where('d.published', '=', db.dialect.boolValue(true) as boolean)
           .execute(),
       )
@@ -269,8 +271,13 @@ export function createChangesApi(
           await written.setStatus(id, 'reverted')
         }
 
+        undo.change = reverting
         // Then its files, each as it was before the change.
         if (items.length > 0 && schema) {
+          await filesInTheWay(
+            tx,
+            items.map((i) => ({ path: i.path, before: i.after, after: i.before })),
+          )
           const done = await schema.apply(
             tx,
             {
@@ -312,6 +319,7 @@ export function createChangesApi(
       throw error
     }
     await applied?.after()
+    undo.over()
 
     let reopened: string | undefined
     if (toWorkspace) reopened = await reopen(change.name ?? 'A change', items, pages, principal)

@@ -13,9 +13,14 @@ import type {
 } from '@crombolo/api-management/domain'
 import { normaliseUuid } from '@crombolo/core'
 import { type Db, DictionaryRepository, WorkspaceFileRepository } from '@crombolo/data'
+import { anythingScheduled, filesInTheWay } from '../scheduled-in-main.ts'
+import { readDictionaryLines, WORKSPACE_DICTIONARY } from './workspace-dictionary-read.ts'
 
-/** Where a workspace keeps its dictionary among its files. */
-export const WORKSPACE_DICTIONARY = 'content/dictionary.jsonl'
+export {
+  readDictionaryLines,
+  WORKSPACE_DICTIONARY,
+  workspaceDictionary,
+} from './workspace-dictionary-read.ts'
 
 /** The dictionary as the file holds it: a line per item, by name. Pure. */
 export function writeDictionaryLines(items: readonly DictionaryItemModel[]): string {
@@ -31,19 +36,6 @@ export function writeDictionaryLines(items: readonly DictionaryItemModel[]): str
     )
     .map((line) => `${line}\n`)
     .join('')
-}
-
-/** The items a file holds; a line that is not one is left out. Pure. */
-export function readDictionaryLines(text: string): DictionaryItemModel[] {
-  const out: DictionaryItemModel[] = []
-  for (const line of text.split('\n')) {
-    if (!line.trim()) continue
-    try {
-      const item = JSON.parse(line) as DictionaryItemModel
-      if (item.key && item.name) out.push(item)
-    } catch {}
-  }
-  return out
 }
 
 /** Main's dictionary, as a workspace's file holds it. */
@@ -239,23 +231,18 @@ export async function applyDictionaryLines(tx: Db, text: string): Promise<void> 
   for (const item of gone.reverse()) await repo.delete(item.key).catch(() => 'NotFound')
 }
 
-/** The dictionary a workspace's site renders with (story 392): its own, else Main's. */
-export async function workspaceDictionary(db: Db, workspaceId: number) {
-  const text = (await new WorkspaceFileRepository(db).files(workspaceId, WORKSPACE_DICTIONARY)).get(
-    WORKSPACE_DICTIONARY,
-  )
-  if (text === undefined) return undefined
-  const items = readDictionaryLines(text)
-  const byKey = new Map(items.map((i) => [normaliseUuid(i.key), i]))
-  const translations = new Map<string, Map<string, string>>()
-  for (const item of items)
-    translations.set(item.name, new Map(item.translations.map((t) => [t.isoCode, t.translation])))
-  const outline = items.map((i) => ({
-    key: normaliseUuid(i.key),
-    name: i.name,
-    parentName: i.parentKey ? (byKey.get(normaliseUuid(i.parentKey))?.name ?? null) : null,
-  }))
-  return { translations, outline }
+/**
+ * Story 789: writes Main's dictionary in `tx`, which is to be undone where it is in the way of
+ * a scheduled workspace and nobody said to go ahead.
+ */
+export async function heldDictionary<T>(tx: Db, write: () => Promise<T>): Promise<T> {
+  if (!(await anythingScheduled(tx))) return write()
+  const before = await sharedDictionaryLines(tx)
+  const done = await write()
+  await filesInTheWay(tx, [
+    { path: WORKSPACE_DICTIONARY, before, after: await sharedDictionaryLines(tx) },
+  ])
+  return done
 }
 
 /**
@@ -265,11 +252,34 @@ export async function workspaceDictionary(db: Db, workspaceId: number) {
 export function recordingDictionaryPort(
   db: Db,
   port: DictionaryPort,
-  record: (by: string, before: string, after: string) => Promise<void>,
+  record: (by: string, before: string, after: string, tx?: Db) => Promise<void>,
+  /** Story 789: the port on a transaction, and what follows a write made through it. */
+  on: { tx(tx: Db): DictionaryPort; changed(): void },
 ): DictionaryPort {
-  const recorded = async (by: string | undefined, write: () => Promise<DictionaryWriteStatus>) => {
+  /** Made in one transaction while anything is scheduled, undone where it is in the way. */
+  const heldTo = async (
+    by: string | undefined,
+    write: (port: DictionaryPort) => Promise<DictionaryWriteStatus>,
+  ) => {
+    const status = await db.transaction(async (tx) => {
+      const before = await sharedDictionaryLines(tx)
+      const status = await write(on.tx(tx))
+      if (status !== 'Success') return status
+      const after = await sharedDictionaryLines(tx)
+      await filesInTheWay(tx, [{ path: WORKSPACE_DICTIONARY, before, after }])
+      if (by && after !== before) await record(by, before, after, tx)
+      return status
+    })
+    if (status === 'Success') on.changed()
+    return status
+  }
+  const recorded = async (
+    by: string | undefined,
+    write: (port: DictionaryPort) => Promise<DictionaryWriteStatus>,
+  ) => {
+    if (await anythingScheduled(db)) return heldTo(by, write)
     const before = by ? await sharedDictionaryLines(db) : ''
-    const status = await write()
+    const status = await write(port)
     if (status === 'Success' && by) {
       const after = await sharedDictionaryLines(db)
       if (after !== before) await record(by, before, after)
@@ -278,10 +288,10 @@ export function recordingDictionaryPort(
   }
   return {
     ...port,
-    create: (item, by) => recorded(by, () => port.create(item)),
-    update: (key, change, by) => recorded(by, () => port.update(key, change)),
-    move: (key, parentKey, by) => recorded(by, () => port.move(key, parentKey)),
-    delete: (key, by) => recorded(by, () => port.delete(key)),
+    create: (item, by) => recorded(by, (own) => own.create(item)),
+    update: (key, change, by) => recorded(by, (own) => own.update(key, change)),
+    move: (key, parentKey, by) => recorded(by, (own) => own.move(key, parentKey)),
+    delete: (key, by) => recorded(by, (own) => own.delete(key)),
   }
 }
 

@@ -162,6 +162,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `603` | What visitors search for | should | M | done | — |
 | `596` | Site search through Typesense: typos, word forms, synonyms and counts | could | L | done | 588, 603, 629 |
 | `602` | Analytics set up in Settings, and shown beside each page, Plausible first | should | L | done | — |
+| `625` | Google Analytics | should | M | done | 602 |
 
 ### Epic F — Headless
 
@@ -379,6 +380,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `699` | A site short of memory sheds work and says so, before it is killed | should | M | done | 698 |
 | `718` | `crombolo restart` fits a small instance | should | S | done | 698, 699 |
 | `698` | A site runs within 512 MB, and a test holds it there | should | M | done | 175 |
+| `814` | `crombolo restart` does not run out of memory with a workspace open | must | S | done | 718 |
+| `822` | A workspace process loads only what it draws with | could | M | done | 699 |
 
 ### Epic N — The assistant (closed with 179)
 
@@ -437,6 +440,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `768` | Sites move their routes into components | should | M | done | 767 |
 | `770` | A site's middleware is kept with its components | should | L | done | 767 |
 | `773` | Routes and middleware are followed end to end, documented and walked through | should | M | done | 767, 768, 769, 770, 771, 772 |
+| `799` | A page says what drew it | should | L | done | — |
 
 ### Epic P — The command line
 
@@ -536,6 +540,11 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `775` | Tests that only read the source are removed, or run it | should | M | done | — |
 | `797` | The tests a change affects are picked for you | should | M | done | 796 |
 | `798` | One command writes every generated file | should | S | done | — |
+| `796` | Named test files run in parallel | should | S | done | — |
+| `811` | The back office calls the server one way | should | L | done | — |
+| `812` | Actions, routes and middleware share one editor | should | M | done | 811 |
+| `813` | Trees, token lists and shop pickers share what they repeat | could | M | done | 811 |
+| `815` | An action can be saved again after a dropped connection | should | S | done | 812 |
 
 ### Epic S — Workspaces and changes
 
@@ -705,6 +714,9 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `794` | A workspace is published, not merged, in every name and word | should | L | done | 793 |
 | `792` | A toast says where a change was saved | should | S | done | 716, 777 |
 | `788` | A workspace is scheduled, and published at its time | should | L | done | 785, 787, 793, 794 |
+| `789` | Scheduled workspaces are checked against each other, and a change in their way is warned of | should | L | done | 788 |
+| `790` | A release puts workspaces together | should | L | done | 787, 788, 789, 794 |
+| `791` | What is scheduled is listed | should | M | done | 788, 790 |
 
 
 ### Epic T — Types and templates

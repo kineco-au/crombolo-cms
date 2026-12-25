@@ -10,6 +10,7 @@ export const KEEPS_STATE: readonly string[] = [
   'packages/contracts/src/spec.ts',
   'packages/crombolo/src/testing.ts',
   'packages/data/src/audit.ts',
+  'packages/data/src/main-checkpoint.ts',
   'packages/data/src/query.ts',
   'packages/data/src/search-providers.ts',
   'packages/render/src/context.ts',

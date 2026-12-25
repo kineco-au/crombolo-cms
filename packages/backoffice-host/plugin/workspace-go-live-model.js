@@ -17,6 +17,7 @@ export const GO_LIVE_WORDS = {
   cancel: 'Cancel',
   past: 'Pick a time in the future.',
   readOnly: 'Scheduled, so it can’t be changed.',
+  settle: 'Settle',
 }
 
 /** How it stands, by the state the server says, with its tag's colours. */
@@ -96,7 +97,7 @@ export function goLiveModel(goLive, changes = 0, timeZone = undefined) {
  * What the reader may do about it: published by hand once its time has passed it by.
  *
  * @param {any} view
- * @returns {Array<{ action: 'publish' | 'change-time' | 'unschedule', label: string, icon: string }>}
+ * @returns {Array<{ action: 'publish' | 'settle' | 'change-time' | 'unschedule', label: string, icon: string }>}
  */
 export const goLiveButtons = (view) =>
   !view?.goLive
@@ -104,6 +105,9 @@ export const goLiveButtons = (view) =>
     : [
         ...(view.goLive.state === 'not-published' && view.mayPublish
           ? [{ action: 'publish', label: GO_LIVE_WORDS.publish, icon: 'icon-globe' }]
+          : []),
+        ...(view.goLive.settle && view.mayPublish
+          ? [{ action: 'settle', label: GO_LIVE_WORDS.settle, icon: 'icon-check' }]
           : []),
         ...(view.mayPublish
           ? [{ action: 'change-time', label: GO_LIVE_WORDS.change, icon: 'icon-time' }]

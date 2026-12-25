@@ -22,7 +22,7 @@
 | `bun run test:load` / `docker:test:load` | concurrent edits on overlapping branches and an invariant pass; CI on a release commit only (`--release` in the last commit's message), and the tag publishes only a commit whose run had it; `--skip-load-tests` beside `--release` skips it |
 | `bun run docker:test:load:memory` | a site on the image a release publishes, held inside a 512 MB container (story 698): part of `docker:test:load`, and of `test:load` wherever docker answers |
 | `bun run test:bench` / `docker:test:bench` | a generated 25,000-page site, and a library of a million media items, timed against their budgets; CI on a release commit only, or run small |
-| `bun run test:live` / `docker:test:live` | against real outside services, on demand only: a page sent through DeepL and back (story 600). Needs `DEEPL_API_KEY` in `.env`, and spends characters from its allowance; Plausible's Stats API asked for a page's figures and the top pages, and a wrong key refused (story 602), with `PLAUSIBLE_API_KEY` in `.env` and `PLAUSIBLE_SITE` there or given with `-e` (`docker compose run --rm -e PLAUSIBLE_SITE=… cms-test-sqlite bun run test:live`), skipped without them; no CI run |
+| `bun run test:live` / `docker:test:live` | against real outside services, on demand only: a page sent through DeepL and back (story 600). Needs `DEEPL_API_KEY` in `.env`, and spends characters from its allowance; Plausible's Stats API asked for a page's figures and the top pages, and a wrong key refused (story 602), with `PLAUSIBLE_API_KEY` in `.env` and `PLAUSIBLE_SITE` there or given with `-e` (`docker compose run --rm -e PLAUSIBLE_SITE=… cms-test-sqlite bun run test:live`), skipped without them; Google's Analytics Data API asked the same, with a wrong key and a property the account can't read refused, saying what each cost in tokens (story 625), with `GOOGLE_ANALYTICS_KEY`, `GOOGLE_ANALYTICS_PROPERTY_ID` and `GOOGLE_ANALYTICS_MEASUREMENT_ID` in `.env`, skipped without them; no CI run |
 | `bun run docker:test:browser` | the browser suite in its own Playwright image, against Chromium |
 | `bun run test:accessibility` / `docker:test:accessibility` | axe over every one of Crombolo's own screens in Light, Dark and High contrast, and Tab through each (story 275), on demand only: once per major release; `--grep Dark` for one theme. Not in the browser suite or CI |
 | `bun run coverage:api` | implemented vs. total OpenAPI operations |
@@ -411,14 +411,14 @@ each figure is the most seen, with its budget:
 | Step | Peak | Held | Resident | Heap |
 | --- | --- | --- | --- | --- |
 | first start | 470 | 405 of 465 | 386 of 485 | 198 of 250 |
-| restart | 470 | 316 of 365 | 322 of 405 | 140 of 175 |
+| restart | 470 | 326 of 365 | 326 of 405 | 177 of 220 |
 | 2,000 page requests | 243 | 235 of 275 | 239 of 300 | 90 of 115 |
 | back office | 403 | 385 of 445 | 374 of 470 | 203 of 255 |
 | workspace of ten pages | 283 | 249 of 290 | 262 of 330 | 108 of 135 |
 | site import | 489 | 392 of 455 | 400 of 500 | 148 of 185 |
 | published cache rebuild | 341 | 273 of 315 | 286 of 360 | 118 of 150 |
-| an extension's screen and a workspace's page | 502 | 433 of 500 | 271 of 340 | 107 of 135 |
-| `crombolo restart`, once used | 512 | 425 of 490 | 317 of 400 | 140 of 175 |
+| an extension's screen and a workspace's page | 388 | 342 of 395 | 268 of 340 | 112 of 135 |
+| `crombolo restart`, once used | 447 | 425 of 490 | 317 of 400 | 140 of 175 |
 
 Three of the server's figures are from CI's first run of this test, on x64, 2026-12-22, which held less
 than the Mac at every step and had more resident at those three: their budgets are 25% over them by the
@@ -428,7 +428,9 @@ What they held was as before.
 
 Since story `755` that step builds the workspace's islands too, and the test checks that it did once
 every step is measured, since looking before the restart raised the heap read after it. In six runs
-on 2026-12-22 that step held 371 to 397, and the site was never close to its limit.
+on 2026-12-22 that step held 371 to 397, and the site was never close to its limit. Story `822` took a
+third off the workspace's process: the step's row is from three runs on 2026-12-25, which held 336 to
+342, and its budget for *held* came down from 500 by the same rule.
 
 Before story `698` it did not fit: the first start held 490 MB, and the last step was killed.
 

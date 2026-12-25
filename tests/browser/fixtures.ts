@@ -37,6 +37,8 @@ export const CONTENT_SITE_URL = `http://127.0.0.1:${Number(process.env.CROMBOLO_
 export const MEMBERS_SOURCE_URL = `http://localhost:${Number(process.env.CROMBOLO_BROWSER_PORT ?? 3210) + 5}`
 /** Story 602: the stand-in for Plausible the suite's site counts with. */
 export const PLAUSIBLE_URL = `http://127.0.0.1:${Number(process.env.CROMBOLO_BROWSER_PORT ?? 3210) + 7}`
+/** Story 625: the stand-in for Google, its tag and its figures. */
+export const GOOGLE_URL = `http://127.0.0.1:${Number(process.env.CROMBOLO_BROWSER_PORT ?? 3210) + 9}`
 export const MEMBERS_SOURCE_SWITCH = '/__browser-suite/members-source'
 
 /**
@@ -184,6 +186,17 @@ export async function settle(page: Page): Promise<void> {
     timeout: 30_000,
   })
   await page.waitForLoadState('networkidle')
+}
+
+/** Loads the tree until it holds the page: it shows a hundred at a time, and the suite makes more. */
+export async function showInTree(page: Page, name: string): Promise<void> {
+  const tree = page.locator('umb-section-sidebar')
+  const row = tree.getByRole('link', { name, exact: true }).filter({ visible: true })
+  await expect(async () => {
+    if ((await row.count()) > 0) return
+    await tree.getByRole('button', { name: 'Show more' }).last().click({ timeout: 2_000 })
+    await expect(row).not.toHaveCount(0, { timeout: 3_000 })
+  }).toPass({ timeout: 30_000 })
 }
 
 /** Signs in through the real login screen, as an editor would, and lets the backoffice settle. */

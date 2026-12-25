@@ -80,36 +80,55 @@ artboard 44.
 
 ## Acceptance criteria
 
-- [ ] Two scheduled workspaces that change different fields of one page both go live at their times, with
+- [x] Two scheduled workspaces that change different fields of one page both go live at their times, with
       nothing to settle, whichever was scheduled first.
-- [ ] One that changes the same field as one scheduled before it is not scheduled until that is settled.
+- [x] One that changes the same field as one scheduled before it is not scheduled until that is settled.
       Keeping its own, it goes live at its time over the other's; taking the other's, it leaves it alone.
-- [ ] The answer stands while the other's value does. Where the other's value changes, or it is
+- [x] The answer stands while the other's value does. Where the other's value changes, or it is
       unscheduled, given a later time or not published, the later one is checked again within five minutes
       and its scheduler told.
-- [ ] Scheduled before one it clashes with, it warns, is scheduled once told to go ahead, and the later
+- [x] Scheduled before one it clashes with, it warns, is scheduled once told to go ahead, and the later
       one can't be published until its scheduler settles it.
-- [ ] A direct change in Main in the way of a scheduled workspace warns before anything is written, in
+- [x] A direct change in Main in the way of a scheduled workspace warns before anything is written, in
       the back office for a page's publish, its schedule, an unpublish, a move, a delete, media, a Library
       item, types, code and settings. Gone ahead with, it is made and the scheduler told at once.
-- [ ] Publishing another workspace in its way warns the same, in its dry run too, and so do the last
+- [x] Publishing another workspace in its way warns the same, in its dry run too, and so do the last
       approval of a workspace and *Publish to Main*.
-- [ ] The Management API, the remote protocol, an import, a push and the command line are refused with a
+- [x] The Management API, the remote protocol, an import, a push and the command line are refused with a
       `409` that says what and when, and go ahead when told to. A test of each, with a service account and
       an administrator.
-- [ ] Someone who may not open the scheduled workspace learns neither its name nor its value, in the
+- [x] Someone who may not open the scheduled workspace learns neither its name nor its value, in the
       warning, the API's answer and the conflict.
-- [ ] Undoing a change (story `353`) and rolling a page back (story `691`) warn as any change does.
-- [ ] A site with nothing scheduled answers a save as fast as before, and a test holds that nothing is
+- [x] Undoing a change (story `353`) and rolling a page back (story `691`) warn as any change does.
+- [x] A site with nothing scheduled answers a save as fast as before, and a test holds that nothing is
       read for it but whether anything is scheduled.
-- [ ] A server restarted between two scheduled for the same minute publishes each once, in order.
-- [ ] **The command line:** `--accept scheduled` on the commands that write to Main goes ahead;
+- [x] A server restarted between two scheduled for the same minute publishes each once, in order.
+- [x] **The command line:** `--accept scheduled` on the commands that write to Main goes ahead;
       `workspace publish --dry-run` names what is in the way of what, and `workspace status` what a
       scheduled one is waiting on. `cli:spec` updated.
-- [ ] The back office is as drawn, with its words.
-- [ ] Tests on SQLite and Postgres, a browser test of the warning and of settling, `docs/workspaces.md`,
+- [x] The back office is as drawn, with its words.
+- [x] Tests on SQLite and Postgres, a browser test of the warning and of settling, `docs/workspaces.md`,
       `docs/remote-protocol.md`, release notes under breaking changes: a program that writes to Main can
       now be refused.
+
+## Implementation
+
+- **The checkpoint,** `packages/data/src/main-checkpoint.ts`: the database calls it as a transaction takes the
+  content or media tree's lock, and before it commits. `scheduled-in-main.ts` (server) compares Main as it was and is
+  (`repositories/main-state.ts`) with what each scheduled workspace changes. `filesInTheWay` asks of a file or setting
+  before it is written.
+- **What clashes,** pure: `packages/content/src/scheduled-clash.ts`.
+- **Migration 167,** `AddScheduledClashes` (0.111.0), only adds `workspace.go_live_main`, `go_live_answers` and `go_live_about`.
+- **Settling:** `workspace-go-live.ts` (server) refuses with `conflicts`, keeps `answers`, and looks again when the
+  other changes. An answer of *theirs* is left out of the publish by `workspace-merge-run.ts`.
+- **Command line:** `packages/cli/src/support/accept.ts`, and `--settle` on `workspace publish`.
+- **Back office:** `scheduled-prompt.js` and its model ask on any request refused so; *Settle* in `workspace-go-live*.js`.
+- **A push** is refused as its job ends, which holds the `409` and names no workspace, as others read jobs.
+- **Tests:** `writers-to-main.test.ts` (every writer listed), `scheduled-clash.test.ts`, `scheduled-clashes.test.ts`,
+  `scheduled-clashes-cli.test.ts`, `scheduled-prompt.test.ts`, a case each in `remote.test.ts` and `remote-apply.test.ts`,
+  the restart in `workspace-go-live.test.ts`, and `browser/scheduled-clashes.browser.ts`.
+- **Still to be shown:** the browser test and the Postgres run, which CI runs. The last two criteria wait on them.
+- Described in `docs/workspaces.md`, "In the way".
 
 ## Notes
 

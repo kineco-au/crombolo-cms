@@ -1026,7 +1026,8 @@ The routes are crombolo's own, at `<backoffice>/crombolo/api/workspaces`
 
 Each workspace answers its key, name, owner, members (`memberKeys`) and groups
 (`groupKeys`), its privacy, its state, `mine`
-(the caller owns it) and `mayPublish` (whether the caller may publish it, story `650`). The
+(the caller owns it), `mayPublish` (whether the caller may publish it, story `650`),
+`release` where it is in one and `mayRelease` (whether the caller may put it in one or take it out, story `790`). The
 remote protocol's workspace routes answer the same.
 
 One linked to another site's answers `linked: { site, name }` (story 730). Each also answers `conflicted` and `conflicts` (story `407`): whether it is in conflict
@@ -1337,6 +1338,7 @@ transaction. `packages/server/src/workspace-go-live.ts` holds the rules,
 - **Recorded** as a publish by hand is, by its scheduler: the change, `Crombolo.WorkspacePublished`, and
   the audit log, which says *scheduled for …*. Setting, changing and taking off a time, and one not
   published, are in the audit log too.
+- **Against Main and the others scheduled:** "In the way", below.
 - **Kept** in `workspace.go_live_*` (migration 166). `go_live_holds` is a fingerprint of what the workspace
   changes (`workspaceHolds`), and `workspace_request.approved_holds` the same as it was approved: whatever changed
   it since, by any release, it is not published.
@@ -1349,6 +1351,140 @@ transaction. `packages/server/src/workspace-go-live.ts` holds the rules,
   `not-published`. `publishWorkspace(key, { at })` in `@crombolo/crombolo/publishing` answers
   `outcome: 'scheduled'`.
 
+### In the way (story 789)
+
+Two scheduled workspaces may change the same page, media item, type or setting. Where they change the
+same part of it differently, which goes live is settled before either is published. A change in Main to
+what a scheduled one changes is warned of, then allowed.
+
+**What clashes** (`packages/content/src/scheduled-clash.ts`): the same field in the same language, a name,
+a place, who may see a page, live or not, an address both make, or a page one deletes that the other
+changes. The same value from both is in nobody's way, and neither is a draft in Main until it is
+published. Files (types, code, the dictionary, settings) clash where merging both would conflict.
+
+- **Scheduled after one it clashes with,** it is refused with 409 and `conflicts`: each has an `id`, both
+  values and whose the other is. The same request with `answers: { <id>: 'mine' | 'theirs' }` settles
+  them. *Mine* replaces the other's at its time; *theirs* leaves that field alone. An answer stands while
+  the other's value does: the `id` holds a fingerprint of it. When the other changes, is taken off its
+  time, moves to a later one or is not published, the answers are looked at again within five minutes. While one no longer stands,
+  the later one can't be published and its scheduler is told. Settling an approved workspace takes its
+  approvals away: it is sent again.
+- **Scheduled before one it clashes with,** it is refused with 409 `ScheduledChange` until told to go ahead. The
+  later one then can't be published until its scheduler settles it.
+- **A change in Main in its way** is refused with 409 `ScheduledChange` before anything is written, naming in
+  `scheduled` what and when, until told to go ahead. It is then made, and the scheduler told at once.
+  Publishing another workspace, its dry run, the last approval of one and *Publish to Main* are the same.
+- **Told to go ahead** by the header `Crombolo-Accept: scheduled`, `accept: ['scheduled']` where a body takes
+  `accept`, or `--accept scheduled` at the command line. An administrator and a service account are asked as anyone is.
+- **To someone who may not open the scheduled one,** only who scheduled it and when is said, in every
+  message, refusal, webhook, job and e-mail: never its name, nor its value.
+
+**One checkpoint.** `packages/data/src/main-checkpoint.ts` is called by the database itself: a transaction
+that holds the content or media tree's lock is looked at as it begins and again before it commits,
+whoever writes. `scheduled-in-main.ts` compares the two, and undoes the write where it is in the way. A
+file or a setting is asked about before it is written (`filesInTheWay`). `tests/writers-to-main.test.ts` lists every operation and
+route that writes to Main with what holds it, and fails on a new one that nothing does. A write that
+hands its work to a job asks before it does (`askAhead`), and one of two steps before the first
+(`askBeforeServing`).
+
+- **With nothing scheduled** the only read is whether anything is.
+- **Order.** A write waits on the same lock as a publish. One that waited while a scheduled workspace was published is
+  asked about what that changed (`published: true`), so it never writes over it unsaid. Locks are taken
+  request, then workspace.
+- **Not asked, only told:** the site's own code writing outside a person's request, a page's own time
+  coming, and files changed on disk or by a deploy. The scheduler is told on the timer's next look.
+- **Not held,** as no workspace holds them: hostnames, blueprints, users and groups, webhooks, and workflows.
+- **Kept** in `workspace.go_live_main`, `go_live_answers` and `go_live_about` (migration 167).
+
+### Releases (story 790)
+
+A release puts workspaces together by name, so they are reviewed apart and go live as one change, or
+not at all. `packages/server/src/releases.ts` holds the rules, `release-routes.ts` the routes,
+`packages/data/src/repositories/workspace-releases.ts` the rows.
+
+- **One release at most.** `workspace.release_id` is on the workspace's own row, taken with an update that
+  asks for it to be empty, so two people adding it at once cannot both have it. Two open releases do not share a
+  name, whatever its case (a unique index on `open_name`, empty once published).
+- **Who.** Anyone with *Site* makes, renames and deletes one. Whoever may publish a workspace, or an
+  administrator, adds it and takes it out. Publishing, scheduling and unscheduling need the right to
+  publish every workspace in it; an administrator may always unschedule. The *Releases* section
+  (`Crombolo.Section.Releases`) only shows the tab. A CI sign-in may not schedule.
+- **What it waits for:** `empty`, `waiting`, `conflict`, `ready`, `scheduled`, `cannot-publish`,
+  `not-published` or `published`, with each workspace `approved`, `waiting`, `sent-back`, `needs-approval` or
+  `no-approval`. A workspace in it is approved and waits; it is not published at its last approval.
+- **Not published alone.** `runWorkspaceMerge` refuses a workspace in a release, *In release <name>*, unless it is
+  that release being published, so every way of publishing one is refused in one place: by hand, several
+  together, without approval, the last approval, a change applied, site code, and the timer. A time of its
+  own is refused too.
+- **Published** in one `runWorkspaceMerge` over all of them: one transaction, one change named after the
+  release and one note of the files written ("Stopped halfway", below). The release is marked published, and each request
+  ended, in that transaction, so two servers or two people publish it once. Each workspace raises
+  `Crombolo.WorkspacePublished` as it would alone. Undoing it is undoing its change.
+- **Scheduled,** it follows "Scheduled" and "In the way" above, for all of it. The release's row holds the time,
+  its claim and its reason. Each workspace's row holds a copy of the time, so it is read only and is
+  compared with the others scheduled as it would be alone. One that can't be published stops all of it.
+  Not published, the reason stays on the release and its workspaces can be changed again.
+- **Added to a scheduled one,** a workspace must be ready, in no conflict, and publishable by whoever set the
+  time. **Taken out,** the rest stay scheduled and are looked at again at once. The last one out takes the
+  time off.
+- **A time of its own,** or one on its request, goes as a workspace is added, once `dropTimes` says so; before that
+  it is refused with 409 and `times`.
+- **Conflicts between its workspaces** are found as two that clash when scheduled are (`scheduled-clash.ts`). Each has an `id`, a
+  fingerprint of both values, and is settled by `settle: { <id>: <workspace key> }`, the workspace whose value is
+  taken. The value is written into the other workspace (`workspace-give.ts`), which needs the right to change it, in the
+  same transaction as the release is made or the workspace added. The other loses its approval, if it had one. A
+  conflict left, or one that comes up later, keeps the release from being published or scheduled. A scheduled release is
+  unscheduled before it is settled. What can't be written so is said, *<item> can’t be settled here.*
+- **Seen by someone who may not open a workspace in it:** whose it is, how much it changes and where it stands, never
+  its name or a value, in every answer, refusal, event, notice and job.
+- **Discarded** workspaces leave it. **Deleted,** its workspaces are as they were. A scheduled one is
+  unscheduled first.
+- **Lock order:** the schema, media and content trees, then the release's row, then requests, then workspaces, each by id.
+  Whoever holds a workspace's row never waits for a release's.
+- **Kept** in `workspace_release`, `workspace.release_id` and `release_added_at` (migration 168).
+- **Beside a server on an earlier release** during an upgrade: a workspace in a release has a request that `stands_in`,
+  as a scheduled one does, so that server does not publish it.
+
+At `<backoffice>/crombolo/api/releases`, and on the remote protocol as `releases`:
+
+| | |
+| --- | --- |
+| `GET /` `?published=<n>` | `{ items, published }`: the open ones, and the last published |
+| `GET /coming-up` · `GET /stuck` · `GET /published` `?skip=&take=` | the lists of the *Releases* tab and its count ("What is listed", below) |
+| `GET /workspaces` | the workspaces the person may put in one, saying which release one is in |
+| `POST /` `{ name, workspaces?, settle?, dropTimes?, check? }` | makes one, with its workspaces or not at all; `check` writes nothing and answers `{ conflicts, times }` |
+| `POST /check` `{ workspaces }` | the same for no name |
+| `GET /{key}` · `PATCH /{key}` `{ name }` · `DELETE /{key}` | reads, renames, deletes |
+| `POST /{key}/workspaces` `{ workspaces, settle?, dropTimes?, check? }` · `DELETE /{key}/workspaces/{workspace}` | adds, and takes out |
+| `POST /{key}/settle` `{ settle }` | settles conflicts |
+| `POST /{key}/publish` `{ at?, accept?, answers?, rehearse? }` | publishes it, or schedules it with `at`; `rehearse` writes nothing |
+| `POST /{key}/unschedule` | takes its time off |
+
+### What is listed (story 791)
+
+The *Releases* tab lists what is coming and what went live, releases and workspaces scheduled on their own
+together. `packages/server/src/releases-list.ts` answers it, and `releases-model.js` groups it for the person's own time zone.
+
+- **Coming up:** what was not published or can't be, then what is scheduled, soonest first, then the releases not
+  scheduled. A workspace in a release is in that release's row and has none of its own. A workspace with no time and
+  in no release stays on the Workspaces page.
+- **Each row** has its state, how many changes it holds, its time, who set it and the reason it is stuck, with `mayPublish` and
+  `mayUnschedule`. A release still waiting, in conflict or empty has neither.
+- **The count** is the stuck ones the person may publish or unschedule. The tab shows none at nought.
+- **Published:** releases, and workspaces published by schedule alone, newest first, 25 to a page and at most 100. A workspace
+  published by hand is on the Workspaces page only. The number of changes is read from the recorded change.
+- **A workspace the person may not open** has its `owner`, `changes`, state and time. It has no `key`, `name` or `change`, and its
+  `reason` is null, as a reason names what is changed.
+- **What it costs.** A scheduled one is not looked at again to list it: the reason is the one the timer last found, up to five
+  minutes old. Changes are counted, not read. Content is read in two cases only: to compare the workspaces of a release not
+  scheduled, and to ask whether someone who isn't an administrator may publish all of a release. The second is kept
+  while the release is scheduled and until its time, Main or the person's rights change.
+- **It changes without a reload.** Whatever changes a release, a time or a reason sends every server a `cache_instruction` of kind
+  `inbox` with `releases: true`, and each open back office the event `Crombolo:Releases`, which names nothing. A server on the
+  release before takes it for a change to the Inbox. A new conflict from an edit in a workspace whose release is not
+  scheduled sends none: it shows when the list is next read.
+- **At the command line,** `release list` and `workspace list --scheduled` read the same rows. Times are in UTC there.
+
 ### Stopped halfway (story 788)
 
 The rows of a publish are one transaction, and its files are not. So before the first file is written each
@@ -1356,7 +1492,10 @@ file's text before and after is noted in `.crombolo/publishing` in the site's fo
 (`publish-journal.ts`), and the note goes once the publish has ended. A server stopped between leaves the note.
 The next server to start on that folder, publish or run the timer reads it under the schema lock: a
 workspace the database says is published has its files finished, and any other has them put back. A file
-someone has changed since is left alone. The same holds for a publish by hand and several together.
+someone has changed since is left alone. The note names its database by the id each is given as a server
+first starts on it (`Crombolo.DatabaseId` in `key_value`), and a server on another database that shares the
+folder leaves it alone: the schema lock is one database's. The same holds for a publish by hand, several together,
+and a change reverted, which is known by its own record.
 
 ### Open at the upgrade (story 793)
 
@@ -1911,6 +2050,18 @@ published is checked together by `changes check --since <change>` (story `406`,
   again for another time; `workspace unschedule <name> --yes`; `workspace list --scheduled`; and `workspace
   status`, which says the time, whose it is and why it can't be published (`goLive` in the JSON). A site on an earlier release
   is refused a time before anything is sent (`workspace-schedules`).
+- **Releases** (story `790`): `crombolo release new <name> --add <workspaces>`, `list`, `show`, `rename`, `add`,
+  `remove`, `settle`, `publish` (`--at`, `--dry-run`, `--accept scheduled`, `--settle`), `unschedule` and `delete`.
+  `--take <workspace>` settles each conflict it is in with its value, or one with `<conflict>=<workspace>`. A release
+  that is not ready is refused with exit 22. A site on an earlier release is refused before anything is sent
+  (`releases`). `workspace status` and `workspace list` say which release a workspace is in.
+- **What is scheduled** (story `791`): `release list` also has the workspaces scheduled on their own (`scheduled` in the
+  JSON) and those published so (`publishedWorkspaces`), and is in the order of the *Releases* tab. `workspace list --scheduled` is in that order
+  too, and has those the person may not open in `others`, by whose each is.
+- **In the way of a scheduled workspace** (story `789`): a command that writes to Main is refused, exit 8, saying what and
+  when; `--accept scheduled` goes ahead. `workspace publish --dry-run` names what it is in the way of
+  (`inTheWay`) and, with `--at`, each conflict to settle (`scheduledConflicts`), exit 22; `--settle <conflict>=mine|theirs`, or
+  `--settle all=mine`, settles them. `workspace status` says what a scheduled one waits on.
 - **`push` never publishes:** it stages the workspace's change on the other site, where it is
   looked at and published, and links the two (story `730`): from then on `push` and `pull` of that
   workspace need no `--to` or `--from`. `push --to` another site sends it a copy that is not
@@ -2027,6 +2178,11 @@ published is checked together by `changes check --since <change>` (story `406`,
   published*, when it goes live, why it can't, and who scheduled it, with *Change time* and *Unschedule*,
   and *Publish* once its time went by unpublished (`crombolo-workspace-go-live`). The list has its time, its number of
   changes and the same tag, and its history when it was published and for when it was scheduled.
+- **In the way** (story `789`, artboard 44): any request the server refuses for a scheduled workspace is asked about
+  and sent again with the answer (`scheduled-prompt.js`, on `fetch` itself, so every screen and
+  extension has it): *Publish anyway*, *Save anyway* or *Schedule anyway*, asked once for one save. Conflicts between
+  two scheduled are settled in the same way, its own value chosen first; *Settle* on one that can't be
+  published asks again.
 - **Publishing is a view there, not a dialog** (`?workspace=<key>&view=publish`): what the publish
   changes, a box for each page, move, delete and file, opened to see each field before, in
   Main, and after, from the workspace, or said in words where a value is more than a

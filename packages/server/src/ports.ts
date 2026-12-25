@@ -116,6 +116,7 @@ import {
   contentLocked,
   type UserLinkSender,
   VERSION,
+  workspacesOn,
 } from './config.ts'
 import type { ContentNotifier } from './content-notifications.ts'
 import { type EmailPort, emailReady, resolveEmailPort } from './email.ts'
@@ -133,6 +134,7 @@ import {
 import { createModelsBuilderPort } from './models-builder.ts'
 import { createNodeOperations, type NodeOperations } from './node-operations.ts'
 import { createOEmbedService } from './oembed.ts'
+import { anythingScheduled, filesInTheWay } from './scheduled-in-main.ts'
 import type { SchemaBoot } from './schema.ts'
 import { serviceAccountUses } from './service-accounts.ts'
 import { readSiteSearchesSettings } from './site-searches.ts'
@@ -300,14 +302,33 @@ function localizationIn(
   const file = () => 'schema/languages.ts'
   const text = async () =>
     existsSync(ts) ? readFileSync(ts, 'utf8') : writeLanguagesFile(await shared.allLanguages())
+  /** Story 789: the languages as they would be, before any is saved. */
+  const held = async (languages: Awaited<ReturnType<typeof shared.allLanguages>>) => {
+    if (!(await anythingScheduled(db))) return
+    const now = existsSync(ts) ? readFileSync(ts, 'utf8') : null
+    await filesInTheWay(db, [
+      { path: file(), before: now, after: writeLanguagesFile(languages, now ?? undefined) },
+    ])
+  }
   const recorded: LocalizationPort = {
     ...shared,
     async saveLanguage(language, by) {
+      await held([
+        ...(await shared.allLanguages())
+          .filter((l) => l.isoCode.toLowerCase() !== language.isoCode.toLowerCase())
+          .map((l) => (language.isDefault ? { ...l, isDefault: false } : l)),
+        language,
+      ])
       const before = by ? await text() : ''
       await shared.saveLanguage(language)
       if (by) await recordEdit(db, by, file(), before, await text())
     },
     async deleteLanguage(isoCode, by) {
+      await held(
+        (await shared.allLanguages()).filter(
+          (l) => l.isoCode.toLowerCase() !== isoCode.toLowerCase(),
+        ),
+      )
       const before = by ? await text() : ''
       const result = await shared.deleteLanguage(isoCode)
       if (by && result === 'deleted') await recordEdit(db, by, file(), before, await text())
@@ -372,6 +393,7 @@ function createCurrentUserPort(
             ? (await readSiteSearchesSettings(db, config)).effective.countSearches ||
                 (await analyticsInUse(db, config.analytics))
             : true,
+          workspacesOn(config),
         ),
         userGroupIds: principal.groupKeys.map((id) => ({ id })),
       }
@@ -972,8 +994,12 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
           onChange: () => options.cache?.invalidate(),
           nodeId: options.schema?.nodeId,
         }),
-        (by, before, after) =>
-          recordEdit(options.db as Db, by, WORKSPACE_DICTIONARY, before, after).then(() => {}),
+        (by, before, after, tx) =>
+          recordEdit(tx ?? (options.db as Db), by, WORKSPACE_DICTIONARY, before, after),
+        {
+          tx: (tx) => createDictionaryPort(tx, mediaFiles, { nodeId: options.schema?.nodeId }),
+          changed: () => options.cache?.invalidate(),
+        },
       ),
       (w) => workspaceDictionaryPort(options.db as Db, w.id),
     )
@@ -1120,11 +1146,14 @@ function declaredGroups(
  * The sections the back office shows: those held, and the Inbox for whoever may read form
  * entries (story 542) or has Content, whose mentions land there (story 583). Shown only: page
  * approvals stay the section's grant. Insights is left out where it has nothing to list:
- * no searches counted (story 603) and no analytics tool set up (story 602).
+ * no searches counted (story 603) and no analytics tool set up (story 602), and Releases where
+ * there are no workspaces (story 790).
  */
-export function shownSections(principal: Principal, insights = true): string[] {
+export function shownSections(principal: Principal, insights = true, releases = true): string[] {
   const sections = principal.allowedSections.filter(
-    (section) => insights || sectionKey(section) !== 'insights',
+    (section) =>
+      (insights || sectionKey(section) !== 'insights') &&
+      (releases || sectionKey(section) !== 'releases'),
   )
   const inbox = SECTION_ALIASES.approvals
   const uses =
