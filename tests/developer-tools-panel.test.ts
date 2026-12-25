@@ -667,38 +667,42 @@ describe('the lines logged', () => {
   })
 
   test('are read again until after() has no more to write, and no longer', async () => {
-    const later: Array<() => Promise<void>> = []
+    const passes: Array<() => void> = []
+    const pass = async () => {
+      passes.at(-1)?.()
+      await Bun.sleep(1)
+    }
     let own = logs([], { waiting: true })
-    let read = 0
     const kept: boolean[] = []
     const state = new DeveloperToolsState({
       page: { mode: () => {}, outline: () => {}, url: (path: string) => path },
-      read: async () => {
-        read++
-        return report({ logs: own })
-      },
+      read: async () => report({ logs: own }),
       readPosts: async () => [],
       changed: () => {},
       keepEverything: (on: boolean) => kept.push(on),
-      later: (run: () => Promise<void>) => later.push(run),
+      wait: () => new Promise<void>((resolve) => passes.push(resolve)),
     })
     await state.ready('r1')
-    expect(later).toHaveLength(1)
-    await later[0]?.()
-    expect(later).toHaveLength(2)
+    expect(passes).toHaveLength(1)
+    await pass()
+    expect(passes).toHaveLength(2)
+    // A post made meanwhile starts it again, and only one goes on.
+    await state.posted()
+    passes[1]?.()
+    await pass()
+    expect(passes).toHaveLength(4)
     own = logs([line(1)])
-    await later[1]?.()
-    expect(later).toHaveLength(2)
+    await pass()
+    expect(passes).toHaveLength(4)
     expect(state.report.logs.lines).toHaveLength(1)
-    expect(read).toBe(3)
     expect(state.everything).toBe(false)
     state.showEverything(true)
     expect(kept).toEqual([true])
     own = logs([], { waiting: true })
     await state.ready('r2')
     state.stop()
-    await later[2]?.()
-    expect(later).toHaveLength(3)
+    await pass()
+    expect(passes).toHaveLength(5)
   })
 
   test('select the component that wrote them, or open the post', async () => {

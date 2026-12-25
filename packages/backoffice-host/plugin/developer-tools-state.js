@@ -15,6 +15,8 @@ import {
 /** How long apart what `after()` has yet to write is asked for: some 30 seconds in all. */
 const ASKED_AGAIN = [500, 1000, 2000, 4000, 8000, 15000]
 
+const aWhile = (ms = 1000) => new Promise((resolve) => setTimeout(resolve, ms))
+
 export class DeveloperToolsState {
   /** The page's report; the last one until the next is read. */
   report = undefined
@@ -42,13 +44,13 @@ export class DeveloperToolsState {
   #readPosts
   #changed
   #keepHover
+  #wait
   #asked = undefined
   #pointed = undefined
   #keepEverything
   #line = undefined
-  #later
-  #again = undefined
-  #stopped = false
+  /** Whatever waits for lines now; anything before it has been let go of. */
+  #awaited = undefined
 
   /**
    * @param {{
@@ -56,13 +58,14 @@ export class DeveloperToolsState {
    *   read: (id: string) => Promise<any>,
    *   readPosts?: (workspace: string) => Promise<any[]>,
    *   changed: () => void,
+   *   wait?: (ms?: number) => Promise<void>,
    *   hover?: boolean,
    *   keepHover?: (on: boolean) => void,
    *   everything?: boolean,
    *   keepEverything?: (on: boolean) => void,
-   *   later?: (run: () => void, ms: number) => any,
    * }} options `page` as `pageIn` answers it; `keepHover` remembers *Select on hover*, and
-   *   `keepEverything` *Show everything*
+   *   `keepEverything` *Show everything*; `wait` passes the time between two readings of a report
+   *   still being made, or of lines still being written
    */
   constructor({
     page,
@@ -73,7 +76,7 @@ export class DeveloperToolsState {
     keepHover = () => {},
     everything = false,
     keepEverything = () => {},
-    later = (run, ms) => setTimeout(run, ms),
+    wait = aWhile,
   }) {
     this.#page = page
     this.#read = read
@@ -82,7 +85,7 @@ export class DeveloperToolsState {
     this.#keepHover = keepHover
     this.everything = everything
     this.#keepEverything = keepEverything
-    this.#later = later
+    this.#wait = wait
     this.mode = hover ? 'hover' : 'off'
   }
 
@@ -104,46 +107,64 @@ export class DeveloperToolsState {
     this.#page.mode(this.mode)
     this.#outline()
     this.#changed()
+    void this.#follow(id)
     await this.posted()
+  }
+
+  /** Reads the report again until the type check it was made during is done (story 806). */
+  async #follow(id) {
+    while (this.report?.problems?.types.state === 'checking') {
+      await this.#wait()
+      if (this.#asked !== id) return
+      const report = await this.#read(id).catch(() => undefined)
+      if (!report || this.#asked !== id) return
+      if (report.problems.types.state === 'checking') continue
+      this.report = report
+      this.tree = treeOf(report)
+      this.#changed()
+    }
+  }
+
+  /** The panel is closed: nothing more is read. */
+  stop() {
+    this.#asked = undefined
   }
 
   /** The page in the frame has posted, or has been drawn again: what its posts did is read. */
   async posted() {
-    clearTimeout(this.#again)
-    await this.#readPostsOf(this.report)
-    this.#askAgain(0)
+    const own = {}
+    this.#awaited = own
+    await this.#readPostsHere()
+    if (this.#awaited === own) void this.#awaitLines(own, this.#asked)
   }
 
-  async #readPostsOf(report) {
+  async #readPostsHere() {
+    const { report } = this
+    const asked = this.#asked
     if (!report) return
     const posts = await this.#readPosts(report.workspace?.key ?? '').catch(() => undefined)
-    if (!posts || this.report !== report) return
+    if (!posts || this.#asked !== asked) return
     this.posts = posts
     this.#changed()
   }
 
   /** What `after()` writes comes once the page is here: it is read until there is no more to come. */
-  #askAgain(tries) {
-    const { report, posts } = this
-    const waits = report?.logs?.waiting || posts.some(({ logs }) => logs?.waiting)
-    if (!waits || this.#stopped || tries === ASKED_AGAIN.length) return
-    const own = this.#later(async () => {
-      if (report.logs?.waiting) {
-        const now = await this.#read(report.id).catch(() => undefined)
-        if (now) report.logs = now.logs
+  async #awaitLines(own, id) {
+    const over = () => this.#awaited !== own || this.#asked !== id
+    for (const ms of ASKED_AGAIN) {
+      const { report } = this
+      if (!report?.logs?.waiting && !this.posts.some(({ logs }) => logs?.waiting)) return
+      await this.#wait(ms)
+      if (over()) return
+      if (report?.logs?.waiting) {
+        const now = await this.#read(id).catch(() => undefined)
+        if (over()) return
+        if (now) this.report.logs = now.logs
+        this.#changed()
       }
-      if (this.report !== report || this.#stopped) return
-      this.#changed()
-      await this.#readPostsOf(report)
-      // Another post, or page, asks for itself.
-      if (this.#again === own && this.report === report) this.#askAgain(tries + 1)
-    }, ASKED_AGAIN[tries])
-    this.#again = own
-  }
-
-  stop() {
-    this.#stopped = true
-    clearTimeout(this.#again)
+      await this.#readPostsHere()
+      if (over()) return
+    }
   }
 
   showLevel(level) {
@@ -237,6 +258,12 @@ export class DeveloperToolsState {
     const inside = byKey(node.children, this.selectedKey).length > 0
     if (!open && inside) this.select(key)
     else this.#changed()
+  }
+
+  /** Opens or closes what a tool lists by a key of its own. */
+  open(key, open) {
+    this.opened.set(key, open)
+    this.#changed()
   }
 
   /** *Pick from page*, and *Select on hover*: one turns the other off, and itself off again. */

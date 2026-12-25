@@ -7,6 +7,7 @@ import type { ReportPost } from './developer-activity.ts'
 import type { ReportLogs } from './developer-logs.ts'
 import type { MiddlewareStage } from './middleware.ts'
 import type { ReportHead } from './report-head.ts'
+import type { ReportProblem, ReportProblems } from './report-problems.ts'
 import { namesASecret } from './secret-names.ts'
 
 /** Raised only when a report's parts change their meaning; a new part leaves it. */
@@ -185,6 +186,34 @@ export interface ReportRoute {
   visitor: ReportVisitor
 }
 
+/** A lookup a component made (story 804). */
+export interface ReportLookup {
+  kind: 'site' | 'query' | 'search'
+  /** What of `site()` was called, as `media.get`; a named query, as `news.latest`; or `search`. */
+  name: string
+  args: ReportValue[]
+  /** From its call to its answer; null where it had not answered when the render stopped. */
+  ms: number | null
+}
+
+/** The lookups one drawing's code made. */
+export interface ReportLookups {
+  /** The drawing's number; null for the page's `generateMetadata`, which no component calls. */
+  by: number | null
+  count: number
+  /** How much of its own time was waiting on them, those under way at once counted once. */
+  ms: number
+  /** The slowest first; fewer than `count` where the render made more than a report lists. */
+  lookups: ReportLookup[]
+}
+
+/** What the render's time went on, beside each drawing's own `ms` (story 804). */
+export interface ReportTiming {
+  lookups: ReportLookups[]
+  /** The page's `generateMetadata`, where its template has one. */
+  metadata?: { ms: number | null }
+}
+
 export interface DeveloperReport {
   version: typeof DEVELOPER_REPORT_VERSION
   id: string
@@ -206,15 +235,23 @@ export interface DeveloperReport {
   activity?: ReportPost[]
   /** What its code logged, and Crombolo of it (story 803). */
   logs?: ReportLogs
+  timing?: ReportTiming
   route?: ReportRoute
+  /** What is wrong with its code (story 806). */
+  problems?: ReportProblems
   /** What its head says (story 807); absent where no page was drawn. */
   head?: ReportHead
 }
 
 /** What a render hands back for its report: all but what the server knows. */
-export type DrawnReport = Pick<DeveloperReport, 'error' | 'ms' | 'components' | 'data'> & {
+export type DrawnReport = Pick<
+  DeveloperReport,
+  'error' | 'ms' | 'components' | 'data' | 'timing'
+> & {
   template?: ReportRoute['template']
   outcomeBy?: number
+  /** What its components said was missing as they drew. */
+  missed?: ReportProblem[]
 }
 
 // ------------------------------------------------------------------ markers

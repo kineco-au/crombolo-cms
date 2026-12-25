@@ -284,6 +284,8 @@ import {
   keepReport,
   keepReported,
   type ReportedPage,
+  TYPE_CHECK_IDLE_SECONDS,
+  waitsForTypes,
 } from './developer-tools.ts'
 import { answerInbox, createInbox, INBOX_CHANGED_EVENT } from './inbox.ts'
 import { createPageCommentRoutes } from './page-comments-routes.ts'
@@ -364,7 +366,14 @@ import type { BackgroundJobs } from './jobs.ts'
 import { createLinkedWorkspaces } from './linked-workspaces.ts'
 import { createLivePublished } from './live-published.ts'
 import { createLiveReceived } from './live-received.ts'
-import { createLiveReload, createTypeWatch, watchDirectory } from './live-reload.ts'
+import {
+  createLiveReload,
+  createTypeWatch,
+  notChecked,
+  type TypeChecks,
+  typeFindings,
+  watchDirectory,
+} from './live-reload.ts'
 import { firstAnswers, liveSiteAnswersOf, liveSiteStatus, mayOpenLiveSide } from './live-site.ts'
 import { configureLogging, logger } from './logging.ts'
 import { createMarketplace } from './marketplace.ts'
@@ -600,6 +609,7 @@ import { CORE_JOB_OWNER, type JobRunner } from './owner-jobs.ts'
 import { recoverPublishes } from './publish-journal.ts'
 import { callerAddress, RateLimiter } from './rate-limit.ts'
 import { syncConfiguredRedirects } from './redirects.ts'
+import { TYPES_OFF } from './report-problems.ts'
 import { any, lockGate, mount, type RouteTable, read, routeTable, write } from './route-table.ts'
 import { createRoutes, type DeclaredRoute, SITE_ROUTE_OWNER, siteRouteProblems } from './routes.ts'
 import {
@@ -1576,11 +1586,23 @@ export async function createServer(
         },
       })
     : undefined
-  void typeWatch
-    ?.schedule()
-    .catch((error: unknown) =>
-      typesLog.error('The type check failed to run: {error}', { error: String(error) }),
-    )
+  const checkTypesAgain = () =>
+    void typeWatch
+      ?.schedule()
+      .catch((error: unknown) =>
+        typesLog.error('The type check failed to run: {error}', { error: String(error) }),
+      )
+  checkTypesAgain()
+  // Story 806: what a developer report says of types. With no live reload nothing checks them as
+  // files change, so only one that waits has them checked.
+  const reportTypes: TypeChecks = typeWatch
+    ? typeWatch
+    : config.development
+      ? {
+          latest: () => notChecked('live reload is off'),
+          settled: async () => typeFindings(await checkTypes(config.siteDir)),
+        }
+      : TYPES_OFF
   // The site's own redirects are code, so the database follows the file: rules it
   // no longer declares are removed, which is what makes deleting one from config
   // actually take effect.
@@ -1695,6 +1717,8 @@ export async function createServer(
               if (report.state?.version) schema.nodeState.version = report.state.version
               schemaLog.info('Schema {version} applied', { version: report.state?.version ?? '' })
               live?.changed('schema')
+              // What a template may read is its type's to say.
+              checkTypesAgain()
             }
           },
         )
@@ -8970,24 +8994,30 @@ export async function createServer(
     const shown = workspaceSiteScope.getStore()?.workspace
     const workspace = shown && (await new WorkspaceRepository(db).byId(shown.id))
     const asked = new URL((siteRequestAsked.getStore() ?? request).url)
-    const reported = await keepReport(db, result, {
-      principal: editor,
-      lines,
-      page: reportedPage(page),
-      versions: await versionsOf(request, page.content.key),
-      ...(workspace ? { workspace } : {}),
-      route: await routeReported(request, await requestPlace(request), {
-        page,
-        result,
-        // The back office's frame asks for a page by its key, which is no address of the site's.
-        ...(UUID_PATH.test(at.pathname) || UUID_PATH.test(asked.pathname)
-          ? {}
-          : { asked: { url: asked, ...at } }),
-        chain: async () => run?.chain,
-        ran: run?.ran ?? new Set(),
+    const reported = await keepReport(
+      db,
+      result,
+      {
+        principal: editor,
+        lines,
+        page: reportedPage(page),
+        versions: await versionsOf(request, page.content.key),
+        types: reportTypes,
         ...(workspace ? { workspace } : {}),
-      }),
-    })
+        route: await routeReported(request, await requestPlace(request), {
+          page,
+          result,
+          // The back office's frame asks for a page by its key, which is no address of the site's.
+          ...(UUID_PATH.test(at.pathname) || UUID_PATH.test(asked.pathname)
+            ? {}
+            : { asked: { url: asked, ...at } }),
+          chain: async () => run?.chain,
+          ran: run?.ran ?? new Set(),
+          ...(workspace ? { workspace } : {}),
+        }),
+      },
+      config,
+    )
     if (reported) developerPages.set(request, { report: reported.report.id, office, reported })
     if (reported && run) run.reported = reported
     return result
@@ -9265,7 +9295,7 @@ export async function createServer(
     db,
     config,
     mayPreviewIn,
-    async draw(request, key, { principal, culture, workspace }) {
+    async draw(request, key, { principal, culture, workspace, waits }) {
       const work = async () => {
         const draft = await draftModel(key, culture, principal, workspace)
         if (!draft) return undefined
@@ -9294,20 +9324,27 @@ export async function createServer(
             core.interception,
           ),
         )
-        const reported = await keepReport(db, result, {
-          principal,
-          lines,
-          page: reportedPage(draft),
-          versions: await versionsOf(request, content.key),
-          ...(workspace ? { workspace } : {}),
-          route: await routeReported(request, place, {
-            page: draft,
-            result,
-            chain: chainFor,
-            ran: new Set(),
+        const reported = await keepReport(
+          db,
+          result,
+          {
+            principal,
+            lines,
+            page: reportedPage(draft),
+            versions: await versionsOf(request, content.key),
+            types: reportTypes,
+            waits,
             ...(workspace ? { workspace } : {}),
-          }),
-        })
+            route: await routeReported(request, place, {
+              page: draft,
+              result,
+              chain: chainFor,
+              ran: new Set(),
+              ...(workspace ? { workspace } : {}),
+            }),
+          },
+          config,
+        )
         return reported?.report
       }
       if (!workspace) return work()
@@ -10191,6 +10228,9 @@ export async function createServer(
         }
         if (movesChange(request.method, pathname, changeRoots))
           bunServer.timeout(request, CHANGE_REQUEST_IDLE_SECONDS)
+        // Story 806: a report that waits for the type check is quiet until it is done.
+        if (pathname.includes('/inspect/') && waitsForTypes(requestUrl))
+          bunServer.timeout(request, TYPE_CHECK_IDLE_SECONDS)
         // An open event stream outlives Bun's idle timeout.
         if (live && pathname === LIVE_EVENTS_PATH) bunServer.timeout(request, 0)
         const hubAt = contractPathFor(paths.backOfficePath, pathname) ?? pathname

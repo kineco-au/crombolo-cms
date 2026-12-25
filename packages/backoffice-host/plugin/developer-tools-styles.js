@@ -92,6 +92,13 @@ export const PANEL_STYLES = `
     align-items: baseline; }
   .said .tag { margin: 0 4px 0 0; }
   .said a { font-weight: 700; }
+  .found.sel { background: color-mix(in srgb, var(--accent) 14%, var(--card));
+    box-shadow: inset 3px 0 0 var(--accent); }
+  .found:first-child { border-top-left-radius: 10px; border-top-right-radius: 10px; }
+  .found:last-child { border-bottom-left-radius: 10px; border-bottom-right-radius: 10px; }
+  .found button { padding: 0; border: 0; background: none; text-align: left; }
+  .found .mut { font-size: 13px; }
+  .found a { font-weight: 700; }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
   .post { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%;
     padding: 9px 12px; border: 0; background: none; text-align: left; }
@@ -124,5 +131,21 @@ export const PANEL_STYLES = `
   .ran { margin: 0; padding-left: 20px; }
   .ran .k { white-space: nowrap; }
   .said { padding: 10px 12px; overflow-wrap: anywhere; }
+  .total { font-size: 18px; }
+  .tm { overflow: hidden; }
+  .tm .part { padding: 9px 12px; border-top: 1px solid var(--line); }
+  .tm .part:first-child { border-top: 0; }
+  .tm .part.sel { background: color-mix(in srgb, var(--accent) 14%, var(--card));
+    box-shadow: inset 3px 0 0 var(--accent); }
+  .tm button { display: grid; grid-template-columns: minmax(0, 170px) 1fr 56px; gap: 10px;
+    align-items: center; width: 100%; padding: 0; border: 0; background: none; text-align: left; }
+  .tm button strong { overflow-wrap: anywhere; }
+  .tm .time { text-align: right; white-space: nowrap; }
+  .tm .bar { display: block; height: 8px; border-radius: 4px; background: var(--accent); }
+  .tm .sum { margin-top: 2px; font-size: 13px; }
+  .tm ul { margin: 6px 0 0; padding: 6px 10px; list-style: none; background: var(--card);
+    border: 1px solid var(--line); border-radius: 8px; }
+  .tm li { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; }
+  .tm li .mono { min-width: 0; overflow-wrap: anywhere; }
   a { color: var(--uui-color-interactive, #8f3a20); }
 `

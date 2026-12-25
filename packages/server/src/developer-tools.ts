@@ -34,14 +34,28 @@ import {
   lineText,
 } from '@crombolo/render'
 import type { CromboloConfig } from './config.ts'
+import type { TypeChecks, TypeFindings } from './live-reload.ts'
+import { logger } from './logging.ts'
 import { postsOf } from './post-activity.ts'
 import type { RemoteContext } from './remote-context.ts'
 import { reportHead } from './report-head.ts'
+import {
+  reportProblems,
+  type SiteFolders,
+  TYPES_OF_A_WORKSPACE,
+  withTypes,
+} from './report-problems.ts'
 import { routeTable, write } from './route-table.ts'
 import { workspaceHeaderOf } from './workspace-header.ts'
 
 /** The capability a site answers `crombolo content inspect` under. */
 export const CONTENT_INSPECT = 'content-inspect'
+
+/** Whether a request for a report waits for the type check, as the command's `--problems` does. */
+export const waitsForTypes = (url: URL): boolean => url.searchParams.get('types') === 'settled'
+
+/** Seconds one may go without sending anything: an upper limit, not how long a check should take. */
+export const TYPE_CHECK_IDLE_SECONDS = 120
 
 export const DEVELOPER_TOOLS_OFF =
   'The developer tools are turned off on this site: CROMBOLO_DEVELOPER_TOOLS=true turns them on.'
@@ -93,6 +107,8 @@ export interface ReportedPage {
   lines: LineRecorder
   /** What `lines.changes` was as it was last kept. */
   kept: number
+  /** Its writes, one at a time, each of the latest. */
+  keeping: Promise<void>
 }
 
 /** Keeps a page's report again, with `more` and what has been logged since; nothing where neither is. */
@@ -109,7 +125,10 @@ export async function keepReported(
     ...more,
     logs: pageLogs(page.lines, page.report.components),
   }
-  await changeDeveloperReport(db, page.person, page.report)
+  page.keeping = page.keeping
+    .catch(() => {})
+    .then(() => changeDeveloperReport(db, page.person, page.report))
+  await page.keeping
 }
 
 /** Says what the type of each page and block drawn is called. */
@@ -185,6 +204,10 @@ export interface DeveloperRenderAsked {
   /** What its code and Crombolo wrote as it was drawn. */
   lines: LineRecorder
   route?: ReportRoute
+  /** The site's type check. */
+  types: TypeChecks
+  /** Whether the report waits for one that is running; else it is put right once that is done. */
+  waits?: boolean
 }
 
 /**
@@ -194,15 +217,17 @@ export interface DeveloperRenderAsked {
 export async function keepReport(
   db: Db,
   result: DeveloperRenderResult,
-  { principal, page, workspace, versions = [], lines, route }: DeveloperRenderAsked,
+  asked: DeveloperRenderAsked,
+  folders: SiteFolders,
 ): Promise<ReportedPage | undefined> {
+  const { principal, page, workspace, versions = [], lines, route } = asked
   const { drawn } = result
   if (!drawn && result.status !== 'noTemplate') return undefined
   const changed = workspace
     ? new Set(
-        (await new WorkspaceFileRepository(db).changes(workspace.id, 'components/')).map(
-          ({ path }) => path,
-        ),
+        (await new WorkspaceFileRepository(db).changes(workspace.id))
+          .map(({ path }) => path)
+          .filter((path) => /^(components|schema)\//.test(path)),
       )
     : undefined
   const components = drawn?.components ?? []
@@ -234,12 +259,30 @@ export async function keepReport(
     components: changed ? withChanged(components, changed) : components,
     ...(drawn?.data ? { data: await withEveryProperty(db, drawn.data, page, workspace) } : {}),
     logs: pageLogs(lines, components),
+    ...(drawn?.timing ? { timing: drawn.timing } : {}),
     ...(result.status === 'ok' ? { head: await reportHead(db, result.html, versions) } : {}),
     ...(route ? { route } : {}),
   }
+  // The check reads the site's own files, which a workspace that changed any does not draw from.
+  const types =
+    changed?.size && asked.types.latest().state !== 'off' ? TYPES_OF_A_WORKSPACE : asked.types
+  const problems = await reportProblems(db, report, drawn?.missed ?? [], workspace)
+  const withFindings = (findings: TypeFindings) =>
+    withTypes(problems, findings, report.components, folders)
+  report.problems = withFindings(asked.waits ? await types.settled() : types.latest())
   await keepDeveloperReport(db, principal.id, report)
-  const reported = { person: principal.id, report, lines, kept }
+  const reported = { person: principal.id, report, lines, kept, keeping: Promise.resolve() }
   lines.keep = () => keepReported(db, reported)
+  if (report.problems?.types.state === 'checking')
+    void types
+      .settled()
+      .then((findings) => {
+        if (findings.state === 'checking') return
+        return keepReported(db, reported, { problems: withFindings(findings) })
+      })
+      .catch((error: unknown) =>
+        logger('render').debug('A report was not put right: {error}', { error: String(error) }),
+      )
   return reported
 }
 
@@ -252,7 +295,12 @@ export interface DeveloperToolsOptions {
   draw(
     request: Request,
     key: string,
-    asked: { principal: Principal; culture: string | null; workspace?: Workspace },
+    asked: {
+      principal: Principal
+      culture: string | null
+      workspace?: Workspace
+      waits: boolean
+    },
   ): Promise<DeveloperReport | undefined>
 }
 
@@ -287,6 +335,7 @@ export function createDeveloperTools(options: DeveloperToolsOptions) {
         const report = await options.draw(request, resolved.node.key, {
           principal,
           culture: url.searchParams.get('culture'),
+          waits: waitsForTypes(url),
           ...(workspace ? { workspace } : {}),
         })
         if (!report) return problem(403, { code: 'forbidden', title: `You may not see "${ref}".` })

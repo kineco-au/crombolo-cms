@@ -53,6 +53,7 @@ export default class ContentInspect extends BaseCommand {
     '--activity lists what you posted from your newest preview of it with the developer tools on, newest first: what each form or action was sent, what it answered, what was not performed, and the temporary records and jobs it made. A sensitive answer is withheld from someone who may not see one.',
     '--logs lists what the page’s code wrote with console as it was drawn, and what those posts wrote, newest first, with Crombolo’s warnings and errors of them, each with the component or the post that wrote it. --everything adds Crombolo’s information lines. The newest two hundred of each are kept.',
     'It needs Code, and a site with the developer tools on: in development they are, and elsewhere CROMBOLO_DEVELOPER_TOOLS=true turns them on.',
+    '--problems is a check for CI: it exits 20 where the page’s code has any. It waits for the type check, which runs in development, and says when types were not checked, as on any other site and in a workspace that changed the code.',
   ].join('\n\n')
   static override examples = [
     '<%= config.bin %> content inspect /Home',
@@ -61,8 +62,10 @@ export default class ContentInspect extends BaseCommand {
     '<%= config.bin %> content inspect /Home --activity',
     '<%= config.bin %> content inspect /Home --logs --everything',
     '<%= config.bin %> content inspect /Home --profile production -o json',
-    '<%= config.bin %> content inspect /Home --head',
+    '<%= config.bin %> content inspect /Home --timing',
     '<%= config.bin %> content inspect /Home --route',
+    '<%= config.bin %> content inspect /Home --problems',
+    '<%= config.bin %> content inspect /Home --head',
   ]
   static override args = {
     page: Args.string({ required: true, description: 'the page: a path or a uuid' }),
@@ -84,10 +87,17 @@ export default class ContentInspect extends BaseCommand {
     everything: Flags.boolean({
       summary: 'with --logs or -o json, Crombolo’s information lines as well',
     }),
-    head: Flags.boolean({ summary: 'what its head says, and what is missing from it' }),
+    timing: Flags.boolean({
+      summary: 'what its time went on: each component, slowest first, and the lookups it made',
+    }),
     route: Flags.boolean({
       summary: 'how its address was answered, and what a visitor there is sent',
     }),
+    problems: Flags.boolean({
+      summary:
+        'type errors, missing components and dictionary items with no words; exits 20 for any',
+    }),
+    head: Flags.boolean({ summary: 'what its head says, and what is missing from it' }),
   }
   static override access = 'site' as const
   static override section = 'code' as const
@@ -236,41 +246,45 @@ export default class ContentInspect extends BaseCommand {
       },
       LOGS_FIELD,
       {
-        name: 'head',
+        name: 'timing',
         type: 'object',
         optional: true,
-        description: 'what the page’s head says; absent where no page was drawn',
+        description: 'the lookups its time went on, beside each drawing’s own ms',
         fields: [
           {
-            name: 'missing',
+            name: 'lookups',
             type: 'array',
             description:
-              'title, description, canonical, a language with no link, or structured data that does not parse',
+              'by is the number of the drawing that made them, null for the page’s generateMetadata; ms how much of its time they took',
             items: {
               type: 'object',
               fields: [
-                { name: 'kind', type: 'string' },
-                { name: 'culture', type: 'string', optional: true },
-                { name: 'name', type: 'string', optional: true },
-                { name: 'line', type: 'integer', optional: true },
-                { name: 'column', type: 'integer', optional: true },
-                { name: 'by', type: 'integer', optional: true, nullable: true },
+                { name: 'by', type: 'integer', nullable: true },
+                { name: 'count', type: 'integer' },
+                { name: 'ms', type: 'number' },
+                {
+                  name: 'lookups',
+                  type: 'array',
+                  description: 'the slowest first',
+                  items: {
+                    type: 'object',
+                    fields: [
+                      { name: 'kind', type: 'string', description: 'site, query or search' },
+                      { name: 'name', type: 'string' },
+                      { name: 'args', type: 'array' },
+                      { name: 'ms', type: 'number', nullable: true },
+                    ],
+                  },
+                },
               ],
             },
           },
           {
-            name: 'entries',
-            type: 'array',
-            description: 'each with the number of the drawing that wrote it, under by',
-            items: {
-              type: 'object',
-              fields: [
-                { name: 'kind', type: 'string' },
-                { name: 'name', type: 'string', optional: true },
-                { name: 'value', type: 'string' },
-                { name: 'by', type: 'integer', nullable: true },
-              ],
-            },
+            name: 'metadata',
+            type: 'object',
+            optional: true,
+            description: 'the page’s generateMetadata, where it has one',
+            fields: [{ name: 'ms', type: 'number', nullable: true }],
           },
         ],
       },
@@ -335,15 +349,100 @@ export default class ContentInspect extends BaseCommand {
           },
         ],
       },
+      {
+        name: 'problems',
+        type: 'object',
+        optional: true,
+        description: 'what is wrong with the page’s code',
+        fields: [
+          {
+            name: 'types',
+            type: 'object',
+            fields: [
+              {
+                name: 'state',
+                type: 'string',
+                description:
+                  'checked, checking, unchecked, or off where the site is not in development',
+              },
+              { name: 'note', type: 'string', optional: true },
+            ],
+          },
+          {
+            name: 'list',
+            type: 'array',
+            description:
+              'each a type, missing, gap or dictionary problem, with the number of the drawing it is about, under by',
+            items: {
+              type: 'object',
+              fields: [
+                { name: 'kind', type: 'string' },
+                { name: 'file', type: 'string', optional: true },
+                { name: 'line', type: 'integer', optional: true },
+                { name: 'message', type: 'string', optional: true },
+                { name: 'of', type: 'string', optional: true },
+                { name: 'type', type: 'string', optional: true, nullable: true },
+                { name: 'typeName', type: 'string', optional: true },
+                { name: 'reason', type: 'string', optional: true },
+                { name: 'was', type: 'string', optional: true },
+                { name: 'key', type: 'string', optional: true },
+                { name: 'culture', type: 'string', optional: true, nullable: true },
+                { name: 'name', type: 'string', optional: true },
+                { name: 'by', type: 'integer', nullable: true },
+              ],
+            },
+          },
+        ],
+      },
+      {
+        name: 'head',
+        type: 'object',
+        optional: true,
+        description: 'what the page’s head says; absent where no page was drawn',
+        fields: [
+          {
+            name: 'missing',
+            type: 'array',
+            description:
+              'title, description, canonical, a language with no link, or structured data that does not parse',
+            items: {
+              type: 'object',
+              fields: [
+                { name: 'kind', type: 'string' },
+                { name: 'culture', type: 'string', optional: true },
+                { name: 'name', type: 'string', optional: true },
+                { name: 'line', type: 'integer', optional: true },
+                { name: 'column', type: 'integer', optional: true },
+                { name: 'by', type: 'integer', optional: true, nullable: true },
+              ],
+            },
+          },
+          {
+            name: 'entries',
+            type: 'array',
+            description: 'each with the number of the drawing that wrote it, under by',
+            items: {
+              type: 'object',
+              fields: [
+                { name: 'kind', type: 'string' },
+                { name: 'name', type: 'string', optional: true },
+                { name: 'value', type: 'string' },
+                { name: 'by', type: 'integer', nullable: true },
+              ],
+            },
+          },
+        ],
+      },
     ],
     errors: ['usage', 'auth', 'not_found', 'refused', 'unavailable'],
+    outcomes: ['problems_found'],
   } as const
 
   async run() {
     const { args, flags } = await this.parse(ContentInspect)
     const [
       { jsonOf, workSite, workspaceNamed },
-      { PARTS, pageLine, partsAsked, withoutInformation },
+      { hasProblems, PARTS, pageLine, partsAsked, withoutInformation },
     ] = await Promise.all([
       import('../../support/work-site.ts'),
       import('../../support/inspect.ts'),
@@ -356,11 +455,14 @@ export default class ContentInspect extends BaseCommand {
         })
       const chosen = flags.workspace ? await workspaceNamed(site, flags.workspace) : undefined
       const inOne = chosen && chosen.key !== 'main' ? chosen : undefined
-      const culture = flags.culture ? `?culture=${encodeURIComponent(flags.culture)}` : ''
+      const asked = new URLSearchParams({
+        ...(flags.culture ? { culture: flags.culture } : {}),
+        ...(flags.problems ? { types: 'settled' } : {}),
+      }).toString()
       const ask = () =>
         site.call(
           'POST',
-          `inspect/${encodeURIComponent(args.page)}${culture}`,
+          `inspect/${encodeURIComponent(args.page)}${asked && `?${asked}`}`,
           undefined,
           inOne ? { 'crombolo-workspace': inOne.key } : {},
         )
@@ -371,6 +473,15 @@ export default class ContentInspect extends BaseCommand {
       }
       const all = await jsonOf<DeveloperReport>(response)
       const report = flags.everything ? all : withoutInformation(all)
+      if (flags.problems && !report.problems)
+        throw new CliError(
+          'refused',
+          'This site needs a newer crombolo to list a page’s problems.',
+          {
+            hint: `${site.site} has to be upgraded first.`,
+          },
+        )
+      if (flags.problems && hasProblems(report)) this.outcome = 'problems_found'
       const where = site.where(inOne?.name)
       this.say(`  ${where}`)
       this.say(`  ${pageLine(report)}`)

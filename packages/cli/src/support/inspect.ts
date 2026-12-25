@@ -13,7 +13,10 @@ import {
   type ReportHeadMissing,
   type ReportLine,
   type ReportLogs,
+  type ReportLookup,
+  type ReportLookups,
   type ReportPost,
+  type ReportProblem,
   type ReportProperty,
   type ReportText,
   reportText,
@@ -27,7 +30,9 @@ export const PARTS = {
   data: (report, width) => dataLines(report, width),
   activity: (report, width) => activityLines(report.activity ?? [], width),
   logs: (report, width) => logLines(report, width),
+  timing: (report, width) => timingLines(report, width),
   route: (report) => routeLines(report),
+  problems: (report) => problemLines(report),
   head: (report) => headLines(report),
 } as const satisfies Record<string, Printed>
 
@@ -287,6 +292,77 @@ function logLines({ logs, activity = [], components }: DeveloperReport, width: n
   ]
 }
 
+const inQuotes = (text: string) =>
+  `'${JSON.stringify(text).slice(1, -1).replaceAll('\\"', '"').replaceAll("'", "\\'")}'`
+
+/** A lookup as it is written in code. */
+function lookupText({ kind, name, args }: ReportLookup): string {
+  if (kind === 'search') return `search ${args.map(reportText).join(', ')}`
+  const given = args.map((arg) => (typeof arg === 'string' ? inQuotes(arg) : reportText(arg)))
+  if (kind === 'site') return `site().${name}(${given.join(', ')})`
+  return `query ${name}${given.length > 0 ? `(${given.join(', ')})` : ''}`
+}
+
+/** What never answered took longest. */
+const slowestFirst = (a: { ms: number | null }, b: { ms: number | null }) => {
+  if (a.ms === b.ms) return 0
+  if (a.ms === null) return -1
+  return b.ms === null ? 1 : b.ms - a.ms
+}
+
+/** Each component over every place it was drawn, slowest first, with the lookups it made (story 804). */
+function timingLines({ timing, components, ms: total, page }: DeveloperReport, width: number) {
+  if (!timing) return ['  This site needs a newer crombolo to say what a page cost to draw.']
+  const rows = new Map<string, { name: string; times: Array<number | null>; ids: number[] }>()
+  const add = (all: readonly ReportComponent[]) => {
+    for (const { name, file, extension, drawings, children } of all) {
+      const key = `${name}@${file ?? extension ?? ''}`
+      const row = rows.get(key) ?? { name, times: [], ids: [] }
+      rows.set(key, row)
+      row.times.push(...drawings.map(({ ms }) => ms))
+      row.ids.push(...drawings.map(({ id }) => id))
+      add(children)
+    }
+  }
+  add(components)
+  const madeBy = (is: (one: ReportLookups) => boolean) => timing.lookups.filter(is)
+  const all = [...rows.values()].map(({ name, times, ids }) => {
+    const own = new Set<number | null>(ids)
+    return {
+      name: times.length > 1 ? `${name} × ${times.length}` : name,
+      ms: times.reduce((sum, ms) => (sum === null || ms === null ? null : sum + ms), 0),
+      made: madeBy(({ by }) => own.has(by)),
+    }
+  })
+  if (timing.metadata)
+    all.push({
+      name: 'generateMetadata',
+      ms: timing.metadata.ms,
+      made: madeBy(({ by }) => by === null),
+    })
+  all.sort(slowestFirst)
+  const wide = Math.max(0, ...all.map(({ name }) => name.length))
+  const time = (ms: number | null) => (ms === null ? '' : took(ms)).padStart(8)
+  return [
+    `  ${took(total)} to draw ${page.name}`,
+    ...all.flatMap(({ name, ms, made }) => {
+      const count = made.reduce((sum, one) => sum + one.count, 0)
+      const waited = made.reduce((sum, one) => sum + one.ms, 0)
+      const lookups = made.flatMap((one) => one.lookups).sort(slowestFirst)
+      const said =
+        count === 0 ? '' : `  ${count} ${count === 1 ? 'lookup' : 'lookups'}, ${took(waited)}`
+      return [
+        `    ${name.padEnd(wide)}  ${time(ms)}${said}`,
+        ...lookups.map((one) => cut(`      ${time(one.ms)}  ${oneLine(lookupText(one))}`, width)),
+        ...(count > lookups.length ? [`                …${count - lookups.length} more`] : []),
+      ]
+    }),
+    ...(all.reduce((sum, { ms }) => sum + (ms ?? 0), 0) > total
+      ? ['  Parts drawn at the same time overlap, so these add up to more than the total.']
+      : []),
+  ]
+}
+
 const HEAD_WORDS = {
   title: 'Title',
   description: 'Description',
@@ -344,6 +420,26 @@ const componentOf = (
     const found = one.drawings.some((drawing) => drawing.id === id)
       ? one
       : componentOf(one.children, id)
+    if (found) return found
+  }
+  return undefined
+}
+
+/** Each component that threw, with what it threw. */
+const threw = (components: readonly ReportComponent[]): string[] =>
+  components.flatMap((one) => [
+    ...one.drawings.flatMap((drawing) =>
+      drawing.threw === undefined ? [] : [`${one.name} threw: ${oneLine(drawing.threw)}`],
+    ),
+    ...threw(one.children),
+  ])
+
+const drawingOf = (
+  components: readonly ReportComponent[],
+  id: number | null,
+): ReportDrawing | undefined => {
+  for (const one of components) {
+    const found = one.drawings.find((drawing) => drawing.id === id) ?? drawingOf(one.children, id)
     if (found) return found
   }
   return undefined
@@ -432,6 +528,53 @@ function routeLines({ route, page, outcome, components }: DeveloperReport): stri
       ? status
       : 'drawn'
   return [...answered, '', ...sent[which]()]
+}
+
+/** Whether anything is wrong with the page's code, which `--problems` fails for. */
+export const hasProblems = ({ problems, status, components }: DeveloperReport): boolean =>
+  status === 'failed' || threw(components).length > 0 || (problems?.list.length ?? 0) > 0
+
+/** Type errors, missing components and words, each with its component; and whether types were checked. */
+function problemLines(report: DeveloperReport): string[] {
+  const { problems, components, page } = report
+  if (!problems) return []
+  const { list, types } = problems
+  const line = (...parts: Array<string | undefined>) => `    ${parts.filter(Boolean).join('  ')}`
+  const said = (one: ReportProblem): string => {
+    const by = componentOf(components, one.by)?.name
+    switch (one.kind) {
+      case 'type':
+        return line(`${one.file}:${one.line}`, oneLine(one.message), by)
+      case 'missing':
+        return line(
+          `${one.typeName ?? one.type ?? 'A block'} has no component`,
+          one.of === 'block' ? `a block on ${page.name}` : page.name,
+          componentOf(components, drawingOf(components, one.by)?.by)?.name,
+        )
+      case 'gap':
+        return line(oneLine(one.reason), one.was && `was ${oneLine(one.was)}`, by)
+      case 'dictionary':
+        return line(one.key, by)
+    }
+  }
+  const words = list.find((one) => one.kind === 'dictionary')
+  const language = words?.name ?? words?.culture
+  const parts: Array<[string, Array<ReportProblem['kind']>]> = [
+    ['Type errors', ['type']],
+    ['Missing components', ['missing', 'gap']],
+    [language ? `No words in ${language}` : 'No words', ['dictionary']],
+  ]
+  return [
+    ...threw(components).map((what) => `  ${what}`),
+    ...parts.flatMap(([title, kinds]) => {
+      const own = list.filter(({ kind }) => kinds.includes(kind))
+      return own.length > 0 ? [`  ${title}`, ...own.map(said)] : []
+    }),
+    ...(hasProblems(report) ? [] : ['  No problems.']),
+    ...(types.state === 'checked'
+      ? []
+      : [`  ${(types.note ?? 'types were not checked').replace(/^t/, 'T')}`]),
+  ]
 }
 
 /** The page, and how its render ended. */

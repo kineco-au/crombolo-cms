@@ -1912,6 +1912,29 @@ the developer tools shows it, and `crombolo content inspect <page> --route` prin
 
 `packages/server/src/developer-route.ts` gathers it.
 
+#### What a page cost to draw
+
+The report's `timing` (story 804), beside each drawing's own `ms`, says what the page's time went on. The Timing tab of the
+developer tools shows it, and `crombolo content inspect <page> --timing` prints it: each component once, over every place it was
+drawn, slowest first, with the lookups it made and the render's total.
+
+- **A lookup** is a read through `site()` (`media`, `members`, `content`, `commerce` and its cart, `jobs.status`), a
+  [named query](#named-queries), or `search()`. Each is timed where `site()` and `search()` hand it over, in Main and in a
+  workspace's own process alike, from its call to its answer. What writes or sends is not one.
+- **Not timed as lookups:** `cart()`, `fetch` and a site's own calls, an extension's functions, `value()` of a product or collection,
+  and the products a page names, fetched together before it is drawn. Their time is in their component's, or in the total.
+- **Whose it is:** the component whose code made it, however many wait at once, and also where it hands the answer on to another.
+  What one of Crombolo's own components makes is under whatever wrote that one. A page's `generateMetadata`, which no component
+  calls, has a row of its own.
+- **Times are each their own,** from call to answer: a component's has in it what it waited for and what it drew, so together
+  they are more than the total. How much of a component's time went on lookups counts those under way at once once.
+- **One that never answered,** in a render that ran out of time, has no time and comes first.
+- **To a size:** the report lists the 1,000 slowest lookups and counts every one. Their arguments are written as props are; all
+  of a lookup's are withheld where its name reads as a secret's, as `sessions.byToken`.
+- **The total** is the page's own render. What the report reads afterwards is in neither.
+
+`packages/render/src/developer-lookups.ts` times them.
+
 ### Developer tools in preview
 
 *Developer tools*, a switch in the preview's toolbar, shows that report beside the page (story 800), for whoever may ask for
@@ -1926,6 +1949,7 @@ one: Main's preview and a workspace's.
   and the dictionary items, those with no words in the page's language marked. With a block selected in the tree it is that
   block's values and its settings; with a list of blocks, each one's.
 - **Activity** is what the preview's posts did ([`actions.md`](actions.md), "What a preview's posts did").
+- **Timing** is what the page's time went on (story 804). A row opened lists its lookups, and each drawing of a list's component.
 - **Route** is how the page's address was answered, and what a visitor there is sent (story 805).
 - ***Pick from page*** selects the component under a click, and the page's own links and buttons do nothing. ***Select on
   hover*** selects the one under the pointer and leaves them working. Each turns the other off.
@@ -1941,6 +1965,34 @@ one: Main's preview and a workspace's.
   component pointed at or picked, its number and rectangle, that an island posted to an action, and nothing of its content.
 - **The outline** is round everything between a component's markers, which may be text or several elements, in a closed shadow
   root at the end of `<html>`. A part that arrives later is found as it arrives.
+
+### A page's problems
+
+What is wrong with a page's code, in one list (story 806): `problems` in a report, *Problems* in the panel, and
+`crombolo content inspect <page> --problems`. The code's problems alone: content, such as a picture with no alternative text,
+is not looked at.
+
+- **Type errors** in the files the page used: those its components are in, and what those import. They are the findings of the
+  type check that live reload runs in development, `crombolo components check`'s `tsc`. One in a file no component is in is
+  listed by the nearest component that imports it. An error in a type's definition (`homePage.type.ts`), which a page reads
+  only as a type, is not the page's.
+- **Missing components:** a block whose type has none, as the preview's placeholder says; the page's own type with none; and
+  each `<Gap>` the page drew, with its reason, by the component it is in.
+- **No words:** a dictionary item a component or a form's type asked for that is empty, there being no item or no words in the
+  language or those it falls back to. One another language stands in for is not listed, nor is a `{#key}` in a page's content.
+- **A template that throws** is said first, and counts as one.
+- **Whether types were checked** is `problems.types.state`: `checked`; `checking`; `unchecked`; or `off`, on a site that is not
+  in development. `note` says why. A file that does not parse stops `tsc` checking any types, a workspace that changed anything
+  under `components/` or `schema/` does not draw from the files checked, and with live reload off nothing checks them: each is
+  `unchecked`. The panel says *Types were not checked.*, except beside other problems on a site that is not in development.
+- **The preview never waits for the check.** A report made during one says `checking`; when it ends the kept report is put
+  right, and the panel, which says *Checking types…*, reads it again each second until then.
+- **The command waits,** and with live reload off runs the check itself in development. It exits 20 (`problems_found`) where
+  there are any problems and 0 where there are none, also where types were not checked, which it says in words and in
+  `problems.types`: a check in CI that must have looked reads `.problems.types.state`.
+
+`packages/server/src/report-problems.ts` puts the list together. `missed` (`developer-render.ts`) is how a component's own
+render says what it has not got; only a developer render keeps it.
 
 ### What a page's head says
 

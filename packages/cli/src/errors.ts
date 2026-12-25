@@ -55,7 +55,7 @@ export const OUTCOMES = {
   problems_found: {
     code: 20,
     description:
-      'The check found problems: `status`, `types check`, `components check`, `content check`.',
+      'The check found problems: `status`, `types check`, `components check`, `content check`, `content inspect --problems`.',
   },
   blocked: {
     code: 21,
