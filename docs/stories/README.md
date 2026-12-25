@@ -104,7 +104,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `826` | The preview follows as you type | should | L | backlog | 582 |
 | `827` | Click to edit on a separate front end (0.114.0) | should | L | backlog | 582 |
 | `829` | What is shown of the live site stays current (queued for 0.113.0) | should | S | in progress | 545 |
-| `830` | A host says that this site needs attention (queued for 0.113.0) | should | S | ready | 545 |
+| `830` | A host says that this site needs attention (queued for 0.113.0) | should | S | in progress | 545 |
 
 ### Epic D — Members and identity
 
