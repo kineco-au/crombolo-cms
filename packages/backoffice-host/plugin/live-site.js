@@ -81,6 +81,11 @@ const sectionOf = (pathname) =>
 /**
  * Story 829: reads again as the tab shows, after a publishing call, as the Inbox changes, as the
  * person moves to another section, and every five minutes, as `liveSiteAsks` allows.
+ *
+ * @param {EventTarget & { location: { pathname: string } }} [win]
+ * @param {EventTarget & { hidden: boolean }} [doc]
+ * @param {() => unknown} [read]
+ * @param {Parameters<typeof liveSiteAsks>[2]} [clock]
  */
 export function keepCurrent(win = window, doc = document, read = readAgain, clock = undefined) {
   const asks = liveSiteAsks(
