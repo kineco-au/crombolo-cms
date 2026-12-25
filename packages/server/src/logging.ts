@@ -10,6 +10,8 @@
 import { appendFileSync, mkdirSync } from 'node:fs'
 import { hostname } from 'node:os'
 import { join } from 'node:path'
+import type { ReportLine } from '@crombolo/common'
+import { linesHere, recordLine, unheard } from '@crombolo/render'
 import {
   configureSync,
   getConsoleSink,
@@ -114,6 +116,39 @@ export function getClefConsoleSink(
   return (record) => write(`${JSON.stringify(toClef(record))}\n`)
 }
 
+const LINE_LEVELS: Record<LogLevel, ReportLine['level']> = {
+  trace: 'info',
+  debug: 'info',
+  info: 'info',
+  warning: 'warning',
+  error: 'error',
+  fatal: 'error',
+}
+
+/** Copies each event to the page or post being looked into that it is of, where it is of one (story 803). */
+const linesSink: Sink = ({ level, message, properties: { error }, rawMessage }) => {
+  if (!linesHere()) return
+  const words = message.map((part) =>
+    typeof part === 'string' ? part : String(renderValue(part) ?? ''),
+  )
+  // An error its message does not name is what the log has as `@x`.
+  const named = typeof rawMessage === 'string' && rawMessage.includes('{error}')
+  if (error !== undefined && !named) words.push(`\n${renderException(error)}`)
+  recordLine('crombolo', LINE_LEVELS[level], words.join(''))
+}
+
+/** What a workspace's process logs, which writes no log of its own: only to what is looked into. */
+export function configureLinesAlone(level: LogLevel): void {
+  configureSync({
+    reset: true,
+    sinks: { lines: linesSink },
+    loggers: [
+      { category: ['crombolo'], lowestLevel: level, sinks: ['lines'] },
+      { category: ['logtape', 'meta'], sinks: [] },
+    ],
+  })
+}
+
 export type ConsoleFormat = 'text' | 'json'
 
 export interface LoggingOptions {
@@ -142,7 +177,8 @@ function consoleSink(options: LoggingOptions): Sink {
     return getClefConsoleSink(
       options.consoleOnStderr ? (line) => process.stderr.write(line) : undefined,
     )
-  return getConsoleSink(options.consoleOnStderr ? { levelMap: ON_STDERR } : {})
+  const print = getConsoleSink(options.consoleOnStderr ? { levelMap: ON_STDERR } : {})
+  return (record) => unheard(() => print(record))
 }
 
 /**
@@ -159,12 +195,15 @@ export function configureLogging(options: LoggingOptions): void {
       console: consoleSink(options),
       // Story 262: sends nothing until telemetry has started with a collector to send to.
       telemetry: telemetryLogSink(),
+      lines: linesSink,
     },
     loggers: [
       {
         category: ['crombolo'],
         lowestLevel: options.level,
-        sinks: options.console ? ['file', 'console', 'telemetry'] : ['file', 'telemetry'],
+        sinks: options.console
+          ? ['file', 'console', 'telemetry', 'lines']
+          : ['file', 'telemetry', 'lines'],
       },
       // The development 501 log prints its own line as text; as JSON, its events are that line
       {

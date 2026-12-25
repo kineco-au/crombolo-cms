@@ -3,6 +3,7 @@
  * was sent, what it answered, and what became of what it asked for.
  * docs/actions.md, "What a preview's posts did".
  */
+import type { ReportLogs } from './developer-logs.ts'
 import type { ReportNote } from './developer-report.ts'
 
 /** Text as a report holds it: cut to a size, or withheld. */
@@ -46,4 +47,6 @@ export interface ReportPost {
   made: Array<{ kind: string; name: ReportText }>
   /** The names of the jobs it queued. */
   queued: string[]
+  /** What it logged, and what it gave `after()` did (story 803). */
+  logs?: ReportLogs
 }

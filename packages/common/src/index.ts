@@ -1,6 +1,7 @@
 export * from './actions.ts'
 export * from './answered.ts'
 export * from './developer-activity.ts'
+export * from './developer-logs.ts'
 export * from './developer-report.ts'
 export * from './intercepted.ts'
 export * from './middleware.ts'
