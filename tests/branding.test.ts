@@ -405,6 +405,7 @@ describe('the sign-in dialog a timed-out session shows', () => {
     expect(manifest.allowPublicAccess).toBe(true)
     expect(manifest.extensions.map((e: { type: string; js: string }) => [e.type, e.js])).toEqual([
       ['appEntryPoint', `${PLUGIN_PATH_PLACEHOLDER}/sign-in/entry.js`],
+      ['appEntryPoint', `${PLUGIN_PATH_PLACEHOLDER}/sign-in/session.js`],
     ])
   })
 
