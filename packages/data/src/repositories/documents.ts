@@ -4900,10 +4900,6 @@ export class DocumentRepository {
   }
 
   /**
-   * A delete in a workspace: a page made there goes, with its branch; a Main
-   * page is recorded as going, and goes at merge (story 375).
-   */
-  /**
    * Story 816: the rules of the pages in these branches, taken away before they are deleted one
    * by one, as a page's sign-in page may go before it does. Those beneath `staying` keep theirs.
    */
@@ -4942,6 +4938,10 @@ export class DocumentRepository {
     })
   }
 
+  /**
+   * A delete in a workspace: a page made there goes, with its branch; a Main
+   * page is recorded as going, and goes at merge (story 375).
+   */
   async #removeInWorkspace(
     key: string,
     kind: 'trash' | 'delete',

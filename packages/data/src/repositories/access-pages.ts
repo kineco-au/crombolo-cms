@@ -58,11 +58,7 @@ export function accessPageWords(
         ? `${quoted(page.name)} (in the recycle bin)`
         : quoted(page.name),
     ),
-    ...(others === 0
-      ? []
-      : named.length === 0
-        ? [others === 1 ? 'another page' : `${others} other pages`]
-        : [others === 1 ? 'another page' : `${others} other pages`]),
+    ...(others === 0 ? [] : [others === 1 ? 'another page' : `${others} other pages`]),
   ])
   if (act === 'restore')
     return `The sign-in or no-access page of ${which} is in the recycle bin. Restore it first.`
