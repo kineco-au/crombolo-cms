@@ -590,6 +590,7 @@ export async function checkTypes(
   const config = withoutContent(siteDir)
   let out: string
   let err: string
+  let code: number
   try {
     const proc = Bun.spawn(['bun', tsc, '--noEmit', '-p', config], {
       cwd: siteDir,
@@ -609,7 +610,7 @@ export async function checkTypes(
       new Response(proc.stdout).text(),
       new Response(proc.stderr).text(),
     ])
-    await proc.exited
+    code = await proc.exited
   } finally {
     removeCheckConfig(config)
   }
@@ -618,6 +619,12 @@ export async function checkTypes(
     .map((line) => line.trim())
     .filter((line) => line.length > 0 && !/^Found \d+ error/.test(line))
     .map(withAwaitHint)
+  if (code !== 0 && lines.length === 0)
+    return {
+      checked: false,
+      problems: [],
+      note: 'types were not checked: the compiler stopped before it finished',
+    }
   return { checked: true, problems: lines }
 }
 

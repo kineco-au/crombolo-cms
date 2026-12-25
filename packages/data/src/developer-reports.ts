@@ -45,6 +45,20 @@ export async function keepDeveloperReport(
       .execute()
 }
 
+/** Puts a report in the place of the one kept under its id, for as long as that one had left. */
+export async function replaceDeveloperReport(
+  db: Db,
+  person: string,
+  report: { id: string },
+): Promise<void> {
+  await db.q
+    .updateTable('developer_report')
+    .set({ data: JSON.stringify(report) })
+    .where('report_key', '=', report.id.toLowerCase())
+    .where('person', '=', person.toLowerCase())
+    .execute()
+}
+
 /** A person's own report; undefined for another's, and for one past its time. */
 export async function developerReport<T = unknown>(
   db: Db,
