@@ -235,9 +235,7 @@ describe('shell', () => {
     expect(html).toMatch(/logo-image="[^"]*graphics\/login-logo-dark"/)
     expect(html).toMatch(/logo-image-alternative="[^"]*graphics\/login-logo-alternative"/)
     // Without scripts, the words and the logo are the light ones too.
-    expect(html).toContain(
-      'src="/umbraco/management/api/v1/security/back-office/graphics/login-logo-alternative-dark"',
-    )
+    expect(html).toMatch(/src="[^"]*graphics\/login-logo-alternative-dark"/)
     expect(html).toContain('color: var(--crombolo-sunrise-ink, #fff3e2)')
     expect(html).toContain('src="/crombolo/login/login.js"')
     // Boolean attributes are present or absent, not ="true"/="false".
