@@ -1,6 +1,6 @@
 # 811 — The back office calls the server one way
 
-**Epic:** R — Architecture and reliability · **Priority:** should · **Size:** L · **Release:** to be decided
+**Epic:** R — Architecture and reliability · **Priority:** should · **Size:** L · **Release:** 0.112.0
 **Depends on:** —
 
 ## Story
@@ -37,11 +37,12 @@ shared must still go through `fetch`, so it stays covered.
 
 ## Decisions
 
-Taken as defaults, the maintainer's to change:
+Decision 2 and the release are the maintainer's, 2026-12-25; the rest were taken as defaults, the
+maintainer's to change:
 
 1. **One module, `api.js`,** holds `base()`, the address of a route (`apiUrl(name, path)`, and the
    Management API's), and `callerOf(name)`, moved from `workspace-client.js`.
-2. **A refusal is one thing:** an `Error` with `status` and `body`, its words taken from `detail`, then
+2. **A refused call is thrown:** an `Error` with `status` and `body`, its words taken from `detail`, then
    `message`, then `title`, then what the caller gives. A screen that shows a refusal in place keeps a
    small wrapper that turns it into `{ ok: false, message }`.
 3. **Nothing a person sees changes.** Each screen keeps its own words for when the server gives none. Where

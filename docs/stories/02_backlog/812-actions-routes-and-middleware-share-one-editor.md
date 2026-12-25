@@ -1,7 +1,7 @@
 # 812 — Actions, routes and middleware share one editor
 
-**Epic:** R — Architecture and reliability · **Priority:** should · **Size:** M · **Release:** to be decided
-**Depends on:** —
+**Epic:** R — Architecture and reliability · **Priority:** should · **Size:** M · **Release:** 0.112.0
+**Depends on:** 811
 
 ## Story
 
@@ -36,7 +36,7 @@ list, a module and a new one:
 
 ## Decisions
 
-Taken as defaults, the maintainer's to change:
+The release is the maintainer's, 2026-12-25; these were taken as defaults, the maintainer's to change:
 
 1. **One editor, `module-editor.js`:** a class the three extend, given what differs: the files it reads,
    how its address is read, the event that says they changed, and a place for what each adds.
@@ -86,8 +86,8 @@ It adds no operation, so no command.
 
 ## Notes
 
-- Best built after 811, so the shared editor is written against one way of calling the server; it does not
-  depend on it.
+- After 811, as both are in 0.112.0: what is shared is written against one way of calling the server,
+  and no file is moved twice.
 - `tests/browser/actions.browser.ts`, `routes.browser.ts`, `middleware.browser.ts`,
   `workspace-action-posts.browser.ts`, `workspace-routes.browser.ts` and
   `workspace-middleware.browser.ts` are the ones that open these screens.

@@ -1,7 +1,7 @@
 # 813 — Trees, token lists and shop pickers share what they repeat
 
-**Epic:** R — Architecture and reliability · **Priority:** could · **Size:** M · **Release:** to be decided
-**Depends on:** —
+**Epic:** R — Architecture and reliability · **Priority:** could · **Size:** M · **Release:** 0.112.0
+**Depends on:** 811
 
 ## Story
 
@@ -25,7 +25,7 @@ and what is said when the shop is not set up.
 
 ## Decisions
 
-Taken as defaults, the maintainer's to change:
+The release is the maintainer's, 2026-12-25; these were taken as defaults, the maintainer's to change:
 
 1. **The trees share a class,** given what a row is, where its items are read and what may be done to
    one. Each keeps its file, its element's name and its tag.
@@ -77,6 +77,7 @@ It adds no operation, so no command.
 
 ## Notes
 
-- Best built after 811; it does not depend on it.
+- After 811, as both are in 0.112.0: what is shared is written against one way of calling the server,
+  and no file is moved twice.
 - Commerce is an optional extra (Epic V): the pickers' shared part stays under `commerce/`, loaded only
   where a site has set it up.
