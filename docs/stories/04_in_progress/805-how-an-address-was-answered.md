@@ -33,10 +33,32 @@ Drawn and approved by the maintainer, 2026-12-24, with its words: <https://claud
 
 ## Acceptance criteria
 
-- [ ] The panel names the domain, language, page, template and each middleware in order, and a
+- [x] The panel names the domain, language, page, template and each middleware in order, and a
       redirect the page's code made.
-- [ ] It says whether a visitor's copy is shared and for how long, and which files make it their own,
+- [x] It says whether a visitor's copy is shared and for how long, and which files make it their own,
       as the page's Info tab does.
-- [ ] **The command line:** `crombolo content inspect <page> --route`. `cli:spec` updated.
-- [ ] The back office is as drawn, with its words.
+- [x] **The command line:** `crombolo content inspect <page> --route`. `cli:spec` updated.
+- [x] The back office is as drawn, with its words.
 - [ ] Tests on SQLite and Postgres, `docs/rendering.md`, release notes.
+
+## Implementation
+
+- **The report** has a `route` (`ReportRoute`, `packages/common/src/developer-report.ts`), gathered by
+  `packages/server/src/developer-route.ts`: no migration. `outcome.by` is the drawing whose code redirected.
+- **Matched by what decides it:** `PublishedCache.resolve` and a new `domainFor` beside it, the renderer's own choice of
+  template, and `sharingOf` in `server.ts`, taken out of the Info tab's `pageSharing` and used by both.
+- **Middleware:** `runStage` tells a preview's chain each one it runs. The back office's frame asks for a page by its key, so a
+  matcher that names a path is not met there: such a one is listed as *Not run in preview*, and the copy is said to be shared
+  "before middleware". The command runs no middleware and says *not run here*.
+- **The visitor's part** draws the published page once more, signed out, for a developer render alone. It is written again once
+  the middleware has answered, where one read cookies, set one or gave a `Cache-Control`.
+- **The panel:** `developer-tools-route.js` and `developer-tools-route-model.js`. A component's name opens its file, as *Open* does.
+- **Differs from the drawing:** a page that shows the signed-in member is shared with signed-out visitors, so *Shared copy* says
+  "Yes, for 5 minutes, for signed-out visitors" in place of the drawn "No". A redirected page keeps its other rows. Templates
+  are in `components/content-types/`.
+- **The Info tab** now counts the Cart page as not shared, as it is sent.
+- **Seen in a browser,** 2026-12-25, on a real site: the tab at the side, at the bottom and in its own window, a redirect, a member's file,
+  a middleware not run and then run by following a link, and a workspace's preview.
+- **Unticked:** Postgres, which only CI runs.
+- **Gaps:** a middleware that answers or redirects by itself leaves no report. In `check` mode the Info tab says no copies are
+  kept where they are kept and checked; this tab says how long.
