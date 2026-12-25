@@ -20,6 +20,7 @@ import { typeFindings } from '../packages/server/src/live-reload.ts'
 import { typeProblems } from '../packages/server/src/report-problems.ts'
 import { commandBeside } from './support/command.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import { cli, localSite, serveSite } from './support/local-site.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const each = (components: readonly ReportComponent[]): ReportComponent[] =>
@@ -540,6 +541,27 @@ describe('outside development', () => {
       rmSync(root, { recursive: true, force: true })
     }
   }, 60_000)
+})
+
+describe('in a site folder', () => {
+  test('the command waits for the site’s own type check', async () => {
+    const here = localSite('problems-cli')
+    try {
+      writeFiles(here.dir, SITE)
+      const run = (args: string[]) =>
+        cli(here, args, { NODE_ENV: 'development', CROMBOLO_DEVELOPER_TOOLS: 'true' })
+      expect(run(['types', 'sync']).code).toBe(0)
+      await (await serveSite(here)).db.close()
+      const made = run(['content', 'new', '/Home', '--type', 'contentPage'])
+      expect(made.code, made.err).toBe(0)
+      const found = run(['content', 'inspect', '/Home', '--problems'])
+      expect(found.code, found.err).toBe(OUTCOMES.problems_found.code)
+      expect(found.out).toContain('components/shared/footer.tsx:3')
+      expect(found.out).not.toContain('not checked')
+    } finally {
+      rmSync(here.dir, { recursive: true, force: true })
+    }
+  }, 120_000)
 })
 
 describe('the panel', async () => {
