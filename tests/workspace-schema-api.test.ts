@@ -440,6 +440,13 @@ describe(`a merge that removes or loses (${dialectUnderTest})`, () => {
         id: 'property-retired:contentPage.summary',
         class: 'additive',
         accept: true,
+        pages: 1,
+        livePages: 0,
+        media: 0,
+        members: 0,
+        libraryItems: 0,
+        liveLibraryItems: 0,
+        says: '"Summary" is removed from "Page"; its values are kept, and it can be brought back. 1 page, not live.',
       }),
     ])
     const refused = await send('POST', `${WORKSPACES}/${sale.key}/publish`, {})
@@ -488,8 +495,58 @@ describe(`a merge that removes or loses (${dialectUnderTest})`, () => {
     const refused = await send('POST', `${WORKSPACES}/${sale.key}/publish`, {})
     expect(refused.status).toBe(409)
     const blockers = ((await refused.json()) as { blockers: string[] }).blockers
-    expect(blockers.join(' ')).toContain('2 page(s) hold a value for it.')
+    expect(blockers.join(' ')).toContain(
+      'values that cannot convert are lost. 2 pages, none live. Accept',
+    )
   })
+
+  test('a field renamed as its editor changes is counted by the name Main has', async () => {
+    const { send, opened, readType, typeKey, page } = await site()
+    await page('Home', { title: 'Welcome', summary: 'Hello' })
+    await page('About', { title: 'About' })
+    const sale = await opened('Spring sale')
+    const own = (await readType(typeKey, sale.key)) as TypeModel
+    const textarea = (
+      (await (
+        await send('GET', `${V1}/filter/data-type?editorAlias=Umbraco.TextArea&take=1`)
+      ).json()) as { items: Array<{ id: string }> }
+    ).items[0]?.id as string
+    const changed = {
+      ...own,
+      properties: own.properties.map((p) =>
+        p.alias === 'summary' ? { ...p, alias: 'standfirst', dataType: { id: textarea } } : p,
+      ),
+    }
+    const saved = await send('PUT', `${V1}/document-type/${typeKey}`, changed, sale.key)
+    expect(saved.status, await saved.clone().text()).toBe(200)
+    const { files } = (await (await send('GET', `${WORKSPACES}/${sale.key}/publish`)).json()) as {
+      files: { items: Array<{ kind: string; pages?: number }> }
+    }
+    expect(files.items.find((i) => i.kind === 'property-editor-changed')?.pages).toBe(1)
+    expect(files.items.find((i) => i.kind === 'property-renamed')).not.toHaveProperty('pages')
+  })
+
+  test('a type removed with its pages counts those the change deletes', async () => {
+    const { send, opened, typeKey, page } = await site()
+    const home = await page('Home', { title: 'Welcome' })
+    const sale = await opened('Spring sale')
+    expect(
+      (await send('PUT', `${V1}/document/${home}/move-to-recycle-bin`, {}, sale.key)).status,
+    ).toBe(200)
+    const removed = await send('DELETE', `${V1}/document-type/${typeKey}`, undefined, sale.key)
+    expect(removed.status, await removed.clone().text()).toBe(200)
+    const { files } = (await (await send('GET', `${WORKSPACES}/${sale.key}/publish`)).json()) as {
+      files: { items: Array<Record<string, unknown>>; problems: string[] }
+    }
+    expect(files.items.find((i) => i.kind === 'type-retired')).toMatchObject({
+      class: 'additive',
+      accept: true,
+      pages: 1,
+      livePages: 0,
+    })
+    expect(files.problems).toEqual([])
+  })
+
   test('a property Main removed keeps the workspace’s values until accepted by name', async () => {
     const { send, opened, readType, typeKey, page, blockers, valuesOf } = await site()
     const home = await page('Home', { title: 'Welcome', summary: 'Hello' })

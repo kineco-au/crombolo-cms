@@ -696,22 +696,25 @@ export async function holdingItems<T>(
   return starts || changes ? db.locks.withLock(Locks.ContentTree, fn) : fn()
 }
 
+/** Main's items holding different values of these properties in two languages or more, a row for each environment's. */
+export function losingLanguages(db: Db, propertyTypeIds: readonly number[]) {
+  const value = sql<string>`COALESCE(text_value, varchar_value, CAST(int_value AS TEXT), CAST(decimal_value AS TEXT), CAST(date_value AS TEXT))`
+  return db.q
+    .selectFrom('property_value')
+    .select(['node_id', 'property_type_id'])
+    .where('property_type_id', 'in', propertyTypeIds)
+    .where('is_current', '=', db.dialect.boolValue(true) as boolean)
+    .where('workspace_id', 'is', null)
+    .where('language_id', 'is not', null)
+    .where(value, 'is not', null)
+    .groupBy(['node_id', 'property_type_id', 'segment', 'environment'])
+    .having(sql<number>`COUNT(DISTINCT ${value})`, '>', 1)
+}
+
 /** How many items hold different values of a property in two languages or more: each keeps one. */
 export async function itemsLosingLanguages(db: Db, propertyTypeId: number): Promise<number> {
-  const value = sql<string>`COALESCE(text_value, varchar_value, CAST(int_value AS TEXT), CAST(decimal_value AS TEXT), CAST(date_value AS TEXT))`
   const row = await db.q
-    .selectFrom((eb) =>
-      eb
-        .selectFrom('property_value')
-        .select('node_id')
-        .where('property_type_id', '=', propertyTypeId)
-        .where('is_current', '=', db.dialect.boolValue(true) as boolean)
-        .where('language_id', 'is not', null)
-        .where(value, 'is not', null)
-        .groupBy(['node_id', 'segment', 'environment'])
-        .having(sql<number>`COUNT(DISTINCT ${value})`, '>', 1)
-        .as('items'),
-    )
+    .selectFrom(losingLanguages(db, [propertyTypeId]).as('items'))
     .select(({ fn }) => fn.count<number>('node_id').distinct().as('n'))
     .executeTakeFirst()
   return Number(row?.n ?? 0)

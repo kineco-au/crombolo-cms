@@ -27,6 +27,7 @@ import { ACTIONS_DIR, MIDDLEWARE_DIR, ROUTES_DIR } from '@crombolo/common'
 import { type MergeUndo, valueHash } from '@crombolo/content'
 import { CHANGE_CLASSES, costlier, isMemberTypeBefore, oldLayoutFolder } from '@crombolo/core'
 import {
+  type AffectedItems,
   appendCacheInstruction,
   type ChangeItemInput,
   ContentTypeRepository,
@@ -157,8 +158,8 @@ export interface FileMergePlan {
   refusals: string[]
   /** The greatest class of the workspace's changes to definitions, which the version moves by. */
   change: ChangeClass
-  /** Each item of the change against Main now, with how many pages a lossy one touches (story 382). */
-  items: Array<ChangeItem & { pages?: number }>
+  /** Each item of the change against Main now, with how many it takes something from (stories 382, 832). */
+  items: Array<ChangeItem & Partial<AffectedItems>>
   /** Main's text of each written file before the merge, for the change it records (story 381). */
   befores: Record<string, string | null>
   /** Story 604: the pages the merge deletes, by key. */
@@ -708,22 +709,6 @@ export function createWorkspaceSchema(
     }
   }
 
-  /** How many of Main's pages hold a value for a type's property: what a lossy change costs. */
-  async function pagesHolding(handle: Db, type: string, property: string): Promise<number> {
-    const rows = await handle.q
-      .selectFrom('property_value as pv')
-      .innerJoin('property_type as p', 'p.id', 'pv.property_type_id')
-      .innerJoin('content_type as ct', 'ct.node_id', 'p.content_type_id')
-      .select((eb) => eb.fn.count<number>('pv.node_id').distinct().as('n'))
-      .where('ct.alias', '=', type)
-      .where('ct.workspace_id', 'is', null)
-      .where('p.alias', '=', property)
-      .where('pv.workspace_id', 'is', null)
-      .where('pv.is_current', '=', handle.dialect.boolValue(true) as boolean)
-      .execute()
-    return Number(rows[0]?.n ?? 0)
-  }
-
   /** The names of the pages, media or members of a Main type, wherever they are. */
   async function itemsOfType(
     handle: Db,
@@ -1054,17 +1039,13 @@ export function createWorkspaceSchema(
     } finally {
       shared.close()
     }
-    // What each written file's change is, against Main now, and what a lossy one costs.
-    const items: FileMergePlan['items'] = []
-    for (const found of [...(await describeWrites(handle, writes, nowOf)).values()].flat())
-      items.push(
-        found.class === 'breaking' && found.type && found.property
-          ? { ...found, pages: await pagesHolding(handle, found.type, found.property) }
-          : found,
-      )
     const befores: Record<string, string | null> = {}
     for (const key of Object.keys(writes)) befores[key] = nowOf(key)
-    const costed = await withLosses(handle, items)
+    // What each written file's change is, against Main now, and what it takes from pages.
+    const costed: FileMergePlan['items'] = await withLosses(
+      handle,
+      [...(await describeWrites(handle, writes, nowOf)).values()].flat(),
+    )
     for (const { path, count } of overwritten)
       costed.push({
         id: `settings-overwritten:${path}`,

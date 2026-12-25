@@ -455,7 +455,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
           .map((i) => ({
             id: i.id,
             kind: i.kind,
-            says: `${i.says}${i.pages ? ` ${i.pages} page(s) hold a value for it.` : ''} Accept "${i.id}" or "${i.kind}" to go ahead.`,
+            says: `${i.says} Accept "${i.id}" or "${i.kind}" to go ahead.`,
           })),
         ready: planned,
       }
