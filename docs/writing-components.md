@@ -840,12 +840,25 @@ code it imports, changes. Open pages keep up by themselves (story 214):
   the last good stylesheet keeps being served until it compiles
   ([`rendering.md`](rendering.md#styling-with-tailwind)).
 
-*Developer tools*, a switch in the back office's preview (story 800), shows which components drew the page, each with its
+*Page tools*, a switch in the back office's preview (stories 800 and 582), shows which components drew the page, each with its
 file, props and time. Point at one to outline it on the page, or pick it from the page. Its Route tab says how the address was
 matched, which middleware ran, and whether a visitor's copy is shared. Its Problems tab lists the page's type errors, missing
 components, gaps and dictionary items with no words ([`rendering.md`](rendering.md#a-pages-problems)). It is there in development, and on a
 production site with `CROMBOLO_DEVELOPER_TOOLS=true`, for someone with Code
-([`rendering.md`](rendering.md#developer-tools-in-preview)).
+([`rendering.md`](rendering.md#page-tools)).
+
+Editors use the same panel: a click on a part of the preview opens the field it came from. Nothing is written in a template for
+it, but a field is found by its exact words or picture, so write a value as it is and leave its looks to CSS:
+
+```tsx
+<h2 class="uppercase">{content.text('title')}</h2>   {/* found */}
+<p>From £{content.text('price')}</p>                 {/* found: the price is a text of its own */}
+<h2>{content.text('title').toUpperCase()}</h2>       {/* opens the block */}
+<p>{`From £${content.text('price')}`}</p>            {/* opens the block */}
+```
+
+`crombolo components check` notes each field a template alters as it writes it, as far as its code shows; what a variable or a
+function of your own does to a value is not seen ([`rendering.md`](rendering.md#how-a-click-finds-its-field)).
 
 ### Editing in the back office
 

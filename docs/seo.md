@@ -154,7 +154,7 @@ proxy writes the address visitors use.
 Language versions are offered as `hreflang` only when a page has two or more with
 an address, with the default language's as `x-default`.
 
-What a page's head really says, and what is missing from it, is in the developer tools' *Head* and in
+What a page's head really says, and what is missing from it, is in Page tools' *Head* and in
 `crombolo content inspect <page> --head` ([`rendering.md`](rendering.md#what-a-pages-head-says), story 807).
 
 ## Sitemap and robots

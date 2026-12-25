@@ -91,6 +91,21 @@ point at `docs/stories/`.
   answers `503`, saying it needs a restart, to an agent or the template editor's class list where it had not loaded that part,
   and refuses a package signed in CI with the same words.
 
+- **Click a part of the preview to edit it (582).** The preview's panel is now *Page tools*, and is for everybody who works on
+  pages. *Edit* is the page's own editor beside the page: a click on a text or a picture opens the field it came from, in the page or
+  in a block however deep, and saving draws the page again. Text from the site's settings, another page or the Library is named, with
+  a button that opens it there. *Data* and *Head* show an editor each field's value and where it came from, and what search
+  engines and sharing sites are told, with links to the fields. The tools for developers still need Code, and an editor is sent
+  none of what they show. Templates need no changes. A field is found by its exact words or picture: `crombolo components
+  check` notes each one a template alters as it writes it. No migration. `docs/rendering.md`, "Page tools".
+- **A preview shows Library items, and values taken from the pages above (582).** A page's preview left out a Library item it
+  picked, and a value its template takes from a parent page (`fallback: 'ancestors'`). The published page always had them.
+
+### Upgrade notes
+
+- **Page tools is what the developer tools were called.** `CROMBOLO_DEVELOPER_TOOLS` and `developerTools` keep their names, and
+  decide on the tools that need Code alone: *Edit*, *Data* and *Head* are there on every site.
+
 ## v0.112.0 — 2026-12-25
 
 Tried beside 0.111.1.

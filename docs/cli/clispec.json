@@ -3084,6 +3084,14 @@
           }
         },
         {
+          "name": "altered",
+          "type": "array",
+          "description": "the fields a template alters as it writes them, which a click in the preview cannot find; never a problem",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
           "name": "actionWarnings",
           "type": "array",
           "description": "what a server action, route or middleware module starts as it loads, which is never a problem",

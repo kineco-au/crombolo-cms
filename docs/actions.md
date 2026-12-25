@@ -701,7 +701,7 @@ profile.save       Profile page   Nothing
 
 ## What a preview's posts did
 
-*Activity*, a tab of the developer tools in preview ([`rendering.md`](rendering.md), "Developer tools in preview"; story
+*Activity*, a tab of Page tools in preview ([`rendering.md`](rendering.md), "Page tools"; story
 802), lists each post a person made from the preview, newest first: the form or action, what it was sent, what it answered,
 what was not performed, the temporary records it made and the jobs it queued. `crombolo content inspect <page> --activity`
 prints those sent from that page in the newest preview that has any, here, in a workspace (`--workspace`) and on a hosted

@@ -88,7 +88,7 @@ yet answer (`501 …`) is its own line as text. As `json`, it is an event like a
 
 ## What a preview logged
 
-*Logs*, a tab of the developer tools in preview ([`rendering.md`](rendering.md), "Developer tools in preview"; story 803),
+*Logs*, a tab of Page tools in preview ([`rendering.md`](rendering.md), "Page tools"; story 803),
 lists what a page's code wrote with `console` as it was drawn, and what the posts made from the preview wrote, newest first.
 Crombolo's warnings and errors of the same page and posts are among them, and its information lines too with *Show everything*,
 which that browser remembers. `crombolo content inspect <page> --logs` prints the same, and `--everything` adds the

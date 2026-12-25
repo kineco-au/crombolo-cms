@@ -2239,6 +2239,7 @@ crombolo components check -o json
 - `typesNote` (string)
 - `strayTemplates` (array of string)
 - `gaps` (array of object)
+- `altered` (array of object)
 - `actionWarnings` (array of string)
 - `middlewareNotRun` (array of string)
 - `interceptOnLive` (object)

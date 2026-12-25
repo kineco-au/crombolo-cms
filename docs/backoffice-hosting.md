@@ -835,6 +835,23 @@ Shared code opens in Umbraco's own editor, which fills its column in the fork an
 panel, so it needs no more. A File's body and a workflow's source are not
 components' editors, and are as they were.
 
+### The page's editor in the preview
+
+*Edit* in Page tools (story 582) is the page's own editor, not a copy of it: the back office opened in a frame inside the panel, at
+`section/page-editor/document/edit/<key>` (`element` for a Library item), with nothing around the editor. The fork of
+Umbraco's client is as it was.
+
+- **`page-editor.js`** registers the section, and only in a frame at that address: nowhere else is there such a section. It
+  leaves out *Save and preview*, and hides the back office's own frame.
+- **`page-editor-screen.js`** draws Umbraco's `umb-workspace-editor` with its fields and buttons and none of its header and views.
+  A block that would open in a side panel opens in the page's place: its form has a modal manager of its own, which opens blocks
+  there (`page-editor-block.js`, `page-editor-layer.js`) and gives everything else to the back office's.
+- **`page-editor-opening.js`** goes to a field, a step at a time: the page, its language, each block down to the one asked for,
+  the tab, the field. A block's address names its place in its list, so that is looked up in the value as it is open.
+- **`page-editor-field.js`**, a `propertyContext`, scrolls to the field, marks it and puts the cursor in it.
+- **`page-editor-told.js`** is how it and the panel speak, by `postMessage`, each hearing only the other's window on its own
+  origin. A page, its blocks and fields are named by their ids.
+
 ### Side panels
 
 Umbraco's shell has no slot beside main, so the fork of Umbraco's client (story

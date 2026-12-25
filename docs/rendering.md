@@ -1858,8 +1858,8 @@ answers it from drafts ([`delivery-api.md`](delivery-api.md), "Preview").
 A developer may ask which components drew a page (story 799): each with its file, what it was given, the page or block it
 drew and its time, nested as they sit on the page. `crombolo content inspect <page>` prints it for the page's draft.
 
-- **Who:** someone with [Code](permissions.md#what-code-reaches) who may read the page, on a site with the developer tools
-  on: `CROMBOLO_DEVELOPER_TOOLS`, on in development alone unless it says ([`configuration.md`](configuration.md)). Both are
+- **Who:** someone with [Code](permissions.md#what-code-reaches) who may read the page, on a site that tells it:
+  `CROMBOLO_DEVELOPER_TOOLS`, on in development alone unless it says ([`configuration.md`](configuration.md)). Both are
   checked on the server, for the command here and with `--profile`.
 - **Drawn for it.** The command draws the draft as preview does, for a visitor who is not signed in, with what the site's
   code wraps [intercepted](actions.md#performed-only-on-the-live-site). In a workspace it is the workspace's page, drawn by
@@ -1892,7 +1892,7 @@ drew and its time, nested as they sit on the page. `crombolo content inspect <pa
 #### How an address was answered
 
 The report's `route` (story 805) says how the page's address was matched and what a visitor there is sent. The Route tab of
-the developer tools shows it, and `crombolo content inspect <page> --route` prints it.
+Page tools shows it, and `crombolo content inspect <page> --route` prints it.
 
 - **How it was answered** is of this render: the address, the domain it matched (`PublishedCache.domainFor`), the language it was
   drawn in, the page, its type, the template that drew it, the middleware and a redirect its code made, with the component that
@@ -1914,8 +1914,8 @@ the developer tools shows it, and `crombolo content inspect <page> --route` prin
 
 #### What a page cost to draw
 
-The report's `timing` (story 804), beside each drawing's own `ms`, says what the page's time went on. The Timing tab of the
-developer tools shows it, and `crombolo content inspect <page> --timing` prints it: each component once, over every place it was
+The report's `timing` (story 804), beside each drawing's own `ms`, says what the page's time went on. The Timing tab of
+Page tools shows it, and `crombolo content inspect <page> --timing` prints it: each component once, over every place it was
 drawn, slowest first, with the lookups it made and the render's total.
 
 - **A lookup** is a read through `site()` (`media`, `members`, `content`, `commerce` and its cart, `jobs.status`), a
@@ -1935,13 +1935,28 @@ drawn, slowest first, with the lookups it made and the render's total.
 
 `packages/render/src/developer-lookups.ts` times them.
 
-### Developer tools in preview
+### Page tools
 
-*Developer tools*, a switch in the preview's toolbar, shows that report beside the page (story 800), for whoever may ask for
-one: Main's preview and a workspace's.
+*Page tools*, a switch in the preview's toolbar, opens a panel beside the page (stories 800 and 582), in Main's preview and a
+workspace's. Whoever works on pages has *Edit*, *Data* and *Head*, on any site. Whoever may ask for the report above has the
+other tools too, and *Data* and *Head* as a developer reads them.
+
+- **Edit** is the page's own editor, with its fields, blocks, *Save* and *Save and publish*. With *Pick from page* on, as it is
+  at first, a click on a part of the page opens the field it came from ("How a click finds its field"), and the page's own
+  links and buttons do nothing. *Tab* goes from part to part, *Enter* opens one, and *Escape* turns picking off.
+- **A block's fields** show in the page's place, below the path to them. What is typed is saved with the page.
+- **A part another page or a Library item holds** is named above the editor, with a button that opens it there. Leaving
+  something unsaved asks first.
+- **It follows the preview:** a link followed or another language opens that page's editor in that language, and a workspace
+  switched in one is switched in the other. Once something is saved the page is drawn again.
+- **Someone who may only read the page** sees its fields read-only, with no *Save*.
+- **Data and Head without Code** name fields as the editor does, with each value and where it came from, what the page shows of
+  other pages, and what search engines and sharing sites are told or not told. A name opens its field. Aliases, props, files,
+  dictionary keys and what a visitor is are not in what the server sends. Nor is anything of a page, settings or a Library
+  item this person may not open: it is not marked on the page either.
 
 - **The panel** is at the side, at the bottom or in a window of its own, and that browser keeps its place and size. A browser
-  that opens no window shows it at the side. Closing the panel or its window turns the switch off.
+  that opens no window shows it at the side. In a narrow window what is at the side is at the bottom. Closing the panel or its window turns the switch off.
 - **Components** is the tree. Pointing at an entry outlines it on the page and scrolls to it; selecting it shows its file,
   what it drew, its time and its props. *Open* goes to the file in the back office's editor. A list's component is one entry,
   opened for each of its drawings, and one that drew nothing says *Nothing*.
@@ -1953,20 +1968,43 @@ one: Main's preview and a workspace's.
   component is selected in the tree, and its post opened in *Activity*.
 - **Timing** is what the page's time went on (story 804). A row opened lists its lookups, and each drawing of a list's component.
 - **Route** is how the page's address was answered, and what a visitor there is sent (story 805).
-- ***Pick from page*** selects the component under a click, and the page's own links and buttons do nothing. ***Select on
+- ***Pick from page*** in *Components* selects the component under a click, and the page's own links and buttons do nothing. ***Select on
   hover*** selects the one under the pointer and leaves them working. Each turns the other off.
 - **It follows the page:** a link followed, a save or live reload brings the next page's report, with the same component
   selected where it is still there.
 - **The choice** is a signed, `HttpOnly` cookie that names the person and the back office's origin
   (`GET`/`PUT <backoffice>/crombolo/api/preview/developer-tools`), kept a year. It counts only for that person, signed in,
-  allowed the tools, in preview, and in a frame (`Sec-Fetch-Dest`). A preview link, a workspace's site, a tab of its own and
+  working on pages, in preview, and in a frame (`Sec-Fetch-Dest`). A preview link, a workspace's site, a tab of its own and
   the live site never draw a developer render. With the switch off a preview is byte for byte what it was.
 - **On, the page carries** its markers and one script, `/crombolo/developer-tools.js`, with its report's id and the back
   office's origin: a file, so a strict `script-src 'self'` holds. It and the panel talk by `postMessage`, each checking the
   other's exact origin and window, so the preview may be on another origin. The page sends its report's id and, for a
-  component pointed at or picked, its number and rectangle, that an island posted to an action, and nothing of its content.
+  component or a field's part pointed at or picked, its number and rectangle, that an island posted to an action, and nothing
+  of its content. A number the report has not is nothing.
 - **The outline** is round everything between a component's markers, which may be text or several elements, in a closed shadow
   root at the end of `<html>`. A part that arrives later is found as it arrives.
+
+#### How a click finds its field
+
+Templates need no changes. As a preview is drawn for someone with Page tools open, what each `text()`, `html()`, `value()` and
+`media()` gave is remembered, and each piece of text, markup and picture address written is looked up in it. An exact match, its
+outer spaces apart, is put between `<!--f:3-->` and `<!--/f:3-->`, as a component is; so is each block. A picture is known by
+its file, whatever its crop, in `src`, `srcset`, a `style` or a page's sharing tags.
+
+- **Two fields with the same words:** the one in the nearest block round the text; with none, the one read by the nearest
+  component; still more than one, neither. A click there opens the block, or the page.
+- **Where a value came from** is where it opens: a parent page's (`fallback: 'ancestors'`) in that page, the site's settings
+  and a Library item in theirs. A language it fell back from, a default and a field every language shares open in this page.
+- **What stops a match:** text a template altered (`toUpperCase()`, `slice()`), put among other words in one string
+  (`` `From £${price}` ``; `From £{price}` in markup is found), a date or number it formatted, and rich text it took apart.
+  `crombolo components check` lists those its code shows, as notes. Names of pages, a menu's items, dictionary words, the
+  shop's products and parts that arrive later are not looked up. An empty field has nothing to click: it is in the editor.
+- **Nothing is marked** in a `<title>`, `<textarea>`, `<script>`, `<style>`, an attribute or an island: a picture's mark is
+  round its element. A page's title and description are matched for *Head* alone, by the words they begin with.
+- **Only this preview:** the published page, a preview link and a preview with Page tools closed are byte for byte what they
+  were, and no cache holds a marked page.
+
+`packages/render/src/developer-fields.ts` matches them, and `packages/server/src/page-tools.ts` says what an editor is told.
 
 ### A page's problems
 
@@ -2017,7 +2055,7 @@ A page's title, description and sharing tags are in its head, where a preview do
   `<SeoHead>` writes is that of the component that uses it, and one a function wrote that is no component is its caller's.
 
 `packages/server/src/developer-page.ts` has the page's side; `packages/backoffice-host/plugin/developer-tools*.js` the panel's,
-a tool of it being one entry of `TOOLS`.
+a tool of it being one entry of `toolsFor`.
 
 ## Site settings
 

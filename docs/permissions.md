@@ -48,9 +48,10 @@ would let deploy.
   while code is locked. A workspace runs its own around its site and preview, never the live site (story `771`).
 - **What they run with** is all the server has: `site()`, the network, and the process's environment. Nothing confines them,
   as an extension is confined ([`extension-threat-model.md`](extension-threat-model.md)).
-- **What drew a page** (story `799`): with the developer tools on, whoever holds Code may see the components of a page they
+- **What drew a page** (story `799`): where `CROMBOLO_DEVELOPER_TOOLS` is on, whoever holds Code may see the components of a page they
   may read, with what each was given ([`rendering.md`](rendering.md#what-drew-a-page)). It shows nothing a template of theirs
-  could not print, and values named as secrets are withheld.
+  could not print, and values named as secrets are withheld. *Edit*, *Data* and *Head* in Page tools need no Code, only the page
+  ([`rendering.md`](rendering.md#page-tools)).
 
 What holds it back is the site's: `CROMBOLO_CODE=locked` lets nobody change code on that server, a workflow
 covering *Types and code* has every such change approved, and a site that takes changes only from a workspace takes
