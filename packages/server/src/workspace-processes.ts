@@ -28,7 +28,7 @@ import type {
   RenderResult,
   SiteServices,
 } from '@crombolo/render'
-import { recordIntercepted, withPageStylesheet } from '@crombolo/render'
+import { linesHere, recordIntercepted, withPageStylesheet } from '@crombolo/render'
 import type { CommerceCache } from './commerce-cache.ts'
 import { buildWorkspaceIslands } from './island-builds.ts'
 import type { MiddlewareClock } from './middleware.ts'
@@ -169,6 +169,8 @@ interface Running {
   bodies: Bodies
   /** The site's services for each page rendering, as whoever asked for it (story 717). */
   serving: Map<number, Serve>
+  /** Story 803: where the lines of each call go, where what it is of is looked into. */
+  lines: Map<number, NonNullable<ReturnType<typeof linesHere>>>
   /** Story 772: who is told of each `after()` of a request, by the request's id. */
   asking: Map<number, ChildAfterAsker>
   /** The `after()`s it keeps, which hold it from being stopped as idle. */
@@ -213,6 +215,8 @@ export interface WorkspaceProcessOptions {
   reports?: WorkspaceProcessReports
   /** Story 727: the site's config gives a rule for where to intercept. */
   siteRule?: boolean
+  /** The least severe event the site logs (story 803). */
+  logLevel?: ChildInit['logLevel']
   /** Whether islands are built for development, unminified (story 755). */
   development?: boolean
   /** The manifest Main's pages name where Vite builds its islands. */
@@ -260,6 +264,7 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
     one.routes.clear()
     one.bodies.close(why)
     one.serving.clear()
+    one.lines.clear()
     one.asking.clear()
     one.afters.clear()
     one.stopped.abort()
@@ -282,6 +287,13 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
   }
   const timer = setInterval(sweep, 30_000)
   timer.unref?.()
+
+  /** Has the lines of a call go to whoever looks into what it is of, if anybody does. */
+  const heard = (one: Running, id: number): { logs?: true } => {
+    const here = linesHere()
+    if (here) one.lines.set(id, here)
+    return here ? { logs: true } : {}
+  }
 
   /** Answers a process's call, unless its page has been answered already. */
   async function serve(one: Running, message: Extract<ChildAnswer, { type: 'ask' }>) {
@@ -355,12 +367,14 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
       const cut = () => {
         one.waiting.delete(id)
         one.serving.delete(id)
+        one.lines.delete(id)
         one.asking.delete(id)
         if (running.get(one.workspace.key) === one)
           one.proc.send({ type: 'after-cut', id } satisfies ChildAfterOver)
       }
       signal.addEventListener('abort', cut, { once: true })
       one.serving.set(id, serving)
+      heard(one, id)
       one.asking.set(id, asked)
       const answer = await new Promise<ProcessRender | ChildAfterRan>((resolve) => {
         one.waiting.set(id, resolve as never)
@@ -382,6 +396,7 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
       stopped: new AbortController(),
       waiting: new Map(),
       serving: new Map(),
+      lines: new Map(),
       asking: new Map(),
       afters: new Set(),
       routes: new Map(),
@@ -410,7 +425,10 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
           else if (message.type === 'ask') void serve(one, message).catch(() => {})
           else if (message.type === 'build') void build(one, message.hash).catch(() => {})
           else if (message.type === 'after-asked') keepAfter(one, message)
-          else if (message.type === 'middleware-ready') one.routes.get(message.id)?.ready?.()
+          else if (message.type === 'logged') {
+            const here = one.lines.get(message.id)
+            here?.recorder.absorb(message, here.middleware)
+          } else if (message.type === 'middleware-ready') one.routes.get(message.id)?.ready?.()
           else if (message.type === 'middleware-next') {
             const open = one.routes.get(message.id)
             if (open) open.next?.(message)
@@ -431,6 +449,7 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
             const answer = one.waiting.get(message.id)
             one.waiting.delete(message.id)
             one.serving.delete(message.id)
+            one.lines.delete(message.id)
             one.asking.delete(message.id)
             answer?.(message)
           }
@@ -461,6 +480,7 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
       renderTimeoutMs: options.renderMs,
       services: options.services ?? { queries: {} },
       ...(options.siteRule ? { siteRule: true } : {}),
+      ...(options.logLevel ? { logLevel: options.logLevel } : {}),
       ...(options.viteIslands ? { viteIslands: options.viteIslands } : {}),
     }
     one.proc.send(init)
@@ -485,6 +505,7 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
     const id = next++
     const answered = new Promise<ProcessRender>((resolve) => one.waiting.set(id, resolve as never))
     one.serving.set(id, serving)
+    const logs = heard(one, id)
     const limit = new Promise<ProcessRender>((resolve) => {
       const t = setTimeout(() => {
         if (!one.waiting.has(id)) return
@@ -515,6 +536,7 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
       type: 'render',
       id,
       ...page,
+      ...logs,
     }
     if (running.get(workspace.key) === one) one.proc.send(message)
     return Promise.race([answered, limit])
@@ -537,6 +559,7 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
     const id = next++
     const answered = new Promise<ProcessAct>((resolve) => one.waiting.set(id, resolve as never))
     one.serving.set(id, serving)
+    const logs = heard(one, id)
     if (asked) one.asking.set(id, asked)
     const late = (started: boolean) =>
       started
@@ -554,10 +577,11 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
     await Promise.race([one.ready, limit])
     if (running.get(workspace.key) === one) {
       try {
-        one.proc.send({ type: 'act', id, ...post } satisfies ChildAct)
+        one.proc.send({ type: 'act', id, ...post, ...logs } satisfies ChildAct)
       } catch {
         one.waiting.delete(id)
         one.serving.delete(id)
+        one.lines.delete(id)
         one.asking.delete(id)
         return {
           type: 'acted',
@@ -661,6 +685,7 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
           call.signal.removeEventListener('abort', cut)
           one.routes.delete(id)
           one.serving.delete(id)
+          one.lines.delete(id)
           one.asking.delete(id)
           body?.stop('It has been answered.')
         },
@@ -710,6 +735,7 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
     const here = nodeMiddleware(id, one.bodies, call, (message) => tell(one, message))
     const inRequest = AsyncLocalStorage.snapshot()
     one.serving.set(id, call.serving)
+    const logs = heard(one, id)
     one.asking.set(id, call.asked)
     const over = AbortSignal.any([clock.signal, call.request.signal, call.sent])
     const cut = () => {
@@ -750,6 +776,7 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
           over.removeEventListener('abort', cut)
           one.routes.delete(id)
           one.serving.delete(id)
+          one.lines.delete(id)
           one.asking.delete(id)
           here.end('It has been answered.')
         },
@@ -761,6 +788,7 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
       type: 'middleware',
       id,
       ...asked,
+      ...logs,
       request: {
         ...here.crossed,
         ...(call.address ? { address: call.address } : {}),

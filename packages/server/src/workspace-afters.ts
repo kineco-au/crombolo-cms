@@ -10,6 +10,7 @@ import {
   type AfterRun,
   afterScope,
   currentAfterPort,
+  linesHere,
   onceAnswered,
   recordIntercepted,
   unlistedInterception,
@@ -51,8 +52,12 @@ const askingAs = new AsyncLocalStorage<number>()
 export const askedAs = (id: number): number => askingAs.getStore() ?? id
 
 /** The process's side: what its requests' code gave `after()`. */
-export function createChildAfters(send: (message: ChildAfterAsked | ChildAfterRan) => void) {
-  const kept = new Map<number, { run: AfterRun; here: <T>(run: () => T) => T }>()
+export function createChildAfters(
+  send: (message: ChildAfterAsked | ChildAfterRan) => void,
+  /** Runs code whose lines are sent, where they are asked for (story 803). */
+  logged: <T>(call: { id: number; logs?: true }, run: () => Promise<T>) => Promise<T>,
+) {
+  const kept = new Map<number, { run: AfterRun; here: <T>(run: () => T) => T; logs?: true }>()
   const running = new Map<number, AbortController>()
   let next = 1
 
@@ -70,7 +75,11 @@ export function createChildAfters(send: (message: ChildAfterAsked | ChildAfterRa
           throw new Error('after() was called once the work it belongs to had ended: `await` it.')
         const task = next++
         const here = AsyncLocalStorage.snapshot()
-        kept.set(task, { run: given, here: (work) => here(() => asker(work)) })
+        kept.set(task, {
+          run: given,
+          here: (work) => here(() => asker(work)),
+          ...(linesHere() ? { logs: true } : {}),
+        })
         send({ type: 'after-asked', id, task })
       },
     }
@@ -94,11 +103,13 @@ export function createChildAfters(send: (message: ChildAfterAsked | ChildAfterRa
       let error: string | undefined
       try {
         await one.here(() =>
-          within(id, () =>
-            askingAs.run(id, () =>
-              unlistedInterception(
-                () => onceAnswered(async () => void (await one.run({ signal: stop.signal }))),
-                intercepted,
+          logged({ id, ...(one.logs ? { logs: true } : {}) }, () =>
+            within(id, () =>
+              askingAs.run(id, () =>
+                unlistedInterception(
+                  () => onceAnswered(async () => void (await one.run({ signal: stop.signal }))),
+                  intercepted,
+                ),
               ),
             ),
           ),

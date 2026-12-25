@@ -91,6 +91,8 @@ export interface ChildMiddleware {
   preview: boolean
   place: InterceptPlace
   revision: string
+  /** Story 803: what its code writes is sent. */
+  logs?: true
 }
 
 /** Node to process: what one call of `next()` came to. */
