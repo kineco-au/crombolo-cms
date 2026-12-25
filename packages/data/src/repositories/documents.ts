@@ -1822,6 +1822,29 @@ export class DocumentRepository {
     this.#written(node.id, 'page-languages')
   }
 
+  /** Story 834: a page made in the workspace that was to stay down, whole or in these, goes live. */
+  async arrivesLive(key: string, cultures: readonly string[] | null = null): Promise<void> {
+    const workspace = this.#workspace
+    const node = await this.#nodes.byKey(key)
+    if (workspace === undefined || !node || node.workspaceId !== workspace) return
+    await this.#db.q
+      .updateTable('workspace_document')
+      .set({ base_published: null })
+      .where('workspace_id', '=', workspace)
+      .where('node_id', '=', node.id)
+      .execute()
+    const languageIds = cultures === null ? null : await this.#languageIds(cultures)
+    if (languageIds?.length === 0) return
+    await this.#db.q
+      .updateTable('workspace_document_culture')
+      .set({ base_published: null })
+      .where('workspace_id', '=', workspace)
+      .where('node_id', '=', node.id)
+      .$if(languageIds !== null, (q) => q.where('language_id', 'in', languageIds as number[]))
+      .execute()
+    this.#written(node.id, 'page-languages')
+  }
+
   /** Unpublishes a page in the workspace only, or the languages named. */
   async #unpublishInWorkspace(
     node: NodeRow,

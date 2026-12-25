@@ -16,12 +16,15 @@ import type {
   ChangePageState,
 } from '@crombolo/transfer'
 import { fileClass } from './adapters/change-recording.ts'
-import { ACCESS_FIELD, fieldOf, fieldsOf, mergeFieldOf } from './change-transfer.ts'
+import { ACCESS_FIELD, fieldOf, fieldsOf, liveIn, mergeFieldOf } from './change-transfer.ts'
 
 export const MADE = '@made'
 export const DELETED = '@deleted'
 export const PUBLISHED = '@published'
 export const PLACE = '@place'
+/** Story 834: when a page goes live and comes down, and whether it is live in a language. */
+export const SCHEDULE = '@schedule'
+export const LIVE = '@live:'
 
 /** A page as this end reads it now, whether its workspace changed it or it is Main's. */
 export interface Reading {
@@ -96,6 +99,10 @@ export function linkedStateOf(change: Pick<ChangeBundle, 'files' | 'pages'>): Li
   return out
 }
 
+/** Whether a page is live in the language a field names. */
+const isLiveIn = (state: ChangePageState, field: string) =>
+  liveIn(state).has(field.slice(LIVE.length).toLowerCase())
+
 /** How this end reads a field its workspace did not change: Main's, shown through. */
 export function readAs(reading: Reading | undefined, field: string): unknown {
   if (field === MADE) return reading?.exists === true
@@ -103,6 +110,7 @@ export function readAs(reading: Reading | undefined, field: string): unknown {
   if (!reading?.exists) return undefined
   if (field === PUBLISHED) return reading.state.published
   if (field === PLACE) return reading.place
+  if (field.startsWith(LIVE)) return isLiveIn(reading.state, field)
   return pageFields(reading.state).get(field) ?? null
 }
 
@@ -315,6 +323,10 @@ export interface Reconciled {
   undone: Array<{ page: string; field: string }>
   /** What became of each file and field the other end changed since the two agreed. */
   decided: Map<string, Decision>
+  /** Story 834: what the other side no longer changes and stays, having been edited here. */
+  stays: Array<{ kind: 'page' | 'file'; key: string; name: string }>
+  /** Story 834: what is taken of a page beside its content: whether it is live, and its times. */
+  beside: Array<{ page: string; field: string; take: Take }>
 }
 
 /** A decision on a page's field, by the page's key and the field; any other is a file's path. */
@@ -335,8 +347,13 @@ export async function reconcile(input: {
     mine: string | null,
     theirs: string | null,
   ): Promise<{ text: string | null } | undefined>
+  /**
+   * Story 834: a source staged again. What it no longer changes stays where it was edited here,
+   * and `holds` answers whether other work here needs a page, `made` one the source made here.
+   */
+  source?: { holds(key: string, made: boolean): boolean }
 }): Promise<Reconciled> {
-  const { incoming, theirs, agreed, own } = input
+  const { incoming, theirs, agreed, own, source } = input
   const out: Reconciled = {
     files: [],
     pages: [],
@@ -345,6 +362,8 @@ export async function reconcile(input: {
     takenBack: [],
     undone: [],
     decided: new Map(),
+    stays: [],
+    beside: [],
   }
   const earlier = new Map(
     input.conflicts.map((c) => [idOf(c.key, c.kind === 'file' ? undefined : c.field), c]),
@@ -371,6 +390,9 @@ export async function reconcile(input: {
     else if (alike(mine, base)) {
       out.files.push(!mine && !base && file ? file : fileTaking(path, own, came))
       decide(path, 'taken')
+    } else if (source && !came) {
+      decide(path, 'kept')
+      out.stays.push({ kind: 'file', key: path, name: path })
     } else {
       const from = base ? base.value : (file?.before ?? null)
       const both = came
@@ -391,6 +413,8 @@ export async function reconcile(input: {
     }
   }
 
+  const incomingPages = new Map(incoming.pages.map((p) => [normaliseUuid(p.key), p]))
+  const ownPages = new Map(own.change.pages.map((p) => [normaliseUuid(p.key), p]))
   for (const key of new Set([...Object.keys(theirs.pages), ...Object.keys(agreed.pages)])) {
     const [came, was, mine] = [theirs.pages[key], agreed.pages[key], own.state.pages[key]]
     const fieldsOfAll = new Set([
@@ -399,14 +423,15 @@ export async function reconcile(input: {
     ])
     const moved = [...fieldsOfAll].filter((f) => !alike(heldIn(came, f), heldIn(was, f)))
     if (moved.length === 0) continue
-    const page = incoming.pages.find((p) => normaliseUuid(p.key) === key)
+    const page = incomingPages.get(key)
     const reading = own.read.get(key)
     const name = came?.name ?? was?.name ?? key
     const takeAll = () => {
       for (const field of moved) decide(idOf(key, field), 'taken')
     }
     // Neither end agreed anything of it, and this one never touched it: staged as it came.
-    if (!was && !mine) {
+    const goneThere = heldIn(came, DELETED) !== undefined
+    if (!was && !mine && !(goneThere && source?.holds(key, false))) {
       if (page) out.pages.push(page)
       takeAll()
       continue
@@ -414,12 +439,19 @@ export async function reconcile(input: {
     const apartHere = [
       ...new Set([...Object.keys(mine?.fields ?? {}), ...Object.keys(was?.fields ?? {})]),
     ].some((f) => !alike(heldIn(mine, f), heldIn(was, f)))
-    const goneThere = heldIn(came, DELETED) !== undefined
     const unmadeThere = heldIn(was, MADE) !== undefined && heldIn(came, MADE) === undefined
     const goneHere = reading?.exists !== true
+    const needed = apartHere || source?.holds(key, unmadeThere) === true
+    const keepAll = () => {
+      for (const field of moved) decide(idOf(key, field), 'kept')
+    }
+    const stays = () => out.stays.push({ kind: 'page', key, name })
     if (goneThere || unmadeThere) {
-      if (goneHere || !reading) for (const field of moved) decide(idOf(key, field), 'kept')
-      else if (!apartHere) {
+      if (goneHere || !reading) keepAll()
+      else if (source && needed && !goneThere) {
+        keepAll()
+        stays()
+      } else if (!needed) {
         out.pages.push(pageDeleted(key, reading))
         takeAll()
       } else {
@@ -442,7 +474,8 @@ export async function reconcile(input: {
         if (reading?.binned) out.takenBack.push({ page: key, kind: 'trash' })
         if (page) out.pages.push(page)
         takeAll()
-      } else {
+      } else if (source && !came) keepAll()
+      else {
         for (const field of moved) decide(idOf(key, field), 'conflict')
         clash(idOf(key, DELETED), {
           kind: 'page',
@@ -458,8 +491,9 @@ export async function reconcile(input: {
       continue
     }
     const takes = new Map<string, Take>()
-    const began = own.change.pages.find((p) => normaliseUuid(p.key) === key)?.before
+    const began = ownPages.get(key)?.before
     const foundThere = pageFields(page?.before ?? null)
+    let edited = false
     for (const field of moved) {
       if (field === MADE || field === DELETED) {
         decide(idOf(key, field), 'kept')
@@ -499,6 +533,11 @@ export async function reconcile(input: {
         decide(id, 'taken')
         continue
       }
+      if (source && !l) {
+        decide(id, 'kept')
+        edited = true
+        continue
+      }
       clash(id, {
         kind: 'page',
         pageKind: reading.kind,
@@ -510,6 +549,13 @@ export async function reconcile(input: {
         was: wasThere ?? null,
       })
     }
+    if (edited) stays()
+    if (source)
+      for (const [field, take] of [...takes])
+        if (field === PUBLISHED || field === SCHEDULE || field.startsWith(LIVE)) {
+          out.beside.push({ page: key, field, take })
+          takes.delete(field)
+        }
     if (takes.size > 0) out.pages.push(pageTaking(key, reading, began, takes, page?.siblings))
   }
   out.conflicts = [...earlier.values(), ...out.fresh]

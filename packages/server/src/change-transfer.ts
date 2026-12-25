@@ -99,6 +99,7 @@ import type { MediaFileStore } from './media-files.ts'
 import { groupLackingAt, groupsNotLookedUp, openPageSaid } from './members-remote.ts'
 import type { WorkspaceMerging } from './node-operations.ts'
 import { holdStaged, openStaged, sweepStaged } from './staged-media.ts'
+import { orderShown, stageAgain } from './staging-again.ts'
 import { readUdt, type UdtItem } from './udt.ts'
 import { fileName } from './workspace-marks.ts'
 import { changeFileProblem, MEMBER_TYPE_PLACE, WORKFLOW_PLACE } from './workspace-schema.ts'
@@ -168,6 +169,15 @@ export interface SiteSnapshot {
   pages: Record<string, SitePage>
   /** Story 793: its pages say which of their languages are live; absent before 0.111.0. */
   saysLive?: true
+  /** Story 834: the staged change its workspace holds it as; absent before 0.113.0. */
+  change?: string
+  /** Story 834: whether what it lacked was deleted; absent before 0.113.0. */
+  prune?: boolean
+  /**
+   * Story 834: under each parent it placed pages under, `''` the top level, the order they came
+   * in and the order staging left there; absent before 0.113.0.
+   */
+  orders?: Record<string, { came: string[]; left: string[] }>
 }
 
 /** Story 710: a bundle's content as opened with its passphrase: its set, and its media files' bytes. */
@@ -195,8 +205,29 @@ export type SiteStageOutcome =
       memberTypes: string[]
       /** Story 674: the workflows it carries, by name, which are set in Main and never staged. */
       workflows: string[]
+      /** Story 834: whether it opened a workspace, or changed the one that was there. */
+      opened?: boolean
+      /** Story 834: nothing was staged, or would be: `conflicts` says why. */
+      refused?: boolean
+      /** Story 834: the pages and files edited in the workspace, which kept those edits. */
+      kept?: KeptEdit[]
     }
   | { ok: false; status: number; code: string; title: string; detail?: string }
+
+/** Story 834: a page or a file whose edits in a workspace stayed as its source was staged again. */
+export interface KeptEdit {
+  kind: 'page' | 'file'
+  /** The page's key, or the file's path. */
+  key: string
+  name: string
+}
+
+/** Story 834: a staging that is all or nothing stopped, for its transaction to be undone. */
+export class StagingStopped extends Error {
+  constructor(readonly conflicts: ChangeConflict[]) {
+    super(conflicts.map((c) => c.says).join(' '))
+  }
+}
 
 /** Story 434: the step staging a page was at, said when it fails. */
 type StagingStep =
@@ -341,7 +372,7 @@ function livenessOf(
 }
 
 /** The languages a state has live; none for a page in no language, or down. Pure. */
-const liveIn = (state: ChangePageState | null): Set<string> => {
+export const liveIn = (state: ChangePageState | null): Set<string> => {
   if (!state?.published) return new Set()
   return new Set((state.live ?? Object.keys(state.names ?? {})).map((c) => c.toLowerCase()))
 }
@@ -377,7 +408,7 @@ const samePage = (a: SitePage, b: SitePage) =>
   JSON.stringify(timesOf(a.state)) === JSON.stringify(timesOf(b.state))
 
 /** A page's times that are set, in order, so one schedule reads as another says it. */
-const timesOf = (state: ChangePageState) =>
+export const timesOf = (state: ChangePageState) =>
   (state.schedule ?? [])
     .flatMap((s) => [
       ...(s.publishTime ? [`${s.culture} publish ${new Date(s.publishTime).toISOString()}`] : []),
@@ -386,6 +417,27 @@ const timesOf = (state: ChangePageState) =>
         : []),
     ])
     .sort()
+
+/**
+ * `now` with `key` where `wanted` has it: after the nearest before it that is there, else before
+ * the nearest after it; undefined where none is. Pure.
+ */
+export function placedIn(
+  now: readonly string[],
+  key: string,
+  wanted: readonly string[],
+): string[] | undefined {
+  const at = wanted.indexOf(key)
+  const rest = now.filter((k) => k !== key)
+  const before = wanted
+    .slice(0, at)
+    .reverse()
+    .find((k) => rest.includes(k))
+  const after = before ? undefined : wanted.slice(at + 1).find((k) => rest.includes(k))
+  if (!before && !after) return undefined
+  const index = before ? rest.indexOf(before) + 1 : rest.indexOf(after as string)
+  return [...rest.slice(0, index), key, ...rest.slice(index)]
+}
 
 /** Story 458: the kind of a change bundle sent back to where a staged change was made. */
 export const SENT_BACK = 'send-back'
@@ -404,7 +456,7 @@ const NOT_LIVE_KEPT = "is not live where it came from, so this site's is left as
  * Story 793: what a change does to whether a page here is live, each language by itself. A
  * page or language it carries that was not live there never changes one that is live here.
  */
-function liveOn(page: ChangeBundlePage, now: DocumentAggregate) {
+export function liveOn(page: ChangeBundlePage, now: DocumentAggregate) {
   const after = page.after as ChangePageState
   const none = {
     kept: false,
@@ -486,6 +538,9 @@ export interface ChangeConflict {
   file?: string
   path?: string
   message?: string
+  /** Story 834: the page in conflict, by its key, and the field of it. */
+  page?: string
+  field?: string
 }
 
 export interface StageOutcome {
@@ -547,6 +602,13 @@ export interface ChangeTransferOptions {
         /** Story 399: a file as Main has it now, and every file it has. */
         textNow?(key: string): Promise<string | null>
         copiedNow?(): Promise<Map<string, string>>
+        /** Story 834: a file changed on two sides, both kept; undefined where they clash. */
+        merged?(
+          key: string,
+          base: string | null,
+          mine: string | null,
+          theirs: string | null,
+        ): Promise<{ text: string | null } | undefined>
         /** Story 493: brings the list of the site's files to the disk before it is read. */
         reconcile?(): Promise<boolean>
         /** Story 458: the files a workspace's merge finds in conflict, with each one's base. */
@@ -712,7 +774,7 @@ export const carriedFilesIn = (state: Pick<ChangePageState, 'values'> | null) =>
   return new Set([...(text.match(MEDIA_URL) ?? []), ...(text.match(FILE_OBJECT) ?? [])])
 }
 /** Story 659: the files a change's own items name, the only ones of its media it brings. Pure. */
-const namedByChange = (change: Pick<ChangeBundle, 'pages'>) => {
+export const namedByChange = (change: Pick<ChangeBundle, 'pages'>) => {
   const named = new Set(change.pages.flatMap((page) => [...carriedFilesIn(page.after)]))
   // A File's upload travels under media/ beside the media files, as its own key.
   return { has: (url: string) => named.has(url) || named.has(url.replace(/^\/media\//, '')) }
@@ -744,6 +806,8 @@ interface StagingSays {
   accept(finding: string): void
   /** Whether the change needs another this site has not, which is what `moved` answers. */
   waits: boolean
+  /** Story 834: all or nothing: a page that cannot be staged stops it, its transaction spoilt. */
+  whole: boolean
 }
 
 export function createChangeTransfer(options: ChangeTransferOptions) {
@@ -1196,7 +1260,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
   }
 
   /** An open workspace, as the change its merge will be: it keeps the workspace's key. */
-  async function exportWorkspace(workspace: Workspace, linked = false) {
+  async function exportWorkspace(workspace: Workspace, linked = false, withMedia = true) {
     const files: ChangeBundleFile[] = (await new WorkspaceFileRepository(db).changes(workspace.id))
       .filter((c) => !isWorkflowKey(c.path))
       .map((c) => ({
@@ -1340,7 +1404,10 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       openPages: (workspace.stagedChanges ?? []).flatMap((c) => c.openPages ?? []),
       folders: await foldersAbove(pages),
     })
-    return { change: bundle, media: await mediaBytes(bundle.media, workspace.key) }
+    return {
+      change: bundle,
+      media: await mediaBytes(withMedia ? bundle.media : [], workspace.key),
+    }
   }
 
   /** Every page edited since a point, as one change: each as it stood then, and now. */
@@ -1436,10 +1503,13 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     refuseTakenName = false,
     /**
      * Story 730: brought by the link between two workspaces, so never skipped as held; `into`
-     * takes it however it stands, and keeps being locked or open to work in.
+     * takes it however it stands, and keeps being locked or open to work in. Story 834: `again`,
+     * the same for a source staged again, all or nothing in the transaction it is called in.
      */
-    linked = false,
+    linking: boolean | 'again' = false,
   ): Promise<StageOutcome> {
+    const again = linking === 'again'
+    const linked = linking !== false
     const changes = new ChangeRepository(db)
     const keys = bundles.map((b) => b.change.key)
     // Story 421: a change staged into this workspace already counts as here, as one held does.
@@ -1735,6 +1805,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         excused: (page) => excused({ page: page.key }),
         accept: (id) => accept.push(id),
         waits: missing.length > 0,
+        whole: again,
       }
       for (let at = 0; at < ordered.length; at++) {
         at += await stageTogether(workspace, await job.together(ordered, at, filing), job, says)
@@ -1757,6 +1828,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           )
         } catch (error) {
           failed = true
+          if (again) log.warning('Staging again stopped: {error}', { error: String(error) })
           // Story 421: a page that cannot be staged is a conflict naming it, never a 500.
           // Story 434: saying which step failed, "here already" only for making it.
           const label = `"${page.after?.name ?? page.before?.name ?? page.key}"`
@@ -1766,6 +1838,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
               ? `${label} is here already under its key, so it could not be made again.`
               : `${label} could not be ${STEP_WORDS[step.at]} here.`,
           )
+          if (again) throw new StagingStopped(conflicts)
         }
         await job.staged(page, failed)
       }
@@ -1819,7 +1892,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           ...before,
           key: change.key,
           name: change.name,
-          ...(linked ? { linked: true as const } : {}),
+          ...(linking === true ? { linked: true as const } : {}),
           ...(change.covered ? { covered: change.covered } : {}),
           ...(change.approvals?.length ? { approvals: change.approvals } : {}),
           ...(schedules.length > 0 ? { schedules } : {}),
@@ -2297,8 +2370,21 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
               )
           },
         )
-      } catch {
+      } catch (error) {
         undo()
+        if (says.whole) {
+          log.warning('Staging again stopped: {error}', { error: String(error) })
+          const page = set[Math.min(done, count - 1)] as ChangeBundlePage
+          const label = `"${page.after?.name ?? page.key}"`
+          throw new StagingStopped([
+            {
+              change: '',
+              item: label,
+              says: `${label} could not be staged here.`,
+              page: normaliseUuid(page.key),
+            },
+          ])
+        }
         // Refused once all were written, any of them may be the one.
         count = done < count ? done : count >> 1
         continue
@@ -2618,16 +2704,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const wanted = page.siblings.map(normaliseUuid)
     const at = wanted.indexOf(key)
     if (at < 0 || !now.includes(key)) return
-    const rest = now.filter((k) => k !== key)
-    const before = wanted
-      .slice(0, at)
-      .reverse()
-      .find((k) => rest.includes(k))
-    const after = before ? undefined : wanted.slice(at + 1).find((k) => rest.includes(k))
-    if (!before && !after) return
-    const index = before ? rest.indexOf(before) + 1 : rest.indexOf(after as string)
-    const next = [...rest.slice(0, index), key, ...rest.slice(index)]
-    if (next.join() === now.join()) return
+    const next = placedIn(now, key, wanted)
+    if (!next || next.join() === now.join()) return
     if (sorted) sorted.set(page.parentKey, next)
     else
       await here.sort(
@@ -3363,6 +3441,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       }
       /** Story 710: the bundle's content as an import opened it, read rather than its sealed set. */
       opened?: StagedContent
+      /** Story 834: into the open workspace named, keeping what was edited there, or not at all. */
+      keepEdits?: boolean
     },
     principal: Principal,
     /** Whether the person may stage this change: one carrying code needs Install code. */
@@ -3527,6 +3607,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     // Story 402: the dictionary as this site holds one, then measured item by item. The
     // source's next base is the bundle as fitted, not what is staged.
     let remembered: SiteSnapshot = after
+    const baseDictionary = base.files[WORKSPACE_DICTIONARY] ?? null
     if (after.files[WORKSPACE_DICTIONARY] !== undefined) {
       const fitted = fitDictionary(
         after.files[WORKSPACE_DICTIONARY],
@@ -3541,7 +3622,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       remembered = { ...after, files: { ...after.files, [WORKSPACE_DICTIONARY]: fitted.lines } }
       after.files[WORKSPACE_DICTIONARY] = stagedDictionary(
         fitted.lines,
-        base.files[WORKSPACE_DICTIONARY] ?? null,
+        baseDictionary,
         input.prune === true,
       )
     }
@@ -3599,68 +3680,72 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     }
 
     // The change: what differs between the base and the bundle.
-    const files: ChangeBundleFile[] = []
-    for (const key of new Set([...Object.keys(after.files), ...Object.keys(base.files)])) {
-      const before = base.files[key] ?? null
-      const now = after.files[key] ?? null
-      if (before === now) continue
-      if (now === null && !input.prune) continue
-      files.push({
-        path: key,
-        kind: key.startsWith('schema/') ? 'definition' : 'file',
-        class: fileClass(key, before, now),
-        before,
-        after: now,
-        lastChange: null,
-      })
-    }
-    const pages: ChangeBundlePage[] = []
-    for (const key of new Set([...Object.keys(after.pages), ...Object.keys(base.pages)])) {
-      let before = base.pages[key] ?? null
-      let now = after.pages[key] ?? null
-      // Story 604: a rule or a schedule one side has and the other lacks is said on both.
-      if (before && now) {
-        if (before.state.access || now.state.access)
-          [before, now] = [before, now].map((page) => ({
-            ...page,
-            state: { ...page.state, access: page.state.access ?? null },
-          })) as [SitePage, SitePage]
-        const went = timesOf(before.state).length > 0 && timesOf(now.state).length === 0
-        if (went)
-          now = {
-            ...now,
-            state: {
-              ...now.state,
-              schedule: (before.state.schedule ?? []).map(({ culture }) => ({
-                culture,
-                publishTime: null,
-                unpublishTime: null,
-              })),
-            },
-          }
+    const difference = (after: SiteSnapshot, prune: boolean) => {
+      const files: ChangeBundleFile[] = []
+      for (const key of new Set([...Object.keys(after.files), ...Object.keys(base.files)])) {
+        const before = base.files[key] ?? null
+        const now = after.files[key] ?? null
+        if (before === now) continue
+        if (now === null && !prune) continue
+        files.push({
+          path: key,
+          kind: key.startsWith('schema/') ? 'definition' : 'file',
+          class: fileClass(key, before, now),
+          before,
+          after: now,
+          lastChange: null,
+        })
       }
-      if (before && now && input.asImport)
-        before = { ...before, state: asImported(before.state, now.state) }
-      if (before && now && samePage(before, now)) continue
-      if (!now && !input.prune) continue
-      const shape = (now ?? before) as SitePage
-      pages.push({
-        key,
-        kind: shape.kind,
-        action: !before ? 'create' : !now ? 'delete' : 'update',
-        parentKey: shape.parentKey,
-        ...(before && now && before.parentKey !== now.parentKey
-          ? { beforeParentKey: before.parentKey }
-          : {}),
-        contentTypeKey: shape.contentTypeKey,
-        contentTypeAlias: shape.contentTypeAlias,
-        before: before?.state ?? null,
-        after: now?.state ?? null,
-        lastChange: null,
-        ...(now?.state.published && drafts.has(key) ? { draft: true as const } : {}),
-        ...(now?.state.published && newer.has(key) ? { newerDraft: true as const } : {}),
-      })
+      const pages: ChangeBundlePage[] = []
+      for (const key of new Set([...Object.keys(after.pages), ...Object.keys(base.pages)])) {
+        let before = base.pages[key] ?? null
+        let now = after.pages[key] ?? null
+        // Story 604: a rule or a schedule one side has and the other lacks is said on both.
+        if (before && now) {
+          if (before.state.access || now.state.access)
+            [before, now] = [before, now].map((page) => ({
+              ...page,
+              state: { ...page.state, access: page.state.access ?? null },
+            })) as [SitePage, SitePage]
+          const went = timesOf(before.state).length > 0 && timesOf(now.state).length === 0
+          if (went)
+            now = {
+              ...now,
+              state: {
+                ...now.state,
+                schedule: (before.state.schedule ?? []).map(({ culture }) => ({
+                  culture,
+                  publishTime: null,
+                  unpublishTime: null,
+                })),
+              },
+            }
+        }
+        if (before && now && input.asImport)
+          before = { ...before, state: asImported(before.state, now.state) }
+        if (before && now && samePage(before, now)) continue
+        if (!now && !prune) continue
+        const shape = (now ?? before) as SitePage
+        pages.push({
+          key,
+          kind: shape.kind,
+          action: !before ? 'create' : !now ? 'delete' : 'update',
+          parentKey: shape.parentKey,
+          ...(before && now && before.parentKey !== now.parentKey
+            ? { beforeParentKey: before.parentKey }
+            : {}),
+          contentTypeKey: shape.contentTypeKey,
+          contentTypeAlias: shape.contentTypeAlias,
+          before: before?.state ?? null,
+          after: now?.state ?? null,
+          lastChange: null,
+          ...(now?.state.published && drafts.has(key) ? { draft: true as const } : {}),
+          ...(now?.state.published && newer.has(key) ? { newerDraft: true as const } : {}),
+        })
+      }
+      return { files, pages }
     }
+    const { files, pages } = difference(after, input.prune === true)
     // Story 709: a page it makes or moves goes where it stands among its siblings in the file.
     const siblings = new Map<string, string[]>()
     for (const { key, parent } of placing.sort((a, b) => a.sortOrder - b.sortOrder))
@@ -3753,6 +3838,43 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     ]
 
     const workspaces = new WorkspaceRepository(db)
+    const keeping = input.keepEdits
+      ? await keepingIn(input.source, input.into, principal)
+      : undefined
+    if (keeping?.workspace) {
+      const outcome = await stageAgain(options, {
+        workspace: keeping.workspace,
+        source: input.source,
+        change,
+        media,
+        came: remembered,
+        prune: input.prune === true,
+        difference: (snapshot, prune) => {
+          const lines = snapshot.files[WORKSPACE_DICTIONARY]
+          const files =
+            lines === undefined
+              ? snapshot.files
+              : {
+                  ...snapshot.files,
+                  [WORKSPACE_DICTIONARY]: stagedDictionary(lines, baseDictionary, prune),
+                }
+          return difference({ ...snapshot, files }, prune)
+        },
+        principal,
+        check: input.check === true,
+      })
+      const notes = [
+        ...(outcome.notes ?? []),
+        ...(outcome.refused ? [] : [...keeping.besides, ...memberTypesNote]),
+      ]
+      return {
+        ok: true,
+        ...outcome,
+        notes: notes.length > 0 ? notes : undefined,
+        opened: false,
+        ...told,
+      }
+    }
     if (input.check) {
       const outcome = await stage([{ change, media }], principal, undefined, true)
       if (outcome.workspace)
@@ -3763,6 +3885,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         ...outcome,
         workspace: undefined,
         ...(notes.length > 0 ? { notes } : {}),
+        ...(keeping ? { opened: true, kept: [] } : {}),
         ...told,
       }
     }
@@ -3788,7 +3911,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         ).filter((w): w is Workspace => w !== undefined)
     let into = named?.state === 'open' ? named : undefined
     const besides: ChangeConflict[] = []
-    if (earlier.length > 0 && (!into || earlier.some((w) => w.id === into?.id))) {
+    if (keeping) besides.push(...keeping.besides)
+    else if (earlier.length > 0 && (!into || earlier.some((w) => w.id === into?.id))) {
       for (const before of earlier)
         if (discardable(before)) await workspaces.discard(before.id, principal.id)
         else if (!besides.length)
@@ -3805,11 +3929,70 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       await sources.staged(
         outcome.workspace.id,
         input.source,
-        input.asImport ? '{}' : JSON.stringify(remembered),
+        input.asImport
+          ? '{}'
+          : JSON.stringify({
+              ...remembered,
+              change: change.key,
+              prune: input.prune === true,
+              orders: await ordersLeft(outcome.workspace, change),
+            } satisfies SiteSnapshot),
       )
     }
     const notes = [...(outcome.notes ?? []), ...besides, ...memberTypesNote]
-    return { ok: true, ...outcome, ...(notes.length > 0 ? { notes } : {}), ...told }
+    return {
+      ok: true,
+      ...outcome,
+      ...(notes.length > 0 ? { notes } : {}),
+      ...(keeping ? { opened: outcome.workspace !== undefined, kept: [] } : {}),
+      ...told,
+    }
+  }
+
+  /**
+   * Story 834: the open workspace a source staged again goes into, by its key or its name, one
+   * the source was staged into first; and what is said of the others it is staged in.
+   */
+  async function keepingIn(source: string, into: string, principal: Principal) {
+    const workspaces = new WorkspaceRepository(db)
+    const staged = await new ChangeSourceRepository(db).stagedAllFrom(source)
+    const yours = (await workspaces.forUser(principal.id, principal.groupKeys)).filter(
+      (w) => w.state === 'open',
+    )
+    const byKey = /^[0-9a-f-]{36}$/i.test(into)
+    const named = yours.filter((w) => (byKey ? w.key === normaliseUuid(into) : w.name === into))
+    const workspace = named.find((w) => staged.includes(w.id)) ?? named[0]
+    const others = staged.filter((id) => id !== workspace?.id)
+    const known = yours.filter((w) => others.includes(w.id)).map((w) => `"${w.name}"`)
+    const where = [
+      ...known,
+      ...(known.length < others.length ? ['a workspace that is not yours'] : []),
+    ].join(', ')
+    const besides: ChangeConflict[] =
+      others.length > 0
+        ? [
+            {
+              change: source,
+              item: source,
+              says: `"${source}" was staged before into ${where}, which stays as it is.`,
+            },
+          ]
+        : []
+    return { workspace, besides }
+  }
+
+  /** Story 834: the order the pages it placed are left in, by the page above them. */
+  async function ordersLeft(workspace: Workspace, change: Pick<ChangeBundle, 'pages'>) {
+    const out: NonNullable<SiteSnapshot['orders']> = {}
+    for (const page of change.pages) {
+      const parent = page.parentKey ? normaliseUuid(page.parentKey) : ''
+      if (!page.siblings || out[parent]) continue
+      out[parent] = {
+        came: page.siblings.map(normaliseUuid),
+        left: await orderShown(db, options.repository, parent || null, workspace),
+      }
+    }
+    return out
   }
 
   return {

@@ -437,8 +437,11 @@ export function fieldWords(field: string): string {
   if (field === '@access') return 'who may see it'
   if (field === '@published') return 'whether it is published'
   if (field === '@place') return 'where it is'
+  if (field === '@schedule') return 'when it is published'
+  if (field === '@order') return 'the order of the pages below it'
   if (field === '@deleted') return 'whether it is deleted'
   if (field.startsWith('@name:')) return `its name in ${field.slice(6)}`
+  if (field.startsWith('@live:')) return `whether it is published in ${field.slice(6)}`
   const [alias, culture, segment] = field.split('|')
   const where = [culture, segment].filter(Boolean).join(', ')
   return where ? `${alias} (${where})` : String(alias)

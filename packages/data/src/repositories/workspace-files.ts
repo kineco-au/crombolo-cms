@@ -7,6 +7,7 @@
 import { createHash } from 'node:crypto'
 import { MEMBER_TYPES_BEFORE, OLD_DEFINITION_EXTENSION, OLD_LAYOUT_FOLDERS } from '@crombolo/core'
 import type { Db } from '../database.ts'
+import { rowLock } from '../query.ts'
 
 /** The hash a file is kept by: the SHA-256 of its text, in hex. */
 export const fileHash = (text: string): string => createHash('sha256').update(text).digest('hex')
@@ -133,6 +134,16 @@ export class WorkspaceFileRepository {
         .insertInto('workspace_file')
         .values({ workspace_id: workspaceId, path, base_hash: hash, hash, class: null })
         .execute()
+  }
+
+  /** Story 834: holds the workspace's files as they are until the transaction ends. */
+  async hold(workspaceId: number): Promise<void> {
+    await this.#db.q
+      .selectFrom('workspace_file')
+      .select('path')
+      .where('workspace_id', '=', workspaceId)
+      .$call(rowLock(this.#db, 'update'))
+      .execute()
   }
 
   /** The workspace's files now, by path; `prefix` keeps one folder's. */
