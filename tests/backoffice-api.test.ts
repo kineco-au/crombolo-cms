@@ -3,11 +3,13 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
+  answered,
   apiUrl,
   base,
   callerAt,
   callerOf,
   managementUrl,
+  notAllowedOr,
   settled,
   workspaceHeaders,
 } from '../packages/backoffice-host/plugin/api.js'
@@ -211,6 +213,24 @@ describe('a refused call', () => {
   })
 })
 
+test('answered puts the body beside ok, a refusal with its words or none', async () => {
+  answering(json({ items: [1] }))
+  expect(await answered(callerOf('a')(''))).toEqual({ ok: true, items: [1] })
+  answering(json({ title: 'No.', problems: ['x'] }, 409))
+  expect(await answered(callerOf('a')(''))).toEqual({
+    ok: false,
+    status: 409,
+    title: 'No.',
+    problems: ['x'],
+    message: 'No.',
+  })
+  answering(() => new Response('Forbidden', { status: 403 }))
+  expect((await answered(callerOf('a', { otherwise: '' })(''))).message).toBeUndefined()
+  expect((await answered(callerOf('a', { otherwise: notAllowedOr() })(''))).message).toBe(
+    'You are not allowed to do that.',
+  )
+})
+
 test('workspace-client still exports the caller', () => {
   expect(typeof exportedCaller).toBe('function')
 })
@@ -288,7 +308,6 @@ const ITSELF: Record<string, { fetch: number; base: number; why: string }> = {
   'member-sign-ins.js': { fetch: 1, base: 1, why: 'not moved yet' },
   'members-managed.js': { fetch: 1, base: 1, why: 'not moved yet' },
   'members-source.js': { fetch: 2, base: 1, why: 'not moved yet' },
-  'module-client.js': { fetch: 1, base: 1, why: 'not moved yet' },
   'notices.js': { fetch: 1, base: 1, why: 'not moved yet' },
   'notifications-dialog.js': { fetch: 2, base: 1, why: 'not moved yet' },
   'overview-dashboard.js': { fetch: 1, base: 1, why: 'not moved yet' },
@@ -332,15 +351,14 @@ const ITSELF: Record<string, { fetch: number; base: number; why: string }> = {
   'trusted-signers.js': { fetch: 1, base: 1, why: 'not moved yet' },
   'tsx-editors.js': { fetch: 2, base: 1, why: 'not moved yet' },
   'two-factor-setup.js': { fetch: 2, base: 1, why: 'not moved yet' },
-  'types-client.js': { fetch: 0, base: 1, why: 'not moved yet' },
   'users-managed.js': { fetch: 3, base: 1, why: 'not moved yet' },
   'view-as.js': { fetch: 1, base: 1, why: 'not moved yet' },
   'webhook-workflows.js': { fetch: 2, base: 1, why: 'not moved yet' },
   'workflow-client.js': { fetch: 1, base: 1, why: 'not moved yet' },
   'workflow-designer.js': { fetch: 0, base: 1, why: 'not moved yet' },
   'workspace-client.js': {
-    fetch: 3,
-    base: 1,
+    fetch: 2,
+    base: 0,
     why: 'a publishing answer read with its headers, and a file sent back',
   },
   'workspace-request.js': { fetch: 0, base: 1, why: 'not moved yet' },

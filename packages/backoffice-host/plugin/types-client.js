@@ -2,35 +2,21 @@
  * Reads and drives the tree of types the server keeps at
  * <backoffice>/crombolo/api/types (story 500). The session cookie carries the auth.
  */
+import { callerOf, settled } from './api.js'
 import { coveredFetch } from './covered-fetch.js'
-import { workspaceHeaders } from './workspace-client.js'
 
-const base = () => {
-  const href = document.querySelector('base')?.getAttribute('href') ?? '/umbraco/'
-  return `${href.replace(/\/$/, '')}/crombolo/api/types`
-}
-
-const call = (path, init) =>
-  coveredFetch(`${base()}${path}`, {
-    credentials: 'include',
-    headers: {
-      accept: 'application/json',
-      ...(init?.body ? { 'content-type': 'application/json' } : {}),
-      ...workspaceHeaders(),
-    },
-    ...init,
-  })
+const read = callerOf('types', { workspace: true, send: coveredFetch, strict: true })
+const change = callerOf('types', { workspace: true, send: coveredFetch, otherwise: '' })
 
 /** The kinds with their folders and types, and whether they can be changed here. */
 export async function listTypes() {
-  const response = await call('')
-  return response.ok ? response.json() : { kinds: {}, editable: false, creatable: false }
+  const { ok, body } = await settled(read())
+  return ok ? body : { kinds: {}, editable: false, creatable: false }
 }
 
 const send = async (path, method, body) => {
-  const response = await call(path, { method, body: JSON.stringify(body) })
-  const answer = await response.json().catch(() => ({}))
-  return { ok: response.ok, message: answer.message }
+  const sent = await settled(change(path, { method, body }))
+  return { ok: sent.ok, message: sent.ok ? sent.body?.message : sent.message }
 }
 
 /** A folder made (`POST`), renamed (`PUT`) or deleted (`DELETE`). */
@@ -42,8 +28,8 @@ export const moveType = (alias, folder, of) =>
 
 /** What a type may become, and what each would take (story 510); null when it cannot be asked. */
 export async function kindChoices(key) {
-  const response = await call(`/${encodeURIComponent(key)}/kind`)
-  return response.ok ? response.json() : null
+  const { ok, body } = await settled(read(`/${encodeURIComponent(key)}/kind`))
+  return ok ? body : null
 }
 
 /** The type made `to`; `template` is 'keep' or 'delete' for one becoming a composition. */
@@ -55,8 +41,8 @@ const ofPath = (of) => (of && of !== 'document' ? `/${of}` : '')
 
 /** What a type has on disk and what of it can be changed here, or null when it cannot be read. */
 export async function typeFiles(key, of) {
-  const response = await call(`${ofPath(of)}/${encodeURIComponent(key)}/files`)
-  return response.ok ? response.json() : null
+  const { ok, body } = await settled(read(`${ofPath(of)}/${encodeURIComponent(key)}/files`))
+  return ok ? body : null
 }
 
 /**
@@ -65,12 +51,13 @@ export async function typeFiles(key, of) {
  */
 export async function sendTypeFile(key, part, content, of) {
   const method = part === 'template' || part === 'source' ? 'PUT' : 'POST'
-  const response = await call(`${ofPath(of)}/${encodeURIComponent(key)}/${part}`, {
-    method,
-    body: JSON.stringify(content === undefined ? {} : { content }),
-  })
-  const answer = await response.json().catch(() => ({}))
-  return response.ok
-    ? { ok: true, ...answer }
-    : { ok: false, message: answer.message ?? 'It could not be saved.', line: answer.line }
+  const sent = await settled(
+    change(`${ofPath(of)}/${encodeURIComponent(key)}/${part}`, {
+      method,
+      body: content === undefined ? {} : { content },
+    }),
+  )
+  return sent.ok
+    ? { ok: true, ...sent.body }
+    : { ok: false, message: sent.message ?? 'It could not be saved.', line: sent.body?.line }
 }

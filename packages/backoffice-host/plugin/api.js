@@ -48,7 +48,8 @@ const wordsOf = (body, fields) =>
  * @property {Record<string, string | undefined>} [headers] over the usual ones; undefined leaves one out
  * @property {(url: string, init: RequestInit) => Promise<Response>} [send] in place of `fetch`
  * @property {string[]} [reads] the fields a refusal's words are read from, in order
- * @property {string | ((status: number) => string)} [otherwise] what a refusal without words says
+ * @property {string | ((status: number) => string)} [otherwise] what a refusal without words
+ *   says; '' leaves them to the screen
  * @property {boolean} [strict] throws for an answer that is not JSON, otherwise read as `{}`
  */
 
@@ -108,9 +109,16 @@ export const callerAt =
  */
 export const callerOf = (name, options) => callerAt(() => apiUrl(name), options)
 
+/** For `otherwise`: what a 403 without words says, then what any other refusal does. */
+export const notAllowedOr =
+  (otherwise = '') =>
+  (status) =>
+    status === 403 ? 'You are not allowed to do that.' : otherwise
+
 /**
  * What came of a call, for a screen that shows a refusal in place: `{ ok: true, body }` or
- * `{ ok: false, status, message, body }`. A call that got no answer still throws.
+ * `{ ok: false, status, message, body }`, `message` undefined where there are no words. A call
+ * that got no answer still throws.
  *
  * @param {Promise<any>} call
  */
@@ -119,6 +127,13 @@ export const settled = (call) =>
     (body) => ({ ok: true, body }),
     (error) => {
       if (error?.status === undefined) throw error
-      return { ok: false, status: error.status, message: error.message, body: error.body }
+      const message = error.message || undefined
+      return { ok: false, status: error.status, message, body: error.body }
     },
   )
+
+/** As `settled`, the body's own fields beside `ok` rather than in `body`. */
+export const answered = async (call) => {
+  const { ok, status, message, body } = await settled(call)
+  return ok ? { ok, ...body } : { ok, status, ...body, message }
+}
