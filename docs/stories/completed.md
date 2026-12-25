@@ -440,6 +440,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `768` | Sites move their routes into components | should | M | done | 767 |
 | `770` | A site's middleware is kept with its components | should | L | done | 767 |
 | `773` | Routes and middleware are followed end to end, documented and walked through | should | M | done | 767, 768, 769, 770, 771, 772 |
+| `799` | A page says what drew it | should | L | done | — |
 
 ### Epic P — The command line
 
