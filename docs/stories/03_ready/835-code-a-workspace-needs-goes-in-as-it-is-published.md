@@ -38,6 +38,19 @@ there.
 - What a workspace scheduled for a set time does, or one in a release with others: ask the host early, or at its time.
 - Whether anyone but a host can bring code this way. Installing code has a permission of its own today.
 
+**What those who asked would like** (2026-12-25; input for the planning, not decided):
+
+- **The check:** on one server that has the new code and takes no visitors, before any that does takes it. Failing that,
+  after the handler answers and before Main is written, with the handler told if the check fails.
+- **Code left behind,** by a refusal or a later undo: the host is told, with the workspace and the change, and puts it
+  back. Until it answers, the workspace says that the code is still in place.
+- **How long:** minutes, as a build and a restart of every server can be in it. A limit the host sets, 15 minutes unless
+  it says, and a way to say it is still at it. Past the limit is a no, and a yes that comes late is ignored.
+- **A scheduled workspace:** asked ahead, or begun at its time and live once the code is in, as long as whoever sets the
+  time is told which. A no is handled as any scheduled publish that fails.
+- **A constraint:** what the handler does may restart the server it runs on, so its answer has to be able to come later
+  and from another server, not only as what one call returns.
+
 ## Acceptance criteria
 
 - [ ] Whoever stages a bundle can say that its workspace needs code the site doesn't have, and which. Saying so gives no
