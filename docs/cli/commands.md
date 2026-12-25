@@ -3636,7 +3636,7 @@ crombolo content history show /Home 1042 --diff
 What drew a page: its components, their files, props and times. Changes nothing.
 
 ```
-crombolo content inspect <page> [--profile <profile>] [--env <env>] [--workspace <workspace>] [--culture <culture>] [--components]
+crombolo content inspect <page> [--profile <profile>] [--env <env>] [--workspace <workspace>] [--culture <culture>] [--components] [--activity]
 ```
 
 | Argument | Type | What it is |
@@ -3647,12 +3647,14 @@ crombolo content inspect <page> [--profile <profile>] [--env <env>] [--workspace
 | `--workspace` | string | As this workspace has it, by its name or key. |
 | `--culture` | string | In this language. |
 | `--components` | boolean | The components that drew it, which is the default. |
+| `--activity` | boolean | What the posts of your newest preview of it did. |
 
 For example:
 
 ```
 crombolo content inspect /Home
 crombolo content inspect /Home --workspace "Spring sale"
+crombolo content inspect /Home --activity
 crombolo content inspect /Home --profile production -o json
 ```
 
@@ -3688,6 +3690,21 @@ crombolo content inspect /Home --profile production -o json
   - `changed` (boolean)
   - `drawings` (array of string)
   - `children` (array of string)
+- `activity` (array of object)
+  - `id` (string)
+  - `at` (string)
+  - `name` (string)
+  - `action` (string)
+  - `page` (string)
+  - `answer` (string)
+  - `status` (integer)
+  - `location` (string)
+  - `message` (string)
+  - `errors` (array of string)
+  - `sent` (array of string)
+  - `intercepted` (array of string)
+  - `made` (array of string)
+  - `queued` (array of string)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
 

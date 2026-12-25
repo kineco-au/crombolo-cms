@@ -6558,6 +6558,95 @@
               }
             ]
           }
+        },
+        {
+          "name": "activity",
+          "type": "array",
+          "description": "what the posts of your newest preview of it did, newest first",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "id",
+                "type": "string"
+              },
+              {
+                "name": "at",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string",
+                "description": "the form, or the action"
+              },
+              {
+                "name": "action",
+                "type": "string"
+              },
+              {
+                "name": "page",
+                "type": "string",
+                "nullable": true
+              },
+              {
+                "name": "answer",
+                "type": "string",
+                "description": "accepted, refused or threw"
+              },
+              {
+                "name": "status",
+                "type": "integer"
+              },
+              {
+                "name": "location",
+                "type": "string",
+                "description": "an object where withheld or cut"
+              },
+              {
+                "name": "message",
+                "type": "string",
+                "description": "an object where withheld or cut"
+              },
+              {
+                "name": "errors",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "name": "sent",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "name": "intercepted",
+                "type": "array",
+                "description": "what was not performed",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "name": "made",
+                "type": "array",
+                "description": "its temporary records",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "name": "queued",
+                "type": "array",
+                "description": "its jobs, by name",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
         }
       ],
       "args": [
@@ -6591,6 +6680,11 @@
           "name": "--components",
           "type": "boolean",
           "description": "the components that drew it, which is the default"
+        },
+        {
+          "name": "--activity",
+          "type": "boolean",
+          "description": "what the posts of your newest preview of it did"
         }
       ],
       "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
