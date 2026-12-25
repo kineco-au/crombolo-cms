@@ -31,7 +31,7 @@ import {
 import type { ServerBundle } from './bundles.ts'
 import type { EmailPort } from './email.ts'
 import type { GitConfig } from './git-routes.ts'
-import { checkHost, type HostConfig } from './host-token.ts'
+import { checkHost, type HostConfig } from './host-config.ts'
 import {
   checkIdentityProviders,
   exchangeAudienceClashes,

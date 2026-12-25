@@ -1,4 +1,3 @@
-export * from './custom-tables/index.ts'
 export * from './schema/agent-sign-in.ts'
 export * from './schema/analytics-figures.ts'
 export * from './schema/approval-notices.ts'
