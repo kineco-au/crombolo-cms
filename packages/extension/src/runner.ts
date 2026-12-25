@@ -78,7 +78,7 @@ export interface ExtensionDescription {
   components: { name: string; layout?: string }[]
   /** Its screens (story 323), each with the actions its buttons may name. */
   screens: { id: string; actions: string[] }[]
-  /** Story 545: which of `state` and `between` it answers for the live site. */
+  /** Story 545: which of `state`, `between` and (story 830) `attention` it answers for the live site. */
   liveSite?: string[]
 }
 
@@ -86,6 +86,9 @@ export interface ExtensionDescription {
 type DeclaredComponent =
   | ((props: object) => unknown)
   | { default: (props: object) => unknown; layout?: string }
+
+/** What a `liveSite` may answer (story 545, `attention` story 830). */
+const LIVE_SITE_HANDLERS: readonly string[] = ['state', 'between', 'attention']
 
 const renderOf = (component: DeclaredComponent | undefined) =>
   typeof component === 'function'
@@ -172,7 +175,7 @@ function describe(bundle: Bundle): ExtensionDescription {
           .filter(([, action]) => typeof action === 'function')
           .map(([name]) => name),
       })),
-    liveSite: ['state', 'between'].filter((name) => typeof bundle.liveSite?.[name] === 'function'),
+    liveSite: LIVE_SITE_HANDLERS.filter((name) => typeof bundle.liveSite?.[name] === 'function'),
   }
 }
 
@@ -453,7 +456,7 @@ export async function run(module: Record<string, unknown>, exportName: string): 
       }
       case 'liveSite': {
         const name = frame.name as string
-        const handler = name === 'state' || name === 'between' ? bundle.liveSite?.[name] : undefined
+        const handler = LIVE_SITE_HANDLERS.includes(name) ? bundle.liveSite?.[name] : undefined
         if (typeof handler !== 'function') throw new Error(`No liveSite ${name}.`)
         return handler(context)
       }
