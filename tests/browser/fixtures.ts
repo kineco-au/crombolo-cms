@@ -186,6 +186,17 @@ export async function settle(page: Page): Promise<void> {
   await page.waitForLoadState('networkidle')
 }
 
+/** Loads the tree until it holds the page: it shows a hundred at a time, and the suite makes more. */
+export async function showInTree(page: Page, name: string): Promise<void> {
+  const tree = page.locator('umb-section-sidebar')
+  const row = tree.getByRole('link', { name, exact: true }).filter({ visible: true })
+  await expect(async () => {
+    if ((await row.count()) > 0) return
+    await tree.getByRole('button', { name: 'Show more' }).last().click({ timeout: 2_000 })
+    await expect(row).not.toHaveCount(0, { timeout: 3_000 })
+  }).toPass({ timeout: 30_000 })
+}
+
 /** Signs in through the real login screen, as an editor would, and lets the backoffice settle. */
 export async function signIn(
   page: Page,

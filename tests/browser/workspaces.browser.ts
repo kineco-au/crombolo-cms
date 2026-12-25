@@ -12,6 +12,7 @@ import {
   goToSection,
   saveInWorkspace,
   settle,
+  showInTree,
   signIn,
   workspaceSwitch as switchButton,
   test,
@@ -173,6 +174,7 @@ test('a workspace opened from the switch takes a change apart from Main, and mer
   await expect(page.locator('uui-toast-notification').filter({ hasText: /saved/i })).toBeVisible()
   expect(await sharedName(page, key)).toBe(NAME)
   // In the tree, the page it changed is marked in its colour, after its name; the rest are not.
+  await showInTree(page, `${NAME} sale`)
   const marks = page.locator('umb-section-sidebar crombolo-item-marks:not([hidden])')
   await expect(marks).toHaveCount(1)
   await expect(marks.first()).toHaveAttribute('title', 'Changed in Spring offers')

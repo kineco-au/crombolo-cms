@@ -452,7 +452,11 @@ test('a page leads to its content type', async ({ page }) => {
   await settle(page)
   const tree = page.locator('umb-section-sidebar')
   await expect(async () => {
-    await tree.getByRole('link', { name, exact: true }).hover()
+    await page.keyboard.press('Escape')
+    const link = tree.getByRole('link', { name, exact: true })
+    // Away from the sidebar's bottom edge, where a long tree's last row puts its buttons.
+    await link.evaluate((row) => row.scrollIntoView({ block: 'center' }))
+    await link.hover()
     await page
       .getByRole('button', { name: `View actions for '${name}'` })
       .first()
