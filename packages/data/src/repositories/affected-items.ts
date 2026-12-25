@@ -32,7 +32,7 @@ export interface AffectedItems {
 }
 
 const WINDOW = 10_000
-const BLOCK_VALUES = 50
+const BLOCK_VALUES = 200
 /** More things to look for than this, and every value holding blocks is read. */
 const MOST_SOUGHT = 50
 

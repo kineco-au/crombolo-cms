@@ -358,9 +358,9 @@ describe(`what a change takes from the site's items (${dialectUnderTest})`, () =
     ).toEqual([NONE, NONE, undefined, undefined, undefined, undefined])
   }, 30_000)
 
-  test('a type renamed in the same change is counted by the name Main has', async () => {
+  test('a type or field renamed in the same change is counted by the name Main has', async () => {
     const { db, page } = await site()
-    await page('One', [value('summary', 'Hello')])
+    await page('One', [value('summary', 'Hello'), value('title', 'One', EN)])
     const item = {
       class: 'additive',
       accept: true,
@@ -382,10 +382,37 @@ describe(`what a change takes from the site's items (${dialectUnderTest})`, () =
         property: 'summary',
         says: 'Removed.',
       },
+      {
+        ...item,
+        id: 'property-renamed:article.title',
+        kind: 'property-renamed',
+        subject: 'article.title',
+        property: 'heading',
+        says: 'Renamed.',
+      },
+      {
+        ...item,
+        id: 'property-editor-changed:article.heading',
+        kind: 'property-editor-changed',
+        subject: 'article.heading',
+        property: 'heading',
+        says: 'Changed.',
+      },
+      {
+        ...item,
+        id: 'property-purged:article.summary',
+        kind: 'property-purged',
+        subject: 'article.summary',
+        property: 'summary',
+        says: 'Purged.',
+      },
     ])
     expect(costed.map((i) => [i.says, i.pages])).toEqual([
       ['Renamed.', undefined],
       ['Removed. 1 page, not live.', 1],
+      ['Renamed.', undefined],
+      ['Changed. 1 page, not live.', 1],
+      ['Purged. 1 page, not live.', 1],
     ])
   }, 30_000)
 

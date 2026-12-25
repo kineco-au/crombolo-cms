@@ -500,32 +500,6 @@ describe(`a merge that removes or loses (${dialectUnderTest})`, () => {
     )
   })
 
-  test('a field renamed as its editor changes is counted by the name Main has', async () => {
-    const { send, opened, readType, typeKey, page } = await site()
-    await page('Home', { title: 'Welcome', summary: 'Hello' })
-    await page('About', { title: 'About' })
-    const sale = await opened('Spring sale')
-    const own = (await readType(typeKey, sale.key)) as TypeModel
-    const textarea = (
-      (await (
-        await send('GET', `${V1}/filter/data-type?editorAlias=Umbraco.TextArea&take=1`)
-      ).json()) as { items: Array<{ id: string }> }
-    ).items[0]?.id as string
-    const changed = {
-      ...own,
-      properties: own.properties.map((p) =>
-        p.alias === 'summary' ? { ...p, alias: 'standfirst', dataType: { id: textarea } } : p,
-      ),
-    }
-    const saved = await send('PUT', `${V1}/document-type/${typeKey}`, changed, sale.key)
-    expect(saved.status, await saved.clone().text()).toBe(200)
-    const { files } = (await (await send('GET', `${WORKSPACES}/${sale.key}/publish`)).json()) as {
-      files: { items: Array<{ kind: string; pages?: number }> }
-    }
-    expect(files.items.find((i) => i.kind === 'property-editor-changed')?.pages).toBe(1)
-    expect(files.items.find((i) => i.kind === 'property-renamed')).not.toHaveProperty('pages')
-  })
-
   test('a type removed with its pages counts those the change deletes', async () => {
     const { send, opened, typeKey, page } = await site()
     const home = await page('Home', { title: 'Welcome' })
