@@ -29,6 +29,7 @@ import {
   JobRepository,
   UserGroupRepository,
 } from '@crombolo/data'
+import { googleAnalytics } from '@crombolo/google-analytics'
 import { plausible } from '@crombolo/plausible'
 import { setActionFormSigner } from '@crombolo/render'
 import {
@@ -45,6 +46,7 @@ import { formSigningSecret } from '../../packages/server/src/signing.ts'
 import { signActionForm } from '../../packages/server/src/site-forms.ts'
 import { addFixture, packDirectory } from '../support/bundles.ts'
 import { formsExtension, formsGrant } from '../support/forms-extension.ts'
+import { serveGoogle, serviceAccount } from '../support/google-analytics.ts'
 import { signIn, V1 } from '../support/harness.ts'
 import { writeFiles } from '../support/schema-files.ts'
 import { formFiles } from '../support/site-forms.ts'
@@ -58,6 +60,7 @@ import {
   EXTENSION_ROOT_CHILD,
   EXTENSION_SITE_NAME,
   FAILED_BOOKINGS,
+  GOOGLE_URL,
   MEMBER_DIRECTORY,
   MEMBERS_CONTENT_SITE,
   MEMBERS_SOURCE_SWITCH,
@@ -657,6 +660,8 @@ writeFileSync(LINKS, '')
 
 const port = Number(Bun.env.CROMBOLO_BROWSER_PORT ?? 3210)
 servePlausible(port + 7)
+const googleAccount = serviceAccount()
+serveGoogle(googleAccount.publicKey, port + 9)
 const server = await createServer(
   loadConfig(
     {
@@ -698,8 +703,14 @@ const server = await createServer(
         maxUploadBytes: 16 * 1024 ** 2,
         access: 'content',
       },
-      // Story 602: Plausible, a stand-in on this machine; set up only by the tests that use it.
-      analytics: { tools: [plausible({ address: PLAUSIBLE_URL, key: 'stand-in-key' })] },
+      // Stories 602 and 625: Plausible and Google Analytics, stand-ins on this machine; set up only
+      // by the tests that use them.
+      analytics: {
+        tools: [
+          plausible({ address: PLAUSIBLE_URL, key: 'stand-in-key' }),
+          googleAnalytics({ address: GOOGLE_URL, key: googleAccount.json }),
+        ],
+      },
       allowPrivateAddresses: true,
       // Seals the site's own signing key, which Trusted signers lists (story 316).
       secretKey: 'browser-suite-secret-key-that-is-long-enough-0123',
