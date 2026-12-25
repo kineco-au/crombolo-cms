@@ -213,7 +213,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `371` | Pages served as Markdown | could | M | abandoned | superseded by 450 |
 | `449` | A site's public files edited in the back office | could | M | abandoned | superseded by 450 |
 | `617` | The site about Crombolo goes live | must | M | ready | 614 |
-| `800` | Developer tools in preview, with the component tree | should | L | backlog | 799 |
+| `800` | Developer tools in preview, with the component tree | should | L | in progress | 799 |
 | `801` | The data a page was given | should | M | backlog | 799, 800 |
 | `802` | What a preview's posts did | should | M | backlog | 800 |
 | `803` | What a page and its actions logged | should | M | backlog | 799, 800, 802 |
