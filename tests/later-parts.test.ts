@@ -12,6 +12,7 @@ import {
   packageDigest,
   provenanceProblem,
   SiteTailwind,
+  type SiteTailwindOptions,
   signPathWithKey,
   VERSION,
   verifyProvenance,
@@ -313,7 +314,7 @@ describe("the assistant's endpoint", () => {
 })
 
 describe('Tailwind', () => {
-  function site(load?: () => Promise<never>) {
+  function site(load?: SiteTailwindOptions['load']) {
     const dir = folder()
     mkdirSync(join(dir, 'components'))
     writeFileSync(join(dir, 'components', 'page.tsx'), '<p className="p-4" />')

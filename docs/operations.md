@@ -63,13 +63,18 @@ short:
 
 | Doing | MB |
 | --- | --- |
-| serving pages | 235 |
-| starting, on a site already set up | 316 |
-| someone at work in the back office, 100 thumbnails made at once | 385 |
-| importing the whole site again | 392 |
-| the first start, writing all its content | 405 |
-| showing a workspace with a changed template, which runs in a process of its own | 342 |
+| quiet | 155 |
+| serving pages | 240 |
+| starting, on a site already set up | 326 |
+| someone at work in the back office, 100 thumbnails made at once | 371 |
+| importing the whole site again | 393 |
+| the first start, writing all its content | 407 |
+| showing a workspace with a changed template, which runs in a process of its own | 335 |
 
+- **Three parts are loaded when first used** (story `821`), and stay loaded: the assistant's tools, about 11 MB, at the
+  first request from someone's agent; Tailwind, about 12 MB with the stylesheet it builds, as the site starts unless
+  `styles.tailwind` is off; and the checks of a signature made in CI. If Crombolo's packages are upgraded while the
+  server runs, one not loaded yet says the server needs a restart: restart it as part of the upgrade.
 - **Each extension** with a server half is a process of about 40 MB.
 - **Each workspace with a changed template** that someone looks at is a process of about 95 MB,
   up to `CROMBOLO_WORKSPACE_PROCESSES` at once: where the site knows its memory limit, as many as
@@ -85,7 +90,7 @@ short:
   | a process for each build, as it is | 27 MB more, 31 MB with 21 | as before the first | 85 ms |
   | the workspace's own process | 14 MB more, 19 MB with 21 | 46 MB more, 50 MB with 21, most of it given back once idle | 20 ms |
 
-  In the 512 MB site above, a workspace's page with its islands built held 342 MB at its most.
+  In the 512 MB site above, a workspace's page with its islands built held 335 MB at its most.
 - **A restart is a short outage on 1 GB or less.** There is no room for two servers there, so the
   old one stops before the new one starts, and the site is down for about two seconds
   ("Restarting", below).

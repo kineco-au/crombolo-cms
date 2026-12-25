@@ -99,15 +99,15 @@ const live = async (path: string) =>
  * held, 25% over for the server's own figures, sampled once a second. docs/testing.md.
  */
 const BUDGETS = {
-  'first start': { held: 465, resident: 485, heap: 250 },
+  'first start': { held: 465, resident: 480, heap: 250 },
   restart: { held: 365, resident: 405, heap: 220 },
   '2,000 page requests': { held: 275, resident: 300, heap: 115 },
-  'back office': { held: 445, resident: 470, heap: 255 },
+  'back office': { held: 430, resident: 445, heap: 240 },
   'workspace of ten pages': { held: 290, resident: 330, heap: 135 },
   'site import': { held: 455, resident: 500, heap: 185 },
-  'published cache rebuild': { held: 315, resident: 360, heap: 150 },
-  "an extension's screen and a workspace's page": { held: 395, resident: 340, heap: 135 },
-  'crombolo restart, once used': { held: 490, resident: 400, heap: 175 },
+  'published cache rebuild': { held: 315, resident: 360, heap: 145 },
+  "an extension's screen and a workspace's page": { held: 390, resident: 340, heap: 135 },
+  'crombolo restart, once used': { held: 435, resident: 400, heap: 175 },
 }
 type Step = keyof typeof BUDGETS
 

@@ -62,6 +62,15 @@ point at `docs/stories/`.
   the field. The refusal's words "N page(s) hold a value for it" are gone. `findings` in `workspace status -o json` counts
   the changes to types and files as well.
 
+- **The server takes less memory to load (821).** The assistant's tools, Tailwind and the checks of a signature made in CI are
+  loaded when they are first needed, and stay loaded. In a 512 MB container a quiet site holds about 12 MB less, and one
+  whose back office is in use about 20 MB less. One that cannot be loaded fails the request that needed it, not the server, and a
+  signature that could not be checked is refused, as before. No migration. `docs/operations.md`, "The memory a site needs".
+
+  *Upgrading:* restart the server as part of an upgrade of its packages, as ever. One left running on replaced packages now
+  answers `503`, saying it needs a restart, to an agent or the template editor's class list where it had not loaded that part,
+  and refuses a package signed in CI with the same words.
+
 ## v0.112.0 — 2026-12-25
 
 Tried beside 0.111.1.

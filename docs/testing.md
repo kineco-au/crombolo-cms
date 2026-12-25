@@ -405,7 +405,7 @@ step, as does a step past its budget.
     sampled ten times a second. This is what the limit kills for;
   - *resident* and *heap*: the server's own report, its resident memory and what its heap has
     reserved, once a second (`CROMBOLO_HEAP_INTERVAL_SECONDS`). No status route answers these.
-- **The budgets** are the most measured in nine runs (eight of the last step), plus 15% for *held* and 25% for the server's
+- **The budgets** are the most measured in nine runs (eight of the last step; six where story `821` lowered one), plus 15% for *held* and 25% for the server's
   two, which a sample a second may catch or miss, rounded up to 5. There is no further margin.
   *Held* varied by under 7% between runs, and on a container pinned to one CPU or four it was the
   same or up to 12% less.
@@ -415,15 +415,15 @@ each figure is the most seen, with its budget:
 
 | Step | Peak | Held | Resident | Heap |
 | --- | --- | --- | --- | --- |
-| first start | 470 | 405 of 465 | 386 of 485 | 198 of 250 |
+| first start | 470 | 405 of 465 | 382 of 480 | 198 of 250 |
 | restart | 470 | 326 of 365 | 326 of 405 | 177 of 220 |
 | 2,000 page requests | 243 | 235 of 275 | 239 of 300 | 90 of 115 |
-| back office | 403 | 385 of 445 | 374 of 470 | 203 of 255 |
+| back office | 393 | 371 of 430 | 354 of 445 | 192 of 240 |
 | workspace of ten pages | 283 | 249 of 290 | 262 of 330 | 108 of 135 |
 | site import | 489 | 392 of 455 | 400 of 500 | 148 of 185 |
-| published cache rebuild | 341 | 273 of 315 | 286 of 360 | 118 of 150 |
-| an extension's screen and a workspace's page | 388 | 342 of 395 | 268 of 340 | 112 of 135 |
-| `crombolo restart`, once used | 447 | 425 of 490 | 317 of 400 | 140 of 175 |
+| published cache rebuild | 341 | 273 of 315 | 286 of 360 | 116 of 145 |
+| an extension's screen and a workspace's page | 416 | 335 of 390 | 268 of 340 | 112 of 135 |
+| `crombolo restart`, once used | 436 | 374 of 435 | 317 of 400 | 140 of 175 |
 
 Three of the server's figures are from CI's first run of this test, on x64, 2026-12-22, which held less
 than the Mac at every step and had more resident at those three: their budgets are 25% over them by the
@@ -436,6 +436,28 @@ every step is measured, since looking before the restart raised the heap read af
 on 2026-12-22 that step held 371 to 397, and the site was never close to its limit. Story `822` took a
 third off the workspace's process: the step's row is from three runs on 2026-12-25, which held 336 to
 342, and its budget for *held* came down from 500 by the same rule.
+
+Story `821` loads three parts of the server when first needed (`development.md`, "Loaded when first needed"). The
+test on the commit before it and with it, one after the other with nothing else running, 2026-12-25, three runs and
+six:
+
+| Step | Held before | Held after |
+| --- | --- | --- |
+| first start | 393 to 410 | 393 to 407 |
+| restart | 332 to 340 | 304 to 326 |
+| 2,000 page requests | 253 | 235 to 240 |
+| back office | 387 to 395 | 361 to 371 |
+| workspace of ten pages | 259 to 260 | 233 to 271 |
+| site import | 388 to 390 | 374 to 393 |
+| published cache rebuild | 282 to 288 | 266 to 276 |
+| an extension's screen and a workspace's page | 337 to 343 | 316 to 335 |
+| `crombolo restart`, once used | 373 to 390 | 350 to 374 |
+
+A budget came down where the same rule gives less than it was. The rest stay: most steps had come to hold more than
+when their budgets were set, and the restarts' figures for the server, and two of its resident ones, are CI's.
+The site quiet, 20 seconds after a restart and one page, three starts each: it held 164 to 169 before and 154 or 155
+after; with Tailwind off, 154 to 158 and 142 to 144. Of those 12 MB the assistant's tools are 11, Tailwind about 2, and
+the signature checks nothing that could be told from the difference between two starts.
 
 Before story `698` it did not fit: the first start held 490 MB, and the last step was killed.
 

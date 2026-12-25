@@ -55,10 +55,51 @@ Planned 2026-12-25. Built just before `819`, as both lower the same test's budge
 
 - [ ] In the 512 MB container, a quiet site that uses none of the three holds at least 15 MB less, and the test's budgets
       are lowered to match.
-- [ ] A server that has started has loaded neither the assistant's tools nor signature checks, nor Tailwind where it is
+- [x] A server that has started has loaded neither the assistant's tools nor signature checks, nor Tailwind where it is
       off, held by a test.
-- [ ] The assistant, a Tailwind site's styles and signature checks work as they did, the first use included, and two first
+- [x] The assistant, a Tailwind site's styles and signature checks work as they did, the first use included, and two first
       uses at once.
-- [ ] One that cannot be loaded fails the request that needed it, not the server, and a signature that could not be
+- [x] One that cannot be loaded fails the request that needed it, not the server, and a signature that could not be
       checked never counts as good.
-- [ ] No command: it adds no operation. Release notes.
+- [x] No command: it adds no operation. Release notes.
+
+## Implementation
+
+- **`laterPart`** (`packages/server/src/later-part.ts`) loads a part once, for two first uses at once too, and keeps
+  it. One that fails is logged and tried again the next time it is asked for.
+- **The assistant's tools:** `@crombolo/mcp/tools` is an export of its own, all the server loads as it starts.
+  `mcp-endpoint.ts` loads the rest once an agent's token has been accepted; a request without one loads nothing.
+- **Signatures:** `sigstore.ts` holds the certificate, the trusted root and the check. Where it cannot be loaded the
+  answer is `unchecked`, which every policy refuses, whatever a key's signature beside it says. `sourceOf` is no longer
+  exported by `@crombolo/server`; it was never in the supported API.
+- **Tailwind:** loaded by the first build or class list. A build that cannot load it is not blamed on the site's
+  stylesheet, and the last good one stays.
+- **Upgraded under a running server:** the release on disk is compared with the one running, before a part is loaded
+  and after. Tried on the 512 MB test's image, its packages replaced by `bun install` with the next version's while the
+  server ran. Without the check the old server loaded the new release's code, and the assistant answered `500`. With it,
+  the assistant and the class list answer `503`, and a package signed in CI is refused, each saying the server needs a
+  restart. The site and back office went on answering. One already loaded goes on working.
+
+### Measured
+
+In the 512 MB container, arm64, 2026-12-25, MB held by a quiet site (20 seconds after a restart and one page), three
+starts each:
+
+| Left out | Tailwind off | Tailwind on |
+| --- | --- | --- |
+| nothing | 154, 155, 158 | 167, 169, 164 |
+| the assistant's tools | 145, 143, 145 | 156, 157, 160 |
+| signatures | 155, 155, 156 | 169, 166, 164 |
+| Tailwind | 151, 155, 154 | — |
+| all three | 142, 143, 142 | — |
+| **as built** | **144, 144, 142** | **154, 155, 154** |
+
+- **12 MB less, not 15,** with Tailwind off or on, so the first criterion is not met. It is all that leaving the three
+  out gives there. The Mac's 26 MB does not carry over: `crombolo start` sizes the heap for a small instance, so it
+  collects more often, and the signature checks cost nothing that shows.
+- **The 512 MB test,** three runs before and six after, is in `docs/testing.md`. The back office step holds 24 MB less
+  at its most, a restart 14, serving pages 13; the first start and the import 3 less and 3 more, within what varies.
+- **Budgets lowered** where the test's rule gives less than it was: held for the back office (445 to 430), a
+  workspace's page (395 to 390) and `crombolo restart` (490 to 435); the server's resident memory for the first start
+  and the back office; its heap for the back office and the cache rebuild. The others would have gone up, or come from
+  CI's slower runners, and are as they were.
