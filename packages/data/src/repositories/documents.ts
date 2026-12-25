@@ -423,6 +423,8 @@ export interface WorkspacePageMerge {
     mine: boolean
     theirs: boolean
     here: boolean
+    /** Story 817: Main has changes in this language it has not published. */
+    sharedEdited?: boolean
   }>
   /** The nodes above it, nearest first, and whether Main has it in the bin. */
   above?: number[]
@@ -2142,6 +2144,7 @@ export class DocumentRepository {
         mine: fromDbBool(c.published),
         theirs: fromDbBool(theirsCulture?.published),
         here: fromDbBool(c.published) && (await ownEvent(c.published_event_id)),
+        sharedEdited: !fresh && fromDbBool(theirsCulture?.edited),
       })
     }
     // Story 470: a page in languages has a name in each, and its own name is only the default

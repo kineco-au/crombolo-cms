@@ -289,6 +289,19 @@ function planPending(
 }
 
 /**
+ * Story 817: whether Main has a draft of a page in the languages a merge publishes of it. A
+ * draft in another language is left as it is.
+ */
+const draftPublished = (page: WorkspacePageMerge, cultures: readonly string[] | null) =>
+  cultures === null || page.cultures.length === 0
+    ? page.published.sharedEdited
+    : page.cultures.some(
+        (c) =>
+          (c.sharedEdited ?? page.published.sharedEdited) &&
+          cultures.some((iso) => iso.toLowerCase() === c.iso.toLowerCase()),
+      )
+
+/**
  * The merge's plan. `shared` is where each pending page is in Main now: its
  * parent and its latest event.
  */
@@ -308,9 +321,9 @@ export function planWorkspaceMerge(
   )
   for (const plan of planned) {
     const { page } = plan
-    if (plan.publish && page.published.sharedEdited)
+    if (plan.publish && draftPublished(page, plan.publish.cultures))
       findings.push({
-        id: `publishes-shared-draft:${page.key}`,
+        id: `${SHARED_DRAFT}:${page.key}`,
         key: page.key,
         name: plan.name,
         says: `Publishing "${plan.name}" also publishes changes made to it in Main that were not published.`,
@@ -430,6 +443,9 @@ export function fieldWords(field: string): string {
   const where = [culture, segment].filter(Boolean).join(', ')
   return where ? `${alias} (${where})` : String(alias)
 }
+
+/** Main's unpublished changes to a page that publishing a workspace publishes too. */
+export const SHARED_DRAFT = 'publishes-shared-draft'
 
 /** Whether a plan can go: no conflict, nothing pending that cannot, no blocking finding, and every other accepted. */
 export function mergeBlockers(plan: MergePlan, accepted: readonly string[]): string[] {
