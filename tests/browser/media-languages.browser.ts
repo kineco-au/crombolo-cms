@@ -17,7 +17,8 @@ const choose = async (page: Page, language: RegExp) => {
 const nameField = (page: Page) => page.getByTestId('input:entity-name').locator('input')
 const save = async (page: Page) => {
   const saved = page.waitForResponse(
-    (r) => r.request().method() === 'PUT' && r.url().includes('/media/'),
+    // The save checks what it holds first, at the item's own `/validate`.
+    (r) => r.request().method() === 'PUT' && /\/media\/[0-9a-f-]+$/.test(new URL(r.url()).pathname),
   )
   await page.getByTestId('workspace-action:Umb.WorkspaceAction.Media.Save').click()
   expect((await saved).status()).toBeLessThan(300)
@@ -140,11 +141,11 @@ test('one language for Content, Media and Library, and a file for each', async (
 
   // With something unsaved, changing language asks; staying keeps both.
   await page.getByRole('button', { name: 'Clear file' }).click()
-  await choose(page, /English/)
+  await choose(page, /United States/)
   await page.getByRole('button', { name: 'Stay' }).click()
   await expect(picker(page)).toContainText('Danish')
   await expect(page).toHaveURL(/\/da-DK$/)
-  await choose(page, /English/)
+  await choose(page, /United States/)
   await page.getByRole('button', { name: 'Discard changes' }).click()
   await expect(page).toHaveURL(/\/en-US$/)
   await expect(page.getByText('hours.pdf')).toBeVisible()

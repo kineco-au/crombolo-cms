@@ -126,7 +126,9 @@ export default ({ model, nav }) => (
 
   // Saved with the page's own button, the preview says it, and the field stays open.
   await words.fill('Sourdough')
-  await editor.getByTestId('workspace-action:Umb.WorkspaceAction.Document.Save').click()
+  await editor
+    .getByTestId('workspace-action:Crombolo.WorkspaceAction.Document.SaveInWorkspace')
+    .click()
   await expect(loaf).toHaveText('Sourdough', { timeout: 20_000 })
   await expect(words).toHaveValue('Sourdough')
 
@@ -141,9 +143,9 @@ export default ({ model, nav }) => (
   await go.click()
   await editor.getByRole('button', { name: 'Discard changes' }).click()
   await expect(panel.getByRole('navigation')).toContainText(aside, { timeout: 20_000 })
-  await expect(editor.getByRole('textbox', { name: 'Title' }).first()).toHaveValue(
-    `${aside} from eight`,
-  )
+  const title = editor.getByRole('textbox', { name: 'Title' }).first()
+  await expect(title).toHaveValue(`${aside} from eight`)
+  await expect(title).toBeFocused()
 
   // By the keyboard: to the first part, in the block, and opened.
   await frame.locator('body').evaluate((body) => {

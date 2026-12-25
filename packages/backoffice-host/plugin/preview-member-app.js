@@ -100,7 +100,7 @@ export default class CromboloPreviewMemberElement extends UmbLitElement {
 
   render() {
     return html`
-      <uui-button look="primary" label="Visitor" @click=${() => this.#toggle()}>
+      <uui-button look="primary" label=${`Visitor: ${visitorLabel(this._chosen)}`} @click=${() => this.#toggle()}>
         <div><uui-icon name="icon-user"></uui-icon><span>${visitorLabel(this._chosen)}</span></div>
       </uui-button>
       ${this._open ? html`<div class="menu" role="menu">${this.#menu()}</div>` : nothing}

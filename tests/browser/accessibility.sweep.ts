@@ -82,7 +82,7 @@ async function choose(page: Page, label: string): Promise<void> {
 async function scan(page: Page, screen: Screen, find: Lookups): Promise<Finding[]> {
   const selector = await screen.open(page, find)
   await expect(page.locator(selector).first()).toBeVisible({ timeout: 20_000 })
-  await page.waitForLoadState('networkidle')
+  if (!screen.live) await page.waitForLoadState('networkidle')
   // Lit renders after the element shows; one frame more lets its children settle.
   await page.waitForTimeout(500)
   const result = await new AxeBuilder({ page }).withTags(TAGS).analyze()

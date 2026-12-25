@@ -6,6 +6,10 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+## v0.113.0 — 2026-12-26
+
+Tried beside 0.112.0.
+
 - **A site staged again can keep edits made in its workspace (834).** `crombolo changes stage --keep-edits`, and
   `keep-edits=true` on `changes/from-site`, merge a source's next staging into the workspace it was staged into, instead of
   replacing it. What was edited there and the source left alone is kept; what the source no longer changes goes back to
@@ -100,6 +104,8 @@ point at `docs/stories/`.
   check` notes each one a template alters as it writes it. No migration. `docs/rendering.md`, "Page tools".
 - **The preview fits a narrow window (582).** Where its bar has no room for every button, it keeps *Page tools*, and "…" opens the
   others. The page is as wide as the window: under 920 pixels it was cut off.
+- **The preview's visitor button is announced by what it says (582),** such as *Visitor: Signed out*, where a screen reader or voice
+  control was given only *Visitor*.
 - **A preview shows Library items, and values taken from the pages above (582).** A page's preview left out a Library item it
   picked, and a value its template takes from a parent page (`fallback: 'ancestors'`). The published page always had them.
 
@@ -122,7 +128,7 @@ point at `docs/stories/`.
   `docs/data-model.md`, "Media by language".
 - **One language for Content, Media and Library, chosen under Site (581).** The picker has moved from the page tree to the end of
   the menu under Site, and the trees, lists and open item follow it in all three. The menu's order is Content, Media, Library,
-  Components, Translation. The name of an open item now has *Languages* beside it, and choosing one there moves the picker. A
+  Components, Translation. The name of an open media item has its language beside it, with a list of the others, and choosing one there moves the picker. A
   field every language shares is tagged *All languages*, where it said *Shared*. A site with one language has no picker.
 - **Media in each language moves between sites (581).** Site exports, transfer packages, `pull`, `push`, `media fetch`, changes and
   staging carry every language's file, names and values, and content files hold them as `hero.de-DE.jpg` beside `hero.jpg`.
@@ -140,7 +146,7 @@ point at `docs/stories/`.
   folder: `git add content/media`.
 - **A language added to a page keeps its name when the change is staged on another site (581).** It arrived with none.
 - **Replacing a file in a workspace no longer deletes the live site's (581).** The file Main still showed was removed from the
-  store as the workspace was saved. It now stays until the workspace is merged and nothing needs it.
+  store as the workspace was saved. It now stays until the workspace is published and nothing needs it.
 - **`crombolo languages remove` is refused while media is in the language (581),** as it is for pages.
 - **Migration 172** (`AddMediaLanguages`) only adds: `leave_out_where_missing` on `content_type`, and `media_file`, each language's
   file of an item. An older server beside this one carries on.

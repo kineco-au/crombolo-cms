@@ -24,11 +24,12 @@
  * See `docs/stories/.../115-we-are-our-own-first-customer.md` in
  * crombolo-enterprise for why this is a release step rather than a chore.
  */
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, relative, sep } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import { readBundlePackage } from '@crombolo/backoffice-host'
 import { buildBundleFromDirectory, describeProvenance, signPackage } from '@crombolo/server'
+import { writeSeedPackage } from '../packages/cli/src/support/seed.ts'
 import { writeZip, type ZipEntry } from '../packages/server/src/zip.ts'
 import { findSite } from './sites.ts'
 
@@ -46,11 +47,7 @@ export async function builtBundle(): Promise<string> {
   if (built.problems.length > 0 || !built.files)
     throw new Error(`${SITE} cannot be built:\n  ${built.problems.join('\n  ')}`)
   const dir = mkdtempSync(join(tmpdir(), 'crombolo-brochureware-'))
-  for (const file of built.files) {
-    const target = join(dir, file.path)
-    mkdirSync(dirname(target), { recursive: true })
-    writeFileSync(target, file.bytes ?? (file.text as string))
-  }
+  writeSeedPackage(built, dir)
   return dir
 }
 

@@ -70,8 +70,8 @@ export function refuseFindings(build: SeedBuild): void {
   )
 }
 
-/** Writes built content files' package into `dir`. */
-export function writeSeedPackage(build: SeedBuild, dir: string): void {
+/** Writes a built package's files into `dir`. */
+export function writeSeedPackage(build: Pick<SeedBuild, 'files'>, dir: string): void {
   for (const file of build.files ?? []) {
     const target = join(dir, file.path)
     mkdirSync(join(target, '..'), { recursive: true })

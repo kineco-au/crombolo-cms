@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { expect, settle } from './fixtures.ts'
+import { BLOCK_ONLY_ELEMENT_TYPE, expect, settle } from './fixtures.ts'
 
 export const API = '/umbraco/management/api/v1'
 
@@ -18,6 +18,8 @@ export interface Screen {
   open: (page: Page, find: Lookups) => Promise<string>
   /** Opened in a context with nobody signed in. */
   signedOut?: boolean
+  /** Keeps a connection open, so its network is never idle. */
+  live?: boolean
   /** Undoes what `open` set up for the screen alone. */
   close?: (page: Page) => Promise<void>
 }
@@ -53,6 +55,66 @@ export class Lookups {
     return this.#once('document', async () => {
       const tree = await this.#json<{ items: Array<{ id: string }> }>('/tree/document/root?take=1')
       return tree.items[0]?.id as string
+    })
+  }
+
+  /** A page with one block on it, and what draws them. */
+  blocksPage(): Promise<string> {
+    return this.#once('blocks-page', async () => {
+      const types = await this.#json<{ items: Array<{ id: string; name: string }> }>(
+        '/document-type/allowed-at-root?skip=0&take=100',
+      )
+      for (const [name, content] of [
+        [
+          'aliasedBlocksPage.tsx',
+          `import { Blocks } from '@crombolo/crombolo'
+export default ({ model }) => (
+  <html lang="en"><body><main><Blocks items={model.value('blocks')} /></main></body></html>
+)
+`,
+        ],
+        ['blockOnly.tsx', "export default ({ content }) => <h2>{content.text('text')}</h2>\n"],
+      ] as const) {
+        const data = { name, parent: { path: '/content-types' }, content }
+        const written = await this.page.request.post(`${API}/partial-view`, { data })
+        // Each theme goes over the one site: written once.
+        if (!written.ok() && !(await written.text()).includes('AlreadyExists'))
+          throw new Error(`${name}: ${written.status()}`)
+      }
+      const block = crypto.randomUUID()
+      return this.#made('/document', {
+        documentType: { id: types.items.find((t) => t.name === 'Aliased blocks page')?.id },
+        template: null,
+        parent: null,
+        values: [
+          {
+            alias: 'blocks',
+            culture: null,
+            segment: null,
+            value: {
+              layout: { 'Umbraco.BlockList': [{ contentKey: block }] },
+              contentData: [
+                {
+                  key: block,
+                  contentTypeKey: BLOCK_ONLY_ELEMENT_TYPE,
+                  values: [
+                    {
+                      alias: 'text',
+                      culture: null,
+                      segment: null,
+                      value: 'Rye',
+                      editorAlias: 'Umbraco.TextBox',
+                    },
+                  ],
+                },
+              ],
+              settingsData: [],
+              expose: [{ contentKey: block, culture: null, segment: null }],
+            },
+          },
+        ],
+        variants: [{ culture: null, segment: null, name: 'Sweep blocks' }],
+      })
     })
   }
 
@@ -882,6 +944,24 @@ export const SCREENS: Screen[] = [
       await page.locator('#insert-button').click()
       await page.getByText('A personalised part', { exact: true }).filter({ visible: true }).click()
       return 'crombolo-personalised-part-modal'
+    },
+  },
+  {
+    name: "Page tools, on a block's own fields",
+    covers: ['Crombolo.Section.PageEditor', 'Crombolo.Modal.PageEditorBlock'],
+    live: true,
+    open: async (page, find) => {
+      const key = await find.blocksPage()
+      const entered = await page.request.get(`${API}/document/${key}/preview-url`)
+      if (!entered.ok()) throw new Error(`preview: ${entered.status()}`)
+      await page.goto(`/crombolo/preview?id=${key}`)
+      const tools = page.getByRole('switch', { name: 'Page tools' })
+      await tools.waitFor()
+      if ((await tools.getAttribute('aria-checked')) !== 'true') await tools.click()
+      const editor = page.frameLocator('iframe[title="Edit"]')
+      await editor.locator('umb-block-list-entry').first().click()
+      await editor.locator('crombolo-page-editor-block').getByRole('textbox').waitFor()
+      return 'umb-preview'
     },
   },
   {

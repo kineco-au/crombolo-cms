@@ -20,7 +20,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, relative, sep } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import {
   buildBundleFromDirectory,
   describeProvenance,
@@ -28,6 +28,7 @@ import {
   VERSION,
   writeNpmTarball,
 } from '@crombolo/server'
+import { writeSeedPackage } from '../packages/cli/src/support/seed.ts'
 import { ROOT } from './packages.ts'
 import { listSites, slugOf } from './sites.ts'
 
@@ -63,11 +64,7 @@ export async function releaseDemoBundles(out = DEMO_BUNDLES_DIR): Promise<string
       throw new Error(`${site.id} cannot be built:\n  ${built.problems.join('\n  ')}`)
     const work = mkdtempSync(join(tmpdir(), 'crombolo-demo-bundle-'))
     try {
-      for (const file of built.files) {
-        const target = join(work, file.path)
-        mkdirSync(dirname(target), { recursive: true })
-        writeFileSync(target, file.bytes ?? (file.text as string))
-      }
+      writeSeedPackage(built, work)
       const tarball = join(out, demoBundleName(site.id))
       writeFileSync(
         tarball,

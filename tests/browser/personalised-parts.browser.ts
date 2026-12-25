@@ -99,7 +99,7 @@ test("the preview's visitor switch shows the page to a member of chosen groups",
   await visitor.getByRole('button', { name: 'Visitor' }).click()
   await visitor.getByText('Signed out', { exact: true }).last().click()
   // The button's words are slotted into it, so they are the uui-button's text, not its inner button's.
-  await expect(visitor.locator('uui-button[label="Visitor"]')).toContainText('Signed out')
+  await expect(visitor.locator('uui-button[label^="Visitor"]')).toContainText('Signed out')
   await expect(visitor.getByRole('menu')).toHaveCount(0)
 })
 

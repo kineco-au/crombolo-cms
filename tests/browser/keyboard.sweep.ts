@@ -172,7 +172,7 @@ function describeLeft(): Walked {
 async function walk(page: Page, screen: Screen, find: Lookups): Promise<Walked> {
   const selector = await screen.open(page, find)
   await expect(page.locator(selector).first()).toBeVisible({ timeout: 20_000 })
-  await page.waitForLoadState('networkidle')
+  if (!screen.live) await page.waitForLoadState('networkidle')
   await page.waitForTimeout(500)
   // Nothing focused while each control's own look is taken, so none starts out focused.
   await page.evaluate(() => {

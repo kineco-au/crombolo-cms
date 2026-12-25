@@ -30,6 +30,7 @@ export const KEEPS_STATE: readonly string[] = [
   'packages/server/src/table-rows-files.ts',
   'packages/server/src/tailwind.ts',
   'packages/server/src/telemetry.ts',
+  'packages/transfer/src/public.ts',
   'packages/transfer/src/xml.ts',
 ]
 

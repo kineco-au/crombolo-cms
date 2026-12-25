@@ -158,7 +158,7 @@ export default class SiteBuild extends BaseCommand {
     if (!flags.out)
       throw new CliError('usage', 'Where to? Pass --out <dir>, or --check to write nothing.')
     const out = resolve(flags.out)
-    writeSeedPackage({ ...(built.seed as NonNullable<typeof built.seed>), files: built.files }, out)
+    writeSeedPackage(built, out)
     const id = built.seed?.set?.manifest.id ?? ''
     const nodes = built.seed?.set?.nodes.length ?? 0
     this.say(
