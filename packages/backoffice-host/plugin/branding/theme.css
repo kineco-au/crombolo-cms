@@ -101,6 +101,10 @@
   --crombolo-header-current: var(--crombolo-terracotta);
   --crombolo-header-current-text: var(--crombolo-terracotta);
   --crombolo-header-line: #efe3d6;
+  /* The switcher's badge where a host says this site needs attention (story 830): pale amber, on either side. */
+  --crombolo-side-attention: #fdf1d6;
+  --crombolo-side-attention-text: #5c4600;
+  --crombolo-side-attention-line: transparent;
 
   /* The sidebar is a white panel, like the cards, beside the cream page. */
   --crombolo-section-sidebar-background: #fff;
@@ -193,4 +197,14 @@
 :root {
   --umb-login-curves-display: none;
   --umb-login-curves-color: transparent;
+}
+
+/*
+ * High contrast is Umbraco's own stylesheet, which sets none of Crombolo's tokens: the
+ * switcher's attention badge is white with black text and a black outline there (story 830).
+ */
+:root:has(link[href$="/high-contrast.css"]) {
+  --crombolo-side-attention: #fff;
+  --crombolo-side-attention-text: #000;
+  --crombolo-side-attention-line: #000;
 }

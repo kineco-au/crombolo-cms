@@ -67,6 +67,9 @@
   --crombolo-header-current: var(--crombolo-terracotta-light);
   --crombolo-header-current-text: var(--crombolo-terracotta-light);
   --crombolo-header-line: #3b2e25;
+  --crombolo-side-attention: #fdf1d6;
+  --crombolo-side-attention-text: #5c4600;
+  --crombolo-side-attention-line: transparent;
   --crombolo-section-sidebar-background: var(--crombolo-night-surface);
   --crombolo-card-shadow: none;
   --crombolo-card-header-background: #3a2c23;

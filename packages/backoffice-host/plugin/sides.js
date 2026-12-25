@@ -157,6 +157,21 @@ export function liveMark(answer) {
 }
 
 /**
+ * The badge after this site's name (story 830): that it needs attention, where the link may be
+ * followed, and what a screen reader hears of the two. Nothing where none is given.
+ *
+ * @param {{ names?: { here?: string }, attention?: { label?: string, href?: string } } | null | undefined} answer
+ * @param {(href: string) => string | undefined} target where a link may go, or undefined
+ * @returns {{ label: string, href: string, said: string } | undefined}
+ */
+export function attentionBadge(answer, target) {
+  const label = answer?.attention?.label
+  const href = label ? target(answer.attention.href) : undefined
+  if (!href) return undefined
+  return { label, href, said: `${answer.names?.here ?? ''}: ${label}` }
+}
+
+/**
  * What the page in place of a live-side section says first.
  *
  * @param {{ names?: { live?: string }, state?: string } | undefined} answer

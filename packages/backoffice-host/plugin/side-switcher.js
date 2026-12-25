@@ -1,8 +1,10 @@
 /**
  * The switcher beside the logo (story 545): this site and the live site, each a link, the
  * current one marked, the live one carrying the state last learned of it and how many entries
- * wait there (story 547), and between them an extension's label and link where one gives it. Shown only to someone who may open a
- * section on the live side. Defined by `live-site.js` where a site names its live site.
+ * wait there (story 547), and between them an extension's label and link where one gives it.
+ * After this site's name, a badge where a host says it needs attention (story 830). Shown only
+ * to someone who may open a section on the live side. Defined by `live-site.js` where a site
+ * names its live site.
  */
 import { UMB_CURRENT_USER_CONTEXT } from '@umbraco-cms/backoffice/current-user'
 import { umbExtensionsRegistry } from '@umbraco-cms/backoffice/extension-registry'
@@ -11,6 +13,7 @@ import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { linkTarget } from './extension-screen-model.js'
 import { liveSiteState } from './live-site.js'
 import {
+  attentionBadge,
   backOfficeBase,
   below,
   forwardedPath,
@@ -102,9 +105,30 @@ export default class CromboloSideSwitcherElement extends UmbLitElement {
     const mark = liveMark(answer)
     const between = answer.between
     const betweenHref = between ? linkTarget(between.href, backOfficeBase()) : undefined
+    const badge = attentionBadge(answer, (href) => linkTarget(href, backOfficeBase()))
+    const onHere = this._side === 'here'
+    const here = html`<a
+      class="name"
+      href=${this.#href(paths.here)}
+      aria-current=${onHere ? 'page' : 'false'}
+      >${answer.names.here}</a
+    >`
     return html`<nav aria-label="Sites" data-mark="side-switcher">
-      <a href=${this.#href(paths.here)} aria-current=${this._side === 'here' ? 'page' : 'false'}
-        >${answer.names.here}</a
+      ${
+        badge
+          ? html`<span class="here" role="group" aria-label=${badge.said} ?data-current=${onHere}
+              >${here}<a
+                class="attention"
+                data-mark="site-attention"
+                href=${badge.href}
+                title=${badge.label}
+                >${badge.label}</a
+              ></span
+            >`
+          : here
+      }
+      <span class="visually-hidden" role="status" aria-relevant="additions removals text"
+        >${badge?.said ?? ''}</span
       >
       ${
         betweenHref && between?.label
@@ -133,11 +157,13 @@ export default class CromboloSideSwitcherElement extends UmbLitElement {
   static styles = css`
     :host {
       display: block;
-      flex: none;
+      flex: 0 1 auto;
+      min-width: 0;
       margin: 0 var(--uui-size-space-5);
     }
     nav {
       display: flex;
+      min-width: 0;
       align-items: center;
       gap: var(--uui-size-space-1);
       padding: 3px;
@@ -154,6 +180,7 @@ export default class CromboloSideSwitcherElement extends UmbLitElement {
       font-size: var(--uui-type-small-size);
       text-decoration: none;
       white-space: nowrap;
+      flex: none;
     }
     a:hover {
       color: var(--uui-color-header-contrast-emphasis);
@@ -162,6 +189,37 @@ export default class CromboloSideSwitcherElement extends UmbLitElement {
       color: var(--crombolo-header-current-text, var(--uui-color-header-contrast-emphasis));
       box-shadow: inset 0 0 0 2px var(--crombolo-header-current, currentColor);
       font-weight: 700;
+    }
+    .here {
+      display: inline-flex;
+      align-items: center;
+      flex: 0 1 auto;
+      min-width: 0;
+      border-radius: var(--uui-border-radius);
+    }
+    .here[data-current] {
+      box-shadow: inset 0 0 0 2px var(--crombolo-header-current, currentColor);
+    }
+    .here a[aria-current='page'] {
+      box-shadow: none;
+    }
+    .here .name {
+      padding-right: 8px;
+    }
+    .attention,
+    .attention:hover {
+      display: block;
+      flex: 0 1 auto;
+      min-width: 0;
+      margin-right: 8px;
+      padding: 2px 10px;
+      border-radius: 999px;
+      background: var(--crombolo-side-attention);
+      color: var(--crombolo-side-attention-text);
+      box-shadow: inset 0 0 0 2px var(--crombolo-side-attention-line, transparent);
+      font-weight: 700;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .between {
       font-size: var(--uui-type-small-size);

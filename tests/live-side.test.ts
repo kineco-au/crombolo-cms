@@ -3,7 +3,8 @@
  * side an address is on, the sections each side lists and their addresses, where an old
  * address of a section now on the live side opens, what the switcher offers and says, the
  * one page in place of a live-side section, the line under the header, and the live side
- * sending no workspace. Story 829: what is shown read again, and what asks for it.
+ * sending no workspace. Story 829: what is shown read again, and what asks for it. Story 830:
+ * the badge after this site's name.
  */
 import { describe, expect, test } from 'bun:test'
 import { linkTarget } from '../packages/backoffice-host/plugin/extension-screen-model.js'
@@ -19,6 +20,7 @@ import {
 } from '../packages/backoffice-host/plugin/live-site.js'
 import { AT_MOST_EVERY_MS } from '../packages/backoffice-host/plugin/live-site-asks-model.js'
 import {
+  attentionBadge,
   awayHeadline,
   below,
   forwardedPath,
@@ -257,6 +259,29 @@ describe('the switcher', () => {
     ])
   })
 
+  test('the badge after this site’s name says its message, goes only where a link may, and is nothing without one (830)', () => {
+    const target = (href: string) => linkTarget(href, '/crombolo/')
+    const names = { here: 'Studio', live: 'Live' }
+    expect(
+      attentionBadge(
+        { names, attention: { label: '1 needs attention', href: 'section/settings' } },
+        target,
+      ),
+    ).toEqual({
+      label: '1 needs attention',
+      href: '/crombolo/section/settings',
+      said: 'Studio: 1 needs attention',
+    })
+    expect(
+      attentionBadge({ names, attention: { label: 'Pay', href: 'javascript:alert(1)' } }, target),
+    ).toBeUndefined()
+    expect(attentionBadge({ names, attention: { label: '', href: '/a' } }, target)).toBeUndefined()
+    expect(
+      attentionBadge({ names, between: { label: '3 waiting', href: '/a' } } as never, target),
+    ).toBeUndefined()
+    expect(attentionBadge(null, target)).toBeUndefined()
+  })
+
   test('an extension’s link between the entries goes only where a link may', () => {
     expect(linkTarget('live/section/inbox', '/crombolo/')).toBe('/crombolo/live/section/inbox')
     expect(linkTarget('javascript:alert(1)', '/crombolo/')).toBeUndefined()
@@ -357,6 +382,24 @@ describe('what is shown is read again (story 829)', () => {
       expect(seen).toEqual([later])
       await readAgain(answering(later, asked))
       expect(seen).toHaveLength(1)
+    } finally {
+      stop()
+    }
+  })
+
+  test('the badge after this site’s name appears, changes and goes as it is read again (830)', async () => {
+    liveSiteState.set(answer)
+    const { seen, stop } = following()
+    try {
+      const full = { ...answer, attention: { label: 'Storage full', href: 'https://h.example/s' } }
+      const nearly = { ...full, attention: { ...full.attention, label: 'Storage 90% full' } }
+      for (const read of [full, nearly, answer]) await readAgain(answering(read))
+      const target = (href: string) => linkTarget(href, '/crombolo/')
+      expect(seen.map((a) => attentionBadge(a as never, target)?.said)).toEqual([
+        'This site: Storage full',
+        'This site: Storage 90% full',
+        undefined,
+      ])
     } finally {
       stop()
     }
