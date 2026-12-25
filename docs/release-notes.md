@@ -112,6 +112,23 @@ point at `docs/stories/`.
   import's files are read once rather than up to three times, and each media file is held to what was checked as it is
   placed: one changed in between is refused. Files exported before still import, and their signatures still hold. No
   migration. `docs/operations.md`, "The memory a site needs".
+- **Media in each language (581).** A media type can say its items vary by language, with `variesByCulture: true` in its file, and
+  each property that varies says so too. An item then has its own name, file, alternative text and crops in each language, and
+  is picked once: a page shows the one in its language, in pickers, rich text, links, blocks and `site()`. Where a
+  language is missing, the default language's is shown whole, or, with `leaveOutWhereMissing: true`, the item is left out there.
+  `crombolo types update --leave-out-where-missing` sets the same. The Delivery API's media answers in
+  `Accept-Language`, with `cultures` naming the languages an item is in, and `404` where it is left out. A user limited to some
+  languages changes only those. Image, File, Folder and every type you have stay as they are.
+- **Replacing a file in a workspace no longer deletes the live site's (581).** The file Main still showed was removed from the
+  store as the workspace was saved. It now stays until the workspace is merged and nothing needs it.
+- **`crombolo languages remove` is refused while media is in the language (581),** as it is for pages.
+- **Migration 172** (`AddMediaLanguages`) only adds: `leave_out_where_missing` on `content_type`, and `media_file`, each language's
+  file of an item. An older server beside this one carries on.
+
+  *Upgrading:* there is nothing to do for media that does not vary. A media type whose file already said `variesByCulture` was
+  neither refused nor honoured before: its items now show each language's name and file, and one named in no language
+  becomes the default language's. A media type or property that says `variesBySegment`, and a member type that says it varies at
+  all, are now refused by `crombolo schema check` and as the site starts: take the line out.
 
 ## v0.112.0 — 2026-12-25
 

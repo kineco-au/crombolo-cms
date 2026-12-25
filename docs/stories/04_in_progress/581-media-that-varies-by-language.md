@@ -188,73 +188,116 @@ U is a unit test, I an integration test, B a browser test in CI.
 - [ ] U: a second language added, and the last but one deleted, while the back office is open.
 
 **Names and availability**
-- [ ] U: an item in every language, in some, in the default alone, and in all but the default.
+- [x] U: an item in every language, in some, in the default alone, and in all but the default.
+      *`media-language-names`*
 - [ ] U: a name with no file, a file with no name, an empty or blank name, the same name in two
       languages, and a name in brackets of its own.
-- [ ] U: an item that does not vary, and a folder, in every language; varying and not in one folder;
+      *`media-language-names`, `media-language-rendering` (a name with no file, shown), `media-language-delivery` (sorted as shown); the brackets are stage 3's*
+- [x] U: an item that does not vary, and a folder, in every language; varying and not in one folder;
       a varying item inside a folder.
-- [ ] U: lists, filters, sorting and pages of results by the name in the language, with items
+      *`media-language-names`, `media-one-file`*
+- [x] U: lists, filters, sorting and pages of results by the name in the language, with items
       missing from it, and past one page.
+      *`media-language-names`, `media-language-delivery`*
 
 **Files**
 - [ ] U: a first upload makes every mandatory language and no other; an upload while a language that
       is not the default is chosen; several files at once, one of them refused.
-- [ ] U: replacing, clearing and removing one language's file leaves the others', in the store too;
+      *`media-language-names` (every mandatory language and no other); several at once is the back office's, stage 3*
+- [x] U: replacing, clearing and removing one language's file leaves the others', in the store too;
       two languages uploading files of the same name; one store key held by two languages.
-- [ ] U: a different kind of file in each language (a photo and a PDF), and each one's size,
+      *`media-language-files`*
+- [x] U: a different kind of file in each language (a photo and a PDF), and each one's size,
       dimensions, extension, crops and focal point.
-- [ ] U: a save that fails, or is refused for a missing mandatory language, deletes no file and
+      *`media-language-files`, `media-language-rendering` (crops)*
+- [x] U: a save that fails, or is refused for a missing mandatory language, deletes no file and
       leaves none behind; two people saving two languages at once keep both.
-- [ ] U: the recycle bin, a restore, deleting for good, emptying the bin and copying, each with
+      *`media-language-files`, `media-language-names`*
+- [x] U: the recycle bin, a restore, deleting for good, emptying the bin and copying, each with
       every language's files; a file an earlier version, a workspace or a copy still needs is kept.
-- [ ] U: each media store: on disk, S3 and Azure.
+      *`media-language-files`, `media-language-changes`; media has no copy of its own, so two items holding one file stand for it*
+- [x] U: each media store: on disk, S3 and Azure.
+      *`media-language-stores` (S3, Azure); every other test is on disk*
+- [x] U: found on the way: a workspace that replaces a file leaves the one Main shows, which a save
+      there deleted until now. *`media-language-files`*
+- [x] U: found on the way: a file held twice by one save, for two languages, is placed once.
+      *`media-language-files`*
 
 **A type or the languages change**
-- [ ] U: a type with items starts to vary: each item keeps its name, file, address and crops, in the
+- [x] U: a type with items starts to vary: each item keeps its name, file, address and crops, in the
       default language; workspaces and earlier versions too.
-- [ ] U: a type stops varying: the default language's file is the item's; the others are kept, and
+      *`media-language-changes`*
+- [x] U: a type stops varying: the default language's file is the item's; the others are kept, and
       are back if it varies again; an item with no file in the default language.
-- [ ] U: one property starts or stops varying alone, the file or another; a composition brings it.
-- [ ] U: the fallback choice changed on a type with items reaches rendered pages at once.
-- [ ] U: a language added; made mandatory with items lacking it; the default moved to another;
+      *`media-language-changes`*
+- [x] U: one property starts or stops varying alone, the file or another; a composition brings it.
+      *`media-language-changes`; the composition, `media-language-definition`*
+- [x] U: the fallback choice changed on a type with items reaches rendered pages at once.
+      *`media-language-changes`, from its file and in the back office*
+- [x] U: a language added; made mandatory with items lacking it; the default moved to another;
       a language deleted, whose names, values and files go and nobody else's.
-- [ ] U: varying by segment, and a member type varying, refused, naming why.
+      *`media-language-changes`*
+- [x] U: varying by segment, and a member type varying, refused, naming why.
+      *`media-language-definition`*
+- [x] U: found on the way: an item deleted while its type no longer varies takes the files kept for
+      its languages; the shared file replaced meanwhile is not brought back. *`media-language-changes`*
 
 **What a visitor sees**
-- [ ] U: for each of a media picker, several picked, a crop, a rich text image, a URL picker, a tree
+- [x] U: for each of a media picker, several picked, a crop, a rich text image, a URL picker, a tree
       picker, a block, a block inside a block, `site()` and a typed template: in the language, missing
       and left out, missing and falling back, and not varying.
-- [ ] U: falling back takes the default language's file, alternative text and crops together, never
+      *`media-language-rendering`, `media-one-file`*
+- [x] U: falling back takes the default language's file, alternative text and crops together, never
       one from each; missing from the default too is left out.
-- [ ] U: a required picker whose only item is left out; a list left empty; a gap in an ordered list.
-- [ ] U: a shared picker on a page that varies, and a page that does not vary, on a site in several
+      *`media-language-rendering`*
+- [x] U: a required picker whose only item is left out; a list left empty; a gap in an ordered list.
+      *`media-language-rendering`*
+- [x] U: a shared picker on a page that varies, and a page that does not vary, on a site in several
       languages: which language its media is in.
-- [ ] U: a kept page or fragment in one language is never served for another, and one language's
+      *`media-language-rendering`: in the language of the address asked for*
+- [x] U: a kept page or fragment in one language is never served for another, and one language's
       new file refreshes it.
-- [ ] U: protected media: each language's file refused alike, at its old address too.
-- [ ] U: search in each language, a name found in its own language alone, and one cleared no longer
+      *`media-language-rendering`, `media-language-delivery` (a held answer)*
+- [x] U: protected media: each language's file refused alike, at its old address too.
+      *`media-language-access`*
+- [x] U: search in each language, a name found in its own language alone, and one cleared no longer
       found; where an item is used, whichever language shows it.
+      *`media-language-access`*
+- [x] U: found on the way: an item in the bin serves none of its languages' files.
+      *`media-language-access`*
 
 **The Delivery API**
-- [ ] U: `Accept-Language` missing, exact, in another case, `de` for `de-DE`, several with weights,
+- [x] U: `Accept-Language` missing, exact, in another case, `de` for `de-DE`, several with weights,
       `*`, one the site lacks, and one that is not a language.
-- [ ] U: item by id and by path, lists, filters, totals and pages of results, 404 when left out,
+      *`media-language-delivery`*
+- [x] U: item by id and by path, lists, filters, totals and pages of results, 404 when left out,
       `cultures`, expanded pickers, and `Vary`; two languages asked in turn never share an answer.
-- [ ] U: a site with no media that varies gives the same answers, byte for byte, as before.
+      *`media-language-delivery`*
+- [x] U: a site with no media that varies gives the same answers, byte for byte, as before.
+      *`media-one-file`*
+- [x] U: found on the way: an `ETag` held for one language is never a `304` for another.
+      *`media-language-delivery`*
 
 **Who may**
 - [ ] U: someone limited to German cannot change, clear or delete the English name, file or values,
       by the back office, the API, the command line or `--profile`; what they send of it is refused or
       kept as it was, as for pages.
-- [ ] U: someone without *Fields every language shares* cannot change those; deleting an item that
+      *`media-language-access`, through the Management API the back office uses; the command line and `--profile` are stage 2's*
+- [x] U: someone without *Fields every language shares* cannot change those; deleting an item that
       has languages they may not edit.
+      *`media-language-access`*
+- [x] U: found on the way: a language sent back as it was, by someone who may not edit it, is no
+      change and is not refused. *`media-language-access`*
 
 **Workspaces, scheduling and history**
-- [ ] U: a file changed for German in a workspace shows there alone, and merges without touching
+- [x] U: a file changed for German in a workspace shows there alone, and merges without touching
       English; English changed in Main meanwhile is no conflict, German is.
-- [ ] U: a workspace discarded removes its uploads and no others; a merge undone puts back each
+      *`media-language-history`*
+- [x] U: a workspace discarded removes its uploads and no others; a merge undone puts back each
       language's file.
-- [ ] U: history says which language changed, and rolling one back leaves the others.
+      *`media-language-history`*
+- [x] U: history says which language changed, and rolling one back leaves the others.
+      *`media-language-history`*
 
 **Moving between sites**
 - [ ] I: a round trip in every language, comparing each file's bytes: `site export` and `import`, a
@@ -274,5 +317,51 @@ U is a unit test, I an integration test, B a browser test in CI.
 - [ ] I: a site from 0.112.0 with media in use upgrades with nothing to do: every address, file, page
       and answer as before, on SQLite and Postgres; a server on 0.112.0 beside it in the meantime
       loses nothing.
-- [ ] U: a type that already said `variesByCulture` before this release, which was not refused: what
+- [x] U: a type that already said `variesByCulture` before this release, which was not refused: what
       its items hold is kept and shown.
+      *`media-language-upgrade`*
+- [x] U: found on the way: an item of such a type that was named in no language is the default
+      language's. *`media-language-upgrade`*
+
+## Implementation
+
+Built in stages: the server (done), moving between sites with the commands, then the back office
+and the guides.
+
+**Where the language goes**
+
+- **Which language is shown** is decided in one place, `packages/core/src/media-languages.ts`:
+  `mediaInCulture` answers an item as one language's whole view (name, file, facts, words and
+  crops), falling back to the default's whole view or leaving the item out. `mediaViewOf` is for
+  whoever looks after an item rather than visits: the default's, else the first there is.
+- **What a save writes** is decided in `media-save.ts`: a language named in a save is written
+  whole and the rest are left as they are; a blank name takes a language away; names for no
+  language go to every mandatory one.
+- **Storage:** names are in `document_culture_variation`, as a page's; values are rows by language.
+  `content.file_url` is one file still, the default language's; `media_file` (migration 172) holds
+  every file an item answers for, so any of them finds the item and its protection.
+- **Files:** a replaced, cleared or deleted file goes only when `filesNotNeeded`
+  (`media-access.ts`) finds nothing holding it: another item or page, another language, a language
+  kept while its type does not vary, or an open workspace. A write that fails takes back what it
+  placed (`MediaFileStore.whole`).
+- **Rendering:** `MediaCache` keeps an item once and a view of it for each language. Pickers, rich
+  text, URLs, blocks and `site()` ask it with the page's language; a page that does not vary, with
+  the language of the address asked for.
+- **Delivery API:** `negotiatedCulture` reads `Accept-Language`. `Vary: Accept-Language` is on media answers
+  only where some media type varies.
+- **Lists and trees** choose, sort and count names in SQL (`media-listing.ts`), by the same query as
+  before where no media type varies.
+- **Search:** the back office's index has an entry for each language an item is named in.
+- **Changes:** a type starting or stopping to vary moves values as a page type's does, a language's
+  own kept for its return (`language-setting.ts`). A deleted language takes its names, values and
+  files (`media-language-removal.ts`).
+
+**Deliberately unchanged**
+
+- Media that does not vary, in storage, on pages, in answers and at its addresses.
+- Replacing a file deletes it even where an earlier version names it, as before.
+- The bin and deleting ask nothing about languages, as for pages.
+- A workspace's own site shows Main's media until the workspace is merged.
+- Site search indexes pages, and no media.
+- A language's name with no file falls back like a missing one; a type that leaves items out shows
+  it by its name.

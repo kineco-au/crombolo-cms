@@ -24744,6 +24744,11 @@
           "description": "types: its content differs by segment; --no-vary-by-segment for the opposite"
         },
         {
+          "name": "--leave-out-where-missing",
+          "type": "boolean",
+          "description": "media types that vary by language: leave an item out of a language it is missing from; --no-leave-out-where-missing for the opposite"
+        },
+        {
           "name": "--site-search",
           "type": "boolean",
           "description": "page types: visitors find its pages in site search; --no-site-search for the opposite"

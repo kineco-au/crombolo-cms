@@ -4,7 +4,7 @@
  * answerable for in any language, while `content.file_url` stays the one it always was.
  *
  * Only a type that already said it varies has anything written here: the files its items hold,
- * and the default language's name for one named in none. docs/data-model.md, "Media by language".
+ * and the default language's name for one named in none.
  */
 import { ContentVariation, ENVIRONMENT_VARIATION, fileAddress, ObjectTypes } from '@crombolo/core'
 import type { Db } from '../database.ts'
