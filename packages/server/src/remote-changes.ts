@@ -507,6 +507,13 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
             code: 'bad-base',
             title: 'Name the base as now, or as a change key',
           })
+        // Misspelt, it would replace the workspace it was to keep the edits of.
+        const keeping = url.searchParams.get('keep-edits')
+        if (keeping !== null && keeping !== 'true' && keeping !== 'false')
+          return problem(400, {
+            code: 'bad-keep-edits',
+            title: 'Give keep-edits as true or false',
+          })
         const answered = await receiveSite(request, (dir) =>
           transfer.stageSite(
             {
@@ -516,6 +523,7 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
               ...(base ? { base } : {}),
               prune: url.searchParams.get('prune') === 'true',
               check: url.searchParams.get('check') === 'true',
+              keepEdits: keeping === 'true',
             },
             principal,
             (change) =>
@@ -717,6 +725,8 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
       return [
         'changes',
         'changes-named',
+        // Story 834: a site staged again with `keep-edits` keeps what its workspace was edited to.
+        'staging-keeps-edits',
         // Story 730: a workspace's change updates the one it is linked to.
         ...(options.linked?.() && options.atLeast('content') ? ['workspace-links'] : []),
       ]

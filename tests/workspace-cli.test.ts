@@ -10,10 +10,10 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { connect, DocumentRepository, WorkspaceRepository } from '@crombolo/data'
-import { seedKey } from '@crombolo/server'
+import { REMOTE_API_PATH, seedKey } from '@crombolo/server'
 import { conflictPaths } from '../packages/cli/src/commands/workspace/sync.ts'
 import { ERROR_KINDS, OUTCOMES } from '../packages/cli/src/errors.ts'
-import { command } from './support/command.ts'
+import { command, commandBeside } from './support/command.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 let root: string
@@ -482,6 +482,151 @@ describe('workspaces from the command line', () => {
     expect(answered.notes.map((n) => n.says)).toContain(line)
     expect(ok(siteA(), ...args, '--base', 'now', '--dry-run').out).toContain(line)
   })
+
+  test('changes stage --keep-edits keeps an edit made there, here and by profile; a conflict stages nothing (story 834)', async () => {
+    const siteE = join(root, 'e')
+    const siteF = join(root, 'f')
+    for (const copy of [siteE, siteF]) cpSync(siteB(), copy, { recursive: true })
+    writeFileSync(join(root, 'profiles'), `[f]\npath = "${siteF}"\n`)
+    const inMain = (site: string, ...args: string[]) => {
+      const run = cli(site, args, false)
+      expect(run.code, run.out + run.err).toBe(0)
+    }
+    const packed = (name: string) => {
+      const out = join(root, `${name}-834.tgz`)
+      ok(siteE, 'site', 'export', '--out', out)
+      return out
+    }
+    interface Answer {
+      workspace: string | null
+      opened: boolean | null
+      kept: Array<{ name: string }>
+      conflicts: Array<{ says: string; field?: string }>
+    }
+    const stage = (from: string, path: string, ...more: string[]) => {
+      const args = ['changes', 'stage', path, '--into', 'CI 834', '--source', 'ci/834', ...more]
+      const run = cli(from, args)
+      return { ...run, all: run.out + run.err }
+    }
+    const answer = (run: { code: number; out: string; all: string }, code = 0) => {
+      expect(run.code, run.all).toBe(code)
+      return JSON.parse(run.out) as Answer
+    }
+    const CONFLICTS = OUTCOMES.conflicts_found.code
+    inMain(
+      siteE,
+      'content',
+      'new',
+      '/About',
+      '--type',
+      'contentPage',
+      '--set',
+      'title=One',
+      '--publish',
+    )
+    const first = packed('first')
+    const opened = answer(stage(siteF, first, '--base', 'now', '--keep-edits', '-o', 'json'))
+    expect(opened).toMatchObject({ opened: true, kept: [] })
+    const workspace = opened.workspace as string
+
+    // As it came, it is locked: said, and nothing is staged.
+    const locked = stage(siteF, first, '--base', 'now', '--keep-edits')
+    expect(locked.code, locked.all).toBe(CONFLICTS)
+    expect(locked.all).toContain('"CI 834" is locked, so nothing was staged.')
+    const db = await connect({ dialect: 'sqlite', file: join(siteF, 'site.sqlite') })
+    try {
+      const workspaces = new WorkspaceRepository(db)
+      const held = await workspaces.byKey(workspace)
+      await workspaces.setStaged(held?.id as number, held?.stagedChanges ?? [], false)
+    } finally {
+      await db.close()
+    }
+    ok(siteF, 'content', 'update', '/Home', '--set', 'title=Edited', '--workspace', 'CI 834')
+    const title = (path: string) =>
+      json<{ values: Array<{ property: string; value: unknown }> }>(
+        siteF,
+        'content',
+        'show',
+        path,
+        '--workspace',
+        'CI 834',
+      ).values.find((v) => v.property === 'title')?.value
+
+    inMain(siteE, 'content', 'update', '/About', '--set', 'title=Two', '--publish')
+    const second = packed('second')
+    const again = ['--base', 'now', '--keep-edits']
+    const dry = stage(siteF, second, ...again, '--dry-run')
+    expect(dry.code, dry.all).toBe(0)
+    expect(dry.out).toContain('Nothing was staged: without --dry-run it updates CI 834.')
+    expect(title('/About')).toBe('One')
+    // By its profile, from another site's folder.
+    const there = answer(stage(siteE, second, ...again, '--profile', 'f', '-o', 'json'))
+    expect(there).toMatchObject({ workspace, opened: false, conflicts: [] })
+    expect(there.kept.map((k) => k.name)).toEqual(['Home'])
+    expect([title('/About'), title('/Home')]).toEqual(['Two', 'Edited'])
+    const here = stage(siteF, second, ...again)
+    expect(here.code, here.all).toBe(0)
+    expect(here.out).toContain('kept  Home, as edited in the workspace')
+    expect(here.out).toContain('updated CI 834')
+
+    inMain(siteE, 'content', 'update', '/Home', '--set', 'title=From CI', '--publish')
+    inMain(siteE, 'content', 'update', '/About', '--set', 'title=Three', '--publish')
+    const third = packed('third')
+    for (const more of [['--dry-run'], []]) {
+      const refused = answer(stage(siteF, third, ...again, ...more, '-o', 'json'), CONFLICTS)
+      expect(refused).toMatchObject({ workspace: null, kept: [] })
+      expect(refused.conflicts).toEqual([
+        expect.objectContaining({
+          field: 'title||',
+          says: '"Home": title was changed in both the workspace and ci/834.',
+        }),
+      ])
+    }
+    expect(stage(siteF, third, ...again).out).toContain('Nothing was staged.')
+    expect([title('/About'), title('/Home')]).toEqual(['Two', 'Edited'])
+  }, 180_000)
+
+  test('changes stage --keep-edits sends nothing to a site too old for it (story 834)', async () => {
+    const sent: string[] = []
+    const old: ReturnType<typeof Bun.serve> = Bun.serve({
+      port: 0,
+      fetch: (request): Response => {
+        const { pathname } = new URL(request.url)
+        if (pathname !== '/.well-known/crombolo-remote') {
+          sent.push(`${request.method} ${pathname}`)
+          return new Response('Not Found', { status: 404 })
+        }
+        return Response.json({
+          protocol: 'crombolo-remote',
+          versions: ['1'],
+          name: 'Old site',
+          api: `http://localhost:${old.port}${REMOTE_API_PATH}`,
+          auth: {},
+          capabilities: ['changes'],
+          environments: [{ id: 'production', name: 'production', protected: false }],
+        })
+      },
+    })
+    try {
+      const dir = join(root, 'old-834')
+      mkdirSync(dir, { recursive: true })
+      writeFileSync(join(dir, 'profiles'), `[old]\nurl = "http://localhost:${old.port}"\n`)
+      const args = ['changes', 'stage', siteB(), '--into', 'CI', '--source', 'ci', '--keep-edits']
+      const { err, code } = await commandBeside([...args, '--profile', 'old'], {
+        cwd: dir,
+        env: {
+          ...process.env,
+          CROMBOLO_PROFILES_FILE: join(dir, 'profiles'),
+          CROMBOLO_TOKEN: 'crombolo_pat_unused',
+        },
+      })
+      expect(code, err).toBe(ERROR_KINDS.refused.exitCode)
+      expect(err).toContain('This site needs a newer crombolo for --keep-edits')
+      expect(sent.filter((s) => s.startsWith('PUT'))).toEqual([])
+    } finally {
+      await old.stop(true)
+    }
+  }, 60_000)
 
   test('changes expect declares an import before the restart; changes lists it; --cancel ends it (story 690)', () => {
     const out = join(root, 'expected-690.tgz')
