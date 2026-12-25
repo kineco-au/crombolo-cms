@@ -1,6 +1,7 @@
 /**
  * Story 789: publishing a page in Main that a scheduled workspace changes is asked about first,
- * and a workspace scheduled after another settles what both change.
+ * and a workspace scheduled after another settles what both change. Story 817: so is saving a
+ * draft of a page it publishes.
  */
 import type { Page } from '@playwright/test'
 import { expect, publishDialog, settle, signIn, test } from './fixtures.ts'
@@ -30,7 +31,7 @@ async function homePage(page: Page, name: string): Promise<string> {
   return key
 }
 
-/** Saves the page's title: in Main, or in a workspace. */
+/** Saves the page's title: in Main, gone ahead with there, or in a workspace. */
 async function save(page: Page, key: string, title: string, workspace?: string) {
   const read = await page.request.get(`${API}/document/${key}`)
   const doc = (await read.json()) as {
@@ -41,7 +42,7 @@ async function save(page: Page, key: string, title: string, workspace?: string) 
   const revision = read.headers().etag
   const saved = await page.request.put(`${API}/document/${key}`, {
     headers: {
-      ...(workspace ? { 'crombolo-workspace': workspace } : {}),
+      ...(workspace ? { 'crombolo-workspace': workspace } : { 'crombolo-accept': 'scheduled' }),
       ...(revision ? { 'if-match': revision } : {}),
     },
     data: {
@@ -108,6 +109,48 @@ test('a page in the way of a scheduled workspace is asked about, then published'
 
   await publish.click()
   await dialog.getByRole('button', { name: 'Publish anyway', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect
+    .poll(
+      async () => {
+        const now = (await (await page.request.get(`${WORKSPACES}/${spring}`)).json()) as {
+          goLive?: { state: string }
+        }
+        return now.goLive?.state
+      },
+      { timeout: 60_000 },
+    )
+    .toBe('cannot-publish')
+})
+
+test('a draft of a page a scheduled workspace publishes is asked about as it is saved', async ({
+  page,
+  diagnostics,
+}) => {
+  diagnostics.allowed.push(
+    'Tree context is not set',
+    'repository is missing',
+    '409',
+    'changes this on 2 January 2090',
+  )
+  const word = Math.random().toString(36).slice(2, 7)
+  await signIn(page)
+  const key = await homePage(page, `Prices ${word}`)
+  const spring = await workspace(page, `Spring ${word}`, key, 'Spring prices')
+  await schedule(page, spring, '2090-01-02T08:00:00Z')
+
+  await page.goto(`/crombolo/section/content/workspace/document/edit/${key}`)
+  await settle(page)
+  await page.locator('umb-property-editor-ui-text-box #input').first().fill('Half done')
+  const saving = page.locator('umb-workspace-footer').getByRole('button', {
+    name: 'Save',
+    exact: true,
+  })
+  await saving.click()
+  const dialog = page.getByRole('dialog', { name: `Spring ${word} changes this on 2 January 2090` })
+  await expect(dialog).toBeVisible({ timeout: 30_000 })
+  await expect(dialog).toContainText(`Prices ${word}`)
+  await dialog.getByRole('button', { name: 'Save anyway', exact: true }).click()
   await expect(dialog).toHaveCount(0)
   await expect
     .poll(
