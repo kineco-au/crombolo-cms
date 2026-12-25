@@ -12,13 +12,13 @@ import {
   ContentTypeRepository,
   cromboloPlan,
   DataTypeRepository,
+  developerReportsMigration,
   EMAIL_DATA_TYPE_KEY,
   ensureBuiltInDataTypes,
   formTypesMigration,
   migrate,
   scheduledClashesMigration,
   workspaceHoldsMigration,
-  workspaceReleasesMigration,
 } from '@crombolo/data'
 import {
   askedFields,
@@ -770,7 +770,7 @@ test('migration 158 ships in 0.109.0, adds its columns, and is undone and applie
       formTypesMigration.from,
       workspaceHoldsMigration.to,
       scheduledClashesMigration.to,
-      workspaceReleasesMigration.to,
+      developerReportsMigration.to,
     ])
     await migrate(db, cromboloPlan, { by: 'test' })
     const held = await db.query('SELECT form_type FROM content_type WHERE form_type IS NOT NULL')

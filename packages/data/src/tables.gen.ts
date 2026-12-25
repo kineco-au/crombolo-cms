@@ -456,6 +456,13 @@ export interface CoreTables {
     redirect_uri: string | null
     scopes: string
   }
+  developer_report: {
+    data: string
+    id: Generated<number>
+    made_at: Timestamp
+    person: string
+    report_key: string
+  }
   device_authorization: {
     actor_id: string | null
     actor_name: string | null

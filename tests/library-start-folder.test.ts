@@ -11,6 +11,7 @@ import { ROOT_ACCESS } from '@crombolo/core'
 import {
   ContentTypeRepository,
   cromboloPlan,
+  developerReportsMigration,
   entryAnswersMarkedMigration,
   entryWorkMigration,
   formsTablesDroppedMigration,
@@ -24,7 +25,6 @@ import {
   scratchRecordsMigration,
   UserGroupRepository,
   workspaceHoldsMigration,
-  workspaceReleasesMigration,
 } from '@crombolo/data'
 import { createElementEventSink, createElementPort } from '@crombolo/server'
 import { migratedDb, undoGroupLibraryStart } from './support/db.ts'
@@ -347,7 +347,7 @@ describe('groups with the Library and no folder', () => {
           formsTablesDroppedMigration.to,
           workspaceHoldsMigration.to,
           scheduledClashesMigration.to,
-          workspaceReleasesMigration.to,
+          developerReportsMigration.to,
         ],
       )
       await migrate(db, cromboloPlan, { by: 'test' })

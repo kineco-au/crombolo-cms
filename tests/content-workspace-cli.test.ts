@@ -13,6 +13,7 @@ import {
   cromboloPlan,
   type Db,
   DbDate,
+  developerReportsMigration,
   entryAnswersMarkedMigration,
   entryWorkMigration,
   formsTablesDroppedMigration,
@@ -32,7 +33,6 @@ import {
   webhooksInDatabaseMigration,
   workspaceActionsMigration,
   workspaceHoldsMigration,
-  workspaceReleasesMigration,
 } from '@crombolo/data'
 import { type CromboloConfig, STAGED_WHOLE } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
@@ -385,7 +385,7 @@ describe('content commands in a named workspace', () => {
           formsTablesDroppedMigration.to,
           workspaceHoldsMigration.to,
           scheduledClashesMigration.to,
-          workspaceReleasesMigration.to,
+          developerReportsMigration.to,
         ],
       )
       await migrate(db, cromboloPlan, { by: 'test' })

@@ -9,6 +9,7 @@ import { deniedSharedWrite, sharedPart } from '@crombolo/content/rules'
 import {
   ContentTypeRepository,
   cromboloPlan,
+  developerReportsMigration,
   entryAnswersMarkedMigration,
   entryWorkMigration,
   formsTablesDroppedMigration,
@@ -22,7 +23,6 @@ import {
   scratchRecordsMigration,
   UserGroupRepository,
   workspaceHoldsMigration,
-  workspaceReleasesMigration,
 } from '@crombolo/data'
 import { migratedDb, undoGroupSharedFields } from './support/db.ts'
 import { type Harness, signedInServer, signIn, V1 } from './support/harness.ts'
@@ -441,7 +441,7 @@ test('an upgrade keeps what each group could do', async () => {
         formsTablesDroppedMigration.to,
         workspaceHoldsMigration.to,
         scheduledClashesMigration.to,
-        workspaceReleasesMigration.to,
+        developerReportsMigration.to,
       ],
     )
     await migrate(db, cromboloPlan, { by: 'test' })

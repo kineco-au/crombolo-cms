@@ -12,6 +12,7 @@ import {
   cromboloPlan,
   type Db,
   DbDate,
+  developerReportsMigration,
   entryAnswersMarkedMigration,
   entryWorkMigration,
   formsTablesDroppedMigration,
@@ -39,7 +40,6 @@ import {
   workspaceHandoversMigration,
   workspaceHoldsMigration,
   workspaceMarksMigration,
-  workspaceReleasesMigration,
   workspaceRequestsMigration,
 } from '@crombolo/data'
 import { dialectUnderTest, migratedDb, undoMainWorkspace } from './support/db.ts'
@@ -198,7 +198,7 @@ describe(`migration 137 (${dialectUnderTest})`, () => {
         formsTablesDroppedMigration.to,
         workspaceHoldsMigration.to,
         scheduledClashesMigration.to,
-        workspaceReleasesMigration.to,
+        developerReportsMigration.to,
       ],
     )
     await migrate(db, cromboloPlan, { by: 'test' })

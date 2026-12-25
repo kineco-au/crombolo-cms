@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import {
   cromboloPlan,
   type Db,
+  developerReportsMigration,
   entryAnswersMarkedMigration,
   entryWorkMigration,
   formsTablesDroppedMigration,
@@ -32,7 +33,6 @@ import {
   webhooksInDatabaseMigration,
   workspaceActionsMigration,
   workspaceHoldsMigration,
-  workspaceReleasesMigration,
 } from '@crombolo/data'
 import {
   moveWebhookFiles,
@@ -64,7 +64,7 @@ async function before151(db: Db): Promise<void> {
       formsTablesDroppedMigration.to,
       workspaceHoldsMigration.to,
       scheduledClashesMigration.to,
-      workspaceReleasesMigration.to,
+      developerReportsMigration.to,
     ],
   )
 }

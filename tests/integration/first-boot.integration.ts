@@ -15,6 +15,7 @@ import {
   ANALYTICS_FIGURES_REWIND,
   APPROVAL_NOTICES_REWIND,
   AREA_NAMES_REWIND,
+  DEVELOPER_REPORTS_REWIND,
   ENTRY_ANSWERS_MARKED_REWIND,
   ENTRY_WORK_REWIND,
   FORM_HANDLER_NAMES_UNDO,
@@ -195,6 +196,7 @@ describe('the first boot of a self-hosted site', () => {
         sqlite.exec(`ALTER TABLE user_group DROP COLUMN ${column}`)
       for (const column of TRANSLATION_SERVICE_COLUMNS)
         sqlite.exec(`ALTER TABLE translation_job DROP COLUMN ${column}`)
+      for (const statement of DEVELOPER_REPORTS_REWIND) sqlite.exec(statement)
       for (const statement of WORKSPACE_RELEASES_REWIND) sqlite.exec(statement)
       for (const statement of SCHEDULED_CLASHES_REWIND) sqlite.exec(statement)
       for (const statement of WORKSPACE_GO_LIVE_REWIND) sqlite.exec(statement)
