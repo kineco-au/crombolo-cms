@@ -21,6 +21,7 @@ export default class ContentInspect extends BaseCommand {
     '<%= config.bin %> content inspect /Home --activity',
     '<%= config.bin %> content inspect /Home --profile production -o json',
     '<%= config.bin %> content inspect /Home --head',
+    '<%= config.bin %> content inspect /Home --route',
   ]
   static override args = {
     page: Args.string({ required: true, description: 'the page: a path or a uuid' }),
@@ -39,6 +40,9 @@ export default class ContentInspect extends BaseCommand {
     }),
     activity: Flags.boolean({ summary: 'what the posts of your newest preview of it did' }),
     head: Flags.boolean({ summary: 'what its head says, and what is missing from it' }),
+    route: Flags.boolean({
+      summary: 'how its address was answered, and what a visitor there is sent',
+    }),
   }
   static override access = 'site' as const
   static override section = 'code' as const
@@ -80,6 +84,12 @@ export default class ContentInspect extends BaseCommand {
         fields: [
           { name: 'status', type: 'integer' },
           { name: 'location', type: 'string', optional: true },
+          {
+            name: 'by',
+            type: 'integer',
+            optional: true,
+            description: 'the id of the drawing whose code answered',
+          },
         ],
       },
       {
@@ -214,6 +224,67 @@ export default class ContentInspect extends BaseCommand {
                 { name: 'by', type: 'integer', nullable: true },
               ],
             },
+          },
+        ],
+      },
+      {
+        name: 'route',
+        type: 'object',
+        optional: true,
+        description: 'how its address was matched, and what a visitor there is sent',
+        fields: [
+          { name: 'address', type: 'string', nullable: true },
+          { name: 'domain', type: 'string', nullable: true },
+          {
+            name: 'language',
+            type: 'object',
+            nullable: true,
+            fields: [
+              { name: 'code', type: 'string' },
+              { name: 'name', type: 'string' },
+            ],
+          },
+          { name: 'typeName', type: 'string', nullable: true },
+          {
+            name: 'template',
+            type: 'object',
+            nullable: true,
+            fields: [
+              { name: 'file', type: 'string', nullable: true },
+              { name: 'extension', type: 'string', optional: true },
+            ],
+          },
+          {
+            name: 'middleware',
+            type: 'array',
+            description: 'in order: those that take its address, none of which this command runs',
+            items: {
+              type: 'object',
+              fields: [
+                { name: 'name', type: 'string' },
+                { name: 'stage', type: 'string', description: 'request, route or page' },
+                { name: 'ran', type: 'boolean' },
+              ],
+            },
+          },
+          { name: 'middlewareError', type: 'string', optional: true },
+          {
+            name: 'visitor',
+            type: 'object',
+            description: 'as its published version is sent to someone signed out',
+            fields: [
+              {
+                name: 'status',
+                type: 'string',
+                description:
+                  'shared, notShared, membersOnly, unpublished, redirected or notRendered',
+              },
+              { name: 'cacheControl', type: 'string', optional: true },
+              { name: 'keptFor', type: 'integer', nullable: true, description: 'in seconds' },
+              { name: 'memberFiles', type: 'array', items: { type: 'string' } },
+              { name: 'location', type: 'string', optional: true },
+              { name: 'message', type: 'string', optional: true },
+            ],
           },
         ],
       },

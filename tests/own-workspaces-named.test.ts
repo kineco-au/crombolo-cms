@@ -12,7 +12,6 @@ import {
   cromboloPlan,
   type Db,
   DbDate,
-  developerReportsMigration,
   entryAnswersMarkedMigration,
   entryWorkMigration,
   formsTablesDroppedMigration,
@@ -31,6 +30,7 @@ import {
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
   seedIdentity,
+  sessionSignedInWithMigration,
   WorkspaceRepository,
   webhooksInDatabaseMigration,
   workspaceActionsMigration,
@@ -142,7 +142,7 @@ describe(`migration 147, before and after (${dialectUnderTest})`, () => {
         formsTablesDroppedMigration.to,
         workspaceHoldsMigration.to,
         scheduledClashesMigration.to,
-        developerReportsMigration.to,
+        sessionSignedInWithMigration.to,
       ],
     )
     await db.q

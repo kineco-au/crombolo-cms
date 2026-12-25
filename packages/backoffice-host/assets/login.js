@@ -11,6 +11,8 @@
  */
 import { css, html, LitElement, nothing } from '@umbraco-cms/backoffice/external/lit'
 import '@umbraco-cms/backoffice/external/uui'
+import { codeStep, formStyles, refusal } from '../crombolo/sign-in/form.js'
+import { NOT_RECOGNISED, sendCode, sendPassword, WRONG_CODE } from '../crombolo/sign-in/requests.js'
 import {
   circles,
   circlesStyles,
@@ -19,9 +21,7 @@ import {
   sunriseStyles,
 } from '../crombolo/sign-in/sunrise.js'
 
-const NOT_RECOGNISED = 'Those credentials were not recognised.'
 const NOT_THE_SAME = 'The passwords do not match.'
-const WRONG_CODE = 'That code is not right. Try the next one.'
 
 /** The refusals that are about what was typed, whose last field is marked. */
 const MISTYPED = [NOT_RECOGNISED, NOT_THE_SAME, WRONG_CODE]
@@ -192,34 +192,17 @@ class CromboloLoginElement extends LitElement {
 
     this._busy = true
     this._error = ''
-    try {
-      const response = await fetch('/umbraco/management/api/v1/security/back-office/login', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ username, password }),
-      })
+    const answer = await sendPassword(username, password)
+    this._busy = false
+    if (answer.signedIn) this.#leave()
+    else if (answer.twoFactor) {
+      this._twoFactorProvider = answer.twoFactor.provider
+      this._view = 'two-factor'
+    } else this._error = answer.refused
+  }
 
-      if (response.ok) {
-        window.location.href = localTarget(this.returnUrl, '/umbraco')
-        return
-      }
-      if (response.status === 402) {
-        const challenge = await response.json().catch(() => ({}))
-        this._twoFactorProvider = challenge.enabledTwoFactorProviderNames?.[0]
-        this._view = 'two-factor'
-      } else if (response.status === 403) {
-        this._error = 'This account is locked or not approved.'
-      } else if (response.status === 401) {
-        this._error = NOT_RECOGNISED
-      } else {
-        this._error = 'Sign-in failed. Please try again.'
-      }
-    } catch {
-      this._error = 'Could not reach the server.'
-    } finally {
-      this._busy = false
-    }
+  #leave() {
+    window.location.href = localTarget(this.returnUrl, '/umbraco')
   }
 
   async #verifyTwoFactor(event) {
@@ -229,49 +212,28 @@ class CromboloLoginElement extends LitElement {
     if (!code) return
     this._busy = true
     this._error = ''
-    try {
-      const response = await this.#post('/security/back-office/verify-2fa', {
-        provider: this._twoFactorProvider,
-        code,
-      })
-      if (response.ok) {
-        window.location.href = localTarget(this.returnUrl, '/umbraco')
-        return
-      }
-      if (response.status === 401) {
-        this._view = 'login'
-        this._error = 'That took too long. Sign in again.'
-      } else if (response.status === 403) {
-        this._view = 'login'
-        this._error = 'This account is locked or not approved.'
-      } else {
-        this._error = WRONG_CODE
-      }
-    } catch {
-      this._error = 'Could not reach the server.'
-    } finally {
-      this._busy = false
+    const answer = await sendCode(this._twoFactorProvider, code)
+    this._busy = false
+    if (answer.signedIn) {
+      this.#leave()
+      return
     }
+    if (answer.startOver) this._view = 'login'
+    this._error = answer.refused
   }
 
   #twoFactorForm() {
-    return html`
-      <h1>Enter your code</h1>
-      <p>Enter the six-digit code from your authenticator app, or one of your recovery codes.</p>
-      ${this.#noticed()}
-      <form @submit=${this.#verifyTwoFactor}>
-        <uui-form-layout-item>
-          <uui-label for="code" slot="label">Code</uui-label>
-          <uui-input id="code" label="Code" name="code" class=${this.#mistyped ? 'mistyped' : ''} autocomplete="one-time-code" required ?disabled=${this._busy}></uui-input>
-        </uui-form-layout-item>
-        ${this.#refused()}
-        <uui-button type="submit" look="primary" color="positive" .state=${this._busy ? 'waiting' : undefined} label="Verify"></uui-button>
-        <uui-button look="link" label="Back to sign in" @click=${() => {
-          this._error = ''
-          this._view = 'login'
-        }}></uui-button>
-      </form>
-    `
+    return codeStep({
+      busy: this._busy,
+      error: this._error,
+      mistyped: this.#mistyped,
+      notice: this.#noticed(),
+      submit: this.#verifyTwoFactor,
+      after: html`<uui-button look="link" label="Back to sign in" @click=${() => {
+        this._error = ''
+        this._view = 'login'
+      }}></uui-button>`,
+    })
   }
 
   #noticed() {
@@ -279,7 +241,7 @@ class CromboloLoginElement extends LitElement {
   }
 
   #refused() {
-    return this._error ? html`<p id="error" role="alert">${this._error}</p>` : nothing
+    return refusal(this._error)
   }
 
   get #mistyped() {
@@ -423,6 +385,7 @@ class CromboloLoginElement extends LitElement {
 
   static styles = [
     sunriseStyles,
+    formStyles,
     circlesStyles,
     css`
       :host {
@@ -470,30 +433,6 @@ class CromboloLoginElement extends LitElement {
         overflow: hidden;
         clip-path: inset(50%);
         white-space: nowrap;
-      }
-      uui-form-layout-item {
-        margin: 0;
-      }
-      uui-label {
-        font-size: 15px;
-      }
-      uui-input {
-        width: 100%;
-        vertical-align: bottom;
-      }
-      uui-input.mistyped {
-        --uui-input-border-width: 2px;
-        --uui-input-border-color: var(--uui-color-invalid);
-      }
-      uui-button[look='link'] {
-        --uui-button-height: 24px;
-        --uui-button-font-size: 15px;
-        --uui-button-font-weight: 700;
-        --uui-button-padding-top-factor: 0;
-        --uui-button-padding-bottom-factor: 0;
-        align-self: center;
-        text-decoration: underline;
-        text-underline-offset: 3px;
       }
       #notice {
         padding: 12px 16px;

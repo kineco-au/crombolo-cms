@@ -195,6 +195,8 @@ export interface StageOptions {
   /** The context each middleware is given, less what the runner fills in. */
   context: (request: Request) => Omit<MiddlewareContext, 'stage'>
   budget: MiddlewareBudget
+  /** Told each that runs, for a developer's report (story 805). */
+  ran?: Set<AnyMiddleware>
 }
 
 /** One stage of the chain as an onion, outermost first; the matching middleware only. */
@@ -206,6 +208,7 @@ export function runStage(options: StageOptions): Promise<Response> {
     const url = new URL(request.url)
     if (typeof middleware !== 'function' && !matches(middleware.matcher, request, url))
       return step(index + 1, request)
+    options.ran?.add(middleware)
     const name = middlewareName(middleware, index, options.stage)
     return timed(
       name,

@@ -1889,6 +1889,29 @@ drew and its time, nested as they sit on the page. `crombolo content inspect <pa
   records. `GET <backoffice>/crombolo/api/preview/report/<id>` reads one, for whoever asked for it alone; any server of the
   site answers.
 
+#### How an address was answered
+
+The report's `route` (story 805) says how the page's address was matched and what a visitor there is sent. The Route tab of
+the developer tools shows it, and `crombolo content inspect <page> --route` prints it.
+
+- **How it was answered** is of this render: the address, the domain it matched (`PublishedCache.domainFor`), the language it was
+  drawn in, the page, its type, the template that drew it, the middleware and a redirect its code made, with the component that
+  threw it. A page asked for by its key, as the back office's frame does, is told of at its own address; one followed to by a
+  link, at the address asked for. One not published has no address.
+- **The middleware** are those that ran in this preview, in order. The frame asks for `/<key>`, so one whose matcher names a
+  path does not run there: it is listed where its matcher takes a signed-out visitor's request for the address, as *Not run in
+  preview*. The command runs none, so all it lists are *not run here*. One that answers or redirects by itself leaves no page,
+  and so no report.
+- **What a visitor is sent** is not of this render: the published page is drawn once more, as the Info tab does ("Caching,
+  inferred"), signed out, sent nowhere and with what its code wraps intercepted. In a workspace it is the page as the
+  workspace would publish it. *Shared copy* is the lifetime in the `Cache-Control` it is sent with, and the files are those
+  that show the signed-in member.
+- **Middleware may change that.** Where one that ran read `context.cookies`, set a cookie or gave a `Cache-Control` of its own,
+  that is what is said. Where one of the address's did not run, nobody knows, and the copy is said to be so "before middleware".
+- **Only a developer render does any of it.** Any other preview or request draws once and keeps nothing.
+
+`packages/server/src/developer-route.ts` gathers it.
+
 ### Developer tools in preview
 
 *Developer tools*, a switch in the preview's toolbar, shows that report beside the page (story 800), for whoever may ask for
@@ -1903,6 +1926,7 @@ one: Main's preview and a workspace's.
   and the dictionary items, those with no words in the page's language marked. With a block selected in the tree it is that
   block's values and its settings; with a list of blocks, each one's.
 - **Activity** is what the preview's posts did ([`actions.md`](actions.md), "What a preview's posts did").
+- **Route** is how the page's address was answered, and what a visitor there is sent (story 805).
 - ***Pick from page*** selects the component under a click, and the page's own links and buttons do nothing. ***Select on
   hover*** selects the one under the pointer and leaves them working. Each turns the other off.
 - **It follows the page:** a link followed, a save or live reload brings the next page's report, with the same component

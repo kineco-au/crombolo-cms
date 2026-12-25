@@ -37,6 +37,8 @@ export interface DrawnEntry extends Drawn {
   ms?: number
   empty?: boolean
   threw?: unknown
+  /** The redirect or refusal its code answered with. */
+  answered?: unknown
 }
 
 interface Frame {
@@ -204,7 +206,10 @@ export class Drawing {
   fail(entry: DrawnEntry, error: unknown): void {
     entry.ms = performance.now() - entry.started
     // The innermost says it first; a redirect or a refusal is an answer, not a fault.
-    if (!isOutcome(error) && !this.#threw.has(error)) entry.threw = error ?? 'undefined'
+    if (!this.#threw.has(error)) {
+      if (isOutcome(error)) entry.answered = error
+      else entry.threw = error ?? 'undefined'
+    }
     this.#threw.add(error)
   }
 

@@ -101,7 +101,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `274` | Who else is editing a page | could | L | ready | 172 |
 | `581` | Media that varies by language | should | XL | ready | 277 |
 | `582` | Click a part of the preview to edit it | should | L | ready | 466 |
-| `809` | Sign in again without a pop-up | should | M | in progress | 808 |
 
 ### Epic D — Members and identity
 
@@ -214,7 +213,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `802` | What a preview's posts did | should | M | in progress | 800 |
 | `803` | What a page and its actions logged | should | M | backlog | 799, 800, 802 |
 | `804` | What a page cost to draw | could | M | in progress | 799, 800 |
-| `805` | How an address was answered | could | S | in progress | 799, 800 |
 | `806` | A page's problems in one list | could | M | in progress | 799, 800 |
 
 ### Epic P — The command line

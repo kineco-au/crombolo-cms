@@ -30,7 +30,10 @@ export function themeStylesheets(paths: BackOfficePaths): Record<string, string>
   }
 }
 
-/** The sign-in screens' logos, which get their cream-lettered `-dark` variant on a dark theme. */
+/**
+ * The sign-in screens' logos, which get their cream-lettered `-dark` variant on a dark theme. The
+ * sign-in page's `logo-image-alternative` does not: it is for a light ground whatever the theme.
+ */
 const LOGO_PATTERN = String.raw`/\/graphics\/(login-logo|login-logo-alternative|logo|logo-alternative)$/`
 
 /** The inline script, as the shells embed it. It fails quietly: light is a fine fallback. */
@@ -47,13 +50,10 @@ export function earlyThemeScript(paths: BackOfficePaths): string {
       (alias === ${JSON.stringify(THEME_SYSTEM)} && typeof matchMedia === 'function' &&
         matchMedia('(prefers-color-scheme: dark)').matches);
     if (dark) document.addEventListener('DOMContentLoaded', function () {
-      var named = ['logo-image', 'logo-image-alternative'];
-      var found = document.querySelectorAll('[logo-image], [logo-image-alternative]');
+      var found = document.querySelectorAll('[logo-image]');
       for (var i = 0; i < found.length; i++) {
-        for (var j = 0; j < named.length; j++) {
-          var value = found[i].getAttribute(named[j]);
-          if (value && ${LOGO_PATTERN}.test(value)) found[i].setAttribute(named[j], value + '-dark');
-        }
+        var value = found[i].getAttribute('logo-image');
+        if (${LOGO_PATTERN}.test(value)) found[i].setAttribute('logo-image', value + '-dark');
       }
     });
     var href = alias ? ${sheets}[alias] : undefined;

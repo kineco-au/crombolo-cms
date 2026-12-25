@@ -5,7 +5,12 @@
  * the OpenAPI document, so they are matched by path rather than through the
  * contract-first router.
  */
-import { MANAGEMENT_API_PATH, problemDetails, problemResponse } from '@crombolo/core'
+import {
+  localReturnUrl,
+  MANAGEMENT_API_PATH,
+  problemDetails,
+  problemResponse,
+} from '@crombolo/core'
 import { AGENT_TOOL_SETS, type AgentToolSet, agentClientOf, setOfScope } from './agents.ts'
 import {
   type CookieOptions,
@@ -41,6 +46,8 @@ export interface AuthRouteOptions {
   agentToolSets?: () => readonly AgentToolSet[]
   /** Told about every sign-in, failed sign-in and sign-out, for the audit log. */
   onAudit?: (event: AuthAuditEvent, request: Request) => Promise<void>
+  /** The identity providers the sign-in page offers, and where each one's sign-in starts. */
+  providers?: () => readonly SignInProvider[]
   /** Two-factor sign-in (story 032): who has a provider on, and whether a code is theirs. */
   twoFactor?: {
     providersFor(userKey: string): Promise<string[]>
@@ -48,6 +55,12 @@ export interface AuthRouteOptions {
     /** The key the pending cookie is signed with. */
     secret(): Promise<string>
   }
+}
+
+export interface SignInProvider {
+  id: string
+  name: string
+  startUrl(returnUrl: string): string
 }
 
 export interface AuthAuditEvent {
@@ -309,6 +322,7 @@ export function createAuthRoutes(options: AuthRouteOptions): AuthRoutes {
     const result = await service.signInExternally(
       login,
       request.headers.get('x-forwarded-for') ?? undefined,
+      'password',
     )
     if (result.status !== 'success')
       return problemResponse(
@@ -357,6 +371,45 @@ export function createAuthRoutes(options: AuthRouteOptions): AuthRoutes {
   }
 
   const signInFirst = () => problemResponse(problemDetails({ title: 'Sign in first', status: 401 }))
+
+  /**
+   * How the person signed in this time (story 809), for the dialog that asks them to again: only
+   * while the session lasts, and only a way in that is still open.
+   */
+  async function handleSignedInWith(request: Request): Promise<Response> {
+    const sessionId = readCookie(request, names.session)
+    if (!sessionId || !(await service.resolveActiveSession(sessionId))) return signInFirst()
+    const means = await service.signedInWith(sessionId)
+    const provider = options.providers?.().find(({ id }) => means === `provider:${id}`)
+    return Response.json(
+      {
+        password: means === 'password' && options.allowLocalLogin !== false,
+        provider: provider ? { id: provider.id, name: provider.name } : null,
+      },
+      { headers: { 'cache-control': 'no-store' } },
+    )
+  }
+
+  /**
+   * Where the client's pop-up starts a provider's sign-in, as Umbraco's does: at the provider,
+   * coming back to the page that tells the window which opened it.
+   */
+  function handleExternalLogin(url: URL): Response {
+    const provider = options.providers?.().find(({ id }) => id === url.searchParams.get('provider'))
+    if (!provider)
+      return problemResponse(problemDetails({ title: 'No such sign-in provider', status: 404 }))
+    const back = localReturnUrl(url.searchParams.get('returnUrl'))
+    const lander = `${options.backOfficePath}/auth-callback`
+    return new Response(null, {
+      status: 303,
+      headers: {
+        location: provider.startUrl(
+          back ? `${lander}?returnUrl=${encodeURIComponent(back)}` : lander,
+        ),
+        'cache-control': 'no-store',
+      },
+    })
+  }
 
   /** What the approval page shows for a code, and its decision. */
   async function handleDevicePage(
@@ -484,6 +537,9 @@ export function createAuthRoutes(options: AuthRouteOptions): AuthRoutes {
         )
       if (action === 'login' && request.method === 'POST') return handleLogin(request)
       if (action === 'keep-alive' && request.method === 'POST') return handleKeepAlive(request)
+      if (action === 'signed-in-with' && request.method === 'GET')
+        return handleSignedInWith(request)
+      if (action === 'external-login' && request.method === 'GET') return handleExternalLogin(url)
       if (action === 'signout') return handleSignOut(request, url)
       if (action === 'verify-2fa' && request.method === 'POST')
         return handleVerifyTwoFactor(request)

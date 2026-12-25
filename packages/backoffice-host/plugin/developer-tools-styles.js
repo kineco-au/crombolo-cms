@@ -102,5 +102,9 @@ export const PANEL_STYLES = `
   .part .kv { padding: 0; }
   .held { display: flex; justify-content: space-between; gap: 10px; }
   .held a { flex: none; font-weight: 700; }
+  .kv a { font-weight: 700; }
+  .ran { margin: 0; padding-left: 20px; }
+  .ran .k { white-space: nowrap; }
+  .said { padding: 10px 12px; overflow-wrap: anywhere; }
   a { color: var(--uui-color-interactive, #8f3a20); }
 `

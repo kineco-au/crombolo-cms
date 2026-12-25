@@ -1133,6 +1133,18 @@ GET  /umbraco/management/api/v1/security/back-office/graphics/{logo,login-logo,l
 - **A session ends after 80 minutes unused** (`DEFAULT_AUTH_SETTINGS.sessionSeconds`). Each Management
   API call counts as use, written at most once a minute; what Crombolo's plugin asks on its own does not.
   `security/back-office/keep-alive` counts too, for the client's "Stay signed in".
+- **The dialog shown when a session ends** (story `809`, `plugin/sign-in/`) takes the password itself: it
+  posts to `login` and `verify-2fa`, as the sign-in page does through the same `requests.js`, then calls the
+  client's `keepAlive()`, which reads the session back, checks it is the same person and tells other tabs.
+  - `security/back-office/signed-in-with` says how the person signed in, `{ password, provider }`, to a live
+    session only (`401` without one) and without counting as use. It is kept on the session, in
+    `user_login_session.signed_in_with`; a way in that is now off is not said. The page asks as each session
+    starts and keeps the answer in memory. Not known, the dialog opens the sign-in page in a pop-up.
+  - `security/back-office/external-login?provider=` is where the client's pop-up starts a provider's sign-in,
+    as Umbraco's does. It redirects to the provider's own start, coming back to `<backOfficePath>/auth-callback`.
+  - *Not you?* asks what is unsaved by raising `beforeunload` itself, which the client's editors answer. A
+    block's panel does not answer it, so changes typed there and not yet submitted are not counted, as when a
+    tab is closed.
 - A request that changes something is refused when it comes from another site, by the same cross-site
   checks as every cookie request.
 - `security/back-office/authorize` only sends the browser to the back office, and `signout` ends the

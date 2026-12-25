@@ -45,6 +45,20 @@ export async function keepDeveloperReport(
       .execute()
 }
 
+/** Writes a report again in its place, by its id; it is kept no longer for it. */
+export async function changeDeveloperReport<T extends { id: string }>(
+  db: Db,
+  person: string,
+  report: T,
+): Promise<void> {
+  await db.q
+    .updateTable('developer_report')
+    .set({ data: JSON.stringify(report) })
+    .where('report_key', '=', report.id.toLowerCase())
+    .where('person', '=', person.toLowerCase())
+    .execute()
+}
+
 /** A person's own report; undefined for another's, and for one past its time. */
 export async function developerReport<T = unknown>(
   db: Db,

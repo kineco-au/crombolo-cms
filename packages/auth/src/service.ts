@@ -21,7 +21,7 @@ import {
 } from './device.ts'
 import { hashPassword, isNativeHash, passwordConfigJson, verifyPassword } from './password.ts'
 import { deriveChallenge, generateToken, timingSafeEqual } from './pkce.ts'
-import type { Authorization, AuthStore, SessionRow, UserRow } from './store.ts'
+import type { Authorization, AuthStore, SessionRow, SignedInWith, UserRow } from './store.ts'
 
 export const DEFAULT_SCOPE = 'offline_access'
 /** The scope of a token exchanged for applying a change (story 394). */
@@ -218,7 +218,7 @@ export class AuthService {
       if (providers.length > 0) return { status: 'twoFactorRequired', providers, user } as const
 
       const sessionId = crypto.randomUUID()
-      await this.#store.recordLoginSuccess(user.id, sessionId, ipAddress)
+      await this.#store.recordLoginSuccess(user.id, sessionId, ipAddress, 'password')
       return { status: 'success', user, sessionId } as const
     })
   }
@@ -245,6 +245,7 @@ export class AuthService {
   async signInExternally(
     login: string,
     ipAddress?: string,
+    signedInWith?: SignedInWith,
   ): Promise<
     | { status: 'success'; user: UserRow; sessionId: string }
     | { status: 'notAllowed'; reason: 'lockedOut' | 'notApproved' | 'unknown' }
@@ -254,7 +255,7 @@ export class AuthService {
     if (user.isLockedOut) return { status: 'notAllowed', reason: 'lockedOut' }
     if (!user.isApproved) return { status: 'notAllowed', reason: 'notApproved' }
     const sessionId = crypto.randomUUID()
-    await this.#store.recordLoginSuccess(user.id, sessionId, ipAddress)
+    await this.#store.recordLoginSuccess(user.id, sessionId, ipAddress, signedInWith)
     return { status: 'success', user, sessionId }
   }
 
@@ -410,6 +411,11 @@ export class AuthService {
     const session = await this.#liveSession(sessionId)
     const user = session && (await this.#activeUser(session.userId))
     return user ? { userId: user.id } : undefined
+  }
+
+  /** How a live browser session was signed in, where that is known; reading it extends nothing. */
+  async signedInWith(sessionId: string): Promise<SignedInWith | undefined> {
+    return (await this.#liveSession(sessionId))?.signedInWith
   }
 
   /**

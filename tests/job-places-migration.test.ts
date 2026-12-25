@@ -6,7 +6,6 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import {
   cromboloPlan,
   type Db,
-  developerReportsMigration,
   entryAnswersMarkedMigration,
   entryWorkMigration,
   formsTablesDroppedMigration,
@@ -19,6 +18,7 @@ import {
   scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
+  sessionSignedInWithMigration,
   workspaceActionsMigration,
   workspaceHoldsMigration,
 } from '@crombolo/data'
@@ -64,7 +64,7 @@ describe(`migration 154, before and after (${dialectUnderTest})`, () => {
         formsTablesDroppedMigration.to,
         workspaceHoldsMigration.to,
         scheduledClashesMigration.to,
-        developerReportsMigration.to,
+        sessionSignedInWithMigration.to,
       ],
     )
     const now = new Date().toISOString()

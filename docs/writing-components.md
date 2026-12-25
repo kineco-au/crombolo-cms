@@ -840,7 +840,8 @@ code it imports, changes. Open pages keep up by themselves (story 214):
   ([`rendering.md`](rendering.md#styling-with-tailwind)).
 
 *Developer tools*, a switch in the back office's preview (story 800), shows which components drew the page, each with its
-file, props and time. Point at one to outline it on the page, or pick it from the page. It is there in development, and on a
+file, props and time. Point at one to outline it on the page, or pick it from the page. Its Route tab says how the address was
+matched, which middleware ran, and whether a visitor's copy is shared. It is there in development, and on a
 production site with `CROMBOLO_DEVELOPER_TOOLS=true`, for someone with Code
 ([`rendering.md`](rendering.md#developer-tools-in-preview)).
 

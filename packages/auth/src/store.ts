@@ -37,10 +37,14 @@ export interface SessionView {
   until: Date
 }
 
+/** How a browser's session was signed in (story 809): the password, or an identity provider by its id. */
+export type SignedInWith = 'password' | `provider:${string}`
+
 export interface SessionRow {
   userId: number
   usedAt: Date
   view?: SessionView
+  signedInWith?: SignedInWith
 }
 
 /** What a set of groups allows, unioned across them. */
@@ -196,7 +200,12 @@ export class AuthStore {
     await new UserRepository(this.#db).touchClientCredential(clientId)
   }
 
-  async recordLoginSuccess(userId: number, sessionId: string, ipAddress?: string): Promise<void> {
+  async recordLoginSuccess(
+    userId: number,
+    sessionId: string,
+    ipAddress?: string,
+    signedInWith?: SignedInWith,
+  ): Promise<void> {
     const now = DbDate.toDb(new Date())
     await this.#db.q
       .updateTable('user_account')
@@ -211,6 +220,7 @@ export class AuthStore {
         logged_in_utc: now,
         last_validated_utc: now,
         ip_address: ipAddress ?? null,
+        signed_in_with: signedInWith ?? null,
       })
       .execute()
   }
@@ -309,7 +319,13 @@ export class AuthStore {
     if (!SESSION_ID.test(sessionId)) return undefined
     const row = await this.#db.q
       .selectFrom('user_login_session')
-      .select(['user_id', 'view_as_groups', 'view_as_until', 'last_validated_utc'])
+      .select([
+        'user_id',
+        'view_as_groups',
+        'view_as_until',
+        'last_validated_utc',
+        'signed_in_with',
+      ])
       .where('session_id', '=', sessionId)
       .where('logged_out_utc', 'is', null)
       .executeTakeFirst()
@@ -321,6 +337,7 @@ export class AuthStore {
       ...(row.view_as_groups && until
         ? { view: { groupKeys: parseKeys(row.view_as_groups), until } }
         : {}),
+      ...(row.signed_in_with ? { signedInWith: row.signed_in_with as SignedInWith } : {}),
     }
   }
 

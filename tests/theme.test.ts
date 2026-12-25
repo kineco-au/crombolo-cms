@@ -303,7 +303,8 @@ describe('the choice before the first paint', () => {
     const dark = card()
     runEarly(THEME_DARK, { logos: [dark] })
     expect(dark.get('logo-image')).toBe(`${graphics}/login-logo-dark`)
-    expect(dark.get('logo-image-alternative')).toBe(`${graphics}/login-logo-alternative-dark`)
+    // The page shows this one on a light ground: high contrast, or the system's light forced colours.
+    expect(dark.get('logo-image-alternative')).toBe(`${graphics}/login-logo-alternative`)
 
     const systemDark = card()
     runEarly(THEME_SYSTEM, { logos: [systemDark], prefersDark: true })

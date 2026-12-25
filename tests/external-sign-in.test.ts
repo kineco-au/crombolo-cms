@@ -636,6 +636,22 @@ describe(`backoffice users signing in through a provider (${process.env.CROMBOLO
       .find((c) => /umbSession/.test(c) && !c.endsWith('=')) as string
     expect(session).toBeDefined()
 
+    // Story 809: the page is told which provider, and its pop-up starts there.
+    const means = await visit(`${security}/signed-in-with`, { headers: { cookie: session } })
+    expect(await means.json()).toEqual({ password: false, provider: { id: 'fake', name: 'Fake' } })
+    const lander = `${server.config.backOfficePath}/auth-callback`
+    const popUp = async (query: string) => visit(`${security}/external-login?${query}`)
+    const direct = await popUp(`provider=fake&returnUrl=${encodeURIComponent(deep)}`)
+    expect(direct.status).toBe(303)
+    expect(direct.headers.get('location')).toBe(
+      `${security}/external/fake?returnUrl=${encodeURIComponent(`${lander}?returnUrl=${encodeURIComponent(deep)}`)}`,
+    )
+    const elsewhere = await popUp('provider=fake&returnUrl=https://elsewhere.example.test')
+    expect(elsewhere.headers.get('location')).toBe(
+      `${security}/external/fake?returnUrl=${encodeURIComponent(lander)}`,
+    )
+    expect((await popUp('provider=nobody')).status).toBe(404)
+
     // The session is the whole sign-in.
     const me = await visit(`${V1}/user/current`, { headers: { cookie: session } })
     expect(me.status).toBe(200)
