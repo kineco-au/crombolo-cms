@@ -74,7 +74,8 @@ export class UmbPreviewElement extends UmbLitElement {
 					<h4>Preview Mode</h4>
 				</div>
 				<div id="apps">
-					<umb-extension-slot type="previewApp"></umb-extension-slot>
+					<!-- Crombolo: the plugin's, which shows the preview apps, and folds them where they do not fit. -->
+					<crombolo-preview-apps></crombolo-preview-apps>
 				</div>
 			</div>
 		`;
@@ -176,6 +177,12 @@ export class UmbPreviewElement extends UmbLitElement {
 				gap: var(--uui-size-space-3, 9px);
 				height: 100%;
 				padding-left: var(--uui-size-space-4, 12px);
+				/* Crombolo: the apps have what the title leaves, and it is the logo alone where they are folded. */
+				flex: none;
+			}
+
+			#menu:has(crombolo-preview-apps[folded]) h4 {
+				display: none;
 			}
 
 			#logo img {
@@ -190,9 +197,9 @@ export class UmbPreviewElement extends UmbLitElement {
 			}
 
 			#apps {
-				display: inline-flex;
-				align-items: stretch;
-				gap: var(--uui-size-space-2, 6px);
+				display: flex;
+				flex: 1;
+				min-width: 0;
 				box-sizing: border-box;
 				height: 100%;
 				padding: var(--uui-size-space-1, 3px) var(--uui-size-space-2, 6px);
