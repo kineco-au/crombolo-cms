@@ -305,6 +305,9 @@ it.
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `715` | A page opened as it was at a version in its history | should | M | backlog | 368, 592, 714 |
+| `832` | A publish says how many live pages each loss affects | should | M | ready | — |
+| `833` | Whoever may publish a change may undo it | should | M | ready | — |
+| `834` | A site bundle staged again keeps edits made in its workspace | should | L | ready | — |
 
 ### Epic T — Types and templates
 
