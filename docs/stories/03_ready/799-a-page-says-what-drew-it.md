@@ -18,19 +18,24 @@ This is the first cut, and the difficult part: a second way to render a page tha
 page. The command shows it works before a panel is designed round it (story `800`). An agent and a
 check in CI use it at once.
 
-## Decisions
+## Decided
 
-Open, with what is recommended, to be put to the maintainer when this is planned:
+Maintainer, 2026-12-25:
 
-1. **Who may ask for it.** Recommended: the Code section (`code`). A permission of its own, for a
-   designer who reads the tree and edits no template, is the alternative.
-2. **On a production site.** Recommended: yes, behind that permission, with a setting to turn it off.
-   Development alone, as live reload is, is the alternative.
-3. **Where a report is kept.** Recommended: the database, so any server of a site answers for it.
-   Memory, with the request sent to the server that holds it, is the alternative.
-4. **How long.** Recommended: five minutes, the newest twenty for a person.
-5. **What is withheld.** Recommended: a value under a name the log already hides (`password`, `token`,
-   `secret`, `key`), anything over a size, and what cannot be written out, named by its kind.
+1. **Whoever holds Code (`code`) may ask for it,** and may read the page. It shows them nothing they could not print from a
+   template. Not chosen: a permission of its own; administrators alone.
+2. **On a production site too,** with a setting to turn it off. Not chosen: off until turned on, as error details are;
+   development alone.
+
+Taken as defaults, not asked:
+
+- **A report is kept in the database,** as temporary records are, so any server of a site answers for it: five minutes, the
+  newest twenty for a person.
+- **The setting** is `CROMBOLO_DEVELOPER_TOOLS`, on unless it is `false`. Off, the command and the switch say so or are not
+  there, and nothing is marked or kept.
+- **A value is withheld by its name:** one that reads as a password, token, secret or credential (`apiKey`, not a bare
+  `key`, which pages and lists use for other things). The log hides nothing by name, so the rule is written here, once,
+  for `801` to `803` as well. What is over a size, or cannot be written out, is named by its kind.
 
 ## Proposed
 
@@ -57,17 +62,19 @@ Open, with what is recommended, to be put to the maintainer when this is planned
 - [ ] No marker is inside an island, a `<title>`, a `<textarea>`, a `<script>`, a `<style>` or an
       attribute, and a component there is in the report with no place on the page.
 - [ ] A template that throws gives the tree as far as it got and marks what threw.
-- [ ] Withheld values are withheld in the report, the command's output and the log.
+- [ ] Withheld values are withheld in the report as it is stored, and in the command's output.
+- [ ] With `CROMBOLO_DEVELOPER_TOOLS=false` no report can be asked for, and the command says why.
 - [ ] A report is read only by whoever asked for it, with the permission, on any server of the site,
       and is gone after its time. Someone else, or no permission, is refused.
 - [ ] What a developer render adds to a page's time is measured on the demo site and written here.
 - [ ] In a workspace it is the workspace's render, with its changed files marked.
 - [ ] **The command line:** `crombolo content inspect <page>` with `--components`, `--workspace`,
       `--profile` and `-o json`. `cli:spec` updated.
-- [ ] Tests on SQLite and Postgres, `docs/rendering.md` (Preview), `docs/permissions.md`, release notes.
+- [ ] Tests on SQLite and Postgres, `docs/rendering.md` (Preview), `docs/permissions.md`,
+      `docs/configuration.md`, release notes.
 
 ## Notes
 
-- A new table, if decision 3 is taken as recommended: a migration that only adds.
+- A new table: a migration that only adds.
 - `:empty` no longer matches an element that holds only a comment. The layout comparison is there to
   find a site this changes.
