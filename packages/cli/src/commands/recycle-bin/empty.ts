@@ -105,6 +105,17 @@ export default class RecycleBinEmpty extends BaseCommand {
         )
       if (kept > 0)
         this.say(`  keeps    ${kept} item(s) trashed too recently, or before the date was recorded`)
+      // Story 816: the pages chosen go as one, and are asked about before the media goes.
+      const pages = kinds.includes('content')
+        ? (await siteDocumentOperations(db, config)).operations
+        : undefined
+      const actor = commandActor()
+      const going = chosen.flatMap(({ node, kind }) => (kind === 'content' ? [node.key] : []))
+      const emptied = async (dryRun: boolean) => {
+        const done = await pages?.deleteFromBin(actor, going, { dryRun })
+        if (done && !done.ok) this.fail('refused', done.reason)
+      }
+      if (going.length > 0) await emptied(true)
       if (items.length === 0) {
         this.say('  The recycle bin has nothing to delete.')
         this.changedNothing = true
@@ -124,13 +135,10 @@ export default class RecycleBinEmpty extends BaseCommand {
       // Through the operations, as the local operator (stories 170 and 165): each
       // item is recorded and announced as a delete from the backoffice's bin is,
       // and a media item's files go with it.
-      const pages = kinds.includes('content')
-        ? (await siteDocumentOperations(db, config)).operations
-        : undefined
+      if (going.length > 0) await emptied(false)
       const media = kinds.includes('media') ? await siteMediaOperations(db, config) : undefined
-      const actor = commandActor()
       for (const { node, kind } of chosen)
-        await (kind === 'content' ? pages : media)?.delete(actor, node.key, { fromBin: true })
+        if (kind === 'media') await media?.delete(actor, node.key, { fromBin: true })
       this.say(`  deleted  ${items.length} item(s)`)
       return { items, kept, changed: true }
     } finally {

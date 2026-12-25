@@ -18,6 +18,7 @@ import type {
 } from '@crombolo/core'
 import { maySharedFields, normaliseUuid, SystemNodes } from '@crombolo/core'
 import {
+  AccessPageError,
   AuditLog,
   appendCacheInstruction,
   ContentTypeRepository,
@@ -43,6 +44,7 @@ import {
   WorkspaceRefusedError,
   WriteRejectedError,
 } from '@crombolo/data'
+import { mayOpenPage } from './access-pages.ts'
 import type { Actor, ContentPrincipal } from './actor.ts'
 import { branchKeys } from './bin-keys.ts'
 import { duplicateBlockAlias } from './block-aliases.ts'
@@ -528,6 +530,33 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     )
   }
 
+  /** Story 816: pages that may not go or come back, naming those this actor may open. */
+  const accessRefusal = async (error: AccessPageError, actor: Actor): Promise<Refusal> =>
+    refuse('conflict', 409, await error.said(mayOpenPage(db, actor, workspace)))
+  /** The refusal of `keys` going or coming as one, as things stand, before anything is written. */
+  const accessRefusalOf = async (
+    actor: Actor,
+    act: 'trash' | 'delete' | 'restore',
+    keys: readonly string[],
+  ): Promise<Refusal | undefined> => {
+    try {
+      await repo.assertAccess(act, keys)
+      return undefined
+    } catch (error) {
+      if (error instanceof AccessPageError) return accessRefusal(error, actor)
+      throw error
+    }
+  }
+  /** A write that takes pages out or brings them back, its refusal given in words. */
+  const heldByAccess = async <T>(actor: Actor, write: () => Promise<T>): Promise<T | Refusal> => {
+    try {
+      return await write()
+    } catch (error) {
+      if (error instanceof AccessPageError) return accessRefusal(error, actor)
+      throw error
+    }
+  }
+
   const forbidden = () => refuse('forbidden', 403, 'You may not do that to this page.')
   /** A user replaces a draft only from a copy whose revision is checked; the site acts on the head. */
   const revisionRefusal = (actor: Actor, precondition: Precondition): Refusal | undefined =>
@@ -825,8 +854,12 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       !node.trashed && node.parentId === parentId && !waiting.has(node.id)
     const writes = found.filter((node) => !stays(node))
     const unchanged = found.filter(stays).map((node) => node.key)
-    if (many.dryRun || writes.length === 0)
-      return { ok: true, changed: writes.map((node) => node.key), unchanged }
+    const leaving = workspace === undefined ? writes.filter((node) => node.trashed) : []
+    const back = leaving.map((node) => node.key)
+    if (many.dryRun || writes.length === 0) {
+      const kept = many.dryRun ? await accessRefusalOf(actor, 'restore', back) : undefined
+      return kept ?? { ok: true, changed: writes.map((node) => node.key), unchanged }
+    }
     try {
       const befores: unknown[] = []
       for (const node of writes) befores.push(await options.redirects?.capture(node.key))
@@ -856,8 +889,9 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         actor,
         names.by(async (tx) => {
           const out: string[] = []
+          await tx.assertAccess('restore', back)
           for (const { key } of writes) {
-            const placed = { userId, publishName: publishes.has(key) }
+            const placed = { userId, publishName: publishes.has(key), accessChecked: true }
             if ((await tx.move(key, targetKey, placed)) === 'moved') out.push(key)
           }
           return out
@@ -873,6 +907,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       for (const before of befores) await options.redirects?.commit(before)
       return { ok: true, changed: done, unchanged, ...names.answer() }
     } catch (error) {
+      if (error instanceof AccessPageError) return accessRefusal(error, actor)
       return refusalFrom(error, options.refusalReason)
     }
   }
@@ -912,20 +947,45 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     const writes = found.filter((node) => !node.trashed && !below(node))
     const changedKeys = found.filter((node) => !node.trashed).map((node) => node.key)
     const unchanged = found.filter((node) => node.trashed).map((node) => node.key)
+    const going = writes.map((node) => node.key)
     if (many.dryRun || options.checkOnly || writes.length === 0)
-      return { ok: true, changed: changedKeys, unchanged }
-    await commit(
-      actor,
-      async (tx) => {
-        const out: string[] = []
-        for (const node of writes) if (await tx.moveToRecycleBin(node.key)) out.push(node.key)
-        return out
-      },
-      (done) => done.map((key): DocumentEvent => ({ type: 'trashed', key })),
-      writes.map((node) => node.key),
+      return (
+        (await accessRefusalOf(actor, 'trash', going)) ?? {
+          ok: true,
+          changed: changedKeys,
+          unchanged,
+        }
+      )
+    const trashed = await heldByAccess(actor, () =>
+      commit(
+        actor,
+        async (tx) => {
+          const out: string[] = []
+          await tx.assertAccess('trash', going)
+          for (const key of going)
+            if (await tx.moveToRecycleBin(key, { accessChecked: true })) out.push(key)
+          return out
+        },
+        (done) => done.map((key): DocumentEvent => ({ type: 'trashed', key })),
+        going,
+      ),
     )
+    if (isRefusal(trashed)) return trashed
     changed()
     return { ok: true, changed: changedKeys, unchanged }
+  }
+
+  /** Pages deleted for good as one removal: a page and its sign-in page may go together. */
+  const deleteTogether = async (tx: DocumentRepository, going: readonly NodeRow[]) => {
+    const gone: Array<{ key: string; name: string | null }> = []
+    await tx.assertAccess(
+      'delete',
+      going.map((node) => node.key),
+    )
+    for (const node of going)
+      if (await tx.delete(node.key, { accessChecked: true }))
+        gone.push({ key: node.key, name: node.text ?? null })
+    return gone
   }
 
   const validationRefusal = (errors: DocumentValidationError[]): Refusal => ({
@@ -1580,13 +1640,20 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         if (covered) return covered
       }
       // Story 411: one deleted from outside the bin, as it stood, for its change to carry.
-      const was = node.trashed ? undefined : await repo.byKey(key)
-      const removed = await commit(
-        actor,
-        (tx) => tx.delete(key),
-        (done): DocumentEvent[] =>
-          done ? [{ type: 'deleted', key, name: node.text ?? null, ...(was ? { was } : {}) }] : [],
+      const stood = node.trashed ? undefined : await repo.byKey(key)
+      const rule = stood && (await new PublicAccessRepository(db).ruleOf(key))
+      const was = stood && rule ? { ...stood, access: rule } : stood
+      const removed = await heldByAccess(actor, () =>
+        commit(
+          actor,
+          (tx) => tx.delete(key),
+          (done): DocumentEvent[] =>
+            done
+              ? [{ type: 'deleted', key, name: node.text ?? null, ...(was ? { was } : {}) }]
+              : [],
+        ),
       )
+      if (isRefusal(removed)) return removed
       if (!removed) return refuse('notFound', 404, NOT_FOUND)
       changed()
       return { ok: true }
@@ -1598,23 +1665,55 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       if (!(await permits(actor, 'emptyBin', 'bin'))) return forbidden()
       // One change: each page deleted is announced as a delete from the bin is,
       // and the emptying itself is recorded once.
-      const deleted = await commit(
-        actor,
-        async (tx) => {
-          const roots = await tx.trashedRoots()
-          const keys = await branchKeys(db, roots)
-          const gone: Array<{ key: string; name: string | null }> = []
-          for (const node of roots)
-            if (await tx.delete(node.key)) gone.push({ key: node.key, name: node.text ?? null })
-          return { gone, keys }
-        },
-        ({ gone, keys }): DocumentEvent[] => [
-          ...gone.map((node): DocumentEvent => ({ type: 'deleted', ...node, fromBin: true })),
-          { type: 'binEmptied', keys: gone.length > 0 ? keys : [] },
-        ],
+      const deleted = await heldByAccess(actor, () =>
+        commit(
+          actor,
+          async (tx) => {
+            const roots = await tx.trashedRoots()
+            const keys = await branchKeys(db, roots)
+            return { gone: await deleteTogether(tx, roots), keys }
+          },
+          ({ gone, keys }): DocumentEvent[] => [
+            ...gone.map((node): DocumentEvent => ({ type: 'deleted', ...node, fromBin: true })),
+            { type: 'binEmptied', keys: gone.length > 0 ? keys : [] },
+          ],
+        ),
       )
+      if (isRefusal(deleted)) return deleted
       changed()
       return { ok: true, deleted: deleted.gone.length }
+    },
+
+    /**
+     * Deletes some of what is in the recycle bin for good, as one removal: all of them or none.
+     * A dry run says whether it would be refused.
+     */
+    async deleteFromBin(
+      actor: Actor,
+      keys: readonly string[],
+      many: { dryRun?: boolean } = {},
+    ): Promise<Result<{ deleted: number }>> {
+      if (workspace !== undefined)
+        return refuse('conflict', 409, 'The recycle bin is Main’s: empty it there.')
+      const found = await pagesFor(keys)
+      if (!Array.isArray(found)) return found
+      if (found.some((node) => !node.trashed))
+        return refuse('invalid', 400, 'The document is not in the recycle bin')
+      const guarded = await protectedRefusal(found, 'delete')
+      if (guarded) return guarded
+      if (!(await permits(actor, 'delete', 'bin'))) return forbidden()
+      if (many.dryRun)
+        return (await accessRefusalOf(actor, 'delete', keys)) ?? { ok: true, deleted: found.length }
+      const deleted = await heldByAccess(actor, () =>
+        commit(
+          actor,
+          (tx) => deleteTogether(tx, found),
+          (gone) => gone.map((node): DocumentEvent => ({ type: 'deleted', ...node })),
+        ),
+      )
+      if (isRefusal(deleted)) return deleted
+      changed()
+      return { ok: true, deleted: deleted.length }
     },
 
     async restore(
@@ -1655,6 +1754,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         changed()
         return { ok: true, ...names.answer() }
       } catch (error) {
+        if (error instanceof AccessPageError) return accessRefusal(error, actor)
         return refusalFrom(error, options.refusalReason)
       }
     },
@@ -1891,6 +1991,16 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       if (await coveredRefusal(actor, { key, does: 'change' })) return 'covered'
       if (!(await isDocument(input.loginDocumentKey))) return 'login-node-not-found'
       if (!(await isDocument(input.errorDocumentKey))) return 'error-node-not-found'
+      /** Story 816: one in the recycle bin, asked again as the rule is written. */
+      const binned = async (on: Db): Promise<PublicAccessStatus | undefined> => {
+        const held = new NodeRepository(on, { workspace })
+        if ((await held.byKey(input.loginDocumentKey))?.trashed) return 'login-node-not-found'
+        if ((await held.byKey(input.errorDocumentKey))?.trashed) return 'error-node-not-found'
+        return undefined
+      }
+      const early = await binned(db)
+      if (early) return early
+      let late: PublicAccessStatus | undefined
       const after = pageAccess({
         loginNode: input.loginDocumentKey,
         errorNode: input.errorDocumentKey,
@@ -1901,6 +2011,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       const saved = await commit(
         actor,
         async (tx, txDb) => {
+          late = await binned(txDb)
+          if (late) return false
           if (workspace !== undefined) return tx.setWorkspaceAccess(key, after)
           const done = await new PublicAccessRepository(txDb).save({
             nodeKey: key,
@@ -1915,7 +2027,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         (done) => (done ? [{ type: 'publicAccessChanged', key, change, before, after }] : []),
         [key],
       )
-      if (!saved) return 'content-not-found'
+      if (!saved) return late ?? 'content-not-found'
       changed()
       return 'ok'
     },

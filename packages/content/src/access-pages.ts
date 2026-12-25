@@ -1,0 +1,133 @@
+/**
+ * Story 816: who is told which pages use a sign-in or no-access page, and what a workspace's
+ * merge would leave without one. docs/workspaces.md.
+ */
+import { DocumentPermissions as D, normaliseUuid } from '@crombolo/core'
+import {
+  type AccessPlace,
+  type AccessUse,
+  accessPageWords,
+  accessUses,
+  type Db,
+  fatesOf,
+  leftWithout,
+  NodeRepository,
+  type PageAccess,
+  type PageUsing,
+  usesOf,
+} from '@crombolo/data'
+import type { Actor } from './actor.ts'
+import { mayAt } from './policy.ts'
+import type { MergeFinding, MergePlan } from './workspace-merge.ts'
+
+/** Whether an actor may open a page, by its key: only a user is held to their pages. */
+export function mayOpenPage(
+  db: Db,
+  actor: Actor,
+  workspace?: number,
+): (key: string) => Promise<boolean> {
+  return async (key) => {
+    if (actor.kind !== 'user') return (actor as { kind: string }).kind !== 'member'
+    const nodes = new NodeRepository(db, { workspace })
+    const node = await nodes.byKey(key)
+    if (!node) return false
+    const ids = node.path
+      .split(',')
+      .map(Number)
+      .filter((id) => id > 0)
+    const byId = new Map((await nodes.byIds(ids)).map((row) => [row.id, row.key]))
+    const chain = ids.flatMap((id) => byId.get(id) ?? [])
+    return mayAt(actor.principal, [D.Read], chain, node.trashed)
+  }
+}
+
+const missingWords = (name: string, which: string, key: string, use: AccessPlace | undefined) =>
+  use
+    ? `"${name}": who may see it names its ${which} page, which is in the recycle bin in Main.`
+    : `"${name}": who may see it names its ${which} page (${key}), which Main does not have.`
+
+/** Where a finding names a page its rule has lost: `<page>|<the page it names>`. */
+const ACCESS_PAGE_GONE = 'access-page-gone:'
+const ACCESS_PAGE_USED = 'access-page-used:'
+
+/** Whether a finding is one of these, asked again once the workspaces before it are in Main. */
+export const ofAccessPages = (finding: MergeFinding): boolean =>
+  finding.id.startsWith(ACCESS_PAGE_GONE) || finding.id.startsWith(ACCESS_PAGE_USED)
+
+/** The key of the page a rule names that Main does not have, for one another workspace makes. */
+export const accessPageGone = (finding: MergeFinding): string | undefined =>
+  finding.id.startsWith(ACCESS_PAGE_GONE) ? finding.id.split('|')[1] : undefined
+
+/**
+ * What a workspace's merge would leave amiss: a rule it brings, or a page it takes out of the
+ * bin, whose sign-in or no-access page Main has not; and a page it removes that one uses.
+ * A page left so in Main already, which the merge does not touch, is not its to answer.
+ */
+export async function accessFindings(
+  db: Db,
+  workspace: number,
+  plan: Pick<MergePlan, 'pages' | 'pending'>,
+): Promise<MergeFinding[]> {
+  const taken = new Map<number, PageAccess | null>()
+  const replaced = new Set<string>()
+  for (const { page, take } of plan.pages) {
+    const field = take.find((f) => f.field === '@access')
+    if (!field) continue
+    taken.set(page.nodeId, (field.mine ?? null) as PageAccess | null)
+    replaced.add(normaliseUuid(page.key))
+  }
+  const uses: AccessUse[] = [
+    ...(await accessUses(db)).filter((use) => !replaced.has(use.page.key)),
+    ...(await usesOf(db, taken, workspace)),
+  ]
+  const fates = fatesOf(plan.pending.map(({ pending }) => pending))
+  const removed = new Map(plan.pending.map(({ pending }) => [pending.nodeId, pending]))
+  const out: MergeFinding[] = []
+  const using = new Map<number, PageUsing[]>()
+  for (const left of await leftWithout(db, uses, fates)) {
+    const { page, which, key, use, standing, useBy, pageBy } = left
+    const going = useBy === undefined ? undefined : removed.get(useBy)
+    if (going && standing !== 'live') {
+      const of = going.key ?? String(going.nodeId)
+      using.set(going.nodeId, [
+        ...(using.get(going.nodeId) ?? []),
+        { key: page.key, name: page.name, trashed: page.trashed, of },
+      ])
+    } else if (replaced.has(page.key) || pageBy !== undefined)
+      out.push({
+        id: `${ACCESS_PAGE_GONE}${page.key}|${key}`,
+        key: page.key,
+        name: page.name,
+        blocking: true,
+        says: missingWords(page.name, which, key, use),
+      })
+  }
+  for (const [nodeId, pages] of using)
+    out.push({
+      id: `${ACCESS_PAGE_USED}${removed.get(nodeId)?.key ?? nodeId}`,
+      key: removed.get(nodeId)?.key ?? null,
+      name: removed.get(nodeId)?.name ?? '',
+      blocking: true,
+      says: accessPageWords('remove', pages, () => false),
+      using: pages,
+    })
+  return [...new Map(out.map((finding) => [finding.id, finding])).values()]
+}
+
+/** Findings as one person reads them, the pages they may open named. */
+export async function findingsFor(
+  findings: readonly MergeFinding[],
+  mayOpen: (key: string) => Promise<boolean>,
+): Promise<MergeFinding[]> {
+  const out: MergeFinding[] = []
+  for (const { using, ...finding } of findings) {
+    if (!using) {
+      out.push(finding)
+      continue
+    }
+    const shown = new Set<string>()
+    for (const { key } of using) if (await mayOpen(key)) shown.add(key)
+    out.push({ ...finding, says: accessPageWords('remove', using, (key) => shown.has(key)) })
+  }
+  return out
+}
