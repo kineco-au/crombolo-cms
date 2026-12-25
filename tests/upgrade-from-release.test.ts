@@ -14,7 +14,7 @@ import {
   readLedger,
   readState,
   STATE_CONTENT_APPLIED,
-  STATE_SESSION_SIGNED_IN_WITH,
+  STATE_EXTENSION_JOBS,
   seedIdentity,
 } from '@crombolo/data'
 import { summariseUpgrades, VERSION } from '@crombolo/server'
@@ -238,10 +238,11 @@ describe('upgrading from the previous release', () => {
       'AddWorkspaceReleases',
       'AddDeveloperReports',
       'AddSessionSignedInWith',
+      'AddExtensionJobs',
     ])
-    expect(await readState(db)).toBe(STATE_SESSION_SIGNED_IN_WITH)
+    expect(await readState(db)).toBe(STATE_EXTENSION_JOBS)
     const summary = summariseUpgrades(await readLedger(db), VERSION)
-    expect(summary.lastUpgrade).toMatchObject({ release: '0.112.0', steps: 121 })
+    expect(summary.lastUpgrade).toMatchObject({ release: '0.112.0', steps: 122 })
   })
 
   test('the Changes dashboard reports the version, the install and the last upgrade', async () => {

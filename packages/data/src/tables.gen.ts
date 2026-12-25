@@ -550,6 +550,33 @@ export interface CoreTables {
     recorded_at: Timestamp
     removed_at: Timestamp | null
   }
+  extension_job: {
+    agreed: string
+    answered_at: Timestamp
+    asked_at: Timestamp
+    asked_by_email: string | null
+    asked_by_key: string | null
+    asked_by_name: string
+    carried: string
+    claim: string | null
+    claimed_until: Timestamp | null
+    ended_at: Timestamp | null
+    ended_by: string | null
+    extension_id: string
+    from_version: string | null
+    id: Generated<number>
+    job_key: string
+    kind: string
+    message: string | null
+    next_at: Timestamp
+    open_id: string | null
+    open_name: string | null
+    package_name: string
+    reasons: string
+    state: string
+    title: string
+    version: string
+  }
   extension_setting: {
     bundle_id: string
     setting_key: string

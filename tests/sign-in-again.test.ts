@@ -6,6 +6,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { cookieNames } from '@crombolo/auth'
 import {
   cromboloPlan,
+  extensionJobsMigration,
   migrate,
   STATE_DEVELOPER_REPORTS,
   sessionSignedInWithMigration,
@@ -28,7 +29,12 @@ import {
   sessionChanged,
   signedInWith,
 } from '../packages/backoffice-host/plugin/sign-in/signed-in-with.js'
-import { dialectUnderTest, migratedDb, SESSION_SIGNED_IN_WITH_REWIND } from './support/db.ts'
+import {
+  dialectUnderTest,
+  EXTENSION_JOBS_REWIND,
+  migratedDb,
+  SESSION_SIGNED_IN_WITH_REWIND,
+} from './support/db.ts'
 import { ADMIN, bootServer, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 
 const SECURITY = `${V1}/security/back-office`
@@ -54,10 +60,11 @@ describe(`migration 170 (${dialectUnderTest})`, () => {
     })
     const db = await migratedDb()
     open.push(db)
-    for (const statement of SESSION_SIGNED_IN_WITH_REWIND) await db.exec(statement)
+    for (const statement of [...EXTENSION_JOBS_REWIND, ...SESSION_SIGNED_IN_WITH_REWIND])
+      await db.exec(statement)
     await db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       STATE_DEVELOPER_REPORTS,
-      sessionSignedInWithMigration.to,
+      extensionJobsMigration.to,
     ])
     await migrate(db, cromboloPlan, { by: 'test' })
     expect(await db.query('SELECT signed_in_with FROM user_login_session')).toEqual([])

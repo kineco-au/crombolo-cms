@@ -129,6 +129,20 @@ export {
 } from './extension-discovery.ts'
 export { extensionEventNameProblems } from './extension-event-names.ts'
 export {
+  type ExtensionHost,
+  type HostAnswer,
+  type HostInstall,
+  type HostJob,
+  type HostRemoval,
+  type HostRequester,
+  type HostRestart,
+  type HostStatus,
+  type HostStatusRequest,
+  type HostUpgrade,
+  hostOf,
+  hostProblem,
+} from './extension-handler.ts'
+export {
   type InstallExtensionOptions,
   type InstallExtensionResult,
   installExtension,

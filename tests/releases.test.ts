@@ -14,6 +14,7 @@ import { STATE_SCHEDULED_CLASHES } from '../packages/data/src/schema/scheduled-c
 import {
   DEVELOPER_REPORTS_REWIND,
   dialectUnderTest,
+  EXTENSION_JOBS_REWIND,
   migratedDb,
   SESSION_SIGNED_IN_WITH_REWIND,
   WORKSPACE_RELEASES_REWIND,
@@ -609,6 +610,7 @@ describe(`the upgrade to releases (${dialectUnderTest}, story 790)`, () => {
           }),
         ).toBe('saved')
       for (const statement of [
+        ...EXTENSION_JOBS_REWIND,
         ...SESSION_SIGNED_IN_WITH_REWIND,
         ...DEVELOPER_REPORTS_REWIND,
         ...WORKSPACE_RELEASES_REWIND,

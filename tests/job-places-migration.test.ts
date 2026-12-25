@@ -8,6 +8,7 @@ import {
   type Db,
   entryAnswersMarkedMigration,
   entryWorkMigration,
+  extensionJobsMigration,
   formsTablesDroppedMigration,
   formTypesMigration,
   handlerRunsEmptiedMigration,
@@ -18,7 +19,6 @@ import {
   scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
-  sessionSignedInWithMigration,
   workspaceActionsMigration,
   workspaceHoldsMigration,
 } from '@crombolo/data'
@@ -64,7 +64,7 @@ describe(`migration 154, before and after (${dialectUnderTest})`, () => {
         formsTablesDroppedMigration.to,
         workspaceHoldsMigration.to,
         scheduledClashesMigration.to,
-        sessionSignedInWithMigration.to,
+        extensionJobsMigration.to,
       ],
     )
     const now = new Date().toISOString()
