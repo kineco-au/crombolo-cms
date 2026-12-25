@@ -13,7 +13,8 @@ const DEMO = join(ROOT, 'sites', 'harbourstone')
 export const IMAGE = 'crombolo:memory-test'
 /** Where the image keeps the package to import. */
 export const REVISED = '/home/crombolo/revised.tgz'
-export const PAGES = 1_000
+/** Its size, where a larger one is measured: docs/testing.md, "A site within 512 MB". */
+export const PAGES = Number(Bun.env.CROMBOLO_MEMORY_SITE_PAGES ?? 1_000)
 export const MEDIA = 200
 const SECTIONS = 20
 const CONTEXT = join(ROOT, 'output', 'memory-site')
