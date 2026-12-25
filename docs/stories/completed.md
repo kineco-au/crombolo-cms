@@ -388,6 +388,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `698` | A site runs within 512 MB, and a test holds it there | should | M | done | 175 |
 | `814` | `crombolo restart` does not run out of memory with a workspace open | must | S | done | 718 |
 | `822` | A workspace process loads only what it draws with | could | M | done | 699 |
+| `818` | A restart leaves no finished process behind | could | S | done | 814 |
 
 ### Epic N — The assistant (closed with 179)
 

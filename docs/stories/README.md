@@ -188,9 +188,8 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 |---|---|---|---|---|---|
 | `121` | Reads from a Postgres replica | could | M | ready | 174 |
 | `185` | Several API nodes behind one load balancer | should | L | ready | 187 |
-| `818` | A restart leaves no finished process behind (queued for 0.113.0) | could | S | in progress | 814 |
 | `819` | A first start and an import hold less at once (queued for 0.113.0) | should | M | ready | 698 |
-| `820` | A small site stops workspace processes sooner | should | S | backlog | 818 |
+| `820` | A small site stops workspace processes sooner | should | S | ready | 818 |
 | `821` | The server takes less memory to load (queued for 0.113.0) | should | S | ready | 698 |
 
 ### Epic N — The assistant (closed with 179)
