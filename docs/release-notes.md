@@ -98,6 +98,8 @@ point at `docs/stories/`.
   engines and sharing sites are told, with links to the fields. The tools for developers still need Code, and an editor is sent
   none of what they show. Templates need no changes. A field is found by its exact words or picture: `crombolo components
   check` notes each one a template alters as it writes it. No migration. `docs/rendering.md`, "Page tools".
+- **The preview fits a narrow window (582).** Where its bar has no room for every button, it keeps *Page tools*, and "…" opens the
+  others. The page is as wide as the window: under 920 pixels it was cut off.
 - **A preview shows Library items, and values taken from the pages above (582).** A page's preview left out a Library item it
   picked, and a value its template takes from a parent page (`fallback: 'ancestors'`). The published page always had them.
 

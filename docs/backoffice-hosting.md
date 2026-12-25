@@ -105,6 +105,11 @@ git push origin umbraco/crombolo   # before main: CI builds the pinned commit fr
     line now and story 668's read-only banner next; where it defines none, nothing shows. While it
     has the `fills` attribute, the rest of the screen is hidden, so what it asks takes the
     screen's place.
+  - **The preview's bar is the plugin's to fill** (story 582): it puts `crombolo-preview-apps` where the
+    `previewApp` extensions were, and hides *Preview Mode* while that has `folded`. The plugin defines
+    it (`preview-bar.js`): the apps side by side, and where they do not fit, those whose manifest has
+    `meta.staysInBar`, which is *Page tools*, and a "…" button that opens the others. The window's own width
+    is the page's too: the plugin lifts Umbraco's 920 pixels in a preview. Where it defines none, no app shows.
   - **The schedule dialog has a place below its times** (story 778), `crombolo-schedule-question`.
     Nothing defines it since story 786, so nothing shows.
   - **A tree root may say how many it holds** (story 532): a root model's `count` is drawn

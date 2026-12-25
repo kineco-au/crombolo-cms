@@ -1956,7 +1956,8 @@ other tools too, and *Data* and *Head* as a developer reads them.
   item this person may not open: it is not marked on the page either.
 
 - **The panel** is at the side, at the bottom or in a window of its own, and that browser keeps its place and size. A browser
-  that opens no window shows it at the side. In a narrow window what is at the side is at the bottom. Closing the panel or its window turns the switch off.
+  that opens no window shows it at the side. In a narrow window what is at the side is at the bottom. Where
+  the bar has no room for all its buttons, it keeps *Page tools*, and "…" opens the others. Closing the panel or its window turns the switch off.
 - **Components** is the tree. Pointing at an entry outlines it on the page and scrolls to it; selecting it shows its file,
   what it drew, its time and its props. *Open* goes to the file in the back office's editor. A list's component is one entry,
   opened for each of its drawings, and one that drew nothing says *Nothing*.

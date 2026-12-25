@@ -47,8 +47,10 @@ export const DEVELOPER_TOOLS_APP = {
   element: () => import('./developer-tools-app.js'),
   // Before the sizes, the first of Umbraco's own.
   weight: 410,
+  meta: { staysInBar: true },
 }
 
 export const onInit = (_host, extensionRegistry) => {
   extensionRegistry.register(DEVELOPER_TOOLS_APP)
+  import('./preview-bar.js')
 }

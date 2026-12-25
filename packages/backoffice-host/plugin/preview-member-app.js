@@ -100,8 +100,8 @@ export default class CromboloPreviewMemberElement extends UmbLitElement {
 
   render() {
     return html`
-      <uui-button look="primary" label="Visitor" compact @click=${() => this.#toggle()}>
-        <uui-icon name="icon-user"></uui-icon><span>${visitorLabel(this._chosen)}</span>
+      <uui-button look="primary" label="Visitor" @click=${() => this.#toggle()}>
+        <div><uui-icon name="icon-user"></uui-icon><span>${visitorLabel(this._chosen)}</span></div>
       </uui-button>
       ${this._open ? html`<div class="menu" role="menu">${this.#menu()}</div>` : nothing}
     `
@@ -111,9 +111,14 @@ export default class CromboloPreviewMemberElement extends UmbLitElement {
     :host {
       position: relative;
       display: flex;
+      --uui-button-font-weight: 400;
+      --uui-button-padding-left-factor: 3;
+      --uui-button-padding-right-factor: 3;
     }
-    span {
-      margin-left: var(--uui-size-space-2, 6px);
+    uui-button > div {
+      display: flex;
+      align-items: center;
+      gap: var(--uui-size-space-2, 6px);
     }
     .menu {
       position: absolute;
