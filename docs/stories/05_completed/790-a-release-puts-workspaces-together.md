@@ -134,7 +134,7 @@ Drawn and approved by the maintainer, 2026-12-24, with its words: <https://claud
       (with `--take`), `publish` (with `--at` and `--dry-run`), `unschedule` and `delete`, with `--profile` and `-o json`. `cli:spec`
       updated.
 - [x] The back office is as drawn, with its words.
-- [ ] Tests on SQLite and Postgres, a browser test of a release made, waited for and published,
+- [x] Tests on SQLite and Postgres, a browser test of a release made, waited for and published,
       `docs/workspaces.md`, `docs/workflows.md`, `docs/permissions.md`, a walkthrough as approved, release
       notes.
 

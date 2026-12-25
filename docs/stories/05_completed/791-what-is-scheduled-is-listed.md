@@ -69,7 +69,7 @@ up* has *Needs attention*, each day, then *Not scheduled*; *Published* is beside
 - [x] **The command line:** `crombolo workspace list --scheduled` and `crombolo release list` answer the
       same, with `-o json`. No new command.
 - [x] The back office is as drawn, with its words.
-- [ ] A browser test, `docs/workspaces.md`, release notes.
+- [x] A browser test, `docs/workspaces.md`, release notes.
 
 ## Notes
 

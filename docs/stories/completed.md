@@ -536,6 +536,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `775` | Tests that only read the source are removed, or run it | should | M | done | — |
 | `797` | The tests a change affects are picked for you | should | M | done | 796 |
 | `798` | One command writes every generated file | should | S | done | — |
+| `796` | Named test files run in parallel | should | S | done | — |
 
 ### Epic S — Workspaces and changes
 
@@ -705,6 +706,9 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `794` | A workspace is published, not merged, in every name and word | should | L | done | 793 |
 | `792` | A toast says where a change was saved | should | S | done | 716, 777 |
 | `788` | A workspace is scheduled, and published at its time | should | L | done | 785, 787, 793, 794 |
+| `789` | Scheduled workspaces are checked against each other, and a change in their way is warned of | should | L | done | 788 |
+| `790` | A release puts workspaces together | should | L | done | 787, 788, 789, 794 |
+| `791` | What is scheduled is listed | should | M | done | 788, 790 |
 
 
 ### Epic T — Types and templates

@@ -106,8 +106,8 @@ artboard 44.
 - [x] **The command line:** `--accept scheduled` on the commands that write to Main goes ahead;
       `workspace publish --dry-run` names what is in the way of what, and `workspace status` what a
       scheduled one is waiting on. `cli:spec` updated.
-- [ ] The back office is as drawn, with its words.
-- [ ] Tests on SQLite and Postgres, a browser test of the warning and of settling, `docs/workspaces.md`,
+- [x] The back office is as drawn, with its words.
+- [x] Tests on SQLite and Postgres, a browser test of the warning and of settling, `docs/workspaces.md`,
       `docs/remote-protocol.md`, release notes under breaking changes: a program that writes to Main can
       now be refused.
 

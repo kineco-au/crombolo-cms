@@ -277,7 +277,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `648` | Server actions run in a worker, swapped when they change | could | L | backlog | 644, 647, 649 |
 | `649` | An action in a worker reaches the site through the server | could | L | backlog | 644 |
 | `776` | The command line's tests share a start | should | M | in progress | — |
-| `796` | Named test files run in parallel | should | S | in progress | — |
 | `811` | The back office calls the server one way | should | L | in progress | — |
 | `812` | Actions, routes and middleware share one editor | should | M | backlog | 811 |
 | `813` | Trees, token lists and shop pickers share what they repeat | could | M | backlog | 811 |
@@ -313,9 +312,6 @@ it.
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `715` | A page opened as it was at a version in its history | should | M | backlog | 368, 592, 714 |
-| `789` | Scheduled workspaces are checked against each other, and a change in their way is warned of | should | L | in progress | 788 |
-| `790` | A release puts workspaces together | should | L | in progress | 787, 788, 789, 794 |
-| `791` | What is scheduled is listed | should | M | in progress | 788, 790 |
 
 ### Epic T — Types and templates
 

@@ -37,8 +37,8 @@ Taken as defaults, the maintainer's to change:
 - [x] It exits 1 if any process fails, one that stops without printing totals included.
 - [x] Each named file is run once. A name that matches none is an error, not a pass.
 - [x] One file, `-t`, `--rerun-each` and `--update-snapshots` run as before, output as it comes.
-- [ ] `docker compose run --rm cms-test-sqlite bun run test <files>` and the Postgres service do the same.
-- [ ] CI's `--shard` jobs and the whole suite run as before.
+- [x] `docker compose run --rm cms-test-sqlite bun run test <files>` and the Postgres service do the same.
+- [x] CI's `--shard` jobs and the whole suite run as before.
 - [x] The 28 files of the trial are timed again and the figure is written here.
 - [x] Tests of the split in `tests/test-parallel.test.ts`; `docs/testing.md`.
 
