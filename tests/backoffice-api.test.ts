@@ -290,6 +290,11 @@ const ITSELF: Record<string, { fetch: number; base: number; why: string }> = {
     base: 0,
     why: 'a count of three trees, each address made by the count',
   },
+  'sign-in/requests.js': {
+    fetch: 2,
+    base: 0,
+    why: 'runs before anyone is signed in, and imports nothing',
+  },
   'theme-sync.js': { fetch: 1, base: 0, why: "reads the new row's key from a header" },
   'workspace-client.js': {
     fetch: 2,

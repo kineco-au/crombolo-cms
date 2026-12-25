@@ -14,6 +14,8 @@ export const KEEPS_STATE: readonly string[] = [
   'packages/data/src/query.ts',
   'packages/data/src/search-providers.ts',
   'packages/render/src/context.ts',
+  'packages/render/src/developer-lines.ts',
+  'packages/render/src/developer-render.ts',
   'packages/render/src/form-component.ts',
   'packages/schema/src/content-definitions.ts',
   'packages/schema/src/value-migrations.ts',

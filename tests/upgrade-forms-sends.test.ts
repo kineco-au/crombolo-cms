@@ -12,6 +12,8 @@ import {
   DbDate,
   type FormEntry,
   JobRepository,
+  MIGRATION_STATE_KEY,
+  STATE_ENTRY_WORK,
   setMainCheckpoint,
   WorkspaceFileRepository,
   WorkspaceRepository,
@@ -675,6 +677,10 @@ describe(`what stops the conversion (story 751, ${dialectUnderTest})`, () => {
     const done = await convert(at, old.h)
     expect(done.stops).toEqual([])
     expect(done.converts).toHaveLength(3)
+    await old.db.exec('UPDATE key_value SET value = ? WHERE key = ?', [
+      STATE_ENTRY_WORK,
+      MIGRATION_STATE_KEY,
+    ])
     await old.h.db.close()
 
     const s = await serve(at, {
