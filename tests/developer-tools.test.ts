@@ -259,6 +259,52 @@ describe('on a site', () => {
     expect((await hosted('/Nowhere')).code).toBe(ERROR_KINDS.not_found.exitCode)
   }, 90_000)
 
+  test('a page’s head is in its report, by the component of the workspace’s that wrote it', async () => {
+    const seo = `import { usePage } from '@crombolo/crombolo'
+export const Seo = () => <><title>{usePage().model.name + ' & more'}</title><meta name="description" content="Bread" /></>
+`
+    const frame = `import { Seo } from './seo.tsx'
+export const Frame = ({ children }) => <html><head><Seo /></head><body>{children}</body></html>
+`
+    const inside = { 'crombolo-workspace': workspace }
+    await send(
+      'POST',
+      `${V1}/partial-view`,
+      { name: 'seo.tsx', parent: { path: '/shared' }, content: seo },
+      workspace,
+    )
+    await send(
+      'PUT',
+      `${V1}/partial-view/${encodeURIComponent('shared/frame.tsx')}`,
+      { content: frame },
+      workspace,
+    )
+    const made = (await (await inspect(h, '/Home', inside)).json()) as DeveloperReport
+    const by = named(made.components, 'Seo')?.drawings[0]?.id
+    expect(by).toBeNumber()
+    expect(made.head).toEqual({
+      missing: [{ kind: 'canonical' }],
+      entries: [
+        { kind: 'title', value: 'Home & more', by: by as number },
+        { kind: 'description', value: 'Bread', by: by as number },
+      ],
+    })
+    const main = (await (await inspect(h)).json()) as DeveloperReport
+    expect(main.head).toEqual({
+      missing: [{ kind: 'title' }, { kind: 'description' }, { kind: 'canonical' }],
+      entries: [],
+    })
+
+    const run = await hosted('/Home', '--head', '--workspace', 'Spring')
+    expect(run.code, run.err).toBe(0)
+    expect(run.out).toMatch(/\n {2}Missing\n {4}Canonical\n {2}In the head\n/)
+    expect(run.out).toMatch(/\n {4}Title {13}Home & more {2}Seo\n/)
+    expect(run.out).not.toContain('Card × 3')
+    const json = await hosted('/Home', '--head', '-o', 'json')
+    expect(json.code, json.err).toBe(0)
+    expect(JSON.parse(json.out).head).toEqual(main.head)
+  }, 90_000)
+
   test('turned off, nobody may ask or read, and the command names the setting', async () => {
     const { id } = (await (await inspect(h)).json()) as DeveloperReport
     const before = await kept()
@@ -328,6 +374,10 @@ describe('in a site folder', () => {
       expect(drawn.out).toContain('Frame  components/shared/frame.tsx')
       expect(drawn.out).toContain('Card × 3  components/shared/card.tsx')
       expect(drawn.out).not.toContain(SECRET)
+
+      const head = run(['content', 'inspect', '/Home', '--head'])
+      expect(head.code, head.err).toBe(0)
+      expect(head.out).toMatch(/Missing\n {4}Title\n {4}Description\n {4}Canonical\n/)
 
       const off = run(['content', 'inspect', '/Home'], { CROMBOLO_DEVELOPER_TOOLS: 'false' })
       expect(off.code).toBe(ERROR_KINDS.refused.exitCode)
