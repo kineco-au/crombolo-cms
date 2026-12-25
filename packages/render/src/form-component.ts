@@ -44,6 +44,7 @@ import {
   sharedFormMarkup,
   warnOnce,
 } from './context.ts'
+import { describeDrawn, drawnMarkup, markedText } from './developer-render.ts'
 import { NO_EXTENSION_FIELDS } from './extension-fields.ts'
 import { formActionProblem } from './form-action.ts'
 import { RawHtml } from './html.ts'
@@ -566,8 +567,8 @@ function propsOf(drawn: Drawn): FormMarkupProps {
 const inHtml = <T>(child: Child, then: (html: string) => T): T | Promise<T> => {
   const html = jsx(Fragment, { children: child })
   return isPromise(html)
-    ? html.then((done) => then((done as RawHtml).value))
-    : then((html as RawHtml).value)
+    ? html.then((done) => then(markedText(done as RawHtml)))
+    : then(markedText(html as RawHtml))
 }
 
 /** How much a page may hand a form, in bytes: it goes with the form, and comes back with its post. */
@@ -611,6 +612,7 @@ function drawInPage(
         : `The form "${definition.name}" cannot be drawn: a form is exported by name from a file of its own under components/forms/, and drawn by a page.`,
     )
   }
+  describeDrawn({ kind: 'form', module: file, name: said.component })
   const id = said.action
     ? actionIdFor(definition.action, `The form "${said.name}"`)
     : KEEP_ENTRIES_ACTION
@@ -645,7 +647,7 @@ function drawInPage(
           class: 'crombolo-form crombolo-form--submitted',
           role: 'status',
           // One markup for every form need not say its thanks.
-          children: again ? thanks() : new RawHtml(html),
+          children: again ? thanks() : drawnMarkup(html),
         })
       return formElement(drawn, props, html, {
         id,
@@ -789,7 +791,7 @@ function formElement(
               }),
             })
           : null,
-        new RawHtml(html),
+        drawnMarkup(html),
         left.length > 0
           ? element('div', {
               class: 'crombolo-form__left-out',

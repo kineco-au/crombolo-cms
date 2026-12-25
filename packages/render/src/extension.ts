@@ -6,6 +6,7 @@
  * `templates`, and the site's log says why. docs/writing-components.md.
  */
 import { currentExtensionComponent, usePage } from './context.ts'
+import { describeDrawn } from './developer-render.ts'
 import { RawHtml } from './html.ts'
 import { type Child, renderToString } from './jsx-runtime.ts'
 
@@ -17,6 +18,7 @@ export interface ExtensionProps {
 }
 
 export async function Extension({ use, children, ...props }: ExtensionProps): Promise<RawHtml> {
+  describeDrawn({ kind: 'extension', name: use, extension: use.split('/')[0] })
   const render = currentExtensionComponent()?.(use)
   if (!render) return new RawHtml('')
   const inner = children === undefined ? undefined : new RawHtml(await renderToString(children))
