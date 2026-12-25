@@ -3636,7 +3636,7 @@ crombolo content history show /Home 1042 --diff
 What drew a page: its components, their files, props and times, and its data. Changes nothing.
 
 ```
-crombolo content inspect <page> [--profile <profile>] [--env <env>] [--workspace <workspace>] [--culture <culture>] [--components] [--data] [--head] [--route]
+crombolo content inspect <page> [--profile <profile>] [--env <env>] [--workspace <workspace>] [--culture <culture>] [--components] [--data] [--timing] [--head] [--route]
 ```
 
 | Argument | Type | What it is |
@@ -3648,6 +3648,7 @@ crombolo content inspect <page> [--profile <profile>] [--env <env>] [--workspace
 | `--culture` | string | In this language. |
 | `--components` | boolean | The components that drew it, which is the default. |
 | `--data` | boolean | The values it and its blocks were given, where each came from, and what else it read. |
+| `--timing` | boolean | What its time went on: each component, slowest first, and the lookups it made. |
 | `--head` | boolean | What its head says, and what is missing from it. |
 | `--route` | boolean | How its address was answered, and what a visitor there is sent. |
 
@@ -3659,6 +3660,7 @@ crombolo content inspect /Home --data
 crombolo content inspect /Home --workspace "Spring sale"
 crombolo content inspect /Home --profile production -o json
 crombolo content inspect /Home --head
+crombolo content inspect /Home --timing
 crombolo content inspect /Home --route
 ```
 
@@ -3706,6 +3708,18 @@ crombolo content inspect /Home --route
   - `visitor` (object)
   - `settings` (array of string)
   - `dictionary` (array of string)
+- `timing` (object)
+  - `lookups` (array of object)
+    - `by` (integer)
+    - `count` (integer)
+    - `ms` (number)
+    - `lookups` (array of object)
+      - `kind` (string)
+      - `name` (string)
+      - `args` (array of string)
+      - `ms` (number)
+  - `metadata` (object)
+    - `ms` (number)
 - `head` (object)
   - `missing` (array of object)
     - `kind` (string)

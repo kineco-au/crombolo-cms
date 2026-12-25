@@ -1912,6 +1912,29 @@ the developer tools shows it, and `crombolo content inspect <page> --route` prin
 
 `packages/server/src/developer-route.ts` gathers it.
 
+#### What a page cost to draw
+
+The report's `timing` (story 804), beside each drawing's own `ms`, says what the page's time went on. The Timing tab of the
+developer tools shows it, and `crombolo content inspect <page> --timing` prints it: each component once, over every place it was
+drawn, slowest first, with the lookups it made and the render's total.
+
+- **A lookup** is a read through `site()` (`media`, `members`, `content`, `commerce` and its cart, `jobs.status`), a
+  [named query](#named-queries), or `search()`. Each is timed where `site()` and `search()` hand it over, in Main and in a
+  workspace's own process alike, from its call to its answer. What writes or sends is not one.
+- **Not timed as lookups:** `cart()`, `fetch` and a site's own calls, an extension's functions, `value()` of a product or collection,
+  and the products a page names, fetched together before it is drawn. Their time is in their component's, or in the total.
+- **Whose it is:** the component whose code made it, however many wait at once, and also where it hands the answer on to another.
+  What one of Crombolo's own components makes is under whatever wrote that one. A page's `generateMetadata`, which no component
+  calls, has a row of its own.
+- **Times are each their own,** from call to answer: a component's has in it what it waited for and what it drew, so together
+  they are more than the total. How much of a component's time went on lookups counts those under way at once once.
+- **One that never answered,** in a render that ran out of time, has no time and comes first.
+- **To a size:** the report lists the 1,000 slowest lookups and counts every one. Their arguments are written as props are; all
+  of a lookup's are withheld where its name reads as a secret's, as `sessions.byToken`.
+- **The total** is the page's own render. What the report reads afterwards is in neither.
+
+`packages/render/src/developer-lookups.ts` times them.
+
 ### Developer tools in preview
 
 *Developer tools*, a switch in the preview's toolbar, shows that report beside the page (story 800), for whoever may ask for
@@ -1925,6 +1948,7 @@ one: Main's preview and a workspace's.
 - **Data** (story 801) is what the page was given, with where each value came from, the language, the visitor, the settings read
   and the dictionary items, those with no words in the page's language marked. With a block selected in the tree it is that
   block's values and its settings; with a list of blocks, each one's.
+- **Timing** is what the page's time went on (story 804). A row opened lists its lookups, and each drawing of a list's component.
 - **Route** is how the page's address was answered, and what a visitor there is sent (story 805).
 - ***Pick from page*** selects the component under a click, and the page's own links and buttons do nothing. ***Select on
   hover*** selects the one under the pointer and leaves them working. Each turns the other off.

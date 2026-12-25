@@ -39,6 +39,9 @@ point at `docs/stories/`.
   the addresses of its other languages, sharing tags and structured data, each with the component that wrote it, and first what is
   missing: any of the first three, a language with no link to it, and structured data that does not parse, with the line it stops
   at. `crombolo content inspect <page> --head` prints the same. `docs/rendering.md`, "What a page's head says".
+- **What a page cost to draw (804).** *Timing*, a tab of the developer tools, lists each component with its time, slowest first, the
+  lookups it made and how long each took, and the page's total: reads through `site()`, named queries and searches. `crombolo
+  content inspect <page> --timing` prints the same. `docs/rendering.md`, "What a page cost to draw".
 - **How an address was answered (805).** The developer tools' Route tab, and `crombolo content inspect <page> --route`, say which
   domain, language and template a page's address was matched to, the middleware that ran in order, and a redirect with the
   component that made it; and what a visitor is sent: whether the copy is shared, for how long, and which files make it each

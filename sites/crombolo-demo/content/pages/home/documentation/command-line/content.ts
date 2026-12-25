@@ -199,14 +199,15 @@ crombolo content history keep /Home 1042 --off</code></pre>
 crombolo content history show /Home 1042 --diff</code></pre>
 <h2 id="content-inspect"><code>crombolo content inspect</code></h2>
 <p>What drew a page: its components, their files, props and times, and its data. Changes nothing.</p>
-<pre><code>crombolo content inspect &lt;page&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--workspace &lt;workspace&gt;] [--culture &lt;culture&gt;] [--components] [--data] [--head] [--route]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--workspace</code></td><td>As this workspace has it, by its name or key.</td></tr><tr><td><code>--culture</code></td><td>In this language.</td></tr><tr><td><code>--components</code></td><td>The components that drew it, which is the default.</td></tr><tr><td><code>--data</code></td><td>The values it and its blocks were given, where each came from, and what else it read.</td></tr><tr><td><code>--head</code></td><td>What its head says, and what is missing from it.</td></tr><tr><td><code>--route</code></td><td>How its address was answered, and what a visitor there is sent.</td></tr></tbody></table>
+<pre><code>crombolo content inspect &lt;page&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--workspace &lt;workspace&gt;] [--culture &lt;culture&gt;] [--components] [--data] [--timing] [--head] [--route]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--workspace</code></td><td>As this workspace has it, by its name or key.</td></tr><tr><td><code>--culture</code></td><td>In this language.</td></tr><tr><td><code>--components</code></td><td>The components that drew it, which is the default.</td></tr><tr><td><code>--data</code></td><td>The values it and its blocks were given, where each came from, and what else it read.</td></tr><tr><td><code>--timing</code></td><td>What its time went on: each component, slowest first, and the lookups it made.</td></tr><tr><td><code>--head</code></td><td>What its head says, and what is missing from it.</td></tr><tr><td><code>--route</code></td><td>How its address was answered, and what a visitor there is sent.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo content inspect /Home
 crombolo content inspect /Home --data
 crombolo content inspect /Home --workspace &quot;Spring sale&quot;
 crombolo content inspect /Home --profile production -o json
 crombolo content inspect /Home --head
+crombolo content inspect /Home --timing
 crombolo content inspect /Home --route</code></pre>
 <h2 id="content-menu-add"><code>crombolo content menu add</code></h2>
 <p>Add an item to a menu: a page, a media item, an address, or a heading. Each run acts again.</p>
@@ -1014,14 +1015,15 @@ crombolo content history keep /Home 1042 --off</code></pre>
 crombolo content history show /Home 1042 --diff</code></pre>
 <h2 id="content-inspect"><code>crombolo content inspect</code></h2>
 <p>What drew a page: its components, their files, props and times, and its data. Changes nothing.</p>
-<pre><code>crombolo content inspect &lt;page&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--workspace &lt;workspace&gt;] [--culture &lt;culture&gt;] [--components] [--data] [--head] [--route]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--workspace</code></td><td>As this workspace has it, by its name or key.</td></tr><tr><td><code>--culture</code></td><td>In this language.</td></tr><tr><td><code>--components</code></td><td>The components that drew it, which is the default.</td></tr><tr><td><code>--data</code></td><td>The values it and its blocks were given, where each came from, and what else it read.</td></tr><tr><td><code>--head</code></td><td>What its head says, and what is missing from it.</td></tr><tr><td><code>--route</code></td><td>How its address was answered, and what a visitor there is sent.</td></tr></tbody></table>
+<pre><code>crombolo content inspect &lt;page&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--workspace &lt;workspace&gt;] [--culture &lt;culture&gt;] [--components] [--data] [--timing] [--head] [--route]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--workspace</code></td><td>As this workspace has it, by its name or key.</td></tr><tr><td><code>--culture</code></td><td>In this language.</td></tr><tr><td><code>--components</code></td><td>The components that drew it, which is the default.</td></tr><tr><td><code>--data</code></td><td>The values it and its blocks were given, where each came from, and what else it read.</td></tr><tr><td><code>--timing</code></td><td>What its time went on: each component, slowest first, and the lookups it made.</td></tr><tr><td><code>--head</code></td><td>What its head says, and what is missing from it.</td></tr><tr><td><code>--route</code></td><td>How its address was answered, and what a visitor there is sent.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo content inspect /Home
 crombolo content inspect /Home --data
 crombolo content inspect /Home --workspace &quot;Spring sale&quot;
 crombolo content inspect /Home --profile production -o json
 crombolo content inspect /Home --head
+crombolo content inspect /Home --timing
 crombolo content inspect /Home --route</code></pre>
 <h2 id="content-menu-add"><code>crombolo content menu add</code></h2>
 <p>Add an item to a menu: a page, a media item, an address, or a heading. Each run acts again.</p>

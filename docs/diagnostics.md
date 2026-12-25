@@ -52,7 +52,10 @@ endpoints answer **410 Gone** with a problem detail saying why.
   not vendored ([Nothing sent out](backoffice-hosting.md#nothing-sent-out)).
 - **Profiling**: there is no profiler (Umbraco's is MiniProfiler, which is
   .NET). `GET` and `PUT /profiling/status` answer 410 Gone, and the Settings
-  section has no Profiling dashboard.
+  section has no Profiling dashboard. What one page's time went on, by component
+  and lookup, is in the developer tools in preview and in `crombolo content
+  inspect <page> --timing` (story 804,
+  [`rendering.md`](rendering.md#what-a-page-cost-to-draw)).
 
 ## Troubleshooting
 
