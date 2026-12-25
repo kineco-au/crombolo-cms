@@ -109,14 +109,18 @@ export function moveTargets(item, folders) {
 }
 
 /**
- * What a folder's form sends: a new folder in `path`, or `path` given a new name where it
- * is. Folders are shared by every kind, so any kind names them.
+ * What a folder's form sends: a new folder in `path`, or `path` given a new name where it is.
  */
-export function folderChange(verb, path, name, kind = 'pages') {
-  if (verb === 'new')
-    return { method: 'POST', body: { kind, path: path ? `${path}/${name}` : name } }
+export function folderNamed(verb, path, name) {
+  if (verb === 'new') return { method: 'POST', body: { path: path ? `${path}/${name}` : name } }
   const parent = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''
-  return { method: 'PUT', body: { kind, from: path, to: parent ? `${parent}/${name}` : name } }
+  return { method: 'PUT', body: { from: path, to: parent ? `${parent}/${name}` : name } }
+}
+
+/** The same for a folder of types: folders are shared by every kind, so any kind names them. */
+export function folderChange(verb, path, name, kind = 'pages') {
+  const { method, body } = folderNamed(verb, path, name)
+  return { method, body: { kind, ...body } }
 }
 
 /**
