@@ -6,6 +6,10 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+## v0.112.0 — 2026-12-25
+
+Tried beside 0.111.1.
+
 - **A new logo (823).** The mark is now three layers, cream, gold and cream, that read as a *C*. It is in the back office, the
   browser tab, the getting-started page, the built-in holding page and a new site from the starter. A site's own images do not
   change.
@@ -43,8 +47,8 @@ point at `docs/stories/`.
 - **What a page and its actions logged (803).** *Logs*, a tab of the developer tools, lists what a page's code and the posts from
   its preview wrote with `console`, with Crombolo's warnings and errors of them, each by the component or the post that wrote
   it; *Show everything* adds Crombolo's information lines. `crombolo content inspect <page> --logs` prints the same, with
-  `--everything` for those. The log and the server's output are as they were. In a site folder, `content inspect` now sends
-  what the page's code prints to stderr, so that `-o json` is only the answer. No migration. `docs/logging.md`, "What a preview logged".
+  `--everything` for those. The log and the server's output are as they were. In a site folder, what the page's
+  code prints goes to stderr, so that `-o json` is only the answer. No migration. `docs/logging.md`, "What a preview logged".
 - **What a page's head says (807).** *Head*, a tab of the developer tools, lists a page's title, description, canonical address,
   the addresses of its other languages, sharing tags and structured data, each with the component that wrote it, and first what is
   missing: any of the first three, a language with no link to it, and structured data that does not parse, with the line it stops
@@ -65,6 +69,14 @@ point at `docs/stories/`.
 - **Migration 169** (`AddDeveloperReports`) only adds: `developer_report`, which holds a report for five minutes.
 - **Migration 170** (`AddSessionSignedInWith`) only adds: `signed_in_with` on `user_login_session`, how a session was signed in. For a
   session from before the upgrade it is empty, and its dialog opens the sign-in page as it did.
+
+### Upgrade notes
+
+- **Two migrations, 169 and 170,** run as the server starts. Both only add, so an older server beside this one carries on.
+- **The developer tools are off on a production site** unless `CROMBOLO_DEVELOPER_TOOLS=true` is set, and then only people with the
+  Code permission have them.
+- **A session from before the upgrade** still opens the sign-in page in a pop-up when it ends. One signed in afterwards has the
+  dialog's own fields.
 
 ## v0.111.1 — 2026-12-25
 

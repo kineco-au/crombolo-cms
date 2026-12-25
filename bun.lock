@@ -101,7 +101,7 @@
     },
     "packages/api-delivery": {
       "name": "@crombolo/api-delivery",
-      "version": "0.111.1",
+      "version": "0.112.0",
       "dependencies": {
         "@crombolo/contracts": "workspace:*",
         "@crombolo/core": "workspace:*",
@@ -110,7 +110,7 @@
     },
     "packages/api-management": {
       "name": "@crombolo/api-management",
-      "version": "0.111.1",
+      "version": "0.112.0",
       "dependencies": {
         "@crombolo/content": "workspace:*",
         "@crombolo/contracts": "workspace:*",
@@ -119,7 +119,7 @@
     },
     "packages/auth": {
       "name": "@crombolo/auth",
-      "version": "0.111.1",
+      "version": "0.112.0",
       "dependencies": {
         "@crombolo/core": "workspace:*",
         "@crombolo/data": "workspace:*",
@@ -129,11 +129,11 @@
     },
     "packages/backoffice-dist": {
       "name": "@crombolo/backoffice-dist",
-      "version": "0.111.1",
+      "version": "0.112.0",
     },
     "packages/backoffice-host": {
       "name": "@crombolo/backoffice-host",
-      "version": "0.111.1",
+      "version": "0.112.0",
       "dependencies": {
         "@crombolo/backoffice-dist": "workspace:*",
         "@crombolo/core": "workspace:*",
@@ -141,7 +141,7 @@
     },
     "packages/cli": {
       "name": "@crombolo/cli",
-      "version": "0.111.1",
+      "version": "0.112.0",
       "bin": {
         "crombolo": "./bin/crombolo.ts",
       },
@@ -163,18 +163,18 @@
     },
     "packages/commerce-sample": {
       "name": "@crombolo/commerce-sample",
-      "version": "0.111.1",
+      "version": "0.112.0",
       "dependencies": {
         "@crombolo/core": "workspace:*",
       },
     },
     "packages/common": {
       "name": "@crombolo/common",
-      "version": "0.111.1",
+      "version": "0.112.0",
     },
     "packages/content": {
       "name": "@crombolo/content",
-      "version": "0.111.1",
+      "version": "0.112.0",
       "dependencies": {
         "@crombolo/core": "workspace:*",
         "@crombolo/data": "workspace:*",
@@ -182,11 +182,11 @@
     },
     "packages/contracts": {
       "name": "@crombolo/contracts",
-      "version": "0.111.1",
+      "version": "0.112.0",
     },
     "packages/core": {
       "name": "@crombolo/core",
-      "version": "0.111.1",
+      "version": "0.112.0",
       "dependencies": {
         "@crombolo/common": "workspace:*",
         "marked": "^18.0.14",
@@ -194,7 +194,7 @@
     },
     "packages/crombolo": {
       "name": "@crombolo/crombolo",
-      "version": "0.111.1",
+      "version": "0.112.0",
       "bin": {
         "crombolo": "./bin/crombolo.ts",
       },
@@ -228,7 +228,7 @@
     },
     "packages/data": {
       "name": "@crombolo/data",
-      "version": "0.111.1",
+      "version": "0.112.0",
       "dependencies": {
         "@crombolo/core": "workspace:*",
         "kysely": "0.29.6",
@@ -236,28 +236,28 @@
     },
     "packages/deepl": {
       "name": "@crombolo/deepl",
-      "version": "0.111.1",
+      "version": "0.112.0",
       "dependencies": {
         "@crombolo/core": "workspace:*",
       },
     },
     "packages/delivery-client": {
       "name": "@crombolo/delivery-client",
-      "version": "0.111.1",
+      "version": "0.112.0",
     },
     "packages/entra": {
       "name": "@crombolo/entra",
-      "version": "0.111.1",
+      "version": "0.112.0",
       "dependencies": {
         "@crombolo/extension": "workspace:*",
       },
       "peerDependencies": {
-        "@crombolo/crombolo": ">=0.111.1",
+        "@crombolo/crombolo": ">=0.112.0",
       },
     },
     "packages/extension": {
       "name": "@crombolo/extension",
-      "version": "0.111.1",
+      "version": "0.112.0",
       "dependencies": {
         "@crombolo/common": "workspace:*",
         "@crombolo/core": "workspace:*",
@@ -268,7 +268,7 @@
     },
     "packages/google-analytics": {
       "name": "@crombolo/google-analytics",
-      "version": "0.111.1",
+      "version": "0.112.0",
       "dependencies": {
         "@crombolo/core": "workspace:*",
         "jose": "^6.2.12",
@@ -276,14 +276,14 @@
     },
     "packages/mcp": {
       "name": "@crombolo/mcp",
-      "version": "0.111.1",
+      "version": "0.112.0",
       "dependencies": {
         "@modelcontextprotocol/sdk": "^1.32.3",
       },
     },
     "packages/next-integration": {
       "name": "@crombolo/next-integration",
-      "version": "0.111.1",
+      "version": "0.112.0",
       "dependencies": {
         "@crombolo/common": "workspace:*",
         "@crombolo/delivery-client": "workspace:*",
@@ -301,21 +301,21 @@
     },
     "packages/plausible": {
       "name": "@crombolo/plausible",
-      "version": "0.111.1",
+      "version": "0.112.0",
       "dependencies": {
         "@crombolo/core": "workspace:*",
       },
     },
     "packages/remote-conformance": {
       "name": "@crombolo/remote-conformance",
-      "version": "0.111.1",
+      "version": "0.112.0",
       "bin": {
         "crombolo-remote-conformance": "./bin/crombolo-remote-conformance.ts",
       },
     },
     "packages/render": {
       "name": "@crombolo/render",
-      "version": "0.111.1",
+      "version": "0.112.0",
       "dependencies": {
         "@crombolo/common": "workspace:*",
         "@crombolo/core": "workspace:*",
@@ -324,7 +324,7 @@
     },
     "packages/schema": {
       "name": "@crombolo/schema",
-      "version": "0.111.1",
+      "version": "0.112.0",
       "dependencies": {
         "@crombolo/core": "workspace:*",
         "@crombolo/data": "workspace:*",
@@ -332,7 +332,7 @@
     },
     "packages/server": {
       "name": "@crombolo/server",
-      "version": "0.111.1",
+      "version": "0.112.0",
       "dependencies": {
         "@crombolo/api-delivery": "workspace:*",
         "@crombolo/api-management": "workspace:*",
@@ -378,24 +378,24 @@
     },
     "packages/shopify": {
       "name": "@crombolo/shopify",
-      "version": "0.111.1",
+      "version": "0.112.0",
       "dependencies": {
         "@crombolo/core": "workspace:*",
       },
     },
     "packages/simple-redirects": {
       "name": "@crombolo/simple-redirects",
-      "version": "0.111.1",
+      "version": "0.112.0",
       "dependencies": {
         "@crombolo/extension": "workspace:*",
       },
       "peerDependencies": {
-        "@crombolo/crombolo": ">=0.111.1",
+        "@crombolo/crombolo": ">=0.112.0",
       },
     },
     "packages/transfer": {
       "name": "@crombolo/transfer",
-      "version": "0.111.1",
+      "version": "0.112.0",
       "dependencies": {
         "@crombolo/core": "workspace:*",
         "@crombolo/data": "workspace:*",
@@ -403,14 +403,14 @@
     },
     "packages/translation-sample": {
       "name": "@crombolo/translation-sample",
-      "version": "0.111.1",
+      "version": "0.112.0",
       "dependencies": {
         "@crombolo/core": "workspace:*",
       },
     },
     "packages/typesense": {
       "name": "@crombolo/typesense",
-      "version": "0.111.1",
+      "version": "0.112.0",
       "dependencies": {
         "@crombolo/core": "workspace:*",
       },
