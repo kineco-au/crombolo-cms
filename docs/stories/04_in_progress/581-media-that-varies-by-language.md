@@ -215,7 +215,7 @@ U is a unit test, I an integration test, B a browser test in CI.
       leaves none behind; two people saving two languages at once keep both.
       *`media-language-files`, `media-language-names`*
 - [x] U: the recycle bin, a restore, deleting for good, emptying the bin and copying, each with
-      every language's files; a file an earlier version, a workspace or a copy still needs is kept.
+      every language's files; a file a workspace or a copy still needs is kept (an earlier version's is not).
       *`media-language-files`, `media-language-changes`; media has no copy of its own, so two items holding one file stand for it*
 - [x] U: each media store: on disk, S3 and Azure.
       *`media-language-stores` (S3, Azure); every other test is on disk*

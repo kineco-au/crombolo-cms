@@ -176,4 +176,100 @@ export const home = pageType({
     expect((await s.shown(DE)).tree).toBe(`Neu=${await s.src(key, DE)}`)
     expect((await s.shown(EN)).tree).toBe(before)
   })
+
+  test('a preview shows what an ancestor and a Library item pick in the language previewed', async () => {
+    const schema = "from '@crombolo/crombolo/schema'"
+    const s = await mediaLanguageSite({
+      type: { varies: true, leaveOut: true },
+      files: {
+        'components/data-types/chosen.type.ts': `import { dataType } ${schema}
+
+export const chosen = dataType({
+  name: 'Chosen',
+  editor: 'Umbraco.ElementPicker',
+  editorUi: 'Umb.PropertyEditorUi.ElementPicker',
+})
+`,
+        'components/content-types/figure.type.ts': `import { blockType, imageMediaPicker } ${schema}
+
+export const figure = blockType({
+  name: 'Figure',
+  allowInLibrary: true,
+  properties: { image: { type: imageMediaPicker, name: 'Image' } },
+})
+`,
+        'components/content-types/home.type.ts': `import { imageMediaPicker, pageType } ${schema}
+import { chosen } from '../../components/data-types/chosen.type.ts'
+
+export const home = pageType({
+  name: 'Home',
+  allowAtRoot: true,
+  variesByCulture: true,
+  get allowChildren() {
+    return [home]
+  },
+  properties: {
+    one: { type: imageMediaPicker, name: 'One' },
+    library: { type: chosen, name: 'Library' },
+  },
+})
+`,
+        'components/content-types/home.tsx': `export default async function Home({ model }) {
+  const above = await model.value('one', { fallback: 'ancestors' })
+  const [figure] = model.value('library') ?? []
+  const image = figure ? await figure.media('image') : undefined
+  return (
+    <main>
+      <i id="above">{above ? above.name : 'none'}</i>
+      <i id="library">{image?.[0] ? image[0].name : 'none'}</i>
+    </main>
+  )
+}
+`,
+      },
+    })
+    open.push(s)
+    const key = await item(s, { [EN]: 'Hours', [DE]: 'Zeiten' })
+    const value = (alias: string, held: unknown) => ({
+      alias,
+      culture: null,
+      segment: null,
+      value: held,
+    })
+    const made = await s.done(
+      await s.h.post(`${V1}/element`, {
+        documentType: { id: await s.typeKey('figure') },
+        parent: null,
+        values: [value('image', [s.pick(key)])],
+        variants: [{ culture: null, segment: null, name: 'Figure' }],
+      }),
+      201,
+    )
+    const figure = made.headers.get('umb-generated-resource') as string
+    await s.done(await s.h.put(`${V1}/element/${figure}/publish`, { cultures: [] }))
+    const above = await s.page({ one: [s.pick(key)] })
+    const child = await s.done(
+      await s.h.post(`${V1}/document`, {
+        documentType: { id: await s.typeKey('home') },
+        parent: { id: above },
+        template: null,
+        values: [value('library', [figure])],
+        variants: [EN, DE, FR].map((culture) => ({ culture, segment: null, name: 'Below' })),
+      }),
+      201,
+    )
+    const below = child.headers.get('umb-generated-resource') as string
+    const previewed = async (culture: string) => {
+      await s.done(
+        await s.h.call(
+          `${V1}/document/${below}/preview-url?providerAlias=umbDocumentUrlProvider&culture=${culture}`,
+        ),
+      )
+      const html = await (await s.h.call(`/${below}?culture=${culture}`)).text()
+      return [...html.matchAll(/<i id="\w+">([^<]*)/g)].map((m) => m[1])
+    }
+    expect(await previewed(EN)).toEqual(['Hours', 'Hours'])
+    expect(await previewed(DE)).toEqual(['Zeiten', 'Zeiten'])
+    expect(await previewed(FR)).toEqual(['none', 'none'])
+  })
 })
