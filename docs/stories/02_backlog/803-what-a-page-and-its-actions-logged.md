@@ -1,6 +1,6 @@
 # 803 — What a page and its actions logged
 
-**Epic:** O — Building a site · **Priority:** should · **Size:** M · **Release:** to be decided
+**Epic:** O — Building a site · **Priority:** should · **Size:** M · **Release:** 0.112.0
 **Depends on:** 799, 800, 802
 
 ## Story

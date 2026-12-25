@@ -1,6 +1,6 @@
 # 807 — What a page's head says
 
-**Epic:** O — Building a site · **Priority:** could · **Size:** S · **Release:** to be decided
+**Epic:** O — Building a site · **Priority:** could · **Size:** S · **Release:** 0.112.0
 **Depends on:** 799, 800
 
 ## Story

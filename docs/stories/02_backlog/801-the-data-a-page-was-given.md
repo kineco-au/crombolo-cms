@@ -1,6 +1,6 @@
 # 801 — The data a page was given
 
-**Epic:** O — Building a site · **Priority:** should · **Size:** M · **Release:** to be decided
+**Epic:** O — Building a site · **Priority:** should · **Size:** M · **Release:** 0.112.0
 **Depends on:** 799, 800
 
 ## Story

@@ -1,6 +1,6 @@
 # 799 — A page says what drew it
 
-**Epic:** O — Building a site · **Priority:** should · **Size:** L · **Release:** to be decided
+**Epic:** O — Building a site · **Priority:** should · **Size:** L · **Release:** 0.112.0
 **Depends on:** —
 
 ## Story

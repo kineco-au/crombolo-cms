@@ -1,6 +1,6 @@
 # 800 — Developer tools in preview, with the component tree
 
-**Epic:** O — Building a site · **Priority:** should · **Size:** L · **Release:** to be decided
+**Epic:** O — Building a site · **Priority:** should · **Size:** L · **Release:** 0.112.0
 **Depends on:** 799
 
 ## Story

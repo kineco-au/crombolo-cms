@@ -1,6 +1,6 @@
 # 802 — What a preview's posts did
 
-**Epic:** O — Building a site · **Priority:** should · **Size:** M · **Release:** to be decided
+**Epic:** O — Building a site · **Priority:** should · **Size:** M · **Release:** 0.112.0
 **Depends on:** 800
 
 ## Story

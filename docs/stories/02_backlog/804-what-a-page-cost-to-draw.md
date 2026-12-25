@@ -1,6 +1,6 @@
 # 804 — What a page cost to draw
 
-**Epic:** O — Building a site · **Priority:** could · **Size:** M · **Release:** to be decided
+**Epic:** O — Building a site · **Priority:** could · **Size:** M · **Release:** 0.112.0
 **Depends on:** 799, 800
 
 ## Story
