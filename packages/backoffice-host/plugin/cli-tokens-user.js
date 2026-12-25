@@ -7,9 +7,15 @@
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { UMB_USER_WORKSPACE_CONTEXT } from '@umbraco-cms/backoffice/user'
+import { callerOf, settled } from './api.js'
 import { ask } from './ask.js'
-import { TOKENS_API } from './cli-tokens.js'
+import { tokensApi } from './cli-tokens.js'
 import { HEADLINE, NONE, OTHERS_INTRO, revokeQuestion, tokenLine } from './cli-tokens-words.js'
+
+const readTokens = callerOf('cli-tokens', {
+  headers: { accept: undefined },
+  otherwise: 'Could not load the tokens.',
+})
 
 export default class CromboloCliTokensUserElement extends UmbLitElement {
   static properties = { _state: { state: true }, _error: { state: true } }
@@ -31,12 +37,11 @@ export default class CromboloCliTokensUserElement extends UmbLitElement {
 
   async #load() {
     try {
-      const response = await fetch(`${TOKENS_API}?user=${encodeURIComponent(this.#user)}`, {
-        credentials: 'include',
-      })
-      const body = await response.json().catch(() => ({}))
-      this._state = response.ok ? body : { enabled: true, items: [] }
-      this._error = response.ok ? '' : (body.message ?? 'Could not load the tokens.')
+      const { ok, message, body } = await settled(
+        readTokens(`?user=${encodeURIComponent(this.#user)}`),
+      )
+      this._state = ok ? body : { enabled: true, items: [] }
+      this._error = ok ? '' : message
     } catch {
       this._error = 'Could not load the tokens.'
     }
@@ -44,11 +49,8 @@ export default class CromboloCliTokensUserElement extends UmbLitElement {
 
   async #revoke(token) {
     if (!(await ask(this, { headline: revokeQuestion(token.name), confirmLabel: 'Revoke' }))) return
-    const response = await fetch(`${TOKENS_API}/${token.key}`, {
-      method: 'DELETE',
-      credentials: 'include',
-    })
-    if (!response.ok) this._error = 'That token could not be revoked.'
+    const { ok } = await settled(tokensApi(`/${token.key}`, { method: 'DELETE' }))
+    if (!ok) this._error = 'That token could not be revoked.'
     await this.#load()
   }
 

@@ -6,9 +6,10 @@
  */
 import { UmbContextConsumerController } from '@umbraco-cms/backoffice/context-api'
 import { UMB_THEME_CONTEXT } from '@umbraco-cms/backoffice/themes'
+import { callerAt, managementUrl } from './api.js'
 
-/** The Management API, under the back office wherever it is mounted. */
-const USER_DATA = `${(document.querySelector('base')?.getAttribute('href') ?? '/crombolo/').replace(/\/$/, '')}/management/api/v1/user-data`
+const userData = () => managementUrl('/user-data')
+const read = callerAt(userData, { headers: { accept: undefined }, strict: true })
 const GROUP = 'crombolo'
 const IDENTIFIER = 'theme'
 const EARLY = 'crombolo-early-theme'
@@ -17,9 +18,7 @@ const EARLY = 'crombolo-early-theme'
 async function readSaved() {
   try {
     const query = new URLSearchParams({ groups: GROUP, identifiers: IDENTIFIER, take: '1' })
-    const response = await fetch(`${USER_DATA}?${query}`, { credentials: 'include' })
-    if (!response.ok) return undefined
-    return (await response.json()).items?.[0] ?? {}
+    return (await read(`?${query}`)).items?.[0] ?? {}
   } catch {
     return undefined
   }
@@ -28,7 +27,7 @@ async function readSaved() {
 async function save(alias, key) {
   const body = { group: GROUP, identifier: IDENTIFIER, value: alias }
   try {
-    const response = await fetch(USER_DATA, {
+    const response = await fetch(userData(), {
       method: key ? 'PUT' : 'POST',
       credentials: 'include',
       headers: { 'content-type': 'application/json' },

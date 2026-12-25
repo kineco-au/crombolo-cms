@@ -5,9 +5,15 @@
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { UMB_WEBHOOK_WORKSPACE_CONTEXT } from '@umbraco-cms/backoffice/webhook'
+import { callerOf, settled } from './api.js'
 
-const base = () =>
-  `${(document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(/\/$/, '')}/crombolo/api/webhooks`
+const read = callerOf('webhooks', { strict: true })
+const save = callerOf('webhooks', {
+  reads: ['reason'],
+  otherwise: 'That could not be saved. Try again.',
+})
+
+const workflowsOf = (unique) => `/${encodeURIComponent(unique)}/workflows`
 
 export default class CromboloWebhookWorkflowsElement extends UmbLitElement {
   static properties = {
@@ -32,11 +38,8 @@ export default class CromboloWebhookWorkflowsElement extends UmbLitElement {
 
   async #load() {
     if (!this.#unique) return
-    const response = await fetch(`${base()}/${encodeURIComponent(this.#unique)}/workflows`, {
-      credentials: 'include',
-      headers: { accept: 'application/json' },
-    })
-    this._state = response.ok ? await response.json() : { missing: true }
+    const { ok, body } = await settled(read(workflowsOf(this.#unique)))
+    this._state = ok ? body : { missing: true }
   }
 
   async #choose(alias, on) {
@@ -46,14 +49,10 @@ export default class CromboloWebhookWorkflowsElement extends UmbLitElement {
     this._busy = true
     this._message = ''
     try {
-      const response = await fetch(`${base()}/${encodeURIComponent(this.#unique)}/workflows`, {
-        method: 'PUT',
-        credentials: 'include',
-        headers: { 'content-type': 'application/json', accept: 'application/json' },
-        body: JSON.stringify({ workflows: [...chosen] }),
-      })
-      const body = await response.json().catch(() => ({}))
-      if (!response.ok) this._message = body.reason ?? 'That could not be saved. Try again.'
+      const { ok, message, body } = await settled(
+        save(workflowsOf(this.#unique), { method: 'PUT', body: { workflows: [...chosen] } }),
+      )
+      if (!ok) this._message = message
       else this._state = body
     } finally {
       this._busy = false

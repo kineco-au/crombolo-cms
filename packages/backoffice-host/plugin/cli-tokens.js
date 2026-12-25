@@ -6,6 +6,7 @@
 
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
+import { callerOf, settled } from './api.js'
 import { ask } from './ask.js'
 import {
   createButton,
@@ -18,8 +19,9 @@ import {
   tokenLine,
 } from './cli-tokens-words.js'
 
-/** The plugin's API, under the back office wherever it is mounted. */
-export const TOKENS_API = `${(document.querySelector('base')?.getAttribute('href') ?? '/crombolo/').replace(/\/$/, '')}/crombolo/api/cli-tokens`
+const shared = { headers: { accept: undefined }, otherwise: 'The token could not be made.' }
+const readTokens = callerOf('cli-tokens', { ...shared, strict: true })
+export const tokensApi = callerOf('cli-tokens', shared)
 
 export default class CromboloCliTokensElement extends UmbLitElement {
   static properties = {
@@ -46,8 +48,8 @@ export default class CromboloCliTokensElement extends UmbLitElement {
 
   async #load() {
     try {
-      const response = await fetch(TOKENS_API, { credentials: 'include' })
-      this._state = response.ok ? await response.json() : { enabled: false }
+      const { ok, body } = await settled(readTokens())
+      this._state = ok ? body : { enabled: false }
       this._days ??= this._state.defaultDays
     } catch {
       this._error = 'Could not load your tokens.'
@@ -56,14 +58,10 @@ export default class CromboloCliTokensElement extends UmbLitElement {
 
   async #create() {
     this._error = ''
-    const response = await fetch(TOKENS_API, {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ name: this._name, days: Number(this._days) }),
-    })
-    const body = await response.json().catch(() => ({}))
-    if (!response.ok) this._error = body.message ?? 'The token could not be made.'
+    const { ok, message, body } = await settled(
+      tokensApi('', { method: 'POST', body: { name: this._name, days: Number(this._days) } }),
+    )
+    if (!ok) this._error = message
     else {
       this._made = body
       this._name = ''
@@ -73,11 +71,8 @@ export default class CromboloCliTokensElement extends UmbLitElement {
 
   async #revoke(token) {
     if (!(await ask(this, { headline: revokeQuestion(token.name), confirmLabel: 'Revoke' }))) return
-    const response = await fetch(`${TOKENS_API}/${token.key}`, {
-      method: 'DELETE',
-      credentials: 'include',
-    })
-    if (!response.ok) this._error = 'That token could not be revoked.'
+    const { ok } = await settled(tokensApi(`/${token.key}`, { method: 'DELETE' }))
+    if (!ok) this._error = 'That token could not be revoked.'
     if (this._made?.key === token.key) this._made = undefined
     await this.#load()
   }

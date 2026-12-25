@@ -250,15 +250,9 @@ const uses = (source: string) => {
 
 /** The files that do it themselves: how often each uses `fetch` and reads `<base>`, and why. */
 const ITSELF: Record<string, { fetch: number; base: number; why: string }> = {
-  'addresses-dashboard.js': { fetch: 2, base: 1, why: 'not moved yet' },
   'api.js': { fetch: 1, base: 1, why: 'the one way' },
   'approvals-words.js': { fetch: 0, base: 1, why: 'not moved yet' },
-  'audit-dashboard.js': { fetch: 1, base: 2, why: 'not moved yet' },
-  'ci-access-words.js': { fetch: 1, base: 1, why: 'not moved yet' },
-  'cli-tokens-user.js': { fetch: 2, base: 0, why: 'not moved yet' },
-  'cli-tokens.js': { fetch: 3, base: 1, why: 'not moved yet' },
   'comments-state.js': { fetch: 1, base: 1, why: 'not moved yet' },
-  'commerce-dashboard.js': { fetch: 1, base: 1, why: 'not moved yet' },
   'commerce/picker-parts.js': { fetch: 0, base: 1, why: 'not moved yet' },
   'connection-guard.js': {
     fetch: 2,
@@ -273,7 +267,6 @@ const ITSELF: Record<string, { fetch: number; base: number; why: string }> = {
     why: 'sends a whole Request again, in the workspace just made',
   },
   'download.js': { fetch: 1, base: 0, why: 'saves a file and its name, not JSON' },
-  'email-settings.js': { fetch: 1, base: 1, why: 'not moved yet' },
   'environment-values.js': { fetch: 1, base: 1, why: 'not moved yet' },
   'extension-owner.js': { fetch: 1, base: 1, why: 'not moved yet' },
   'extension-screen.js': { fetch: 1, base: 1, why: 'not moved yet' },
@@ -285,7 +278,6 @@ const ITSELF: Record<string, { fetch: number; base: number; why: string }> = {
   'handover-prompt.js': { fetch: 1, base: 0, why: 'sends a whole Request again' },
   'inbox-count.js': { fetch: 1, base: 1, why: 'not moved yet' },
   'inbox-view.js': { fetch: 0, base: 1, why: 'not moved yet' },
-  'jobs-dashboard.js': { fetch: 1, base: 1, why: 'not moved yet' },
   'live-site.js': { fetch: 2, base: 1, why: 'not moved yet' },
   'maintenance.js': { fetch: 1, base: 1, why: 'not moved yet' },
   'markdown-preview-app.js': {
@@ -300,7 +292,6 @@ const ITSELF: Record<string, { fetch: number; base: number; why: string }> = {
   'members-source.js': { fetch: 2, base: 1, why: 'not moved yet' },
   'notices.js': { fetch: 1, base: 1, why: 'not moved yet' },
   'notifications-dialog.js': { fetch: 2, base: 1, why: 'not moved yet' },
-  'overview-dashboard.js': { fetch: 1, base: 1, why: 'not moved yet' },
   'page-sharing.js': { fetch: 1, base: 1, why: 'not moved yet' },
   'preview-member.js': { fetch: 2, base: 1, why: 'not moved yet' },
   'publishing-contract.js': {
@@ -316,26 +307,18 @@ const ITSELF: Record<string, { fetch: number; base: number; why: string }> = {
   },
   'schema-transfer.js': { fetch: 0, base: 1, why: 'not moved yet' },
   'service-account-redirect.js': { fetch: 0, base: 1, why: 'not moved yet' },
-  'service-accounts-words.js': { fetch: 1, base: 1, why: 'not moved yet' },
   'session-guard.js': { fetch: 2, base: 1, why: "wraps the page's fetch, to sign in again" },
-  'settings-section.js': { fetch: 1, base: 1, why: 'not moved yet' },
   'shared-code.js': {
     fetch: 1,
     base: 1,
     why: 'a count of three trees, each address made by the count',
   },
   'sign-in/sign-in-dialog.js': { fetch: 0, base: 1, why: 'not moved yet' },
-  'signed-in-devices.js': { fetch: 2, base: 1, why: 'not moved yet' },
-  'site-search-status.js': { fetch: 1, base: 1, why: 'not moved yet' },
-  'theme-sync.js': { fetch: 2, base: 1, why: "reads the new row's key from a header" },
+  'theme-sync.js': { fetch: 1, base: 0, why: "reads the new row's key from a header" },
   'translation-nav.js': { fetch: 0, base: 1, why: 'not moved yet' },
   'translation-new-job.js': { fetch: 0, base: 1, why: 'not moved yet' },
-  'trusted-signers.js': { fetch: 1, base: 1, why: 'not moved yet' },
   'tsx-editors.js': { fetch: 2, base: 1, why: 'not moved yet' },
-  'two-factor-setup.js': { fetch: 2, base: 1, why: 'not moved yet' },
   'users-managed.js': { fetch: 3, base: 1, why: 'not moved yet' },
-  'view-as.js': { fetch: 1, base: 1, why: 'not moved yet' },
-  'webhook-workflows.js': { fetch: 2, base: 1, why: 'not moved yet' },
   'workflow-designer.js': { fetch: 0, base: 1, why: 'not moved yet' },
   'workspace-client.js': {
     fetch: 2,

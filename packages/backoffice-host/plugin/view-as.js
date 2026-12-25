@@ -4,26 +4,12 @@
  * banner across the top says so, with Switch back. The server keeps it on this
  * session at <backoffice>/crombolo/api/view-as and decides what it allows.
  */
+import { callerOf } from './api.js'
 
 export const VIEW_AS_MODAL = 'Crombolo.Modal.ViewAs'
 
-const endpoint = () =>
-  `${(document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(/\/$/, '')}/crombolo/api/view-as`
-
-const call = async (method, body) => {
-  const response = await fetch(endpoint(), {
-    method,
-    credentials: 'include',
-    headers: {
-      accept: 'application/json',
-      ...(body ? { 'content-type': 'application/json' } : {}),
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  })
-  const answer = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(answer.message ?? 'That did not work. Try again.')
-  return answer
-}
+const ask = callerOf('view-as', { otherwise: 'That did not work. Try again.' })
+const call = (method, body) => ask('', { method, body })
 
 /** Whether this session is viewing as groups, whether it may, and the groups to choose from. */
 export const readViewAs = () => call('GET')

@@ -7,10 +7,14 @@
 import { UmbCurrentUserRepository } from '@umbraco-cms/backoffice/current-user'
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
+import { callerAt, managementUrl, settled } from './api.js'
 import { actionButtons } from './dialog-actions.js'
 
-const endpoint = (providerName) =>
-  `${(document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(/\/$/, '')}/management/api/v1/user/current/2fa/${encodeURIComponent(providerName)}`
+const ask = (otherwise) =>
+  callerAt(() => managementUrl('/user/current/2fa'), { reads: ['detail'], otherwise })
+const NOT_NOW = 'Two-factor sign-in cannot be set up right now.'
+const read = ask(NOT_NOW)
+const submit = ask('That code is not right. Try the next one.')
 
 export default class CromboloTwoFactorSetupElement extends UmbLitElement {
   static properties = {
@@ -38,13 +42,9 @@ export default class CromboloTwoFactorSetupElement extends UmbLitElement {
   #repository
 
   async firstUpdated() {
-    const response = await fetch(endpoint(this.providerName), {
-      credentials: 'include',
-      headers: { accept: 'application/json' },
-    })
-    const body = await response.json().catch(() => ({}))
-    if (!response.ok || !body.secret) {
-      this._error = body.detail ?? 'Two-factor sign-in cannot be set up right now.'
+    const { ok, message, body } = await settled(read(`/${encodeURIComponent(this.providerName)}`))
+    if (!ok || !body.secret) {
+      this._error = ok ? (body.detail ?? NOT_NOW) : message
       return
     }
     this._setup = body
@@ -56,16 +56,15 @@ export default class CromboloTwoFactorSetupElement extends UmbLitElement {
     if (!code) return
     this._busy = true
     this._error = undefined
-    const response = await fetch(endpoint(this.providerName), {
-      method: 'POST',
-      credentials: 'include',
-      headers: { accept: 'application/json', 'content-type': 'application/json' },
-      body: JSON.stringify({ code, secret: this._setup.secret }),
-    })
-    const body = await response.json().catch(() => ({}))
+    const { ok, message, body } = await settled(
+      submit(`/${encodeURIComponent(this.providerName)}`, {
+        method: 'POST',
+        body: { code, secret: this._setup.secret },
+      }),
+    )
     this._busy = false
-    if (!response.ok) {
-      this._error = body.detail ?? 'That code is not right. Try the next one.'
+    if (!ok) {
+      this._error = message
       return
     }
     this._codes = body.recoveryCodes ?? []

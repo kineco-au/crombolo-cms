@@ -11,6 +11,7 @@ import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { umbOpenModal } from '@umbraco-cms/backoffice/modal'
 import { UMB_SYSINFO_MODAL, UmbSysinfoRepository } from '@umbraco-cms/backoffice/sysinfo'
+import { base, callerOf } from './api.js'
 import {
   activityLine,
   ago,
@@ -23,8 +24,7 @@ import {
 } from './overview-format.js'
 import { workspacesApi } from './workspace-client.js'
 
-const base = () =>
-  (document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(/\/$/, '')
+const overview = callerOf('overview', { strict: true })
 
 const LISTS = { recent: 'Recent content', drafts: 'Drafts', published: 'Published' }
 const SHORT = 5
@@ -89,20 +89,15 @@ export default class CromboloOverviewDashboardElement extends UmbLitElement {
       take: String(this._take),
     })
     try {
-      const response = await fetch(`${base()}/crombolo/api/overview?${query}`, {
-        credentials: 'include',
-        headers: { accept: 'application/json' },
-      })
-      if (response.status === 401) {
+      this._data = await overview(`?${query}`)
+      this._error = undefined
+    } catch (error) {
+      if (error.status === 401) {
         // Not this page's to report: the sign-in dialog says so, and it loads after.
         this.#signedOut = true
         if (this.#auth?.getIsAuthorized()) this.#auth.timeOut()
         return
       }
-      if (!response.ok) throw new Error(`overview responded ${response.status}`)
-      this._data = await response.json()
-      this._error = undefined
-    } catch {
       this._error = 'The overview could not be loaded. Try again in a moment.'
     }
   }
