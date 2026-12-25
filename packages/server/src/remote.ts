@@ -20,6 +20,7 @@ import { join, sep } from 'node:path'
 import { hasSection, type Principal } from '@crombolo/api-management/domain'
 import { AuthStore, DEVICE_CODE_GRANT, REMOTE_CLIENT_ID } from '@crombolo/auth'
 import type { DocumentOperations, ElementOperations, MediaOperations } from '@crombolo/content'
+import { mayOpenPage, userActor } from '@crombolo/content'
 import {
   EXPLICIT_PERMISSIONS,
   managementApiPath,
@@ -1779,6 +1780,7 @@ export function createRemote(options: RemoteOptions): Remote {
       force: body.force === true,
       nodeId: config.nodeId,
       backOfficePath: config.backOfficePath,
+      mayOpen: mayOpenPage(db, userActor(principal)),
     })
     if (!result.runId)
       return problem(409, {

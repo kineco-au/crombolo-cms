@@ -8,7 +8,7 @@
  * /check { since?, all? }` checks Main as a whole since a change (story 406).
  */
 import type { Principal } from '@crombolo/api-management/domain'
-import { MergeUndo } from '@crombolo/content'
+import { MergeUndo, mayOpenPage, userActor } from '@crombolo/content'
 import { normaliseUuid, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import {
   ChangeRepository,
@@ -248,7 +248,9 @@ export function createChangesApi(
         // Its pages first, through the revert a run has; it refuses where one was edited since.
         let reverting: string
         if (pages.length > 0) {
-          const result = await revertRun(tx, id)
+          const result = await revertRun(tx, id, {
+            mayOpen: mayOpenPage(tx, userActor(principal)),
+          })
           if (!result.runId) throw new RevertRefused(result.check.outstanding.map((f) => f.message))
           reverting = result.runId
           await tx.q

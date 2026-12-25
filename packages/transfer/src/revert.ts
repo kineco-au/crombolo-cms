@@ -17,6 +17,7 @@
 import { normaliseUuid, SystemNodes } from '@crombolo/core'
 import {
   ACCESS_PREFIX,
+  AccessPageError,
   type Arrival,
   appendCacheInstruction,
   ChangeRepository,
@@ -28,9 +29,12 @@ import {
   FolderRepository,
   Locks,
   type Named,
+  NodeRepository,
   type NodeRow,
   nameIn,
+  newlyLeftWithout,
   type PageAccess,
+  type PageFate,
   type PageMarkers,
   PublicAccessRepository,
   PublishBlockedError,
@@ -64,6 +68,8 @@ export function revertResolutionsFor(code: string): readonly string[] {
       ]
     case 'later-run':
       return ['revert the later run first', '--force to revert this one regardless']
+    case 'access-page-used':
+      return ['give each page named another sign-in and no-access page first']
     case 'run-not-applied':
       return ['nothing to do: this run has already been reverted']
     default:
@@ -78,6 +84,10 @@ export interface RevertOptions {
   force?: boolean
   nodeId?: string
   backOfficePath?: string
+  /** Story 816: the pages a refusal may name, for who asked; none where it is not given. */
+  mayOpen?: ((key: string) => Promise<boolean>) | 'everyone'
+  /** Pages that go to the recycle bin with it, an extension's root. */
+  alongside?: readonly string[]
 }
 
 export interface RevertPlan {
@@ -310,12 +320,77 @@ export async function checkRevert(
     })
   }
 
+  const without = await accessLeft(db, runId, changes, plan, options)
+  if (without) findings.push(runFinding('blocking', 'access-page-used', without))
+
   return {
     runId,
     findings,
     outstanding: findings.filter((f) => f.kind === 'blocking' || f.kind === 'person'),
     plan,
   }
+}
+
+/** Story 604: the rules a run set that it still has, as they go back: `after` is what is here. */
+async function* rulesPutBack(
+  db: Db,
+  runId: string,
+  kept: (key: string) => boolean,
+): AsyncGenerator<{ key: string; path: string; before: string | null; after: string | null }> {
+  const access = new PublicAccessRepository(db)
+  for (const item of await new ChangeRepository(db).itemsOf(runId, { pages: true })) {
+    if (!item.path.startsWith(ACCESS_PREFIX) || item.before === item.after) continue
+    const key = normaliseUuid(item.path.slice(ACCESS_PREFIX.length))
+    if (!kept(key)) continue
+    if (JSON.stringify(await access.ruleOf(key)) !== (item.after ?? 'null')) continue
+    yield { key, path: item.path, before: item.before, after: item.after }
+  }
+}
+
+/** Story 816: why it would leave a page without its sign-in or no-access page, if it would. */
+async function accessLeft(
+  db: Db,
+  runId: string,
+  changes: readonly TransferChange[],
+  plan: readonly RevertPlan[],
+  options: RevertOptions,
+): Promise<string | undefined> {
+  const pages = new Set(
+    changes.filter((c) => c.kind === 'document').map((c) => normaliseUuid(c.nodeKey)),
+  )
+  const nodes = new NodeRepository(db)
+  const fates = new Map<number, PageFate>()
+  const stays = new Set<string>()
+  for (const { key, action } of plan) {
+    if (!pages.has(normaliseUuid(key))) continue
+    if (action === 'restore' || action === 'unrecycle') stays.add(normaliseUuid(key))
+    if (action !== 'recycle' && action !== 'unrecycle') continue
+    const node = await nodes.byKey(key)
+    if (node && (action === 'recycle' || node.trashed))
+      fates.set(node.id, action === 'recycle' ? 'bin' : 'live')
+  }
+  for (const node of await nodes.byKeys([...(options.alongside ?? [])])) fates.set(node.id, 'bin')
+  const rules = new Map<number, PageAccess | null>()
+  for await (const { key, before } of rulesPutBack(db, runId, (key) => stays.has(key))) {
+    const node = await nodes.byKey(key)
+    const rule = JSON.parse(before ?? 'null') as PageAccess | null
+    // One whose pages are gone is not put back: the page keeps the rule it has.
+    if (node && (!rule || (await nodes.byKeys([rule.loginNode, rule.errorNode])).length > 0))
+      rules.set(node.id, rule)
+  }
+  const left = await newlyLeftWithout(db, rules, fates)
+  if (left.length === 0) return undefined
+  // One it takes away, else one it brings a page back without.
+  const taken = left.filter((one) => one.useBy !== undefined)
+  const using = (taken.length > 0 ? taken : left).map(({ page, key }) => ({
+    key: page.key,
+    name: page.name,
+    trashed: page.trashed,
+    of: key,
+  }))
+  return new AccessPageError(taken.length > 0 ? 'remove' : 'restore', using).said(
+    options.mayOpen ?? (async () => false),
+  )
 }
 
 function repoFor(
@@ -502,7 +577,10 @@ export async function revertRun(
       // rollback and publish below have a node in the tree to work on.
       for (const change of inTreeOrder(todo)) {
         if (change.action !== 'recycle') continue
-        await repo(change.kind).restore(change.nodeKey, undefined, { keepNames: true })
+        await repo(change.kind).restore(change.nodeKey, undefined, {
+          keepNames: true,
+          accessChecked: true,
+        })
         restored.push(change.nodeKey)
       }
 
@@ -550,11 +628,8 @@ export async function revertRun(
       const kept = new Set(
         todo.filter((c) => c.action !== 'create').map((c) => normaliseUuid(c.nodeKey)),
       )
-      for (const item of await changesOf.itemsOf(runId, { pages: true })) {
-        if (!item.path.startsWith(ACCESS_PREFIX) || item.before === item.after) continue
-        const key = normaliseUuid(item.path.slice(ACCESS_PREFIX.length))
-        if (!kept.has(key)) continue
-        if (JSON.stringify(await access.ruleOf(key)) !== (item.after ?? 'null')) continue
+      for await (const item of rulesPutBack(tx, runId, (key) => kept.has(key))) {
+        const { key } = item
         if (!(await access.put(key, JSON.parse(item.before ?? 'null') as PageAccess | null)))
           continue
         await changesOf.item(newRunId, {
@@ -574,7 +649,7 @@ export async function revertRun(
         if (!node || node.trashed) continue
         // A blueprint has no bin: it goes for good (story 616).
         if (change.kind === 'blueprint') await repo(change.kind).delete(change.nodeKey)
-        else await repo(change.kind).moveToRecycleBin(change.nodeKey)
+        else await repo(change.kind).moveToRecycleBin(change.nodeKey, { accessChecked: true })
         recycled.push(change.nodeKey)
       }
 

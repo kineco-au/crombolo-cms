@@ -145,6 +145,7 @@ export default class SiteRevert extends BaseCommand {
         force: flags.force,
         nodeId: config.nodeId,
         backOfficePath: config.backOfficePath,
+        mayOpen: 'everyone',
       })
 
       if (!result.runId)
