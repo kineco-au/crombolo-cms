@@ -128,7 +128,7 @@ describe('a render', () => {
     expect(plain.drawn).toBeUndefined()
     const asked = await renderer.renderModel(page, 'es', { preview: true, developer: true })
     if (plain.status !== 'ok' || asked.status !== 'ok') throw new Error('not drawn')
-    expect(asked.html.replace(/<!--\/?c:\d+-->/g, '')).toBe(plain.html)
+    expect(asked.html.replace(/<!--\/?[cf]:\d+-->/g, '')).toBe(plain.html)
   })
 })
 
