@@ -11,9 +11,18 @@
  */
 import { ACTION_PLACE_FIELD, ACTIONS_PATH } from '@crombolo/common'
 import { actionFormFields, actionIdFor } from './context.ts'
-import { drawnMarkup, isDeveloperRender, markedText, unmarked } from './developer-render.ts'
+import {
+  drawnMarkup,
+  headSays,
+  isDeveloperRender,
+  markedAsHtml,
+  markedAsPicture,
+  markedAsText,
+  markedText,
+  unmarked,
+} from './developer-render.ts'
 import { onlyItsForm } from './form-action.ts'
-import { escapeHtml, RawHtml, serializeAttributes, VOID_ELEMENTS } from './html.ts'
+import { escapeHtml, RawHtml, serializeAttributes, unescapeHtml, VOID_ELEMENTS } from './html.ts'
 import type { CustomElementAttributes, KnownElements } from './jsx-attributes.ts'
 
 export type Child =
@@ -113,7 +122,7 @@ export function renderChild(child: Child): string | Promise<string> {
       : (parts as string[]).join('')
   }
   if (typeof child === 'string' || typeof child === 'number' || typeof child === 'bigint')
-    return escapeHtml(String(child))
+    return markedAsText(String(child), escapeHtml(String(child)))
   return refuseChild(child)
 }
 
@@ -130,6 +139,9 @@ export function toHtml(
   return html
 }
 
+const verbatimHtml = (html: string | Promise<string>) =>
+  isPromise(html) ? html.then((done) => markedAsHtml(done)) : markedAsHtml(html)
+
 function innerHtml(type: string, props: ElementProps): string | Promise<string> {
   const verbatim = props.dangerouslySetInnerHTML
   if (verbatim) {
@@ -137,11 +149,12 @@ function innerHtml(type: string, props: ElementProps): string | Promise<string> 
       throw new Error(`<${type}> was given both setInnerHTML and dangerouslySetInnerHTML.`)
     if (props.children !== undefined && props.children !== null)
       throw new Error(`<${type}> was given both children and dangerouslySetInnerHTML.`)
-    return verbatim.__html
+    return verbatimHtml(verbatim.__html)
   }
   const inner = props.setInnerHTML
   if (!inner) return renderChild(props.children)
-  const output = (html: string) => (inner.dangerously ? html : escapeHtml(html))
+  const output = (html: string) =>
+    inner.dangerously ? markedAsHtml(html) : markedAsText(html, escapeHtml(html))
   return isPromise(inner.__html) ? inner.__html.then(output) : output(inner.__html)
 }
 
@@ -346,7 +359,12 @@ export function jsx(type: string | Component | typeof Fragment, props: ElementPr
   const attributes = formControl(type, withAction(type, actual))
   if (type === 'optgroup') return optgroup(attributes)
   const open = `<${type}${serializeAttributes(attributes, type)}`
-  if (VOID_ELEMENTS.has(type)) return new RawHtml(`${open} />`)
+  if (VOID_ELEMENTS.has(type)) {
+    if (type === 'meta') headSays(attributes.content)
+    return type === 'img'
+      ? drawnMarkup(markedAsPicture(attributes, `${open} />`))
+      : new RawHtml(`${open} />`)
+  }
   const drawn = innerHtml(type, attributes)
   const inner = NO_COMMENTS.has(type) && isDeveloperRender() ? withoutComments(drawn) : drawn
   if (type === 'option') {
@@ -355,7 +373,11 @@ export function jsx(type: string | Component | typeof Fragment, props: ElementPr
     option.catch(() => {})
     return option
   }
-  return toHtml(inner, (done) => `${open}>${done}</${type}>`)
+  return toHtml(inner, (done) => {
+    if (type === 'title') headSays(unescapeHtml(done))
+    const written = `${open}>${done}</${type}>`
+    return attributes.style ? markedAsPicture(attributes, written) : written
+  })
 }
 
 export const jsxs = jsx

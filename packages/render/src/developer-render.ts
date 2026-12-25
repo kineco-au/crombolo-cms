@@ -12,6 +12,7 @@ import type {
   ReportSubject,
 } from '@crombolo/common'
 import { isOutcome } from '@crombolo/core'
+import { DrawnFields } from './developer-fields.ts'
 import { DrawnReads } from './developer-reads.ts'
 import { RawHtml } from './html.ts'
 import type { BlockItem } from './values.ts'
@@ -77,7 +78,7 @@ const { frames } = renders
  * While a page draws, its comments carry the render they are of and are kept beside the markup, never
  * in it: markup kept from one render and used in another brings none.
  */
-const MARK = /<!--(\/?)c~([0-9a-z]+):(\d+)-->/g
+const MARK = /<!--(\/?)c~([0-9a-z]+):(f?)(\d+)-->/g
 const HINT = 'c~'
 
 const withoutMarks = (text: string) => (text.includes(HINT) ? text.replace(MARK, '') : text)
@@ -116,14 +117,50 @@ export const isDeveloperRender = (): boolean => current() !== undefined
 /** The numbers of the drawings whose code is running here, the innermost first. */
 export function drawingsHere(): number[] {
   const frame = current()
-  const all: number[] = []
-  for (let entry = frame?.entry; entry; entry = frame?.drawing.entries[(entry.by ?? 0) - 1])
-    all.push(entry.id)
-  return all
+  return frame ? entriesOf(frame).map(({ id }) => id) : []
 }
 
 /** What the developer render under way here has read; undefined where nobody asked for one. */
 export const currentReads = (): DrawnReads | undefined => current()?.drawing.reads
+
+/** What the fields read by the developer render under way here said (story 582). */
+export const currentFields = (): { fields: DrawnFields; by: number | undefined } | undefined => {
+  const frame = current()
+  return frame && { fields: frame.drawing.fields, by: frame.entry?.id }
+}
+
+/** The drawings whose code is running here, the innermost first. */
+const entriesOf = ({ drawing, entry }: Frame) => {
+  const all: DrawnEntry[] = []
+  for (let at = entry; at; at = drawing.entries[(at.by ?? 0) - 1]) all.push(at)
+  return all
+}
+
+/** What is about to be written, with the mark of the field it came from where one says the same. */
+function fieldMarked(
+  html: string,
+  find: (fields: DrawnFields, at: () => readonly DrawnEntry[]) => number | undefined,
+): string {
+  const frame = current()
+  if (!frame) return html
+  const mark = find(frame.drawing.fields, () => entriesOf(frame))
+  return mark === undefined ? html : frame.drawing.marked(mark, html)
+}
+
+export const markedAsText = (text: string, html: string): string =>
+  fieldMarked(html, (fields, at) => fields.text(text, at))
+
+export const markedAsHtml = (html: string): string =>
+  fieldMarked(html, (fields, at) => fields.html(html, at))
+
+export const markedAsPicture = (props: Readonly<Record<string, unknown>>, html: string): string =>
+  fieldMarked(html, (fields, at) => fields.picture(props, at))
+
+/** What the page's head says of it, for the field it came from. */
+export function headSays(text: unknown): void {
+  const frame = current()
+  if (frame && typeof text === 'string') frame.drawing.fields.headed(text, () => entriesOf(frame))
+}
 
 /** Makes a lookup, timed from its call to its answer where this is a developer render. */
 export function timedLookup<T>(
@@ -171,7 +208,7 @@ export const drawnMarkup = (text: string): RawHtml =>
 
 /** Markup as text to put in other markup: with its comments inside the render that made them. */
 export const markedText = (html: RawHtml): string =>
-  html instanceof MarkedHtml && current() ? html.marked : html.value
+  html instanceof MarkedHtml && current() ? html.marked : markedAsHtml(html.value)
 
 /**
  * Text without its comments, for where a comment is not one. What was drawn there is still under
@@ -258,6 +295,7 @@ export class Drawing {
   readonly #threw = new Set<unknown>()
   readonly started = performance.now()
   readonly reads = new DrawnReads()
+  readonly fields = new DrawnFields()
   readonly lookups: DrawnLookup[] = []
   metadata: { started: number; ms?: number } | undefined
   over = false
@@ -275,7 +313,13 @@ export class Drawing {
   end(entry: DrawnEntry, text: string): string {
     entry.ms = performance.now() - entry.started
     entry.empty = text === '' || withoutMarks(text) === ''
-    return `<!--c~${this.#of}:${entry.id}-->${text}<!--/c~${this.#of}:${entry.id}-->`
+    const drawn = entry.block ? this.marked(this.fields.block(entry.block.contentKey), text) : text
+    return `<!--c~${this.#of}:${entry.id}-->${drawn}<!--/c~${this.#of}:${entry.id}-->`
+  }
+
+  /** Something written, between the comments of its field's mark. */
+  marked(mark: number, html: string): string {
+    return `<!--c~${this.#of}:f${mark}-->${html}<!--/c~${this.#of}:f${mark}-->`
   }
 
   fail(entry: DrawnEntry, error: unknown): void {
@@ -299,8 +343,8 @@ export class Drawing {
   /** Each of this render's comments in the text, with the one it is directly in. */
   #nest(text: string, visit: (id: number, within: number | undefined) => void): void {
     const open: number[] = []
-    for (const [, closing, of, number] of text.matchAll(MARK)) {
-      if (of !== this.#of) continue
+    for (const [, closing, of, field, number] of text.matchAll(MARK)) {
+      if (of !== this.#of || field) continue
       const id = Number(number)
       if (!closing) {
         visit(id, open.at(-1))
@@ -331,8 +375,10 @@ export class Drawing {
       within,
       placed,
       order,
-      html: html?.replace(MARK, (_, closing: string, of: string, id: string) =>
-        of === this.#of && shown(Number(id)) ? `<!--${closing}c:${id}-->` : '',
+      html: html?.replace(MARK, (_, closing: string, of: string, field: string, id: string) =>
+        of === this.#of && (field || shown(Number(id)))
+          ? `<!--${closing}${field || 'c'}:${id}-->`
+          : '',
       ),
     }
   }

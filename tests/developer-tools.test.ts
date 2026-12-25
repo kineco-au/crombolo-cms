@@ -223,7 +223,7 @@ describe('on a site', () => {
     expect(await read.json()).toEqual(made)
     const other = await someone('developer', ['content', 'code'])
     expect((await report(other, made.id)).status).toBe(404)
-    expect((await report(await signInAsGroup(h, 'writer'), made.id)).status).toBe(403)
+    expect((await report(await signInAsGroup(h, 'writer'), made.id)).status).toBe(404)
     const nobody = await h.server.fetch(
       new Request(`${ORIGIN}${BACKOFFICE}/crombolo/api/preview/report/${made.id}`),
     )
@@ -411,7 +411,7 @@ export const Frame = ({ children }) => <html><head><Seo /></head><body>{children
       expect(((await refused.json()) as { title: string }).title).toContain(
         'CROMBOLO_DEVELOPER_TOOLS',
       )
-      expect((await report(h, id)).status).toBe(403)
+      expect((await report(h, id)).status).toBe(404)
       const run = await hosted('/Home')
       expect(run.code).toBe(ERROR_KINDS.refused.exitCode)
       expect(run.err).toContain('CROMBOLO_DEVELOPER_TOOLS=true')

@@ -835,6 +835,19 @@ export class PublishedCache {
     return null
   }
 
+  /** A node's published ancestors, nearest first, for a model built outside the view (preview). */
+  async ancestorsOf(
+    { path }: Pick<PublishedNode, 'path'>,
+    culture?: string | null,
+  ): Promise<PublishedContent[]> {
+    const view = this.#view(await this.snapshot(), culture)
+    return path
+      .split(',')
+      .slice(0, -1)
+      .reverse()
+      .flatMap((id) => view?.byId.get(Number(id)) ?? [])
+  }
+
   /** The value context of a culture's view, for a model built outside it (preview). */
   async valueContext(culture?: string | null): Promise<ValueContext<PublishedContent>> {
     const snapshot = await this.snapshot()
@@ -842,6 +855,7 @@ export class PublishedCache {
     return {
       culture: culture ?? snapshot.defaultCulture ?? null,
       content: (key) => view?.byKey.get(key.toLowerCase()),
+      element: (key) => view?.elements.get(key.toLowerCase()),
       media: this.#mediaLookup(),
       commerce: SCOPE_COMMERCE,
       form: this.#formsIn(view),

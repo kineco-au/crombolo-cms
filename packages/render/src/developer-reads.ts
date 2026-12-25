@@ -9,7 +9,7 @@ import type { PublishedContent, PublishedProperty, RequestMember, ValueOptions }
 /** Where a value came from, as the code that resolved it says. */
 export type ValueSource =
   | { from: 'own' | 'language'; property: PublishedProperty }
-  | { from: 'ancestor'; property: PublishedProperty; page: string }
+  | { from: 'ancestor'; property: PublishedProperty; page: PublishedContent }
   | { from: 'default' | 'nothing' }
 
 export type SaysSource = (source: ValueSource) => void

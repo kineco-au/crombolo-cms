@@ -10,7 +10,7 @@
 import { type FieldError, isFileTreeAlias, type Product, type TemporaryOrder } from '@crombolo/core'
 import type { PropertiesFor } from './definitions.ts'
 import { heldByShop, resolving, type SaysSource, type ValueSource } from './developer-reads.ts'
-import { currentReads } from './developer-render.ts'
+import { currentFields, currentReads } from './developer-render.ts'
 import type { RawHtml } from './html.ts'
 import type { MediaWithCrops } from './media.ts'
 import type { MenuItem } from './menus.ts'
@@ -232,8 +232,22 @@ export class PublishedContent<Properties = any> {
   }
 
   #read(alias: string, options: ValueOptions, now = false): unknown {
+    const reading = now ? 'now' : 'value'
+    const read = currentFields()
+    if (!read) return this.#resolve(alias, options, reading)
     const said = currentReads()?.value(this, alias, options)
-    return this.#resolve(alias, options, now ? 'now' : 'value', said)
+    let page: PublishedContent = this
+    const value = this.#resolve(alias, options, reading, (source) => {
+      if (source.from === 'ancestor') page = source.page
+      said?.(source)
+    })
+    read.fields.read(
+      { kind: 'page', key: page.key, type: page.contentType.alias, culture: this.#culture },
+      alias,
+      value,
+      read.by,
+    )
+    return value
   }
 
   #resolve(alias: string, options: ValueOptions, reading: Reading, said?: SaysSource): unknown {
@@ -272,9 +286,7 @@ export class PublishedContent<Properties = any> {
           if (found !== null && found !== undefined && found !== '') {
             if (source)
               said?.(
-                source.from === 'own'
-                  ? { ...source, from: 'ancestor', page: ancestor.name }
-                  : source,
+                source.from === 'own' ? { ...source, from: 'ancestor', page: ancestor } : source,
               )
             return found
           }

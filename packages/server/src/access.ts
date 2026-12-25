@@ -104,16 +104,24 @@ export function createNodeLookup(db: Db): NodeLookup {
 }
 
 /** Story 721: where a page a workspace made sits, as `documents` answers for Main's. */
-export async function workspaceDocumentChain(
+export const workspaceDocumentChain = (db: Db, workspaceId: number, key: string) =>
+  chainMadeIn(db, workspaceId, key, ObjectTypes.WorkspaceDocument)
+
+/** As `workspaceDocumentChain`, of a Library item. */
+export const workspaceElementChain = (db: Db, workspaceId: number, key: string) =>
+  chainMadeIn(db, workspaceId, key, ObjectTypes.WorkspaceElement)
+
+async function chainMadeIn(
   db: Db,
   workspaceId: number,
   key: string,
+  objectType: string,
 ): Promise<NodeChain | undefined> {
   if (!/^[0-9a-f-]{32,36}$/i.test(key)) return undefined
   const rows = await db.q
     .selectFrom('node')
     .select(['id', 'unique_id', 'path', 'trashed'])
-    .where('node_object_type', '=', ObjectTypes.WorkspaceDocument)
+    .where('node_object_type', '=', objectType)
     .where('workspace_id', '=', workspaceId)
     .where('unique_id', '=', normaliseUuid(key))
     .execute()

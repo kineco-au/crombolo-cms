@@ -217,7 +217,13 @@ describe('the page’s properties', () => {
     // Asked for twice: the time that gave something is what the page shows.
     expect(of.seo).toEqual({ value: 'Baked daily', from: 'language', culture: 'en-US' })
     expect(of.showBanner).toEqual({ value: true, from: 'default' })
-    expect(of.phone).toEqual({ value: '555', from: 'ancestor', culture: null, page: 'Inicio' })
+    expect(of.phone).toEqual({
+      value: '555',
+      from: 'ancestor',
+      culture: null,
+      page: 'Inicio',
+      pageKey: HOME as string,
+    })
     // Not asked for, so as `value()` reads it.
     expect(of.unread).toEqual({ value: null, from: 'nothing' })
   })

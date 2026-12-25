@@ -7,6 +7,7 @@ import { hasSection, type Principal } from '@crombolo/api-management/domain'
 import {
   DEVELOPER_REPORT_VERSION,
   type DeveloperReport,
+  type PageTools,
   type ReportComponent,
   type ReportData,
   type ReportDrawing,
@@ -36,6 +37,7 @@ import {
 import type { CromboloConfig } from './config.ts'
 import type { TypeChecks, TypeFindings } from './live-reload.ts'
 import { logger } from './logging.ts'
+import { fieldsOfTypes, type PageToolsAsked, pageToolsOf } from './page-tools.ts'
 import { postsOf } from './post-activity.ts'
 import type { RemoteContext } from './remote-context.ts'
 import { reportHead } from './report-head.ts'
@@ -69,6 +71,15 @@ export function developerToolsRefusal(
   if (!hasSection(principal, 'code'))
     return { code: 'forbidden', title: 'Looking into what drew a page needs the Code permission.' }
   return undefined
+}
+
+/** Why someone may not have Page tools at all (story 582): they work on no page. */
+export function pageToolsRefusal(
+  principal: Principal,
+): { code: string; title: string } | undefined {
+  return hasSection(principal, 'site')
+    ? undefined
+    : { code: 'forbidden', title: 'Page tools need the Content permission.' }
 }
 
 /** Marks each component whose file the workspace changed. */
@@ -195,12 +206,17 @@ async function withEveryProperty(
   return { ...(await filled(data, page.type)), blocks }
 }
 
-export interface DeveloperRenderAsked {
+export interface PageRenderAsked {
   principal: Principal
   page: { key: string; name: string; type: string; culture: string | null; url: string | null }
   workspace?: Pick<Workspace, 'id' | 'key' | 'name'>
   /** The page's languages and their addresses, which its head should link to. */
   versions?: readonly LanguageVersion[]
+}
+
+export interface DeveloperRenderAsked extends PageRenderAsked {
+  /** What an editor is shown of the page, in a preview. */
+  tools?: PageTools
   /** What its code and Crombolo wrote as it was drawn. */
   lines: LineRecorder
   route?: ReportRoute
@@ -209,6 +225,75 @@ export interface DeveloperRenderAsked {
   /** Whether the report waits for one that is running; else it is put right once that is done. */
   waits?: boolean
 }
+
+/** What drew a page, as far as someone who edits it is told (story 582). */
+export type PageReport = Pick<DeveloperReport, 'version' | 'id' | 'made' | 'status'> & {
+  page: Pick<DeveloperReport['page'], 'key' | 'name' | 'culture'>
+  workspace: DeveloperReport['workspace']
+  tools: PageTools
+}
+
+const statusOf = (result: DeveloperRenderResult): DeveloperReport['status'] =>
+  result.status === 'ok'
+    ? 'drawn'
+    : result.status === 'outcome' || result.status === 'noTemplate'
+      ? result.status
+      : 'failed'
+
+/** What Page tools shows of a developer render, but for what `mayOpen` refuses. */
+export async function toolsOf(
+  db: Db,
+  result: DeveloperRenderResult,
+  { page, workspace, versions = [] }: PageRenderAsked,
+  mayOpen: PageToolsAsked['mayOpen'],
+): Promise<PageTools> {
+  const { data, fields } = result.drawn ?? {}
+  return pageToolsOf({
+    page,
+    ...(data ? { data } : {}),
+    ...(fields ? { fields } : {}),
+    ...(result.status === 'ok' ? { head: await reportHead(db, result.html, versions) } : {}),
+    typeOf: fieldsOfTypes(
+      new ContentTypeRepository(
+        db,
+        workspace ? { workspace: { id: workspace.id, key: workspace.key } } : {},
+      ),
+    ),
+    mayOpen,
+  })
+}
+
+/** Keeps for someone without Code what Page tools shows them, and nothing else of the render. */
+export async function keepPageReport(
+  db: Db,
+  result: DeveloperRenderResult,
+  { principal, page: { key, name, culture }, workspace }: PageRenderAsked,
+  tools: PageTools,
+): Promise<string> {
+  const report: PageReport = {
+    version: DEVELOPER_REPORT_VERSION,
+    id: crypto.randomUUID(),
+    made: new Date().toISOString(),
+    page: { key, name, culture },
+    workspace: workspace ? { key: workspace.key, name: workspace.name } : null,
+    status: statusOf(result),
+    tools,
+  }
+  await keepDeveloperReport(db, principal.id, report)
+  return report.id
+}
+
+/** A kept report as someone without Code is told it: they may have had Code when it was made. */
+const forEditors = ({
+  version,
+  id,
+  made,
+  status,
+  page: { key, name, culture },
+  workspace,
+  tools,
+}: DeveloperReport | PageReport): PageReport | undefined =>
+  tools && { version, id, made, status, page: { key, name, culture }, workspace, tools }
 
 /**
  * The report of a developer render, kept for whoever asked for it; undefined for a render that
@@ -239,12 +324,7 @@ export async function keepReport(
     made: new Date().toISOString(),
     page,
     workspace: workspace ? { key: workspace.key, name: workspace.name } : null,
-    status:
-      result.status === 'ok'
-        ? 'drawn'
-        : result.status === 'outcome' || result.status === 'noTemplate'
-          ? result.status
-          : 'failed',
+    status: statusOf(result),
     ...(result.status === 'outcome'
       ? {
           outcome: {
@@ -262,6 +342,7 @@ export async function keepReport(
     ...(drawn?.timing ? { timing: drawn.timing } : {}),
     ...(result.status === 'ok' ? { head: await reportHead(db, result.html, versions) } : {}),
     ...(route ? { route } : {}),
+    ...(asked.tools ? { tools: asked.tools } : {}),
   }
   // The check reads the site's own files, which a workspace that changed any does not draw from.
   const types =
@@ -310,7 +391,7 @@ export function createDeveloperTools(options: DeveloperToolsOptions) {
   const { db, config } = options
   const problem = (status: number, body: { code: string; title: string }) =>
     Response.json({ status, ...body }, { status, headers: { 'cache-control': 'no-store' } })
-  const answer = (report: DeveloperReport) =>
+  const answer = (report: DeveloperReport | PageReport) =>
     Response.json(report, { headers: { 'cache-control': 'private, no-store' } })
 
   return {
@@ -349,9 +430,10 @@ export function createDeveloperTools(options: DeveloperToolsOptions) {
 
     /** `GET <backoffice>/crombolo/api/preview/report/<id>`: their own, while it is kept. */
     async report(principal: Principal, id: string): Promise<Response> {
-      const refusal = developerToolsRefusal(config, principal)
+      const refusal = pageToolsRefusal(principal)
       if (refusal) return problem(403, refusal)
-      const report = await developerReport<DeveloperReport>(db, principal.id, id)
+      const kept = await developerReport<DeveloperReport | PageReport>(db, principal.id, id)
+      const report = kept && (developerToolsRefusal(config, principal) ? forEditors(kept) : kept)
       return report
         ? answer(report)
         : problem(404, { code: 'not-found', title: 'There is no such report' })

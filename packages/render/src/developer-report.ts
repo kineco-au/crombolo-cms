@@ -385,7 +385,7 @@ export async function drawnData(content: PublishedContent, drawing: Drawing): Pr
         value: writer.value(alias, value),
         from: source.from,
         ...(culture === undefined ? {} : { culture }),
-        ...('page' in source ? { page: source.page } : {}),
+        ...('page' in source ? { page: source.page.name, pageKey: source.page.key } : {}),
       }
     })
   const element = async (one: PublishedElement, key: string): Promise<ReportElement> => ({

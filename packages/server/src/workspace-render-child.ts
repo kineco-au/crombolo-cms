@@ -457,12 +457,15 @@ async function contentOf(message: CrossedPage & { draft?: boolean }) {
   if (!cache || !db || !schema || !workspace) return undefined
   if (message.node) {
     const snapshot = await cache.snapshot()
+    const node = revivedNode(message.node)
     return contentForNode(
-      revivedNode(message.node),
+      node,
       message.url ?? `/${message.node.key}`,
       message.culture,
       snapshot.languages,
-    ).withValueContext(await cache.valueContext(message.culture))
+    )
+      .withValueContext(await cache.valueContext(message.culture))
+      .withAncestors(await cache.ancestorsOf(node, message.culture))
   }
   const published = await cache.byKey(message.key, message.culture)
   if (!message.draft) return published
@@ -474,7 +477,9 @@ async function contentOf(message: CrossedPage & { draft?: boolean }) {
     published?.url ?? `/${draft.key}`,
     message.culture,
     snapshot.languages,
-  ).withValueContext(await cache.valueContext(message.culture))
+  )
+    .withValueContext(await cache.valueContext(message.culture))
+    .withAncestors(await cache.ancestorsOf(draft, message.culture))
 }
 
 async function render(message: ChildRender) {

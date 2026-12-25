@@ -22,6 +22,13 @@ export function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (character) => ESCAPES[character] as string)
 }
 
+/** What `escapeHtml` was given. */
+export const unescapeHtml = (html: string): string =>
+  html.replace(
+    /&(?:amp|lt|gt|quot|#39);/g,
+    (entity) => Object.entries(ESCAPES).find(([, written]) => written === entity)?.[0] ?? entity,
+  )
+
 /** Elements that must not be given a closing tag. */
 export const VOID_ELEMENTS = new Set([
   'area',

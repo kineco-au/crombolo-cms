@@ -569,6 +569,7 @@ export class Renderer {
       timing: drawnTiming(drawing, ms, listedAs),
       data: await drawnData(content, drawing),
       missed: drawnMissed(drawing, found),
+      fields: drawing.fields.report,
       template: file
         ? { file: this.#onSite(this.#shownPath(file)) }
         : { file: null, extension: template.split('/')[0] as string },

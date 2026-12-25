@@ -6,6 +6,7 @@
 import type { ReportPost } from './developer-activity.ts'
 import type { ReportLogs } from './developer-logs.ts'
 import type { MiddlewareStage } from './middleware.ts'
+import type { PageTools } from './page-tools.ts'
 import type { ReportHead } from './report-head.ts'
 import type { ReportProblem, ReportProblems } from './report-problems.ts'
 import { namesASecret } from './secret-names.ts'
@@ -114,8 +115,9 @@ export interface ReportProperty {
   from: ReportSource
   /** The language the value is in, null for all of them; absent for a default and for nothing. */
   culture?: string | null
-  /** The page above that it came from. */
+  /** The page above that it came from, and its key. */
   page?: string
+  pageKey?: string
 }
 
 export interface ReportElement {
@@ -241,6 +243,34 @@ export interface DeveloperReport {
   problems?: ReportProblems
   /** What its head says (story 807); absent where no page was drawn. */
   head?: ReportHead
+  /** What someone who edits the page is shown of it (story 582), in a preview's report. */
+  tools?: PageTools
+}
+
+/** A field, or a whole block or page where it names none, that part of a page came from (story 582). */
+export interface ReportFieldTarget {
+  kind: 'page' | 'element'
+  /** The page's or Library item's; null for one that could not be told. */
+  key: string | null
+  /** Its type's alias. */
+  type: string | null
+  culture: string | null
+  /** The blocks it is in, the outermost first, each with the field that holds it. */
+  blocks: Array<{ alias: string; key: string; type: string | null }>
+  alias?: string
+  /** What the field said, where it is in no block. */
+  said?: string
+  /** The field is one of the innermost block's settings: the alias of their type. */
+  settings?: string | null
+}
+
+/** Which field each marked part of a page came from: as `<!--f:12-->` before it and `<!--/f:12-->` after. */
+export interface ReportFields {
+  targets: ReportFieldTarget[]
+  /** The place in `targets` of each mark's, by the mark's number less one. */
+  marks: number[]
+  /** The same, of what the head says, by its text. */
+  head: { [text: string]: number }
 }
 
 /** What a render hands back for its report: all but what the server knows. */
@@ -250,13 +280,14 @@ export type DrawnReport = Pick<
 > & {
   template?: ReportRoute['template']
   outcomeBy?: number
+  fields?: ReportFields
   /** What its components said was missing as they drew. */
   missed?: ReportProblem[]
 }
 
 // ------------------------------------------------------------------ markers
 
-const MARKER = /<!--\/?c:\d+-->/g
+const MARKER = /<!--\/?[cf]:\d+-->/g
 
 /** A developer render's page as any other render draws it. */
 export const withoutMarkers = (html: string): string => html.replace(MARKER, '')

@@ -35,6 +35,7 @@ import {
   type Principal,
   type ServerEvent,
 } from '@crombolo/api-management'
+import { grantedOn, mayChangeAt } from '@crombolo/api-management/domain'
 import {
   AuthService,
   AuthStore,
@@ -78,6 +79,7 @@ import {
   contractPathFor,
   DEFAULT_UPLOAD_SETTINGS,
   DELIVERY_API_PREFIX,
+  ElementPermissions,
   FILE_BODY_ALIAS,
   FILE_CONTENT_TYPE_ALIAS,
   fileKindOf,
@@ -212,7 +214,7 @@ import {
 import { formComponentFiles, loadSchemaDirectory, type SyncReport } from '@crombolo/schema'
 import { choicesFor } from '@crombolo/transfer'
 import type { Server } from 'bun'
-import { createNodeLookup, workspaceDocumentChain } from './access.ts'
+import { createNodeLookup, workspaceDocumentChain, workspaceElementChain } from './access.ts'
 import { actionScaffold, componentSources } from './action-modules.ts'
 import {
   ACTION_FLASH_COOKIE,
@@ -282,14 +284,18 @@ import { type PageSharing, type RouteAsked, reportRoute, sentAfter } from './dev
 import {
   createDeveloperTools,
   developerToolsRefusal,
+  keepPageReport,
   keepReport,
   keepReported,
+  pageToolsRefusal,
   type ReportedPage,
   TYPE_CHECK_IDLE_SECONDS,
+  toolsOf,
   waitsForTypes,
 } from './developer-tools.ts'
 import { answerInbox, createInbox, INBOX_CHANGED_EVENT } from './inbox.ts'
 import { createPageCommentRoutes } from './page-comments-routes.ts'
+import { markedFor, type PageToolsAsked } from './page-tools.ts'
 import { RELEASES_CHANGED_EVENT } from './releases-list.ts'
 import { askFor, goesAheadOf, inTheWayResponse, watchScheduled } from './scheduled-in-main.ts'
 import { createTranslationRoutes } from './translation-routes.ts'
@@ -2267,20 +2273,24 @@ export async function createServer(
   const previewActivityPath = `${paths.pluginPath}/api/preview/activity`
   const developerSwitchPath = `${paths.pluginPath}/api/preview/developer-tools`
 
-  /** Story 800: the back office a preview's developer tools were turned on from, by this user. */
+  /** Story 800: the back office a preview's Page tools were turned on from, by this user. */
   const developerOffice = (request: Request, user: Principal): string | undefined =>
-    developerToolsRefusal(config, user)
+    pageToolsRefusal(user)
       ? undefined
       : developerToolsOffice(readCookie(request, DEVELOPER_TOOLS_COOKIE), user.id, verifyDeferred)
 
-  /** Story 800: whether this user may have the developer tools, and has them on; `PUT { on }` chooses. */
+  /** Story 800: whether this user may have Page tools, with what Code sees of a page, and has them on; `PUT { on }` chooses. */
   async function switchDeveloperTools(request: Request, principal: Principal): Promise<Response> {
     const answer = (on: boolean, headers: HeadersInit = {}) =>
       Response.json(
-        { allowed: refusal === undefined, on },
+        {
+          allowed: refusal === undefined,
+          code: developerToolsRefusal(config, principal) === undefined,
+          on,
+        },
         { headers: { 'cache-control': 'no-store', ...headers } },
       )
-    const refusal = developerToolsRefusal(config, principal)
+    const refusal = pageToolsRefusal(principal)
     if (request.method === 'GET') return answer(developerOffice(request, principal) !== undefined)
     if (request.method !== 'PUT') return new Response('Method Not Allowed', { status: 405 })
     const { on } = (await request.json().catch(() => ({}))) as { on?: unknown }
@@ -2550,7 +2560,9 @@ export async function createServer(
       published?.url ?? `/${draft.key}`,
       culture,
       snapshot.languages,
-    ).withValueContext(await cache.valueContext(culture))
+    )
+      .withValueContext(await cache.valueContext(culture))
+      .withAncestors(await cache.ancestorsOf(draft, culture))
     return {
       content,
       contentTypeAlias: draft.contentTypeAlias,
@@ -4121,8 +4133,7 @@ export async function createServer(
     // The progressive-enhancement script. A site adds it to a layout; a form
     // works without it, so nothing emits it automatically.
     if (pathname === FORM_SCRIPT_PATH) return siteScript(FORM_SCRIPT)
-    if (pathname === DEVELOPER_SCRIPT_PATH && config.developerTools)
-      return siteScript(DEVELOPER_SCRIPT)
+    if (pathname === DEVELOPER_SCRIPT_PATH) return siteScript(DEVELOPER_SCRIPT)
 
     // Story 751: a page open since before 0.109.0 posts its form here, and is told so.
     if (pathname.startsWith(FORMS_BEFORE_PATH) && request.method === 'POST')
@@ -6110,7 +6121,8 @@ export async function createServer(
     return switchDeveloperTools(request, principal)
   }
   const apiPreviewReport: PluginApiHandler = async ({ request, pathname }) => {
-    // Non-contract, Code: what drew a page, for whoever asked for it (story 799).
+    // Non-contract, Content: what drew a page, for whoever asked for it (story 799), and without Code
+    // what of it an editor is told (story 582).
     if (pathname.startsWith(`${previewReportPath}/`)) {
       const principal = await authenticate(request)
       if (!principal) return new Response('Unauthorized', { status: 401 })
@@ -9059,17 +9071,32 @@ export async function createServer(
     const result = await lines.run(() => render({ developer: true }))
     const shown = workspaceSiteScope.getStore()?.workspace
     const workspace = shown && (await new WorkspaceRepository(db).byId(shown.id))
+    const about = {
+      principal: editor,
+      page: reportedPage(page),
+      versions: await versionsOf(request, page.content.key),
+      ...(workspace ? { workspace } : {}),
+    }
+    const tools = await toolsOf(db, result, about, mayOpenIn(editor, workspace))
+    const code = developerToolsRefusal(config, editor) === undefined
+    const marked =
+      result.status === 'ok' ? { ...result, html: markedFor(result.html, tools, code) } : result
+    if (!code) {
+      developerPages.set(request, {
+        report: await keepPageReport(db, result, about, tools),
+        office,
+      })
+      return marked
+    }
     const asked = new URL((siteRequestAsked.getStore() ?? request).url)
     const reported = await keepReport(
       db,
       result,
       {
-        principal: editor,
+        ...about,
         lines,
-        page: reportedPage(page),
-        versions: await versionsOf(request, page.content.key),
         types: reportTypes,
-        ...(workspace ? { workspace } : {}),
+        tools,
         route: await routeReported(request, await requestPlace(request), {
           page,
           result,
@@ -9086,8 +9113,31 @@ export async function createServer(
     )
     if (reported) developerPages.set(request, { report: reported.report.id, office, reported })
     if (reported && run) run.reported = reported
-    return result
+    return marked
   }
+
+  /**
+   * Story 582: what a page or Library item is called that a preview shows something of, or
+   * undefined where this person may not open it.
+   */
+  const mayOpenIn =
+    (principal: Principal, workspace: { id: number } | undefined): PageToolsAsked['mayOpen'] =>
+    async ({ kind, key, culture }) => {
+      if (kind === 'page') {
+        if (!(await mayReadDraft(principal, key, workspace))) return undefined
+        return (await cache.byKey(key, culture))?.name
+      }
+      const chain =
+        (await nodeLookup.elements([key])).get(key.toLowerCase()) ??
+        (workspace && (await workspaceElementChain(db, workspace.id, key)))
+      if (
+        !chain ||
+        !mayChangeAt(principal, 'element', chain.chain, [], chain.trashed) ||
+        !grantedOn(principal, 'element', chain.chain).has(ElementPermissions.Read)
+      )
+        return undefined
+      return (await cache.valueContext(culture))?.element?.(key)?.name ?? undefined
+    }
 
   /** The back office whose developer tools a preview's page is drawn for; undefined for none. */
   const drawnForTools = (request: Request, editor: Principal): string | undefined =>
@@ -9127,7 +9177,7 @@ export async function createServer(
     )
 
   /** The developer renders answering a request now, for the script each carries (story 800). */
-  const developerPages = new WeakMap<Request, DeveloperPage & { reported: ReportedPage }>()
+  const developerPages = new WeakMap<Request, DeveloperPage & { reported?: ReportedPage }>()
 
   const reportedPage = ({
     content,
@@ -9613,9 +9663,9 @@ export async function createServer(
     if (node.cultures.length > 0 && !culture)
       culture = snapshot.defaultCulture ?? node.cultures[0] ?? null
     const content = markScratchContent(
-      contentForNode(node, url ?? `/${key}`, culture, snapshot.languages).withValueContext(
-        await cache.valueContext(culture),
-      ),
+      contentForNode(node, url ?? `/${key}`, culture, snapshot.languages)
+        .withValueContext(await cache.valueContext(culture))
+        .withAncestors(await cache.ancestorsOf(node, culture)),
       node,
     )
     const editor = preview ? await editorOf(request) : undefined

@@ -1,9 +1,9 @@
 /**
- * The developer tools in a preview (story 800): the switch's cookie, which previews honour it, and
- * the script a developer render carries. The script finds the numbered comments, outlines what is
- * between them and says which is under the pointer. It answers the back office's origin alone, and
- * sends a comment's number and rectangle, that something was posted, and nothing of the page.
- * docs/rendering.md, "Developer tools in preview".
+ * Page tools in a preview (story 800): the switch's cookie, which previews honour it, and the
+ * script a developer render carries. The script finds the numbered comments, of components and of
+ * fields (story 582), outlines what is between them and says which is under the pointer. It answers
+ * the back office's origin alone, and sends a comment's number and rectangle, that something was
+ * posted, and nothing of the page. docs/rendering.md, "Page tools".
  */
 
 import { ACTIONS_PATH } from '@crombolo/common'
@@ -77,7 +77,7 @@ export async function withDeveloperScript(
 }
 
 /** Styled through the CSSOM and never `innerHTML`, so a strict content security policy allows it. */
-export const DEVELOPER_SCRIPT = String.raw`/* crombolo: developer tools in preview */
+export const DEVELOPER_SCRIPT = String.raw`/* crombolo: page tools in preview */
 (() => {
   const { report, office } = document.currentScript.dataset
   const parent = window.parent
@@ -89,16 +89,16 @@ export const DEVELOPER_SCRIPT = String.raw`/* crombolo: developer tools in previ
   const say = (does, more) => parent.postMessage({ crombolo: NAME, does, ...more }, office)
 
   let marks
-  /** Each drawing's two comments by its number, in the page's order. */
+  /** Each mark's two comments, in the page's order: a drawing's by its number, a field's by 'f' and its. */
   const found = () => {
     if (marks) return marks
     const open = new Map()
     const walker = document.createTreeWalker(document, 128)
     while (walker.nextNode()) {
       const node = walker.currentNode
-      const said = /^(\/?)c:(\d+)$/.exec(node.data)
+      const said = /^(\/?)([cf]):(\d+)$/.exec(node.data)
       if (!said) continue
-      const id = Number(said[2])
+      const id = said[2] === 'f' ? 'f' + said[3] : Number(said[3])
       const mark = open.get(id)
       if (!said[1] && !mark) open.set(id, { from: node })
       else if (said[1] && mark && !mark.to) mark.to = node
@@ -134,12 +134,23 @@ export const DEVELOPER_SCRIPT = String.raw`/* crombolo: developer tools in previ
 
   const before = (a, b) => (a.compareDocumentPosition(b) & 4) !== 0
 
-  /** The innermost drawing at a point: the last to open of those round it. */
+  const isField = (id) => typeof id === 'string'
+
+  /** The innermost drawing at a point, or field where those are picked: the last to open of those round it. */
   const at = (x, y) => {
-    const target = document.elementsFromPoint(x, y).find((one) => one !== host)
-    if (!target) return null
+    const under = document.elementsFromPoint(x, y).filter((one) => one !== host)
+    // A picture behind something with nothing of its own, such as a tint, is what is picked.
+    for (const target of mode === 'fields' ? under : under.slice(0, 1)) {
+      const inside = innermost(target, x, y)
+      if (inside !== null) return inside
+    }
+    return null
+  }
+
+  const innermost = (target, x, y) => {
     let inside = null
     for (const [id, mark] of found()) {
+      if (isField(id) !== (mode === 'fields')) continue
       const round = before(mark.from, target) && before(target, mark.to)
       // Text with no element of its own is told by where it is.
       const text = () =>
@@ -159,6 +170,7 @@ export const DEVELOPER_SCRIPT = String.raw`/* crombolo: developer tools in previ
   shield.style.cssText = 'position:fixed;inset:0;cursor:crosshair'
 
   let mode = 'off'
+  const picks = () => mode === 'pick' || mode === 'fields'
   let shown = []
   let dashed = false
 
@@ -182,11 +194,11 @@ export const DEVELOPER_SCRIPT = String.raw`/* crombolo: developer tools in previ
   }
 
   const draw = () => {
-    const outlines = shown.flatMap(({ id, label }) => {
-      const box = boxOf(id)
+    const outlines = shown.flatMap(({ id, label, field }) => {
+      const box = boxOf(field ? 'f' + id : id)
       return box ? [outline(box, label)] : []
     })
-    const parts = mode === 'pick' ? [shield, ...outlines] : outlines
+    const parts = picks() ? [shield, ...outlines] : outlines
     root.replaceChildren(...parts)
     if (parts.length === 0) host.remove()
     else if (!host.isConnected) document.documentElement.append(host)
@@ -194,7 +206,7 @@ export const DEVELOPER_SCRIPT = String.raw`/* crombolo: developer tools in previ
 
   let drawing = false
   const redraw = () => {
-    if (drawing || (shown.length === 0 && mode !== 'pick')) return
+    if (drawing || (shown.length === 0 && !picks())) return
     drawing = true
     requestAnimationFrame(() => {
       drawing = false
@@ -235,9 +247,16 @@ export const DEVELOPER_SCRIPT = String.raw`/* crombolo: developer tools in previ
       const id = at(point.x, point.y)
       if (id === over) return
       over = id
-      say('over', { id, rect: id === null ? null : boxOf(id) })
+      tell('over', id)
     })
   }
+  /** Says something of a mark: a field's by its number and that it is one. */
+  const tell = (does, id) =>
+    say(does, {
+      id: isField(id) ? Number(id.slice(1)) : id,
+      rect: id === null ? null : boxOf(id),
+      ...(mode === 'fields' ? { field: true } : {}),
+    })
   window.addEventListener(
     'pointermove',
     (event) => {
@@ -250,18 +269,39 @@ export const DEVELOPER_SCRIPT = String.raw`/* crombolo: developer tools in previ
     point = undefined
     if (mode === 'off' || over === null) return
     over = null
-    say('over', { id: null, rect: null })
+    tell('over', null)
   })
 
+  /** The fields' parts by the keyboard: Tab goes from one to the next and out at the end, Enter picks. */
+  let reached = null
+  const step = (event) => {
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      say('stop')
+    }
+    if ((event.key === 'Enter' || event.key === ' ') && reached !== null) tell('pick', reached)
+    if (event.key !== 'Tab') return
+    const all = [...found().keys()].filter((id) => isField(id) && boxOf(id))
+    const at = all.indexOf(reached)
+    const next = event.shiftKey ? (at < 0 ? all.length : at) - 1 : at + 1
+    reached = all[next] ?? null
+    if (reached !== null) {
+      event.preventDefault()
+      reveal(reached)
+    }
+    tell('over', reached)
+  }
+
   const hold = (event) => {
-    if (mode !== 'pick') return
+    if (!picks()) return
+    if (mode === 'fields' && event.type === 'keydown') step(event)
     if (event.type.startsWith('key') && event.key !== 'Enter' && event.key !== ' ') return
     event.preventDefault()
     event.stopImmediatePropagation()
     // A click the keyboard made is at no place.
     if (event.type !== 'click' || event.detail === 0) return
     const id = at(event.clientX, event.clientY)
-    if (id !== null) say('pick', { id, rect: boxOf(id) })
+    if (id !== null || mode === 'fields') tell('pick', id)
   }
   for (const type of ['click', 'auxclick', 'dblclick', 'mousedown', 'mouseup', 'pointerdown', 'pointerup', 'keydown', 'keyup', 'submit'])
     window.addEventListener(type, hold, true)
@@ -293,6 +333,7 @@ export const DEVELOPER_SCRIPT = String.raw`/* crombolo: developer tools in previ
     if (said.does === 'mode') {
       mode = said.mode
       over = null
+      reached = null
       draw()
       look()
     }
@@ -300,7 +341,7 @@ export const DEVELOPER_SCRIPT = String.raw`/* crombolo: developer tools in previ
       shown = said.shown
       dashed = said.dashed === true
       draw()
-      if (said.scroll && shown[0]) reveal(shown[0].id)
+      if (said.scroll && shown[0]) reveal(shown[0].field ? 'f' + shown[0].id : shown[0].id)
     }
   })
   window.addEventListener('pageshow', (event) => {

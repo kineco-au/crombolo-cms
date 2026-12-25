@@ -32,6 +32,7 @@ import {
   SINGLE_MEDIA_PICKER_EDITOR_ALIAS,
 } from '@crombolo/core'
 import type { PropertiesFor } from './definitions.ts'
+import { currentFields } from './developer-render.ts'
 import { RawHtml } from './html.ts'
 import { ImageCropperValue, MediaWithCrops, PublishedMedia } from './media.ts'
 import type { PublishedProperty } from './model.ts'
@@ -197,7 +198,18 @@ export class PublishedElement {
   value(alias: string): unknown {
     const property = this.properties.find((p) => p.alias === alias)
     if (!property) return null
-    return convertValue(property.editorAlias, property.value, this.#context, property.config)
+    return this.#read(
+      alias,
+      convertValue(property.editorAlias, property.value, this.#context, property.config),
+    )
+  }
+
+  /** A value as it is given, noted in a developer render as this field's (story 582). */
+  #read<T>(alias: string, value: T): T {
+    const read = currentFields()
+    const holder = read?.fields.holderOf(this)
+    if (read && holder) read.fields.read(holder, alias, value, read.by)
+    return value
   }
 
   /** A product or collection picker's references as stored, without asking the shop (story 567). */
@@ -214,7 +226,9 @@ export class PublishedElement {
   text(alias: string): string {
     const property = this.properties.find((p) => p.alias === alias)
     if (!property) return ''
-    return textOf(convertValueNow(property.editorAlias, property.value, this.#context))
+    return textOf(
+      this.#read(alias, convertValueNow(property.editorAlias, property.value, this.#context)),
+    )
   }
 
   /** A rich-text value, marked so the renderer does not escape it; a promise when it links to media. */

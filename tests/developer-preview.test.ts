@@ -1,6 +1,6 @@
 /**
  * Story 800: the developer tools' switch, and the preview it changes. Kept signed for one person
- * and honoured for them alone, signed in with Code, in the preview's own frame: a preview link, a
+ * and honoured for them alone, in the preview's own frame: a preview link, a
  * workspace's site, a tab of its own and the live site are drawn as ever, as is a preview with the
  * switch off. On, the page carries numbers, a report's id and one script; the report says the rest.
  */
@@ -174,7 +174,7 @@ describe('a preview', () => {
 
   test('off, is what it is on a site without the tools, and keeps no report', async () => {
     await enter(home)
-    expect(await (await h.call(SWITCH)).json()).toEqual({ allowed: true, on: false })
+    expect(await (await h.call(SWITCH)).json()).toEqual({ allowed: true, code: true, on: false })
     const off = await framed(`/${home}`)
     const html = await off.text()
     h.server.config.developerTools = false
@@ -195,9 +195,9 @@ describe('a preview', () => {
     await enter(home)
     const off = await (await framed(`/${home}`)).text()
     const turned = await turn(true)
-    expect(await turned.json()).toEqual({ allowed: true, on: true })
+    expect(await turned.json()).toEqual({ allowed: true, code: true, on: true })
     expect(turned.headers.get('set-cookie')).toContain('HttpOnly')
-    expect(await (await h.call(SWITCH)).json()).toEqual({ allowed: true, on: true })
+    expect(await (await h.call(SWITCH)).json()).toEqual({ allowed: true, code: true, on: true })
 
     const response = await framed(`/${home}`)
     expect(response.headers.get('cache-control')).toBe('private, no-store')
@@ -219,7 +219,7 @@ describe('a preview', () => {
     // A page's address draws its draft too, as a link followed in the frame asks for it.
     expect(tag(await (await framed('/')).text())).not.toBeNull()
 
-    expect(await (await turn(false)).json()).toEqual({ allowed: true, on: false })
+    expect(await (await turn(false)).json()).toEqual({ allowed: true, code: true, on: false })
     expect(await (await framed(`/${home}`)).text()).toBe(off)
   })
 
@@ -273,10 +273,13 @@ describe('a preview', () => {
     expect(await linked.text()).not.toContain('<!--c:')
     expect(await kept()).toBe(before)
 
-    // Someone else's cookie, and someone without Code who has one of their own.
+    // Someone else's cookie.
     const writer = await signInAsGroup(h, 'writer')
-    expect(await (await writer.call(SWITCH)).json()).toEqual({ allowed: false, on: false })
-    expect((await turn(true, writer)).status).toBe(403)
+    expect(await (await writer.call(SWITCH)).json()).toEqual({
+      allowed: true,
+      code: false,
+      on: false,
+    })
     const theirs = `${writer.cookie()}; UMB_PREVIEW=preview; ${tools}`
     expect(await (await visit(`/${home}`, theirs)).text()).not.toContain('<!--c:')
     expect((await h.server.fetch(new Request(`${ORIGIN}${SWITCH}`))).status).toBe(401)
@@ -297,16 +300,14 @@ describe('a preview', () => {
     await turn(false)
   })
 
-  test('loads its script as a file, on a site with the tools', async () => {
+  test('loads its script as a file, on any site', async () => {
     const served = await h.server.fetch(new Request(`${ORIGIN}${DEVELOPER_SCRIPT_PATH}`))
     expect(served.headers.get('content-type')).toContain('text/javascript')
     expect(await served.text()).toBe(DEVELOPER_SCRIPT)
     h.server.config.developerTools = false
     try {
-      await turn(true)
-      const gone = await h.server.fetch(new Request(`${ORIGIN}${DEVELOPER_SCRIPT_PATH}`))
-      expect(gone.status).toBe(404)
-      expect(await (await h.call(SWITCH)).json()).toEqual({ allowed: false, on: false })
+      const still = await h.server.fetch(new Request(`${ORIGIN}${DEVELOPER_SCRIPT_PATH}`))
+      expect(still.status).toBe(200)
     } finally {
       h.server.config.developerTools = true
     }
