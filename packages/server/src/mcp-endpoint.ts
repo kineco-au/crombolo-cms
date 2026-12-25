@@ -3,7 +3,8 @@
  * through OAuth, calls the site's commands as tools over streamable HTTP. Each
  * call is a `crombolo` process of its own in the site's folder, acting as the
  * person through the agent's token. The server never loads the CLI: the tools
- * themselves come from it too, as data. docs/mcp.md.
+ * themselves come from it too, as data. What answers an agent is loaded at the first
+ * one's request (story 821). docs/mcp.md.
  */
 import {
   type AgentToolSet,
@@ -14,12 +15,16 @@ import {
   type ResolvedAgent,
   type UserRow,
 } from '@crombolo/auth'
-import { answerHttp, type RunOptions, type RunResult, runCommand, type Tool } from '@crombolo/mcp'
+import type { RunOptions, RunResult, Tool } from '@crombolo/mcp'
+import { LaterPartError, laterPart, partUnavailable } from './later-part.ts'
 
 export const MCP_PATH = '/crombolo/mcp'
 
 /** Calls one person may have running at once. */
 export const MCP_CALLS_PER_PERSON = 2
+
+type Mcp = typeof import('@crombolo/mcp')
+const mcpPart = laterPart("The assistant's tools", () => import('@crombolo/mcp'))
 
 /** Runs a `crombolo` command line; a test gives its own. */
 export type McpRunner = (options: RunOptions) => Promise<RunResult>
@@ -32,6 +37,8 @@ export interface McpEndpointOptions {
   /** The sets an agent may hold, as the remote's access allows. */
   toolSets: () => readonly AgentToolSet[]
   run?: McpRunner
+  /** Loads what answers an agent; a test gives its own. */
+  load?: () => Promise<Mcp>
   /** The command line that starts `crombolo`, `bun` and its bin; found beside the site when absent. */
   cli?: readonly string[]
   onSignIn?: (user: UserRow, agent: ResolvedAgent, request: Request) => Promise<void>
@@ -59,7 +66,7 @@ function setNow(allowed: AgentToolSet, sets: readonly AgentToolSet[]): AgentTool
 }
 
 export function createMcpEndpoint(options: McpEndpointOptions) {
-  const run = options.run ?? runCommand
+  const load = options.load ?? mcpPart
   const routes = createAgentRoutes({
     service: options.auth,
     backOfficePath: options.backOfficePath,
@@ -75,7 +82,7 @@ export function createMcpEndpoint(options: McpEndpointOptions) {
   const running = new Map<number, number>()
 
   /** The tools a set offers here, asked of the command line once. */
-  function toolsOf(set: AgentToolSet): Promise<Tool[]> {
+  function toolsOf(set: AgentToolSet, run: McpRunner): Promise<Tool[]> {
     let found = tools.get(set)
     if (!found) {
       found = run({
@@ -114,10 +121,12 @@ export function createMcpEndpoint(options: McpEndpointOptions) {
     const set = setNow(identity.agent.toolSet, options.toolSets())
     if (!set) return new Response(null, { status: 404, headers: CORS_HEADERS })
     const userId = identity.user.id
-    const response = await answerHttp(request, {
+    const mcp = await load()
+    const run = options.run ?? mcp.runCommand
+    const response = await mcp.answerHttp(request, {
       name: 'crombolo',
       version: options.version,
-      tools: await toolsOf(set),
+      tools: await toolsOf(set, run),
       call: async (_tool, argv) => {
         if ((running.get(userId) ?? 0) >= MCP_CALLS_PER_PERSON)
           return {
@@ -147,7 +156,14 @@ export function createMcpEndpoint(options: McpEndpointOptions) {
   return {
     /** Answers the endpoint, its OAuth paths and metadata; undefined for any other path. */
     async handle(request: Request, url: URL): Promise<Response | undefined> {
-      if (url.pathname === MCP_PATH) return serve(request, url)
+      if (url.pathname === MCP_PATH)
+        return serve(request, url).catch((error: unknown) => {
+          if (!(error instanceof LaterPartError)) throw error
+          const response = partUnavailable(error)
+          for (const [name, value] of Object.entries(CORS_HEADERS))
+            response.headers.set(name, value)
+          return response
+        })
       return routes.handle(request, url)
     },
   }

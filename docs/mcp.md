@@ -118,7 +118,9 @@ only when its command's do.
 - `packages/auth`: `agents.ts` (registered agents and sign-ins, migration 138) and
   `agent-routes.ts` (metadata, registration, authorize, token); the approval page's
   `agent/pending` and `agent/decide` beside the device sign-in's.
-- `packages/server/src/mcp-endpoint.ts`: the endpoint, mounted where the back office is served.
+- `packages/server/src/mcp-endpoint.ts`: the endpoint, mounted where the back office is served. It
+  loads `@crombolo/mcp` at the first signed-in agent's request (story `821`); `@crombolo/mcp/tools`,
+  the sets and the tools without the MCP server, is what the server loads as it starts.
 - `packages/backoffice-host/assets/agent.js`: the page an agent is allowed on, `/crombolo/agent`.
 - Tests: `tests/mcp-tools.test.ts`, `mcp-stdio.test.ts`, `mcp-cli.test.ts`, `mcp-endpoint.test.ts`,
   the walkthrough "Make a page with Claude" in `tests/integration/cli-site.integration.ts`, and

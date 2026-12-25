@@ -297,7 +297,7 @@ import { createTranslationRoutes } from './translation-routes.ts'
 /** `/sitemap.xml`, and with a catalogue its pages' and products' files (story 570). */
 const SITEMAP_PATH = /^\/sitemap(-pages|-products-\d+)?\.xml$/
 
-import { setsAllowed } from '@crombolo/mcp'
+import { setsAllowed } from '@crombolo/mcp/tools'
 import { refuseActionsBefore } from './actions-before.ts'
 import { cartToCheckOut, deliveryCommerce } from './commerce-site.ts'
 import { COMMERCE_WEBHOOK_PATH, handleCommerceWebhook } from './commerce-webhooks.ts'
