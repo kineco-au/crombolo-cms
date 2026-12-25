@@ -44,10 +44,11 @@ import {
   drawnMarkup,
   handedDrawn,
   markedText,
+  missed,
   outsideDrawing,
   recordDrawn,
 } from './developer-render.ts'
-import { drawnReport, type FoundComponent } from './developer-report.ts'
+import { drawnMissed, drawnReport, type FoundComponent } from './developer-report.ts'
 import type { EmailProps, EmailRenderResult } from './email.ts'
 import { type ExtensionFieldsPort, NO_EXTENSION_FIELDS } from './extension-fields.ts'
 import { formsScope, rememberFormFile } from './form-component.ts'
@@ -546,13 +547,14 @@ export class Renderer {
     const { result, drawing, ms } = await developerRender(() =>
       this.#renderPage(content, template, culture, request),
     )
+    const found = await this.#componentsDrawn(drawing.entries)
     const { html, components } = drawnReport(
       drawing,
       result.status === 'ok' ? result.html : undefined,
-      await this.#componentsDrawn(drawing.entries),
+      found,
       (error) => this.describeError(error).message,
     )
-    const drawn: DrawnReport = { ms, components }
+    const drawn: DrawnReport = { ms, components, missed: drawnMissed(drawing, found) }
     if (result.status === 'error') {
       const { message, location } = this.describeError(result.error)
       drawn.error = { message, ...(location ? { location: this.#onSite(location) } : {}) }
@@ -697,7 +699,16 @@ export class Renderer {
     const member = shared ? undefined : request.member
     const nav = await this.#cache.navigation(culture)
     const snapshot = await this.#cache.snapshot()
-    const dictionary = (key: string) => translate(snapshot, key, culture)
+    const words = (key: string) => translate(snapshot, key, culture)
+    const noWords = (key: string) =>
+      missed({ kind: 'dictionary', key, culture: culture ?? snapshot.defaultCulture ?? null })
+    const dictionary = request.developer
+      ? (key: string) => {
+          const text = words(key)
+          if (!text) noWords(key)
+          return text
+        }
+      : words
     // Menus are few, so all of them are read now, their media in one lookup,
     // and `menu()` stays synchronous for the views.
     const menus = await this.#cache.menus(culture)
@@ -733,7 +744,7 @@ export class Renderer {
         ? formsScope(
             said,
             {
-              ...(await this.#cache.fieldTools(culture)),
+              ...(await this.#cache.fieldTools(culture, request.developer ? noWords : undefined)),
               dictionary,
               extensionFields: {
                 ...this.#extensionFields,

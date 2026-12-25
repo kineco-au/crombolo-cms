@@ -4,6 +4,7 @@
  * docs/rendering.md, "What drew a page".
  */
 import type { ReportHead } from './report-head.ts'
+import type { ReportProblem, ReportProblems } from './report-problems.ts'
 import { namesASecret } from './secret-names.ts'
 
 /** Raised only when a report's parts change their meaning; a new part leaves it. */
@@ -109,12 +110,17 @@ export interface DeveloperReport {
   /** The whole render. */
   ms: number
   components: ReportComponent[]
+  /** What is wrong with its code (story 806). */
+  problems?: ReportProblems
   /** What its head says (story 807); absent where no page was drawn. */
   head?: ReportHead
 }
 
 /** What a render hands back for its report: all but what the server knows. */
-export type DrawnReport = Pick<DeveloperReport, 'error' | 'ms' | 'components'>
+export type DrawnReport = Pick<DeveloperReport, 'error' | 'ms' | 'components'> & {
+  /** What its components said was missing as they drew. */
+  missed?: ReportProblem[]
+}
 
 // ------------------------------------------------------------------ markers
 

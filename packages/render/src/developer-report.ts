@@ -6,6 +6,7 @@ import {
   type ReportComponent,
   type ReportDrawing,
   type ReportNote,
+  type ReportProblem,
   type ReportWriter,
   reportWriter,
 } from '@crombolo/common'
@@ -179,3 +180,14 @@ export function drawnReport(
   }
   return { html: page, components: together([roots]) }
 }
+
+/** What was said to be missing, each by the nearest component the report lists. */
+export const drawnMissed = (
+  { entries, missed }: Drawing,
+  found: ReadonlyMap<number, FoundComponent>,
+): ReportProblem[] =>
+  missed.map((one) => {
+    let by = one.by
+    while (by !== null && found.get(by)?.own) by = entries[by - 1]?.by ?? null
+    return { ...one, by }
+  })
