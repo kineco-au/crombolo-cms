@@ -111,7 +111,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 |---|---|---|---|---|---|
 | `590` | SAML sign-in and SCIM provisioning | could | L | ready | 031 |
 | `754` | An action signs a member in | should | M | ready | 733 |
-| `816` | A page with public access can be deleted | must | S | backlog | — |
+| `816` | A page with public access can be deleted | must | S | ready | — |
 
 ### Epic E — Cross-cutting
 
@@ -188,10 +188,10 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `121` | Reads from a Postgres replica | could | M | ready | 174 |
 | `185` | Several API nodes behind one load balancer | should | L | ready | 187 |
 | `818` | A restart leaves no finished process behind | could | S | ready | 814 |
-| `819` | A first start and an import hold less at once | should | M | backlog | 698 |
+| `819` | A first start and an import hold less at once | should | M | ready | 698 |
 | `820` | A small site stops workspace processes sooner | should | S | backlog | 818 |
-| `821` | The server takes less memory to load | should | L | backlog | 698 |
-| `822` | A workspace process loads only what it draws with | could | M | backlog | 821 |
+| `821` | The server takes less memory to load | should | S | ready | 698 |
+| `822` | A workspace process loads only what it draws with | could | M | ready | 699 |
 
 ### Epic N — The assistant (closed with 179)
 
@@ -314,7 +314,7 @@ it.
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `715` | A page opened as it was at a version in its history | should | M | backlog | 368, 592, 714 |
-| `817` | A draft in Main does not stop a scheduled workspace unsaid | should | M | backlog | 788, 789 |
+| `817` | A draft in Main does not stop a scheduled workspace unsaid | should | M | ready | 788, 789 |
 
 ### Epic T — Types and templates
 

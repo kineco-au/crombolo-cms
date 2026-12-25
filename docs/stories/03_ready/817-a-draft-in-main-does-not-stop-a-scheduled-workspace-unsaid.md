@@ -23,17 +23,24 @@ Reproduced 2026-12-25, with Spring sale scheduled to change Home's *Body*:
 
 The scheduler can see it coming. Whoever saved the draft, and could undo it, is told nothing.
 
-## To decide
+## Decided
 
-1. **Warn at the save (recommended):** as publishing over it is warned of, "Spring sale changes this on 4
-   January", then allow it. Small, and uses what `789` built.
-2. **Leave the draft behind:** at its time the workspace publishes only its own fields and Main's draft
-   stays a draft. Nothing is stopped, but it changes what publishing a workspace does.
+Maintainer, 2026-12-25: **whoever saves the draft is warned,** in the words publishing over a scheduled workspace
+already uses ("Spring sale changes this on 4 January", *Save anyway*, *Cancel*), then allowed. Saved anyway, the
+workspace still stops until someone settles it, and its scheduler is told, as now. Not chosen: publishing the
+workspace without the draft, much larger; publishing the draft with it.
+
+Taken as defaults, not asked:
+
+- **Any draft of a page the workspace publishes is warned of,** in a field it changes or not: either stops it.
+- **Once warned, the same person is not asked again** for that page and that workspace's time.
+- **The site's own code** is let through and the scheduler told, as in `789`.
 
 ## Acceptance criteria
 
 - [ ] Whoever saves a draft in Main that would stop a scheduled workspace knows it before leaving the page.
-- [ ] A workspace scheduled first is not stopped at its time by a draft nobody was told of.
+- [ ] It is told once for a page, not at every save.
+- [ ] A language or a page the workspace does not publish is not warned of.
 - [ ] `crombolo content save`, here and with `--profile`, says the same, with `--accept scheduled` to go ahead.
 - [ ] A draft saved before the workspace was scheduled is still asked about as it is scheduled.
 - [ ] Tests on SQLite and Postgres; `docs/workspaces.md`, "In the way"; release notes.

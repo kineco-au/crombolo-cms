@@ -1,7 +1,7 @@
 # 822 — A workspace process loads only what it draws with
 
 **Epic:** M — Running at scale · **Priority:** could · **Size:** M · **Release:** 0.112.0
-**Depends on:** 821
+**Depends on:** 699
 
 ## Story
 
@@ -16,8 +16,6 @@ migrations, the site-file reader (`transfer`), the Management API and sign-in, w
 `workspace-views.ts`, `site-forms.ts` and `form-posts.ts` each bring in most of it.
 
 How many run at once is worked out from the memory limit at 192 MB each (story `699`), so a lighter one allows more.
-
-After `821`, as building the packages changes what each module costs.
 
 ## Plan
 

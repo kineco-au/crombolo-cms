@@ -16,15 +16,16 @@ through a restart, though the server it belongs to is about to go, and through a
 
 Story `699` pauses previews at 90% of the limit. This is before that: nothing is short yet.
 
-## Decisions
+## Decided
 
-Taken as defaults, the maintainer's to change:
+Maintainer, 2026-12-25: **on 1 GB or less, one is stopped after 5 minutes unused,** not 30. The setting wins where it is
+set. Starting one again took 275 to 302 ms in the 512 MB container on a Mac, against 3 to 7 ms once running.
 
-1. **On 1 GB or less, idle is 5 minutes,** not 30. The setting wins where it is set.
-2. **A restart that stops the old server first** stops its workspaces' processes at once, while requests in hand finish.
-3. **A whole-site import on 1 GB or less** stops those that are idle before it begins.
-4. **One in use is never stopped by 1 or 3.** Someone looking waits for the next page at most: the time it takes to
-   start one again is measured and written here.
+Taken as defaults, not asked:
+
+- **A restart that stops the old server first** stops its workspaces' processes at once, while requests in hand finish.
+- **A whole-site import on 1 GB or less** stops those that are not in use before it begins.
+- **One in use is never stopped** by the 5 minutes or an import.
 
 ## Acceptance criteria
 
