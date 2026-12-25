@@ -9,8 +9,8 @@ They live in `packages/backoffice-host/plugin/branding/` as SVG:
 `logo-header.svg` and `logo-surface.svg` are the full logo, each with a `-dark`
 pair whose wordmark is cream, and `favicon.svg` is the tab icon. They are the one
 source; `crombolo/branding` exports the same bytes, and `docs/brand/` holds PNG
-renders of the full logo and the three-layer mark. The gold, `#f7b765`, is a
-colour of the logo only: no part of the interface uses it, so it is not a token.
+renders of the full logo and the three-layer mark. The gold, `#f7b765`, is the
+logo's own colour and not a token.
 The palette is declared once, as the `--crombolo-*` tokens in
 `theme.css`, and taken from the logo: the disc's terracotta is `orange-deep`, the
 wordmark's cocoa is `cocoa`, and the lighter roles are tints of the same hue
