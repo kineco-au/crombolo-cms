@@ -6,6 +6,8 @@ import {
   type DeveloperReport,
   type ReportComponent,
   type ReportDrawing,
+  type ReportHeadEntry,
+  type ReportHeadMissing,
   reportText,
 } from '@crombolo/core'
 
@@ -14,6 +16,7 @@ type Printed = (report: DeveloperReport, width: number) => string[]
 /** By the flag that asks for it; the first is what is printed when none is asked for. */
 export const PARTS = {
   components: (report, width) => componentLines(report.components, width),
+  head: (report) => headLines(report),
 } as const satisfies Record<string, Printed>
 
 export type InspectPart = keyof typeof PARTS
@@ -68,6 +71,52 @@ function componentLines(
       ...componentLines(one.children, width, depth + 1),
     ]
   })
+}
+
+const HEAD_WORDS = {
+  title: 'Title',
+  description: 'Description',
+  canonical: 'Canonical',
+  language: 'Languages',
+  sharing: 'Sharing',
+  structuredData: 'Structured data',
+} as const satisfies Record<ReportHeadEntry['kind'], string>
+
+/** The component a drawing is of, by the drawing's number. */
+function drewIt(components: readonly ReportComponent[], id: number | null): string | undefined {
+  for (const one of components) {
+    if (one.drawings.some((drawing) => drawing.id === id)) return one.name
+    const name = drewIt(one.children, id)
+    if (name) return name
+  }
+  return undefined
+}
+
+/** What the head does not say, and then what it does, each with the component that wrote it. */
+function headLines({ head, components }: DeveloperReport): string[] {
+  if (!head) return []
+  const line = (label: string, said: string, by: number | null) =>
+    `    ${[label.padEnd(16), oneLine(said), drewIt(components, by)].filter(Boolean).join('  ')}`
+  const missing = (one: ReportHeadMissing): string =>
+    one.kind === 'language'
+      ? `    Link to ${one.name ?? one.culture}`
+      : one.kind === 'structuredData'
+        ? line(
+            HEAD_WORDS[one.kind],
+            `Doesn’t parse: stops at line ${one.line}, column ${one.column}`,
+            one.by,
+          )
+        : `    ${HEAD_WORDS[one.kind]}`
+  const kinds = Object.keys(HEAD_WORDS) as Array<ReportHeadEntry['kind']>
+  const entries = kinds.flatMap((kind) => head.entries.filter((one) => one.kind === kind))
+  return [
+    ...(head.missing.length > 0 ? ['  Missing', ...head.missing.map(missing)] : []),
+    ...(entries.length > 0 ? ['  In the head'] : []),
+    ...entries.map(({ kind, name, value, by }) => {
+      const said = typeof value === 'string' ? value : reportText(value)
+      return line(HEAD_WORDS[kind], name ? `${name}  ${said}` : said, by)
+    }),
+  ]
 }
 
 /** The page, and how its render ended. */
