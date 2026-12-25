@@ -8,10 +8,12 @@ import {
   type BackofficeSearchEntry,
   type BackofficeSearchHit,
   type BackofficeSearchProvider,
+  isNamed,
   ObjectTypes,
   type SiteSearchEntry,
   type SiteSearchPage,
   type SiteSearchProvider,
+  variesByCulture,
 } from '@crombolo/core'
 import type { Db } from './database.ts'
 import { fromDbBool } from './dialect.ts'
@@ -584,6 +586,7 @@ export async function entriesFor(db: Db, nodeId: number): Promise<SearchEntry[]>
       'n.node_object_type',
       'n.trashed',
       'ct.alias as type_alias',
+      'ct.variations',
     ])
     .where('n.id', '=', nodeId)
     .executeTakeFirst()
@@ -615,7 +618,7 @@ export async function entriesFor(db: Db, nodeId: number): Promise<SearchEntry[]>
   )
     ? await dictionaryWords(db)
     : undefined
-  const names = await db.q
+  const named = await db.q
     .selectFrom('content_version as cv')
     .innerJoin('content_version_culture_variation as cvcv', 'cvcv.version_id', 'cv.id')
     .innerJoin('language as l', 'l.id', 'cvcv.language_id')
@@ -624,6 +627,11 @@ export async function entriesFor(db: Db, nodeId: number): Promise<SearchEntry[]>
     .where('cv.current', '=', db.dialect.boolValue(true) as boolean)
     .orderBy('l.iso_code')
     .execute()
+  // A media item is found in the languages it is in (story 581).
+  const media = String(node.node_object_type) === ObjectTypes.Media
+  const names = named.filter(
+    (row) => !media || (variesByCulture(Number(node.variations)) && isNamed(row.name)),
+  )
   const extraNames: string[] = []
   const extraFields: Record<string, string[]> = {}
   if (String(node.node_object_type) === ObjectTypes.Member) {

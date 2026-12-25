@@ -567,14 +567,24 @@ export function createMediaOperations(options: MediaOperationsOptions) {
     const type = await tx.mediaTypeLanguages(of)
     if (!type) return undefined
     const sent = before ? withoutUntouched(actor, input, before) : input
-    const saved = planMediaSave(type, sent, before)
-    if ('refused' in saved) throw new MediaRefusedError(refuse('invalid', 400, saved.refused))
-    if (actor.kind !== 'user') return saved
-    const barred = saved.touched.filter((iso) => !mayUseCultures(actor.principal, [iso]))
-    if (barred.length > 0)
-      throw new MediaRefusedError(
-        refuse('forbidden', 403, `You may not edit ${barred.join(', ')}, so nothing was saved.`),
+    const plan = () => {
+      const saved = planMediaSave(type, sent, before)
+      if ('refused' in saved) throw new MediaRefusedError(refuse('invalid', 400, saved.refused))
+      return saved
+    }
+    if (actor.kind !== 'user') return plan()
+    const barred = (cultures: ReadonlyArray<string | null>) => {
+      const refused = [...new Set(cultures)].filter(
+        (iso) => iso !== null && !mayUseCultures(actor.principal, [iso]),
       )
+      if (refused.length > 0)
+        throw new MediaRefusedError(
+          refuse('forbidden', 403, `You may not edit ${refused.join(', ')}, so nothing was saved.`),
+        )
+    }
+    barred([...sent.variants, ...sent.values].map((each) => each.culture))
+    const saved = plan()
+    barred(saved.touched)
     const denied = before && deniedSharedWrite(actor.principal, before, valuesAfter(saved, before))
     if (denied)
       throw new MediaRefusedError(
