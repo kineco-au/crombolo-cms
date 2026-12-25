@@ -1175,11 +1175,30 @@ Every kind of change to the definitions and files has a class, by one table in
   cannot convert, a property made invariant, a purge, a page deleted.
 
 A publish lists each item of each file it changes (`describeFileChange`), with its class
-and, for a lossy change to a property, how many of Main's pages hold a value for it.
+and how many items it takes something from (below).
 Anything that loses data, removes or renames (`ACCEPTED_BY_NAME`) must be accepted by a
 person before the publish goes ahead: by its id (`property-retired:page.summary`) or by
 its kind (`property-retired`, `page-deleted`), which accepts every item of that kind and
 still lists each. A change that only adds needs nothing accepted.
+
+**How many it affects** (story `832`, `countAffected` in `@crombolo/data`): a type or property removed, a
+property purged, a data type removed, an editor changed, a property no longer varying by language or by
+environment, and a language removed each say "12 pages, 9 live. 140 media items.", or "No pages.". The plan's
+item has the numbers: `pages`, `livePages`, `media`, `members`, `libraryItems` and `liveLibraryItems`.
+
+- An item counts once, however many languages or blocks hold the value. A value in a block, at any depth, counts
+  for the page, media item, member or Library item whose value holds the block.
+- They are Main's items as they are before the publish: those the same change deletes count, and so do those in
+  the recycle bin, which are never live. Blueprints and other workspaces' pages do not count.
+- What an item holds is its latest saved value, and it is live when it is published: a page published with a
+  value that its draft has since cleared does not count.
+- A property no longer varying counts the items that lose text: those whose languages differ, or which hold an
+  environment's own value. A language counts the items with a name or a value in it. A type counts its own
+  items, those holding a block of it, and those with a value of its properties through a composition.
+- One Main does not have by that name, as where another workspace published with it adds it, has no numbers.
+- Main's items are read 10,000 node ids at a time, whatever the number of changes, and only the block values that
+  name a type or language asked about are read, 200 at a time. Figures are in [`testing.md`](testing.md),
+  "Large-site budgets" (`tests/load/affected-items.bench.ts`).
 
 `CROMBOLO_PURGE_AFTER_DAYS` (0) is the fewest days between retiring a property and
 purging it; `crombolo types purge --older-than` sooner than that is refused. A lossy

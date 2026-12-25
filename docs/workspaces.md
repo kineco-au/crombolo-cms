@@ -642,7 +642,8 @@ approved publish is made as its sender, so *by* is its last approver.
   whatever the request changed there becomes the workspace's files.
 - **What a removal costs is checked against the site.** A language that holds values becomes a
   change that loses something (`language-values-dropped`), accepted by name before the publish goes
-  ahead. Without data at stake it publishes as it is. A form's field is its type's property, and one
+  ahead. Each removal says how many pages it affects and how many are live (story `832`,
+  [`schema-as-code.md`](schema-as-code.md), "What a change costs"). Without data at stake it publishes as it is. A form's field is its type's property, and one
   taken away is accepted by name as any property is; the entries keep its answers.
 
 ## Workflows are set in Main (story 674)
@@ -1003,7 +1004,7 @@ The routes are crombolo's own, at `<backoffice>/crombolo/api/workspaces`
 | `POST /{key}/changes/update` `{ page \| path, answers?, keep? }` | brings Main's changes into one page or file the workspace changed: `answers` by clash id, `mine` or `theirs` (or `{ text }` for a file's block), or `keep: "mine" \| "main"` for all; a clash left unanswered is refused (409), naming each. Answers `{ updated: { page \| path, name } }` (story 679, above) |
 | `GET /{key}/records` `?kind=` · `DELETE /{key}/records` | the temporary records the person's own visits made on its site: `{ total, kinds: [{ kind, count }], items: [{ kind, key, name, detail, state, madeAt }] }`, `kind` one kind (400 for one it does not know); the delete destroys them, answering `{ cleared }` (story 734, above) |
 | `DELETE /{key}/changes` `{ page \| path }` | puts one page (by key or path) or file (by its path as `files` shows it) back as Main has it; one made in the workspace goes. Answers `{ undone: { page \| path, name } }` (story 677, below). `DELETE /{key}/changes/{page}` does the same for a page and answers 204 |
-| `GET /{key}/publish` | what a publish would do: each page and the fields it takes, whether it goes live (`publish`), comes down (`unpublish`), stays down (`stays`, with `arrives` for one new here) or waits for its own time (`scheduled`), what waits, conflicts, those with its copy on another site under `linked` (story 730), findings, and what the caller may not do; in a staged workspace each conflict, a page's or a file's, names the change here that last changed it as `lastChange` (story 458) |
+| `GET /{key}/publish` | what a publish would do: each page and the fields it takes, whether it goes live (`publish`), comes down (`unpublish`), stays down (`stays`, with `arrives` for one new here) or waits for its own time (`scheduled`), what waits, conflicts, those with its copy on another site under `linked` (story 730), findings, and what the caller may not do; in a staged workspace each conflict, a page's or a file's, names the change here that last changed it as `lastChange` (story 458). `files.items` is each change to the types and files, with `accept` and how many items it affects (story 832) |
 | `POST /{key}/publish` `{ accept?, rehearse? }` | publishes it (see below); `rehearse` runs it all and undoes it |
 | `POST /publish` `{ workspaces, accept? }` | publishes several as one |
 | `GET /{key}/link` `?agreed=true` | its copy on another site (story 730, above): `{ workspace, link }`, `link` `{ site: { name, address, environment }, workspace, name, revision, toSend, toBring, conflicts, agreedAt }` or null; `ended: { how, … }` once this end is published or discarded and the other has not been told; with `agreed=true`, what the two agreed, to a member |
@@ -2050,6 +2051,8 @@ published is checked together by `changes check --since <change>` (story `406`,
   with the server's sentence. It says where it acts as `… (main)`.
 - **Every command says where it acts** first, `<site> › <env> › workspace <name>` or `… (main)`,
   and its `-o json` carries it as `where`. Nothing asks: `--yes` does what a dry run shows.
+- **What is to be accepted** (story `832`): `status` lists each, and `publish --dry-run` those already accepted,
+  with how many pages each affects and how many are live. `toAccept` in `-o json` has the numbers.
 - **Exit codes say why:** 22 conflicts present, 20 a check failed, 23 a lossy change not
   accepted, beside the CLI's usual ones.
 - **A profile names a site;** `--env` names the environment, required where it has more than
@@ -2250,6 +2253,6 @@ published is checked together by `changes check --since <change>` (story `406`,
   whether it was changed, made here or removed, each with *Undo change* (story 677); a page's
   Info sets its fields against Main's.
 - **The publish screen:** what it brings, each conflict with Keep mine and Keep theirs, the
-  lossy changes to accept, and where a workflow covers it, that it is sent for approval
+  lossy changes to accept, with how many pages each affects (story `832`), and where a workflow covers it, that it is sent for approval
   rather than published.
 

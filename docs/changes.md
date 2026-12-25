@@ -512,7 +512,9 @@ Management API's (above, "Moving a change without the remote").
 - **Applied** (`PUT changes`), it is staged and published at once. A conflict leaves the
   workspace holding the change, staged and locked as any staged workspace is (story `457`),
   and changes nothing in Main; a finding
-  (`382`) is counted against the target and refused until accepted there (`?accept=`).
+  (`382`) is counted against the target and refused until accepted there (`?accept=`), saying how many of the
+  target's pages it affects and how many are live (story `832`, [`schema-as-code.md`](schema-as-code.md), "What a change
+  costs"). `GET <plugin>/api/workspaces/{key}/publish` has the numbers in `files.items`.
   Before anything is written it asks what publishing the same change staged asks (story `655`):
   each change's own permission and each file's area, of everyone applying it, CI and
   exchanged sign-ins too, and answers 409 naming each one refused, the workspace left

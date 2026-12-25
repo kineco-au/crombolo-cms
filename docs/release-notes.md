@@ -48,6 +48,20 @@ point at `docs/stories/`.
   then extensions in install order, and the first answer is shown. An extension built with an earlier toolkit carries
   on as before. `docs/extensions.md`, "The live site". No migration.
 
+- **A publish says how many pages each removal affects, and how many are live (832).** Removing a type, a field, a data type
+  or a language, changing a field's editor, and making a field shared by every language each say "12 pages, 9 live. 140 media
+  items.", or "No pages.". A page counts once, and a value inside a block counts for its page. The publish screen lists these
+  changes under *To accept*, to tick with the rest; before, they were named only once the publish was refused.
+  `crombolo workspace status` lists what there is to accept, and `crombolo workspace publish --dry-run` says those accepted
+  too; both have them in `toAccept` with `-o json`. No migration. `docs/schema-as-code.md`, "What a change costs".
+
+  *Upgrading, for a program that reads the plan* (`GET …/workspaces/{key}/publish`): `files.items[].pages` is there for
+  every such change, and its value can differ. It counted every item with a saved value: it is now pages alone, those
+  holding the value inside a block among them, with `livePages`, `media`, `members`, `libraryItems` and `liveLibraryItems`
+  beside it. For a field no longer varying by language or environment it is the pages that lose something, not all that hold
+  the field. The refusal's words "N page(s) hold a value for it" are gone. `findings` in `workspace status -o json` counts
+  the changes to types and files as well.
+
 ## v0.112.0 — 2026-12-25
 
 Tried beside 0.111.1.
