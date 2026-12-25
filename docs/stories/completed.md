@@ -209,6 +209,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `244` | The provenance check from the host entry | should | S | done | 060 |
 | `346` | A granted extension starts without a restart | should | M | done | 311 |
 | `372` | The host token names the host's own sign-in | should | S | done | 178, 305, 364 |
+| `825` | Every server hears of an extension's changed settings | should | S | done | 310, 346 |
 
 ### Epic H — Importing a site
 
