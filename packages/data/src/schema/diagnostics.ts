@@ -7,10 +7,11 @@
  * visitor saw for a choice drawn from a source, so an entry still reads after the
  * node or dictionary item behind it is renamed or removed.
  */
+
+import { STATE_AUDIT_LOG } from '../audit.ts'
 import type { Db } from '../database.ts'
 import type { Migration } from '../migrations.ts'
 import { schemaOps } from '../schema-ops.ts'
-import { STATE_AUDIT_LOG } from './audit-log.ts'
 
 export const STATE_DIAGNOSTICS = '{6f1d4a8e-0034-4c1a-9e7d-3a5b8c2d4e34}'
 

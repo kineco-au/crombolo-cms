@@ -34,7 +34,7 @@ import {
   readUrlOptions,
   SITE_REDIRECTS_FILE,
   WorkspaceFileRepository,
-} from '@crombolo/data'
+} from '@crombolo/data/store'
 import type {
   MediaSource,
   PublishedCache,

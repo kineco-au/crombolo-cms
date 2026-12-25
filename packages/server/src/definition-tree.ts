@@ -16,13 +16,13 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, relative, sep } from 'node:path'
-import { type Db, isPlainKey, WorkspaceFileRepository } from '@crombolo/data'
+import { type Db, isPlainKey, WorkspaceFileRepository } from '@crombolo/data/store'
+import type { DefinitionSaid } from '@crombolo/schema'
 import {
   COMPONENT_DEFINITION_DIRS,
   DEFINITION_DIRS,
   DEFINITION_EXTENSION,
   type DefinedKind,
-  type DefinitionSaid,
   DefinitionSyntaxError,
   FORM_EXTENSION,
   FORMS_DIR,
@@ -37,7 +37,7 @@ import {
   type SchemaTypeKind,
   typeFileKey,
   WORKFLOWS_DIR,
-} from '@crombolo/schema'
+} from '@crombolo/schema/reading'
 
 export const SCHEMA_PREFIX = 'schema/'
 export const COMPONENTS_PREFIX = 'components/'

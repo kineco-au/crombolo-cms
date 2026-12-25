@@ -4,7 +4,7 @@
  * so a page unpublished since it was indexed is never shown. docs/search.md.
  */
 import { branchAccess, SiteSearchUnavailable } from '@crombolo/core'
-import { type Db, PublicAccessRepository, siteSearch } from '@crombolo/data'
+import { type Db, PublicAccessRepository, siteSearch } from '@crombolo/data/store'
 import {
   excerpt,
   type PublishedCache,

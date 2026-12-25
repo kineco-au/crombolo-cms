@@ -3,7 +3,13 @@
  * the jobs it queues are recorded as being about the entries it kept, or was itself queued for,
  * so that deleting one deletes them. docs/forms.md, "Deleting an entry".
  */
-import { type Db, entriesAmong, JobRepository, type JobWork, recordEntryWork } from '@crombolo/data'
+import {
+  type Db,
+  entriesAmong,
+  JobRepository,
+  type JobWork,
+  recordEntryWork,
+} from '@crombolo/data/store'
 
 const UUIDS = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g
 

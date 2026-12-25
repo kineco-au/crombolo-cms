@@ -8,6 +8,7 @@
  * read, so an upgrade can be planned before it runs.
  */
 import type { Db } from '../database.ts'
+import { EVENTS_RENAMED_IN_165 } from '../event-names.ts'
 import type { Migration } from '../migrations.ts'
 import { sql } from '../query.ts'
 import { STATE_WORKSPACE_NOW_LIVE } from './workspace-now-live.ts'
@@ -18,22 +19,6 @@ export const STATE_PUBLISHED_NAMES = '{8c3e5a17-0165-4d2b-b6f4-2e9a7c4d0165}'
 export const VERBS_RENAMED_IN_165: ReadonlyArray<readonly [string, string]> = [
   ['Crombolo.Workspace.Merge', 'Crombolo.Workspace.Publish'],
 ]
-
-/** Each event as a webhook named it, and its name now. */
-export const EVENTS_RENAMED_IN_165: ReadonlyArray<readonly [string, string]> = [
-  ['Crombolo.WorkspaceMerged', 'Crombolo.WorkspacePublished'],
-  ['Crombolo.MergedWithoutApproval', 'Crombolo.PublishedWithoutApproval'],
-]
-
-/** An event as it is named now; anything else unchanged. */
-export const currentEvent = (alias: string): string =>
-  EVENTS_RENAMED_IN_165.find(([was]) => was === alias)?.[1] ?? alias
-
-/** Events as a webhook stores them: a renamed one with its name before, for the release before. */
-export const eventsStored = (events: readonly string[]): string[] => {
-  const before = EVENTS_RENAMED_IN_165.filter(([, now]) => events.includes(now)).map(([was]) => was)
-  return [...new Set([...events, ...before])]
-}
 
 export const publishedNamesMigration: Migration = {
   from: STATE_WORKSPACE_NOW_LIVE,

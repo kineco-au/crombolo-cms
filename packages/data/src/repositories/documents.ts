@@ -65,7 +65,6 @@ import {
 import { isPending } from '../pending.ts'
 import { type Insertable, type Selectable, sql } from '../query.ts'
 import { grouped, inChunks, PagesInHand, ReadAhead, type SharedReads } from '../read-ahead.ts'
-import { TREE_GROUP_FOLDER, TREE_GROUP_ITEM } from '../schema/media-tree-order.ts'
 import {
   assertNodeMayWrite,
   BASELINE_NODE_STATE,
@@ -76,6 +75,7 @@ import {
 import { queueForSearch } from '../search.ts'
 import { recordSearchRemovals, searchesOutsideDatabase } from '../search-providers.ts'
 import type { CoreTables } from '../tables.gen.ts'
+import { TREE_GROUP_FOLDER, TREE_GROUP_ITEM } from '../tree-groups.ts'
 import { recordFiles, recordNodeFiles } from './media-access.ts'
 import { NodeRepository, type NodeRow } from './nodes.ts'
 import { type PageAccess, PublicAccessRepository, storedAccess } from './public-access.ts'

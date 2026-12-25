@@ -1,7 +1,7 @@
 /** The languages a workspace holds, read for its site: `workspace-languages.ts` writes them. */
 import type { LanguageInput } from '@crombolo/api-management/domain'
-import { type Db, WorkspaceFileRepository } from '@crombolo/data'
-import type { SchemaLanguage } from '@crombolo/schema'
+import { type Db, WorkspaceFileRepository } from '@crombolo/data/store'
+import type { SchemaLanguage } from '@crombolo/schema/reading'
 import { SCHEMA_PREFIX, withDefinitionTree } from '../definition-tree.ts'
 
 /** Where a workspace keeps its languages among its files. */

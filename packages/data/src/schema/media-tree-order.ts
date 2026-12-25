@@ -8,14 +8,10 @@ import { ObjectTypes, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import type { Db } from '../database.ts'
 import type { Migration } from '../migrations.ts'
 import { schemaOps } from '../schema-ops.ts'
+import { TREE_GROUP_FOLDER, TREE_GROUP_ITEM } from '../tree-groups.ts'
 import { STATE_REMOTE_TRUST } from './remote-trust.ts'
 
 export const STATE_MEDIA_TREE_ORDER = '{c3e7a512-0062-4f0b-9d61-a8b2c4e60062}'
-
-/** A media folder's `tree_group`: it comes before the files beside it. */
-export const TREE_GROUP_FOLDER = 0
-/** Everything else's. */
-export const TREE_GROUP_ITEM = 1
 
 export const mediaTreeOrderMigration: Migration = {
   from: STATE_REMOTE_TRUST,

@@ -11,7 +11,7 @@
  * `tests/telemetry.test.ts` holds every attribute to its allow-list.
  */
 
-import { type Db, queryFor } from '@crombolo/data'
+import { type Db, queryFor } from '@crombolo/data/store'
 import type { Sink } from '@logtape/logtape'
 import {
   type Attributes,

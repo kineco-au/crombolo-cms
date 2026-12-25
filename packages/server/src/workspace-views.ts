@@ -18,7 +18,7 @@ import {
   isPlainKey,
   WorkspaceFileRepository,
   type WorkspaceScope,
-} from '@crombolo/data'
+} from '@crombolo/data/store'
 import {
   type ExtensionFieldsPort,
   type GenerationMiddleware,

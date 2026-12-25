@@ -23,7 +23,7 @@ import {
   type SchemaSet,
   siteFormsIn,
   withoutFormTypes,
-} from '@crombolo/schema'
+} from '@crombolo/schema/reading'
 import { PASSWORD } from './entry-answers.ts'
 import { hmac, sameSignature } from './preview-tokens.ts'
 import { openSecret, sealSecret } from './secrets.ts'

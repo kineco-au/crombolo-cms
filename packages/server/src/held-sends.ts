@@ -5,7 +5,7 @@
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { isOutcome, Ok } from '@crombolo/core'
-import { type Db, JobRepository } from '@crombolo/data'
+import { type Db, JobRepository } from '@crombolo/data/store'
 import { refusesPost } from '@crombolo/render'
 import { EntryWork } from './entry-work.ts'
 import type { KeptFormEntry } from './site-entries.ts'

@@ -3,7 +3,7 @@
  * type that defines it, so `types show` can say where it comes from and the
  * check can refuse a property whose alias a composition already has.
  */
-import { BUILT_IN_MEDIA_TYPES, SYSTEM_CONTENT_TYPES } from '@crombolo/data'
+import { BUILT_IN_MEDIA_TYPES, SYSTEM_CONTENT_TYPES } from '@crombolo/data/store'
 import { builtInContentTypeSchema, builtInMediaTypeSchema } from './builtin.ts'
 import type { SchemaContentType, SchemaProperty, SchemaSet } from './model.ts'
 
