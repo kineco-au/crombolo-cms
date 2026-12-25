@@ -22,6 +22,8 @@ import {
   searchMarketplace,
   upgradePreview,
 } from './bundles-client.js'
+import { JobsFollower, jobBox, jobStyles } from './bundles-jobs.js'
+import { underWay } from './bundles-jobs-words.js'
 import { levelBlock, levelStyles } from './bundles-level.js'
 import { grantChoice, unvouchedLine, vouchState } from './bundles-level-words.js'
 import { signatureBlock, signatureStyles, signatureWords } from './bundles-signature.js'
@@ -47,7 +49,10 @@ export default class CromboloBundlesMarketplaceElement extends UmbLitElement {
     _reviewing: { state: true },
     _signatures: { state: true },
     _upgrades: { state: true },
+    _jobs: { state: true },
   }
+
+  #follower = new JobsFollower(this, () => this.#load())
 
   constructor() {
     super()
@@ -88,6 +93,7 @@ export default class CromboloBundlesMarketplaceElement extends UmbLitElement {
       this._installs = result.installs !== false
       this._elsewhere = result.installsElsewhere ?? null
       this._mayGrant = result.mayGrant ?? {}
+      this.#follower.keep(result.jobs)
       // Story 324: installing is an administrator's, as granting is.
       this._isAdmin = this._mayGrant.limited === 'yes'
     } catch (error) {
@@ -222,6 +228,11 @@ export default class CromboloBundlesMarketplaceElement extends UmbLitElement {
       }
       this._consenting = ''
       this._reviewing = ''
+      // Story 824: the site's host carries it out, and its card says how that goes.
+      if (outcome.job) {
+        await this.#follower.started(outcome.job)
+        return
+      }
       // The dependency line is what there is to commit, so it is shown rather
       // than described: the install lives in this node's node_modules until it
       // is in the site's repository.
@@ -246,6 +257,7 @@ export default class CromboloBundlesMarketplaceElement extends UmbLitElement {
 
   #contentChoice(item) {
     if (!item.carries?.content || item.installedVersion || !this._installs) return nothing
+    if (underWay(this.#job(item))) return nothing
     if (!this._appliesContent)
       return html`<p class="meta">Its content is added separately on this site.</p>`
     return html`
@@ -324,6 +336,62 @@ export default class CromboloBundlesMarketplaceElement extends UmbLitElement {
     `
   }
 
+  /** The job the card shows; one that ended well shows as what is installed. */
+  #job(item) {
+    const job = this._jobs?.find((one) => one.packageName === item.name)
+    if (!job || job.state === 'done') return undefined
+    return job.kind === 'remove' && !underWay(job) ? undefined : job
+  }
+
+  /** What an installed version, a job and a person's rights leave to do with one in the list. */
+  #actions(item) {
+    const job = this.#job(item)
+    // What arrived for an install that did not work is not installed.
+    const installed = job?.kind === 'install' ? null : item.installedVersion
+    if (underWay(job))
+      return html`
+        ${installed ? this.#installedTag(job.from ?? installed) : nothing}
+        ${jobBox(job)}
+        ${
+          job.silentSince && this._isAdmin
+            ? html`<uui-button
+                look="secondary"
+                label="Give up"
+                @click=${() => this.#follower.giveUp(job)}></uui-button>`
+            : nothing
+        }`
+    const asking = this._consenting === item.name || this._reviewing === item.name
+    const failed = job && !asking ? jobBox(job) : nothing
+    if (installed && (installed === item.version || !this._installs || !this._isAdmin || !asking))
+      return html`${this.#installedTag(installed)}
+        ${failed}
+        ${
+          installed !== item.version && this._installs && this._isAdmin
+            ? this.#requestButton(item, 'secondary', `Upgrade to ${item.version}`)
+            : nothing
+        }`
+    if (!this._installs)
+      return this._elsewhere
+        ? html`<p class="meta">${this.#elsewhereLink() || this._elsewhere.message}</p>`
+        : html`<p class="meta">Add it to the site with <code>bun add ${item.name}</code>, then deploy.</p>`
+    if (!this._isAdmin) return html`${failed}<p class="meta">An administrator can install this.</p>`
+    if (this._consenting === item.name) return this.#consent(item)
+    if (this._reviewing === item.name) return this.#review(item)
+    return html`${failed}${this.#requestButton(item, 'primary', 'Install')}`
+  }
+
+  #installedTag(version) {
+    return html`<uui-tag class="installed" look="secondary" color="positive">Installed ${version}</uui-tag>`
+  }
+
+  #requestButton(item, look, label) {
+    return html`<uui-button
+      look=${look}
+      label=${label}
+      .state=${this._busy === item.name ? 'waiting' : undefined}
+      @click=${() => this.#requestInstall(item)}></uui-button>`
+  }
+
   #empty() {
     return html`
       <uui-box headline="No extensions published yet">
@@ -381,44 +449,7 @@ export default class CromboloBundlesMarketplaceElement extends UmbLitElement {
                       }
                     </p>
                     ${this.#contentChoice(item)}
-                    ${
-                      item.installedVersion &&
-                      (
-                        item.installedVersion === item.version ||
-                          !this._installs ||
-                          !this._isAdmin ||
-                          (this._consenting !== item.name && this._reviewing !== item.name)
-                      )
-                        ? html`<uui-tag look="positive">Installed ${item.installedVersion}</uui-tag>
-                            ${
-                              item.installedVersion !== item.version &&
-                              this._installs &&
-                              this._isAdmin
-                                ? html`<uui-button
-                                    look="secondary"
-                                    label=${`Upgrade to ${item.version}`}
-                                    .state=${this._busy === item.name ? 'waiting' : undefined}
-                                    @click=${() => this.#requestInstall(item)}></uui-button>`
-                                : nothing
-                            }`
-                        : !this._installs
-                          ? this._elsewhere
-                            ? html`<p class="meta">${this.#elsewhereLink() || this._elsewhere.message}</p>`
-                            : html`<p class="meta">Add it to the site with <code>bun add ${item.name}</code>, then deploy.</p>`
-                          : !this._isAdmin
-                            ? html`<p class="meta">An administrator can install this.</p>`
-                            : this._consenting === item.name
-                              ? this.#consent(item)
-                              : this._reviewing === item.name
-                                ? this.#review(item)
-                                : html`
-                          <uui-button
-                            look="primary"
-                            label="Install"
-                            .state=${this._busy === item.name ? 'waiting' : undefined}
-                            @click=${() => this.#requestInstall(item)}></uui-button>
-                        `
-                    }
+                    ${this.#actions(item)}
                   </uui-box>
                 `,
               )}
@@ -431,6 +462,7 @@ export default class CromboloBundlesMarketplaceElement extends UmbLitElement {
   static styles = [
     signatureStyles,
     levelStyles,
+    jobStyles,
     css`
     :host {
       display: block;
@@ -459,7 +491,12 @@ export default class CromboloBundlesMarketplaceElement extends UmbLitElement {
     #list {
       display: grid;
       gap: var(--uui-size-space-5, 18px);
-      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      align-items: start;
+      grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
+    }
+    uui-box {
+      min-width: 0;
+      overflow-wrap: break-word;
     }
     p {
       max-width: 60ch;

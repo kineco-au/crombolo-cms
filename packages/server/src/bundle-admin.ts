@@ -877,6 +877,10 @@ export function createBundleAdmin(options: {
         `${pkg.packageName}@${pkg.version}`,
         `granted ${LEVEL_WORDS[level].label}: ${asks.join(', ') || 'nothing'}${delegateKey ? `, acting for ${delegateKey} when nobody is using it` : ''}`,
       )
+      if (options.host) {
+        await new ExtensionJobRepository(db).forgetEnded(pkg.id)
+        host?.jobs.wake()
+      }
       const state = bundleGrants.state(pkg)
       return afterSwitch(pkg, {
         status: 200,
