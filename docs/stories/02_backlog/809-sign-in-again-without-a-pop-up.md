@@ -22,7 +22,7 @@ the fork is expected.
 
 ## Design
 
-Approved by the maintainer, 2026-12-24, with its words: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>, artboards 60 and 62, "Sunrise". High
+Approved by the maintainer, 2026-12-24, with its words: <https://claude.ai/artifact/WRDWdgrFxBtYEHpCdyYrLF>, artboards 60 and 62, "Sunrise". High
 contrast is on artboard 63.
 
 ## Decisions

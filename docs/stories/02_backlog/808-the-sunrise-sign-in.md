@@ -35,7 +35,7 @@ Where the sections below differ about the picture, this one is right.
 
 ## Design
 
-Approved by the maintainer, 2026-12-24, with its words: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>, artboard 60,
+Approved by the maintainer, 2026-12-24, with its words: <https://claude.ai/artifact/WRDWdgrFxBtYEHpCdyYrLF>, artboard 60,
 "Sign in: sunrise". Artboards 57 to 59 are the ones not taken.
 
 - **The page:** a dark sky in bands, with a cromboloni rising from the bottom edge like

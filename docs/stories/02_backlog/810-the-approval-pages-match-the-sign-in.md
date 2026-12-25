@@ -17,7 +17,7 @@ old look.
 
 ## Design
 
-Drawn and approved by the maintainer, 2026-12-24: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>,
+Drawn and approved by the maintainer, 2026-12-24: <https://claude.ai/artifact/WRDWdgrFxBtYEHpCdyYrLF>,
 artboard 64. The words are today's. The picture has been redrawn
 since and is not approved: it waits for `808`'s, which is not settled.
 
