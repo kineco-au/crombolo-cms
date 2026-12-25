@@ -134,8 +134,8 @@ const until = async (check: () => Promise<boolean>) => {
 }
 
 describe(`two scheduled workspaces (${dialectUnderTest}, story 789)`, () => {
-  test('that change different fields of a page both go live, whichever was scheduled first', async () => {
-    for (const first of ['earlier', 'later']) {
+  for (const first of ['earlier', 'later'])
+    test(`that change different fields of a page both go live, the ${first} one scheduled first`, async () => {
       const s = await site()
       const page = await home(s)
       const one = await workspace(s, 'One', [[page, { body: 'one', more: 'first' }]])
@@ -152,11 +152,10 @@ describe(`two scheduled workspaces (${dialectUnderTest}, story 789)`, () => {
       expect(await goLive(s, two)).toMatchObject({ state: 'scheduled', reason: null })
       expect((await run(s, after(then))).published).toEqual([two])
       expect(await values(s, page)).toMatchObject({ body: 'one', more: 'two', state: 'Published' })
-    }
-  })
+    })
 
-  test('that change one field are settled as the second is scheduled: its own, or the other’s', async () => {
-    for (const take of ['mine', 'theirs'] as const) {
+  for (const take of ['mine', 'theirs'] as const)
+    test(`that change one field are settled as the second is scheduled, taking ${take}`, async () => {
       const s = await site()
       const page = await home(s)
       const one = await workspace(s, 'One', [[page, { body: 'one', more: 'first' }]])
@@ -182,8 +181,7 @@ describe(`two scheduled workspaces (${dialectUnderTest}, story 789)`, () => {
         body: take === 'mine' ? 'two' : 'one',
         more: 'two',
       })
-    }
-  })
+    })
 
   test('an answer stands while the other’s value does: changed, unscheduled or later, it is asked again', async () => {
     const s = await site()

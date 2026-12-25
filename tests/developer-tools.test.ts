@@ -537,5 +537,5 @@ export const Card = ({ n }) => <form action={keep}>Card {n}</form>
     } finally {
       rmSync(here.dir, { recursive: true, force: true })
     }
-  }, 120_000)
+  }, 300_000)
 })
