@@ -84,6 +84,13 @@ export const PANEL_STYLES = `
     align-items: baseline; }
   .said .tag { margin: 0 4px 0 0; }
   .said a { font-weight: 700; }
+  .found.sel { background: color-mix(in srgb, var(--accent) 14%, var(--card));
+    box-shadow: inset 3px 0 0 var(--accent); }
+  .found:first-child { border-top-left-radius: 10px; border-top-right-radius: 10px; }
+  .found:last-child { border-bottom-left-radius: 10px; border-bottom-right-radius: 10px; }
+  .found button { padding: 0; border: 0; background: none; text-align: left; }
+  .found .mut { font-size: 13px; }
+  .found a { font-weight: 700; }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
   a { color: var(--uui-color-interactive, #8f3a20); }
 `

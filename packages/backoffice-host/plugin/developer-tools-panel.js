@@ -11,10 +11,11 @@ import { html, nothing, render } from '@umbraco-cms/backoffice/external/lit'
 import { componentsTool } from './developer-tools-components.js'
 import { headTool } from './developer-tools-head.js'
 import { clampSize, limitsOf, PLACES, sizeForKey, storePanel } from './developer-tools-model.js'
+import { problemsTool } from './developer-tools-problems.js'
 import { PANEL_STYLES } from './developer-tools-styles.js'
 
 /** The tools, in the order of their tabs. */
-export const TOOLS = [componentsTool, headTool]
+export const TOOLS = [componentsTool, problemsTool, headTool]
 
 const ICONS = {
   side: html`<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" /><path d="M10 2.5v11" /></svg>`,
