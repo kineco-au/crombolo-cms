@@ -278,7 +278,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `649` | An action in a worker reaches the site through the server | could | L | backlog | 644 |
 | `776` | The command line's tests share a start | should | M | in progress | — |
 | `796` | Named test files run in parallel | should | S | in progress | — |
-| `811` | The back office calls the server one way | should | L | ready | — |
+| `811` | The back office calls the server one way | should | L | in progress | — |
 | `812` | Actions, routes and middleware share one editor | should | M | backlog | 811 |
 | `813` | Trees, token lists and shop pickers share what they repeat | could | M | backlog | 811 |
 
