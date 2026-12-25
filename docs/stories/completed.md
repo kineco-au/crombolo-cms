@@ -446,6 +446,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `799` | A page says what drew it | should | L | done | — |
 | `800` | Developer tools in preview, with the component tree | should | L | done | 799 |
 | `807` | What a page's head says | could | S | done | 799, 800 |
+| `801` | The data a page was given | should | M | done | 799, 800 |
 
 ### Epic P — The command line
 
