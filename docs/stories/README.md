@@ -57,7 +57,7 @@ as it should be possible to add without breaking a site.
 |---|---|---|
 | 1 | `277` — The back office on Umbraco 19 | Done |
 | 2 | `600` — Translation through a service | Done |
-| 2a | `581` — Media that varies by language | Changes shapes 1.0 promises, so before `618` |
+| 2a | `581` — Media that varies by language | Changes shapes 1.0 promises, so before `618`. Design approved; next after 0.112.0 |
 | 2b | `642` — Shared is named Main | Done |
 | 2c | `643` — An MCP server for a person's own agent | Done |
 | 2d | `644`–`646` — Server actions with the components | Done |
