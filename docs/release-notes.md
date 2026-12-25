@@ -13,6 +13,10 @@ point at `docs/stories/`.
   window, and the dialog shown when a session ends is a dark card over the page you were on, which stays in view behind
   it. Both are the same in the light, dark and system themes; High contrast has plain colours and no circles. In a short
   window, or zoomed in, the fields go on one line. How signing in works has not changed.
+- **Signing in again without a pop-up (809).** When a session ends, the dialog asks for the password, and a two-factor code
+  where there is one, and the page carries on as it was, unsaved changes included. Someone who signed in with an
+  identity provider gets that provider's button, which opens a pop-up. *Not you?* goes to the sign-in page, and asks first when
+  something on the page is unsaved. Refusals, lockout and the audit log are the sign-in page's.
 - **A workspace someone looks at takes less memory (822).** The process that draws a workspace's changed templates no longer
   loads sign-in, the database's migrations, the back office's API or the rest of the server, none of which it used. As many
   workspaces are shown at once as before.
@@ -26,6 +30,8 @@ point at `docs/stories/`.
   tools on as above. A preview link, a workspace's site and the live site never carry it. `docs/rendering.md`, "Developer
   tools in preview".
 - **Migration 169** (`AddDeveloperReports`) only adds: `developer_report`, which holds a report for five minutes.
+- **Migration 170** (`AddSessionSignedInWith`) only adds: `signed_in_with` on `user_login_session`, how a session was signed in. For a
+  session from before the upgrade it is empty, and its dialog opens the sign-in page as it did.
 
 ## v0.111.1 — 2026-12-25
 
