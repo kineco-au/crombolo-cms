@@ -20,7 +20,7 @@ export type ReportProblem =
 export interface ReportProblems {
   /**
    * Whether types were checked: `checking` while they still are, `off` where the site is not in
-   * development. In any state but `checked`, no type error listed says nothing of there being none.
+   * development. Only `checked` with no type error listed means that there are none.
    */
   types: { state: 'checked' | 'checking' | 'unchecked' | 'off'; note?: string }
   list: ReportProblem[]
