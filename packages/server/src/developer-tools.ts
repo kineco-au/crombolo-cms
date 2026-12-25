@@ -8,7 +8,9 @@ import {
   DEVELOPER_REPORT_VERSION,
   type DeveloperReport,
   type ReportComponent,
+  type ReportData,
   type ReportDrawing,
+  type ReportProperty,
 } from '@crombolo/common'
 import { normaliseUuid, ObjectTypes } from '@crombolo/core'
 import {
@@ -22,10 +24,11 @@ import {
   WorkspaceFileRepository,
   WorkspaceRepository,
 } from '@crombolo/data'
-import type { DeveloperRenderResult } from '@crombolo/render'
+import type { DeveloperRenderResult, LanguageVersion } from '@crombolo/render'
 import type { CromboloConfig } from './config.ts'
 import { postsOf } from './post-activity.ts'
 import type { RemoteContext } from './remote-context.ts'
+import { reportHead } from './report-head.ts'
 import { routeTable, write } from './route-table.ts'
 import { workspaceHeaderOf } from './workspace-header.ts'
 
@@ -78,10 +81,60 @@ async function nameTypes(
   }
 }
 
+/**
+ * Every property each type has, in the type's own order: what holds nothing is not among what
+ * was stored, and what a template asked for that its type has not is no property of it.
+ */
+async function withEveryProperty(
+  db: Db,
+  data: ReportData,
+  page: { type: string },
+  workspace: Pick<Workspace, 'id' | 'key'> | undefined,
+): Promise<ReportData> {
+  const types = new ContentTypeRepository(db, {
+    ...(workspace ? { workspace: { id: workspace.id, key: workspace.key } } : {}),
+  })
+  const known = new Map<string, Promise<string[] | undefined>>()
+  const aliasesOf = (alias: string) => {
+    const found =
+      known.get(alias) ??
+      types.byAlias(alias).then(async (type) => {
+        if (!type) return undefined
+        const all = [...type.properties, ...(await types.resolveProperties(type.key))]
+        return [...new Set(all.map((property) => property.alias))]
+      })
+    known.set(alias, found)
+    return found
+  }
+  const filled = async <T extends { properties: ReportProperty[] }>(
+    one: T,
+    type: string | null,
+  ): Promise<T> => {
+    const aliases = type === null ? undefined : await aliasesOf(type)
+    if (!aliases) return one
+    const held = new Map(one.properties.map((property) => [property.alias, property]))
+    return {
+      ...one,
+      properties: aliases.map(
+        (alias) => held.get(alias) ?? { alias, value: null, from: 'nothing' },
+      ),
+    }
+  }
+  const blocks: ReportData['blocks'] = {}
+  for (const [key, block] of Object.entries(data.blocks))
+    blocks[key] = {
+      ...(await filled(block, block.type)),
+      ...(block.settings ? { settings: await filled(block.settings, block.settings.type) } : {}),
+    }
+  return { ...(await filled(data, page.type)), blocks }
+}
+
 export interface DeveloperRenderAsked {
   principal: Principal
   page: { key: string; name: string; type: string; culture: string | null; url: string | null }
   workspace?: Pick<Workspace, 'id' | 'key' | 'name'>
+  /** The page's languages and their addresses, which its head should link to. */
+  versions?: readonly LanguageVersion[]
 }
 
 /**
@@ -91,7 +144,7 @@ export interface DeveloperRenderAsked {
 export async function keepReport(
   db: Db,
   result: DeveloperRenderResult,
-  { principal, page, workspace }: DeveloperRenderAsked,
+  { principal, page, workspace, versions = [] }: DeveloperRenderAsked,
 ): Promise<DeveloperReport | undefined> {
   const { drawn } = result
   if (!drawn && result.status !== 'noTemplate') return undefined
@@ -127,6 +180,8 @@ export async function keepReport(
     ...(drawn?.error ? { error: drawn.error } : {}),
     ms: Math.round((drawn?.ms ?? 0) * 100) / 100,
     components: changed ? withChanged(components, changed) : components,
+    ...(drawn?.data ? { data: await withEveryProperty(db, drawn.data, page, workspace) } : {}),
+    ...(result.status === 'ok' ? { head: await reportHead(db, result.html, versions) } : {}),
   }
   await keepDeveloperReport(db, principal.id, report)
   return report

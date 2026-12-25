@@ -5,6 +5,8 @@
  */
 import { css, html, LitElement, nothing } from '@umbraco-cms/backoffice/external/lit'
 import '@umbraco-cms/backoffice/external/uui'
+import { approvalPage, approvalStyles } from '../crombolo/sign-in/approval-page.js'
+import { markContrast } from '../crombolo/sign-in/sunrise.js'
 
 const API = '/umbraco/management/api/v1/security/back-office'
 
@@ -42,6 +44,7 @@ class CromboloAgentElement extends LitElement {
 
   connectedCallback() {
     super.connectedCallback()
+    markContrast(this)
     this.#look()
   }
 
@@ -96,17 +99,17 @@ class CromboloAgentElement extends LitElement {
   #body() {
     const pending = this._pending
     if (this._done === 'allowed')
-      return html`<h1 class="uui-h3" id="allowed">${pending.name} is allowed</h1>
+      return html`<h1 id="allowed">${pending.name} is allowed</h1>
         <p role="status">Going back to ${pending.returnsTo}…</p>`
     if (this._done === 'declined')
-      return html`<h1 class="uui-h3">Declined</h1>
+      return html`<h1>Declined</h1>
         <p role="status">${pending.name} was not given access. You can close this window.</p>`
     if (!pending)
-      return html`<h1 class="uui-h3">Allow an agent</h1>
+      return html`<h1>Allow an agent</h1>
         ${this._error ? html`<p id="error" role="alert">${this._error}</p>` : nothing}`
     const sets = ORDER.filter((set) => pending.toolSets.includes(set))
     return html`
-      <h1 class="uui-h3">Allow ${pending.name} to act as you?</h1>
+      <h1>Allow ${pending.name} to act as you?</h1>
       <p class="quiet">It will return to <strong>${pending.returnsTo}</strong></p>
       <fieldset>
         <legend>What it can do</legend>
@@ -136,95 +139,92 @@ class CromboloAgentElement extends LitElement {
   }
 
   render() {
-    return html`
-      <div id="layout">
-        <uui-box id="card">
-          ${this.logoImage ? html`<img id="logo" src=${this.logoImage} alt="" />` : nothing}
-          ${this._busy && !this._pending && !this._error ? nothing : this.#body()}
-        </uui-box>
-      </div>
-    `
+    return approvalPage(
+      this.logoImage,
+      this._busy && !this._pending && !this._error ? nothing : this.#body(),
+    )
   }
 
-  static styles = css`
-    :host {
-      display: block;
-      min-height: 100vh;
-      background: var(--uui-color-surface-alt, #f4f4f4);
-      color: var(--uui-color-text);
-    }
-    #layout {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      min-height: 100vh;
-      padding: 16px;
-      box-sizing: border-box;
-    }
-    #card {
-      width: 100%;
-      max-width: 460px;
-    }
-    #logo {
-      display: block;
-      height: 48px;
-      margin-bottom: var(--uui-size-space-4, 12px);
-    }
-    h1 {
-      margin: 0 0 var(--uui-size-space-2, 6px);
-    }
-    p {
-      margin: 0 0 var(--uui-size-space-4, 12px);
-    }
-    .quiet {
-      color: var(--uui-color-text-alt, #5c4335);
-    }
-    fieldset {
-      border: 0;
-      margin: 0 0 var(--uui-size-space-5, 18px);
-      padding: 0;
-      display: flex;
-      flex-direction: column;
-      gap: var(--uui-size-space-3, 9px);
-    }
-    legend {
-      font-weight: 700;
-      margin-bottom: var(--uui-size-space-3, 9px);
-      padding: 0;
-    }
-    label {
-      display: flex;
-      gap: 12px;
-      align-items: flex-start;
-      border: 1px solid var(--uui-color-border, #e7dcd2);
-      border-radius: 8px;
-      padding: 12px 14px;
-      cursor: pointer;
-    }
-    label.picked {
-      border-color: var(--uui-color-selected, #cb6f48);
-    }
-    label > span {
-      display: flex;
-      flex-direction: column;
-    }
-    input {
-      margin: 3px 0 0;
-      width: 18px;
-      height: 18px;
-    }
-    #actions {
-      display: flex;
-      gap: var(--uui-size-space-3, 9px);
-      margin-bottom: var(--uui-size-space-4, 12px);
-    }
-    #actions uui-button {
-      flex: 1;
-    }
-    #error {
-      color: var(--uui-color-danger-standalone, #d42054);
-    }
-  `
+  static styles = [
+    approvalStyles,
+    css`
+      .quiet {
+        color: var(--crombolo-sunrise-dimmed);
+      }
+      p.quiet strong {
+        color: var(--crombolo-sunrise-ink);
+      }
+      :host([high-contrast]) :is(.quiet, .quiet strong) {
+        color: inherit;
+      }
+      fieldset {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        min-width: 0;
+        margin: 0;
+        padding: 0;
+        border: 0;
+      }
+      legend {
+        margin-bottom: 14px;
+        padding: 0;
+        font-weight: 700;
+      }
+      /* The edge's width and the padding add up to the same, so choosing moves nothing. */
+      label {
+        --edge: 1px;
+        display: flex;
+        gap: 12px;
+        align-items: flex-start;
+        padding: calc(13px - var(--edge)) calc(15px - var(--edge));
+        border: var(--edge) solid var(--crombolo-sunrise-choice);
+        border-radius: 14px;
+        cursor: pointer;
+      }
+      label.picked {
+        --edge: 2px;
+        border-color: var(--crombolo-sunrise-button);
+      }
+      :host([high-contrast]) label {
+        border-color: currentColor;
+        border-radius: 4px;
+      }
+      :host([high-contrast]) label.picked {
+        --edge: 3px;
+      }
+      label > span {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+      label .quiet {
+        font-size: 15px;
+      }
+      input {
+        flex: none;
+        width: 20px;
+        height: 20px;
+        margin: 2px 0 0;
+        accent-color: var(--crombolo-sunrise-button);
+      }
+      input:focus-visible {
+        outline: none;
+      }
+      label:has(:focus-visible) {
+        outline: 2px solid;
+        outline-offset: 2px;
+      }
+      :host([high-contrast]) input {
+        accent-color: currentColor;
+      }
+      @media (forced-colors: active) {
+        label.picked {
+          --edge: 3px;
+        }
+      }
+    `,
+  ]
 }
 
 customElements.define('crombolo-agent', CromboloAgentElement)

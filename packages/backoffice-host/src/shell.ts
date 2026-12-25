@@ -99,6 +99,12 @@ ${
 `
 }
 
+/** The sign-in's dark ground, there before a script has loaded; High contrast keeps its own. */
+const sunriseGround = `<style>
+    body { margin: 0; padding: 0; color: var(--crombolo-sunrise-ink, #fff3e2); background-color: var(--crombolo-sunrise-sky, #28120a); }
+    html:has([data-theme="${THEME_HIGH_CONTRAST}"]) body { background-color: var(--uui-color-background, #fff); }
+  </style>`
+
 export function renderLoginShell(
   paths: BackOfficePaths,
   importmap: PackageManifestImportmap,
@@ -119,10 +125,7 @@ export function renderLoginShell(
   <link rel="stylesheet" href="${assets}/css/light.css" />
   <link rel="stylesheet" href="${paths.pluginPath}/branding/theme.css" />
   <script>${earlyThemeScript(paths)}</script>
-  <style>
-    body { margin: 0; padding: 0; color: var(--crombolo-sunrise-ink, #fff3e2); background-color: var(--crombolo-sunrise-sky, #28120a); }
-    html:has([data-theme="${THEME_HIGH_CONTRAST}"]) body { background-color: var(--uui-color-background, #fff); }
-  </style>
+  ${sunriseGround}
   <script type="importmap">
 ${JSON.stringify(importmap, null, 2)}
   </script>
@@ -148,8 +151,9 @@ ${noscript(`${graphics}/login-logo-alternative-dark`)}
 
 /**
  * A page of its own beside the backoffice, for a signed-in person: approving a
- * command-line sign-in or a protected push (story 107). `element` is the custom
- * element's opening and closing tags, attributes already escaped.
+ * command-line sign-in, an agent or a protected push, with the sign-in's dark ground
+ * (story 810). `element` is the custom element's opening and closing tags,
+ * attributes already escaped.
  */
 export function renderStandaloneShell(
   paths: BackOfficePaths,
@@ -169,7 +173,7 @@ export function renderStandaloneShell(
   <link rel="stylesheet" href="${assets}/css/light.css" />
   <link rel="stylesheet" href="${paths.pluginPath}/branding/theme.css" />
   <script>${earlyThemeScript(paths)}</script>
-  <style>body { margin: 0; padding: 0; background-color: var(--uui-color-background, #fff7ea); }</style>
+  ${sunriseGround}
   <script type="importmap">
 ${JSON.stringify(importmap, null, 2)}
   </script>
@@ -191,7 +195,7 @@ export function renderDeviceShell(
   return renderStandaloneShell(paths, importmap, {
     title: settings.title,
     script: 'device.js',
-    element: `<crombolo-device user-code="${escapeHtml(settings.userCode ?? '')}" logo-image="${paths.managementApiPath}/security/back-office/graphics/login-logo-alternative"></crombolo-device>`,
+    element: `<crombolo-device user-code="${escapeHtml(settings.userCode ?? '')}" logo-image="${paths.managementApiPath}/security/back-office/graphics/login-logo-alternative-dark"></crombolo-device>`,
   })
 }
 
@@ -204,7 +208,7 @@ export function renderAgentShell(
   return renderStandaloneShell(paths, importmap, {
     title: settings.title,
     script: 'agent.js',
-    element: `<crombolo-agent request="${escapeHtml(settings.request)}" logo-image="${paths.managementApiPath}/security/back-office/graphics/login-logo-alternative"></crombolo-agent>`,
+    element: `<crombolo-agent request="${escapeHtml(settings.request)}" logo-image="${paths.managementApiPath}/security/back-office/graphics/login-logo-alternative-dark"></crombolo-agent>`,
   })
 }
 
@@ -217,6 +221,6 @@ export function renderRemoteApprovalShell(
   return renderStandaloneShell(paths, importmap, {
     title: settings.title,
     script: 'remote-approval.js',
-    element: `<crombolo-remote-approval job="${escapeHtml(settings.job)}" logo-image="${paths.managementApiPath}/security/back-office/graphics/login-logo-alternative"></crombolo-remote-approval>`,
+    element: `<crombolo-remote-approval job="${escapeHtml(settings.job)}" logo-image="${paths.managementApiPath}/security/back-office/graphics/login-logo-alternative-dark"></crombolo-remote-approval>`,
   })
 }

@@ -3633,10 +3633,10 @@ crombolo content history show /Home 1042 --diff
 
 ### `crombolo content inspect`
 
-What drew a page: its components, their files, props and times. Changes nothing.
+What drew a page: its components, their files, props and times, and its data. Changes nothing.
 
 ```
-crombolo content inspect <page> [--profile <profile>] [--env <env>] [--workspace <workspace>] [--culture <culture>] [--components] [--activity]
+crombolo content inspect <page> [--profile <profile>] [--env <env>] [--workspace <workspace>] [--culture <culture>] [--components] [--data] [--activity] [--head]
 ```
 
 | Argument | Type | What it is |
@@ -3647,15 +3647,19 @@ crombolo content inspect <page> [--profile <profile>] [--env <env>] [--workspace
 | `--workspace` | string | As this workspace has it, by its name or key. |
 | `--culture` | string | In this language. |
 | `--components` | boolean | The components that drew it, which is the default. |
+| `--data` | boolean | The values it and its blocks were given, where each came from, and what else it read. |
 | `--activity` | boolean | What the posts of your newest preview of it did. |
+| `--head` | boolean | What its head says, and what is missing from it. |
 
 For example:
 
 ```
 crombolo content inspect /Home
+crombolo content inspect /Home --data
 crombolo content inspect /Home --workspace "Spring sale"
 crombolo content inspect /Home --activity
 crombolo content inspect /Home --profile production -o json
+crombolo content inspect /Home --head
 ```
 
 **Output** (single, with `-o json`):
@@ -3690,6 +3694,17 @@ crombolo content inspect /Home --profile production -o json
   - `changed` (boolean)
   - `drawings` (array of string)
   - `children` (array of string)
+- `data` (object)
+  - `properties` (array of object)
+    - `alias` (string)
+    - `from` (string)
+    - `culture` (string)
+    - `page` (string)
+  - `blocks` (object)
+  - `language` (string)
+  - `visitor` (object)
+  - `settings` (array of string)
+  - `dictionary` (array of string)
 - `activity` (array of object)
   - `id` (string)
   - `at` (string)
@@ -3705,6 +3720,19 @@ crombolo content inspect /Home --profile production -o json
   - `intercepted` (array of string)
   - `made` (array of string)
   - `queued` (array of string)
+- `head` (object)
+  - `missing` (array of object)
+    - `kind` (string)
+    - `culture` (string)
+    - `name` (string)
+    - `line` (integer)
+    - `column` (integer)
+    - `by` (integer)
+  - `entries` (array of object)
+    - `kind` (string)
+    - `name` (string)
+    - `value` (string)
+    - `by` (integer)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
 

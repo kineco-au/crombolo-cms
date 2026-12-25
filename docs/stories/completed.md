@@ -101,6 +101,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `652` | Leaving a list before it loads raises no error | must | S | done | — |
 | `808` | The sunrise sign-in | should | M | done | — |
 | `823` | The new logo | should | S | done | — |
+| `810` | The approval pages match the sign-in | could | S | done | 808 |
 
 ### Epic D — Members and identity
 
@@ -444,6 +445,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `773` | Routes and middleware are followed end to end, documented and walked through | should | M | done | 767, 768, 769, 770, 771, 772 |
 | `799` | A page says what drew it | should | L | done | — |
 | `800` | Developer tools in preview, with the component tree | should | L | done | 799 |
+| `807` | What a page's head says | could | S | done | 799, 800 |
+| `801` | The data a page was given | should | M | done | 799, 800 |
 
 ### Epic P — The command line
 

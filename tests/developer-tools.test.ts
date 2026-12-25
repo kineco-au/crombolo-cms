@@ -32,7 +32,11 @@ const files = {
 export const contentPage = pageType({
   name: 'Page',
   allowAtRoot: true,
-  properties: { title: { type: textstring, name: 'Title' } },
+  properties: {
+    title: { type: textstring, name: 'Title' },
+    supplierToken: { type: textstring, name: 'Supplier token' },
+    note: { type: textstring, name: 'Note' },
+  },
 })
 `,
   'components/content-types/contentPage.tsx': `import { Card } from '../shared/card.tsx'
@@ -135,7 +139,10 @@ describe('on a site', () => {
     const created = await send('POST', `${V1}/document`, {
       documentType: { id: type },
       parent: null,
-      values: [],
+      values: [
+        { alias: 'title', culture: null, segment: null, value: 'Fresh' },
+        { alias: 'supplierToken', culture: null, segment: null, value: SECRET },
+      ],
       variants: [{ culture: null, segment: null, name: 'Home' }],
     })
     home = created.headers.get('umb-generated-resource') as string
@@ -225,6 +232,31 @@ describe('on a site', () => {
     expect(JSON.stringify(rows)).not.toContain(SECRET)
   })
 
+  test('it says what the page was given, every property its type has among it', async () => {
+    const properties = [
+      { alias: 'title', value: 'Fresh', from: 'own', culture: null },
+      { alias: 'supplierToken', value: { $: 'withheld' }, from: 'own', culture: null },
+      { alias: 'note', value: null, from: 'nothing' },
+    ]
+    const places: Record<string, string>[] = [{}, { 'crombolo-workspace': workspace }]
+    for (const inside of places) {
+      const made = (await (await inspect(h, '/Home', inside)).json()) as DeveloperReport
+      expect(made.data).toMatchObject({ properties, blocks: {}, visitor: null, dictionary: [] })
+    }
+    const run = await hosted('/Home', '--data')
+    expect(run.code, run.err).toBe(0)
+    expect(run.out).toMatch(/title +"Fresh" {2}\(all languages\)/)
+    expect(run.out).toMatch(/supplierToken +Withheld/)
+    expect(run.out).toMatch(/note +nothing/)
+    expect(run.out).toMatch(/Visitor +signed out/)
+    expect(run.out).not.toContain('Card × 3')
+    expect(run.out).not.toContain(SECRET)
+    const inSpring = await hosted('/Home', '--data', '--workspace', 'Spring')
+    expect(inSpring.out).toMatch(/title +"Fresh"/)
+    const json = JSON.parse((await hosted('/Home', '--data', '-o', 'json')).out) as DeveloperReport
+    expect(json.data?.properties).toEqual(properties as never)
+  }, 90_000)
+
   test('in a workspace it is that workspace’s page, with what it changed marked', async () => {
     const response = await inspect(h, '/Home', { 'crombolo-workspace': workspace })
     expect(response.status, await response.clone().text()).toBe(200)
@@ -258,6 +290,52 @@ describe('on a site', () => {
     expect(made.where).toContain('(main)')
     expect(named(made.components, 'Card')?.drawings).toHaveLength(3)
     expect((await hosted('/Nowhere')).code).toBe(ERROR_KINDS.not_found.exitCode)
+  }, 90_000)
+
+  test('a page’s head is in its report, by the component of the workspace’s that wrote it', async () => {
+    const seo = `import { usePage } from '@crombolo/crombolo'
+export const Seo = () => <><title>{usePage().model.name + ' & more'}</title><meta name="description" content="Bread" /></>
+`
+    const frame = `import { Seo } from './seo.tsx'
+export const Frame = ({ children }) => <html><head><Seo /></head><body>{children}</body></html>
+`
+    const inside = { 'crombolo-workspace': workspace }
+    await send(
+      'POST',
+      `${V1}/partial-view`,
+      { name: 'seo.tsx', parent: { path: '/shared' }, content: seo },
+      workspace,
+    )
+    await send(
+      'PUT',
+      `${V1}/partial-view/${encodeURIComponent('shared/frame.tsx')}`,
+      { content: frame },
+      workspace,
+    )
+    const made = (await (await inspect(h, '/Home', inside)).json()) as DeveloperReport
+    const by = named(made.components, 'Seo')?.drawings[0]?.id
+    expect(by).toBeNumber()
+    expect(made.head).toEqual({
+      missing: [{ kind: 'canonical' }],
+      entries: [
+        { kind: 'title', value: 'Home & more', by: by as number },
+        { kind: 'description', value: 'Bread', by: by as number },
+      ],
+    })
+    const main = (await (await inspect(h)).json()) as DeveloperReport
+    expect(main.head).toEqual({
+      missing: [{ kind: 'title' }, { kind: 'description' }, { kind: 'canonical' }],
+      entries: [],
+    })
+
+    const run = await hosted('/Home', '--head', '--workspace', 'Spring')
+    expect(run.code, run.err).toBe(0)
+    expect(run.out).toMatch(/\n {2}Missing\n {4}Canonical\n {2}In the head\n/)
+    expect(run.out).toMatch(/\n {4}Title {13}Home & more {2}Seo\n/)
+    expect(run.out).not.toContain('Card × 3')
+    const json = await hosted('/Home', '--head', '-o', 'json')
+    expect(json.code, json.err).toBe(0)
+    expect(JSON.parse(json.out).head).toEqual(main.head)
   }, 90_000)
 
   test('turned off, nobody may ask or read, and the command names the setting', async () => {
@@ -337,6 +415,15 @@ export const Card = ({ n }) => <form action={keep}>Card {n}</form>
       expect(drawn.out).toContain('Frame  components/shared/frame.tsx')
       expect(drawn.out).toContain('Card × 3  components/shared/card.tsx')
       expect(drawn.out).not.toContain(SECRET)
+
+      const data = run(['content', 'inspect', '/Home', '--data'])
+      expect(data.code, data.err).toBe(0)
+      expect(data.out).toMatch(/title +nothing/)
+      expect(data.out).toContain('This render')
+
+      const head = run(['content', 'inspect', '/Home', '--head'])
+      expect(head.code, head.err).toBe(0)
+      expect(head.out).toMatch(/Missing\n {4}Title\n {4}Description\n {4}Canonical\n/)
 
       expect(drawn.out).not.toContain('No posts yet.')
       const none = run(['content', 'inspect', '/Home', '--activity'])

@@ -37,6 +37,25 @@ export interface SeoSiteDefaults {
   types?: Readonly<Record<string, SeoMapping>>
 }
 
+/** One language's version of a page, at an absolute address. */
+export interface LanguageVersion {
+  culture: string
+  url: string
+  isDefault: boolean
+}
+
+/** A page's language versions with an address, absolute; none unless there are two or more. */
+export function languageVersions(
+  alternates: readonly Alternate[],
+  origin: string,
+): LanguageVersion[] {
+  const versions = alternates.flatMap((a) => {
+    const url = absoluteUrl(a.url, origin)
+    return a.culture && url ? [{ culture: a.culture, url, isDefault: a.isDefault === true }] : []
+  })
+  return versions.length > 1 ? versions : []
+}
+
 /** What a template supplies when the page itself says nothing. */
 export interface SeoOverrides {
   title?: string
@@ -250,13 +269,9 @@ async function pageMeta(
         ? { value: true, source: 'template' }
         : { value: false, source: 'none' }
 
-  const versions = context.alternates.flatMap((a) => {
-    const url = absoluteUrl(a.url, origin)
-    return a.culture && url ? [{ culture: a.culture, url, isDefault: a.isDefault === true }] : []
-  })
-  const alternates =
-    versions.length > 1 ? versions.map(({ culture, url }) => ({ culture, url })) : []
-  const xDefault = alternates.length > 0 ? versions.find((v) => v.isDefault)?.url : undefined
+  const versions = languageVersions(context.alternates, origin)
+  const alternates = versions.map(({ culture, url }) => ({ culture, url }))
+  const xDefault = versions.find((v) => v.isDefault)?.url
 
   return {
     title,

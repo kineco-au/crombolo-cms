@@ -13,6 +13,8 @@ point at `docs/stories/`.
   window, and the dialog shown when a session ends is a dark card over the page you were on, which stays in view behind
   it. Both are the same in the light, dark and system themes; High contrast has plain colours and no circles. In a short
   window, or zoomed in, the fields go on one line. How signing in works has not changed.
+- **The approval pages match it (810).** The pages where you allow a command-line sign-in or an agent, or approve a push,
+  have the same dark sky and circles, with what is asked on a dark card. What they say and do has not changed.
 - **A workspace someone looks at takes less memory (822).** The process that draws a workspace's changed templates no longer
   loads sign-in, the database's migrations, the back office's API or the rest of the server, none of which it used. As many
   workspaces are shown at once as before.
@@ -25,11 +27,19 @@ point at `docs/stories/`.
   props, what it drew and its time. For whoever has the Code permission, in development and where a production site turns the
   tools on as above. A preview link, a workspace's site and the live site never carry it. `docs/rendering.md`, "Developer
   tools in preview".
+- **The data a page was given (801).** *Data* in the developer tools lists each of the page's properties with its value and where
+  it came from: its language, a fallback or a default. Below are the language, the visitor, the settings read and each dictionary
+  item, marking those with no words in the page's language. A block selected in the tree shows its own values. `crombolo content
+  inspect <page> --data` prints the same. `docs/rendering.md`, "What drew a page".
 - **What a preview's posts did (802).** *Activity*, in the developer tools, lists each form and action you posted from the preview:
   what it was sent, what it answered and which fields it refused, what was not performed, and the temporary records and jobs it
   made. `crombolo content inspect <page> --activity` prints the same. Only your own, only while the tools are on, and gone with
   the preview's temporary records. A password is never kept, and a sensitive answer reads *Withheld* to someone who may not
   see one. No migration. `docs/actions.md`, "What a preview's posts did".
+- **What a page's head says (807).** *Head*, a tab of the developer tools, lists a page's title, description, canonical address,
+  the addresses of its other languages, sharing tags and structured data, each with the component that wrote it, and first what is
+  missing: any of the first three, a language with no link to it, and structured data that does not parse, with the line it stops
+  at. `crombolo content inspect <page> --head` prints the same. `docs/rendering.md`, "What a page's head says".
 - **Migration 169** (`AddDeveloperReports`) only adds: `developer_report`, which holds a report for five minutes.
 
 ## v0.111.1 — 2026-12-25

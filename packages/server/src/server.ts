@@ -175,6 +175,7 @@ import {
   LIVE_RELOAD_SCRIPT,
   LIVE_RELOAD_SCRIPT_PATH,
   type Lifetime,
+  languageVersions,
   lifetimeFor,
   notModified,
   outsideAfter,
@@ -201,6 +202,7 @@ import {
   setFileResolver,
   splitHashedAddress,
   unchanged,
+  urlsIn,
   type ViewSnapshots,
   validatorFor,
   withLiveReload,
@@ -8909,6 +8911,7 @@ export async function createServer(
     const report = await keepReport(db, result, {
       principal: editor,
       page: reportedPage(page),
+      versions: await versionsOf(request, page.content.key),
       ...(workspace ? { workspace } : {}),
     })
     if (report) developerPages.set(request, { report: report.id, office })
@@ -8931,6 +8934,10 @@ export async function createServer(
     culture,
     url: content.url,
   })
+
+  /** Story 807: a page's languages with their addresses, as `<SeoHead>` offers them. */
+  const versionsOf = async (request: Request, key: string) =>
+    languageVersions(urlsIn(await cache.snapshot(), key), publicOrigin(request, config))
 
   /** What every rendered page is told about the request and the site's search defaults. */
   async function pageRequest(request: Request) {
@@ -9173,6 +9180,7 @@ export async function createServer(
         return keepReport(db, result, {
           principal,
           page: reportedPage(draft),
+          versions: await versionsOf(request, content.key),
           ...(workspace ? { workspace } : {}),
         })
       }
