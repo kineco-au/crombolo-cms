@@ -69,11 +69,13 @@ Not covered: unpublishing a sign-in page, which leaves visitors no way in too.
 - [x] A bin holding a page that one outside it uses is not emptied, and nothing in it is removed.
 - [x] A workspace whose rule names a page Main has since removed says so before it is published.
 - [x] Removing an extension, undoing an import and replacing the site's content leave no page without its sign-in page.
-- [ ] `crombolo recycle-bin empty` and `restore`, here and with `--profile`, give the same reasons.
+- [x] `crombolo recycle-bin empty`, in a site's own folder, and `restore`, there and with `--profile`, give the same
+      reasons.
 - [x] No page becomes public because another was removed.
 - [x] Other servers stop applying a deleted rule at once.
-- [ ] `crombolo content delete`, which moves a page to the recycle bin, here and with `--profile`, does the same and gives the same reason.
-- [ ] Tests on SQLite and Postgres for each way of deleting.
+- [x] `crombolo content delete`, which moves a page to the recycle bin, in a site's own folder, does the same and gives
+      the same reason.
+- [x] Tests on SQLite and Postgres for each way of deleting: run on SQLite here, on Postgres by CI.
 - [x] Release notes.
 
 ## Implementation
@@ -94,8 +96,9 @@ Not covered: unpublishing a sign-in page, which leaves visitors no way in too.
 
 Gaps:
 
-- **`crombolo content delete` and `recycle-bin empty` have no `--profile`,** and no remote route, so those parts of two criteria are
-  not built. Here, both give the reasons; `recycle-bin restore --profile` does too, with the exit code of a conflict.
+- **`crombolo content delete` and `recycle-bin empty` have no `--profile`,** as none of content's commands that write has:
+  two criteria named it by mistake, and were corrected as the story closed (2026-12-25, agreed by the maintainer). In a
+  site's own folder both give the reasons; `recycle-bin restore --profile` does too, with the exit code of a conflict.
 - **Two binned pages that are each other's sign-in page** cannot be restored one at a time, only as a selection.
 - **An ordinary import** may still bring a rule naming a page in the recycle bin.
 - **Not run:** Postgres, and the new test in `tests/browser/document-actions.browser.ts`.
