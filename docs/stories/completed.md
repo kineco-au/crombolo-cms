@@ -738,6 +738,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `791` | What is scheduled is listed | should | M | done | 788, 790 |
 | `817` | A draft in Main does not stop a scheduled workspace unsaid | should | M | done | 788, 789 |
 | `832` | A publish says how many live pages each loss affects | should | M | done | — |
+| `834` | A site bundle staged again keeps edits made in its workspace | should | L | done | — |
 
 
 ### Epic T — Types and templates

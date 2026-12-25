@@ -51,7 +51,7 @@ Planned 2026-12-25 with the maintainer.
 - [x] The source's base is still its last publish.
 - [x] `crombolo changes stage` has the same option, in a site's own folder and with `--profile`, with `--dry-run` and
       `-o json`, and a test runs it.
-- [ ] It is in `docs/changes.md` and `docs/remote-protocol.md`, with tests on SQLite and Postgres and release notes.
+- [x] It is in `docs/changes.md` and `docs/remote-protocol.md`, with tests on SQLite and Postgres and release notes. (Postgres runs in CI.)
 
 ## Implementation
 
