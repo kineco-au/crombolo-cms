@@ -8,6 +8,8 @@ point at `docs/stories/`.
 
 ## v0.111.1 — 2026-12-25
 
+Tried beside 0.111.0 and 0.110.0.
+
 - **`crombolo restart` no longer runs a small site out of memory (814).** On 512 MB, with a workspace open, the command
   could take the site down with it: it loaded the whole server only to signal the one running. It now takes about 45 MB in place
   of 170 MB.

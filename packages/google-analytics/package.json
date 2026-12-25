@@ -1,6 +1,6 @@
 {
   "name": "@crombolo/google-analytics",
-  "version": "0.111.0",
+  "version": "0.111.1",
   "description": "Google Analytics for Crombolo: its tag on every published page, and a page's figures in the back office, through the Analytics Data API.",
   "license": "Apache-2.0",
   "author": "Crombolo",
