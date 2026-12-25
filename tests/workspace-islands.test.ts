@@ -565,12 +565,6 @@ test('what runs in the browser: client modules, those an <Island> mounts, and wh
   expect(changesBrowserCode(files, new Map())).toBe(false)
 })
 
-/** Code run as an island is built, which never ends. */
-const FOREVER = 'export const forever = () => { while (true) {} }\n'
-const FOREVER_MAP = `import { forever } from '../shared/forever.ts' with { type: 'macro' }
-export default forever()
-`
-
 const gone = (pid: number) => {
   try {
     process.kill(pid, 0)
@@ -584,14 +578,15 @@ test('closing the workspaces’ processes ends a build of their islands, and wai
   const s = await site()
   const key = await s.opened('Spring sale', {
     '/content-types/contentPage.tsx': MAP_PAGE,
-    '/shared/forever.ts': FOREVER,
-    '/client/map.ts': FOREVER_MAP,
   })
   const processes = s.h.server.workspaceProcesses
   const drawing = s.h.call(`${WORKSPACES}/${key}/render?path=/`)
-  for (let n = 0; n < 500 && (processes?.pids().length ?? 0) < 2; n++) await Bun.sleep(20)
+  for (let n = 0; n < 2_000 && (processes?.pids().length ?? 0) < 2; n++) await Bun.sleep(5)
   const pids = processes?.pids() ?? []
   expect(pids).toHaveLength(2)
+  // Held mid-build: only a kill ends it now.
+  const builder = pids.find((pid) => pid !== processes?.pidOf(key)) as number
+  process.kill(builder, 'SIGSTOP')
   await processes?.close()
   expect(pids.map(gone)).toEqual([true, true])
   expect(processes?.pids()).toEqual([])
@@ -630,7 +625,8 @@ describe('a build of a workspace’s islands', () => {
     configureLogging({ logsDir: logs, level: 'info', console: false })
     const dir = join(root, '0123456789abcdef')
     mkdirSync(join(dir, 'client'), { recursive: true })
-    writeFileSync(join(dir, 'forever.ts'), FOREVER)
+    // Code run as it is built, which never ends.
+    writeFileSync(join(dir, 'forever.ts'), 'export const forever = () => { while (true) {} }\n')
     writeFileSync(
       join(dir, 'client', 'map.ts'),
       "import { forever } from '../forever.ts' with { type: 'macro' }\nexport default forever()\n",

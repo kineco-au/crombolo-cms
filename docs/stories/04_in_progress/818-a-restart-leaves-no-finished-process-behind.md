@@ -36,11 +36,30 @@ The official image gets no init program of its own: that would help that image a
 
 ## Acceptance criteria
 
-- [ ] After several restarts with a workspace open, a container holds as many processes as after the first.
-- [ ] A workspace process that will not end does not hold up a stop or a restart beyond its time.
-- [ ] A server that is killed outright still leaves no workspace process running.
-- [ ] The same where the old server stops before the new one starts (1 GB or less).
-- [ ] A process that ignores being asked is killed within the limit, a workspace's or an extension's; one
+- [x] After several restarts with a workspace open, a container holds as many processes as after the first.
+- [x] A workspace process that will not end does not hold up a stop or a restart beyond its time.
+- [x] A server that is killed outright still leaves no workspace process running.
+- [x] The same where the old server stops before the new one starts (1 GB or less).
+- [x] A process that ignores being asked is killed within the limit, a workspace's or an extension's; one
       mid-build or already ending is waited for; closing twice, or with none running, is harmless.
-- [ ] No command: it adds no operation.
-- [ ] Tests; release notes.
+- [x] No command: it adds no operation.
+- [x] Tests; release notes.
+
+## Implementation
+
+- **One helper**, `processEndings` in `packages/server/src/process-endings.ts`: `end` asks a process to
+  end and kills it after two seconds, `gone` waits for all it was given, together. Each extension and the
+  workspaces' processes have one, so a process asked to end just before is still waited for.
+- **Every stop goes through it**, not the last one alone: a process stopped as idle, over its memory or for its
+  place is killed too if it ignores being asked, and `pause()`, which stopped waiting at two seconds, now kills.
+- **A build of a workspace's islands** is killed at once with its workspace's process, as before, and is now
+  waited for.
+- **Once closing, none is started:** a workspace's page asked for then answers as while previews are off, and an
+  extension stopped while it is being built does not start its process afterwards.
+- **Order:** extensions' processes are waited for with the jobs, workspaces' after them, as what a request left
+  until after its answer may still run there. So the two can take two seconds each, within the server's ten.
+- **Tests:** `tests/integration/restart-processes.integration.ts` takes in what a server leaves, as a container's
+  first process does, so it fails without the fix wherever it runs on Linux. `tests/process-endings.test.ts`,
+  and cases in the workspaces', islands' and extensions' tests.
+- **`docker run --init`** was tried with a small program that leaves a finished process: one left without it, none with it.
+- **Gap:** a workspace's process busy in an endless loop when its server is killed outright was not tried.
