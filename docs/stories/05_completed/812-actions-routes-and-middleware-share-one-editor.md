@@ -78,8 +78,8 @@ Tests: the models' tests as they are; the six browser files named below, run in 
 - [x] The three overviews choose between the list, a module and a new one through one function.
 - [x] `action-module.js`, `middleware-module.js` and `route-module.js` together are under half their
       962 lines.
-- [ ] Each screen looks and behaves as before: its words, its address, its requests and its events.
-- [ ] The browser tests of Actions, Routes and Middleware, in Main and in a workspace, pass unchanged.
+- [x] Each screen looks and behaves as before: its words, its address, its requests and its events.
+- [x] The browser tests of Actions, Routes and Middleware, in Main and in a workspace, pass unchanged.
 - [x] The models' tests pass unchanged, and what is shared has tests of its own where it is pure.
 
 It adds no operation, so no command.
@@ -113,3 +113,5 @@ It adds no operation, so no command.
 - `tests/browser/actions.browser.ts`, `routes.browser.ts`, `middleware.browser.ts`,
   `workspace-action-posts.browser.ts`, `workspace-routes.browser.ts` and
   `workspace-middleware.browser.ts` are the ones that open these screens.
+
+**Released in 0.111.1,** 2026-12-25: the browser suite passed in CI on its commit, 265 tests.

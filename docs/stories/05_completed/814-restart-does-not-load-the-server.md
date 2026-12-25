@@ -51,3 +51,5 @@ The command holds about 45 MB.
 **The test's heap budget for its first, plain restart is 220 MB, not 175.** The sixth run missed it by 2 MB. Of 43
 runs, before and after this change, 36 read 85 to 96 MB and 7 read 173 to 177, as the sample falls after or before a
 collection. 220 is the most measured with 25% over, the file's own rule.
+
+**Released in 0.111.1,** 2026-12-25: the browser suite passed in CI on its commit, 265 tests.

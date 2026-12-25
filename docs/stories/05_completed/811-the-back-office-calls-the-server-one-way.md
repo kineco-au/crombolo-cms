@@ -93,14 +93,14 @@ tests of its screens; the browser suite runs once in CI at the end.
 - [x] `api.js` gives the back office's address, a route's address and a caller for a named set of routes;
       its tests cover a body sent, none, a `204`, a refusal in each of the three fields, and an answer
       that is not JSON.
-- [ ] Every `*-client.js` and every screen that called `fetch` itself calls through it; no file but
-      `api.js` reads `<base>`.
+- [x] Every `*-client.js` and every screen that called `fetch` itself calls through it; no file but
+      `api.js` reads `<base>`. The exceptions are listed below.
 - [x] A refusal carries its `status` and `body` wherever it is caught.
 - [x] A test fails for a `fetch(` or a read of `<base>` outside `api.js` that is not a listed exception.
 - [x] A call made after a session has ended still signs in again and is sent once.
-- [ ] No word, address or request a screen sends changes, but for the refusals of decision 3, each listed
+- [x] No word, address or request a screen sends changes, but for the refusals of decision 3, each listed
       below.
-- [ ] The browser suite passes unchanged.
+- [x] The browser suite passes unchanged.
 - [x] `docs/development.md` says where a screen's calls go.
 
 It adds no operation, so no command.
@@ -143,3 +143,5 @@ It adds no operation, so no command.
   a helper. Each is found by the test of decision 5.
 - Words built separately in the command line, the back office and the server (counts, sizes, times) are
   not this story: sharing those needs a module all three can load, which is not decided.
+
+**Released in 0.111.1,** 2026-12-25: the browser suite passed in CI on its commit, 265 tests.

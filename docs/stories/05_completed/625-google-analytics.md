@@ -65,7 +65,7 @@ and an answer can say what it cost and what is left. Past a limit it answers 429
 - [x] Google Analytics is connected, changed and cleared in Settings as Plausible is, and for one
       website alone.
 - [x] It passes the provider conformance check from `602`.
-- [ ] Nothing is fetched from or sent to Google until the site's banner says yes, checked in a
+- [x] Nothing is fetched from or sent to Google until the site's banner says yes, checked in a
       browser, Google's own cookies included.
 - [x] The Analytics tab and Top pages show its figures, and leave out what it cannot answer.
 - [x] A wrong key, a property the account cannot read and a limit reached are each said plainly in
@@ -114,3 +114,5 @@ Built 2026-12-25 on `story-625`.
 
 **Gaps.** An hour's wait can be longer than Google's own refill. A domain with a port is asked for as it is
 given, as for Plausible. On the test property, with one visit, a tab cost 4 tokens and the top pages 2.
+
+**Released in 0.111.1,** 2026-12-25: the browser suite passed in CI on its commit, 265 tests.

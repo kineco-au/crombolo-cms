@@ -119,7 +119,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 |---|---|---|---|---|---|
 | `333` | How far Windows is from running the suite | could | S | ready | — |
 | `587` | A/B tests and segments for visitors | could | L | ready | 263 |
-| `625` | Google Analytics | should | M | in progress | 602 |
 | `631` | Matomo | should | S | ready | 602 |
 | `363` | Crombolo development tried on a Windows machine | could | S | on hold (needs a Windows 11 machine) | 334 |
 | `373` | TypeScript 7.1 | could | S | backlog (waits for TypeScript 7.1's stable release) | — |
@@ -188,7 +187,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 |---|---|---|---|---|---|
 | `121` | Reads from a Postgres replica | could | M | ready | 174 |
 | `185` | Several API nodes behind one load balancer | should | L | ready | 187 |
-| `814` | `crombolo restart` does not run out of memory with a workspace open | must | S | in progress | 718 |
 | `818` | A restart leaves no finished process behind | could | S | ready | 814 |
 
 ### Epic N — The assistant (closed with 179)
@@ -280,10 +278,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `648` | Server actions run in a worker, swapped when they change | could | L | backlog | 644, 647, 649 |
 | `649` | An action in a worker reaches the site through the server | could | L | backlog | 644 |
 | `776` | The command line's tests share a start | should | M | in progress | — |
-| `811` | The back office calls the server one way | should | L | in progress | — |
-| `812` | Actions, routes and middleware share one editor | should | M | in progress | 811 |
-| `813` | Trees, token lists and shop pickers share what they repeat | could | M | in progress | 811 |
-| `815` | An action can be saved again after a dropped connection | should | S | in progress | 812 |
 
 ### Epic S — Workspaces and changes
 

@@ -18,10 +18,12 @@ difference, by an option named `staysSaving`, so as to change nothing.
 
 - [x] After a save that gets no answer, *Save* can be pressed again and what was typed is still there.
 - [x] Actions, routes and middleware behave the same, with no option between them.
-- [ ] A browser test drops the connection for one save, then saves.
+- [x] A browser test drops the connection for one save, then saves.
 - [x] No command: it adds no operation.
 
 ## Implementation
 
 `staysSaving` is gone from `action-module.js` and `module-editor.js`. The test is in
 `tests/browser/actions.browser.ts`.
+
+**Released in 0.111.1,** 2026-12-25: the browser suite passed in CI on its commit, 265 tests.

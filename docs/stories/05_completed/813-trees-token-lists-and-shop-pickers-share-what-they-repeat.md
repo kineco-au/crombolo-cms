@@ -68,9 +68,9 @@ run in CI.
 - [x] The token table and revoking are written once for the two screens.
 - [x] Asking the shop, and what is said when it is busy or not set up, are written once for the two
       pickers.
-- [ ] Each family's files together are at least a third shorter, or the story says why one was left.
-- [ ] Each screen looks and behaves as before: its words, its addresses, its requests and its events.
-- [ ] The browser tests that open these screens pass unchanged, and what is shared has tests of its own
+- [x] Each family's files together are at least a third shorter, or the story says why one was left.
+- [x] Each screen looks and behaves as before: its words, its addresses, its requests and its events.
+- [x] The browser tests that open these screens pass unchanged, and what is shared has tests of its own
       where it is pure.
 
 It adds no operation, so no command.
@@ -117,3 +117,5 @@ It adds no operation, so no command.
   and no file is moved twice.
 - Commerce is an optional extra (Epic V): the pickers' shared part stays under `commerce/`, loaded only
   where a site has set it up.
+
+**Released in 0.111.1,** 2026-12-25: the browser suite passed in CI on its commit, 265 tests.
