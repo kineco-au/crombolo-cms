@@ -41,6 +41,13 @@ point at `docs/stories/`.
   back office loads with, which sends the live site nothing, so a live site that sleeps is not woken. An extension's
   `liveSite` handlers are asked each time (`docs/extensions.md`, "The live site"). No migration.
 
+- **A host can say that this site needs attention (830).** Where a site names its live site, a `liveSite.attention`
+  handler, in the site's own `backoffice.liveSite` or an extension's, answers a short message and a link. The switcher
+  shows it as a badge straight after this site's name, on either side, and the badge opens the link; it is read when
+  the label between the sites is, and appears, changes or goes without a reload. The site's own code is asked first,
+  then extensions in install order, and the first answer is shown. An extension built with an earlier toolkit carries
+  on as before. `docs/extensions.md`, "The live site". No migration.
+
 ## v0.112.0 — 2026-12-25
 
 Tried beside 0.111.1.

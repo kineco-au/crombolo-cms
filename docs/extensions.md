@@ -350,8 +350,9 @@ export function redirects() {
 ## The live site
 
 Story 545. Where a site names its live site (docs/configuration.md, "The live site"), the
-back office's switcher shows whether it answers, and a short label and link between its
-two sides. An extension's server half may supply either:
+back office's switcher shows whether it answers, a short label and link between its two
+sides, and (story 830) a badge after this site's name where it needs attention. An
+extension's server half may supply any of them:
 
 ```ts
 export function host() {
@@ -365,6 +366,10 @@ export function host() {
           ? { reason: 'Asleep until someone visits', action: { label: 'Wake it', href: 'https://host.example/wake' } }
           : undefined,
       between: async () => ({ label: `${await waiting()} waiting`, href: 'section/changes' }),
+      attention: async () =>
+        (await storageNearlyFull())
+          ? { label: 'Storage nearly full', href: 'https://host.example/storage' }
+          : undefined,
     },
   }
 }
@@ -376,6 +381,13 @@ export function host() {
   should answer it.
 - **`between`** answers a label and a link shown between the switcher's two entries, such as
   what is waiting to go live, or nothing.
+- **`attention`** (story 830) answers a short message and a link, or nothing: that something
+  about this site needs seeing to, such as storage nearly full or a payment that failed. It
+  shows as a badge straight after this site's name, on either side, and opens the link; the
+  name still opens this site. A screen reader hears the site's name with the message, and
+  is told as it appears, changes or goes. It is cleaned as `between` is, and cut at 60
+  characters; one whose link is refused shows nothing. One badge at most: the first answer.
+  An extension built with an earlier toolkit has no `attention`, and carries on as before.
 - **Each is given** `bundle`, `caller`, `principal` and `signal`, as a screen is, and has 2
   seconds: one that is late, throws or answers something else counts as no answer, and the
   signal is aborted. Answers are cleaned as a screen's are: text only, and a link kept only

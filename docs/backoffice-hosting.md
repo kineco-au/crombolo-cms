@@ -928,7 +928,12 @@ nothing below shows.
   side's start and their first live-side section. The live link carries the state last
   learned of the live site as words beside a mark (Answering, Not answering, Refused), and
   nothing before one is learned. Between the links goes an extension's label and link where
-  one gives it. It shows only to someone who may open a section on the live side, by its own
+  one gives it. Where a host says this site needs attention (`attention`, story 830), a badge
+  follows this site's name inside its half, a link of its own: the current side's outline
+  goes round the name and badge together, `role="group"` named "<site>: <message>", a
+  polite `role="status"` says it as it appears, changes or goes, and in a narrow window the
+  badge is cut first. Its colours are `--crombolo-side-attention*` in `branding/theme.css`
+  and `theme-dark.css`, and white, black and a black outline under High contrast. It shows only to someone who may open a section on the live side, by its own
   grant or the one it comes with (`allowedWith`).
 - **Each side lists its own sections** (`meta.cromboloSide`, `sides.js`). A section Umbraco
   registers in code takes its side from a `cromboloSectionSide` entry the server serves for it
