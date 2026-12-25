@@ -12,12 +12,13 @@ import { activityTool } from './developer-tools-activity.js'
 import { componentsTool } from './developer-tools-components.js'
 import { dataTool } from './developer-tools-data.js'
 import { headTool } from './developer-tools-head.js'
+import { logsTool } from './developer-tools-logs.js'
 import { clampSize, limitsOf, PLACES, sizeForKey, storePanel } from './developer-tools-model.js'
 import { routeTool } from './developer-tools-route.js'
 import { PANEL_STYLES } from './developer-tools-styles.js'
 
 /** The tools, in the order of their tabs. */
-export const TOOLS = [componentsTool, dataTool, activityTool, routeTool, headTool]
+export const TOOLS = [componentsTool, dataTool, activityTool, logsTool, routeTool, headTool]
 
 const ICONS = {
   side: html`<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" /><path d="M10 2.5v11" /></svg>`,
@@ -49,6 +50,11 @@ export class DeveloperToolsPanel {
    */
   constructor({ state, kept, preview, closed, reload }) {
     this.#state = state
+    state.showTool = (id) => {
+      this.#tool = TOOLS.find((tool) => tool.id === id) ?? this.#tool
+      this.draw()
+      this.#root?.querySelector('[role="tab"][tabindex="0"]')?.focus()
+    }
     this.#kept = kept
     this.#preview = preview
     this.#closed = closed

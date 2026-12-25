@@ -100,6 +100,11 @@ export default class CromboloDeveloperToolsElement extends UmbLitElement {
         kept.hover = hover
         model.storePanel(kept)
       },
+      everything: kept.everything,
+      keepEverything: (everything) => {
+        kept.everything = everything
+        model.storePanel(kept)
+      },
     })
     this.#panel = new DeveloperToolsPanel({
       state: this.#state,
@@ -122,6 +127,7 @@ export default class CromboloDeveloperToolsElement extends UmbLitElement {
     clearTimeout(this.#quiet)
     this.#heard?.removeEventListener('load', this.#onLoad, true)
     this.#page?.stop()
+    this.#state?.stop()
     this.#panel?.close()
     this.#heard = undefined
     this.#page = undefined

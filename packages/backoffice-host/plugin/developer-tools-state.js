@@ -12,6 +12,9 @@ import {
   treeOf,
 } from './developer-tools-model.js'
 
+/** How long apart what `after()` has yet to write is asked for: some 30 seconds in all. */
+const ASKED_AGAIN = [500, 1000, 2000, 4000, 8000, 15000]
+
 export class DeveloperToolsState {
   /** The page's report; the last one until the next is read. */
   report = undefined
@@ -28,6 +31,12 @@ export class DeveloperToolsState {
   posts = []
   openedPosts = new Map()
 
+  /** What Logs shows: one level or all of them, and Crombolo's information lines too. */
+  level = undefined
+  everything = false
+  /** Shows a tool by its id, given by the panel. */
+  showTool = () => {}
+
   #page
   #read
   #readPosts
@@ -35,6 +44,11 @@ export class DeveloperToolsState {
   #keepHover
   #asked = undefined
   #pointed = undefined
+  #keepEverything
+  #line = undefined
+  #later
+  #again = undefined
+  #stopped = false
 
   /**
    * @param {{
@@ -44,7 +58,11 @@ export class DeveloperToolsState {
    *   changed: () => void,
    *   hover?: boolean,
    *   keepHover?: (on: boolean) => void,
-   * }} options `page` as `pageIn` answers it; `keepHover` remembers *Select on hover*
+   *   everything?: boolean,
+   *   keepEverything?: (on: boolean) => void,
+   *   later?: (run: () => void, ms: number) => any,
+   * }} options `page` as `pageIn` answers it; `keepHover` remembers *Select on hover*, and
+   *   `keepEverything` *Show everything*
    */
   constructor({
     page,
@@ -53,12 +71,18 @@ export class DeveloperToolsState {
     changed,
     hover = false,
     keepHover = () => {},
+    everything = false,
+    keepEverything = () => {},
+    later = setTimeout,
   }) {
     this.#page = page
     this.#read = read
     this.#readPosts = readPosts
     this.#changed = changed
     this.#keepHover = keepHover
+    this.everything = everything
+    this.#keepEverything = keepEverything
+    this.#later = later
     this.mode = hover ? 'hover' : 'off'
   }
 
@@ -85,12 +109,67 @@ export class DeveloperToolsState {
 
   /** The page in the frame has posted, or has been drawn again: what its posts did is read. */
   async posted() {
-    const { report } = this
+    clearTimeout(this.#again)
+    await this.#readPostsOf(this.report)
+    this.#askAgain(0)
+  }
+
+  async #readPostsOf(report) {
     if (!report) return
     const posts = await this.#readPosts(report.workspace?.key ?? '').catch(() => undefined)
     if (!posts || this.report !== report) return
     this.posts = posts
     this.#changed()
+  }
+
+  /** What `after()` writes comes once the page is here: it is read until there is no more to come. */
+  #askAgain(tries) {
+    const { report, posts } = this
+    const waits = report?.logs?.waiting || posts.some(({ logs }) => logs?.waiting)
+    if (!waits || this.#stopped || tries === ASKED_AGAIN.length) return
+    this.#again = this.#later(async () => {
+      if (report.logs?.waiting) {
+        const now = await this.#read(report.id).catch(() => undefined)
+        if (now) report.logs = now.logs
+      }
+      if (this.report !== report || this.#stopped) return
+      this.#changed()
+      const asked = this.#again
+      await this.#readPostsOf(report)
+      // Another post, or page, asks for itself.
+      if (this.#again === asked && this.report === report) this.#askAgain(tries + 1)
+    }, ASKED_AGAIN[tries])
+  }
+
+  stop() {
+    this.#stopped = true
+    clearTimeout(this.#again)
+  }
+
+  showLevel(level) {
+    this.level = level
+    this.#changed()
+  }
+
+  /** *Show everything*, which this browser remembers. */
+  showEverything(on) {
+    this.everything = on
+    this.#keepEverything(on)
+    this.#changed()
+  }
+
+  /** Selects the component that wrote a line, and the line with it. */
+  selectLine(id, key) {
+    this.#line = id
+    this.select(key)
+  }
+
+  lineSelected = (id, key) => key !== undefined && id === this.#line && key === this.selectedKey
+
+  /** Shows what a post did, in Activity. */
+  showPost(id) {
+    this.openedPosts.set(id, true)
+    this.showTool('activity')
   }
 
   openPost(id, open) {
