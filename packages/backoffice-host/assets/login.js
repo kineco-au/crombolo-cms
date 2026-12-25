@@ -11,7 +11,13 @@
  */
 import { css, html, LitElement, nothing } from '@umbraco-cms/backoffice/external/lit'
 import '@umbraco-cms/backoffice/external/uui'
-import { isHighContrast, markContrast, pastry, sunriseStyles } from '../crombolo/sign-in/sunrise.js'
+import {
+  circles,
+  circlesStyles,
+  logo,
+  markContrast,
+  sunriseStyles,
+} from '../crombolo/sign-in/sunrise.js'
 
 const NOT_RECOGNISED = 'Those credentials were not recognised.'
 const NOT_THE_SAME = 'The passwords do not match.'
@@ -255,7 +261,7 @@ class CromboloLoginElement extends LitElement {
       ${this.#noticed()}
       <form @submit=${this.#verifyTwoFactor}>
         <uui-form-layout-item>
-          <uui-label for="code" slot="label" required>Code</uui-label>
+          <uui-label for="code" slot="label">Code</uui-label>
           <uui-input id="code" label="Code" name="code" class=${this.#mistyped ? 'mistyped' : ''} autocomplete="one-time-code" required ?disabled=${this._busy}></uui-input>
         </uui-form-layout-item>
         ${this.#refused()}
@@ -286,11 +292,11 @@ class CromboloLoginElement extends LitElement {
       ${this.#noticed()}
       <form @submit=${this.#setPassword}>
         <uui-form-layout-item>
-          <uui-label for="password" slot="label" required>Password</uui-label>
+          <uui-label for="password" slot="label">Password</uui-label>
           <uui-input id="password" label="Password" name="password" type="password" autocomplete="new-password" required></uui-input>
         </uui-form-layout-item>
         <uui-form-layout-item>
-          <uui-label for="confirm" slot="label" required>Confirm password</uui-label>
+          <uui-label for="confirm" slot="label">Confirm password</uui-label>
           <uui-input id="confirm" label="Confirm password" name="confirm" type="password" class=${this.#mistyped ? 'mistyped' : ''} autocomplete="new-password" required></uui-input>
         </uui-form-layout-item>
         ${this.#refused()}
@@ -305,7 +311,7 @@ class CromboloLoginElement extends LitElement {
       ${this.#noticed()}
       <form @submit=${this.#requestReset}>
         <uui-form-layout-item>
-          <uui-label for="email" slot="label" required>Email</uui-label>
+          <uui-label for="email" slot="label">Email</uui-label>
           <uui-input id="email" label="Email" name="email" type="email" autocomplete="email" required></uui-input>
         </uui-form-layout-item>
         ${this.#refused()}
@@ -328,18 +334,14 @@ class CromboloLoginElement extends LitElement {
             : this._view === 'two-factor'
               ? this.#twoFactorForm()
               : this.#loginForm()
-    const plain = isHighContrast()
-    const logo = plain ? this.logoImageAlternative : this.logoImage
     return html`
-      <div id="layout">
-        <main id="step">
-          <div id="form">
-            ${logo ? html`<img id="logo" src=${logo} alt="crombolo" />` : nothing}
-            ${body}
-          </div>
-        </main>
-        ${plain ? nothing : html`<div id="sun"><div id="bands"></div>${pastry()}</div>`}
-      </div>
+      ${circles()}
+      <main id="layout">
+        <div id="form">
+          ${this.logoImage ? logo(this.logoImage, this.logoImageAlternative, 'crombolo') : nothing}
+          ${body}
+        </div>
+      </main>
     `
   }
 
@@ -372,7 +374,7 @@ class CromboloLoginElement extends LitElement {
           ${this.#noticed()}
           <form @submit=${this.#submit}>
             <uui-form-layout-item>
-              <uui-label for="username" slot="label" required>
+              <uui-label for="username" slot="label">
                 ${this.usernameIsEmail ? 'Email' : 'Username'}
               </uui-label>
               <uui-input
@@ -386,7 +388,7 @@ class CromboloLoginElement extends LitElement {
             </uui-form-layout-item>
 
             <uui-form-layout-item>
-              <uui-label for="password" slot="label" required>Password</uui-label>
+              <uui-label for="password" slot="label">Password</uui-label>
               <uui-input
                 id="password"
                 label="Password"
@@ -421,12 +423,9 @@ class CromboloLoginElement extends LitElement {
 
   static styles = [
     sunriseStyles,
+    circlesStyles,
     css`
       :host {
-        /* The radius of the sun, which the sky's bands are drawn round. */
-        --sun: min(55px + 45vw, 161px + 24.7vw);
-        --crombolo-sunrise-pastry: calc(2 * var(--sun));
-        --slice: 37.8vh;
         --logo: 46px;
         display: block;
         height: 100vh;
@@ -437,46 +436,15 @@ class CromboloLoginElement extends LitElement {
       :host(:not([high-contrast])) {
         background: var(--crombolo-sunrise-sky);
       }
+      /* The step stands a little above the middle, and takes the whole height when it must. */
       #layout {
         position: relative;
-        display: flex;
-        flex-direction: column;
-        min-height: 100%;
-        overflow: hidden;
-      }
-      #step {
-        position: relative;
-        z-index: 1;
-        flex: 1 0 auto;
         display: grid;
-        place-items: center;
+        grid-template-rows: 1fr auto 1.25fr;
+        justify-items: center;
         box-sizing: border-box;
+        min-height: 100%;
         padding: 16px 24px;
-      }
-      /* The sun takes what the step leaves, up to its slice, so it sets as a step grows. */
-      #sun {
-        position: relative;
-        flex: 10000 0 0;
-        max-height: var(--slice);
-        container-type: size;
-      }
-      #bands {
-        position: absolute;
-        left: calc(50% - var(--sun));
-        width: calc(2 * var(--sun));
-        aspect-ratio: 1;
-        border-radius: 50%;
-        background: var(--crombolo-sunrise-band-four);
-        box-shadow:
-          0 0 0 calc(0.2 * var(--sun)) var(--crombolo-sunrise-band-four),
-          0 0 0 calc(0.48 * var(--sun)) var(--crombolo-sunrise-band-three),
-          0 0 0 calc(0.86 * var(--sun)) var(--crombolo-sunrise-band-two),
-          0 0 0 calc(1.3 * var(--sun)) var(--crombolo-sunrise-band-one);
-      }
-      @container (max-height: 39px) {
-        .pastry {
-          display: none;
-        }
       }
       #form,
       form,
@@ -486,6 +454,7 @@ class CromboloLoginElement extends LitElement {
         gap: 14px;
       }
       #form {
+        grid-row: 2;
         width: 100%;
         max-width: 380px;
       }
@@ -538,7 +507,6 @@ class CromboloLoginElement extends LitElement {
       }
       @media (max-width: 899px) {
         :host {
-          --slice: 16vh;
           --logo: 36px;
         }
         #form {
@@ -547,33 +515,21 @@ class CromboloLoginElement extends LitElement {
       }
       @media (max-width: 480px) {
         :host {
-          --slice: 21.9vh;
           --logo: 32px;
         }
       }
       @media (max-height: 480px) {
         :host {
-          --slice: 62px;
           --logo: 26px;
-        }
-        #step {
-          padding-bottom: 8px;
         }
         #form,
         form {
           gap: 10px;
         }
       }
-      /* A phone with its keyboard open has no room for the pastry. */
-      @media (max-height: 480px) and (max-width: 439px) {
-        :host {
-          --slice: 0px;
-        }
-      }
       /* A short window: the fields and the button on one line. */
       @media (max-height: 480px) and (min-width: 440px) {
         :host {
-          --sun: 36vw;
           --logo: 28px;
         }
         #form {

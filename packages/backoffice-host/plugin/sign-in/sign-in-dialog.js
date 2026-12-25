@@ -10,7 +10,7 @@ import { UMB_AUTH_CONTEXT } from '@umbraco-cms/backoffice/auth'
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbModalBaseElement } from '@umbraco-cms/backoffice/modal'
 import { managementUrl } from '../api.js'
-import { isHighContrast, markContrast, sunriseStyles } from './sunrise.js'
+import { logo, markContrast, sunriseStyles } from './sunrise.js'
 
 /** The identity provider the client signs in at the login page for; nothing displays it. */
 const PROVIDER = 'Umbraco'
@@ -74,7 +74,7 @@ export class CromboloSignInDialogElement extends UmbModalBaseElement {
   render() {
     return html`<div id="layout">
       <div id="card">
-        <img id="logo" src=${isHighContrast() ? LOGO : `${LOGO}-dark`} alt="" />
+        ${logo(`${LOGO}-dark`, LOGO)}
         <h1>${this.#timedOut ? 'Your session has ended' : 'Sign in'}</h1>
         ${this.#timedOut ? html`<p>Sign in again to carry on where you left off.</p>` : nothing}
         ${this._error ? html`<p id="error">${this._error}</p>` : nothing}
@@ -133,6 +133,11 @@ export class CromboloSignInDialogElement extends UmbModalBaseElement {
       #logo {
         align-self: flex-start;
         height: 32px;
+      }
+      @media (forced-colors: active) {
+        #card {
+          border: 3px solid;
+        }
       }
       @media (max-width: 480px) {
         #card {

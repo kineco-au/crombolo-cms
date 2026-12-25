@@ -1,16 +1,11 @@
 /**
- * The sunrise look (story 808): the fields, buttons and words on the dark, shared by the
- * sign-in page and the dialog shown when a session ends, and the page's pastry.
+ * The sunrise look (story 808): the circles behind the sign-in page, and the logo, fields,
+ * buttons and words on the dark that it shares with the dialog shown when a session ends.
  *
  * An element using it calls `markContrast(this)` when it connects. High contrast keeps
- * the plain theme's own colours, with no picture.
+ * the plain theme's own colours, with no circles.
  */
-import { css, html } from '@umbraco-cms/backoffice/external/lit'
-
-export const GRAPHICS = new URL(
-  '../../management/api/v1/security/back-office/graphics/',
-  import.meta.url,
-).href
+import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 
 /** Whether the person chose the High contrast theme, kept where the client keeps it. */
 export function isHighContrast() {
@@ -23,12 +18,55 @@ export function isHighContrast() {
 
 export const markContrast = (element) => element.toggleAttribute('high-contrast', isHighContrast())
 
+/** The circles, behind everything else in an element with `circlesStyles`. */
+export const circles = () =>
+  isHighContrast() ? nothing : html`<div class="circles" aria-hidden="true"><div></div></div>`
+
+/** The logo: `onDark`, or `plain` where the ground is the plain theme's or the system's own light one. */
+export const logo = (onDark, plain, alt = '') =>
+  isHighContrast()
+    ? html`<img id="logo" src=${plain} alt=${alt} />`
+    : html`<picture>
+        <source media="(forced-colors: active) and (prefers-color-scheme: light)" srcset=${plain} />
+        <img id="logo" src=${onDark} alt=${alt} />
+      </picture>`
+
 /**
- * The pastry, `--crombolo-sunrise-pastry` across. A background, not an image: one that is
- * blocked leaves no broken picture.
+ * Concentric circles, centred below the bottom edge. `--rise` is how far the innermost comes up
+ * the window and `--radius` is its radius; the others are in proportion (docs/brand.md).
  */
-export const pastry = () => html`
-  <div class="pastry" aria-hidden="true" style="background-image: url(${GRAPHICS}login-pastry)"></div>
+export const circlesStyles = css`
+  :host {
+    isolation: isolate;
+  }
+  .circles {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    container-type: size;
+    pointer-events: none;
+  }
+  .circles div {
+    --rise: min(max(31cqh, 100cqmin - 424px), 53cqh);
+    --radius: calc(135px + 14cqw + 0.65 * var(--rise));
+    position: absolute;
+    top: calc(100% - var(--rise));
+    left: calc(50% - var(--radius));
+    width: calc(2 * var(--radius));
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: var(--crombolo-sunrise-band-four);
+    box-shadow:
+      0 0 0 calc(0.233 * var(--radius)) var(--crombolo-sunrise-band-three),
+      0 0 0 calc(0.55 * var(--radius)) var(--crombolo-sunrise-band-two),
+      0 0 0 calc(0.917 * var(--radius)) var(--crombolo-sunrise-band-one);
+  }
+  @media (forced-colors: active) {
+    .circles {
+      display: none;
+    }
+  }
 `
 
 export const sunriseStyles = css`
@@ -100,17 +138,7 @@ export const sunriseStyles = css`
     font-size: 15px;
     font-weight: 700;
   }
-  .pastry {
-    position: absolute;
-    left: calc(50% - var(--crombolo-sunrise-pastry) / 2);
-    width: var(--crombolo-sunrise-pastry);
-    aspect-ratio: 1;
-    background-size: 100%;
-    pointer-events: none;
-  }
-  @media (forced-colors: active) {
-    .pastry {
-      display: none;
-    }
+  picture {
+    display: contents;
   }
 `

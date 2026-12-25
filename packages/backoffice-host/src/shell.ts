@@ -120,7 +120,7 @@ export function renderLoginShell(
   <link rel="stylesheet" href="${paths.pluginPath}/branding/theme.css" />
   <script>${earlyThemeScript(paths)}</script>
   <style>
-    body { margin: 0; padding: 0; background-color: var(--crombolo-sunrise-sky, #28120a); }
+    body { margin: 0; padding: 0; color: var(--crombolo-sunrise-ink, #fff3e2); background-color: var(--crombolo-sunrise-sky, #28120a); }
     html:has([data-theme="${THEME_HIGH_CONTRAST}"]) body { background-color: var(--uui-color-background, #fff); }
   </style>
   <script type="importmap">
@@ -129,7 +129,7 @@ ${JSON.stringify(importmap, null, 2)}
   <script type="module" src="${paths.backOfficePath}/login/login.js"></script>
 </head>
 <body class="uui-font uui-text" style="margin: 0; padding: 0; overflow: hidden">
-${noscript(`${graphics}/login-logo-alternative`)}
+${noscript(`${graphics}/login-logo-alternative-dark`)}
 <crombolo-login
   lang="${escapeHtml(settings.defaultUiLanguage)}"
   return-url="${escapeHtml(settings.returnUrl ?? paths.backOfficePath)}"
