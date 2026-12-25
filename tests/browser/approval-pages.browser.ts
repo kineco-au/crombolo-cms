@@ -69,7 +69,8 @@ for (const { element, open, buttons } of PAGES)
       await page.setViewportSize({ width, height })
       for (const control of controls) {
         await control.scrollIntoViewIfNeeded()
-        await expect(control).toBeInViewport({ ratio: 0.99 })
+        // Scrolling stops part of a pixel short, which is 2% of a radio button.
+        await expect(control).toBeInViewport({ ratio: 0.95 })
         await control.click({ trial: true })
       }
     }

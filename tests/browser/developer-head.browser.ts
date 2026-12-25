@@ -36,10 +36,10 @@ test('the developer tools say what a page’s head holds and what is missing', a
     timeout: 20_000,
   })
   await expect(panel.getByRole('listitem').filter({ hasText: /^\s*Description\s*$/ })).toBeVisible()
-  await expect(panel.getByRole('listitem').filter({ hasText: /^\s*Canonical\s*$/ })).toBeVisible()
+  await expect(panel.getByRole('listitem').filter({ hasText: /^\s*Canonical/ })).toContainText(key)
   const title = panel.getByRole('listitem').filter({ hasText: /^\s*Title/ })
-  await expect(title).toContainText('Layout')
-  await expect(title.getByRole('link')).toHaveAttribute('href', /layout/)
+  await expect(title).toContainText('homePage')
+  await expect(title.getByRole('link')).toHaveAttribute('href', /homePage/)
 
   // Off again, as the choice is kept for whoever signs in next.
   await panel.getByRole('button', { name: 'Close' }).click()

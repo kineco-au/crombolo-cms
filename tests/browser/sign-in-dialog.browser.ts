@@ -4,8 +4,9 @@
  * labels are read through every shadow root, which is where the client keeps
  * almost everything. And each way of signing in again from that dialog (story 809).
  */
-import { base32Decode, totpCode, totpStep } from '@crombolo/auth'
+
 import type { Page } from '@playwright/test'
+import { base32Decode, totpCode, totpStep } from '../../packages/auth/src/totp.ts'
 import { BROWSER_ADMIN, expect, goToSection, settle, signIn, test } from './fixtures.ts'
 
 /** Every piece of text a person can read or a screen reader announces. */
