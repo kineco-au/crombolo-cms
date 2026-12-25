@@ -1,6 +1,6 @@
 /**
- * The menu under Content (story 289): the workspace switch, then Pages, Media, Library,
- * Translation, Structure and Code, for whoever may open them: what a workspace holds
+ * The menu under Site (story 289): Content, Media, Library, Components and Translation, for
+ * whoever may open them, then the workspace switch and the language picker (story 581): what a workspace holds
  * (story 419), in the open workspace's colour. A row of its own under the header, shown
  * wherever one of them is open, and it keeps Content's tab marked while it shows.
  * A section a site or an extension declares (story 431) has its places here too. On the
@@ -11,6 +11,7 @@
 import { UMB_CURRENT_USER_CONTEXT } from '@umbraco-cms/backoffice/current-user'
 import { umbExtensionsRegistry } from '@umbraco-cms/backoffice/extension-registry'
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
+import { UMB_APP_LANGUAGE_CONTEXT } from '@umbraco-cms/backoffice/language'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import {
   activeItem,
@@ -25,6 +26,7 @@ import { liveSiteState } from './live-site.js'
 import { liveLine, sideOf } from './sides.js'
 import { declaredSection, locate, screenPath } from './site-section-model.js'
 import { workspacesApi } from './workspace-client.js'
+import './language-picker.js'
 import './workspace-switch.js'
 
 const CONTENT = 'Umb.Section.Content'
@@ -53,6 +55,8 @@ export default class CromboloContentStripElement extends UmbLitElement {
   #sections = []
   /** Story 384: with workspaces on, the row shows for the switch whatever else it holds. */
   #workspaces = false
+  /** Story 581: and for the language picker, on a site in more than one language. */
+  #languages = false
 
   #follow = () => {
     this._live = sideOf(pathHere()) === 'live' && Boolean(liveSiteState.get())
@@ -73,14 +77,16 @@ export default class CromboloContentStripElement extends UmbLitElement {
   }
 
   #offer() {
-    this._items = stripItems(this.#user, this.#workspaces)
+    this._items = stripItems(this.#user, this.#workspaces || this.#languages)
     this._liveItems = liveStripItems(this.#user)
     this.#sync()
   }
 
   #shown() {
     if (this._declared || this._live) return true
-    return (this._items.length > 0 || this.#workspaces) && this._active !== undefined
+    return (
+      (this._items.length > 0 || this.#workspaces || this.#languages) && this._active !== undefined
+    )
   }
 
   constructor() {
@@ -92,6 +98,17 @@ export default class CromboloContentStripElement extends UmbLitElement {
         this.#user = current
         this.#offer()
       })
+    })
+    this.consumeContext(UMB_APP_LANGUAGE_CONTEXT, (context) => {
+      this.observe(
+        context?.moreThanOneLanguage,
+        (several) => {
+          this.#languages = several === true
+          this.#offer()
+          this.requestUpdate()
+        },
+        'crombolo-several-languages',
+      )
     })
     this.observe(umbExtensionsRegistry.byType('section'), (manifests) => {
       this.#sections = manifests.map(declaredSection).filter(Boolean)
@@ -168,6 +185,7 @@ export default class CromboloContentStripElement extends UmbLitElement {
             >${item.label}</a
           >`,
       )}
+      <span class="end"></span>
       ${
         this.#workspaces
           ? html`<span class="divider" role="separator" aria-orientation="vertical"></span
@@ -179,7 +197,7 @@ export default class CromboloContentStripElement extends UmbLitElement {
               ><crombolo-workspace-controls></crombolo-workspace-controls
               ><crombolo-workspace-switch></crombolo-workspace-switch>`
           : nothing
-      }
+      }<crombolo-language-picker .place=${this._active} ?apart=${this.#workspaces}></crombolo-language-picker>
     </nav>`
   }
 
@@ -202,9 +220,11 @@ export default class CromboloContentStripElement extends UmbLitElement {
       align-self: center;
       width: 1px;
       height: 20px;
-      margin-left: auto;
       margin-right: var(--uui-size-space-2);
       background: var(--uui-color-border);
+    }
+    .end {
+      flex: 1;
     }
     a {
       padding: var(--uui-size-space-1) var(--uui-size-space-3);

@@ -21,14 +21,14 @@ const STRUCTURE_ELSE = [{ path: 'section/content/code', section: CODE }]
 const ITEMS = [
   // The site's tree: its pages, and the files it serves (story 450).
   { label: 'Content', path: 'section/content', section: PAGES },
+  { label: 'Media', path: 'section/content/media', section: MEDIA },
+  { label: 'Library', path: 'section/content/library', section: LIBRARY },
   {
     label: 'Components',
     path: 'section/content/structure',
     section: STRUCTURE,
     or: STRUCTURE_ELSE,
   },
-  { label: 'Media', path: 'section/content/media', section: MEDIA },
-  { label: 'Library', path: 'section/content/library', section: LIBRARY },
   { label: 'Translation', path: 'section/content/translation', section: TRANSLATION },
 ]
 
@@ -60,15 +60,15 @@ export function placesFor(user) {
 }
 
 /**
- * The items this user may open. One alone is no menu, so it offers none: unless
- * `withWorkspaces`, where Workspaces is an item beside it and the one place is the way back.
+ * The items this user may open. One alone is no menu, so it offers none: unless `withMore`,
+ * where Workspaces or the language picker (story 581) is beside it.
  *
  * @param {Parameters<typeof placesFor>[0]} user
- * @param {boolean} [withWorkspaces]
+ * @param {boolean} [withMore]
  */
-export function stripItems(user, withWorkspaces = false) {
+export function stripItems(user, withMore = false) {
   const items = placesFor(user)
-  return items.length > 1 || withWorkspaces ? items : []
+  return items.length > 1 || withMore ? items : []
 }
 
 /**

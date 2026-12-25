@@ -1050,6 +1050,12 @@
       "js": "/crombolo-plugin/content-strip.js"
     },
     {
+      "type": "backofficeEntryPoint",
+      "alias": "Crombolo.EntryPoint.Languages",
+      "name": "Crombolo Languages",
+      "js": "/crombolo-plugin/languages.js"
+    },
+    {
       "type": "menuItem",
       "alias": "Crombolo.MenuItem.Types",
       "name": "Crombolo Types In Structure",
