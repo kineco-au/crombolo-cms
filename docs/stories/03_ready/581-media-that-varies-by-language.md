@@ -97,8 +97,10 @@ protocol's media files.
    not vary is written as today.
 8. **One language choice for Content, Media and Library** (2026-12-25): the picker leaves the
    content tree for the menu under Site, after the workspace selector with a divider between them.
-   The tree, the list and the open item follow it in all three; it is not shown in Components or
-   Translation, nor on a site with one language, and it shows with workspaces off. The default
+   The tree, the list and the open item follow it in all three. Where a language makes no difference
+   (Components, Translation, Workspaces) it says *All languages* and is disabled, so nothing beside
+   it moves, and the language chosen is kept for the way back. It is not shown on a site with one
+   language, and it shows with workspaces off. The default
    language is first in its list, tagged *Default*. The menu's order becomes Content, Media,
    Library, Components, Translation.
 9. **The name field holds no second choice** (2026-12-25): it says *Languages* in place of the
@@ -120,6 +122,8 @@ code first.
       brackets, in the media and Library trees as in the content tree, and media says *Not in* the
       language. (No command: which language a screen shows is the browser's own; `--culture` is
       the command line's.)
+- [ ] In Components, Translation and Workspaces the picker says *All languages* and is disabled;
+      back in Content, Media or Library it is on the language chosen before.
 - [ ] Shared fields are tagged *All languages* wherever a type varies.
 - [ ] A media type, and its properties, declared to vary by language in their file are
       kept so through `schema check`, `generate`, a sync and an export; a member type that
