@@ -212,12 +212,13 @@ function keptPost(
       : text
   }
   const isHeld = (text: string) => [...secrets].some((secret) => holds(text, secret))
-  const said = (text: string, sensitive?: Level): Said => {
+  const said = (given: string, sensitive?: Level): Said => {
+    const text = withoutSecrets(given)
     if (isHeld(text)) return { is: WITHHELD }
     let level = sensitive
     for (const [value, its] of answers)
       if (level !== 'member' && holds(text, value)) level = higher(level, its)
-    return { is: cut(withoutSecrets(text)), ...(level ? { sensitive: level } : {}) }
+    return { is: cut(text), ...(level ? { sensitive: level } : {}) }
   }
 
   const sent = new Map<string, KeptPost['sent'][number]>()
@@ -231,9 +232,9 @@ function keptPost(
     }
     sent.set(name, field)
     if (field.values.length >= MOST_VALUES) continue
-    const text = typeof value === 'string' ? value : value.name
+    const text = typeof value === 'string' ? withoutSecrets(value) : value.name
     if (isSecret(name) || isHeld(text)) field.values = [WITHHELD]
-    else if (typeof value === 'string') field.values.push(cut(withoutSecrets(value)))
+    else if (typeof value === 'string') field.values.push(cut(text))
     // A browser sends an empty file for an upload nobody chose.
     else if (value.name || value.size > 0)
       field.values.push({ $: 'file', name: value.name.slice(0, MOST_NAME), size: value.size })

@@ -27,6 +27,7 @@ import {
   scratchRecordsOf,
   sweepScratchRecords,
   touchScratchVisit,
+  trimScratchRecords,
 } from '@crombolo/data'
 import {
   dialectUnderTest,
@@ -251,5 +252,25 @@ describe(`a person's own records (story 734, ${dialectUnderTest})`, () => {
     expect(await scratchRecordsOf(db, 'summer', ADA_KEY)).toHaveLength(1)
     expect(await scratchRecordsOf(db, 'spring', GRACE_KEY)).toHaveLength(1)
     expect(await clearScratchOf(db, 'spring', ADA_KEY)).toEqual({ cleared: 0, visits: [] })
+  })
+
+  test('posts are kept with them, on no list and in no count, the newest of each visit’s', async () => {
+    const db = await fresh()
+    const at = { ...ADA, person: ADA_KEY }
+    const post = (place: typeof at, n: number) =>
+      keepScratchRecord(db, place, { kind: 'post', key: `${MEMBER.slice(0, -1)}${n}`, data: { n } })
+    await keepScratchRecord(db, at, { kind: 'page', key: PAGE, data: {} })
+    for (const n of [1, 2, 3, 4]) await post(at, n)
+    await post({ ...at, visit: GRACE.visit }, 5)
+    await post({ ...at, workspace: 'summer' }, 6)
+    await trimScratchRecords(db, at, 'post', 2)
+    const numbers = async (workspace: string) =>
+      (await scratchRecordsOf<{ n: number }>(db, workspace, ADA_KEY, 'post')).map((r) => r.data.n)
+    expect(await numbers('spring')).toEqual([3, 4, 5])
+    expect(await numbers('summer')).toEqual([6])
+    expect((await scratchRecords(db, at)).map(({ kind }) => kind)).toEqual(['page'])
+    expect(await scratchRecordsOf(db, 'spring', ADA_KEY)).toHaveLength(1)
+    expect((await clearScratchOf(db, 'spring', ADA_KEY)).cleared).toBe(1)
+    expect(await numbers('spring')).toEqual([])
   })
 })
