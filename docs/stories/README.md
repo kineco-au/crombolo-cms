@@ -189,6 +189,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `121` | Reads from a Postgres replica | could | M | ready | 174 |
 | `185` | Several API nodes behind one load balancer | should | L | ready | 187 |
 | `814` | `crombolo restart` does not run out of memory with a workspace open | must | S | in progress | 718 |
+| `818` | A restart leaves no finished process behind | could | S | ready | 814 |
 
 ### Epic N — The assistant (closed with 179)
 
