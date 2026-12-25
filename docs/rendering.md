@@ -1880,6 +1880,34 @@ drew and its time, nested as they sit on the page. `crombolo content inspect <pa
   records. `GET <backoffice>/crombolo/api/preview/report/<id>` reads one, for whoever asked for it alone; any server of the
   site answers.
 
+### Developer tools in preview
+
+*Developer tools*, a switch in the preview's toolbar, shows that report beside the page (story 800), for whoever may ask for
+one: Main's preview and a workspace's.
+
+- **The panel** is at the side, at the bottom or in a window of its own, and that browser keeps its place and size. A browser
+  that opens no window shows it at the side. Closing the panel or its window turns the switch off.
+- **Components** is the tree. Pointing at an entry outlines it on the page and scrolls to it; selecting it shows its file,
+  what it drew, its time and its props. *Open* goes to the file in the back office's editor. A list's component is one entry,
+  opened for each of its drawings, and one that drew nothing says *Nothing*.
+- ***Pick from page*** selects the component under a click, and the page's own links and buttons do nothing. ***Select on
+  hover*** selects the one under the pointer and leaves them working. Each turns the other off.
+- **It follows the page:** a link followed, a save or live reload brings the next page's report, with the same component
+  selected where it is still there.
+- **The choice** is a signed, `HttpOnly` cookie that names the person and the back office's origin
+  (`GET`/`PUT <backoffice>/crombolo/api/preview/developer-tools`), kept a year. It counts only for that person, signed in,
+  allowed the tools, in preview, and in a frame (`Sec-Fetch-Dest`). A preview link, a workspace's site, a tab of its own and
+  the live site never draw a developer render. With the switch off a preview is byte for byte what it was.
+- **On, the page carries** its markers and one script, `/crombolo/developer-tools.js`, with its report's id and the back
+  office's origin: a file, so a strict `script-src 'self'` holds. It and the panel talk by `postMessage`, each checking the
+  other's exact origin and window, so the preview may be on another origin. The page sends its report's id and, for a
+  component pointed at or picked, its number and rectangle, and nothing of its content.
+- **The outline** is round everything between a component's markers, which may be text or several elements, in a closed shadow
+  root at the end of `<html>`. A part that arrives later is found as it arrives.
+
+`packages/server/src/developer-page.ts` has the page's side; `packages/backoffice-host/plugin/developer-tools*.js` the panel's,
+a tool of it being one entry of `TOOLS`.
+
 ## Site settings
 
 A content type marked `siteSettings: true` holds what every page of a site

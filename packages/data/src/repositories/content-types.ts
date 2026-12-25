@@ -1367,6 +1367,26 @@ export class ContentTypeRepository {
     return new Map(rows.map((r) => [normaliseUuid(String(r.unique_id)), String(r.alias)]))
   }
 
+  /** What the types with these aliases are called, without loading the types themselves. */
+  async namesByAlias(aliases: readonly string[]): Promise<Map<string, string>> {
+    if (aliases.length === 0) return new Map()
+    if (this.#workspace)
+      return new Map(
+        (await this.#listed())
+          .filter((t) => aliases.includes(t.alias))
+          .map((t) => [t.alias, t.name]),
+      )
+    const rows = await this.#db.q
+      .selectFrom('content_type as ct')
+      .innerJoin('node as n', 'n.id', 'ct.node_id')
+      .select(['ct.alias', 'n.text'])
+      .where('ct.retired_at', 'is', null)
+      .where('ct.alias', 'in', [...aliases])
+      .where('n.node_object_type', '=', this.#objectType)
+      .execute()
+    return new Map(rows.map((r) => [String(r.alias), String(r.text ?? '')]))
+  }
+
   /** The aliases of the types that are a site's settings (story 058). */
   async siteSettingsAliases(): Promise<string[]> {
     if (this.#workspace)

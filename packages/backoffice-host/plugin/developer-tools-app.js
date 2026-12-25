@@ -1,0 +1,201 @@
+/**
+ * The preview toolbar's *Developer tools* switch (story 800), and what joins the page in the frame
+ * to the panel while it is on. Registered by `developer-tools.js`.
+ */
+import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
+import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
+import { UMB_NOTIFICATION_CONTEXT } from '@umbraco-cms/backoffice/notification'
+import { UMB_PREVIEW_CONTEXT } from '@umbraco-cms/backoffice/preview'
+import { readDeveloperTools, readReport, switchDeveloperTools } from './developer-tools.js'
+
+/** How long a page that has loaded may take to say which report is its own. */
+const QUIET = 1500
+
+export default class CromboloDeveloperToolsElement extends UmbLitElement {
+  static properties = {
+    _allowed: { state: true },
+    _on: { state: true },
+  }
+
+  #preview
+  #page
+  #state
+  #panel
+  #quiet
+  #heard
+
+  constructor() {
+    super()
+    this._allowed = false
+    this._on = false
+  }
+
+  async connectedCallback() {
+    super.connectedCallback()
+    const [{ allowed, on }, preview] = await Promise.all([
+      readDeveloperTools(),
+      this.getContext(UMB_PREVIEW_CONTEXT),
+    ])
+    if (!this.isConnected) return
+    this.#preview = preview
+    this._allowed = allowed
+    this._on = on
+    if (on) await this.#start()
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback()
+    this.#stop()
+  }
+
+  #frame = () => this.#preview?.getIFrameWrapper()?.querySelector('iframe') ?? undefined
+
+  /** Draws the page again, on whichever origin it is. */
+  #reload = () => {
+    const frame = this.#frame()
+    if (!frame) return
+    if (frame.contentDocument) frame.contentDocument.location.reload()
+    else frame.setAttribute('src', frame.src)
+  }
+
+  #onLoad = () => {
+    this.#page?.hello()
+    clearTimeout(this.#quiet)
+    this.#quiet = setTimeout(() => this.#state?.none(), QUIET)
+  }
+
+  async #start() {
+    const [{ DeveloperToolsPanel }, { DeveloperToolsState }, { pageIn }, model] = await Promise.all(
+      [
+        import('./developer-tools-panel.js'),
+        import('./developer-tools-state.js'),
+        import('./developer-tools-frame.js'),
+        import('./developer-tools-model.js'),
+      ],
+    )
+    if (this.#panel || !this._on || !this.isConnected) return
+    const kept = model.storedPanel()
+    this.#page = pageIn({
+      frame: this.#frame,
+      ready: (id) => {
+        clearTimeout(this.#quiet)
+        this.#state?.ready(id)
+      },
+      over: (id) => this.#state?.over(id),
+      pick: (id) => this.#state?.pick(id),
+    })
+    this.#state = new DeveloperToolsState({
+      page: this.#page,
+      read: readReport,
+      changed: () => this.#panel?.draw(),
+      hover: kept.hover,
+      keepHover: (hover) => {
+        kept.hover = hover
+        model.storePanel(kept)
+      },
+    })
+    this.#panel = new DeveloperToolsPanel({
+      state: this.#state,
+      kept,
+      preview: this.#preview,
+      closed: () => {
+        this.#turn(false)
+        this.renderRoot.querySelector('button')?.focus()
+      },
+      reload: this.#reload,
+    })
+    this.#heard = this.#preview.getIFrameWrapper()
+    // A load does not bubble: heard on its way down.
+    this.#heard?.addEventListener('load', this.#onLoad, true)
+    this.#panel.open()
+    this.#page.hello()
+  }
+
+  #stop() {
+    clearTimeout(this.#quiet)
+    this.#heard?.removeEventListener('load', this.#onLoad, true)
+    this.#page?.stop()
+    this.#panel?.close()
+    this.#heard = undefined
+    this.#page = undefined
+    this.#state = undefined
+    this.#panel = undefined
+  }
+
+  async #turn(on) {
+    if (!on) this.#stop()
+    this._on = on
+    try {
+      const kept = await switchDeveloperTools(on)
+      this._on = kept.on
+    } catch (error) {
+      this._on = !on
+      const notifications = await this.getContext(UMB_NOTIFICATION_CONTEXT)
+      notifications?.peek('danger', { data: { message: error.message } })
+      if (this._on) await this.#start()
+      return
+    }
+    if (this._on) await this.#start()
+    this.#reload()
+  }
+
+  render() {
+    if (!this._allowed) return nothing
+    return html`<button
+      type="button"
+      role="switch"
+      aria-checked=${String(this._on)}
+      @click=${() => this.#turn(!this._on)}
+    >
+      <span class=${this._on ? 'sw on' : 'sw'}><i></i></span>Developer tools
+    </button>`
+  }
+
+  static styles = css`
+    :host {
+      display: flex;
+    }
+    button {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 12px;
+      border: 1px solid #7a5a4c;
+      border-radius: 8px;
+      background: none;
+      color: #fff;
+      font: inherit;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    button:focus-visible {
+      outline: 2px solid var(--uui-color-focus, #1b5fa8);
+      outline-offset: -2px;
+    }
+    .sw {
+      position: relative;
+      flex: none;
+      width: 34px;
+      height: 20px;
+      border-radius: 999px;
+      background: #7a5a4c;
+    }
+    .sw i {
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #fff;
+    }
+    .sw.on {
+      background: #2fa56a;
+    }
+    .sw.on i {
+      left: 16px;
+    }
+  `
+}
+
+customElements.define('crombolo-developer-tools', CromboloDeveloperToolsElement)

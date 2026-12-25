@@ -839,6 +839,11 @@ code it imports, changes. Open pages keep up by themselves (story 214):
   the last good stylesheet keeps being served until it compiles
   ([`rendering.md`](rendering.md#styling-with-tailwind)).
 
+*Developer tools*, a switch in the back office's preview (story 800), shows which components drew the page, each with its
+file, props and time. Point at one to outline it on the page, or pick it from the page. It is there in development, and on a
+production site with `CROMBOLO_DEVELOPER_TOOLS=true`, for someone with Code
+([`rendering.md`](rendering.md#developer-tools-in-preview)).
+
 ### Editing in the back office
 
 The template editor reads a view as a developer's editor would (story 455):

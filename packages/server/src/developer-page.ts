@@ -1,0 +1,301 @@
+/**
+ * The developer tools in a preview (story 800): the switch's cookie, which previews honour it, and
+ * the script a developer render carries. The script finds the numbered comments, outlines what is
+ * between them and says which is under the pointer. It answers the back office's origin alone, and
+ * sends a comment's number and rectangle and nothing of the page.
+ * docs/rendering.md, "Developer tools in preview".
+ */
+
+/** The switch, kept signed for the person who turned it on, with the back office's own origin. */
+export const DEVELOPER_TOOLS_COOKIE = 'crombolo-developer-tools'
+export const DEVELOPER_TOOLS_SECONDS = 365 * 24 * 60 * 60
+
+export const DEVELOPER_SCRIPT_PATH = '/crombolo/developer-tools.js'
+
+/** What the script and the back office's panel mark each message with (`developer-tools-frame.js`). */
+export const DEVELOPER_MESSAGE = 'developer-tools'
+
+type Sign = (data: string) => string
+type Verify = (data: string, signature: string) => boolean
+
+const signed = (origin: string, user: string) => `developer-tools|${origin}|${user}`
+
+export const developerToolsValue = (origin: string, user: string, sign: Sign): string =>
+  `${origin}|${sign(signed(origin, user))}`
+
+/** The back office's origin, from a cookie this user turned the tools on with; else undefined. Pure. */
+export function developerToolsOffice(
+  value: string | undefined,
+  user: string,
+  verify: Verify,
+): string | undefined {
+  const [origin, signature] = (value ?? '').split('|')
+  if (!origin || !signature) return undefined
+  return verify(signed(origin, user), signature) ? origin : undefined
+}
+
+/**
+ * Whether a page is asked for by a frame, as the back office's preview does. A browser says so
+ * except over plain http, where the script itself finds that it is in none. Pure.
+ */
+export const mayBeFramed = (request: Request): boolean => {
+  const dest = request.headers.get('sec-fetch-dest')
+  return dest === null || dest === 'iframe'
+}
+
+const escaped = (value: string) => value.replaceAll('&', '&amp;').replaceAll('"', '&quot;')
+
+export interface DeveloperPage {
+  /** The report's id, which only whoever asked for it can read. */
+  report: string
+  /** The origin the script answers. */
+  office: string
+}
+
+export const developerScriptTag = ({ report, office }: DeveloperPage): string =>
+  `<script src="${DEVELOPER_SCRIPT_PATH}" data-report="${escaped(report)}" data-office="${escaped(office)}" defer></script>`
+
+/** A preview's page with the script at its end; anything but a page, as it is. */
+export async function withDeveloperScript(
+  response: Response,
+  page: DeveloperPage,
+): Promise<Response> {
+  if (!response.body || !response.headers.get('content-type')?.startsWith('text/html'))
+    return response
+  const html = await response.text()
+  const at = html.toLowerCase().lastIndexOf('</body>')
+  const tag = developerScriptTag(page)
+  const headers = new Headers(response.headers)
+  headers.delete('content-length')
+  return new Response(at < 0 ? `${html}${tag}` : `${html.slice(0, at)}${tag}${html.slice(at)}`, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  })
+}
+
+/** Styled through the CSSOM and never `innerHTML`, so a strict content security policy allows it. */
+export const DEVELOPER_SCRIPT = String.raw`/* crombolo: developer tools in preview */
+(() => {
+  const { report, office } = document.currentScript.dataset
+  const parent = window.parent
+  if (parent === window || window.__cromboloTools) return
+  window.__cromboloTools = true
+
+  const NAME = '${DEVELOPER_MESSAGE}'
+  const BLUE = '#1b6fd1'
+  const say = (does, more) => parent.postMessage({ crombolo: NAME, does, ...more }, office)
+
+  let marks
+  /** Each drawing's two comments by its number, in the page's order. */
+  const found = () => {
+    if (marks) return marks
+    const open = new Map()
+    const walker = document.createTreeWalker(document, 128)
+    while (walker.nextNode()) {
+      const node = walker.currentNode
+      const said = /^(\/?)c:(\d+)$/.exec(node.data)
+      if (!said) continue
+      const id = Number(said[2])
+      const mark = open.get(id)
+      if (!said[1] && !mark) open.set(id, { from: node })
+      else if (said[1] && mark && !mark.to) mark.to = node
+    }
+    marks = new Map([...open].filter(([, mark]) => mark.to))
+    return marks
+  }
+
+  const rects = ({ from, to }) => {
+    const range = document.createRange()
+    range.setStartAfter(from)
+    range.setEndBefore(to)
+    return [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0)
+  }
+
+  /** Where a drawing is in the window; null for one that shows nothing. */
+  const boxOf = (id) => {
+    const mark = found().get(id)
+    // What is kept off the page's top or left, as a skip link is, is no part of its outline.
+    const all = mark
+      ? rects(mark).filter((r) => r.right + window.scrollX > 0 && r.bottom + window.scrollY > 0)
+      : []
+    if (all.length === 0) return null
+    const x = Math.min(...all.map((r) => r.left))
+    const y = Math.min(...all.map((r) => r.top))
+    return {
+      x,
+      y,
+      width: Math.max(...all.map((r) => r.right)) - x,
+      height: Math.max(...all.map((r) => r.bottom)) - y,
+    }
+  }
+
+  const before = (a, b) => (a.compareDocumentPosition(b) & 4) !== 0
+
+  /** The innermost drawing at a point: the last to open of those round it. */
+  const at = (x, y) => {
+    const target = document.elementsFromPoint(x, y).find((one) => one !== host)
+    if (!target) return null
+    let inside = null
+    for (const [id, mark] of found()) {
+      const round = before(mark.from, target) && before(target, mark.to)
+      // Text with no element of its own is told by where it is.
+      const text = () =>
+        target.contains(mark.from) &&
+        rects(mark).some((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom)
+      if (round || text()) inside = id
+    }
+    return inside
+  }
+
+  // ------------------------------------------------------------ what is drawn over the page
+  const host = document.createElement('div')
+  host.setAttribute('aria-hidden', 'true')
+  host.style.cssText = 'all:initial;position:fixed;left:0;top:0;width:0;height:0;z-index:2147483647'
+  const root = host.attachShadow({ mode: 'closed' })
+  const shield = document.createElement('div')
+  shield.style.cssText = 'position:fixed;inset:0;cursor:crosshair'
+
+  let mode = 'off'
+  let shown = []
+  let dashed = false
+
+  const outline = (box, label) => {
+    const wide = box.x > 4 && box.y > 4 && box.x + box.width < window.innerWidth - 4
+    const frame = document.createElement('div')
+    frame.style.cssText = 'position:fixed;pointer-events:none;outline:2px ' +
+      (dashed ? 'dashed ' : 'solid ') + BLUE + ';outline-offset:' + (wide ? '3px' : '-2px')
+    frame.style.left = box.x + 'px'
+    frame.style.top = box.y + 'px'
+    frame.style.width = box.width + 'px'
+    frame.style.height = box.height + 'px'
+    const name = document.createElement('span')
+    name.textContent = label
+    name.style.cssText = 'position:absolute;box-sizing:border-box;height:21px;padding:2px 8px;border-radius:4px 4px 0 0;white-space:nowrap;font:700 12px/17px Lato,system-ui,sans-serif;' +
+      (dashed ? 'background:#fff;border:1px solid ' + BLUE + ';color:' + BLUE : 'background:' + BLUE + ';color:#fff')
+    name.style.left = Math.max(wide ? -5 : 0, -box.x) + 'px'
+    name.style.top = Math.max(-24, -box.y) + 'px'
+    frame.append(name)
+    return frame
+  }
+
+  const draw = () => {
+    const outlines = shown.flatMap(({ id, label }) => {
+      const box = boxOf(id)
+      return box ? [outline(box, label)] : []
+    })
+    const parts = mode === 'pick' ? [shield, ...outlines] : outlines
+    root.replaceChildren(...parts)
+    if (parts.length === 0) host.remove()
+    else if (!host.isConnected) document.documentElement.append(host)
+  }
+
+  let drawing = false
+  const redraw = () => {
+    if (drawing || (shown.length === 0 && mode !== 'pick')) return
+    drawing = true
+    requestAnimationFrame(() => {
+      drawing = false
+      draw()
+    })
+  }
+
+  const reveal = (id) => {
+    const box = boxOf(id)
+    if (!box) return
+    const tall = box.height > window.innerHeight
+    const middle = window.innerHeight / 2
+    const end = box.y + box.height
+    if (tall ? box.y < middle && end > middle : box.y >= 0 && end <= window.innerHeight) return
+    const mark = found().get(id)
+    let node = mark.from.nextSibling
+    while (node && node !== mark.to && !(node.nodeType === 1 && node.getClientRects().length > 0))
+      node = node.nextSibling
+    const target = node && node !== mark.to ? node : mark.from.parentElement
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    target?.scrollIntoView({
+      block: tall ? 'start' : 'center',
+      inline: 'nearest',
+      behavior: still ? 'auto' : 'smooth',
+    })
+  }
+
+  // ------------------------------------------------------------ the pointer
+  let point
+  let over = null
+  let looking = false
+  const look = () => {
+    if (looking || mode === 'off' || !point) return
+    looking = true
+    requestAnimationFrame(() => {
+      looking = false
+      if (mode === 'off' || !point) return
+      const id = at(point.x, point.y)
+      if (id === over) return
+      over = id
+      say('over', { id, rect: id === null ? null : boxOf(id) })
+    })
+  }
+  window.addEventListener(
+    'pointermove',
+    (event) => {
+      point = { x: event.clientX, y: event.clientY }
+      look()
+    },
+    { capture: true, passive: true },
+  )
+  document.addEventListener('pointerleave', () => {
+    point = undefined
+    if (mode === 'off' || over === null) return
+    over = null
+    say('over', { id: null, rect: null })
+  })
+
+  const hold = (event) => {
+    if (mode !== 'pick') return
+    if (event.type.startsWith('key') && event.key !== 'Enter' && event.key !== ' ') return
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    // A click the keyboard made is at no place.
+    if (event.type !== 'click' || event.detail === 0) return
+    const id = at(event.clientX, event.clientY)
+    if (id !== null) say('pick', { id, rect: boxOf(id) })
+  }
+  for (const type of ['click', 'auxclick', 'dblclick', 'mousedown', 'mouseup', 'pointerdown', 'pointerup', 'keydown', 'keyup', 'submit'])
+    window.addEventListener(type, hold, true)
+
+  // ------------------------------------------------------------ the page moving
+  window.addEventListener('scroll', () => { redraw(); look() }, { capture: true, passive: true })
+  window.addEventListener('resize', redraw)
+  window.addEventListener('load', redraw)
+  new MutationObserver(() => {
+    marks = undefined
+    redraw()
+  }).observe(document, { childList: true, subtree: true })
+
+  // ------------------------------------------------------------ the back office
+  window.addEventListener('message', (event) => {
+    if (event.origin !== office || event.source !== parent) return
+    const said = event.data
+    if (said?.crombolo !== NAME) return
+    event.stopImmediatePropagation()
+    if (said.does === 'hello') say('ready', { report })
+    if (said.does === 'mode') {
+      mode = said.mode
+      over = null
+      draw()
+      look()
+    }
+    if (said.does === 'outline') {
+      shown = said.shown
+      dashed = said.dashed === true
+      draw()
+      if (said.scroll && shown[0]) reveal(shown[0].id)
+    }
+  })
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) say('ready', { report })
+  })
+  say('ready', { report })
+})()
+`

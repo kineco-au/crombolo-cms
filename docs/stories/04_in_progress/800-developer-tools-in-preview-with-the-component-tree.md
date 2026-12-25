@@ -56,7 +56,7 @@ Drawn and approved by the maintainer, 2026-12-24, with its words: <https://claud
 - [ ] The switch is shown to those who may ask for a report and to nobody else, in Main's preview and a
       workspace's. Its choice is kept for that person, and honoured for them alone, signed in, in a
       back-office preview.
-- [ ] Off, the preview's markup and what it loads are what they were before this story.
+- [x] Off, the preview's markup and what it loads are what they were before this story.
 - [ ] The panel opens at the side, the bottom and in a window of its own, keeps its place and size,
       and its window closes with the preview.
 - [ ] Pointing at an entry outlines its place and scrolls to it. The picker selects the component
@@ -66,7 +66,7 @@ Drawn and approved by the maintainer, 2026-12-24, with its words: <https://claud
       that browser. Turning the picker on turns it off, and the other way round.
 - [ ] The selected component shows its file, props, what it drew and its time, and its file opens in
       the back office's editor.
-- [ ] The script is served as a file under `script-src 'self'`, answers no origin but the back
+- [x] The script is served as a file under `script-src 'self'`, answers no origin but the back
       office's, and sends nothing of the page's content.
 - [ ] A preview on another origin than the back office works as one on the same.
 - [ ] A template that throws shows the tree as far as it got.
@@ -77,3 +77,42 @@ Drawn and approved by the maintainer, 2026-12-24, with its words: <https://claud
 ## Notes
 
 - No command of its own: the report's is story `799`'s.
+
+## Implementation
+
+- **Server** (`packages/server/src/developer-page.ts`, `server.ts`): `GET`/`PUT <backoffice>/crombolo/api/preview/developer-tools`
+  reads and keeps the choice, in a signed `HttpOnly` cookie naming the person and the origin the back office was at.
+  `asDeveloper` makes a preview a developer render only with that cookie, an editor signed in and allowed the tools, the
+  preview cookie, and a request for a frame. A page drawn from a visit's scratch store goes the same way.
+- **The page** carries `/crombolo/developer-tools.js` (`DEVELOPER_SCRIPT`) as a deferred file, with its report's id and the
+  back office's origin on the tag. It is added to the answer, not drawn, so an error page has it too.
+- **The panel** (`packages/backoffice-host/plugin/developer-tools*.js`): `-app` the switch and what joins the parts, `-frame`
+  the messages, `-state` what is selected, `-model` the tree and its words, `-panel` the panel in its three places,
+  `-components` the first tool. It is plain elements in a root of its own, as the back office's are not defined in another
+  window. It makes room by the preview element's own padding; the vendored client is unchanged.
+- **The report** says a type's name beside its alias (`ReportSubject.typeName`), for the drawing's "Product card, a block on Home".
+- **Differs from the drawing:** the preview's toolbar is at the top, as story 466 left it, not at the bottom.
+- **Not on the drawing:** a page with no report, or one gone after its five minutes, says "There is no such report." with
+  *Reload*, both already in the product.
+- **The picker stays on** after a click, until it is pressed again.
+- **A browser that opens no window,** as on a reload with no click, shows the panel at the side that time. What is kept stays.
+- **A list's component** is one closed entry, named by each drawing's page, title, name, heading or label when opened. An
+  island and what threw have no time.
+- **Over plain `http`** a browser sends no `Sec-Fetch-Dest`, so there a preview's page opened in a tab of its own is a developer
+  render too, for that same person alone. Its script does nothing outside a frame.
+- **Not seen yet:** `tests/browser/developer-tools.browser.ts` has not run, so what only a browser shows is unticked above. No
+  test covers the panel's own window, nor a preview really on another origin: unit tests cover both sides' origin checks.
+
+### For 801 to 807
+
+- A tool is one object, `{ id, label, count?, render }`, in its own `developer-tools-<id>.js`, added to `TOOLS` in
+  `developer-tools-panel.js` in the order drawn. Its tab, keyboard and place come with that.
+- `render(state)` answers lit's `html`. `state.report` is the whole report and is always there when `render` is called;
+  `state.selected` is the selected node of the tree or undefined, with its `component` and the `drawings` it stands for.
+- `state.select(key)` selects a component, opens the tree to it and outlines it; `byDrawing(state.tree, id).at(-1)?.key`
+  is the key for a drawing's number. `state.point(key)` outlines without selecting.
+- `count(report)` is the number beside the tab, as Problems has; 0 shows none.
+- Its styles go in `developer-tools-styles.js`; use native elements, not `uui-*`, which the panel's own window does not have.
+- What a tool needs to know goes in the report (`DeveloperReport`), not in another request, so that `crombolo content inspect`
+  has it too and the page's script stays as it is.
+- Its logic goes in a file with no DOM, tested as `tests/developer-tools-panel.test.ts` does.

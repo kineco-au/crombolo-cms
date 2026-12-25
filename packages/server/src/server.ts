@@ -163,6 +163,7 @@ import {
   DEFERRED_LOADER,
   DEFERRED_LOADER_PATH,
   DEFERRED_PATH,
+  type DeveloperRenderResult,
   FORM_SCRIPT,
   FORM_SCRIPT_PATH,
   hashedAddress,
@@ -260,7 +261,18 @@ import type { CommerceCache } from './commerce-cache.ts'
 import type { ShopCustomerSessions } from './commerce-customers.ts'
 import type { CommerceHandleIndex } from './commerce-handles.ts'
 import { cartCookieName } from './commerce-site.ts'
-import { createDeveloperTools, keepReport } from './developer-tools.ts'
+import {
+  DEVELOPER_SCRIPT,
+  DEVELOPER_SCRIPT_PATH,
+  DEVELOPER_TOOLS_COOKIE,
+  DEVELOPER_TOOLS_SECONDS,
+  type DeveloperPage,
+  developerToolsOffice,
+  developerToolsValue,
+  mayBeFramed,
+  withDeveloperScript,
+} from './developer-page.ts'
+import { createDeveloperTools, developerToolsRefusal, keepReport } from './developer-tools.ts'
 import { answerInbox, createInbox, INBOX_CHANGED_EVENT } from './inbox.ts'
 import { createPageCommentRoutes } from './page-comments-routes.ts'
 import { RELEASES_CHANGED_EVENT } from './releases-list.ts'
@@ -2168,6 +2180,45 @@ export async function createServer(
   const UUID_PATH = /^\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i
   const previewMemberPath = `${paths.pluginPath}/api/preview-member`
   const previewReportPath = `${paths.pluginPath}/api/preview/report`
+  const developerSwitchPath = `${paths.pluginPath}/api/preview/developer-tools`
+
+  /** Story 800: the back office a preview's developer tools were turned on from, by this user. */
+  const developerOffice = (request: Request, user: Principal): string | undefined =>
+    developerToolsRefusal(config, user)
+      ? undefined
+      : developerToolsOffice(readCookie(request, DEVELOPER_TOOLS_COOKIE), user.id, verifyDeferred)
+
+  /** Story 800: whether this user may have the developer tools, and has them on; `PUT { on }` chooses. */
+  async function switchDeveloperTools(request: Request, principal: Principal): Promise<Response> {
+    const answer = (on: boolean, headers: HeadersInit = {}) =>
+      Response.json(
+        { allowed: refusal === undefined, on },
+        { headers: { 'cache-control': 'no-store', ...headers } },
+      )
+    const refusal = developerToolsRefusal(config, principal)
+    if (request.method === 'GET') return answer(developerOffice(request, principal) !== undefined)
+    if (request.method !== 'PUT') return new Response('Method Not Allowed', { status: 405 })
+    const { on } = (await request.json().catch(() => ({}))) as { on?: unknown }
+    if (on !== true)
+      return answer(false, {
+        'set-cookie': expireCookie(DEVELOPER_TOOLS_COOKIE, config.secureCookies),
+      })
+    if (refusal)
+      return Response.json(
+        { status: 403, ...refusal },
+        { status: 403, headers: { 'cache-control': 'no-store' } },
+      )
+    // As the browser gives it, which a proxy in front may have changed for the server.
+    const office = request.headers.get('origin') ?? publicOrigin(request, config)
+    return answer(true, {
+      'set-cookie': serializeCookie({
+        name: DEVELOPER_TOOLS_COOKIE,
+        value: developerToolsValue(office, principal.id, signDeferred),
+        maxAgeSeconds: DEVELOPER_TOOLS_SECONDS,
+        secure: config.secureCookies,
+      }),
+    })
+  }
 
   /**
    * Which groups this user previews as a member of (story 443): `GET` lists the
@@ -3978,6 +4029,8 @@ export async function createServer(
     // The progressive-enhancement script. A site adds it to a layout; a form
     // works without it, so nothing emits it automatically.
     if (pathname === FORM_SCRIPT_PATH) return siteScript(FORM_SCRIPT)
+    if (pathname === DEVELOPER_SCRIPT_PATH && config.developerTools)
+      return siteScript(DEVELOPER_SCRIPT)
 
     // Story 751: a page open since before 0.109.0 posts its form here, and is told so.
     if (pathname.startsWith(FORMS_BEFORE_PATH) && request.method === 'POST')
@@ -5781,6 +5834,8 @@ export async function createServer(
     if (pathname === hostTokenPath) return
     // A content query is a POST that reads.
     if (pathname === contentQueryPath) return
+    // Only a cookie in this browser.
+    if (pathname === developerSwitchPath) return
     // Installs and removals write their own entry, with the package (story 194),
     // as do e-mail settings (story 340) and schema imports (story 342).
     if (bundleInstallPaths.has(pathname) || pathname.startsWith(`${jobsPath}/`)) return
@@ -5848,6 +5903,13 @@ export async function createServer(
       return choosePreviewMember(request, principal)
     }
     return undefined
+  }
+  const apiDeveloperSwitch: PluginApiHandler = async ({ request, pathname }) => {
+    // Non-contract, signed in: the developer tools' switch in preview (story 800).
+    if (pathname !== developerSwitchPath) return undefined
+    const principal = await authenticate(request)
+    if (!principal) return new Response('Unauthorized', { status: 401 })
+    return switchDeveloperTools(request, principal)
   }
   const apiPreviewReport: PluginApiHandler = async ({ request, pathname }) => {
     // Non-contract, Code: what drew a page, for whoever asked for it (story 799).
@@ -8094,6 +8156,7 @@ export async function createServer(
     any('file-item/*rest', 'allowed', apiFileItem),
     any('preview-member', 'allowed', apiPreviewMember),
     read('preview/report/:id', apiPreviewReport),
+    any('preview/developer-tools', 'allowed', apiDeveloperSwitch),
     // classified inside media-access
     any('media-access/*rest', 'allowed', apiMediaAccess),
     // classified inside git-routes
@@ -8729,21 +8792,68 @@ export async function createServer(
     // whoever the visit is signed in as from its scratch store (story 733).
     const visiting = link?.workspace ? undefined : await members.visiting()
     const member = visiting?.member ?? (link ? undefined : await previewMember(request, principal))
-    return renderer.renderModel(draft.content, draft.culture, {
-      ...(await pageRequest(request)),
-      member,
-      ...(visiting ? { antiforgery: visiting.antiforgery } : {}),
-      search: siteSearchFor(db, cache, member),
-      site: siteServicesFor(member),
-      // Blocks with no component say so here, and only here (story 184).
-      preview: true,
-      // Story 724: its forms say they were drawn in a preview, and it shows what one answered.
-      actions: {
-        flash: siteActions.readFlash(readCookie(request, ACTION_FLASH_COOKIE)),
-        place: actionPlaceField(true),
-      },
-    })
+    return asDeveloper(request, editor, draft, async (developer) =>
+      renderer.renderModel(draft.content, draft.culture, {
+        ...(await pageRequest(request)),
+        member,
+        ...(visiting ? { antiforgery: visiting.antiforgery } : {}),
+        search: siteSearchFor(db, cache, member),
+        site: siteServicesFor(member),
+        // Blocks with no component say so here, and only here (story 184).
+        preview: true,
+        ...developer,
+        // Story 724: its forms say they were drawn in a preview, and it shows what one answered.
+        actions: {
+          flash: siteActions.readFlash(readCookie(request, ACTION_FLASH_COOKIE)),
+          place: actionPlaceField(true),
+        },
+      }),
+    )
   }
+
+  /**
+   * Story 800: a draft drawn for an editor's preview, as a developer render with its report kept
+   * where they turned the developer tools on and the preview's own frame asks for it.
+   */
+  async function asDeveloper(
+    request: Request,
+    editor: Principal | undefined,
+    page: { content: PublishedContent; culture: string | null },
+    render: (developer: { developer?: true }) => Promise<DeveloperRenderResult>,
+  ): Promise<RenderResult> {
+    const office =
+      editor && readCookie(request, PREVIEW_COOKIE) && mayBeFramed(request)
+        ? developerOffice(request, editor)
+        : undefined
+    if (!editor || !office) return render({})
+    const result = await render({ developer: true })
+    const shown = workspaceSiteScope.getStore()?.workspace
+    const workspace = shown && (await new WorkspaceRepository(db).byId(shown.id))
+    const report = await keepReport(db, result, {
+      principal: editor,
+      page: reportedPage(page),
+      ...(workspace ? { workspace } : {}),
+    })
+    if (report) developerPages.set(request, { report: report.id, office })
+    return result
+  }
+
+  /** The developer renders answering a request now, for the script each carries (story 800). */
+  const developerPages = new WeakMap<Request, DeveloperPage>()
+
+  const reportedPage = ({
+    content,
+    culture,
+  }: {
+    content: PublishedContent
+    culture: string | null
+  }) => ({
+    key: content.key,
+    name: content.name,
+    type: content.contentType.alias,
+    culture,
+    url: content.url,
+  })
 
   /** What every rendered page is told about the request and the site's search defaults. */
   async function pageRequest(request: Request) {
@@ -8985,13 +9095,7 @@ export async function createServer(
         )
         return keepReport(db, result, {
           principal,
-          page: {
-            key: content.key,
-            name: content.name,
-            type: content.contentType.alias,
-            culture: draft.culture,
-            url: content.url,
-          },
+          page: reportedPage(draft),
           ...(workspace ? { workspace } : {}),
         })
       }
@@ -9099,9 +9203,11 @@ export async function createServer(
 
   /** A page, and an action's flash cleared once it has been read (story 219). */
   async function renderPage(request: Request, pathname: string, host: string): Promise<Response> {
-    const response = await renderAt(request, `the page ${pathname}`, () =>
-      renderPageOnce(request, pathname, host),
-    )
+    const response = await renderAt(request, `the page ${pathname}`, async () => {
+      const answer = await renderPageOnce(request, pathname, host)
+      const tools = developerPages.get(request)
+      return tools ? withDeveloperScript(answer, tools) : answer
+    })
     if (!readCookie(request, ACTION_FLASH_COOKIE)) return response
     // Rebuilt rather than changed: a redirect's headers cannot be.
     const headers = new Headers(response.headers)
@@ -9176,18 +9282,21 @@ export async function createServer(
     const editor = preview ? await editorOf(request) : undefined
     const session = editor ? await members.visiting() : await members.session(request)
     const member = session?.member ?? (editor ? await previewMember(request, editor) : undefined)
-    return renderer.renderModel(content, culture, {
-      ...(await pageRequest(request)),
-      member,
-      ...(session ? { antiforgery: session.antiforgery } : {}),
-      search: siteSearchFor(db, cache, member),
-      site: siteServicesFor(member),
-      ...(preview ? { preview: true } : {}),
-      actions: {
-        flash: siteActions.readFlash(readCookie(request, ACTION_FLASH_COOKIE)),
-        place: actionPlaceField(preview),
-      },
-    })
+    return asDeveloper(request, editor, { content, culture }, async (developer) =>
+      renderer.renderModel(content, culture, {
+        ...(await pageRequest(request)),
+        member,
+        ...(session ? { antiforgery: session.antiforgery } : {}),
+        search: siteSearchFor(db, cache, member),
+        site: siteServicesFor(member),
+        ...(preview ? { preview: true } : {}),
+        ...developer,
+        actions: {
+          flash: siteActions.readFlash(readCookie(request, ACTION_FLASH_COOKIE)),
+          place: actionPlaceField(preview),
+        },
+      }),
+    )
   }
 
   /**

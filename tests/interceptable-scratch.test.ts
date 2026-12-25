@@ -426,6 +426,14 @@ describe(`an action wrapped whole, off the live site (story 726, ${dialectUnderT
     expect(answer.intercepted).toEqual([{ does: 'Change a page', shows: 'Cottage' }])
     expect(await s.livePrice(s.cottage)).toBe('100')
     expect(await priceIn(await s.h.call(`/${s.cottage}`))).toBe('80')
+    // Story 800: with the developer tools on, what drew it is said of the page as the visit has it.
+    s.h.server.config.developerTools = true
+    const tools = `${BACKOFFICE}/crombolo/api/preview/developer-tools`
+    expect((await s.h.put(tools, { on: true })).status).toBe(200)
+    const inspected = await s.h.call(`/${s.cottage}`)
+    expect(await inspected.clone().text()).toContain('data-report=')
+    expect(await priceIn(inspected)).toBe('80')
+    expect((await s.h.put(tools, { on: false })).status).toBe(200)
     // Another administrator previewing sees the page as it is.
     const other = await signIn(s.h.server, ADMIN)
     open.push(other)

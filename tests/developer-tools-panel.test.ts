@@ -1,0 +1,667 @@
+/**
+ * Story 800: what the developer tools' panel shows of a report, what it has selected as the page is
+ * pointed at and drawn again, and who it and the page's script listen to. No browser: the page's
+ * script runs here against the few parts of a document it reads.
+ */
+import { describe, expect, test } from 'bun:test'
+import type { DeveloperReport, ReportComponent, ReportDrawing } from '@crombolo/common'
+import {
+  DEVELOPER_SCRIPT,
+  DEVELOPER_MESSAGE as PAGE_MESSAGE,
+} from '../packages/server/src/developer-page.ts'
+
+const PLUGIN = '../packages/backoffice-host/plugin'
+// biome-ignore lint/suspicious/noExplicitAny: the back office's own scripts have no types
+type Loose = any
+const model = (await import(`${PLUGIN}/developer-tools-model.js`)) as Loose
+const { DeveloperToolsState } = (await import(`${PLUGIN}/developer-tools-state.js`)) as Loose
+const { DEVELOPER_MESSAGE, originOfFrame, pageIn } = (await import(
+  `${PLUGIN}/developer-tools-frame.js`
+)) as Loose
+
+const drawing = (id: number, more: Partial<ReportDrawing> = {}): ReportDrawing => ({
+  id,
+  placed: true,
+  within: null,
+  by: null,
+  props: {},
+  ms: 2,
+  empty: false,
+  ...more,
+})
+const component = (
+  name: string,
+  drawings: ReportDrawing[],
+  children: ReportComponent[] = [],
+  more: Partial<ReportComponent> = {},
+): ReportComponent => ({
+  name,
+  kind: 'component',
+  file: `components/${name}.tsx`,
+  drawings,
+  children,
+  ...more,
+})
+
+const CARDS = ['Sourdough', 'Rye', 'Croissant']
+/** The page of the drawing: a list of cards, a form, a part, an island and one that drew nothing. */
+const report = (more: Partial<DeveloperReport> = {}, cards = CARDS): DeveloperReport => {
+  const page = component(
+    'homePage',
+    [
+      drawing(3, {
+        within: 1,
+        ms: 171,
+        of: { kind: 'page', key: 'h', type: 'homePage', typeName: 'Home page', name: 'Home' },
+      }),
+    ],
+    [
+      component(
+        'ProductList',
+        [drawing(4, { within: 3, ms: 41 })],
+        [
+          component(
+            'ProductCard',
+            cards.map((title, index) =>
+              drawing(5 + index, {
+                within: 4,
+                props: { title, price: 6.5, apiKey: { $: 'withheld' }, children: { $: 'content' } },
+                of: { kind: 'block', key: `c${index}`, type: 'card', typeName: 'Product card' },
+              }),
+            ),
+            [component('Price', [drawing(20, { within: 6 })])],
+          ),
+        ],
+        { kind: 'block' },
+      ),
+      component('SignUpForm', [drawing(9, { within: 3, ms: 3 })], [], { kind: 'form' }),
+      component('LatestNews', [drawing(10, { within: 3, ms: 96 })], [], { kind: 'part' }),
+      component('StoreMap', [drawing(11, { within: 3, ms: 4 })], [], { kind: 'island' }),
+      component(
+        'SeasonalBanner',
+        [drawing(12, { within: 3, ms: 0, empty: true, placed: false })],
+        [],
+        { kind: 'block' },
+      ),
+    ],
+    { kind: 'template' },
+  )
+  return {
+    version: 1,
+    id: 'r1',
+    made: '2026-01-01T00:00:00Z',
+    page: { key: 'h', name: 'Home', type: 'homePage', culture: null, url: '/' },
+    workspace: null,
+    status: 'drawn',
+    ms: 184,
+    components: [
+      component(
+        'Layout',
+        [drawing(1, { ms: 184 })],
+        [
+          component(
+            'Header',
+            [drawing(2, { within: 1 })],
+            [component('Logo', [drawing(21, { within: 2 })])],
+          ),
+          page,
+        ],
+        { kind: 'layout' },
+      ),
+    ],
+    ...more,
+  } as DeveloperReport
+}
+
+const rows = (of: DeveloperReport, opened = new Map()) =>
+  model
+    .rowsOf(model.treeOf(of), opened)
+    .map(({ node, depth, open }: Loose) =>
+      [
+        ' '.repeat(depth),
+        node.children.length > 0 ? (open ? '- ' : '+ ') : '',
+        node.name,
+        node.kind ? ` ${node.kind}` : '',
+        node.ms === undefined ? '' : `, ${model.timeWords(node.ms)}`,
+      ].join(''),
+    )
+const keyOf = (of: DeveloperReport, id: number) =>
+  model.byDrawing(model.treeOf(of), id).at(-1).key as string
+const nodeOf = (of: DeveloperReport, id: number) => model.byDrawing(model.treeOf(of), id).at(-1)
+
+describe('the tree', () => {
+  test('is what drew the page, a repeated component one closed row', () => {
+    expect(rows(report())).toEqual([
+      '- Layout layout, 184 ms',
+      ' + Header, 2 ms',
+      ' - homePage template, 171 ms',
+      '  - ProductList block, 41 ms',
+      '   + ProductCard × 3, 6 ms',
+      '  SignUpForm form, 3 ms',
+      '  LatestNews deferred, 96 ms',
+      '  StoreMap island',
+      '  SeasonalBanner block, 0 ms',
+    ])
+  })
+
+  test('opened, names each of a list, with what that one drew', () => {
+    const list = keyOf(report(), 6).replace(/\[\d\]$/, '')
+    const opened = new Map([
+      [list, true],
+      [`${list}[1]`, true],
+    ])
+    expect(rows(report(), opened).slice(4, 9)).toEqual([
+      '   - ProductCard × 3, 6 ms',
+      '    Sourdough, 2 ms',
+      '    - Rye, 2 ms',
+      '     Price, 2 ms',
+      '    Croissant, 2 ms',
+    ])
+    const untitled = report({}, ['', 'Rye'])
+    expect(rows(untitled, opened)[5]).toBe('    ProductCard 1, 2 ms')
+  })
+
+  test('says what a component is', () => {
+    const of = report()
+    const tree = model.treeOf(of)
+    const card = nodeOf(of, 6)
+    const list = model.byKey(tree, card.key.replace(/\[\d\]$/, '')).at(-1)
+    expect(model.detailsOf(list, of)).toEqual({
+      title: 'ProductCard',
+      file: 'components/ProductCard.tsx',
+      href: expect.stringContaining('partial-view/edit/'),
+      drew: 'Product card, a block on Home',
+      time: '6 ms for 3',
+      props: [
+        ['title', 'Sourdough'],
+        ['price', 6.5],
+        ['apiKey', { $: 'withheld' }],
+      ],
+    })
+    expect(model.detailsOf(card, of)).toMatchObject({ time: '2 ms' })
+    expect(model.detailsOf(card, of).props[0]).toEqual(['title', 'Rye'])
+    expect(model.detailsOf(nodeOf(of, 3), of).drew).toBe('Home · Home page')
+    expect(model.detailsOf(nodeOf(of, 12), of)).toMatchObject({ drew: 'Nothing', time: undefined })
+    expect(model.detailsOf(nodeOf(of, 10), of)).toMatchObject({ drew: undefined, time: '96 ms' })
+    expect(model.fileHref('node_modules/x/card.tsx')).toBeUndefined()
+    expect(model.fileHref(null)).toBeUndefined()
+  })
+
+  test('says what threw, and gives it no time', () => {
+    const of = report({
+      status: 'failed',
+      error: { message: 'No url' },
+      components: [
+        component('ProductCard', [drawing(1, { threw: 'No url', empty: true })], [], {
+          kind: 'block',
+        }),
+      ],
+    })
+    expect(model.threwWords(of)).toEqual(['ProductCard threw: No url'])
+    expect(rows(of)).toEqual(['ProductCard block'])
+    expect(model.threwWords(report())).toEqual([])
+    expect(model.threwWords({ ...of, components: [] })).toEqual(['No url'])
+  })
+
+  test('writes a value on one line', () => {
+    const said = (value: unknown) => model.valueText(value)
+    expect(said('Sour "dough"')).toBe('"Sour \\"dough\\""')
+    expect(said({ url: '/media/a.jpg', alt: '' })).toBe('{ url: "/media/a.jpg", alt: "" }')
+    expect(said([1, null, true, { 'a b': {} }])).toBe('[1, null, true, { "a b": {} }]')
+    expect(said({ $: 'withheld' })).toBe('Withheld')
+    expect(said({ $: 'page', name: 'Shop' })).toBe('(page "Shop")')
+    expect(said([1, { $: 'more', count: 12 }])).toBe('[1, …12 more]')
+  })
+})
+
+describe('the panel’s place', () => {
+  const storage = (kept?: string) => {
+    let value = kept ?? null
+    return {
+      getItem: () => value,
+      setItem: (_: string, given: string) => {
+        value = given
+      },
+    }
+  }
+
+  test('is remembered, with its sizes', () => {
+    const own = storage()
+    expect(model.storedPanel(own)).toMatchObject({ place: 'side', side: 600, hover: false })
+    model.storePanel({ ...model.storedPanel(own), place: 'bottom', bottom: 280, hover: true }, own)
+    expect(model.storedPanel(own)).toMatchObject({
+      place: 'bottom',
+      side: 600,
+      bottom: 280,
+      hover: true,
+    })
+    for (const wrong of ['nonsense', 'null', '{"place":"top","side":"wide"}'])
+      expect(model.storedPanel(storage(wrong))).toMatchObject({ place: 'side', side: 600 })
+    const blocked = {
+      getItem: () => {
+        throw new Error('blocked')
+      },
+      setItem: () => {
+        throw new Error('blocked')
+      },
+    }
+    expect(model.storedPanel(blocked).place).toBe('side')
+    expect(() => model.storePanel({}, blocked)).not.toThrow()
+  })
+
+  test('leaves the page some room, and is sized by the keyboard', () => {
+    expect(model.clampSize('side', 5000, 1200)).toBe(960)
+    expect(model.clampSize('side', 10, 1200)).toBe(320)
+    expect(model.clampSize('bottom', 600, 300)).toBe(160)
+    expect(model.sizeForKey('side', 'ArrowLeft', 600, 1200)).toBe(616)
+    expect(model.sizeForKey('bottom', 'ArrowDown', 360, 900)).toBe(344)
+    expect(model.sizeForKey('side', 'End', 600, 1200)).toBe(960)
+    expect(model.sizeForKey('side', 'ArrowUp', 600, 1200)).toBeUndefined()
+  })
+})
+
+describe('what is selected', () => {
+  const opened = async (
+    options: { reports?: Record<string, DeveloperReport>; hover?: boolean } = {},
+  ) => {
+    const reports: Record<string, DeveloperReport> = options.reports ?? { r1: report() }
+    const said: unknown[][] = []
+    const hovers: boolean[] = []
+    const state = new DeveloperToolsState({
+      page: {
+        mode: (mode: string) => said.push(['mode', mode]),
+        outline: (shown: { label: string }[], more = {}) =>
+          said.push(['outline', shown.map(({ label }) => label), more]),
+      },
+      read: async (id: string) => reports[id],
+      changed: () => {},
+      hover: options.hover ?? false,
+      keepHover: (on: boolean) => hovers.push(on),
+    })
+    await state.ready('r1')
+    const last = () => said.at(-1)
+    return { state, said, last, hovers }
+  }
+
+  test('is outlined on the page, each drawing by its number', async () => {
+    const { state, last } = await opened()
+    state.select(keyOf(report(), 6).replace(/\[\d\]$/, ''))
+    expect(last()).toEqual([
+      'outline',
+      ['ProductCard 1', 'ProductCard 2', 'ProductCard 3'],
+      { scroll: true },
+    ])
+    expect(state.selected.name).toBe('ProductCard × 3')
+    // One that drew nothing has no place to outline.
+    state.select(keyOf(report(), 12))
+    expect(last()).toEqual(['outline', [], { scroll: true }])
+    // Pointing at another outlines that one, then the selected one again.
+    state.point(keyOf(report(), 9))
+    expect(last()?.[1]).toEqual(['SignUpForm'])
+    state.point(undefined)
+    expect(last()?.[1]).toEqual([])
+    expect(state.selected.name).toBe('SeasonalBanner')
+  })
+
+  test('from the page while picking, opening the tree down to it', async () => {
+    const { state, said, last } = await opened()
+    state.pick(6)
+    expect(state.selected).toBeUndefined()
+    state.turn('pick')
+    expect(said).toContainEqual(['mode', 'pick'])
+    state.over(6)
+    expect(last()).toEqual(['outline', ['ProductCard 2'], { dashed: true }])
+    expect(state.selected).toBeUndefined()
+    state.pick(6)
+    expect(state.selected.name).toBe('Rye')
+    expect(state.rows.map(({ node }: Loose) => node.name)).toContain('Croissant')
+    expect(state.mode).toBe('pick')
+    // A number the report does not have changes nothing.
+    state.pick(999)
+    expect(state.selected.name).toBe('Rye')
+  })
+
+  test('as the pointer moves with Select on hover, which is remembered', async () => {
+    const { state, last, hovers } = await opened()
+    state.over(9)
+    expect(state.selected).toBeUndefined()
+    state.turn('hover')
+    state.over(9)
+    expect(state.selected.name).toBe('SignUpForm')
+    expect(last()).toEqual(['outline', ['SignUpForm'], { scroll: false }])
+    state.over(null)
+    expect(state.selected.name).toBe('SignUpForm')
+    // Each turns the other off.
+    state.turn('pick')
+    expect(state.mode).toBe('pick')
+    state.turn('hover')
+    expect(state.mode).toBe('hover')
+    state.turn('hover')
+    expect(state.mode).toBe('off')
+    expect(hovers).toEqual([true, false, true, false])
+    expect((await opened({ hover: true })).said[0]).toEqual(['mode', 'hover'])
+  })
+
+  test('is kept when the page is drawn again, and given up where it is gone', async () => {
+    const reports: Record<string, DeveloperReport> = {
+      r1: report(),
+      r2: report({ id: 'r2' }),
+      r3: report({ id: 'r3' }, ['Sourdough', 'Rye']),
+      r4: report({ id: 'r4', components: [] }),
+    }
+    const { state, last } = await opened({ reports })
+    state.turn('pick')
+    state.pick(7)
+    await state.ready('r2')
+    expect(state.selected.name).toBe('Croissant')
+    expect(last()?.[1]).toEqual(['ProductCard 3'])
+    // One fewer: the list it was in.
+    await state.ready('r3')
+    expect(state.selected.name).toBe('ProductCard × 2')
+    await state.ready('r4')
+    expect(state.selected).toBeUndefined()
+  })
+
+  test('has no report once it is gone, and takes the last asked for', async () => {
+    const { state } = await opened()
+    await state.ready('gone')
+    expect(state).toMatchObject({ missing: true, report: undefined, rows: [] })
+    await state.ready('r1')
+    expect(state.missing).toBe(false)
+    state.none()
+    expect(state.missing).toBe(true)
+
+    const waiting: Record<string, (report: DeveloperReport) => void> = {}
+    const slow = new DeveloperToolsState({
+      page: { mode: () => {}, outline: () => {} },
+      read: (id: string) =>
+        new Promise((done) => {
+          waiting[id] = done
+        }),
+      changed: () => {},
+    })
+    const first = slow.ready('a')
+    const second = slow.ready('b')
+    waiting.b?.(report({ id: 'b' }))
+    waiting.a?.(report({ id: 'a' }))
+    await Promise.all([first, second])
+    expect(slow.report.id).toBe('b')
+  })
+
+  test('closing what holds it selects that instead', async () => {
+    const { state } = await opened()
+    state.select(keyOf(report(), 9))
+    state.toggle(keyOf(report(), 3))
+    expect(state.selected.name).toBe('homePage')
+    state.toggle(keyOf(report(), 3))
+    expect(state.selected.name).toBe('homePage')
+    expect(state.rows.length).toBe(9)
+  })
+})
+
+type Listener = (event: Loose) => void
+const listening = () => {
+  const on = new Map<string, Listener[]>()
+  return {
+    addEventListener: (type: string, one: Listener) =>
+      void on.set(type, [...(on.get(type) ?? []), one]),
+    removeEventListener: (type: string, one: Listener) =>
+      void on.set(
+        type,
+        (on.get(type) ?? []).filter((had) => had !== one),
+      ),
+    fire: (type: string, event: Loose = {}) => {
+      for (const one of on.get(type) ?? []) one({ type, stopImmediatePropagation() {}, ...event })
+    },
+  }
+}
+
+describe('the back office’s side', () => {
+  const ID = '0b4c1f0e-1111-4222-8333-444455556666'
+  const joined = (src = 'https://www.example.com/home?rnd=1') => {
+    const office = listening()
+    const sent: unknown[][] = []
+    const heard: unknown[][] = []
+    const frame = { src, contentWindow: { postMessage: (...all: unknown[]) => sent.push(all) } }
+    const page = pageIn(
+      {
+        frame: () => frame,
+        ready: (id: string) => heard.push(['ready', id]),
+        over: (id: number | null) => heard.push(['over', id]),
+        pick: (id: number) => heard.push(['pick', id]),
+      },
+      office,
+    )
+    const from = (data: unknown, more = {}) =>
+      office.fire('message', {
+        origin: 'https://www.example.com',
+        source: frame.contentWindow,
+        data,
+        ...more,
+      })
+    return { page, sent, heard, from }
+  }
+  const message = (does: string, more = {}) => ({ crombolo: DEVELOPER_MESSAGE, does, ...more })
+
+  test('hears its own frame at its own origin alone', () => {
+    const { page, heard, from } = joined()
+    from(message('ready', { report: ID }))
+    from(message('over', { id: 4 }))
+    from(message('over', { id: null }))
+    from(message('pick', { id: 4 }))
+    const all = [
+      ['ready', ID],
+      ['over', 4],
+      ['over', null],
+      ['pick', 4],
+    ]
+    expect(heard).toEqual(all)
+
+    from(message('pick', { id: 4 }), { origin: 'https://example.com' })
+    from(message('pick', { id: 4 }), { origin: 'http://www.example.com' })
+    from(message('pick', { id: 4 }), { origin: 'null' })
+    from(message('pick', { id: 4 }), { source: {} })
+    from({ does: 'pick', id: 4 })
+    from(null)
+    from(message('ready', { report: '../document/1' }))
+    from(message('pick', { id: '4' }))
+    from(message('over', {}))
+    expect(heard).toEqual(all)
+    page.stop()
+    from(message('pick', { id: 4 }))
+    expect(heard).toEqual(all)
+  })
+
+  test('speaks to that origin, and to none while the frame is empty', () => {
+    const { page, sent } = joined()
+    page.hello()
+    page.mode('pick')
+    page.outline([{ id: 1, label: 'Hero' }], { scroll: true })
+    expect(sent.map(([, origin]) => origin)).toEqual(Array(3).fill('https://www.example.com'))
+    expect(sent[2]?.[0]).toEqual(
+      message('outline', { shown: [{ id: 1, label: 'Hero' }], dashed: false, scroll: true }),
+    )
+    for (const src of ['', 'about:blank']) {
+      const empty = joined(src)
+      empty.page.hello()
+      expect(empty.sent).toEqual([])
+      empty.from(message('pick', { id: 1 }), { origin: 'null' })
+      expect(empty.heard).toEqual([])
+      expect(originOfFrame({ src })).toBeUndefined()
+    }
+  })
+})
+
+describe('the page’s side', () => {
+  const OFFICE = 'https://office.example.com'
+
+  /** Runs the page's script on a page whose text is `marked`: markers, and letters 10px wide. */
+  const page = (marked: string) => {
+    const nodes = [...marked.matchAll(/<!--(.*?)-->|([^<])/g)].map((part, at) =>
+      part[1] === undefined ? { at, text: part[2] } : { at, data: part[1] },
+    )
+    const letters = nodes.filter((node) => 'text' in node)
+    const place = (node: Loose) => {
+      const left = letters.indexOf(node) * 10
+      return { left, right: left + 10, top: 0, bottom: 20, width: 10, height: 20 }
+    }
+    const window: Loose = listening()
+    const document: Loose = listening()
+    const sent: Loose[][] = []
+    const parent = { postMessage: (...all: Loose[]) => sent.push(all) }
+    Object.assign(window, { parent, innerWidth: 800, innerHeight: 600, scrollX: 0, scrollY: 0 })
+    const element = () => {
+      const made: Loose = {
+        style: {},
+        children: [] as Loose[],
+        setAttribute() {},
+        append: (...more: Loose[]) => made.children.push(...more),
+        replaceChildren: (...more: Loose[]) => {
+          made.children = more
+        },
+        attachShadow: () => {
+          root = element()
+          return root
+        },
+        remove: () => {
+          made.isConnected = false
+        },
+        scrollIntoView() {},
+      }
+      return made
+    }
+    let root: Loose
+    let pointed: Loose
+    Object.assign(document, {
+      currentScript: { dataset: { report: 'r1', office: OFFICE } },
+      documentElement: {
+        append: (one: Loose) => {
+          one.isConnected = true
+        },
+      },
+      createElement: element,
+      createTreeWalker: () => {
+        const comments = nodes.filter((node) => 'data' in node)
+        const walker = {
+          currentNode: undefined as Loose,
+          nextNode: () => {
+            walker.currentNode = comments.shift()
+            return walker.currentNode !== undefined
+          },
+        }
+        return walker
+      },
+      createRange: () => {
+        let from = 0
+        let to = 0
+        return {
+          setStartAfter: (node: Loose) => {
+            from = node.at
+          },
+          setEndBefore: (node: Loose) => {
+            to = node.at
+          },
+          getClientRects: () => letters.filter(({ at }) => at > from && at < to).map(place),
+        }
+      },
+      elementsFromPoint: () => (pointed ? [pointed] : []),
+    })
+    for (const node of nodes as Loose[])
+      node.compareDocumentPosition = (other: Loose) => (other.at > node.at ? 4 : 2)
+    new Function(
+      'window',
+      'document',
+      'MutationObserver',
+      'requestAnimationFrame',
+      DEVELOPER_SCRIPT,
+    )(
+      window,
+      document,
+      class {
+        observe() {}
+      },
+      (then: () => void) => then(),
+    )
+    const say = (does: string, more = {}, event = {}) =>
+      window.fire('message', {
+        origin: OFFICE,
+        source: parent,
+        data: { crombolo: PAGE_MESSAGE, does, ...more },
+        ...event,
+      })
+    /** Moves the pointer, or clicks, on a letter: an element of its own here. */
+    const on = (type: string, letter: string, more = {}) => {
+      const node: Loose = letters.find(({ text }) => text === letter)
+      pointed = { ...node, contains: () => false }
+      let stopped = false
+      window.fire(type, {
+        clientX: 0,
+        clientY: 0,
+        detail: 1,
+        preventDefault: () => {
+          stopped = true
+        },
+        ...more,
+      })
+      return stopped
+    }
+    const outlines = () =>
+      (root?.children ?? [])
+        .filter((one: Loose) => one.children.length > 0)
+        .map((one: Loose) => [one.children[0].textContent, one.style.left, one.style.width])
+    return { sent, say, on, outlines }
+  }
+  const MARKED =
+    '<!--c:1-->a<!--c:2-->bc<!--/c:2--><!--c:3--><!--/c:3-->d<!--c:4-->e<!--/c:4--><!--/c:1-->'
+
+  test('says which report is its own, to the back office’s origin alone', () => {
+    const { sent, say } = page(MARKED)
+    const ready = [{ crombolo: PAGE_MESSAGE, does: 'ready', report: 'r1' }, OFFICE]
+    expect(sent).toEqual([ready])
+    say('hello')
+    expect(sent).toEqual([ready, ready])
+    say('hello', {}, { origin: 'https://elsewhere.example.com' })
+    say('hello', {}, { source: {} })
+    expect(sent).toHaveLength(2)
+    expect(PAGE_MESSAGE).toBe(DEVELOPER_MESSAGE)
+    expect(DEVELOPER_SCRIPT).not.toMatch(/['"]\*['"]/)
+  })
+
+  test('outlines what lies between a drawing’s markers: text, several things or nothing', () => {
+    const { say, outlines } = page(MARKED)
+    const shown = [1, 2, 3, 4, 9].map((id) => ({ id, label: `C ${id}` }))
+    say('outline', { shown })
+    expect(outlines()).toEqual([
+      ['C 1', '0px', '50px'],
+      ['C 2', '10px', '20px'],
+      ['C 4', '40px', '10px'],
+    ])
+    say('outline', { shown: [] }, { origin: 'https://elsewhere.example.com' })
+    expect(outlines()).toHaveLength(3)
+    say('outline', { shown: [] })
+    expect(outlines()).toEqual([])
+  })
+
+  test('says what is pointed at and picked by number and place, only while asked to', () => {
+    const { sent, say, on } = page(MARKED)
+    on('pointermove', 'c')
+    expect(on('click', 'c')).toBe(false)
+    expect(sent).toHaveLength(1)
+
+    say('mode', { mode: 'pick' })
+    on('pointermove', 'c')
+    const rect = { x: 10, y: 0, width: 20, height: 20 }
+    expect(sent.at(-1)).toEqual([{ crombolo: PAGE_MESSAGE, does: 'over', id: 2, rect }, OFFICE])
+    expect(on('click', 'c')).toBe(true)
+    expect(sent.at(-1)).toEqual([{ crombolo: PAGE_MESSAGE, does: 'pick', id: 2, rect }, OFFICE])
+    expect(on('click', 'd')).toBe(true)
+    expect(sent.at(-1)?.[0]).toMatchObject({ does: 'pick', id: 1 })
+
+    say('mode', { mode: 'hover' })
+    on('pointermove', 'e')
+    expect(sent.at(-1)?.[0]).toMatchObject({ does: 'over', id: 4 })
+    const before = sent.length
+    expect(on('click', 'e')).toBe(false)
+    expect(sent).toHaveLength(before)
+  })
+})
