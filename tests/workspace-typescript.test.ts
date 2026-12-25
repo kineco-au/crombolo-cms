@@ -214,7 +214,7 @@ describe('a change’s format (story 505)', () => {
     expect(readChangeBundle(written()).change.key).toBe(change.key)
     expect(() => readChangeBundle(written(1))).toThrow(ChangeBundleError)
     expect(() => readChangeBundle(written(1))).toThrow(/0\.92/)
-    expect(() => readChangeBundle(written(3))).toThrow(/upgrade crombolo/)
+    expect(() => readChangeBundle(written(4))).toThrow(/upgrade crombolo/)
   })
 })
 

@@ -7859,10 +7859,12 @@ export class DocumentRepository {
     const culturesById = new Map<number, typeof cultures>()
     // Media is there in a language it has a name in, and in all where its type does not vary.
     const named = new Set<number>()
-    const main = (await this.#languages()).find((l) => l.isDefault)?.isoCode ?? null
     if (this.kind === 'media')
       for (const row of facts)
         if (flagVariesByCulture(Number(row.variations))) named.add(Number(row.id))
+    const main = named.size
+      ? ((await this.#languages()).find((l) => l.isDefault)?.isoCode ?? null)
+      : null
     for (const row of cultures)
       if (this.kind !== 'media' || (named.has(Number(row.node_id)) && isNamed(row.name)))
         culturesById.set(Number(row.node_id), [
