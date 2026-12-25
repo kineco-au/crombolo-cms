@@ -534,6 +534,15 @@ the *current request's* culture value, resolved from a per-request variation
 context. Reproducing this is what makes variant templates readable; without it
 every call site has to thread a culture through.
 
+**Media is in the page's language too** (story 581). Where a media type varies by language, a
+picker, a crop, a rich text image, a link, a block at any depth and `site()` give an item's name,
+file, words and crops in the language of the page; a page that does not vary, in the language of the
+address asked for. An item missing from that language is the default language's, whole, or is left
+out where its media type says so: a picker of one is then empty, a picker of several has one fewer,
+and a rich text image has an empty source. A template that shows a picked image checks that there is
+one, as it does for an item deleted. Kept pages and fragments are by language already, and an item's
+change in any language refreshes them. A preview does the same, its ancestors and Library items included.
+
 ### Typed pages
 
 A template imports its type's file and is typed from it (story 499):

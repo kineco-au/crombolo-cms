@@ -301,6 +301,22 @@ typed, and `walkRichText(tree, visitors)` folds it into whatever an app renders.
 - `Accept-Language` is used only when it is a single culture name; otherwise the
   default language. Domains are not consulted for the culture.
 
+### Media by language
+
+Story 581. A media item whose type varies by language answers in `Accept-Language`: its name,
+address, file, crops, focal point and properties are that language's, and `cultures` names each
+language it is in. The media endpoints read the header as HTTP does: several languages with
+weights, `de` for `de-DE`, `*`, and the default language where none fits.
+
+- **Missing from the language,** an item answers with the default language's name, file and words
+  together, or, where its type leaves it out, `404` by id or path and nothing in a list, a filter or a `total`.
+- **Pickers and rich text in a content answer** follow the content's language, by the same rule: an item
+  left out is not in the list picked, and a rich text image has an empty source.
+- **`Vary: Accept-Language`** is on media answers where some media type varies, and an `ETag` is of
+  one language's answer.
+
+Media that does not vary answers as it did.
+
 ## Queries
 
 `GET content`: `fetch` (`ancestors:`, `children:`, `descendants:` an id or a

@@ -12776,6 +12776,11 @@
           "type": "string",
           "required": true,
           "description": "the folder to write into"
+        },
+        {
+          "name": "--culture",
+          "type": "string",
+          "description": "only the files in this language"
         }
       ],
       "errors": ["usage", "internal", "not_found"]
@@ -12848,6 +12853,14 @@
                 "name": "size",
                 "type": "integer",
                 "nullable": true
+              },
+              {
+                "name": "languages",
+                "type": "array",
+                "description": "the languages it is in; none where it is the same in every one",
+                "items": {
+                  "type": "string"
+                }
               }
             ]
           }
@@ -12873,6 +12886,11 @@
           "name": "--type",
           "type": "string",
           "description": "only items of this media type"
+        },
+        {
+          "name": "--culture",
+          "type": "string",
+          "description": "names and sizes in this language, and only names there are searched"
         },
         {
           "name": "--skip",
@@ -13031,6 +13049,11 @@
           "description": "one image: the point a crop keeps, each from 0 to 1"
         },
         {
+          "name": "--culture",
+          "type": "string",
+          "description": "one file: the language it is for"
+        },
+        {
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what it would do, and change nothing"
@@ -13095,6 +13118,14 @@
                 "name": "size",
                 "type": "integer",
                 "nullable": true
+              },
+              {
+                "name": "languages",
+                "type": "array",
+                "description": "the languages it is in; none where it is the same in every one",
+                "items": {
+                  "type": "string"
+                }
               }
             ]
           }
@@ -13114,6 +13145,11 @@
           "name": "--type",
           "type": "string",
           "description": "only items of this media type"
+        },
+        {
+          "name": "--culture",
+          "type": "string",
+          "description": "names and sizes in this language"
         },
         {
           "name": "--skip",
@@ -13321,6 +13357,35 @@
           ]
         },
         {
+          "name": "culture",
+          "type": "string",
+          "nullable": true,
+          "description": "the language shown; null where it is the same in every one"
+        },
+        {
+          "name": "languages",
+          "type": "array",
+          "description": "each language it is in; none where it is the same in every one",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "culture",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "file",
+                "type": "string",
+                "nullable": true
+              }
+            ]
+          }
+        },
+        {
           "name": "access",
           "type": "string",
           "description": "who can see and change it"
@@ -13382,6 +13447,11 @@
           "description": "the media item: a path or a uuid"
         },
         {
+          "name": "--culture",
+          "type": "string",
+          "description": "its name, file and words in this language; the default when not given"
+        },
+        {
           "name": "--references",
           "type": "boolean",
           "description": "list the pages and media that use it"
@@ -13434,8 +13504,14 @@
           "type": "array",
           "items": {
             "type": "string",
-            "enum": ["name", "alt", "focal", "file"]
+            "enum": ["name", "alt", "focal", "file", "values", "language"]
           }
+        },
+        {
+          "name": "culture",
+          "type": "string",
+          "nullable": true,
+          "description": "the language changed; null where it is the same in every one"
         },
         {
           "name": "references",
@@ -13470,6 +13546,21 @@
           "name": "--file",
           "type": "string",
           "description": "a new file for it, from here"
+        },
+        {
+          "name": "--culture",
+          "type": "string",
+          "description": "the language to change, or to add"
+        },
+        {
+          "name": "--set",
+          "type": "string[]",
+          "description": "another value, in the shorthand content files use"
+        },
+        {
+          "name": "--remove",
+          "type": "boolean",
+          "description": "take the --culture language away"
         },
         {
           "name": "--dry-run",

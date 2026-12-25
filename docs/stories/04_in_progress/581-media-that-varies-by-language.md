@@ -116,46 +116,46 @@ code first.
 
 ## Acceptance criteria
 
-- [ ] The picker is in the menu under Site and nowhere else, one choice for Content, Media and
+- [x] The picker is in the menu under Site and nowhere else, one choice for Content, Media and
       Library: changing it in any of them, or in an item's *Languages* list, moves the trees, the
       lists and the open item. An item with no name in the language shows its default language's in
       brackets, in the media and Library trees as in the content tree, and media says *Not in* the
       language. (No command: which language a screen shows is the browser's own; `--culture` is
       the command line's.)
-- [ ] In Components, Translation and Workspaces the picker says *All languages* and is disabled;
+- [x] In Components, Translation and Workspaces the picker says *All languages* and is disabled;
       back in Content, Media or Library it is on the language chosen before.
-- [ ] Shared fields are tagged *All languages* wherever a type varies.
-- [ ] A media type, and its properties, declared to vary by language in their file are
+- [x] Shared fields are tagged *All languages* wherever a type varies.
+- [x] A media type, and its properties, declared to vary by language in their file are
       kept so through `schema check`, `generate`, a sync and an export; a member type that
       tries is refused, naming why.
-- [ ] An editor gives a media item a name and a file in each language, in the back office
+- [x] An editor gives a media item a name and a file in each language, in the back office
       and with `crombolo media` commands (`--culture`). A save needs every mandatory
       language, and an upload creates them.
-- [ ] Each language's file is its own: replacing or clearing one language's file deletes
+- [x] Each language's file is its own: replacing or clearing one language's file deletes
       only that file, and deleting or emptying the item deletes every language's.
-- [ ] An item is available in a language when it has a name in it. Pages render, in each
+- [x] An item is available in a language when it has a name in it. Pages render, in each
       language, the file, alt text and crops of that language, and leave out media not
       available in it (or fall back, per decision 3). Pickers, rich text images, block
       values and `site()` queries all behave alike.
-- [ ] The Delivery API's media endpoints take `Accept-Language`, answer 404 for an item
+- [x] The Delivery API's media endpoints take `Accept-Language`, answer 404 for an item
       not available in it, leave it out of lists and queries, and vary their caching by it.
       Pickers in content answers follow the request's language.
-- [ ] A user whose groups cannot edit a language cannot change its name, file or values,
+- [x] A user whose groups cannot edit a language cannot change its name, file or values,
       and what is stored for it is kept.
-- [ ] The back office's search and the Management API's find media by each language's name and text. (Site
+- [x] The back office's search and the Management API's find media by each language's name and text. (Site
       search is pages only and always has been, so it finds no media in any language.)
-- [ ] Protected media protects every language's file alike.
-- [ ] Content transfer, `site export|import`, `pull`, `pull --lazy-media` with `media
+- [x] Protected media protects every language's file alike.
+- [x] Content transfer, `site export|import`, `pull`, `pull --lazy-media` with `media
       fetch`, and the remote protocol carry every language's file.
-- [ ] Media that does not vary behaves, renders, is stored and is served as it does today,
+- [x] Media that does not vary behaves, renders, is stored and is served as it does today,
       and an existing site upgrades with nothing to do.
-- [ ] Every operation is a `crombolo` command too, here and with `--profile`, with
+- [x] Every operation is a `crombolo` command too, here and with `--profile`, with
       `-o json`: `media show`, `list` and `find` take `--culture` and say which languages
       an item is available in; `media update --culture` sets a language's name, alt text
       and values; `media import --culture` gives a language its file, on a new item
       or one there already, and a command takes one language's file away; `media export`
       and `media fetch` carry every language's.
-- [ ] Each command is in the CLI reference (`bun run cli:spec`), and a test runs each one
+- [x] Each command is in the CLI reference (`bun run cli:spec`), and a test runs each one
       against a running site, its refusals and exit codes included.
 - [ ] Every case under Tests has a test, on SQLite and Postgres, and each one found on the way is
       added there; what a person does through the command line or between two sites is an
@@ -164,7 +164,7 @@ code first.
       assumes one file per item", and they pass unchanged at the end.
 - [ ] Unit tests on SQLite and Postgres, and the integration test for a lazy pull's media
       (`remote-deploy.integration.ts`) extended to a second language's file.
-- [ ] `docs/data-model.md`, `docs/delivery-api.md`, `docs/rendering.md` and
+- [x] `docs/data-model.md`, `docs/delivery-api.md`, `docs/rendering.md` and
       `docs/features.md` say what varies and how.
 
 ## Tests
@@ -175,25 +175,33 @@ U is a unit test, I an integration test, B a browser test in CI.
 **Which language is chosen**
 - [ ] U: nothing remembered, a remembered language, one remembered that has since been deleted, and
       storage that cannot be read: the default language where there is no other.
+      *`media-language-backoffice`; storage that cannot be read is Umbraco's own to handle, not tested*
 - [ ] U: the picker for each place under Site: a choice in Content, Media and Library; disabled and
       *All languages* in Components, Translation and Workspaces, the choice kept; none on a site with
       one language; there with workspaces off, and for someone who may open one place alone.
-- [ ] U: the list's order, *Default* and *Read-only*, and both on one language.
+      *`media-language-backoffice`; workspaces off is by reading alone*
+- [x] U: the list's order, *Default* and *Read-only*, and both on one language.
+      *`media-language-backoffice`*
 - [ ] B: German chosen in Media is German in Content and Library, in the tree, the list, the open
       item and its address, and after a reload; an item's *Languages* list moves the picker, and
       the picker moves the item.
+      *seen working by hand; `browser/media-languages` covers what it can and has not run*
 - [ ] B: changing language with unsaved changes asks first; staying leaves the picker where it was.
+      *seen working by hand; `browser/media-languages` covers what it can and has not run*
 - [ ] B: a link to an item in a language opens in it, whatever was remembered, and the picker agrees.
+      *seen working by hand; `browser/media-languages` covers what it can and has not run*
 - [ ] B: split view keeps both sides when the picker changes, and closing one leaves the other's
       language chosen.
-- [ ] U: a second language added, and the last but one deleted, while the back office is open.
+      *seen working by hand; `browser/media-languages` covers what it can and has not run*
+- [x] U: a second language added, and the last but one deleted, while the back office is open.
+      *`media-language-backoffice`; seen working live too*
 
 **Names and availability**
 - [x] U: an item in every language, in some, in the default alone, and in all but the default.
       *`media-language-names`*
-- [ ] U: a name with no file, a file with no name, an empty or blank name, the same name in two
+- [x] U: a name with no file, a file with no name, an empty or blank name, the same name in two
       languages, and a name in brackets of its own.
-      *`media-language-names`, `media-language-rendering` (a name with no file, shown), `media-language-delivery` (sorted as shown); the brackets are stage 3's*
+      *`media-language-names`, `media-language-rendering`, `media-language-delivery`, `media-language-backoffice` (the brackets)*
 - [x] U: an item that does not vary, and a folder, in every language; varying and not in one folder;
       a varying item inside a folder.
       *`media-language-names`, `media-one-file`*
@@ -204,7 +212,7 @@ U is a unit test, I an integration test, B a browser test in CI.
 **Files**
 - [ ] U: a first upload makes every mandatory language and no other; an upload while a language that
       is not the default is chosen; several files at once, one of them refused.
-      *`media-language-names` (every mandatory language and no other); several at once is the back office's, stage 3*
+      *`media-language-names`; several at once, one refused, is Umbraco's own upload, seen by hand and not tested*
 - [x] U: replacing, clearing and removing one language's file leaves the others', in the store too;
       two languages uploading files of the same name; one store key held by two languages.
       *`media-language-files`*
@@ -284,10 +292,10 @@ U is a unit test, I an integration test, B a browser test in CI.
       *`media-language-delivery`*
 
 **Who may**
-- [ ] U: someone limited to German cannot change, clear or delete the English name, file or values,
+- [x] U: someone limited to German cannot change, clear or delete the English name, file or values,
       by the back office, the API, the command line or `--profile`; what they send of it is refused or
       kept as it was, as for pages.
-      *`media-language-access`, through the Management API the back office uses; the command line and `--profile` are stage 2's*
+      *`media-language-access`, `media-language-cli` (the command line and `--profile`)*
 - [x] U: someone without *Fields every language shares* cannot change those; deleting an item that
       has languages they may not edit.
       *`media-language-access`*
@@ -307,21 +315,27 @@ U is a unit test, I an integration test, B a browser test in CI.
 **Moving between sites**
 - [ ] I: a round trip in every language, comparing each file's bytes: `site export` and `import`, a
       transfer bundle, `pull`, `pull --lazy-media` then `media fetch`, a deploy and a sealed file.
+      *`media-language-bundles` (an export open and sealed, a package), `media-language-remote` (a pull, a push, media by reference), `media-language-changes-moved` (changes, staging), as unit tests; `remote-deploy.integration` (a lazy pull) has not run, and a deploy has no test of its own*
 - [ ] I: 0.112.0's bundle, export and site into this version, and a pull from a site still on it:
       one file, the default language's. This version to one on 0.112.0 refuses what varies, or says
       what it leaves out; it never drops a file in silence.
-- [ ] I: the other site lacks a language, has another default, or its type does not vary; one
+      *`media-language-bundles` and `media-language-remote`, with a bundle in the shape 0.112.0 writes and a site that answers as it does; not with 0.112.0 itself*
+- [x] I: the other site lacks a language, has another default, or its type does not vary; one
       language's file missing or damaged on the way.
-- [ ] U: content files: `name.de-DE.jpg` read and written, a file name that already looks like that,
+      *`media-language-bundles`, `media-language-changes-moved`, `media-fit`, as unit tests*
+- [x] U: content files: `name.de-DE.jpg` read and written, a file name that already looks like that,
       `zh-Hant-TW`, a language the site lacks, a language's file with no default beside it, and one
       renamed or deleted between two syncs.
-- [ ] I: each `crombolo media` command with `--culture`, without it, with a language that is not
+      *`media-language-content-files`*
+- [x] I: each `crombolo media` command with `--culture`, without it, with a language that is not
       there and on a type that does not vary, here and with `--profile`, exit codes included.
+      *`media-language-cli`, against a site folder and a hosted site, as a unit test*
 
 **Upgrading**
 - [ ] I: a site from 0.112.0 with media in use upgrades with nothing to do: every address, file, page
       and answer as before, on SQLite and Postgres; a server on 0.112.0 beside it in the meantime
       loses nothing.
+      *`media-language-upgrade`, `media-one-file` on SQLite; the release's own `beside` jobs try the rest*
 - [x] U: a type that already said `variesByCulture` before this release, which was not refused: what
       its items hold is kept and shown.
       *`media-language-upgrade`*
@@ -330,8 +344,7 @@ U is a unit test, I an integration test, B a browser test in CI.
 
 ## Implementation
 
-Built in stages: the server (done), moving between sites with the commands, then the back office
-and the guides.
+Built in three stages, all done: the server, the back office, and moving between sites with the commands.
 
 **Where the language goes**
 
@@ -361,6 +374,22 @@ and the guides.
 - **Changes:** a type starting or stopping to vary moves values as a page type's does, a language's
   own kept for its return (`language-setting.ts`). A deleted language takes its names, values and
   files (`media-language-removal.ts`).
+
+**Moving between sites**
+
+- **Formats:** a bundle is format 11, and a change format 3, only where it holds media in languages; otherwise 10 and
+  2, as before, so an older site takes them. A site says 11 only where one of its media types varies, with the capability
+  `media-languages`.
+- **Fitting** (`media-fit.ts` in `core` and `transfer`) is one rule for imports, changes and staging: nothing that would
+  lose a language is written. An import never takes a language away; a whole site's replacement does.
+- **Content files:** `seed/media-files.ts` groups files by the language in their names.
+- **Commands:** `media-library.ts` in the server answers them all, here and over the remote. A hosted site without
+  `media-languages` is refused before anything is sent. `import` and `export` have no `--profile`, as before; there,
+  `media update --culture --file` gives a language its file.
+- **The live site's item** (`remote-published.ts`) says each language's name and file; its screen shows the default's.
+
+**The back office** is Umbraco's own media parts, extended in the plugin with no change to the fork:
+`docs/backoffice-hosting.md`, "Media by language".
 
 **Deliberately unchanged**
 

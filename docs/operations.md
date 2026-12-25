@@ -1429,6 +1429,10 @@ stop: a file already there with the same bytes is skipped, and one whose bytes
 differ is reported and left. `--dry-run` says what it would create. `crombolo
 media export [<folder>] --out <dir>` writes the files back out as folders.
 
+Where a media type varies by language (story 581), `hero.de-DE.jpg` beside `hero.jpg` is that
+item's German file in both, and `--culture de-DE` imports one file as an item's German, or exports
+German's files alone. On its own, a file named so is an ordinary item.
+
 **Media already in the library** (story 355): found, shown, changed and given folders,
 here or on a hosted site with `--profile`, as the person signed in to it. Changes go
 through the media operations the back office uses, so a person's start nodes and
@@ -1436,10 +1440,10 @@ permissions are checked, and each is audited as theirs.
 
 | Command | Does |
 | --- | --- |
-| `crombolo media list [--under <folder>] [--type <alias>]` | the items in a folder, or at the top: type, size and place, by name |
-| `crombolo media find --name <text> [--under <folder>] [--type <alias>]` | items whose names hold the text, anywhere below `--under` |
-| `crombolo media show <item> [--references]` | its type, folder, file and address, size, dimensions, alternative text, focal point and who can see it; with `--references` the pages, Library items and media that use it |
-| `crombolo media update <item> [--name] [--alt] [--focal <x,y>] [--file <path>] [--dry-run]` | changes what is named. A new file goes into the same item, so what uses it keeps working; the old file is removed |
+| `crombolo media list [--under <folder>] [--type <alias>] [--culture <code>]` | the items in a folder, or at the top: type, size, place and the languages each is in, by name; with `--culture`, their names and sizes in that language |
+| `crombolo media find --name <text> [--under <folder>] [--type <alias>] [--culture <code>]` | items whose names, in the default language or `--culture`'s, hold the text, anywhere below `--under` |
+| `crombolo media show <item> [--references] [--culture <code>]` | its type, folder, file and address, size, dimensions, alternative text, focal point and who can see it; with `--references` the pages, Library items and media that use it |
+| `crombolo media update <item> [--name] [--alt] [--focal <x,y>] [--file <path>] [--set <property>=<value>] [--culture <code>] [--remove] [--dry-run]` | changes what is named, in `--culture`'s language or the default, a language the item is not in being added; `--culture <code> --remove` takes one away with its file. A new file goes into the same item, so what uses it keeps working; the old file is removed |
 | `crombolo media folder new <path>` | makes the folders along the path that are missing, and nothing when they are all there |
 | `crombolo media access show\|set <item>` | who can see and change it, as its Permissions dialog does ([`rendering.md`](rendering.md#protected-media)) |
 | `crombolo content show <page> --references` | what uses a page |

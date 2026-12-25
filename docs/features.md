@@ -93,6 +93,9 @@ tail of 1–3 each.
 
 ### Media & media types
 - Media type CRUD; media tree and collection; temporary-file upload → media creation
+- Media by language: a media type can give each language its own name, file, alternative text and crops, an item picked
+  once and shown in the page's; where one is missing, the default language's or nothing (story `581`,
+  [`data-model.md`](data-model.md#media-by-language)). Replacing a file deletes the old one, even where history names it
 - File-storage abstraction (local disk first); image resize/crop URLs; focal point
 - Where a site names its live site, the live site's media, read-only, on the back office's
   live side, media made there marked so (story `546`,

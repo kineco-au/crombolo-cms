@@ -208,6 +208,31 @@ having been there if any item of the type held a value for it by then.
 Undoing a change (`crombolo revert`) asks for the page exactly as it was, so it empties what
 was added since.
 
+## Media by language
+
+Story 581. A media type varies by language only where its file says `variesByCulture: true`, and
+within it only the properties that say so too; every other has one value for all of them.
+
+- **Names** are in `document_culture_variation`, a page's table. An item is available in a language
+  when it has a name in it; media has no publishing.
+- **Values,** the file among them, are `property_value` rows by `language_id`. Each language's file
+  is an upload of its own, with its own address, facts, crops and focal point.
+- **`content.file_url`** is one file, the default language's. **`media_file`** (migration 172) lists
+  every file an item answers for, so any of their addresses finds the item and its protection.
+- **`content_type.leave_out_where_missing`** says what a language an item is missing from shows:
+  the default language's name, file, words and crops together (false, the default), or nothing.
+- **A save** writes the languages it names and leaves the rest. A blank name takes a language away
+  with its values and file. A new item needs every mandatory language.
+- **A replaced file is deleted,** even where an earlier version names it: rolled back that far, an
+  item has its words and no file. One is kept while another item, another language or an open
+  workspace holds it, or a language kept while its type does not vary.
+- **A type starting to vary** gives its items the default language; one that stops shows the
+  default's and keeps the others for its return. Deleting a language deletes its names, values and files.
+- **Segments** are refused on a media type, and a member type may vary by neither.
+
+`packages/core/src/media-languages.ts` answers an item as one language has it, for everything that
+shows media, and `media-save.ts` decides what a save writes.
+
 ## Only a node at the current schema state may write
 
 Every write transaction reads the latest `current` row of `schema_state` —

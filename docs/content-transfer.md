@@ -246,7 +246,8 @@ checkout ([`bundles.md`](bundles.md)). The manifest's `carries` declares every o
 integrity hash covers them, and `site apply` applies them before the content
 that needs them. A content-only bundle carries no `carries` key.
 
-Every bundle is written as `formatVersion` 7, whatever it carries: `bundle.json`
+Every bundle is written as `formatVersion` 10, or 11 where it holds media in languages (story 581,
+below), which an older release refuses rather than losing a language's file: `bundle.json`
 at the package root (story 193), its media listed in `media.json` (story 195),
 and the site's `public/` files in `public.json` (story 284). A reader refuses a newer format with "upgrade crombolo to import it", and
 anything older than 5 with a message saying to rebuild it.
@@ -903,6 +904,21 @@ store holds under its key:
   is kept in the run's backup folder (`media/<key>`) first;
 - other bytes that belong to another item, or to none, refuse the install, naming the
   files. No flag allows it.
+
+**Media in languages** (story 581). Each language's file is at its own `media/<key>`, and its entry
+in `media.json` has its `culture`; an entry without one is the item's only file. Fitted to the site
+it arrives at, before anything is written:
+
+- media in no language, as every release before 0.113.0 wrote it, is the default language's where
+  the type here varies;
+- media in one language alone is the item's own where the type here does not vary; in several, it is
+  refused, naming them;
+- a language this site lacks is refused, and so is a property in each language that is shared here. One
+  shared there and by language here is given to each language the item has;
+- another default language changes nothing: each file stays its language's.
+
+An import adds and replaces languages and takes none away; a replace of the whole site does. Undoing
+one takes away the languages it added.
 
 An import that is refused or fails after its files landed removes the ones it placed
 and puts the replaced ones back. `site revert` puts back the files its run replaced,

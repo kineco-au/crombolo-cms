@@ -802,7 +802,8 @@ Reference:
 | `name`, `description`, `notes`, `icon` | As shown in the backoffice; `notes` is for file maintainers | `icon-document` |
 | `allowAtRoot` | Allowed at the root of the tree | `false` |
 | `allowInLibrary` | A block type also offered in the Library | `false` |
-| `variesByCulture`, `variesBySegment` | Variance flags on the type | `false` |
+| `variesByCulture`, `variesBySegment` | Variance flags on the type. A media type may vary by culture and not by segment, a member type by neither | `false` |
+| `leaveOutWhereMissing` | Media types that vary by culture: `true` leaves an item out of a language it is missing from, rather than showing the default language's ([`data-model.md`](data-model.md#media-by-language)) | `false` |
 | `compositions` | The types whose properties are inherited, imported | `[]` |
 | `allowChildren` | A getter returning the types permitted beneath this one | `[]` |
 | `collection` | The data type used as the list view, imported | none |

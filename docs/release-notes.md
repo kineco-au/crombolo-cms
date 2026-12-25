@@ -119,6 +119,22 @@ point at `docs/stories/`.
   `crombolo types update --leave-out-where-missing` sets the same. The Delivery API's media answers in
   `Accept-Language`, with `cultures` naming the languages an item is in, and `404` where it is left out. A user limited to some
   languages changes only those. Image, File, Folder and every type you have stay as they are.
+  `docs/data-model.md`, "Media by language".
+- **One language for Content, Media and Library, chosen under Site (581).** The picker has moved from the page tree to the end of
+  the menu under Site, and the trees, lists and open item follow it in all three. The menu's order is Content, Media, Library,
+  Components, Translation. The name of an open item now has *Languages* beside it, and choosing one there moves the picker. A
+  field every language shares is tagged *All languages*, where it said *Shared*. A site with one language has no picker.
+- **Media in each language moves between sites (581).** Site exports, transfer packages, `pull`, `push`, `media fetch`, changes and
+  staging carry every language's file, names and values, and content files hold them as `hero.de-DE.jpg` beside `hero.jpg`.
+  Exports and packages made before still import, their signatures too, their media in the default language where a type now varies. One
+  holding media in languages is refused by a site before 0.113.0, and by one whose type does not vary or that lacks a language, rather
+  than losing a file. Without such media, files are written as they were, for older sites too.
+- **`crombolo media` commands take a language (581).** `list`, `find`, `show`, `update`, `import` and `export` have `--culture`, and
+  the first three say which languages an item is in. `update` also has `--set property=value`, and `--remove` to take a language away.
+  All but `import` and `export` do so with `--profile` too, which refuses a site before 0.113.0.
+- **Content files keep a media type its file's extension does not imply (581).** `crombolo content export` left it out, so the item
+  came back as another type.
+- **A language added to a page keeps its name when the change is staged on another site (581).** It arrived with none.
 - **Replacing a file in a workspace no longer deletes the live site's (581).** The file Main still showed was removed from the
   store as the workspace was saved. It now stays until the workspace is merged and nothing needs it.
 - **`crombolo languages remove` is refused while media is in the language (581),** as it is for pages.

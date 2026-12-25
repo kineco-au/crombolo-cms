@@ -663,6 +663,20 @@ workspace's colour (`stripTint`, from `colourOf`), so it shows what the workspac
 `--crombolo-content-strip-height` makes room for it. It raises `crombolo:mark-section` to keep
 Content's tab marked. Settings has no Build group.
 
+**One language for Content, Media and Library (story 581)** is the last thing in that menu
+(`language-picker.js`), in place of the content tree's own picker. Trees, lists and the open item
+follow it, and it follows an item's *Languages* list (`language-follow.js`, by the rules in
+`language-model.js`). In Components, Translation and Workspaces it says *All languages* and is
+disabled, the choice kept; a site with one language has none. Changing it with something unsaved
+asks first.
+
+**Media by language (story 581)** is Umbraco's own media parts, each extended and registered in
+its place by `media-languages.js`: the tree, grid and table (`media-language-list.js`), an item's
+workspace, which sends only the languages edited (`media-language-workspace.js`), its *Languages*
+list (`media-language-split-view.js`), its file (`media-language-file.js`), the picker on a page
+(`media-language-picker.js`) and a media type's *Languages* settings (`media-language-type.js`).
+An item missing from the language shows its default language's name in brackets.
+
 Forms is a node in Components, below Data Types: a `menuItem` whose element is
 `definition-tree.js`, told which tree by `meta.kind`. It lists the forms by their
 files, `?file=forms/tableBookings.tsx` (story 747). Components' layout routes

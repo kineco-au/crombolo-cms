@@ -533,7 +533,10 @@ Management API's (above, "Moving a change without the remote").
   name, and the publish looks again as it runs.
 - **A page carries no template** (stories `498`, `505`): it is drawn by its type's. A
   change is format 2; one of format 1, made by 0.92 or earlier, whose pages carried
-  their template, is refused, naming 0.92 as the release to apply it with.
+  their template, is refused, naming 0.92 as the release to apply it with. One holding media in
+  languages is format 3 (story 581), which a release before 0.113.0 refuses; media in languages is
+  fitted to the site as an import's is ([`content-transfer.md`](content-transfer.md#media)), and a
+  language changed on both sides is a conflict that leaves the others alone.
 - **Definitions go too** (story `505`): `schema.ts`, `languages.ts`, a
   data, media or member type's `.type.ts` in `schema/`, and `.ts` set-up in
   `user-groups/`, `forms/` and `workflows/`. A webhook is not: it is each environment's

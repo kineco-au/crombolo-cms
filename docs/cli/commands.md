@@ -5050,18 +5050,20 @@ crombolo media delete /Uploads/a.jpg /Uploads/b.jpg --dry-run
 Write media files back out as a folder tree. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo media export [<folder>] --out <out>
+crombolo media export [<folder>] --out <out> [--culture <culture>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `folder` | string | A media folder, as a path or uuid; everything when not given. |
 | `--out` | string | The folder to write into. Required. |
+| `--culture` | string | Only the files in this language. |
 
 For example:
 
 ```
 crombolo media export /Gallery --out ./gallery
+crombolo media export /Gallery --culture de-DE --out ./gallery-de
 ```
 
 **Output** (bounded, with `-o json`):
@@ -5096,7 +5098,7 @@ crombolo media fetch
 Find media items whose names hold some text, a page at a time. Changes nothing.
 
 ```
-crombolo media find --name <name> [--under <under>] [--type <type>] [--skip <skip>] [--take <take>] [--profile <profile>] [--env <env>]
+crombolo media find --name <name> [--under <under>] [--type <type>] [--culture <culture>] [--skip <skip>] [--take <take>] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -5104,6 +5106,7 @@ crombolo media find --name <name> [--under <under>] [--type <type>] [--skip <ski
 | `--name` | string | Text the name holds. Required. |
 | `--under` | string | Only items below this folder. |
 | `--type` | string | Only items of this media type. |
+| `--culture` | string | Names and sizes in this language, and only names there are searched. |
 | `--skip` | integer | How many to skip. Default `0`. |
 | `--take` | integer | How many to show. Default `25`. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
@@ -5125,6 +5128,7 @@ crombolo media find --name logo --under /Brand --type Image -o json
   - `type` (string)
   - `folder` (boolean)
   - `size` (integer)
+  - `languages` (array of string)
 - `total` (integer)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `unavailable`.
@@ -5166,7 +5170,7 @@ crombolo media folder new /Gallery/2026/Spring
 Import a file, or a folder of files keeping its folders, into the media library. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo media import <path> [--under <under>] [--name <name>] [--alt <alt>] [--focal <focal>] [--dry-run] [--workspace <workspace>] [--accept <accept>] [--without-approval] [--reason <reason>]
+crombolo media import <path> [--under <under>] [--name <name>] [--alt <alt>] [--focal <focal>] [--culture <culture>] [--dry-run] [--workspace <workspace>] [--accept <accept>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -5176,6 +5180,7 @@ crombolo media import <path> [--under <under>] [--name <name>] [--alt <alt>] [--
 | `--name` | string | One file: its name in the library. |
 | `--alt` | string | One file: its alternative text. |
 | `--focal` | string | One image: the point a crop keeps, each from 0 to 1. |
+| `--culture` | string | One file: the language it is for. |
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
 | `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
@@ -5187,6 +5192,7 @@ For example:
 ```
 crombolo media import ./photos --under /Gallery --dry-run
 crombolo media import ./hero.jpg --under /Gallery --alt "The harbour at dawn" --focal 0.4,0.6
+crombolo media import ./hero-de.jpg --under /Gallery --name hero.jpg --culture de-DE
 ```
 
 **Output** (bounded, with `-o json`):
@@ -5206,13 +5212,14 @@ crombolo media import ./hero.jpg --under /Gallery --alt "The harbour at dawn" --
 The items in a media folder, or at the top of the library, by name. Changes nothing.
 
 ```
-crombolo media list [--under <under>] [--type <type>] [--skip <skip>] [--take <take>] [--profile <profile>] [--env <env>]
+crombolo media list [--under <under>] [--type <type>] [--culture <culture>] [--skip <skip>] [--take <take>] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `--under` | string | The folder to list; the top of the library when not given. |
 | `--type` | string | Only items of this media type. |
+| `--culture` | string | Names and sizes in this language. |
 | `--skip` | integer | How many to skip. Default `0`. |
 | `--take` | integer | How many to show. Default `25`. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
@@ -5234,6 +5241,7 @@ crombolo media list --type Image --skip 25 --profile production
   - `type` (string)
   - `folder` (boolean)
   - `size` (integer)
+  - `languages` (array of string)
 - `total` (integer)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `unavailable`.
@@ -5279,12 +5287,13 @@ crombolo media move /Uploads/a.jpg /Uploads/b.jpg --to /Gallery --dry-run
 One media item: its type, folder, file, size, alternative text, focal point and who can see it. Changes nothing.
 
 ```
-crombolo media show <item> [--references] [--skip <skip>] [--take <take>] [--profile <profile>] [--env <env>]
+crombolo media show <item> [--culture <culture>] [--references] [--skip <skip>] [--take <take>] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `item` | string | The media item: a path or a uuid. Required. |
+| `--culture` | string | Its name, file and words in this language; the default when not given. |
 | `--references` | boolean | List the pages and media that use it. |
 | `--skip` | integer | With --references: how many to skip. Default `0`. |
 | `--take` | integer | With --references: how many to show. Default `25`. |
@@ -5320,6 +5329,11 @@ crombolo media show /Gallery/hero.jpg --references --profile production
 - `focal` (object)
   - `left` (number)
   - `top` (number)
+- `culture` (string)
+- `languages` (array of object)
+  - `culture` (string)
+  - `name` (string)
+  - `file` (string)
 - `access` (string)
 - `protected` (boolean)
 - `references` (object)
@@ -5338,7 +5352,7 @@ crombolo media show /Gallery/hero.jpg --references --profile production
 Change a media item's name, alternative text, focal point or file, keeping what uses it working. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo media update <item> [--name <name>] [--alt <alt>] [--focal <focal>] [--file <file>] [--dry-run] [--profile <profile>] [--env <env>] [--workspace <workspace>] [--accept <accept>] [--without-approval] [--reason <reason>]
+crombolo media update <item> [--name <name>] [--alt <alt>] [--focal <focal>] [--file <file>] [--culture <culture>] [--set <set>] [--remove] [--dry-run] [--profile <profile>] [--env <env>] [--workspace <workspace>] [--accept <accept>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -5348,6 +5362,9 @@ crombolo media update <item> [--name <name>] [--alt <alt>] [--focal <focal>] [--
 | `--alt` | string | Its alternative text. |
 | `--focal` | string | The point a crop keeps, each from 0 to 1. |
 | `--file` | string | A new file for it, from here. |
+| `--culture` | string | The language to change, or to add. |
+| `--set` | string[] | Another value, in the shorthand content files use. |
+| `--remove` | boolean | Take the --culture language away. |
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
@@ -5361,6 +5378,8 @@ For example:
 ```
 crombolo media update /Gallery/hero.jpg --alt "The harbour at dawn" --focal 0.4,0.6
 crombolo media update /Gallery/hero.jpg --file ./hero-2026.jpg --profile production
+crombolo media update /Gallery/hero.jpg --culture de-DE --file ./hero-de.jpg --alt "Der Hafen"
+crombolo media update /Gallery/hero.jpg --culture de-DE --remove
 ```
 
 **Output** (single, with `-o json`):
@@ -5369,6 +5388,7 @@ crombolo media update /Gallery/hero.jpg --file ./hero-2026.jpg --profile product
 - `name` (string)
 - `path` (string)
 - `changed` (array of string)
+- `culture` (string)
 - `references` (object)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `unavailable`.

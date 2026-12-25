@@ -1413,6 +1413,7 @@ content/
 ├── media/
 │   └── logos/             # a media folder
 │       ├── mark.png       # a media item, typed by its extension
+│       ├── mark.de-DE.png # its file in German, where its type varies by language
 │       └── mark.png.ts    # its sidecar, optional
 └── dictionary.ts          # the dictionary, optional
 ```
@@ -1524,6 +1525,15 @@ A file under `content/media/` becomes a media item:
 - **The bytes** travel in the bundle. The file is stored as an import stores
   it, at `/media/<the first 8 hex of its key>/<file>`, with its width, height,
   size and extension.
+- **In each language** (story 581), where the item's type varies: `photo.de-DE.jpg` beside
+  `photo.jpg` is its German file, of any extension the type takes. The one with no language in its
+  name is the default language's, and the one sidecar, `photo.jpg.ts`, has every language: `name`,
+  `focalPoint` and each value that varies are given by language, `name: { 'en-US': …, 'de-DE': … }`.
+  An item not in the default language has its files' languages in their names and a sidecar beside
+  one of them. A file with a sidecar of its own is an item of its own, whatever its name, and so is
+  any file of a type that does not vary. A language the site lacks, and a file that could be of two
+  items, are findings.
+- **Applying never takes a language away:** one removed from the files stays on the site.
 
 ### Commands
 
