@@ -106,6 +106,13 @@ point at `docs/stories/`.
   *Upgrading:* Page tools is what the developer tools were called. `CROMBOLO_DEVELOPER_TOOLS` and `developerTools` keep their
   names, and decide on the tools that need Code alone: *Edit*, *Data* and *Head* are there on every site.
 
+- **A first start and a whole-site import take less memory (819).** On 512 MB, a site of 1,000 pages holds about 95 MB less
+  as it first starts, 95 MB less at each start after, and 50 MB less in an import. Media files are hashed a piece at a time
+  rather than all held at once, so an import with a large media library needs little more memory than one without. An
+  import's files are read once rather than up to three times, and each media file is held to what was checked as it is
+  placed: one changed in between is refused. Files exported before still import, and their signatures still hold. No
+  migration. `docs/operations.md`, "The memory a site needs".
+
 ## v0.112.0 — 2026-12-25
 
 Tried beside 0.111.1.

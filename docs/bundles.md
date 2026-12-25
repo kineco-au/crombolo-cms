@@ -1323,6 +1323,22 @@ database directly. The file is the truth and the database follows it
 database its files do not describe, and what it installed is reviewable in a
 diff afterwards.
 
+### A bundle is read once, and used as it was checked
+
+Story `819`. `loadBundle` reads each file as it hashes it: a page's text is parsed and let go, a media file, a public
+file or a site's code is hashed a piece at a time, as is the package's digest for its signature. So reading a bundle
+takes no more memory with a large media library than with none. Content files are built into a bundle the same way, their
+media left where it is and copied.
+
+The bundle read is passed along: from whoever received it, to the install, to the staging of a workspace. Each keeps
+its own checks and refusals, and what is used is held to what was checked:
+
+- **Before a read is used again** its files are hashed again and its folders listed (`LoadedBundle.unchanged`). If
+  anything differs the bundle is read anew, so it is refused, and in the words it always was (`loadedAgain`).
+- **A media file is read when it is placed or staged,** and only the bytes that were checked are accepted: each file's
+  SHA-256 is kept from the read (`checkedBlob`), before a sealed one is opened. One changed in between is refused, what was
+  staged is undone, and nothing reaches Main.
+
 ### A file this site already has is not replaced without being asked
 
 Every section an install writes is editable **in the backoffice**: a stylesheet
