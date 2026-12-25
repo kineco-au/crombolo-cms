@@ -12,9 +12,6 @@ import {
   DbDate,
   type FormEntry,
   JobRepository,
-  MIGRATION_STATE_KEY,
-  STATE_ENTRY_WORK,
-  setMainCheckpoint,
   WorkspaceFileRepository,
   WorkspaceRepository,
 } from '@crombolo/data'
@@ -33,7 +30,7 @@ import {
   dialectUnderTest,
   freshDb,
   migratedDb,
-  undoFormsTablesDropped,
+  oldFormsRewind,
   undoMigrationsSinceContentEditing,
 } from './support/db.ts'
 import { BACKOFFICE, V1 } from './support/harness.ts'
@@ -637,10 +634,9 @@ describe(`what stops the conversion (story 751, ${dialectUnderTest})`, () => {
       (files(service.url)[path] as string).replace("'Unkept'", "'Kept'"),
       'additive',
     )
-    // The queue migration 162 drops, as 0.109.0 has it.
-    await undoFormsTablesDropped(old.db)
-    // Nor has a database from then a workspace scheduled for this server to look at.
-    setMainCheckpoint(old.db, { begin: async () => undefined })
+    // The queue migration 162 drops, as 0.109.0 has it, beside what this server's own tables are.
+    for (const statement of oldFormsRewind(old.db.dialect.types.timestamp))
+      await old.db.exec(statement)
     // What the form's seven handlers had queued for one post.
     for (const { entry_id: _, ...run } of recorded<Array<Record<string, string>>>('waiting-runs'))
       await old.db.exec(
@@ -677,10 +673,6 @@ describe(`what stops the conversion (story 751, ${dialectUnderTest})`, () => {
     const done = await convert(at, old.h)
     expect(done.stops).toEqual([])
     expect(done.converts).toHaveLength(3)
-    await old.db.exec('UPDATE key_value SET value = ? WHERE key = ?', [
-      STATE_ENTRY_WORK,
-      MIGRATION_STATE_KEY,
-    ])
     await old.h.db.close()
 
     const s = await serve(at, {
