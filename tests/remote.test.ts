@@ -314,6 +314,8 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'workspace-links',
         // Story 241: installed bundles, managed as Settings → Bundles does.
         'bundle-manage',
+        // Story 824: extensions installed through the host.
+        'extension-jobs',
       ],
       environments: [{ id: 'production', name: 'production', protected: true, access: 'all' }],
     })
