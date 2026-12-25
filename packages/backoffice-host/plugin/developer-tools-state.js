@@ -125,6 +125,12 @@ export class DeveloperToolsState {
     else this.#changed()
   }
 
+  /** Opens or closes what a tool lists by a key of its own. */
+  open(key, open) {
+    this.opened.set(key, open)
+    this.#changed()
+  }
+
   /** *Pick from page*, and *Select on hover*: one turns the other off, and itself off again. */
   turn(mode) {
     this.mode = this.mode === mode ? 'off' : mode
