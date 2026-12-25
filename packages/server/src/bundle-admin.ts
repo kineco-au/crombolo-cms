@@ -23,6 +23,7 @@ import {
   appendCacheInstruction,
   ContentTypeRepository,
   type Db,
+  ExtensionJobRepository,
   ExtensionSettingRepository,
   ownerTablesIn,
   purgeOwnerTables,
@@ -48,6 +49,14 @@ import {
 import { componentsWritten } from './bundle-sections.ts'
 import { siteLayouts } from './components.ts'
 import { type CromboloConfig, contentLocked } from './config.ts'
+import {
+  type ExtensionJobs,
+  type ExtensionJobView,
+  giveUpJob,
+  jobsIn,
+  jobView,
+  underWayMessage,
+} from './extension-jobs.ts'
 import { type ExtensionLock, extensionLockFor } from './extension-lock.ts'
 import {
   type ExtensionOffer,
@@ -67,6 +76,7 @@ import {
   upgradeChanges,
 } from './extension-root.ts'
 import { grantRefusal } from './grant-policy.ts'
+import { createHostInstalls, type HostOptions } from './host-installs.ts'
 import { readKeyedLines, writeKeyedLines } from './keyed-lines.ts'
 import {
   createMarketplace,
@@ -107,6 +117,8 @@ export interface BundleActor {
 
 export interface InstalledBundles {
   installs: boolean
+  /** Installs go through the site's host, and what it carries out, the latest for each extension (story 824). */
+  jobs?: ExtensionJobView[]
   installsElsewhere: { message: string; url?: string } | null
   /** Code installed here that runs once the site restarts. */
   restartPending: RestartPending | null
@@ -183,6 +195,12 @@ export interface SettingsRequest {
 export interface BundleAdmin {
   /** What is installed; with `from`, each extension's settings as the workspace it names holds them. */
   installed(from?: SettingsRequest): Promise<InstalledBundles>
+  /** What the site's host carries out, or carried out last, for each extension (story 824). */
+  jobs(): Promise<ExtensionJobView[]>
+  /** Ends a job its host has gone silent on, by the extension's id or package. */
+  giveUp(actor: BundleActor, name: string): Promise<SwitchOutcome & { job?: ExtensionJobView }>
+  /** The runner of those jobs, where this server asks a host. */
+  hostJobs?: ExtensionJobs
   /** What installing a version would bring, with nothing installed. */
   inspect: Marketplace['inspect']
   install(actor: BundleActor, request: InstallRequest): Promise<InstallOutcome>
@@ -275,15 +293,19 @@ export function createBundleAdmin(options: {
    * Brings an extension's server half to what its grant says now, on every node
    * (story 346): started when granted and on, stopped when off, unmounted when
    * removed. Answers whether it runs here, or why it could not start; nothing
-   * where no server runs here, as on the CLI.
+   * where no server runs here, as on the CLI. `restart`: what changed waits for one (story 825).
    */
-  changed?: (id: string) => Promise<{ running: boolean; reason?: string } | undefined>
+  changed?: (
+    id: string,
+  ) => Promise<{ running: boolean; reason?: string; restart?: boolean } | undefined>
   /** What an extension that runs here offers the site's forms (story 750). */
   offers?: (id: string) => ExtensionOffer | undefined
   /** Story 543: the locked site's check; built from the config unless given, null for none. */
   extensionLock?: ExtensionLock | null
   /** Story 544: where a settings request works, the workspace it names or Main. */
   settingsScope?: SettingsScope
+  /** Story 824: installs, upgrades and removals go through the site's host. */
+  host?: HostOptions
 }): BundleAdmin {
   const { db, config, marketplace, extensions, bundleGrants } = options
   const lock =
@@ -291,22 +313,28 @@ export function createBundleAdmin(options: {
       ? extensionLockFor(config)
       : (options.extensionLock ?? undefined)
 
+  /** Every node brings it up to date; how it went on this one, where a server runs here. */
+  const startedNow = async (
+    id: string,
+  ): Promise<{ running: boolean; reason?: string; restart?: boolean } | undefined> =>
+    options.changed?.(id).catch((error: unknown) => ({
+      running: false,
+      reason: error instanceof Error ? error.message : String(error),
+    }))
+  const notStarted = (outcome: SwitchOutcome, reason: string): SwitchOutcome => ({
+    ...outcome,
+    couldNotStart: reason,
+    message: `${outcome.message} It could not start: ${reason}`,
+  })
   /** Started, stopped or unmounted to match its grant; an answer that says when it could not start. */
   const afterSwitch = async (
     pkg: { id: string; name: string; carries: { server?: boolean } },
     outcome: SwitchOutcome,
   ): Promise<SwitchOutcome> => {
     if (!outcome.ok || !pkg.carries.server) return outcome
-    const now = await options.changed?.(pkg.id).catch((error: unknown) => ({
-      running: false,
-      reason: error instanceof Error ? error.message : String(error),
-    }))
+    const now = await startedNow(pkg.id)
     if (!outcome.on || now?.running !== false || !now.reason) return outcome
-    return {
-      ...outcome,
-      couldNotStart: now.reason,
-      message: `${outcome.message} It could not start: ${now.reason}`,
-    }
+    return notStarted(outcome, now.reason)
   }
   const options_ = options
   /**
@@ -435,7 +463,154 @@ export function createBundleAdmin(options: {
     })
   }
 
+  /** Saves settings, answering too the extension whose server half reads what was saved. */
+  const keepSettings = async (
+    actor: BundleActor,
+    id: string,
+    values: Readonly<Record<string, unknown>>,
+    from?: SettingsRequest,
+  ): Promise<{ outcome: SwitchOutcome; reads?: BundlePackage }> => {
+    const place = await placeOf(from)
+    if (place instanceof Response) {
+      const body = (await place.json().catch(() => ({}))) as { title?: string; detail?: string }
+      return {
+        outcome: {
+          status: place.status,
+          ok: false,
+          message: [body.title, body.detail].filter(Boolean).join('. ') || 'Not saved.',
+        },
+      }
+    }
+    if (place) return place.run(() => keepSettings(actor, id, values))
+    const pkg = find(id)
+    if (!pkg)
+      return {
+        outcome: { status: 404, ok: false, message: `No installed extension is called "${id}".` },
+      }
+    const declared = readSettings(pkg.field.settings)
+    const settings = 'settings' in declared ? declared.settings : {}
+    const locked = config.extensions?.[pkg.id]?.settings ?? {}
+    const problems: string[] = []
+    for (const [key, value] of Object.entries(values)) {
+      const setting = settings[key]
+      if (!setting) problems.push(`${pkg.name} has no setting "${key}"`)
+      else if (key in locked) problems.push(`${setting.label} is set in the site's config`)
+      else if (value !== null && value !== MASKED) {
+        const problem = settingValueProblem(setting, value)
+        if (problem) problems.push(problem)
+        else if (
+          setting.type === 'layout' &&
+          !siteLayouts(config.componentsDir).includes(value as string)
+        )
+          problems.push(`${setting.label}: the site has no component "${value}"`)
+      }
+    }
+    if (problems.length > 0)
+      return { outcome: { status: 400, ok: false, message: `${problems.join('; ')}.` } }
+    // The mask sent back keeps what is stored.
+    const given = Object.entries(values).filter(([, value]) => value !== MASKED)
+    const secrets = given.filter(([key]) => settings[key]?.secret)
+    const carried = given.filter(([key]) => !settings[key]?.secret)
+    if (carried.length > 0 && contentLocked(config))
+      return { outcome: { status: 409, ok: false, locked: true, message: lockedWords() } }
+    if (secrets.length > 0 && !config.secretKey)
+      return {
+        outcome: {
+          status: 409,
+          ok: false,
+          message: 'Keeping a secret setting needs CROMBOLO_SECRET_KEY set on the server.',
+        },
+      }
+    const by = actor.email ?? actor.name
+    const file = extensionSettingsFile(pkg.id)
+    const workspace = currentWorkspace()
+    if (carried.length > 0) {
+      const here = settingsPlace(db, file)
+      const items = readKeyedLines(await here.read())
+      for (const [key, value] of carried)
+        if (value === null) items.delete(key)
+        else items.set(key, { key, value })
+      const text = writeKeyedLines(items.values()) || null
+      const refused = workspace ? await here.write(text, actor.id ?? undefined) : tooLarge(text)
+      if (refused) return { outcome: { status: 413, ok: false, message: refused } }
+    }
+    // Secrets never leave this site: sealed in Main, never in a workspace or a file.
+    await recordSettingsEdit(
+      db,
+      file,
+      workspace ? undefined : (actor.id ?? undefined),
+      async (tx) => {
+        const store = new ExtensionSettingRepository(tx)
+        for (const [key, value] of workspace ? secrets : given)
+          await store.set(
+            pkg.id,
+            key,
+            value === null
+              ? undefined
+              : settings[key]?.secret
+                ? { sealed: sealSecret(String(value), config.secretKey as string) }
+                : value,
+            by,
+          )
+      },
+    )
+    await audit(
+      actor,
+      'Settings',
+      `${pkg.packageName}@${pkg.version}`,
+      Object.keys(values).join(', '),
+    )
+    return {
+      outcome: { status: 200, ok: true, message: `${pkg.name}'s settings are saved.` },
+      // In a workspace only secrets are Main's; the rest are read once it is published.
+      ...(pkg.carries.server && (!workspace || secrets.length > 0) ? { reads: pkg } : {}),
+    }
+  }
+
+  const host = options.host
+    ? createHostInstalls(
+        {
+          db,
+          config,
+          marketplace,
+          extensions,
+          bundleGrants,
+          lock,
+          audit,
+          keepSettings,
+          startedNow,
+          dropData,
+        },
+        options.host,
+      )
+    : undefined
+  /** Refused while a host installs, upgrades or removes it: what is there now is about to change. */
+  const busy = async (name: string): Promise<SwitchOutcome | undefined> => {
+    if (!options.host) return undefined
+    const job = await new ExtensionJobRepository(db).underWay(name).catch(() => undefined)
+    return job ? { status: 409, ok: false, message: underWayMessage(job) } : undefined
+  }
+  const silentMs = options.host?.times?.silentMs
+
   return {
+    ...(host ? { hostJobs: host.jobs } : {}),
+    jobs: () => jobsIn(db, silentMs),
+
+    async giveUp(actor, name) {
+      const { job, ...outcome } = await giveUpJob(db, name, actor.name, silentMs)
+      if (!outcome.ok || !job) return outcome
+      await audit(
+        actor,
+        'Give up',
+        `${job.packageName}@${job.version}`,
+        `gave up on ${{ install: 'installing', upgrade: 'upgrading', remove: 'removing' }[job.kind]} it; the host had not answered`,
+      )
+      await (options.host?.tell() ??
+        appendCacheInstruction(db, { kind: 'extensions', payload: { jobs: true } }))
+      host?.jobs.wake()
+      return { ...outcome, job: jobView(job) }
+    },
+
     inspect: (name, version) => marketplace.inspect(name, version),
 
     async upgradePreview(name) {
@@ -450,8 +625,10 @@ export function createBundleAdmin(options: {
       if (place && !(place instanceof Response)) return place.run(() => this.installed())
       const drawn = drawnForms()
       return {
-        installs: config.runtimeInstalls,
-        installsElsewhere: config.runtimeInstalls ? null : (config.installsElsewhere ?? null),
+        installs: config.runtimeInstalls || host !== undefined,
+        installsElsewhere:
+          config.runtimeInstalls || host ? null : (config.installsElsewhere ?? null),
+        ...(host ? { jobs: await jobsIn(db, silentMs) } : {}),
         restartPending: restartPending(config.siteDir) ?? null,
         policy: config.bundlePolicy,
         left: await leftData(),
@@ -489,102 +666,15 @@ export function createBundleAdmin(options: {
     },
 
     async setSettings(actor, id, values, from) {
-      const place = await placeOf(from)
-      if (place instanceof Response) {
-        const body = (await place.json().catch(() => ({}))) as { title?: string; detail?: string }
-        return {
-          status: place.status,
-          ok: false,
-          message: [body.title, body.detail].filter(Boolean).join('. ') || 'Not saved.',
-        }
-      }
-      if (place) return place.run(() => this.setSettings(actor, id, values))
-      const pkg = find(id)
-      if (!pkg)
-        return { status: 404, ok: false, message: `No installed extension is called "${id}".` }
-      const declared = readSettings(pkg.field.settings)
-      const settings = 'settings' in declared ? declared.settings : {}
-      const locked = config.extensions?.[pkg.id]?.settings ?? {}
-      const problems: string[] = []
-      for (const [key, value] of Object.entries(values)) {
-        const setting = settings[key]
-        if (!setting) problems.push(`${pkg.name} has no setting "${key}"`)
-        else if (key in locked) problems.push(`${setting.label} is set in the site's config`)
-        else if (value !== null && value !== MASKED) {
-          const problem = settingValueProblem(setting, value)
-          if (problem) problems.push(problem)
-          else if (
-            setting.type === 'layout' &&
-            !siteLayouts(config.componentsDir).includes(value as string)
-          )
-            problems.push(`${setting.label}: the site has no component "${value}"`)
-        }
-      }
-      if (problems.length > 0) return { status: 400, ok: false, message: `${problems.join('; ')}.` }
-      // The mask sent back keeps what is stored.
-      const given = Object.entries(values).filter(([, value]) => value !== MASKED)
-      const secrets = given.filter(([key]) => settings[key]?.secret)
-      const carried = given.filter(([key]) => !settings[key]?.secret)
-      if (carried.length > 0 && contentLocked(config))
-        return { status: 409, ok: false, locked: true, message: lockedWords() }
-      if (secrets.length > 0 && !config.secretKey)
-        return {
-          status: 409,
-          ok: false,
-          message: 'Keeping a secret setting needs CROMBOLO_SECRET_KEY set on the server.',
-        }
-      const by = actor.email ?? actor.name
-      const file = extensionSettingsFile(pkg.id)
-      const workspace = currentWorkspace()
-      if (carried.length > 0) {
-        const here = settingsPlace(db, file)
-        const items = readKeyedLines(await here.read())
-        for (const [key, value] of carried)
-          if (value === null) items.delete(key)
-          else items.set(key, { key, value })
-        const text = writeKeyedLines(items.values()) || null
-        const refused = workspace ? await here.write(text, actor.id ?? undefined) : tooLarge(text)
-        if (refused) return { status: 413, ok: false, message: refused }
-      }
-      // Secrets never leave this site: sealed in Main, never in a workspace or a file.
-      await recordSettingsEdit(
-        db,
-        file,
-        workspace ? undefined : (actor.id ?? undefined),
-        async (tx) => {
-          const store = new ExtensionSettingRepository(tx)
-          for (const [key, value] of workspace ? secrets : given)
-            await store.set(
-              pkg.id,
-              key,
-              value === null
-                ? undefined
-                : settings[key]?.secret
-                  ? { sealed: sealSecret(String(value), config.secretKey as string) }
-                  : value,
-              by,
-            )
-        },
-      )
-      await audit(
-        actor,
-        'Settings',
-        `${pkg.packageName}@${pkg.version}`,
-        Object.keys(values).join(', '),
-      )
-      const restart = pkg.carries.server && (!workspace || secrets.length > 0)
+      const { outcome, reads } = await keepSettings(actor, id, values, from)
+      if (!reads) return outcome
       // Read when its process starts.
-      if (restart) markRestartPending(config.siteDir, `${pkg.name}'s settings changed`)
-      return {
-        status: 200,
-        ok: true,
-        message: restart
-          ? `${pkg.name}'s settings are saved. They take effect when the site restarts.`
-          : `${pkg.name}'s settings are saved.`,
-      }
+      markRestartPending(config.siteDir, `${reads.name}'s settings changed`)
+      return { ...outcome, message: `${outcome.message} They take effect when the site restarts.` }
     },
 
     async install(actor, request) {
+      if (host && !request.file) return host.install(actor, request)
       const locked = await lock?.install(request)
       if (locked && !locked.ok) return { ok: false, message: locked.message }
       const version = locked?.version ?? request.version
@@ -614,7 +704,7 @@ export function createBundleAdmin(options: {
       )
       // The layout picked in the install panel, and any other setting given with it.
       if (landed && request.settings && Object.keys(request.settings).length > 0) {
-        const saved = await this.setSettings(actor, landed.id, request.settings)
+        const { outcome: saved } = await keepSettings(actor, landed.id, request.settings)
         if (!saved.ok)
           return { ...outcome, message: `${outcome.message ?? 'Installed.'} ${saved.message}` }
       }
@@ -624,6 +714,11 @@ export function createBundleAdmin(options: {
     },
 
     async uninstall(actor, name, options = {}) {
+      if (host)
+        return host.uninstall(actor, name, {
+          dropData: options.dropData === true,
+          dropContent: options.dropContent ?? options.revertContent ?? false,
+        })
       const locked = await lock?.uninstall(name)
       if (locked && !locked.ok) return { ok: false, message: locked.message }
       const before = find(name)
@@ -741,6 +836,8 @@ export function createBundleAdmin(options: {
       const pkg = find(id)
       if (!pkg)
         return { status: 404, ok: false, message: `No installed extension is called "${id}".` }
+      const crossing = await busy(pkg.id)
+      if (crossing) return crossing
       const asks = declaredPermissions(pkg)
       const missing = asks.filter((permission) => !request.grant.includes(permission))
       const extra = request.grant.filter((permission) => !asks.includes(permission))
@@ -839,12 +936,16 @@ export function createBundleAdmin(options: {
 
     async setEnabled(actor, id, enabled) {
       const pkg = find(id)
-      if (!pkg?.carries.server)
+      // One turned off for a removal that failed goes on again, with a server half or without.
+      const turnedOff = enabled && pkg && bundleGrants.state(pkg).status === 'off'
+      if (!pkg || !(pkg.carries.server || turnedOff))
         return {
           status: 404,
           ok: false,
           message: `No installed extension with a server half is called "${id}".`,
         }
+      const crossing = enabled ? await busy(pkg.id) : undefined
+      if (crossing) return crossing
       // Story 335: turning on an upper level is granting it again, held to the same rule.
       if (enabled) {
         const level = levelOf(bundleGrants.granted?.(pkg.id) ?? [])
@@ -870,6 +971,10 @@ export function createBundleAdmin(options: {
         `${pkg.packageName}@${pkg.version}`,
         enabled ? 'enabled; it runs again' : 'disabled; it is off',
       )
+      if (enabled && options.host) {
+        await new ExtensionJobRepository(db).forgetEnded(pkg.id)
+        host?.jobs.wake()
+      }
       const outcome = {
         status: 200,
         ok: true,

@@ -33,8 +33,13 @@ export function fakeHost(noAnswerMinutes?: number): FakeHost {
   const take = async (request: Asked) => {
     asked.push(request)
     const answer = await host.answers()
-    if (answer.ok) await host.does?.(request)
-    return answer
+    if (!answer.ok) return answer
+    try {
+      await host.does?.(request)
+      return answer
+    } catch (error) {
+      return { ok: false as const, reasons: [String(error)] }
+    }
   }
   const host: FakeHost = {
     asked,

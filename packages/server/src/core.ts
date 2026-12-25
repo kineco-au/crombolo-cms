@@ -248,6 +248,8 @@ export interface CoreHooks {
   holding?: CachePollerOptions['holding']
   /** An extension was started, stopped or unmounted on this node while it runs (story 346). */
   onExtensionsChanged?: () => void
+  /** A job the site's host carries out moved, on another server (story 824). */
+  onExtensionJobs?: () => void
   /** Story 699: how the site leaves for its supervisor to start it again, and what a test gives. */
   memory?: MemoryHooks
 }
@@ -1327,6 +1329,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     onInstruction: (kind, payload) => {
       if (kind === 'extensions') {
         if (typeof payload.id === 'string') void settle(payload.id)
+        else if (payload.jobs === true) hooks.onExtensionJobs?.()
         return
       }
       if (kind === 'public-files') return hooks.onSiteFiles?.('public')
@@ -1698,6 +1701,8 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
      * An extension was granted, turned on or off, or removed (story 346): this
      * node brings it up to date, and tells the others to. Answers whether it runs here.
      */
+    /** The same on this node alone. */
+    settleExtension: settle,
     async extensionChanged(id: string): Promise<ExtensionRunning> {
       const now = await settle(id)
       await appendCacheInstruction(db, {
