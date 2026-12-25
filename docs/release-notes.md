@@ -101,10 +101,8 @@ point at `docs/stories/`.
 - **A preview shows Library items, and values taken from the pages above (582).** A page's preview left out a Library item it
   picked, and a value its template takes from a parent page (`fallback: 'ancestors'`). The published page always had them.
 
-### Upgrade notes
-
-- **Page tools is what the developer tools were called.** `CROMBOLO_DEVELOPER_TOOLS` and `developerTools` keep their names, and
-  decide on the tools that need Code alone: *Edit*, *Data* and *Head* are there on every site.
+  *Upgrading:* Page tools is what the developer tools were called. `CROMBOLO_DEVELOPER_TOOLS` and `developerTools` keep their
+  names, and decide on the tools that need Code alone: *Edit*, *Data* and *Head* are there on every site.
 
 ## v0.112.0 — 2026-12-25
 
