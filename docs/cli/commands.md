@@ -6335,7 +6335,7 @@ crombolo analytics check [--tool <tool>] [--profile <profile>] [--env <env>]
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `--tool` | string | The tool, by its name: plausible; the one counting when left out. |
+| `--tool` | string | The tool, by its name: plausible or google-analytics; the one counting when left out. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -6369,7 +6369,7 @@ crombolo analytics clear [--tool <tool>] [--yes] [--profile <profile>] [--env <e
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `--tool` | string | The tool, by its name: plausible; the only one when left out. |
+| `--tool` | string | The tool, by its name: plausible or google-analytics; the only one when left out. |
 | `--yes` | boolean | Don't ask. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
@@ -6414,7 +6414,7 @@ crombolo analytics count <tool> [--profile <profile>] [--env <env>]
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `tool` | string | The tool, by its name: plausible. Required. |
+| `tool` | string | The tool, by its name: plausible or google-analytics. Required. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -6587,7 +6587,7 @@ crombolo analytics set [--tool <tool>] --value <value> [--profile <profile>] [--
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `--tool` | string | The tool, by its name: plausible; the only one when left out. |
+| `--tool` | string | The tool, by its name: plausible or google-analytics; the only one when left out. |
 | `--value` | string[] | One ID the tool asks for, as name=value. Required. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
@@ -6596,6 +6596,7 @@ For example:
 
 ```
 crombolo analytics set --tool plausible --value site=harbourstone.example
+crombolo analytics set --tool google-analytics --value measurement=G-ABC123DEF4 --value property=123456789
 crombolo analytics set --value site=harbourstone.example --profile production
 ```
 

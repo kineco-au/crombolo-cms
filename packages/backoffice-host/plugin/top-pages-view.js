@@ -6,7 +6,7 @@
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { pageAnalyticsHref, readTop } from './analytics-client.js'
-import { changeSays, changeWay, count, PERIODS, problemSays } from './analytics-model.js'
+import { changeSays, changeWay, count, needsSays, PERIODS, problemSays } from './analytics-model.js'
 
 export default class CromboloTopPagesElement extends UmbLitElement {
   static properties = {
@@ -76,7 +76,7 @@ export default class CromboloTopPagesElement extends UmbLitElement {
     if (this._message) return html`<p class="problem" role="alert">${this._message}</p>`
     const found = this._found
     if (!found) return html`<uui-loader></uui-loader>`
-    if (!found.reads) return html`<p>Figures need an API key.</p>`
+    if (!found.reads) return html`<p>${needsSays(found)}</p>`
     const warning = found.problem
       ? html`<p class="warning" role="status">
           <uui-icon name="icon-alert"></uui-icon><span>${problemSays(found.problem, found.askedAt)}</span>

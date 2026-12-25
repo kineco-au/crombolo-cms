@@ -699,21 +699,21 @@ crombolo site-searches settings --keep-months 6</code></pre>
 <h2 id="analytics-check"><code>crombolo analytics check</code></h2>
 <p>Ask an analytics tool whether its connection works. Changes nothing.</p>
 <pre><code>crombolo analytics check [--tool &lt;tool&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--tool</code></td><td>The tool, by its name: plausible; the one counting when left out.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--tool</code></td><td>The tool, by its name: plausible or google-analytics; the one counting when left out.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo analytics check
 crombolo analytics check --tool plausible --profile production</code></pre>
 <h2 id="analytics-clear"><code>crombolo analytics clear</code></h2>
 <p>Remove an analytics tool’s IDs, so it is no longer connected. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo analytics clear [--tool &lt;tool&gt;] [--yes] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--tool</code></td><td>The tool, by its name: plausible; the only one when left out.</td></tr><tr><td><code>--yes</code></td><td>Don't ask.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--tool</code></td><td>The tool, by its name: plausible or google-analytics; the only one when left out.</td></tr><tr><td><code>--yes</code></td><td>Don't ask.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo analytics clear
 crombolo analytics clear --tool plausible --yes</code></pre>
 <h2 id="analytics-count"><code>crombolo analytics count</code></h2>
 <p>Choose the analytics tool that counts visits for every website. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo analytics count &lt;tool&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>tool</code></td><td>The tool, by its name: plausible. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>tool</code></td><td>The tool, by its name: plausible or google-analytics. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo analytics count plausible
 crombolo analytics count plausible --profile production -o json</code></pre>
@@ -741,9 +741,10 @@ crombolo analytics put-back shop.example --profile production -o json</code></pr
 <h2 id="analytics-set"><code>crombolo analytics set</code></h2>
 <p>Connect an analytics tool, by the IDs it asks for. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo analytics set [--tool &lt;tool&gt;] --value &lt;value&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--tool</code></td><td>The tool, by its name: plausible; the only one when left out.</td></tr><tr><td><code>--value</code></td><td>One ID the tool asks for, as name=value. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--tool</code></td><td>The tool, by its name: plausible or google-analytics; the only one when left out.</td></tr><tr><td><code>--value</code></td><td>One ID the tool asks for, as name=value. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo analytics set --tool plausible --value site=harbourstone.example
+crombolo analytics set --tool google-analytics --value measurement=G-ABC123DEF4 --value property=123456789
 crombolo analytics set --value site=harbourstone.example --profile production</code></pre>
 <h2 id="analytics-show"><code>crombolo analytics show</code></h2>
 <p>The analytics tools this site has, and the one that counts visits. Changes nothing.</p>
@@ -1502,21 +1503,21 @@ crombolo site-searches settings --keep-months 6</code></pre>
 <h2 id="analytics-check"><code>crombolo analytics check</code></h2>
 <p>Ask an analytics tool whether its connection works. Changes nothing.</p>
 <pre><code>crombolo analytics check [--tool &lt;tool&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--tool</code></td><td>The tool, by its name: plausible; the one counting when left out.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--tool</code></td><td>The tool, by its name: plausible or google-analytics; the one counting when left out.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo analytics check
 crombolo analytics check --tool plausible --profile production</code></pre>
 <h2 id="analytics-clear"><code>crombolo analytics clear</code></h2>
 <p>Remove an analytics tool’s IDs, so it is no longer connected. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo analytics clear [--tool &lt;tool&gt;] [--yes] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--tool</code></td><td>The tool, by its name: plausible; the only one when left out.</td></tr><tr><td><code>--yes</code></td><td>Don't ask.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--tool</code></td><td>The tool, by its name: plausible or google-analytics; the only one when left out.</td></tr><tr><td><code>--yes</code></td><td>Don't ask.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo analytics clear
 crombolo analytics clear --tool plausible --yes</code></pre>
 <h2 id="analytics-count"><code>crombolo analytics count</code></h2>
 <p>Choose the analytics tool that counts visits for every website. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo analytics count &lt;tool&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>tool</code></td><td>The tool, by its name: plausible. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>tool</code></td><td>The tool, by its name: plausible or google-analytics. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo analytics count plausible
 crombolo analytics count plausible --profile production -o json</code></pre>
@@ -1544,9 +1545,10 @@ crombolo analytics put-back shop.example --profile production -o json</code></pr
 <h2 id="analytics-set"><code>crombolo analytics set</code></h2>
 <p>Connect an analytics tool, by the IDs it asks for. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo analytics set [--tool &lt;tool&gt;] --value &lt;value&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--tool</code></td><td>The tool, by its name: plausible; the only one when left out.</td></tr><tr><td><code>--value</code></td><td>One ID the tool asks for, as name=value. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--tool</code></td><td>The tool, by its name: plausible or google-analytics; the only one when left out.</td></tr><tr><td><code>--value</code></td><td>One ID the tool asks for, as name=value. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo analytics set --tool plausible --value site=harbourstone.example
+crombolo analytics set --tool google-analytics --value measurement=G-ABC123DEF4 --value property=123456789
 crombolo analytics set --value site=harbourstone.example --profile production</code></pre>
 <h2 id="analytics-show"><code>crombolo analytics show</code></h2>
 <p>The analytics tools this site has, and the one that counts visits. Changes nothing.</p>

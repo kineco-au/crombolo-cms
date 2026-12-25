@@ -15,16 +15,17 @@ import { whereField } from '../../support/site-flags.ts'
 export default class AnalyticsSet extends BaseCommand {
   static override summary = 'connect an analytics tool, by the IDs it asks for'
   static override description = [
-    'Each --value is one ID the tool asks for, by its name: `--value site=example.com` for Plausible. `analytics show` lists them. The first tool connected counts visits until `analytics count` chooses another.',
-    'A tool’s key is never given here: it is read from the server’s environment, as the variable `analytics show` names, PLAUSIBLE_API_KEY for Plausible.',
+    'Each --value is one ID the tool asks for, by its name: `--value site=example.com` for Plausible, `--value measurement=G-ABC123DEF4 --value property=123456789` for Google Analytics. `analytics show` lists them. The first tool connected counts visits until `analytics count` chooses another.',
+    'A tool’s key is never given here: it is read from the server’s environment, as the variable `analytics show` names: PLAUSIBLE_API_KEY for Plausible, GOOGLE_ANALYTICS_KEY for Google Analytics.',
   ].join('\n\n')
   static override examples = [
     '<%= config.bin %> analytics set --tool plausible --value site=harbourstone.example',
+    '<%= config.bin %> analytics set --tool google-analytics --value measurement=G-ABC123DEF4 --value property=123456789',
     '<%= config.bin %> analytics set --value site=harbourstone.example --profile production',
   ]
   static override flags = {
     tool: Flags.string({
-      summary: 'the tool, by its name: plausible; the only one when left out',
+      summary: 'the tool, by its name: plausible or google-analytics; the only one when left out',
       helpValue: '<tool>',
     }),
     value: Flags.string({
