@@ -301,7 +301,7 @@ it.
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `715` | A page opened as it was at a version in its history | should | M | backlog | 368, 592, 714 |
-| `817` | A draft in Main does not stop a scheduled workspace unsaid | should | M | ready | 788, 789 |
+| `817` | A draft in Main does not stop a scheduled workspace unsaid (queued for 0.113.0) | should | M | ready | 788, 789 |
 
 ### Epic T — Types and templates
 

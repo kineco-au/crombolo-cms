@@ -1,6 +1,6 @@
 # 817 — A draft in Main does not stop a scheduled workspace unsaid
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** M · **Release:** to be decided
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** M · **Release:** 0.113.0
 **Depends on:** 788, 789
 
 ## Story
