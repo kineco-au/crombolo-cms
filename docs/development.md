@@ -470,6 +470,28 @@ exactly that shape and nothing more; `crombolo init` scaffolds the same.
 
 ---
 
+### Loaded when first needed
+
+What few sites use is loaded by the first request that needs it, and kept from then on, so a server that has
+started does not hold it (story `821`). `laterPart` (`packages/server/src/later-part.ts`) does it for three:
+
+| Part | Loaded by |
+| --- | --- |
+| the assistant's tools, `@crombolo/mcp` and the MCP SDK | a signed-in agent's first request |
+| the checks of a Sigstore signature, `sigstore.ts` | the first package signed in CI; one signed with a key never needs them |
+| Tailwind's compiler | the first stylesheet or class list, so at the start of every site that has not turned it off |
+
+- **Import their types only,** or everything that starts loads them again: `tests/later-parts.test.ts` starts a
+  server and looks.
+- **One that cannot be loaded** fails the request that needed it: `503` from the assistant's endpoint and the
+  editor's class list, `unchecked` from a signature, which every policy refuses, and the last good stylesheet
+  stays. The log says why, and the next request tries again.
+- **After an upgrade under a running server,** the release on disk is not the one running. A part not loaded yet is
+  then refused, saying the server needs a restart, rather than mixed with the old one's code. One loaded before goes
+  on working.
+
+Telemetry's exporters, the S3 and Azure media stores and the Git routes are plain dynamic imports.
+
 ## Relationship to Umbraco
 
 Crombolo is its own CMS: its own server, data layer, schema-as-code, upgrade
