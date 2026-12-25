@@ -1056,6 +1056,12 @@
       "js": "/crombolo-plugin/languages.js"
     },
     {
+      "type": "backofficeEntryPoint",
+      "alias": "Crombolo.EntryPoint.MediaLanguages",
+      "name": "Crombolo Media By Language",
+      "js": "/crombolo-plugin/media-languages.js"
+    },
+    {
       "type": "menuItem",
       "alias": "Crombolo.MenuItem.Types",
       "name": "Crombolo Types In Structure",

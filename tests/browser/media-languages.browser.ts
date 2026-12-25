@@ -1,0 +1,172 @@
+/**
+ * Story 581: one language for Content, Media and Library, chosen under Site, and media with a
+ * file for each language: the choice kept across the three and a reload, unsaved changes asked
+ * about, two languages side by side, a language added to an item and taken away again.
+ */
+import type { Page } from '@playwright/test'
+import { expect, settle, signIn, test } from './fixtures.ts'
+
+const API = '/umbraco/management/api/v1'
+const id = Math.random().toString(36).slice(2, 7)
+
+const picker = (page: Page) => page.getByTestId('language-picker')
+const choose = async (page: Page, language: RegExp) => {
+  await picker(page).click()
+  await page.getByRole('option', { name: language }).click()
+}
+const nameField = (page: Page) => page.getByTestId('input:entity-name').locator('input')
+const save = async (page: Page) => {
+  const saved = page.waitForResponse(
+    (r) => r.request().method() === 'PUT' && r.url().includes('/media/'),
+  )
+  await page.getByTestId('workspace-action:Umb.WorkspaceAction.Media.Save').click()
+  expect((await saved).status()).toBeLessThan(300)
+}
+
+/** A media type that varies by language, and one item of it, in English alone. */
+async function brochure(page: Page): Promise<string> {
+  await page.request.post(`${API}/language`, {
+    data: {
+      isoCode: 'da-DK',
+      name: 'Danish',
+      isDefault: false,
+      isMandatory: false,
+      fallbackIsoCode: 'en-US',
+    },
+  })
+  const search = await page.request.get(
+    `${API}/filter/data-type?editorUiAlias=Umb.PropertyEditorUi.UploadField&take=1`,
+  )
+  const upload = ((await search.json()) as { items: Array<{ id: string }> }).items[0]?.id
+  expect(upload).toBeTruthy()
+  const [type, group] = [crypto.randomUUID(), crypto.randomUUID()]
+  const made = await page.request.post(`${API}/media-type`, {
+    data: {
+      id: type,
+      alias: `brochure${id}`,
+      name: `Brochure ${id}`,
+      description: null,
+      icon: 'icon-document',
+      allowedAsRoot: true,
+      variesByCulture: true,
+      variesBySegment: false,
+      isElement: false,
+      leaveOutWhereMissing: true,
+      parent: null,
+      collection: null,
+      allowedMediaTypes: [],
+      compositions: [],
+      containers: [{ id: group, parent: null, name: 'File', type: 'Group', sortOrder: 0 }],
+      properties: [
+        {
+          id: crypto.randomUUID(),
+          container: { id: group },
+          alias: 'umbracoFile',
+          name: 'File',
+          description: null,
+          dataType: { id: upload },
+          sortOrder: 0,
+          variesByCulture: true,
+          variesBySegment: false,
+          validation: { mandatory: false, mandatoryMessage: null, regEx: null, regExMessage: null },
+          appearance: { labelOnTop: false },
+        },
+      ],
+    },
+  })
+  expect(made.status(), await made.text()).toBe(201)
+  const file = crypto.randomUUID()
+  await page.request.post(`${API}/temporary-file`, {
+    multipart: {
+      Id: file,
+      File: { name: 'hours.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 en') },
+    },
+  })
+  const key = crypto.randomUUID()
+  const item = await page.request.post(`${API}/media`, {
+    data: {
+      id: key,
+      parent: null,
+      mediaType: { id: type },
+      values: [
+        { alias: 'umbracoFile', culture: 'en-US', segment: null, value: { temporaryFileId: file } },
+      ],
+      variants: [{ culture: 'en-US', segment: null, name: `Hours ${id}` }],
+    },
+  })
+  expect(item.status(), await item.text()).toBe(201)
+  return key
+}
+
+test('one language for Content, Media and Library, and a file for each', async ({ page }) => {
+  await signIn(page)
+  const key = await brochure(page)
+  await page.goto('/crombolo/section/content/media')
+  await settle(page)
+  await expect(picker(page)).toContainText('English')
+
+  // Danish in Media is Danish in Content and Library, and after a reload; elsewhere, no choice.
+  await choose(page, /Danish/)
+  await expect(
+    page.locator('crombolo-media-tree-item').filter({ hasText: `(Hours ${id})` }),
+  ).toBeVisible()
+  await expect(
+    page.locator('crombolo-media-card').filter({ hasText: 'Not in Danish' }),
+  ).toHaveCount(1)
+  for (const place of ['content', 'content/library', 'content/media']) {
+    await page.goto(`/crombolo/section/${place}`)
+    await expect(picker(page)).toContainText('Danish')
+  }
+  await page.goto('/crombolo/section/content/structure')
+  await expect(picker(page)).toContainText('All languages')
+  await expect(picker(page)).toBeDisabled()
+
+  // Opened in the language chosen; the file and name given make it.
+  await page.goto(`/crombolo/section/content/media/workspace/media/edit/${key}`)
+  await expect(page).toHaveURL(/\/da-DK$/)
+  await nameField(page).fill(`Tider ${id}`)
+  const chooser = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: 'Choose a file' }).click()
+  await (await chooser).setFiles({
+    name: 'tider.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('%PDF-1.4 da'),
+  })
+  await expect(page.getByText('tider.pdf')).toBeVisible()
+  await save(page)
+  await expect(
+    page.locator('crombolo-media-tree-item').filter({ hasText: `Tider ${id}` }),
+  ).toBeVisible()
+
+  // With something unsaved, changing language asks; staying keeps both.
+  await page.getByRole('button', { name: 'Clear file' }).click()
+  await choose(page, /English/)
+  await page.getByRole('button', { name: 'Stay' }).click()
+  await expect(picker(page)).toContainText('Danish')
+  await expect(page).toHaveURL(/\/da-DK$/)
+  await choose(page, /English/)
+  await page.getByRole('button', { name: 'Discard changes' }).click()
+  await expect(page).toHaveURL(/\/en-US$/)
+  await expect(page.getByText('hours.pdf')).toBeVisible()
+
+  // Side by side, the picker leaves both be; with one closed it says the other's language.
+  await page.getByRole('button', { name: 'Open version selector' }).click()
+  await expect(page.locator('crombolo-media-variant-selector')).toContainText('Has a file')
+  await page.getByRole('button', { name: /Open Danish.* in split view/ }).click()
+  await expect(page).toHaveURL(/en-US_&_da-DK$/)
+  await page.locator('#variant-close').first().click()
+  await expect(page).toHaveURL(/\/da-DK$/)
+  await expect(picker(page)).toContainText('Danish')
+
+  // A link in a language opens in it, the picker agreeing; a name cleared takes Danish away.
+  await page.goto(`/crombolo/section/content/media/workspace/media/edit/${key}/en-US`)
+  await expect(picker(page)).toContainText('English')
+  await page.goto(`/crombolo/section/content/media/workspace/media/edit/${key}/da-DK`)
+  await expect(nameField(page)).toHaveValue(`Tider ${id}`)
+  await nameField(page).fill('')
+  await save(page)
+  const left = (await (await page.request.get(`${API}/media/${key}`)).json()) as {
+    variants: Array<{ culture: string }>
+  }
+  expect(left.variants.map((variant) => variant.culture)).toEqual(['en-US'])
+})

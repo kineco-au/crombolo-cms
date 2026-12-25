@@ -55,6 +55,14 @@ export default {
   general: {
     umbracoInfo: 'Crombolo info',
   },
+  // A field with one value for every language (story 581).
+  content: {
+    shared: 'All languages',
+    sharedAcrossCultures: 'All languages',
+  },
+  contentTypeEditor: {
+    cultureInvariantLabel: 'All languages',
+  },
   visuallyHiddenTexts: {
     searchOverlayTitle: 'Search the Crombolo backoffice',
   },
