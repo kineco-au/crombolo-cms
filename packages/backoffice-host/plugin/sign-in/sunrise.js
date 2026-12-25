@@ -141,4 +141,7 @@ export const sunriseStyles = css`
   picture {
     display: contents;
   }
+  source {
+    display: none;
+  }
 `
