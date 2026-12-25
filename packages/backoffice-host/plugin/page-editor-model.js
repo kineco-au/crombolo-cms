@@ -11,9 +11,15 @@ export const tabPath = (name) =>
     .replace(/[_.!~*()]/g, '-')
     .replace(/'/g, '')}`
 
+/** A type's field by its id, as the panel names it, or by its alias. */
+export const fieldOf = (types, field) =>
+  types
+    .flatMap((type) => type.properties)
+    .find((one) => one.unique === field || one.alias === field)
+
 /** The part of an address a type's field is under: its tab's, or the fields that are in none. */
-export function placeOfField(types, alias) {
-  const property = types.flatMap((type) => type.properties).find((one) => one.alias === alias)
+export function placeOfField(types, field) {
+  const property = fieldOf(types, field)
   if (!property) return undefined
   const containers = types.flatMap((type) => type.containers)
   let container = containers.find((one) => one.id === property.container?.id)
@@ -49,6 +55,9 @@ export const blockPath = (field, { above, key }) =>
   ['modal/umb-modal-workspace', ...field, ...above, 'block/edit', key].join('/')
 
 const isKey = (value) => typeof value === 'string' && /^[0-9a-f-]{32,36}$/i.test(value)
+
+/** Whether the panel asks to let go of what is unsaved. */
+export const asksToLeave = (said) => said?.crombolo === PAGE_EDITOR_MESSAGE && said.does === 'leave'
 
 /** What the panel asks the editor to show, or undefined for anything else. */
 export function askedIn(said) {

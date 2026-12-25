@@ -1,6 +1,7 @@
 /**
- * The developer tools' panel (story 800): at the side of the preview, at its bottom or in a window
- * of its own, with a tab for each tool. It is drawn as plain elements in a root of its own, so it
+ * The Page tools panel (story 800): at the side of the preview, at its bottom or in a window
+ * of its own, with a tab for each tool. *Edit* is the page's own editor, in a frame that stays as it
+ * is while another tab is shown (story 582). It is drawn as plain elements in a root of its own, so it
  * is the same in another window, where the back office's elements are not defined.
  *
  * A tool is `{ id, label, count?, render }`: `render(state)` answers its part, with the page's
@@ -18,18 +19,30 @@ import { problemsTool } from './developer-tools-problems.js'
 import { routeTool } from './developer-tools-route.js'
 import { PANEL_STYLES } from './developer-tools-styles.js'
 import { timingTool } from './developer-tools-timing.js'
+import { PAGE_EDITOR_PATH } from './page-editor-model.js'
+import { editorIn } from './page-editor-told.js'
+import { sharingTool, valuesTool } from './page-tools-data.js'
+import { editTool } from './page-tools-edit-tool.js'
+import { CHOSEN_KEY, writeStored } from './workspace-contract.js'
 
-/** The tools, in the order of their tabs. */
-export const TOOLS = [
-  componentsTool,
-  dataTool,
-  activityTool,
-  logsTool,
-  timingTool,
-  routeTool,
-  problemsTool,
-  headTool,
-]
+/** The tools of whoever edits pages, in the order of their tabs, and with Code's own after them. */
+export const toolsFor = (code) =>
+  code
+    ? [
+        editTool,
+        dataTool,
+        headTool,
+        componentsTool,
+        activityTool,
+        logsTool,
+        timingTool,
+        routeTool,
+        problemsTool,
+      ]
+    : [editTool, valuesTool, sharingTool]
+
+/** Narrower than this there is no room for the page and the panel side by side. */
+const NARROW = 640
 
 const ICONS = {
   side: html`<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" /><path d="M10 2.5v11" /></svg>`,
@@ -44,7 +57,10 @@ export class DeveloperToolsPanel {
   #preview
   #closed
   #reload
-  #tool = TOOLS[0]
+  #tools
+  #tool
+  /** What hears the editor in the frame. */
+  #editor = undefined
   /** Where it is now, which is not where it is kept where a browser refused the window. */
   #place = undefined
   #holder = undefined
@@ -52,6 +68,8 @@ export class DeveloperToolsPanel {
   #popup = undefined
   /** The selected entry it last scrolled to. */
   #seen = undefined
+  /** The page the panel opened on. */
+  #first = undefined
   #sized = new ResizeObserver(() => this.#scale())
 
   /**
@@ -61,16 +79,18 @@ export class DeveloperToolsPanel {
    */
   constructor({ state, kept, preview, closed, reload }) {
     this.#state = state
+    this.#tools = toolsFor(state.code)
+    this.#tool = this.#tools[0]
+    state.shows(this.#tool.id)
     state.showTool = (id) => {
-      this.#tool = TOOLS.find((tool) => tool.id === id) ?? this.#tool
-      this.draw()
+      this.#show(this.#tools.find((tool) => tool.id === id) ?? this.#tool)
       this.#root?.querySelector('[role="tab"][tabindex="0"]')?.focus()
     }
     this.#kept = kept
     this.#preview = preview
     this.#closed = closed
     this.#reload = reload
-    window.addEventListener('resize', this.#fit)
+    window.addEventListener('resize', this.#resized)
     window.addEventListener('pagehide', this.#leave)
     const wrapper = preview.getIFrameWrapper()
     if (wrapper) this.#sized.observe(wrapper)
@@ -78,12 +98,27 @@ export class DeveloperToolsPanel {
 
   /** Opens it where it is kept, or as asked: at the side where the browser opens no window. */
   open(place = this.#kept.place) {
+    // At the side or the bottom it is one panel, so its editor stays as it is.
+    if (this.#holder && this.#place !== 'window' && place !== 'window') {
+      this.#place = place
+      this.#fit()
+      this.draw()
+      return
+    }
     this.#clear()
     this.#place = place === 'window' && !this.#openWindow() ? 'side' : place
     const doc = this.#popup?.document ?? document
     this.#holder = doc.createElement('div')
     this.#root = this.#holder.attachShadow({ mode: 'open' })
     doc.body.append(this.#holder)
+    this.#editor = editorIn(
+      {
+        frame: () => this.#root?.querySelector('iframe'),
+        heard: (said) => this.#state.edit.heard(said),
+      },
+      doc.defaultView,
+      location.origin,
+    )
     this.#fit()
     this.draw()
   }
@@ -91,15 +126,39 @@ export class DeveloperToolsPanel {
   close() {
     this.#sized.disconnect()
     this.#clear()
-    window.removeEventListener('resize', this.#fit)
+    window.removeEventListener('resize', this.#resized)
     window.removeEventListener('pagehide', this.#leave)
   }
 
   #leave = () => this.#clear()
 
+  /** Says something to the page's editor. */
+  askEditor(does, more) {
+    this.#editor?.ask(does, more)
+  }
+
+  /** Whether the panel may go, with what is unsaved in its editor. */
+  mayClose() {
+    if (this.#state.edit.open?.changed && !this.#popup?.closed) this.#show(this.#tools[0])
+    return this.#popup?.closed ? Promise.resolve(true) : this.#state.edit.mayLeave()
+  }
+
+  focusPick() {
+    this.#root?.querySelector('.pick')?.focus()
+  }
+
+  #show(tool) {
+    this.#tool = tool
+    this.#state.shows(tool.id)
+    this.draw()
+  }
+
   #clear() {
     const popup = this.#popup
     this.#popup = undefined
+    this.#editor?.stop()
+    this.#editor = undefined
+    if (this.#holder) this.#state.edit.gone()
     popup?.close()
     this.#holder?.remove()
     this.#holder = undefined
@@ -160,30 +219,43 @@ export class DeveloperToolsPanel {
     return true
   }
 
+  /** Where the panel is, which in a narrow window is not the side. */
+  get #shownAt() {
+    return this.#place === 'side' && window.innerWidth < NARROW ? 'bottom' : this.#place
+  }
+
   get #room() {
-    return this.#place === 'side' ? window.innerWidth : window.innerHeight
+    return this.#shownAt === 'side' ? window.innerWidth : window.innerHeight
   }
 
   /** Gives the page what the panel leaves. */
   #fit = () => {
     if (!this.#holder || this.#place === 'window') return
-    const size = clampSize(this.#place, this.#kept[this.#place], this.#room)
-    const side = this.#place === 'side'
+    const at = this.#shownAt
+    const size = clampSize(at, this.#kept[at], this.#room)
+    const side = at === 'side'
     this.#give(side ? `${size}px` : '', side ? '' : `${size}px`)
     this.#holder.style.cssText = side
       ? `position:fixed;z-index:0;top:40px;right:0;bottom:0;width:${size}px`
       : `position:fixed;z-index:0;left:0;right:0;bottom:0;height:${size}px`
   }
 
+  #resized = () => {
+    this.#fit()
+    this.draw()
+  }
+
   #resize(size) {
-    this.#kept[this.#place] = clampSize(this.#place, size, this.#room)
+    this.#kept[this.#shownAt] = clampSize(this.#shownAt, size, this.#room)
     storePanel(this.#kept)
     this.#fit()
     this.draw()
   }
 
-  #put(place) {
+  async #put(place) {
     if (place === this.#place) return
+    const moves = place === 'window' || this.#place === 'window'
+    if (moves && !(await this.mayClose())) return
     this.#kept.place = place
     storePanel(this.#kept)
     this.open(place)
@@ -191,7 +263,7 @@ export class DeveloperToolsPanel {
   }
 
   #onEdgeKey = (event) => {
-    const next = sizeForKey(this.#place, event.key, this.#kept[this.#place], this.#room)
+    const next = sizeForKey(this.#shownAt, event.key, this.#kept[this.#shownAt], this.#room)
     if (next === undefined) return
     event.preventDefault()
     this.#resize(next)
@@ -202,7 +274,7 @@ export class DeveloperToolsPanel {
     edge.setPointerCapture(event.pointerId)
     const move = (e) =>
       this.#resize(
-        this.#place === 'side' ? window.innerWidth - e.clientX : window.innerHeight - e.clientY,
+        this.#shownAt === 'side' ? window.innerWidth - e.clientX : window.innerHeight - e.clientY,
       )
     const up = () => {
       edge.removeEventListener('pointermove', move)
@@ -214,14 +286,15 @@ export class DeveloperToolsPanel {
 
   #edge() {
     if (this.#place === 'window') return nothing
-    const { min, max } = limitsOf(this.#place, this.#room)
+    const at = this.#shownAt
+    const { min, max } = limitsOf(at, this.#room)
     return html`<div
       class="edge"
       role="separator"
       tabindex="0"
-      aria-label="Resize Developer tools"
-      aria-orientation=${this.#place === 'side' ? 'vertical' : 'horizontal'}
-      aria-valuenow=${clampSize(this.#place, this.#kept[this.#place], this.#room)}
+      aria-label="Resize Page tools"
+      aria-orientation=${at === 'side' ? 'vertical' : 'horizontal'}
+      aria-valuenow=${clampSize(at, this.#kept[at], this.#room)}
       aria-valuemin=${min}
       aria-valuemax=${max}
       @keydown=${this.#onEdgeKey}
@@ -233,9 +306,8 @@ export class DeveloperToolsPanel {
     const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key]
     if (!step) return
     event.preventDefault()
-    const next = (TOOLS.indexOf(this.#tool) + step + TOOLS.length) % TOOLS.length
-    this.#tool = TOOLS[next]
-    this.draw()
+    const all = this.#tools
+    this.#show(all[(all.indexOf(this.#tool) + step + all.length) % all.length])
     this.#root.querySelector('[role="tab"][tabindex="0"]')?.focus()
   }
 
@@ -250,10 +322,7 @@ export class DeveloperToolsPanel {
       aria-selected=${String(on)}
       aria-controls="tool"
       tabindex=${on ? '0' : '-1'}
-      @click=${() => {
-        this.#tool = tool
-        this.draw()
-      }}
+      @click=${() => this.#show(tool)}
     >
       ${tool.label}${count ? html`<span class="n">${count}</span>` : nothing}
     </button>`
@@ -269,20 +338,47 @@ export class DeveloperToolsPanel {
     return state.report ? this.#tool.render(state) : nothing
   }
 
+  /** The page's editor, from the first report on: whatever tab is shown, it stays. */
+  #editorFrame() {
+    const { report } = this.#state
+    if (!this.#root.querySelector('iframe')) {
+      if (!report) return nothing
+      // The editor works where the preview does.
+      writeStored(CHOSEN_KEY, report.workspace, (this.#popup ?? window).sessionStorage)
+    }
+    return html`<iframe
+      class="editor"
+      title="Edit"
+      src=${this.#editorAddress}
+      ?hidden=${this.#tool.id !== 'edit'}
+    ></iframe>`
+  }
+
+  /** One address for as long as the frame is there: it goes on by itself. */
+  get #editorAddress() {
+    const { key } = this.#firstPage
+    return new URL(`section/${PAGE_EDITOR_PATH}/document/edit/${key}`, document.baseURI).href
+  }
+
+  get #firstPage() {
+    this.#first ??= this.#state.report.page
+    return this.#first
+  }
+
   /** Draws it as the state is now. */
   draw() {
     if (!this.#root) return
     const { report } = this.#state
     const doc = this.#holder.ownerDocument
-    if (this.#popup)
-      doc.title = report ? `Developer tools · ${report.page.name}` : 'Developer tools'
-    const place = this.#place
+    if (this.#popup) doc.title = report ? `Page tools · ${report.page.name}` : 'Page tools'
+    const place = this.#shownAt
+    const editing = this.#tool.id === 'edit' && !this.#state.missing
     render(
       html`<style>${PANEL_STYLES}</style>
-        <section class="pn ${place}" aria-label="Developer tools">
+        <section class="pn ${place}" aria-label="Page tools">
           ${this.#edge()}
           <div class="pt">
-            <span>Developer tools</span>
+            <span>Page tools</span>
             <span class="ics">
               ${PLACES.map(
                 (one) => html`<button
@@ -302,11 +398,17 @@ export class DeveloperToolsPanel {
             </span>
           </div>
           <div class="tabs" role="tablist" @keydown=${this.#onTabKey}>
-            ${TOOLS.map((tool) => this.#tab(tool, report))}
+            ${this.#tools.map((tool) => this.#tab(tool, report))}
           </div>
-          <div class="pb" id="tool" role="tabpanel" aria-labelledby="tab-${this.#tool.id}">
+          <div
+            class=${editing ? 'pb above' : 'pb'}
+            id="tool"
+            role="tabpanel"
+            aria-labelledby="tab-${this.#tool.id}"
+          >
             ${this.#shown()}
           </div>
+          ${this.#editorFrame()}
         </section>`,
       this.#root,
       { creationScope: doc },

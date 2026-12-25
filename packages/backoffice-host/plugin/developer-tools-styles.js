@@ -1,4 +1,4 @@
-/** The developer tools' panel's styles (story 800), as text: it is drawn in more than one window. */
+/** The Page tools panel's styles (story 800), as text: it is drawn in more than one window. */
 export const PANEL_STYLES = `
   :host { display: block; }
   * { box-sizing: border-box; }
@@ -36,6 +36,22 @@ export const PANEL_STYLES = `
     background: #fbe3e0; color: #7a1f14; }
   .pb { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 12px;
     padding: 12px 14px; }
+  .pb.above { flex: none; overflow: visible; }
+  .bottom .pb.above { flex-direction: column; align-items: stretch; }
+  .editor { flex: 1; min-height: 0; width: 100%; border: 0; border-top: 1px solid var(--line); }
+  [hidden] { display: none; }
+  .where { display: flex; align-items: center; gap: 10px; }
+  .crumbs { display: flex; flex-wrap: wrap; gap: 2px 8px; min-width: 0; min-height: 20px;
+    margin-right: auto; overflow-wrap: anywhere; }
+  .crumbs span { color: var(--soft); }
+  .pick { align-self: center; flex: none; }
+  .ro { display: inline-flex; align-items: center; gap: 5px; margin: 0; padding: 3px 10px;
+    border-radius: 999px; }
+  .offered { display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 10px 14px; border: 1px solid #1b6fd1; border-radius: 10px;
+    background: color-mix(in srgb, #1b6fd1 8%, var(--card)); }
+  .offered .fb { align-self: center; flex: none; }
+  .li.two { grid-template-columns: 1fr max-content; }
   .left, .details { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
   .bottom .pb { flex-direction: row; align-items: flex-start; }
   .bottom .left, .bottom .details { flex: 1 1 0; }

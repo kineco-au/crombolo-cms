@@ -1,5 +1,5 @@
 /**
- * The preview toolbar's *Developer tools* switch (story 800), and what joins the page in the frame
+ * The preview toolbar's *Page tools* switch (story 800), and what joins the page in the frame
  * to the panel while it is on. Registered by `developer-tools.js`.
  */
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
@@ -28,6 +28,7 @@ export default class CromboloDeveloperToolsElement extends UmbLitElement {
   #panel
   #quiet
   #heard
+  #code = false
 
   constructor() {
     super()
@@ -37,13 +38,14 @@ export default class CromboloDeveloperToolsElement extends UmbLitElement {
 
   async connectedCallback() {
     super.connectedCallback()
-    const [{ allowed, on }, preview] = await Promise.all([
+    const [{ allowed, code, on }, preview] = await Promise.all([
       readDeveloperTools(),
       this.getContext(UMB_PREVIEW_CONTEXT),
     ])
     if (!this.isConnected) return
     this.#preview = preview
     this._allowed = allowed
+    this.#code = code
     this._on = on
     if (on) await this.#start()
   }
@@ -70,14 +72,14 @@ export default class CromboloDeveloperToolsElement extends UmbLitElement {
   }
 
   async #start() {
-    const [{ DeveloperToolsPanel }, { DeveloperToolsState }, { pageIn }, model] = await Promise.all(
-      [
+    const [{ DeveloperToolsPanel }, { DeveloperToolsState }, { pageIn }, model, { PageToolsEdit }] =
+      await Promise.all([
         import('./developer-tools-panel.js'),
         import('./developer-tools-state.js'),
         import('./developer-tools-frame.js'),
         import('./developer-tools-model.js'),
-      ],
-    )
+        import('./page-tools-edit.js'),
+      ])
     if (this.#panel || !this._on || !this.isConnected) return
     const kept = model.storedPanel()
     this.#page = pageIn({
@@ -89,12 +91,21 @@ export default class CromboloDeveloperToolsElement extends UmbLitElement {
       over: (id) => this.#state?.over(id),
       pick: (id) => this.#state?.pick(id),
       posted: () => this.#state?.posted(),
+      overField: (mark) => this.#state?.edit.over(mark),
+      pickField: (mark) => {
+        this.#state?.edit.pick(mark)
+      },
+      stopped: () => {
+        this.#state?.pickFields(false)
+        this.#panel?.focusPick()
+      },
     })
     this.#state = new DeveloperToolsState({
       page: this.#page,
       read: readReport,
       readPosts: readActivity,
       changed: () => this.#panel?.draw(),
+      code: this.#code,
       hover: kept.hover,
       keepHover: (hover) => {
         kept.hover = hover
@@ -106,12 +117,21 @@ export default class CromboloDeveloperToolsElement extends UmbLitElement {
         model.storePanel(kept)
       },
     })
+    this.#state.edit = new PageToolsEdit({
+      page: this.#page,
+      ask: (does, more) => this.#panel?.askEditor(does, more),
+      changed: () => this.#panel?.draw(),
+      reload: (saved) => {
+        // The preview draws its own page again itself.
+        if (saved !== new URLSearchParams(location.search).get('id')) this.#reload()
+      },
+    })
     this.#panel = new DeveloperToolsPanel({
       state: this.#state,
       kept,
       preview: this.#preview,
-      closed: () => {
-        this.#turn(false)
+      closed: async () => {
+        await this.#turn(false)
         this.renderRoot.querySelector('button')?.focus()
       },
       reload: this.#reload,
@@ -136,6 +156,7 @@ export default class CromboloDeveloperToolsElement extends UmbLitElement {
   }
 
   async #turn(on) {
+    if (!on && this.#panel && !(await this.#panel.mayClose())) return
     if (!on) this.#stop()
     this._on = on
     try {
@@ -160,7 +181,7 @@ export default class CromboloDeveloperToolsElement extends UmbLitElement {
       aria-checked=${String(this._on)}
       @click=${() => this.#turn(!this._on)}
     >
-      <span class=${this._on ? 'sw on' : 'sw'}><i></i></span>Developer tools
+      <span class=${this._on ? 'sw on' : 'sw'}><i></i></span>Page tools
     </button>`
   }
 

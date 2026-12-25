@@ -38,6 +38,9 @@ const missingRow = (one, by) => {
  * component wrote together: `pairs` of a language and its address, or `names`.
  */
 export function headRows(report) {
+  const { tools } = report
+  const fieldAt = (target) =>
+    target === undefined ? {} : { field: { target, name: tools.targets[target].name } }
   const { missing = [], entries = [] } = report.head ?? {}
   const by = (id) => writerOf(report.components, id)
   const rows = Object.entries(LABELS).flatMap(([kind, label]) => {
@@ -48,6 +51,7 @@ export function headRows(report) {
         text: textOf(one.value),
         mono: kind === 'canonical',
         by: by(one.by),
+        ...fieldAt(tools?.head.entries[entries.indexOf(one)]?.target),
       }))
     return [...new Set(of.map((one) => one.by))].map((id) => {
       const own = of.filter((one) => one.by === id)
@@ -60,5 +64,6 @@ export function headRows(report) {
       }
     })
   })
-  return { missing: missing.map((one) => missingRow(one, by)), rows }
+  const add = ({ kind }) => fieldAt(tools?.head.missing.find((one) => one.kind === kind)?.target)
+  return { missing: missing.map((one) => ({ ...missingRow(one, by), ...add(one) })), rows }
 }

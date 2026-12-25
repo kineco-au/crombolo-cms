@@ -929,9 +929,11 @@ describe('the page’s side', () => {
       pointed = { ...node, contains: () => false }
       let stopped = false
       window.fire(type, {
+        type,
         clientX: 0,
         clientY: 0,
         detail: 1,
+        stopImmediatePropagation: () => {},
         preventDefault: () => {
           stopped = true
         },
@@ -1005,5 +1007,30 @@ describe('the page’s side', () => {
     const before = sent.length
     expect(on('click', 'e')).toBe(false)
     expect(sent).toHaveLength(before)
+  })
+
+  test('in Edit, picks the parts fields wrote: by the pointer, and by the keyboard', () => {
+    const { sent, say, on, outlines } = page(
+      '<!--c:1-->a<!--f:1-->b<!--/f:1--><!--f:2-->c<!--/f:2--><!--/c:1-->',
+    )
+    const said = () => sent.at(-1)?.[0]
+    say('mode', { mode: 'fields' })
+    expect(on('click', 'c')).toBe(true)
+    expect(said()).toMatchObject({ does: 'pick', id: 2, field: true })
+    on('click', 'a')
+    expect(said()).toMatchObject({ does: 'pick', id: null, field: true })
+
+    expect(on('keydown', 'a', { key: 'Tab' })).toBe(true)
+    expect(said()).toMatchObject({ does: 'over', id: 1, field: true })
+    on('keydown', 'a', { key: 'Tab' })
+    on('keydown', 'a', { key: 'Enter' })
+    expect(said()).toMatchObject({ does: 'pick', id: 2, field: true })
+    // Out at the end, to whatever is next.
+    expect(on('keydown', 'a', { key: 'Tab' })).toBe(false)
+    on('keydown', 'a', { key: 'Escape' })
+    expect(said()).toMatchObject({ does: 'stop' })
+
+    say('outline', { shown: [{ id: 2, label: 'Heading', field: true }] })
+    expect(outlines()).toEqual([['Heading', '20px', '10px']])
   })
 })

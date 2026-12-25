@@ -1,5 +1,5 @@
 /**
- * What the developer tools' panel has open (story 800): the page's report, the component selected
+ * What the Page tools panel has open (story 800): the page's report, the component selected
  * in it and whether the pointer picks one, each told to the page as it changes. No DOM.
  */
 import {
@@ -36,6 +36,11 @@ export class DeveloperToolsState {
   /** What Logs shows: one level or all of them, and Crombolo's information lines too. */
   level = undefined
   everything = false
+  /** Whether this person has Code, and the tools that need it. */
+  code = true
+  /** *Edit*, as `PageToolsEdit`; whether it is the tool shown. */
+  edit = undefined
+  editing = false
   /** Shows a tool by its id, given by the panel. */
   showTool = () => {}
 
@@ -59,6 +64,7 @@ export class DeveloperToolsState {
    *   readPosts?: (workspace: string) => Promise<any[]>,
    *   changed: () => void,
    *   wait?: (ms?: number) => Promise<void>,
+   *   code?: boolean,
    *   hover?: boolean,
    *   keepHover?: (on: boolean) => void,
    *   everything?: boolean,
@@ -72,6 +78,7 @@ export class DeveloperToolsState {
     read,
     readPosts = async () => [],
     changed,
+    code = true,
     hover = false,
     keepHover = () => {},
     everything = false,
@@ -86,14 +93,14 @@ export class DeveloperToolsState {
     this.everything = everything
     this.#keepEverything = keepEverything
     this.#wait = wait
-    this.mode = hover ? 'hover' : 'off'
+    this.code = code
+    this.mode = hover && code ? 'hover' : 'off'
   }
 
   /** The page in the frame says which report is its own. */
   async ready(id) {
     if (id === this.#asked) {
-      this.#page.mode(this.mode)
-      this.#outline()
+      this.#tellPage()
       return
     }
     this.#asked = id
@@ -104,11 +111,43 @@ export class DeveloperToolsState {
     this.tree = report ? treeOf(report) : []
     this.selectedKey = report ? keptKey(this.tree, this.selectedKey) : this.selectedKey
     this.#pointed = undefined
-    this.#page.mode(this.mode)
-    this.#outline()
+    this.edit?.follow(report)
+    this.#tellPage()
     this.#changed()
     void this.#follow(id)
     await this.posted()
+  }
+
+  /** The mode the page is in, and what it outlines, for the tool shown. */
+  #tellPage() {
+    if (this.editing) {
+      this.#page.mode(this.edit?.picking ? 'fields' : 'off')
+      this.edit?.outline()
+      return
+    }
+    this.#page.mode(this.mode)
+    this.#outline()
+  }
+
+  /** The tool shown is *Edit*, or another. */
+  shows(id) {
+    const editing = id === 'edit'
+    if (editing === this.editing) return
+    this.editing = editing
+    this.#tellPage()
+  }
+
+  /** *Pick from page* in *Edit*: off, the page's own links and buttons work. */
+  pickFields(on = !this.edit.picking) {
+    this.edit.picking = on
+    this.#tellPage()
+    this.#changed()
+  }
+
+  /** Opens a field that *Data* or *Head* lists, in *Edit*. */
+  openField(target) {
+    this.showTool('edit')
+    this.edit.choose(target)
   }
 
   /** Reads the report again until the type check it was made during is done (story 806). */
@@ -141,7 +180,7 @@ export class DeveloperToolsState {
   async #readPostsHere() {
     const { report } = this
     const asked = this.#asked
-    if (!report) return
+    if (!report || !this.code) return
     const posts = await this.#readPosts(report.workspace?.key ?? '').catch(() => undefined)
     if (!posts || this.#asked !== asked) return
     this.posts = posts
@@ -209,6 +248,7 @@ export class DeveloperToolsState {
     this.report = undefined
     this.tree = []
     this.missing = true
+    this.edit?.follow(undefined)
     this.#changed()
   }
 

@@ -5,7 +5,7 @@
 import { html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { detailsOf, isWithheld, threwWords, timeWords, valueText } from './developer-tools-model.js'
 
-const picker = html`<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 2.5l9 4.5-4 1.2L6.8 12z" /><path d="M9 9.5l3.5 3.5" /></svg>`
+export const picker = html`<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 2.5l9 4.5-4 1.2L6.8 12z" /><path d="M9 9.5l3.5 3.5" /></svg>`
 
 /** The row an arrow key goes to, or what it opens or closes. */
 function onKey(event, state) {

@@ -12,6 +12,12 @@ import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { opening } from './page-editor-opening.js'
 
+/** The alias of the field that holds a block, from the block's address: after the language in the page's own. */
+const aliasIn = (at) => {
+  const parts = at.split('/modal/umb-modal-workspace/')
+  return decodeURIComponent(parts.at(-1).split('/')[parts.length === 2 ? 1 : 0])
+}
+
 class CromboloPageEditorBlockFormElement extends UmbLitElement {
   render() {
     return html`<umb-workspace-editor .enforceNoFooter=${true}></umb-workspace-editor>`
@@ -34,9 +40,12 @@ export default class CromboloPageEditorBlockElement extends UmbLitElement {
     _routes: { state: true },
   }
 
-  constructor() {
-    super()
-    new UmbExtensionApiInitializer(
+  #making
+
+  /** Made once it is drawn, and gone with it: one left over would go on listening to the address. */
+  connectedCallback() {
+    super.connectedCallback()
+    this.#making ??= new UmbExtensionApiInitializer(
       this,
       umbExtensionsRegistry,
       UMB_BLOCK_WORKSPACE_ALIAS,
@@ -88,13 +97,14 @@ export default class CromboloPageEditorBlockElement extends UmbLitElement {
       )
     if (this.#level) opening.closed(this.#level)
     this.#level = {
+      within: aliasIn(at),
       key: decodeURIComponent(info.match.params.key),
       name: () => label?.replace(/^#\w+ /, ''),
       content: () => api.getData()?.contentKey,
       at: () => at,
       types: (settings) => {
         const part = settings ? 'settings' : 'content'
-        return loaded[part] && api[part].getData()
+        return loaded[part] && api.getData() && api[part].getData()
           ? api[part].structure.getContentTypes()
           : undefined
       },
@@ -106,6 +116,9 @@ export default class CromboloPageEditorBlockElement extends UmbLitElement {
   disconnectedCallback() {
     super.disconnectedCallback()
     if (this.#level) opening.closed(this.#level)
+    this.#level = undefined
+    this.#making?.destroy()
+    this.#making = undefined
   }
 
   render() {

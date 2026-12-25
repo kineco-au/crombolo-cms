@@ -2,6 +2,7 @@
 import { html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { headRows } from './developer-tools-head-model.js'
 import { threwWords } from './developer-tools-model.js'
+import { field } from './page-tools-data.js'
 
 const mono = (text) => html`<span class="mono">${text}</span>`
 
@@ -19,17 +20,27 @@ const wrote = (by) => {
     : by.name
 }
 
-const line = (row) =>
-  html`<li class="said"><span>${row.label}</span><span>${said(row)}</span><span>${wrote(row.by)}</span></li>`
+const setBy = (state, row) =>
+  row.field ? html`${field(state, row.field.name, row.field.target)} · ` : nothing
 
-function render({ report }) {
+const line = (state) => (row) =>
+  html`<li class="said"><span>${row.label}</span><span>${said(row)}</span><span>${setBy(state, row)}${wrote(row.by)}</span></li>`
+
+function render(state) {
+  const { report } = state
   const { missing, rows } = headRows(report)
   return html`<div class="left">
     ${
       missing.length > 0
         ? html`<h3 class="sec">Missing</h3>
           <ul class="box lines">
-            ${missing.map((row) => (row.broken ? line(row) : html`<li>${row.label}</li>`))}
+            ${missing.map((row) =>
+              row.broken
+                ? line(state)(row)
+                : html`<li class="held">
+                    ${row.label}${row.field ? field(state, 'Add', row.field.target) : nothing}
+                  </li>`,
+            )}
           </ul>`
         : nothing
     }
@@ -37,7 +48,7 @@ function render({ report }) {
       rows.length > 0
         ? html`<h3 class="sec">In the head</h3>
           <ul class="box lines">
-            ${rows.map(line)}
+            ${rows.map(line(state))}
           </ul>`
         : nothing
     }

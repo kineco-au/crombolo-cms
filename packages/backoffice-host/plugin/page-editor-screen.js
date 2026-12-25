@@ -6,7 +6,13 @@ import { UmbExtensionsApiInitializer } from '@umbraco-cms/backoffice/extension-a
 import { umbExtensionsRegistry } from '@umbraco-cms/backoffice/extension-registry'
 import { css, html, nothing, repeat } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
-import { UMB_MODAL_MANAGER_CONTEXT, UmbModalManagerContext } from '@umbraco-cms/backoffice/modal'
+import {
+  UMB_DISCARD_CHANGES_MODAL,
+  UMB_MODAL_MANAGER_CONTEXT,
+  UmbModalManagerContext,
+  umbOpenModal,
+} from '@umbraco-cms/backoffice/modal'
+import { UmbVariantId } from '@umbraco-cms/backoffice/variant'
 import {
   UMB_VARIANT_WORKSPACE_CONTEXT,
   UmbWorkspaceSplitViewContext,
@@ -34,9 +40,10 @@ class BlocksInPlace extends UmbModalManagerContext {
 }
 
 class CromboloPageEditorFormElement extends UmbLitElement {
-  static properties = { _blocks: { state: true } }
+  static properties = { _blocks: { state: true }, _readOnly: { state: true } }
 
   #modals
+  #shown = []
 
   constructor() {
     super()
@@ -49,6 +56,10 @@ class CromboloPageEditorFormElement extends UmbLitElement {
     this.#modals = new BlocksInPlace(this, () => others)
     const opened = new WeakSet()
     this.observe(this.#modals.modals, (modals) => {
+      this.#shown = modals
+      // One opened again takes the place of the one before it.
+      if (this._blocks.some(({ modal }) => !modals.includes(modal)))
+        this._blocks = this._blocks.filter(({ modal }) => modals.includes(modal))
       for (const modal of modals)
         if (!opened.has(modal)) {
           opened.add(modal)
@@ -63,10 +74,10 @@ class CromboloPageEditorFormElement extends UmbLitElement {
       </div>
       ${repeat(
         this._blocks,
-        ({ key }) => key,
+        ({ layer }) => layer,
         ({ layer }) => layer,
       )}
-      <footer>
+      <footer ?hidden=${this._readOnly}>
         <umb-extension-with-api-slot
           type="workspaceAction"
           .apiArgs=${(manifest) => [{ meta: manifest.meta }]}
@@ -74,17 +85,33 @@ class CromboloPageEditorFormElement extends UmbLitElement {
       </footer>`
   }
 
+  #told = () => {
+    this._readOnly = opening.state.readOnly === true
+  }
+
+  connectedCallback() {
+    super.connectedCallback()
+    opening.addEventListener('change', this.#told)
+    this.#told()
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback()
+    opening.removeEventListener('change', this.#told)
+  }
+
   async #open(modal) {
     const { key } = modal
     const layer = document.createElement('umb-modal')
     const gone = () => {
-      this.#modals.remove(key)
+      if (this.isConnected && this.#shown.includes(modal)) this.#modals.remove(key)
       this._blocks = this._blocks.filter((one) => one.layer !== layer)
     }
     modal.onSubmit().then(gone, gone)
     // Drawn once, so with what holds the block's fields already made.
     await layer.init(modal)
-    if (!modal.isResolved()) this._blocks = [...this._blocks, { key, layer }]
+    if (!modal.isResolved() && this.#shown.includes(modal))
+      this._blocks = [...this._blocks, { key, modal, layer }]
   }
 
   static styles = css`
@@ -118,6 +145,12 @@ class CromboloPageEditorFormElement extends UmbLitElement {
       background: var(--uui-color-surface);
       white-space: nowrap;
     }
+    footer[hidden] {
+      display: none;
+    }
+    umb-modal:has(~ footer[hidden]) {
+      bottom: 0;
+    }
     umb-extension-with-api-slot {
       display: flex;
       gap: var(--uui-size-space-2);
@@ -140,6 +173,7 @@ class CromboloPageEditorVariantsElement extends UmbLitElement {
       this.observe(workspace?.variantOptions, (variants) => {
         this.#variants = variants ?? []
         this._routes = variants?.length ? this.#routesOf() : undefined
+        opening.told()
       })
       if (workspace) opening.opened(0, this.#level(workspace))
     })
@@ -165,6 +199,11 @@ class CromboloPageEditorVariantsElement extends UmbLitElement {
         type: workspace.getEntityType(),
         name: this.#variant(opening.culture)?.variant?.name,
         changed,
+        readOnly:
+          this.#variants.length > 0 &&
+          workspace.readOnlyGuard.getIsPermittedForVariant(
+            UmbVariantId.Create(this.#variant(opening.culture)),
+          ),
       }),
       at: () => workspace.splitView.getWorkspaceRoute(),
       types: () =>
@@ -283,7 +322,10 @@ export default class CromboloPageEditorElement extends UmbLitElement {
 
   connectedCallback() {
     super.connectedCallback()
-    this.#panel = panelOf((target) => void opening.show(target))
+    this.#panel = panelOf({
+      show: (target) => void opening.show(target),
+      leave: async () => this.#panel.tell('left', { may: await this.#mayLeave() }),
+    })
     opening.addEventListener('change', this.#tell)
     this.#panel.tell('ready')
   }
@@ -292,6 +334,16 @@ export default class CromboloPageEditorElement extends UmbLitElement {
     super.disconnectedCallback()
     opening.removeEventListener('change', this.#tell)
     this.#panel?.stop()
+  }
+
+  /** Umbraco's own question about unsaved changes. */
+  async #mayLeave() {
+    try {
+      await umbOpenModal(this, UMB_DISCARD_CHANGES_MODAL)
+      return true
+    } catch {
+      return false
+    }
   }
 
   #tell = () => this.#panel?.tell('open', opening.state)

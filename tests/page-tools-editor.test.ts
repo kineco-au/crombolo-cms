@@ -25,7 +25,7 @@ const TYPES = [
       { id: 'g2', type: 'Group', name: 'Loose', parent: null },
     ],
     properties: [
-      { alias: 'heading', container: { id: 'g1' } },
+      { unique: 'id-heading', alias: 'heading', container: { id: 'g1' } },
       { alias: 'sections', container: { id: 't1' } },
       { alias: 'notes', container: { id: 'g2' } },
       { alias: 'bare', container: null },
@@ -139,8 +139,8 @@ describe('opening what a click names', () => {
       unique: PAGE,
       culture: null,
       blocks: [
-        { alias: 'sections', key: 'two' },
-        { alias: 'sections', key: 'deep' },
+        { field: 'sections', key: 'two' },
+        { field: 'sections', key: 'deep' },
       ],
       field: 'notes',
     })
@@ -158,7 +158,7 @@ describe('opening what a click names', () => {
     const blockOf = (key: string) => ({
       unique: PAGE,
       culture: null,
-      blocks: [{ alias: 'sections', key }],
+      blocks: [{ field: 'sections', key }],
     })
     await opening.show(blockOf('one'))
     const before = visited.length
@@ -173,11 +173,18 @@ describe('opening what a click names', () => {
     await opening.show({
       unique: PAGE,
       culture: null,
-      blocks: [{ alias: 'sections', key: 'one' }],
+      blocks: [{ field: 'sections', key: 'one' }],
     })
     await opening.show({ unique: PAGE, culture: null })
-    expect(at()).toBe(`${SECTION}/document/edit/${PAGE}/invariant`)
+    // On the tab the block was opened from.
+    expect(at()).toBe(`${SECTION}/document/edit/${PAGE}/invariant/view/content/tab/house-style`)
     expect(opening.levels).toHaveLength(1)
+  })
+
+  test('a field is known by its id, as the panel names it', async () => {
+    const { opening } = office({ value: {} })
+    await opening.show({ unique: PAGE, culture: null, field: 'id-heading' })
+    expect(opening.chosen).toMatchObject({ depth: 0, alias: 'heading' })
   })
 
   test('a block since deleted leaves the field it was in', async () => {
@@ -185,7 +192,7 @@ describe('opening what a click names', () => {
     await opening.show({
       unique: PAGE,
       culture: null,
-      blocks: [{ alias: 'sections', key: 'gone' }],
+      blocks: [{ field: 'sections', key: 'gone' }],
       field: 'heading',
     })
     expect(opening.chosen).toMatchObject({ depth: 0, alias: 'sections' })
@@ -224,12 +231,21 @@ describe('who is heard', () => {
     const on = windowOf('https://cms.test')
     on.parent = windowOf('https://cms.test')
     const shown: Loose[] = []
-    panelOf((asked: Loose) => shown.push(asked), on)
+    let left = 0
+    panelOf({ show: (asked: Loose) => shown.push(asked), leave: () => left++ }, on)
     on.say({ source: {}, origin: 'https://cms.test', data: show })
     on.say({ source: on.parent, origin: 'https://evil.test', data: show })
     expect(shown).toEqual([])
     on.say({ source: on.parent, origin: 'https://cms.test', data: show })
     expect(shown).toEqual([target])
+    on.say({ source: {}, origin: 'https://cms.test', data: { ...show, does: 'leave' } })
+    expect(left).toBe(0)
+    on.say({ source: on.parent, origin: 'https://cms.test', data: { ...show, does: 'leave' } })
+    expect(left).toBe(1)
+    // The panel in a window of its own is spoken for by the preview that opened it.
+    on.parent.opener = windowOf('https://cms.test')
+    on.say({ source: on.parent.opener, origin: 'https://cms.test', data: show })
+    expect(shown).toHaveLength(2)
   })
 
   test('the panel hears its own frame alone', () => {
@@ -247,7 +263,7 @@ describe('who is heard', () => {
     expect(heard).toEqual([])
     on.say({ source: contentWindow, origin: 'https://cms.test', data })
     expect(heard).toEqual([data])
-    editor.show(target)
+    editor.ask('show', { target })
     expect(contentWindow.sent).toEqual([{ data: show, to: 'https://cms.test' }])
   })
 
@@ -255,7 +271,7 @@ describe('who is heard', () => {
     expect(askedIn(show)).toEqual(target)
     expect(askedIn({ ...show, target: { unique: '../user' } })).toBeUndefined()
     expect(
-      askedIn({ ...show, target: { unique: PAGE, blocks: [{ alias: 'a', key: '../x' }] } }),
+      askedIn({ ...show, target: { unique: PAGE, blocks: [{ field: 'a', key: '../x' }] } }),
     ).toBeUndefined()
     expect(askedIn({ ...show, crombolo: 'developer-tools' })).toBeUndefined()
   })

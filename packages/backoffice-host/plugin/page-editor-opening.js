@@ -3,7 +3,16 @@
  * page, then each block down to the one asked for, then the field, each known once the one
  * before is open.
  */
-import { blockPath, PAGE_EDITOR_PATH, placeOfBlock, placeOfField } from './page-editor-model.js'
+import {
+  blockPath,
+  fieldOf,
+  PAGE_EDITOR_PATH,
+  placeOfBlock,
+  placeOfField,
+} from './page-editor-model.js'
+
+/** What comes before each block in an address. */
+const IN_A_BLOCK = '/modal/umb-modal-workspace/'
 
 const aMoment = () => new Promise((resolve) => setTimeout(resolve, 50))
 
@@ -14,6 +23,7 @@ const aMoment = () => new Promise((resolve) => setTimeout(resolve, 50))
  *   types: (settings?: boolean) => any[] | undefined,
  *   value: (alias: string) => any,
  *   key?: string,
+ *   within?: string,
  *   isFor?: (target: any) => boolean,
  *   variant?: (culture: string | null) => string | undefined,
  * }} Level the page's fields or an open block's: where they are, and what they hold
@@ -46,7 +56,15 @@ export class PageEditorOpening extends EventTarget {
     return {
       ...page?.state?.(),
       culture: this.culture,
-      blocks: blocks.map((level) => ({ key: level.content(), name: level.name() ?? '' })),
+      blocks: blocks.map((level, index) => {
+        const field = fieldOf(this.levels[index].types() ?? [], level.within)
+        return {
+          key: level.content(),
+          name: level.name() ?? '',
+          field: field?.unique,
+          fieldName: field?.name,
+        }
+      }),
       field: this.chosen,
     }
   }
@@ -83,7 +101,7 @@ export class PageEditorOpening extends EventTarget {
    * Shows a field, a block or the whole of a page.
    * @param {{
    *   type?: string, unique: string, culture: string | null,
-   *   blocks?: { alias: string, key: string }[], field?: string, settings?: boolean,
+   *   blocks?: { field: string, key: string }[], field?: string, settings?: boolean,
    * }} target
    */
   async show(target) {
@@ -114,15 +132,16 @@ export class PageEditorOpening extends EventTarget {
     let level = page
     let at = variant
     for (const [index, block] of blocks.entries()) {
-      const place = placeOfBlock(level.value(block.alias), block.key)
-      const tab = placeOfField(level.types() ?? [], block.alias)
-      if (!place || !tab) return this.#field(until, index, level, at, block.alias, false)
+      const alias = fieldOf(level.types() ?? [], block.field)?.alias
+      const place = alias && placeOfBlock(level.value(alias), block.key)
+      const tab = placeOfField(level.types() ?? [], block.field)
+      if (!place || !tab) return this.#field(until, index, level, at, block.field, false)
       const inside = this.levels[index + 1]
       if (inside && inside.key !== place.key) {
         this.#go(`${at}/view/content/${tab}`)
         await until(() => !this.levels[index + 1])
       }
-      at = `${at}/view/content/${tab}/${blockPath(index === 0 ? [page.variant(culture), block.alias] : [block.alias], place)}`
+      at = `${at}/view/content/${tab}/${blockPath(index === 0 ? [page.variant(culture), alias] : [alias], place)}`
       this.#visit(at)
       level = await until(() => {
         const next = this.levels[index + 1]
@@ -133,17 +152,19 @@ export class PageEditorOpening extends EventTarget {
     await this.#field(until, blocks.length, level, at, field, settings)
   }
 
-  async #field(until, depth, level, at, alias, settings) {
+  async #field(until, depth, level, at, field, settings) {
     if (this.levels.length > depth + 1) {
-      this.#go(at)
+      // The tab a block was opened from closes it, so that tab is gone to first.
+      const parts = this.#here().split(IN_A_BLOCK)
+      this.#go(parts.slice(0, depth + 1).join(IN_A_BLOCK))
       await until(() => this.levels.length === depth + 1)
     }
-    if (!alias) return
+    if (!field) return
     const types = await until(() => level.types(settings))
-    const tab = types && placeOfField(types, alias)
+    const tab = types && placeOfField(types, field)
     if (!tab) return
     this.#visit(`${at}/view/${settings ? 'settings' : 'content'}/${tab}`)
-    this.choose({ depth, alias, settings })
+    this.choose({ depth, alias: fieldOf(types, field).alias, settings })
   }
 }
 

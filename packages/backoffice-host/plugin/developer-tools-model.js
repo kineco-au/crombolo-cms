@@ -145,7 +145,7 @@ function nodesIn(components, within, at) {
   })
 }
 
-export const treeOf = (report) => nodesIn(report.components, undefined, '')
+export const treeOf = (report) => nodesIn(report.components ?? [], undefined, '')
 
 const plain = ({ component }) => component.kind === 'component'
 const holdsMore = (node) => node.children.some((child) => !plain(child) || holdsMore(child))

@@ -1,5 +1,5 @@
 /**
- * How the developer tools (story 800) talk to the page in the preview's frame, which may be on
+ * How Page tools (story 800) talk to the page in the preview's frame, which may be on
  * another origin. Only that frame, at the origin its preview is on, is heard or spoken to. The
  * page's side is the script in `packages/server/src/developer-page.ts`.
  */
@@ -26,10 +26,25 @@ export function originOfFrame(frame) {
  *   over: (id: number | null) => void,
  *   pick: (id: number) => void,
  *   posted?: () => void,
+ *   overField?: (mark: number | null) => void,
+ *   pickField?: (mark: number | null) => void,
+ *   stopped?: () => void,
  * }} heard the frame, and what is called for each thing its page says
  * @param {any} [on] the window the page's messages come to
  */
-export function pageIn({ frame, ready, over, pick, posted }, on = globalThis.window) {
+export function pageIn(
+  {
+    frame,
+    ready,
+    over,
+    pick,
+    posted,
+    overField = () => {},
+    pickField = () => {},
+    stopped = () => {},
+  },
+  on = globalThis.window,
+) {
   const receive = (event) => {
     const from = frame()
     if (!from?.contentWindow || event.source !== from.contentWindow) return
@@ -37,8 +52,11 @@ export function pageIn({ frame, ready, over, pick, posted }, on = globalThis.win
     const said = event.data
     if (said?.crombolo !== DEVELOPER_MESSAGE) return
     if (said.does === 'ready' && REPORT.test(said.report)) ready(said.report)
-    if (said.does === 'over' && (said.id === null || isDrawing(said.id))) over(said.id)
-    if (said.does === 'pick' && isDrawing(said.id)) pick(said.id)
+    const { id, field } = said
+    if (said.does === 'over' && (id === null || isDrawing(id))) (field ? overField : over)(id)
+    if (said.does === 'pick' && field && (id === null || isDrawing(id))) pickField(id)
+    else if (said.does === 'pick' && !field && isDrawing(id)) pick(id)
+    if (said.does === 'stop') stopped()
     if (said.does === 'posted') posted?.()
   }
   on.addEventListener('message', receive)
@@ -51,7 +69,7 @@ export function pageIn({ frame, ready, over, pick, posted }, on = globalThis.win
   return {
     /** Asks the page which report is its own, for a page that was there first. */
     hello: () => say('hello'),
-    /** `off`, `pick` or `hover`. */
+    /** `off`, `pick` or `hover`, or `fields` for the parts that fields wrote. */
     mode: (mode) => say('mode', { mode }),
     outline: (shown, { dashed = false, scroll = false } = {}) =>
       say('outline', { shown, dashed, scroll }),
