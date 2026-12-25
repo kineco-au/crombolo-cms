@@ -48,6 +48,25 @@ export default ({ model }) => (
   </Frame>
 )
 `,
+  'components/content-types/newsPage.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
+
+export const newsPage = pageType({
+  name: 'News',
+  allowAtRoot: true,
+  properties: { title: { type: textstring, name: 'Title' } },
+})
+`,
+  'components/content-types/newsPage.tsx': `import { search } from '@crombolo/crombolo'
+import { site } from '@crombolo/crombolo/server'
+
+const Found = async () => <p>{(await search('bread')).total}</p>
+const Me = async () => <p>{(await site().members.byEmail('a@example.com')).ok ? 'yes' : 'no'}</p>
+const Picture = async ({ of }) => {
+  const found = await site().media.get(of)
+  return <i>{found.ok ? found.value.name : 'none'}</i>
+}
+export default () => <main><Found /><Me />{['one', 'two'].map((of) => <Picture of={of} />)}</main>
+`,
   'components/shared/frame.tsx':
     'export const Frame = ({ title, children }) => <main><h1>{title}</h1>{children}</main>\n',
   'components/shared/card.tsx': 'export const Card = ({ n }) => <p>Card {n}</p>\n',
@@ -291,6 +310,50 @@ describe('on a site', () => {
     expect((await hosted('/Nowhere')).code).toBe(ERROR_KINDS.not_found.exitCode)
   }, 90_000)
 
+  test('its lookups are timed for what made them, in Main and in a workspace', async () => {
+    const type = (await new ContentTypeRepository(h.server.db).byAlias('newsPage'))?.key
+    const created = await send('POST', `${V1}/document`, {
+      documentType: { id: type },
+      parent: null,
+      values: [],
+      variants: [{ culture: null, segment: null, name: 'News' }],
+    })
+    const key = created.headers.get('umb-generated-resource')
+    // Published, so that it is drawn once more as a visitor's: that one's are not counted.
+    await send('PUT', `${V1}/document/${key}/publish`, { publishSchedules: [{ culture: null }] })
+    const calls = ({ components, timing }: DeveloperReport) =>
+      ['Found', 'Me', 'Picture'].map((name) => {
+        const ids = named(components, name)?.drawings.map(({ id }) => id) ?? []
+        const made = timing?.lookups.filter(({ by }) => by !== null && ids.includes(by)) ?? []
+        return made.flatMap(({ lookups }) =>
+          lookups.map((one) => [one.name, ...one.args].join(' ')),
+        )
+      })
+    const expected = [
+      ['search bread'],
+      ['members.byEmail a@example.com'],
+      ['media.get one', 'media.get two'],
+    ]
+    for (const headers of [{}, { 'crombolo-workspace': workspace }]) {
+      const response = await inspect(h, '/News', headers as Record<string, string>)
+      expect(response.status, await response.clone().text()).toBe(200)
+      const made = (await response.json()) as DeveloperReport
+      if (made.workspace === null) expect(made.route?.visitor.status).toBe('notShared')
+      expect(calls(made).map((all) => all.sort())).toEqual(expected)
+      expect(made.timing?.lookups.reduce((sum, { count }) => sum + count, 0)).toBe(4)
+    }
+
+    for (const inside of [[], ['--workspace', 'Spring']]) {
+      const run = await hosted('/News', '--timing', ...inside)
+      expect(run.code, run.err).toBe(0)
+      expect(run.out).toMatch(/\n {2}[\d.]+ ms to draw News\n/)
+      expect(run.out).toMatch(/\n {4}Picture × 2 +[\d.]+ ms {2}2 lookups, [\d.]+ ms\n/)
+      expect(run.out).toMatch(/\n +[\d.]+ ms {2}search "bread"\n/)
+    }
+    const json = await hosted('/News', '--timing', '-o', 'json')
+    expect(calls(JSON.parse(json.out)).map((all) => all.sort())).toEqual(expected)
+  }, 120_000)
+
   test('a page’s head is in its report, by the component of the workspace’s that wrote it', async () => {
     const seo = `import { usePage } from '@crombolo/crombolo'
 export const Seo = () => <><title>{usePage().model.name + ' & more'}</title><meta name="description" content="Bread" /></>
@@ -415,6 +478,11 @@ describe('in a site folder', () => {
       const head = run(['content', 'inspect', '/Home', '--head'])
       expect(head.code, head.err).toBe(0)
       expect(head.out).toMatch(/Missing\n {4}Title\n {4}Description\n {4}Canonical\n/)
+
+      const timing = run(['content', 'inspect', '/Home', '--timing'])
+      expect(timing.code, timing.err).toBe(0)
+      expect(timing.out).toMatch(/ms to draw Home\n/)
+      expect(timing.out).toMatch(/\n {4}Card × 3 +[\d.]+ ms\n/)
 
       const off = run(['content', 'inspect', '/Home'], { CROMBOLO_DEVELOPER_TOOLS: 'false' })
       expect(off.code).toBe(ERROR_KINDS.refused.exitCode)

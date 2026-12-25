@@ -19,6 +19,7 @@ export default class ContentInspect extends BaseCommand {
     '<%= config.bin %> content inspect /Home --workspace "Spring sale"',
     '<%= config.bin %> content inspect /Home --profile production -o json',
     '<%= config.bin %> content inspect /Home --head',
+    '<%= config.bin %> content inspect /Home --timing',
     '<%= config.bin %> content inspect /Home --route',
   ]
   static override args = {
@@ -35,6 +36,9 @@ export default class ContentInspect extends BaseCommand {
     data: Flags.boolean({
       summary:
         'the values it and its blocks were given, where each came from, and what else it read',
+    }),
+    timing: Flags.boolean({
+      summary: 'what its time went on: each component, slowest first, and the lookups it made',
     }),
     head: Flags.boolean({ summary: 'what its head says, and what is missing from it' }),
     route: Flags.boolean({
@@ -147,6 +151,49 @@ export default class ContentInspect extends BaseCommand {
             name: 'dictionary',
             type: 'array',
             description: 'culture is the language the words are in, null for none',
+          },
+        ],
+      },
+      {
+        name: 'timing',
+        type: 'object',
+        optional: true,
+        description: 'the lookups its time went on, beside each drawing’s own ms',
+        fields: [
+          {
+            name: 'lookups',
+            type: 'array',
+            description:
+              'by is the number of the drawing that made them, null for the page’s generateMetadata; ms how much of its time they took',
+            items: {
+              type: 'object',
+              fields: [
+                { name: 'by', type: 'integer', nullable: true },
+                { name: 'count', type: 'integer' },
+                { name: 'ms', type: 'number' },
+                {
+                  name: 'lookups',
+                  type: 'array',
+                  description: 'the slowest first',
+                  items: {
+                    type: 'object',
+                    fields: [
+                      { name: 'kind', type: 'string', description: 'site, query or search' },
+                      { name: 'name', type: 'string' },
+                      { name: 'args', type: 'array' },
+                      { name: 'ms', type: 'number', nullable: true },
+                    ],
+                  },
+                },
+              ],
+            },
+          },
+          {
+            name: 'metadata',
+            type: 'object',
+            optional: true,
+            description: 'the page’s generateMetadata, where it has one',
+            fields: [{ name: 'ms', type: 'number', nullable: true }],
           },
         ],
       },

@@ -16,6 +16,8 @@ export {
   type ReportDrawing,
   type ReportHeadEntry,
   type ReportHeadMissing,
+  type ReportLookup,
+  type ReportLookups,
   type ReportProperty,
   Result,
   reportText,

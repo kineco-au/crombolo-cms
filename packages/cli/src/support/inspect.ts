@@ -8,6 +8,8 @@ import {
   type ReportDrawing,
   type ReportHeadEntry,
   type ReportHeadMissing,
+  type ReportLookup,
+  type ReportLookups,
   type ReportProperty,
   reportText,
 } from '@crombolo/core'
@@ -18,6 +20,7 @@ type Printed = (report: DeveloperReport, width: number) => string[]
 export const PARTS = {
   components: (report, width) => componentLines(report.components, width),
   data: (report, width) => dataLines(report, width),
+  timing: (report, width) => timingLines(report, width),
   route: (report) => routeLines(report),
   head: (report) => headLines(report),
 } as const satisfies Record<string, Printed>
@@ -151,6 +154,77 @@ function dataLines({ data, page, components }: DeveloperReport, width: number): 
             width,
           ),
         ]
+      : []),
+  ]
+}
+
+const inQuotes = (text: string) =>
+  `'${JSON.stringify(text).slice(1, -1).replaceAll('\\"', '"').replaceAll("'", "\\'")}'`
+
+/** A lookup as it is written in code. */
+function lookupText({ kind, name, args }: ReportLookup): string {
+  if (kind === 'search') return `search ${args.map(reportText).join(', ')}`
+  const given = args.map((arg) => (typeof arg === 'string' ? inQuotes(arg) : reportText(arg)))
+  if (kind === 'site') return `site().${name}(${given.join(', ')})`
+  return `query ${name}${given.length > 0 ? `(${given.join(', ')})` : ''}`
+}
+
+/** What never answered took longest. */
+const slowestFirst = (a: { ms: number | null }, b: { ms: number | null }) => {
+  if (a.ms === b.ms) return 0
+  if (a.ms === null) return -1
+  return b.ms === null ? 1 : b.ms - a.ms
+}
+
+/** Each component over every place it was drawn, slowest first, with the lookups it made (story 804). */
+function timingLines({ timing, components, ms: total, page }: DeveloperReport, width: number) {
+  if (!timing) return ['  This site needs a newer crombolo to say what a page cost to draw.']
+  const rows = new Map<string, { name: string; times: Array<number | null>; ids: number[] }>()
+  const add = (all: readonly ReportComponent[]) => {
+    for (const { name, file, extension, drawings, children } of all) {
+      const key = `${name}@${file ?? extension ?? ''}`
+      const row = rows.get(key) ?? { name, times: [], ids: [] }
+      rows.set(key, row)
+      row.times.push(...drawings.map(({ ms }) => ms))
+      row.ids.push(...drawings.map(({ id }) => id))
+      add(children)
+    }
+  }
+  add(components)
+  const madeBy = (is: (one: ReportLookups) => boolean) => timing.lookups.filter(is)
+  const all = [...rows.values()].map(({ name, times, ids }) => {
+    const own = new Set<number | null>(ids)
+    return {
+      name: times.length > 1 ? `${name} × ${times.length}` : name,
+      ms: times.reduce((sum, ms) => (sum === null || ms === null ? null : sum + ms), 0),
+      made: madeBy(({ by }) => own.has(by)),
+    }
+  })
+  if (timing.metadata)
+    all.push({
+      name: 'generateMetadata',
+      ms: timing.metadata.ms,
+      made: madeBy(({ by }) => by === null),
+    })
+  all.sort(slowestFirst)
+  const wide = Math.max(0, ...all.map(({ name }) => name.length))
+  const time = (ms: number | null) => (ms === null ? '' : took(ms)).padStart(8)
+  return [
+    `  ${took(total)} to draw ${page.name}`,
+    ...all.flatMap(({ name, ms, made }) => {
+      const count = made.reduce((sum, one) => sum + one.count, 0)
+      const waited = made.reduce((sum, one) => sum + one.ms, 0)
+      const lookups = made.flatMap((one) => one.lookups).sort(slowestFirst)
+      const said =
+        count === 0 ? '' : `  ${count} ${count === 1 ? 'lookup' : 'lookups'}, ${took(waited)}`
+      return [
+        `    ${name.padEnd(wide)}  ${time(ms)}${said}`,
+        ...lookups.map((one) => cut(`      ${time(one.ms)}  ${oneLine(lookupText(one))}`, width)),
+        ...(count > lookups.length ? [`                …${count - lookups.length} more`] : []),
+      ]
+    }),
+    ...(all.reduce((sum, { ms }) => sum + (ms ?? 0), 0) > total
+      ? ['  Parts drawn at the same time overlap, so these add up to more than the total.']
       : []),
   ]
 }
