@@ -1,0 +1,242 @@
+/**
+ * Story 833 from the command line: `crombolo revert` in a site's folder and on a hosted site
+ * with --profile, as someone who may publish what a change holds and someone who may not, and
+ * the undo put in a workspace.
+ */
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { CliTokenPermissions } from '@crombolo/core'
+import { UserGroupRepository } from '@crombolo/data'
+import { bootstrapDatabase } from '@crombolo/server'
+import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
+import { commandBeside } from './support/command.ts'
+import { createPage, treeOps, treeSite, writeTreeSchema } from './support/content-tree.ts'
+import { BACKOFFICE, type Harness, signInAsGroup, V1 } from './support/harness.ts'
+import {
+  cli,
+  keepSignIn,
+  type LocalSite,
+  localSite,
+  serveSite,
+  sessionFor,
+} from './support/local-site.ts'
+
+const PLUGIN = `${BACKOFFICE}/crombolo/api`
+const EDITOR = 'editor@example.com'
+const WRITER = 'writer@example.com'
+
+type Run = { code: number | null; out: string; err: string }
+interface Reverted {
+  reverted: boolean
+  workspace: string | null
+  undoWorkspace: string | null
+  items: Array<{ name: string; becomes: string }>
+}
+
+const json = <T>(run: Run): T => {
+  expect(run.code, run.err).toBe(0)
+  return JSON.parse(run.out) as T
+}
+
+const titleOf = async (h: Harness, key: string) =>
+  (
+    await h.json<{ values: Array<{ alias: string; value: unknown }> }>(`${V1}/document/${key}`)
+  ).values.find((v) => v.alias === 'title')?.value
+
+/** The page retitled in a workspace of the administrator's and published: the change's id. */
+async function published(h: Harness, home: string, name: string, title: string): Promise<string> {
+  const send = async (method: string, path: string, body: unknown, workspace?: string) => {
+    const done = await h.call(path, {
+      method,
+      headers: {
+        'content-type': 'application/json',
+        ...(workspace ? { 'crombolo-workspace': workspace } : {}),
+      },
+      body: JSON.stringify(body),
+    })
+    expect(done.status, await done.clone().text()).toBeLessThan(300)
+    return done
+  }
+  const { key } = (await (await send('POST', `${PLUGIN}/workspaces`, { name })).json()) as {
+    key: string
+  }
+  await send(
+    'PUT',
+    `${V1}/document/${home}`,
+    {
+      template: null,
+      values: [{ alias: 'title', culture: null, segment: null, value: title }],
+      variants: [{ culture: null, segment: null, name: 'Home' }],
+    },
+    key,
+  )
+  const plan = await h.json<{ findings?: Array<{ id: string }> }>(
+    `${PLUGIN}/workspaces/${key}/publish`,
+  )
+  await send('POST', `${PLUGIN}/workspaces/${key}/publish`, {
+    accept: (plan.findings ?? []).map((f) => f.id),
+  })
+  const { items } = await h.json<{ items: Array<{ id: string; workspaceKey: string }> }>(
+    `${PLUGIN}/changes`,
+  )
+  return items.find((c) => c.workspaceKey === key)?.id as string
+}
+
+const SIGN_IN = { CROMBOLO_CLI_ACCESS: 'sign-in' }
+
+describe('crombolo revert in a site folder', () => {
+  let here: LocalSite
+  let home = ''
+  let change = ''
+  const served = async <T>(use: (h: Harness) => Promise<T>) => {
+    const h = await serveSite(here, { workspaces: true })
+    try {
+      return await use(h)
+    } finally {
+      await h.db.close()
+    }
+  }
+  const run = (...args: string[]) => cli(here, args, SIGN_IN)
+
+  beforeAll(async () => {
+    here = localSite('change-undo-cli')
+    writeTreeSchema(here.dir)
+    await (await bootstrapDatabase(here.config)).db.close()
+    expect(cli(here, ['types', 'sync']).code).toBe(0)
+    // Live, so changing it needs Publish, which a writer has not.
+    expect(
+      cli(here, ['content', 'new', '/Home', '--type', 'contentPage', '--set', 'title=Welcome'])
+        .code,
+    ).toBe(0)
+    expect(cli(here, ['content', 'publish', '/Home']).code).toBe(0)
+    await served(async (h) => {
+      await signInAsGroup(h, 'editor', EDITOR)
+      await signInAsGroup(h, 'writer', WRITER)
+      home = (await h.json<{ items: Array<{ id: string }> }>(`${V1}/tree/document/root?take=10`))
+        .items[0]?.id as string
+      change = await published(h, home, 'Spring sale', 'Sale on')
+    })
+  }, 120_000)
+  afterAll(() => rmSync(here.dir, { recursive: true, force: true }))
+
+  test('someone who may not publish it is refused, and told what they lack', async () => {
+    await keepSignIn(here, await sessionFor(here, WRITER))
+    for (const args of [['--yes'], ['--in-workspace', '--yes'], []]) {
+      const refused = run('revert', change, ...args)
+      expect(refused.code, refused.out).toBe(ERROR_KINDS.auth.exitCode)
+      expect(refused.err).toContain('You may not make every change it holds')
+      expect(refused.err).toContain('Home')
+    }
+    expect(await served((h) => titleOf(h, home))).toBe('Sale on')
+  }, 120_000)
+
+  test('someone who may sees what it would do, puts it in a workspace, and undoes it', async () => {
+    await keepSignIn(here, await sessionFor(here, EDITOR))
+    const would = json<Reverted>(run('revert', change, '-o', 'json'))
+    expect(would).toMatchObject({
+      reverted: false,
+      undoWorkspace: null,
+      items: [{ name: 'Home', becomes: 'back' }],
+    })
+    const held = json<Reverted>(run('revert', change, '--in-workspace', '--yes', '-o', 'json'))
+    expect(held.reverted).toBe(false)
+    expect(held.undoWorkspace).toMatch(/^[0-9a-f-]{36}$/)
+    expect(await served((h) => titleOf(h, home))).toBe('Sale on')
+    const done = json<Reverted>(
+      cli(here, ['revert', change, '--to-workspace', 'Sale again', '--yes', '-o', 'json'], {
+        ...SIGN_IN,
+        CROMBOLO_MCP_AGENT: 'Claude',
+      }),
+    )
+    expect(done).toMatchObject({ reverted: true, undoWorkspace: null })
+    expect(await served((h) => titleOf(h, home))).toBe('Welcome')
+    // Run by an agent, the audit log names it beside the person.
+    const logged = await served((h) =>
+      h.server.db.q.selectFrom('audit_entry').selectAll().where('action', '=', 'Revert').execute(),
+    )
+    expect(JSON.stringify(logged.at(-1))).toContain('through Claude, over MCP')
+    const { items } = json<{ items: Array<{ key: string; name: string }> }>(
+      run('workspace', 'list', '-o', 'json'),
+    )
+    expect(items.find((w) => w.key === done.workspace)?.name).toBe('Sale again')
+  }, 120_000)
+})
+
+describe('crombolo revert with --profile', () => {
+  const cleanup: Array<() => Promise<void> | void> = []
+  afterEach(async () => {
+    while (cleanup.length > 0) await cleanup.pop()?.()
+  })
+
+  test('the same rule and the same refusal', async () => {
+    const site = await treeSite({
+      config: {
+        cliTokens: true,
+        workspaces: true,
+        mainWorkspaceOnly: false,
+        remote: {
+          enabled: true,
+          environment: 'production',
+          protected: false,
+          approvals: false,
+          maxUploadBytes: 1024 ** 2,
+          access: 'all',
+        },
+      },
+    })
+    const listening = Bun.serve({ port: 0, fetch: (request) => site.h.server.fetch(request) })
+    const dir = mkdtempSync(join(process.cwd(), 'output', 'change-undo-hosted-'))
+    cleanup.push(async () => {
+      await listening.stop(true)
+      await site.close()
+      rmSync(dir, { recursive: true, force: true })
+    })
+    writeFileSync(join(dir, 'profiles'), `[prod]\nurl = "http://localhost:${listening.port}"\n`)
+    const as = async (who: Harness) => {
+      const made = await who.post(`${PLUGIN}/cli-tokens`, { name: 'undo' })
+      expect(made.status, await made.clone().text()).toBeLessThan(300)
+      const { token } = (await made.json()) as { token: string }
+      return (...args: string[]): Promise<Run> =>
+        commandBeside([...args, '--profile', 'prod'], {
+          cwd: dir,
+          env: {
+            ...process.env,
+            CROMBOLO_PROFILES_FILE: join(dir, 'profiles'),
+            CROMBOLO_TOKEN: token,
+          },
+        })
+    }
+    const groups = new UserGroupRepository(site.h.server.db)
+    for (const alias of ['writer', 'editor']) {
+      const group = await groups.byAlias(alias)
+      if (group)
+        await groups.save({
+          ...group,
+          permissions: [...new Set([...group.permissions, CliTokenPermissions.Create])],
+        })
+    }
+    const home = await createPage(site, 'Home')
+    await treeOps(site).publish(home)
+    const was = await titleOf(site.h, home)
+    const change = await published(site.h, home, 'Spring sale', 'Sale on')
+    const writer = await as(await signInAsGroup(site.h, 'writer', WRITER))
+    const editor = await as(await signInAsGroup(site.h, 'editor', EDITOR))
+
+    const refused = await writer('revert', change, '--yes')
+    expect(refused.code, refused.out).toBe(ERROR_KINDS.auth.exitCode)
+    expect(refused.err).toContain('You may not make every change it holds')
+    expect(await titleOf(site.h, home)).toBe('Sale on')
+
+    const held = json<Reverted>(
+      await editor('revert', change, '--in-workspace', '--yes', '-o', 'json'),
+    )
+    expect(held).toMatchObject({ reverted: false })
+    expect(await titleOf(site.h, home)).toBe('Sale on')
+    expect(json<Reverted>(await editor('revert', change, '--yes', '-o', 'json'))).toMatchObject({
+      reverted: true,
+      undoWorkspace: null,
+    })
+    expect(await titleOf(site.h, home)).toBe(was)
+  }, 120_000)
+})

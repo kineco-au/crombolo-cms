@@ -159,6 +159,13 @@ describe('the sets', () => {
     expect(names(all).has('database_move')).toBe(false)
   })
 
+  test('undoing a change is for an agent given everything (story 833)', () => {
+    const names = (set: 'read' | 'content' | 'all') => toolsFor(commands, set).map((t) => t.command)
+    expect(names('all')).toContain('revert')
+    expect(names('content')).not.toContain('revert')
+    expect(names('read')).not.toContain('revert')
+  })
+
   test('a hosted site is offered only the commands that reach one', () => {
     const hosted = toolsFor(commands, 'all', { hosted: true })
     expect(hosted.length).toBeLessThan(all.length)

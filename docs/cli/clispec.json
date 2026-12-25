@@ -17012,7 +17012,7 @@
     },
     {
       "name": "revert",
-      "description": "undo a change as a change of its own, or reopen its work as a workspace to carry on with",
+      "description": "undo a change as a change of its own, in Main or in a workspace, or reopen its work to carry on with",
       "effects": "non_idempotent",
       "cardinality": "single",
       "output_fields": [
@@ -17022,12 +17022,27 @@
         },
         {
           "name": "reverted",
-          "type": "boolean"
+          "type": "boolean",
+          "description": "whether Main was changed back"
         },
         {
           "name": "workspace",
           "type": "string",
-          "nullable": true
+          "nullable": true,
+          "description": "the workspace its work was reopened in"
+        },
+        {
+          "name": "undoWorkspace",
+          "type": "string",
+          "nullable": true,
+          "description": "the workspace the undo was put in"
+        },
+        {
+          "name": "items",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
         }
       ],
       "confirmation_bypass_arg": "--yes",
@@ -17060,14 +17075,19 @@
           "description": "an administrator: read a workspace you are not in, a person’s own included"
         },
         {
+          "name": "--in-workspace",
+          "type": "boolean",
+          "description": "put the undo in a workspace, leaving Main as it is until that is published"
+        },
+        {
           "name": "--to-workspace",
           "type": "string",
-          "description": "reopen its work in a workspace of this name"
+          "description": "undo it, and reopen its work in a workspace of this name"
         },
         {
           "name": "--yes",
           "type": "boolean",
-          "description": "revert it, rather than only saying so"
+          "description": "revert it, rather than only saying what would change"
         }
       ],
       "errors": ["usage", "internal", "auth", "not_found", "conflict", "confirmation_required"]

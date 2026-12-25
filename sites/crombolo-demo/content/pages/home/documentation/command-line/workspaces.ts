@@ -313,11 +313,12 @@ crombolo changes expect --cancel</code></pre>
 crombolo changes stage site.tgz --into &quot;CI&quot; --source ci/main --dry-run
 crombolo changes stage site.tgz --into &quot;CI&quot; --source ci/main --keep-edits</code></pre>
 <h2 id="revert"><code>crombolo revert</code></h2>
-<p>Undo a change as a change of its own, or reopen its work as a workspace to carry on with. Each run acts again.</p>
-<pre><code>crombolo revert &lt;change&gt; [--accept &lt;accept&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--to-workspace &lt;to-workspace&gt;] [--yes]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>change</code></td><td>The change, by its id. Required.</td></tr><tr><td><code>--accept</code></td><td>Scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>scheduled</code>.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--to-workspace</code></td><td>Reopen its work in a workspace of this name.</td></tr><tr><td><code>--yes</code></td><td>Revert it, rather than only saying so.</td></tr></tbody></table>
+<p>Undo a change as a change of its own, in Main or in a workspace, or reopen its work to carry on with. Each run acts again.</p>
+<pre><code>crombolo revert &lt;change&gt; [--accept &lt;accept&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--in-workspace] [--to-workspace &lt;to-workspace&gt;] [--yes]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>change</code></td><td>The change, by its id. Required.</td></tr><tr><td><code>--accept</code></td><td>Scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>scheduled</code>.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--in-workspace</code></td><td>Put the undo in a workspace, leaving Main as it is until that is published.</td></tr><tr><td><code>--to-workspace</code></td><td>Undo it, and reopen its work in a workspace of this name.</td></tr><tr><td><code>--yes</code></td><td>Revert it, rather than only saying what would change.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo revert 6f1c… --yes
+crombolo revert 6f1c… --in-workspace --yes
 crombolo revert 6f1c… --to-workspace &quot;Spring sale, again&quot; --yes</code></pre>`,
     },
     'es-ES': {
@@ -625,11 +626,12 @@ crombolo changes expect --cancel</code></pre>
 crombolo changes stage site.tgz --into &quot;CI&quot; --source ci/main --dry-run
 crombolo changes stage site.tgz --into &quot;CI&quot; --source ci/main --keep-edits</code></pre>
 <h2 id="revert"><code>crombolo revert</code></h2>
-<p>Undo a change as a change of its own, or reopen its work as a workspace to carry on with. Each run acts again.</p>
-<pre><code>crombolo revert &lt;change&gt; [--accept &lt;accept&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--to-workspace &lt;to-workspace&gt;] [--yes]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>change</code></td><td>The change, by its id. Required.</td></tr><tr><td><code>--accept</code></td><td>Scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>scheduled</code>.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--to-workspace</code></td><td>Reopen its work in a workspace of this name.</td></tr><tr><td><code>--yes</code></td><td>Revert it, rather than only saying so.</td></tr></tbody></table>
+<p>Undo a change as a change of its own, in Main or in a workspace, or reopen its work to carry on with. Each run acts again.</p>
+<pre><code>crombolo revert &lt;change&gt; [--accept &lt;accept&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--in-workspace] [--to-workspace &lt;to-workspace&gt;] [--yes]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>change</code></td><td>The change, by its id. Required.</td></tr><tr><td><code>--accept</code></td><td>Scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>scheduled</code>.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--in-workspace</code></td><td>Put the undo in a workspace, leaving Main as it is until that is published.</td></tr><tr><td><code>--to-workspace</code></td><td>Undo it, and reopen its work in a workspace of this name.</td></tr><tr><td><code>--yes</code></td><td>Revert it, rather than only saying what would change.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo revert 6f1c… --yes
+crombolo revert 6f1c… --in-workspace --yes
 crombolo revert 6f1c… --to-workspace &quot;Spring sale, again&quot; --yes</code></pre>`,
     },
   },

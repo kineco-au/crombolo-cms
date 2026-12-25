@@ -1,13 +1,35 @@
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../base.ts'
 import { acceptFlag } from '../support/accept.ts'
+import { jsonOf } from '../support/work-site.ts'
 import { onSite, siteFlags, whereField } from '../support/workspace-commands.ts'
+
+interface Preview {
+  items: Array<{ kind: string; key: string; name: string; becomes: 'back' | 'bin' | 'removed' }>
+  covered: Array<{ workflow: string; items: string[] }>
+  inWorkspace: boolean
+  mayChoose: boolean
+  inTheWay: Array<{ name: string; by: string | null }>
+  says: string[]
+}
+
+const BECOMES = { back: 'goes back', bin: 'to the recycle bin', removed: 'removed' }
+
+const LEFT = {
+  draft: 'the draft it had is in its history, not in the workspace',
+  schedule: 'its schedule stays as it is',
+}
 
 export default class Revert extends BaseCommand {
   static override summary =
-    'undo a change as a change of its own, or reopen its work as a workspace to carry on with'
+    'undo a change as a change of its own, in Main or in a workspace, or reopen its work to carry on with'
+  static override description = [
+    'Whoever may publish everything in the change may undo it.',
+    'Where a workflow covers something in it, or Main takes changes only from a workspace, the undo is put in a workspace, ready to send or publish. An administrator undoes it at once, or chooses the workspace with --in-workspace.',
+  ].join('\n\n')
   static override examples = [
     '<%= config.bin %> revert 6f1c… --yes',
+    '<%= config.bin %> revert 6f1c… --in-workspace --yes',
     '<%= config.bin %> revert 6f1c… --to-workspace "Spring sale, again" --yes',
   ]
   static override args = {
@@ -16,11 +38,15 @@ export default class Revert extends BaseCommand {
   static override flags = {
     accept: acceptFlag,
     ...siteFlags,
+    'in-workspace': Flags.boolean({
+      summary: 'put the undo in a workspace, leaving Main as it is until that is published',
+      exclusive: ['to-workspace'],
+    }),
     'to-workspace': Flags.string({
-      summary: 'reopen its work in a workspace of this name',
+      summary: 'undo it, and reopen its work in a workspace of this name',
       helpValue: '<name>',
     }),
-    yes: Flags.boolean({ summary: 'revert it, rather than only saying so' }),
+    yes: Flags.boolean({ summary: 'revert it, rather than only saying what would change' }),
   }
   static override access = 'site' as const
   static override section = 'site' as const
@@ -30,8 +56,20 @@ export default class Revert extends BaseCommand {
     confirmationBypassArg: '--yes',
     outputFields: [
       whereField,
-      { name: 'reverted', type: 'boolean' },
-      { name: 'workspace', type: 'string', nullable: true },
+      { name: 'reverted', type: 'boolean', description: 'whether Main was changed back' },
+      {
+        name: 'workspace',
+        type: 'string',
+        nullable: true,
+        description: 'the workspace its work was reopened in',
+      },
+      {
+        name: 'undoWorkspace',
+        type: 'string',
+        nullable: true,
+        description: 'the workspace the undo was put in',
+      },
+      { name: 'items', type: 'array', items: { type: 'object' } },
     ],
     errors: ['usage', 'auth', 'not_found', 'conflict', 'confirmation_required'],
   } as const
@@ -39,18 +77,49 @@ export default class Revert extends BaseCommand {
   async run() {
     const { args, flags } = await this.parse(Revert)
     return onSite(this, flags, undefined, async (site) => {
+      const path = `changes/${args.change}/revert`
       if (!flags.yes) {
+        const answered = await site.call('GET', path)
+        // A site from before 0.113.0 has no such route.
+        const preview = answered.status === 404 ? undefined : await jsonOf<Preview>(answered)
+        if (preview) this.#would(preview, flags['in-workspace'])
         this.say('  Nothing was reverted: --yes reverts it.')
         this.changedNothing = true
-        return { reverted: false, workspace: null }
+        return {
+          reverted: false,
+          workspace: null,
+          undoWorkspace: null,
+          items: preview?.items ?? [],
+        }
       }
-      const done = await site.json<{ workspace?: { key: string } | null }>(
-        'POST',
-        `changes/${args.change}/revert`,
-        flags['to-workspace'] ? { toWorkspace: true } : {},
-      )
-      this.say(flags['to-workspace'] ? `  reopened as "${flags['to-workspace']}"` : '  reverted')
-      return { reverted: true, workspace: done?.workspace?.key ?? null }
+      const done = await site.json<{
+        workspace?: string
+        undoWorkspace?: { key: string; name: string }
+        notBack?: Array<{ name: string; what: keyof typeof LEFT }>
+      }>('POST', path, {
+        ...(flags['to-workspace'] ? { toWorkspace: true, name: flags['to-workspace'] } : {}),
+        ...(flags['in-workspace'] ? { inWorkspace: true } : {}),
+      })
+      if (done.undoWorkspace)
+        this.say(`  put in the workspace "${done.undoWorkspace.name}": Main is as it was`)
+      else
+        this.say(flags['to-workspace'] ? `  reopened as "${flags['to-workspace']}"` : '  reverted')
+      for (const left of done.notBack ?? []) this.say(`  "${left.name}": ${LEFT[left.what]}`)
+      return {
+        reverted: !done.undoWorkspace,
+        workspace: done.workspace ?? null,
+        undoWorkspace: done.undoWorkspace?.key ?? null,
+        items: [],
+      }
     })
+  }
+
+  #would(preview: Preview, inWorkspace: boolean) {
+    for (const item of preview.items) this.say(`  ${item.name}  ${BECOMES[item.becomes]}`)
+    for (const by of preview.covered) this.say(`  ${by.workflow} covers ${by.items.join(', ')}.`)
+    for (const row of preview.inTheWay)
+      this.say(`  "${row.name}" was changed again since${row.by ? ` by "${row.by}"` : ''}.`)
+    for (const says of preview.says) this.say(`  ${says}`)
+    if (preview.inWorkspace || inWorkspace) this.say('  It would be undone in a workspace.')
   }
 }

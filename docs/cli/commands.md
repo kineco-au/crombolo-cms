@@ -10514,10 +10514,10 @@ crombolo changes stage site.tgz --into "CI" --source ci/main --keep-edits
 
 ### `crombolo revert`
 
-Undo a change as a change of its own, or reopen its work as a workspace to carry on with. Each run acts again.
+Undo a change as a change of its own, in Main or in a workspace, or reopen its work to carry on with. Each run acts again.
 
 ```
-crombolo revert <change> [--accept <accept>] [--profile <profile>] [--env <env>] [--include-private] [--to-workspace <to-workspace>] [--yes]
+crombolo revert <change> [--accept <accept>] [--profile <profile>] [--env <env>] [--include-private] [--in-workspace] [--to-workspace <to-workspace>] [--yes]
 ```
 
 | Argument | Type | What it is |
@@ -10527,13 +10527,15 @@ crombolo revert <change> [--accept <accept>] [--profile <profile>] [--env <env>]
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
-| `--to-workspace` | string | Reopen its work in a workspace of this name. |
-| `--yes` | boolean | Revert it, rather than only saying so. |
+| `--in-workspace` | boolean | Put the undo in a workspace, leaving Main as it is until that is published. |
+| `--to-workspace` | string | Undo it, and reopen its work in a workspace of this name. |
+| `--yes` | boolean | Revert it, rather than only saying what would change. |
 
 For example:
 
 ```
 crombolo revert 6f1c… --yes
+crombolo revert 6f1c… --in-workspace --yes
 crombolo revert 6f1c… --to-workspace "Spring sale, again" --yes
 ```
 
@@ -10542,6 +10544,8 @@ crombolo revert 6f1c… --to-workspace "Spring sale, again" --yes
 - `where` (string)
 - `reverted` (boolean)
 - `workspace` (string)
+- `undoWorkspace` (string)
+- `items` (array of object)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `confirmation_required`.
 
