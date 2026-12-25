@@ -189,10 +189,7 @@ export function siteBackOfficeProblems(
   const sections = new Set<string>()
   const core = new Set(CORE_SECTION_ALIASES.map((alias) => alias.toLowerCase()))
   for (const [name, handler] of Object.entries(config.liveSite ?? {}))
-    if (
-      !(LIVE_SITE_HANDLERS as readonly string[]).includes(name) ||
-      typeof handler !== 'function'
-    )
+    if (!(LIVE_SITE_HANDLERS as readonly string[]).includes(name) || typeof handler !== 'function')
       problems.push(
         `The back office's liveSite.${name} is not a state, between or attention function.`,
       )

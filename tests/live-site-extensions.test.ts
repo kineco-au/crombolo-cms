@@ -91,7 +91,10 @@ describe('an extension’s liveSite handlers', () => {
       bundle('host', {
         liveSite: {
           between: () => ({ label: '2 waiting', href: 'section/changes' }),
-          attention: () => ({ label: '  Storage\n90% full ', href: 'https://host.example/storage' }),
+          attention: () => ({
+            label: '  Storage\n90% full ',
+            href: 'https://host.example/storage',
+          }),
         },
       }),
       bundle('refused', {
