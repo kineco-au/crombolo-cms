@@ -44,8 +44,8 @@ import type {
 } from '@crombolo/render'
 import { readKeyedLines } from '../keyed-lines.ts'
 import { redirectOf } from '../settings-files.ts'
-import { workspaceDictionary } from './workspace-dictionary.ts'
-import { workspaceLanguages } from './workspace-languages.ts'
+import { workspaceDictionary } from './workspace-dictionary-read.ts'
+import { workspaceLanguages } from './workspace-languages-read.ts'
 
 async function toTreeItems(
   repo: DocumentRepository,

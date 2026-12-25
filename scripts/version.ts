@@ -56,7 +56,7 @@ export function bundleManifests(): string[] {
     })
 }
 const PEER_RANGE = /("peerDependencies":\s*\{[^}]*"@crombolo\/crombolo":\s*)"[^"]*"/
-const CONFIG = join(ROOT, 'packages/server/src/config.ts')
+const SERVER_VERSION = join(ROOT, 'packages/server/src/version.ts')
 const VERSION_LINE = /^export const VERSION = '.*'$/m
 const VERSION_FIELD = /^(\s*"version":\s*)"[^"]*"/m
 const LOCK = join(ROOT, 'bun.lock')
@@ -133,8 +133,11 @@ function setVersion(version: string): void {
   writeFileSync(UMBRELLA_MANIFEST, writeDeclaration(umbrella, compatibility))
   console.log(`migrations in packages/crombolo/package.json -> ${compatibility}`)
 
-  writeFileSync(CONFIG, withVersionConstant(readFileSync(CONFIG, 'utf8'), version, CONFIG))
-  console.log(`VERSION in packages/server/src/config.ts -> ${version}`)
+  writeFileSync(
+    SERVER_VERSION,
+    withVersionConstant(readFileSync(SERVER_VERSION, 'utf8'), version, SERVER_VERSION),
+  )
+  console.log(`VERSION in packages/server/src/version.ts -> ${version}`)
 
   // A starter bundle is content, which every later release reads: a site
   // scaffolded today must still start its own bundle after it upgrades.

@@ -23,7 +23,7 @@ pushed. A failed release is fixed by a **new** patch version.
    stashed first with `git stash push -u -m "wip before release <version>"` and
    restored after the release with `git stash pop`. Say what was stashed.
 2. **Know the starting version:** `git tag --sort=-creatordate | head -3` and
-   `grep -n "VERSION = " packages/server/src/config.ts`. The next release is the
+   `grep -n "VERSION = " packages/server/src/version.ts`. The next release is the
    version asked for, or the latest tag's patch + 1.
 3. **Migrations:** any migration added since the last tag names this release in
    its `release` field (`AGENTS.md`, "Versioning"). Check with

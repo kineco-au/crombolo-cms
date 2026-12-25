@@ -28,8 +28,8 @@ import {
   SpanStatusCode,
   trace,
 } from '@opentelemetry/api'
-import { VERSION } from './config.ts'
 import type { EmailPort } from './email.ts'
+import { VERSION } from './version.ts'
 
 export interface TelemetryOptions {
   /** The collector's base address, as `OTEL_EXPORTER_OTLP_ENDPOINT`, which wins. */

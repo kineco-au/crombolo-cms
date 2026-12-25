@@ -52,6 +52,8 @@ import type { SiteEventHandler } from './site-events.ts'
 import type { SiteDatabaseConfig, SiteQueryModules } from './site-queries.ts'
 import type { TelemetryOptions } from './telemetry.ts'
 
+export { VERSION } from './version.ts'
+
 /**
  * Runtime settings for a site. Umbraco's equivalents live in appsettings.json;
  * a site declares these in `crombolo.config.ts` via `defineConfig`, and
@@ -1994,8 +1996,6 @@ export function describeDatabase(
     return 'postgres'
   }
 }
-
-export const VERSION = '0.111.1'
 
 /** A whole number of seconds from the environment; undefined when unset or not one. */
 /** A positive number from a setting, else the default. */
