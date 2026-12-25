@@ -13,6 +13,7 @@ import {
 import {
   hasUnsaved,
   leaveWithoutAsking,
+  stay,
   watchLeaving,
 } from '../packages/backoffice-host/plugin/sign-in/leaving.js'
 import {
@@ -235,4 +236,6 @@ test('leaving asks what is unsaved without a prompt, then goes without one', () 
   expect(hasUnsaved(page)).toBe(true)
   leaveWithoutAsking()
   expect(hasUnsaved(page)).toBe(false)
+  stay()
+  expect(hasUnsaved(page)).toBe(true)
 })

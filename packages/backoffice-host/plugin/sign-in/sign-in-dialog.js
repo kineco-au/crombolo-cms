@@ -14,7 +14,7 @@ import { css, html } from '@umbraco-cms/backoffice/external/lit'
 import { UmbModalBaseElement } from '@umbraco-cms/backoffice/modal'
 import { managementUrl } from '../api.js'
 import { codeStep, formStyles, refusal } from './form.js'
-import { hasUnsaved, leaveWithoutAsking } from './leaving.js'
+import { hasUnsaved, leaveWithoutAsking, stay } from './leaving.js'
 import { NOT_RECOGNISED, sendCode, sendPassword, WRONG_CODE } from './requests.js'
 import { asksFor, signedInWith } from './signed-in-with.js'
 import { logo, markContrast, sunriseStyles } from './sunrise.js'
@@ -147,9 +147,12 @@ export class CromboloSignInDialogElement extends UmbModalBaseElement {
     else this.#leave()
   }
 
-  #leave() {
+  async #leave() {
     leaveWithoutAsking()
-    this.#openSignIn(PROVIDER, true)
+    await this.#openSignIn(PROVIDER, true)
+    if (!this._error) return
+    stay()
+    this._step = 'start'
   }
 
   #go(step) {

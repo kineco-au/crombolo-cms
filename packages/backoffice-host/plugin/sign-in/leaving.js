@@ -23,3 +23,8 @@ export function watchLeaving(target = window) {
 export function leaveWithoutAsking() {
   leaving = true
 }
+
+/** For when the page did not go after all. */
+export function stay() {
+  leaving = false
+}
