@@ -99,6 +99,14 @@ describe('a change in the way of a scheduled workspace, at the command line (sto
     expect(done.out + done.err).toContain('"field":"title||"')
   }, 60_000)
 
+  test('a draft it would publish is refused, then saved with --accept scheduled (story 817)', () => {
+    heldThenMade('content', 'update', '/Home', '--set', 'body=Draft')
+    // Asked each time: the command line on the box is no one person.
+    heldThenMade('content', 'update', '/Home', '--set', 'body=Again')
+    // Published, it leaves no draft to ask about.
+    ok('content', 'publish', '/Home')
+  }, 120_000)
+
   test('workspace publish says what it is in the way of', () => {
     ok('workspace', 'open', 'Other')
     ok('content', 'update', '/Home', '--set', 'title=Other', '--workspace', 'Other')

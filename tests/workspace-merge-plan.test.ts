@@ -4,7 +4,15 @@
  * page whose parent Main deleted, or that Main moved, cannot go as it is.
  */
 import { describe, expect, test } from 'bun:test'
-import { fieldWords, mergeBlockers, planWorkspaceMerge } from '@crombolo/content'
+import {
+  acceptedAgain,
+  draftMoved,
+  draftPinned,
+  draftsNamed,
+  fieldWords,
+  mergeBlockers,
+  planWorkspaceMerge,
+} from '@crombolo/content'
 import type { WorkspacePageMerge, WorkspacePending } from '@crombolo/data'
 
 const page = (over: Partial<WorkspacePageMerge> = {}): WorkspacePageMerge => ({
@@ -98,5 +106,80 @@ describe('a merge plan', () => {
     expect(fieldWords('title|en-US|')).toBe('title (en-US)')
     expect(fieldWords('@name:da-DK')).toBe('its name in da-DK')
     expect(fieldWords('@template')).toBe('its template')
+  })
+})
+
+describe('Main’s draft of a page a merge publishes (story 817)', () => {
+  const DRAFT = 'publishes-shared-draft'
+  const published = { base: true, mine: true, theirs: true, here: true, sharedEdited: true }
+  const drafted = (head: number) =>
+    planWorkspaceMerge([page({ sharedHead: head, published })], [], new Map())
+
+  test('is a finding only in a language the merge publishes', () => {
+    const languages = (sharedEdited: boolean) =>
+      planWorkspaceMerge(
+        [
+          page({
+            published,
+            cultures: [
+              { iso: 'en-US', base: true, mine: true, theirs: true, here: false, sharedEdited },
+              {
+                iso: 'da-DK',
+                base: true,
+                mine: true,
+                theirs: true,
+                here: true,
+                sharedEdited: false,
+              },
+            ],
+          }),
+        ],
+        [],
+        new Map(),
+      ).findings.map((f) => f.id)
+    expect(languages(true)).toEqual([])
+    const both = planWorkspaceMerge(
+      [
+        page({
+          published,
+          cultures: [
+            { iso: 'da-DK', base: true, mine: true, theirs: true, here: true, sharedEdited: true },
+          ],
+        }),
+      ],
+      [],
+      new Map(),
+    )
+    expect(both.findings.map((f) => f.id)).toEqual([`${DRAFT}:k1`])
+  })
+
+  test('agreed to, is named by its event, and covers the draft only as it was', () => {
+    const kept = draftsNamed(drafted(7), [DRAFT, 'page-deleted'])
+    expect(kept).toEqual(['page-deleted', `${DRAFT}:k1@7`])
+    expect(mergeBlockers(drafted(7), kept)).toEqual([])
+    expect(mergeBlockers(drafted(8), kept)).toHaveLength(1)
+    // One made before it named one covers any.
+    expect(mergeBlockers(drafted(8), [DRAFT])).toEqual([])
+    expect(draftsNamed(drafted(7), [])).toEqual([])
+  })
+
+  test('agreed to again, is agreed to as it is now', () => {
+    const kept = [`${DRAFT}:k1@7`, 'page-deleted']
+    expect(acceptedAgain(kept, [])).toEqual(kept)
+    expect(acceptedAgain(kept, [DRAFT])).toEqual(['page-deleted', DRAFT])
+    expect(acceptedAgain(kept, [`${DRAFT}:k1`])).toEqual(['page-deleted', `${DRAFT}:k1`])
+    expect(acceptedAgain(kept, [`${DRAFT}:k2`])).toEqual([...kept, `${DRAFT}:k2`])
+  })
+
+  test('edited, an agreement naming none is held to the draft as it was', () => {
+    expect(draftPinned([DRAFT], 'K1', 7)).toEqual([DRAFT, `${DRAFT}:k1@7`])
+    expect(draftPinned([`${DRAFT}:k1@5`], 'k1', 7)).toBeUndefined()
+  })
+
+  test('moved on by one published before it, an agreement moves with it; none is not made', () => {
+    expect(draftMoved([`${DRAFT}:k1@5`], 'k1', 5, 9)).toEqual([`${DRAFT}:k1@9`])
+    expect(draftMoved([`${DRAFT}:k1@5`], 'k1', 6, 9)).toBeUndefined()
+    expect(draftMoved([`${DRAFT}:k1`], 'k1', 5, 9)).toEqual([`${DRAFT}:k1`, `${DRAFT}:k1@9`])
+    expect(draftMoved([], 'k1', 5, 9)).toBeUndefined()
   })
 })
