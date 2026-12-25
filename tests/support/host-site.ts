@@ -167,5 +167,7 @@ export function changeLanded(siteDir: string, change: (json: Record<string, unkn
   const file = join(fixtureDir(siteDir, '@acme/shop'), 'package.json')
   const json = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>
   change(json)
+  // Replaced, not written into: bun may have linked it to its cache, which later installs read.
+  rmSync(file)
   writeFileSync(file, JSON.stringify(json))
 }
