@@ -251,7 +251,6 @@ const uses = (source: string) => {
 /** The files that do it themselves: how often each uses `fetch` and reads `<base>`, and why. */
 const ITSELF: Record<string, { fetch: number; base: number; why: string }> = {
   'addresses-dashboard.js': { fetch: 2, base: 1, why: 'not moved yet' },
-  'analytics-client.js': { fetch: 1, base: 1, why: 'not moved yet' },
   'api.js': { fetch: 1, base: 1, why: 'the one way' },
   'approvals-words.js': { fetch: 0, base: 1, why: 'not moved yet' },
   'audit-dashboard.js': { fetch: 1, base: 2, why: 'not moved yet' },
@@ -324,7 +323,6 @@ const ITSELF: Record<string, { fetch: number; base: number; why: string }> = {
   },
   'schema-transfer-client.js': { fetch: 1, base: 1, why: 'not moved yet' },
   'schema-transfer.js': { fetch: 0, base: 1, why: 'not moved yet' },
-  'seo/client.js': { fetch: 0, base: 1, why: 'not moved yet' },
   'service-account-redirect.js': { fetch: 0, base: 1, why: 'not moved yet' },
   'service-accounts-words.js': { fetch: 1, base: 1, why: 'not moved yet' },
   'session-guard.js': { fetch: 2, base: 1, why: "wraps the page's fetch, to sign in again" },
@@ -337,8 +335,6 @@ const ITSELF: Record<string, { fetch: number; base: number; why: string }> = {
   'sign-in/sign-in-dialog.js': { fetch: 0, base: 1, why: 'not moved yet' },
   'signed-in-devices.js': { fetch: 2, base: 1, why: 'not moved yet' },
   'site-search-status.js': { fetch: 1, base: 1, why: 'not moved yet' },
-  'site-searches-client.js': { fetch: 1, base: 1, why: 'not moved yet' },
-  'synonyms-client.js': { fetch: 0, base: 1, why: 'not moved yet' },
   'theme-sync.js': { fetch: 2, base: 1, why: "reads the new row's key from a header" },
   'translation-nav.js': { fetch: 0, base: 1, why: 'not moved yet' },
   'translation-new-job.js': { fetch: 0, base: 1, why: 'not moved yet' },
