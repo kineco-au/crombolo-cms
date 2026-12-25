@@ -348,7 +348,7 @@ describe(`compiling a seed (${dialectUnderTest})`, () => {
       focalPoint: { left: 0.5, top: 0.25 },
     })
     expect(stored(mark, 'umbracoWidth')).toBe(1)
-    expect(build.blobs.get(`${mark.key.replaceAll('-', '').slice(0, 8)}/mark.png`)?.length).toBe(
+    expect(build.blobs.get(`${mark.key.replaceAll('-', '').slice(0, 8)}/mark.png`)?.size).toBe(
       PIXEL.length,
     )
   })

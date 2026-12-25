@@ -44,8 +44,8 @@ export interface SeedItem {
   file: string | null
   text: string
   data: Record<string, unknown>
-  /** A media file's bytes. */
-  bytes?: Uint8Array
+  /** Where a media file is; it is read a piece at a time as it is needed. */
+  source?: string
   /** A folder: a directory under `content/media/` or `content/library/`. */
   folder?: boolean
   /** The line a key path is on in its file. */
@@ -225,7 +225,7 @@ export function readSeed(siteDir: string): SeedTree {
         file: sidecar ? shown(join(dir, sidecarName)) : null,
         text: sidecar?.text ?? '',
         data: sidecar?.data ?? {},
-        bytes: new Uint8Array(readFileSync(path)),
+        source: path,
         ...(sidecar ? { locate: sidecar.locate } : {}),
       })
     }

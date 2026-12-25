@@ -8,6 +8,7 @@
  */
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
+import { hashFileInto } from '@crombolo/transfer'
 import type { SerializedBundle } from '@sigstore/bundle'
 import type { TrustedRoot } from '@sigstore/protobuf-specs'
 import { laterPart } from './later-part.ts'
@@ -146,20 +147,32 @@ function packageFiles(dir: string): string[] {
  * integrity does not: `package.json` and an extension bundle's code.
  */
 export function packageDigest(dir: string): string {
-  return digestOfFiles(
-    packageFiles(dir).map((path) => ({ path, bytes: readFileSync(join(dir, path)) })),
+  return digestOver(
+    packageFiles(dir).map((path) => ({
+      path,
+      feed: (hasher) => hashFileInto(join(dir, path), hasher),
+    })),
   )
 }
 
 /** The same digest, of files held in memory: a package not yet written out. */
 export function digestOfFiles(files: readonly { path: string; bytes: Uint8Array }[]): string {
+  return digestOver(
+    files
+      .filter((entry) => entry.path !== PROVENANCE_FILE)
+      .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+      .map(({ path, bytes }) => ({ path, feed: (hasher) => hasher.update(bytes) })),
+  )
+}
+
+function digestOver(
+  files: readonly { path: string; feed: (hasher: Bun.CryptoHasher) => void }[],
+): string {
   const hasher = new Bun.CryptoHasher('sha256')
-  for (const file of files
-    .filter((entry) => entry.path !== PROVENANCE_FILE)
-    .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))) {
-    hasher.update(file.path)
+  for (const { path, feed } of files) {
+    hasher.update(path)
     hasher.update('\0')
-    hasher.update(file.bytes)
+    feed(hasher)
     hasher.update('\n')
   }
   return `sha256-${hasher.digest('hex')}`

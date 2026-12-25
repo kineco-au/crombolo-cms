@@ -183,7 +183,7 @@ function rehashed(payload: readonly BundleFile[], pkg: Record<string, unknown>):
       )
   const blank = blankedManifest(typed, parsed.integrity ?? '')
   const integrity = bundleIntegrity(
-    payload.filter((file) => file.text !== undefined || file.bytes !== undefined),
+    payload.filter((file) => file.source === undefined || file.sha256 !== undefined),
     { manifest: blank, packageIdentity: packageIdentity(pkg) },
   )
   const text = blank.replace('"integrity": ""', `"integrity": ${JSON.stringify(integrity)}`)

@@ -5,7 +5,7 @@
  * the bundle format every import already reads. Applying it is `content
  * import`'s job, with its findings, its one transaction and its revert.
  */
-import { createHash } from 'node:crypto'
+import { readFileSync, statSync } from 'node:fs'
 import { extname, relative, sep } from 'node:path'
 import {
   type ContentTypeAggregate,
@@ -37,6 +37,9 @@ import {
   type BundleValue,
   type ContentSet,
   ELEMENT_FOLDER_TYPE,
+  hashFile,
+  hashFileInto,
+  type MediaOnDisk,
   referenceCandidates,
   writeBundle,
   writeBundlePackage,
@@ -61,7 +64,8 @@ export interface SeedBuild {
   findings: SeedFinding[]
   /** The bundle, when nothing found stops it being built. */
   set?: ContentSet
-  blobs: Map<string, Uint8Array>
+  /** Its media files, left where they are. */
+  blobs: Map<string, MediaOnDisk>
   /** The bundle as the npm package `content import` reads. */
   files?: BundleFile[]
   /** How many items of each kind it holds. */
@@ -276,7 +280,7 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
   // ------------------------------------------------------------- the nodes
   const mediaTypeAlias = new Map<SeedItem, string>()
   const bundleNodes: BundleNode[] = []
-  const blobs = new Map<string, Uint8Array>()
+  const blobs = new Map<string, MediaOnDisk>()
   const blobList: BundleBlob[] = []
   const usedTypes = new Map<string, string>()
   const usedComponents = new Set<string>()
@@ -476,7 +480,8 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
       else find(item, ['values'], 'bad-values', 'values is a table: [values]')
     }
 
-    if (item.kind === 'media' && item.bytes) {
+    if (item.kind === 'media' && item.source) {
+      const { size } = statSync(item.source)
       const file = item.path.split('/').at(-1) as string
       const blobKey = `${key.replaceAll('-', '').slice(0, 8)}/${file}`
       const src = `/media/${blobKey}`
@@ -486,12 +491,12 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
         umbracoFile:
           fileEditor === IMAGE_CROPPER_EDITOR_ALIAS ? { src, crops: [], focalPoint } : src,
         // A label stores text, so the size is a string, as an upload stores it.
-        umbracoBytes: String(item.bytes.length),
+        umbracoBytes: String(size),
         umbracoExtension: extname(file).slice(1).toLowerCase(),
       }
       if (fileEditor === IMAGE_CROPPER_EDITOR_ALIAS)
         try {
-          const { width, height } = await new Bun.Image(item.bytes).metadata()
+          const { width, height } = await new Bun.Image(readFileSync(item.source)).metadata()
           media.umbracoWidth = width
           media.umbracoHeight = height
         } catch {
@@ -502,12 +507,13 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
         if (editor && !values.some((v) => v.property === alias))
           values.push({ property: alias, culture: null, segment: null, editor, value })
       }
-      blobs.set(blobKey, item.bytes)
+      const etag = hashFile(item.source)
+      blobs.set(blobKey, { source: item.source, size, sha256: etag })
       blobList.push({
         key: blobKey,
         node: key,
-        etag: createHash('sha256').update(item.bytes).digest('hex'),
-        size: item.bytes.length,
+        etag,
+        size,
         included: true,
       })
     }
@@ -595,10 +601,10 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
 
   // Its identity is its content: changed files are a new bundle, which
   // `start --bundle .` applies and the three-way import takes as a newer one.
-  const identity = createHash('sha256')
+  const identity = new Bun.CryptoHasher('sha256')
   for (const item of tree.items) {
     identity.update(`${item.kind}\0${item.path}\0${item.text}\0`)
-    if (item.bytes) identity.update(item.bytes)
+    if (item.source) hashFileInto(item.source, identity)
   }
   if (dictionary) identity.update(`dictionary\0${dictionary.text}\0`)
   const id = uuidV5(`seed:${identity.digest('hex')}`, SEED_NAMESPACE)

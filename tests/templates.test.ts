@@ -145,7 +145,7 @@ describe('the starter templates', () => {
       // Carried, so a new site gets its images wherever its media lives — a
       // disk, a bucket, a container — rather than only on a local disk.
       expect(blob.included, blob.key).toBe(true)
-      expect(result.seed?.blobs.get(blob.key)?.length, blob.key).toBe(blob.size as number)
+      expect(result.seed?.blobs.get(blob.key)?.size, blob.key).toBe(blob.size as number)
     }
   }, 60_000)
 })
@@ -613,7 +613,8 @@ describe('the demo’s photographs', () => {
     for (const file of shipped) {
       const blob = [...blobs].find(([key]) => basename(key) === file)
       expect([file, Boolean(blob)]).toEqual([file, true])
-      expect(Buffer.from(blob?.[1] as Uint8Array)).toEqual(readFileSync(join(media, file)))
+      const bytes = readFileSync(join(media, file))
+      expect(blob?.[1].sha256).toBe(new Bun.CryptoHasher('sha256').update(bytes).digest('hex'))
     }
   }, 60_000)
 })

@@ -44,7 +44,7 @@ import {
 } from './model.ts'
 import { isPlainFilePath } from './paths.ts'
 import { type BundlePeople, openPeople, type PeopleBlock, parsePeopleBlock } from './people.ts'
-import { hashFile, isPublicPath, PUBLIC_MANIFEST, type PublicFile } from './public.ts'
+import { hashFile, hashFileInto, isPublicPath, PUBLIC_MANIFEST, type PublicFile } from './public.ts'
 import { openBytes, parseSealParameters, unlock } from './seal.ts'
 import {
   openSiteData,
@@ -92,6 +92,24 @@ export interface LoadedBundle {
    * library, and nothing here needs it in memory at once.
    */
   blobs: Map<string, string>
+  /** Each of those files' SHA-256 as it was checked, which `checkedBlob` holds its bytes to. */
+  blobHashes: ReadonlyMap<string, string>
+  /** Whether the files on disk are still the ones this was read from: hashed again, not kept. */
+  unchanged: () => boolean
+}
+
+/** A media file is not the one its bundle was checked with. */
+export class BlobChangedError extends Error {}
+
+/** A carried media file's bytes, refused unless they are the ones the bundle was checked with. */
+export function checkedBlob(
+  loaded: Pick<LoadedBundle, 'blobHashes'>,
+  key: string,
+  bytes: Uint8Array,
+): Uint8Array {
+  if (new Bun.CryptoHasher('sha256').update(bytes).digest('hex') !== loaded.blobHashes.get(key))
+    throw new BlobChangedError(`${mediaPath(key)} changed after the bundle was checked`)
+  return bytes
 }
 
 const KINDS: readonly BundleKind[] = [
@@ -641,18 +659,48 @@ function readPackage(dir: string, problems: BundleProblem[]): Record<string, unk
 /** A definition an extension carries as data under components/: a type, a form or a workflow. */
 const EXTENSION_DEFINITION = /(\.type\.ts|\.form\.ts|^components\/workflows\/.+\.ts)$/
 
+/** A file the bundle's hash covers, and how it is read: text, bytes, or a piece at a time. */
+interface Covered {
+  path: string
+  as: 'text' | 'bytes' | 'pieces'
+}
+
+const feedFrom = (dir: string, { path, as }: Covered, hasher: Bun.CryptoHasher): void => {
+  const file = join(dir, path)
+  if (as === 'pieces') hashFileInto(file, hasher)
+  else hasher.update(as === 'text' ? readFileSync(file, 'utf8') : readFileSync(file))
+}
+
+/** The files under one of the bundle's folders that its list does not name. */
+function unlisted(
+  dir: string,
+  folder: string,
+  listed: ReadonlySet<string>,
+  list: string,
+): BundleProblem[] {
+  const root = join(dir, folder)
+  if (!existsSync(root)) return []
+  return readdirSync(root, { recursive: true, withFileTypes: true }).flatMap((entry) => {
+    if (!entry.isFile()) return []
+    const path = relative(dir, join(entry.parentPath, entry.name)).split(sep).join('/')
+    return listed.has(path) ? [] : [{ file: path, message: `this file is not listed in ${list}` }]
+  })
+}
+
 export function loadBundle(dir: string): LoadedBundle {
   const problems: BundleProblem[] = []
   const blobs = new Map<string, string>()
+  const blobHashes = new Map<string, string>()
   const files = new Map<string, string>()
+  const unread = { set: undefined, problems, blobs, blobHashes, files, unchanged: () => false }
   const manifestFile = join(dir, MANIFEST_FILE)
   if (!existsSync(manifestFile)) {
     problems.push({ file: MANIFEST_FILE, message: `no bundle at ${dir}` })
-    return { set: undefined, problems, blobs, files }
+    return unread
   }
   const manifestText = readFileSync(manifestFile, 'utf8')
   const manifest = parseManifest(manifestText, problems)
-  if (!manifest) return { set: undefined, problems, blobs, files }
+  if (!manifest) return unread
   if (manifest.bundleType === 'extension' && (manifest.carries?.code?.length ?? 0) > 0)
     problems.push({
       file: MANIFEST_FILE,
@@ -726,30 +774,34 @@ export function loadBundle(dir: string): LoadedBundle {
     })
 
   const nodesDir = join(dir, 'nodes')
-  const nodeFiles = existsSync(nodesDir)
-    ? readdirSync(nodesDir)
-        .filter((name) => name.endsWith('.json'))
-        .sort()
-    : []
-  const read: Array<{ path: string; text?: string; bytes?: Uint8Array }> = nodeFiles.map(
-    (name) => ({
-      path: `nodes/${name}`,
-      text: readFileSync(join(nodesDir, name), 'utf8'),
-    }),
-  )
+  const listNodes = () =>
+    existsSync(nodesDir)
+      ? readdirSync(nodesDir)
+          .filter((name) => name.endsWith('.json'))
+          .sort()
+      : []
+  const nodeFiles = listNodes()
+  // Read as they are hashed, below, and each let go of then.
+  const covered: Covered[] = nodeFiles.map((name) => ({ path: `nodes/${name}`, as: 'text' }))
+  /** What is hashed as it was read here, rather than read again. */
+  const held = new Map<string, string | Uint8Array>()
+  const cover = (path: string, content: string | Uint8Array) => {
+    held.set(path, content)
+    covered.push({ path, as: typeof content === 'string' ? 'text' : 'bytes' })
+  }
 
   // The media files are listed in `media.json`, read here and hashed with the
   // rest, so the list is as much a checked claim as the files it names.
   const listed = readMediaManifest(dir, manifest, problems)
   if (listed) {
     manifest.blobs = listed.blobs
-    read.push({ path: MEDIA_MANIFEST, text: listed.text })
+    cover(MEDIA_MANIFEST, listed.text)
   }
 
   const changes = readChangesManifest(dir, manifest, problems)
   if (changes) {
     manifest.heldChanges = changes.held
-    read.push({ path: CHANGES_MANIFEST, text: changes.text })
+    cover(CHANGES_MANIFEST, changes.text)
   }
 
   // A blob the manifest says it carries has to be here, and has to be the file
@@ -766,21 +818,13 @@ export function loadBundle(dir: string): LoadedBundle {
       continue
     }
     blobs.set(blob.key, file)
-    read.push({ path, bytes: new Uint8Array(readFileSync(file)) })
+    covered.push({ path, as: 'pieces' })
   }
 
   // A file under `media/` that nothing lists would travel unhashed and unread;
   // refused, so adding a file is caught as surely as editing one.
-  const mediaDir = join(dir, MEDIA_DIR)
-  if (existsSync(mediaDir)) {
-    const carried = new Set(manifest.blobs.filter((b) => b.included).map((b) => mediaPath(b.key)))
-    for (const entry of readdirSync(mediaDir, { recursive: true, withFileTypes: true })) {
-      if (!entry.isFile()) continue
-      const path = relative(dir, join(entry.parentPath, entry.name)).split(sep).join('/')
-      if (!carried.has(path))
-        problems.push({ file: path, message: 'this file is not listed in media.json' })
-    }
-  }
+  const listedMedia = new Set(manifest.blobs.filter((b) => b.included).map((b) => mediaPath(b.key)))
+  problems.push(...unlisted(dir, MEDIA_DIR, listedMedia, MEDIA_MANIFEST))
 
   // Every file the manifest says it carries has to be here, and has to be the
   // file the hash was taken over — the same rule as a blob's `included`.
@@ -796,11 +840,7 @@ export function loadBundle(dir: string): LoadedBundle {
       }
       files.set(path, file)
       // Code is a site's source, which is not only text.
-      read.push(
-        path.startsWith(`${BUNDLE_SECTIONS.code}/`)
-          ? { path, bytes: new Uint8Array(readFileSync(file)) }
-          : { path, text: readFileSync(file, 'utf8') },
-      )
+      covered.push({ path, as: path.startsWith(`${BUNDLE_SECTIONS.code}/`) ? 'pieces' : 'text' })
     }
   }
 
@@ -808,7 +848,7 @@ export function loadBundle(dir: string): LoadedBundle {
   // bundle's hash covers, so none has to be held in memory.
   const publicList = readPublicManifest(dir, manifest, problems)
   if (publicList) {
-    read.push({ path: PUBLIC_MANIFEST, text: publicList.text })
+    cover(PUBLIC_MANIFEST, publicList.text)
     manifest.publicFiles = publicList.files
     manifest.carries = { ...manifest.carries, public: publicList.files.map((f) => f.path).sort() }
     for (const { path, size, sha256 } of publicList.files) {
@@ -825,16 +865,8 @@ export function loadBundle(dir: string): LoadedBundle {
       files.set(path, file)
     }
   }
-  const publicDir = join(dir, BUNDLE_SECTIONS.public)
-  if (existsSync(publicDir)) {
-    const listed = new Set(publicList?.files.map((f) => f.path))
-    for (const entry of readdirSync(publicDir, { recursive: true, withFileTypes: true })) {
-      if (!entry.isFile()) continue
-      const path = relative(dir, join(entry.parentPath, entry.name)).split(sep).join('/')
-      if (!listed.has(path))
-        problems.push({ file: path, message: 'this file is not listed in public.json' })
-    }
-  }
+  const listedPublic = new Set(publicList?.files.map((f) => f.path))
+  problems.push(...unlisted(dir, BUNDLE_SECTIONS.public, listedPublic, PUBLIC_MANIFEST))
 
   // People are sealed bytes, opened only with the passphrase at install; here
   // they are only read, and counted in the hash like everything else.
@@ -850,7 +882,7 @@ export function loadBundle(dir: string): LoadedBundle {
     }
     const bytes = new Uint8Array(readFileSync(file))
     people.set(path, bytes)
-    read.push({ path, bytes })
+    cover(path, bytes)
   }
 
   const siteData = new Map<string, Uint8Array>()
@@ -865,7 +897,7 @@ export function loadBundle(dir: string): LoadedBundle {
     }
     const bytes = new Uint8Array(readFileSync(file))
     siteData.set(path, bytes)
-    read.push({ path, bytes })
+    cover(path, bytes)
   }
 
   if ((manifest.content === 'sealed' || manifest.people || manifest.siteData) && !manifest.seal)
@@ -890,15 +922,50 @@ export function loadBundle(dir: string): LoadedBundle {
       }
       const bytes = new Uint8Array(readFileSync(file))
       sealed.set(path, bytes)
-      read.push({ path, bytes })
+      cover(path, bytes)
     }
 
-  // Before shape: a truncated copy produces confusing field errors otherwise.
+  const parsed = new Map<string, { node: BundleNode | undefined; problems: BundleProblem[] }>()
+  // Only `nodes/` holds nodes: a carried section is a TypeScript file that has no business
+  // being parsed as one.
+  const takeNode = (path: string, text: string) => {
+    const found: BundleProblem[] = []
+    const node = parseNode(text, path, found)
+    if (node && nodePath(node.key) !== path)
+      found.push({
+        file: path,
+        message: `holds node ${node.key}, so it should be named after it`,
+      })
+    parsed.set(path, { node, problems: found })
+  }
+  const blobKeys = new Map([...blobs.keys()].map((key) => [mediaPath(key), key]))
+
   // The manifest and the package's identity are hashed too (story 306).
-  const integrity = bundleIntegrity(read, {
-    manifest: blankedManifest(manifestText, manifest.integrity),
-    ...(pkg ? { packageIdentity: packageIdentity(pkg) } : {}),
-  })
+  const integrity = bundleIntegrity(
+    covered.map((one) => ({
+      path: one.path,
+      feed: (hasher: Bun.CryptoHasher) => {
+        const { path } = one
+        const kept = held.get(path)
+        const blob = blobKeys.get(path)
+        if (kept !== undefined) hasher.update(kept)
+        else if (blob !== undefined) {
+          const own = new Bun.CryptoHasher('sha256')
+          hashFileInto(join(dir, path), hasher, own)
+          blobHashes.set(blob, own.digest('hex'))
+        } else if (path.startsWith('nodes/')) {
+          const text = readFileSync(join(dir, path), 'utf8')
+          hasher.update(text)
+          takeNode(path, text)
+        } else feedFrom(dir, one, hasher)
+      },
+    })),
+    {
+      manifest: blankedManifest(manifestText, manifest.integrity),
+      ...(pkg ? { packageIdentity: packageIdentity(pkg) } : {}),
+    },
+  )
+  // Said before what is wrong in a node: a truncated copy produces confusing field errors.
   if (!manifest.integrity)
     problems.push({
       file: MANIFEST_FILE,
@@ -910,18 +977,13 @@ export function loadBundle(dir: string): LoadedBundle {
       message: `integrity does not match the files (${manifest.integrity} vs ${integrity}) — the bundle is incomplete or was edited`,
     })
 
-  const nodes = read.flatMap((file) => {
-    // Only `nodes/` holds nodes. Blobs have no text, and a carried section is a
-    // TypeScript file that has no business being parsed as one.
-    if (file.text === undefined || !file.path.startsWith('nodes/')) return []
-    const node = parseNode(file.text, file.path, problems)
-    if (node && nodePath(node.key) !== file.path)
-      problems.push({
-        file: file.path,
-        message: `holds node ${node.key}, so it should be named after it`,
-      })
-    return node ? [node] : []
+  const nodes = nodeFiles.flatMap((name) => {
+    const read = parsed.get(`nodes/${name}`)
+    problems.push(...(read?.problems ?? []))
+    return read?.node ?? []
   })
+  parsed.clear()
+  held.clear()
 
   const seen = new Set<string>()
   for (const node of nodes) {
@@ -935,11 +997,39 @@ export function loadBundle(dir: string): LoadedBundle {
     manifest.siteData !== undefined
   const set: ContentSet = { manifest, nodes, ...(isSealed ? { sealed: true } : {}) }
   problems.push(...mediaOwnershipProblems(set))
+
+  const publicFiles = publicList?.files ?? []
+  const unchanged = () => {
+    try {
+      const pkgNow = pkg ? readPackage(dir, []) : undefined
+      return (
+        Boolean(pkg) === existsSync(join(dir, PACKAGE_FILE)) &&
+        listNodes().length === nodeFiles.length &&
+        bundleIntegrity(
+          covered.map((one) => ({
+            path: one.path,
+            feed: (hasher: Bun.CryptoHasher) => feedFrom(dir, one, hasher),
+          })),
+          {
+            manifest: blankedManifest(readFileSync(manifestFile, 'utf8'), manifest.integrity),
+            ...(pkgNow ? { packageIdentity: packageIdentity(pkgNow) } : {}),
+          },
+        ) === integrity &&
+        publicFiles.every(({ path, sha256 }) => hashFile(join(dir, path)) === sha256) &&
+        unlisted(dir, MEDIA_DIR, listedMedia, MEDIA_MANIFEST).length === 0 &&
+        unlisted(dir, BUNDLE_SECTIONS.public, listedPublic, PUBLIC_MANIFEST).length === 0
+      )
+    } catch {
+      return false
+    }
+  }
   return {
     set,
     problems,
     blobs,
+    blobHashes,
     files,
+    unchanged,
     ...(manifest.people ? { people: { block: manifest.people, files: people } } : {}),
     ...(manifest.siteData ? { siteData: { block: manifest.siteData, files: siteData } } : {}),
     ...(manifest.content === 'sealed' ? { sealedValues: sealed } : {}),
@@ -952,7 +1042,7 @@ export interface OpenedBundle {
   people: BundlePeople | undefined
   /** The site's and bundles' own tables; left sealed, as the people are, by `withoutPeople`. */
   siteData: SiteDataTable[] | undefined
-  /** A carried media file's bytes as they were exported. */
+  /** A carried media file's bytes as they were exported, once they are found to be those checked. */
   openBlob: (key: string, bytes: Uint8Array) => Uint8Array
 }
 
@@ -969,12 +1059,13 @@ export function openBundle(
   const set = loaded.set
   if (!set) throw new Error('The bundle could not be read, so there is nothing to open.')
   const params = set.manifest.seal
+  const checked = (key: string, bytes: Uint8Array) => checkedBlob(loaded, key, bytes)
   if (!set.sealed || !params)
-    return { set, people: undefined, siteData: undefined, openBlob: (_key, bytes) => bytes }
+    return { set, people: undefined, siteData: undefined, openBlob: checked }
   // People left behind need no passphrase when nothing else is sealed.
   if (options.withoutPeople && set.manifest.content !== 'sealed') {
     const { sealed: _sealed, ...open } = set
-    return { set: open, people: undefined, siteData: undefined, openBlob: (_key, bytes) => bytes }
+    return { set: open, people: undefined, siteData: undefined, openBlob: checked }
   }
   const key = unlock(passphrase ?? '', params)
   const nodes = set.nodes.map((node) => {
@@ -1017,6 +1108,7 @@ export function openBundle(
     set: { ...rest, nodes, ...(people ? { people } : {}), ...(siteData ? { siteData } : {}) },
     people,
     siteData,
-    openBlob: (blob, bytes) => (sealedBlobs ? openBytes(key, mediaPath(blob), bytes) : bytes),
+    openBlob: (blob, bytes) =>
+      sealedBlobs ? openBytes(key, mediaPath(blob), checked(blob, bytes)) : checked(blob, bytes),
   }
 }

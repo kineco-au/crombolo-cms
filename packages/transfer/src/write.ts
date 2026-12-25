@@ -11,6 +11,7 @@
  * `read(write(x))` must equal `x` — the tests hold it to that.
  */
 
+import { readFileSync } from 'node:fs'
 import {
   BUNDLE_FORMAT_VERSION,
   BUNDLE_SECTIONS,
@@ -25,7 +26,7 @@ import {
   type ContentSet,
 } from './model.ts'
 import { type BundlePeople, sealPeople } from './people.ts'
-import { PUBLIC_MANIFEST, type PublicSource, writePublicManifest } from './public.ts'
+import { hashFileInto, PUBLIC_MANIFEST, type PublicSource, writePublicManifest } from './public.ts'
 import { type Seal, sealBytes } from './seal.ts'
 import { type SiteDataTable, sealSiteData } from './site-data.ts'
 
@@ -36,8 +37,37 @@ export interface BundleFile {
   text?: string
   /** A media file's bytes; `text` and `bytes` are never both set. */
   bytes?: Uint8Array
-  /** A public file, copied from disk in place of `text` or `bytes`; never in the bundle's hash. */
+  /** A file copied from disk in place of `text` or `bytes`. A public file is never in the bundle's hash. */
   source?: string
+  /** A media file's `source`, which the bundle's hash covers: its own SHA-256. */
+  sha256?: string
+}
+
+/** A media file left on disk: hashed from there, and copied by whoever writes the bundle. */
+export interface MediaOnDisk {
+  source: string
+  size: number
+  sha256: string
+}
+
+/** One file of a bundle as its hash takes it, or how to feed it in. */
+export type HashedFile =
+  | (Pick<BundleFile, 'path'> & { feed: (hasher: Bun.CryptoHasher) => void })
+  | BundleFile
+
+function feedFile(hasher: Bun.CryptoHasher, file: HashedFile): void {
+  if ('feed' in file) {
+    file.feed(hasher)
+    return
+  }
+  if (file.source === undefined) {
+    hasher.update(file.bytes ?? (file.text as string))
+    return
+  }
+  const own = new Bun.CryptoHasher('sha256')
+  hashFileInto(file.source, hasher, own)
+  if (own.digest('hex') !== file.sha256)
+    throw new Error(`${file.source} changed while the bundle was being built.`)
 }
 
 const json = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`
@@ -326,7 +356,7 @@ export const BUNDLE_TYPE_MISSING =
  * it catches an edit, not a forger; only a signature does that (story 060).
  */
 export function bundleIntegrity(
-  files: readonly BundleFile[],
+  files: readonly HashedFile[],
   trailer: { manifest: string; packageIdentity?: string },
 ): string {
   const hasher = new Bun.CryptoHasher('sha256')
@@ -334,7 +364,7 @@ export function bundleIntegrity(
     if (file.path === MANIFEST_FILE || file.path === PACKAGE_FILE) continue
     hasher.update(file.path)
     hasher.update('\0')
-    hasher.update(file.bytes ?? (file.text as string))
+    feedFile(hasher, file)
     hasher.update('\n')
   }
   updateTrailer(hasher, trailer)
@@ -432,19 +462,21 @@ function withoutContent(node: BundleNode): BundleNode {
  */
 export function writeBundle(
   set: ContentSet,
-  blobs: ReadonlyMap<string, Uint8Array> = new Map(),
+  blobs: ReadonlyMap<string, Uint8Array | MediaOnDisk> = new Map(),
   sections: readonly BundleFile[] = [],
   options: WriteOptions = {},
 ): BundleFile[] {
-  const sizes = new Map([...blobs].map(([key, bytes]) => [key, bytes.length]))
+  const sizes = new Map(
+    [...blobs].map(([key, file]) => [key, 'source' in file ? file.size : file.length]),
+  )
   const planned = planBundle(set, sizes, sections, options)
   const carried: BundleFile[] = planned.blobs.map((key) => {
     const path = mediaPath(key)
-    const bytes = blobs.get(key) as Uint8Array
-    return {
-      path,
-      bytes: planned.sealing && options.seal ? sealBytes(options.seal.key, path, bytes) : bytes,
-    }
+    const file = blobs.get(key) as Uint8Array | MediaOnDisk
+    const seal = planned.sealing ? options.seal : undefined
+    if ('source' in file && !seal) return { path, source: file.source, sha256: file.sha256 }
+    const bytes = 'source' in file ? readFileSync(file.source) : file
+    return { path, bytes: seal ? sealBytes(seal.key, path, bytes) : bytes }
   })
   const manifest = {
     ...planned.manifest,

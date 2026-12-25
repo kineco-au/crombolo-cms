@@ -28,17 +28,24 @@ export const isPublicPath = (path: string): boolean => {
   return top === BUNDLE_SECTIONS.public && rest.length > 0 && isPlainFilePath(path)
 }
 
-/** A file's SHA-256, read a piece at a time. */
-export function hashFile(file: string): string {
-  const hasher = new Bun.CryptoHasher('sha256')
-  const piece = new Uint8Array(1024 * 1024)
+let piece: Uint8Array | undefined
+
+/** Reads a file into each hash, a piece at a time. */
+export function hashFileInto(file: string, ...hashers: Bun.CryptoHasher[]): void {
+  piece ??= new Uint8Array(256 * 1024)
   const fd = openSync(file, 'r')
   try {
     for (let read = readSync(fd, piece); read > 0; read = readSync(fd, piece))
-      hasher.update(piece.subarray(0, read))
+      for (const hasher of hashers) hasher.update(piece.subarray(0, read))
   } finally {
     closeSync(fd)
   }
+}
+
+/** A file's SHA-256, read a piece at a time. */
+export function hashFile(file: string): string {
+  const hasher = new Bun.CryptoHasher('sha256')
+  hashFileInto(file, hasher)
   return hasher.digest('hex')
 }
 
