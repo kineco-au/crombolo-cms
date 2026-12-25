@@ -129,9 +129,9 @@ async function nameInDefault(db: Db, no: boolean): Promise<void> {
         'c.node_id',
         'l.id as language_id',
         'n.text as name',
-        eb.val(yes).as('available'),
-        eb.val(no).as('edited'),
-        eb.val(no).as('published'),
+        eb.lit(yes).as('available'),
+        eb.lit(no).as('edited'),
+        eb.lit(no).as('published'),
       ]),
     )
     .execute()

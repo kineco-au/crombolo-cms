@@ -150,6 +150,19 @@ describe(`media types and languages that change (${dialectUnderTest})`, () => {
     expect((await s.shown(DE)).tree).toBe(`Hours=${src}`)
   })
 
+  test('and so when it is changed in the back office', async () => {
+    const s = await site({ varies: true })
+    const key = await s.create({ [EN]: 'Hours' }, [await s.file(EN, 'en.png')])
+    await s.page(await s.everywhere([key]))
+    expect((await s.shown(DE)).tree).toContain('Hours')
+    const id = await s.typeKey('brochure', 'media')
+    const type = await s.h.json<Record<string, unknown>>(`${V1}/media-type/${id}`)
+    expect(type.leaveOutWhereMissing).toBe(false)
+    await s.done(await s.h.put(`${V1}/media-type/${id}`, { ...type, leaveOutWhereMissing: true }))
+    expect((await s.shown(DE)).tree).toBe('')
+    expect((await s.shown(EN)).tree).toContain('Hours')
+  })
+
   test('a language made mandatory is asked for at the next save, and shown until then', async () => {
     const s = await site({ varies: true })
     const key = await s.create({ [EN]: 'Hours' }, [await s.file(EN, 'en.png')])

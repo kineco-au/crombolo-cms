@@ -116,6 +116,45 @@ describe(`media by language on pages (${dialectUnderTest})`, () => {
     expect(names(german.tree)).toEqual(['Drei', 'Eins'])
   })
 
+  test('a required picker whose only item is left out is published, and shows nothing', async () => {
+    const s = await mediaLanguageSite({
+      type: { varies: true, leaveOut: true },
+      files: {
+        'components/content-types/home.type.ts': `import {
+  imageMediaPicker, multipleMediaPicker, pageType,
+} from '@crombolo/crombolo/schema'
+
+export const home = pageType({
+  name: 'Home',
+  allowAtRoot: true,
+  variesByCulture: true,
+  properties: {
+    one: { type: imageMediaPicker, name: 'One', mandatory: true },
+    several: { type: multipleMediaPicker, name: 'Several', mandatory: true },
+  },
+})
+`,
+        'components/content-types/home.tsx': `export default async function Home({ model }) {
+  const one = await model.value('one')
+  const several = await model.media('several')
+  return (
+    <main>
+      <i id="one">{one ? one.name : 'none'}</i>
+      <i id="several">{several.length}</i>
+    </main>
+  )
+}
+`,
+      },
+    })
+    open.push(s)
+    const key = await item(s, { [EN]: 'Hours' })
+    const { one, several } = await s.everywhere([key])
+    await s.page({ one, several })
+    expect(await s.shown(EN)).toEqual({ one: 'Hours', several: '1' })
+    expect(await s.shown(DE)).toEqual({ one: 'none', several: '0' })
+  })
+
   test('a page that does not vary shows media in the language of its address', async () => {
     const s = await site(true)
     const key = await item(s, { [EN]: 'Hours', [DE]: 'Zeiten' })

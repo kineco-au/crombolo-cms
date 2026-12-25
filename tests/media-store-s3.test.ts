@@ -4,105 +4,10 @@
  * a request it is not signed for.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { type S3MediaStoreOptions, s3MediaStore } from '@crombolo/server'
+import { s3MediaStore } from '@crombolo/server'
+import { s3Service, stopStores, s3StoreOn as storeOn } from './support/media-stores.ts'
 
-interface Stored {
-  bytes: Uint8Array<ArrayBuffer>
-  contentType: string
-  etag: string
-}
-
-const escapeXml = (value: string) =>
-  value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
-
-/** The S3 API, as much of it as the store uses, path-style, for bucket `media`. */
-function s3Service(pageSize = 1000) {
-  const objects = new Map<string, Stored>()
-  const seen: string[] = []
-  let version = 0
-  const server = Bun.serve({
-    port: 0,
-    async fetch(request) {
-      const url = new URL(request.url)
-      seen.push(`${request.method} ${url.pathname}`)
-      const auth = request.headers.get('authorization') ?? ''
-      if (!auth.startsWith('AWS4-HMAC-SHA256 Credential=right/'))
-        return new Response(
-          '<?xml version="1.0"?><Error><Code>AccessDenied</Code><Message>Access Denied</Message></Error>',
-          { status: 403, headers: { 'content-type': 'application/xml' } },
-        )
-      const [, bucket, ...rest] = url.pathname.split('/')
-      if (bucket !== 'media') return new Response(null, { status: 404 })
-      const key = decodeURIComponent(rest.join('/'))
-      if (request.method === 'GET' && url.searchParams.get('list-type') === '2') {
-        const prefix = url.searchParams.get('prefix') ?? ''
-        const all = [...objects.keys()].filter((k) => k.startsWith(prefix)).sort()
-        const from = Number(url.searchParams.get('continuation-token') ?? 0)
-        const page = all.slice(from, from + pageSize)
-        const truncated = from + pageSize < all.length
-        return new Response(
-          `<?xml version="1.0" encoding="UTF-8"?><ListBucketResult><Name>media</Name><Prefix>${escapeXml(prefix)}</Prefix><KeyCount>${page.length}</KeyCount><MaxKeys>${pageSize}</MaxKeys><IsTruncated>${truncated}</IsTruncated>${truncated ? `<NextContinuationToken>${from + pageSize}</NextContinuationToken>` : ''}${page
-            .map(
-              (k) =>
-                `<Contents><Key>${escapeXml(k)}</Key><Size>${objects.get(k)?.bytes.byteLength}</Size></Contents>`,
-            )
-            .join('')}</ListBucketResult>`,
-          { headers: { 'content-type': 'application/xml' } },
-        )
-      }
-      const object = objects.get(key)
-      switch (request.method) {
-        case 'PUT': {
-          const bytes = new Uint8Array(await request.arrayBuffer())
-          const etag = `"etag-${++version}"`
-          objects.set(key, {
-            bytes,
-            contentType: request.headers.get('content-type') ?? '',
-            etag,
-          })
-          return new Response(null, { status: 200, headers: { etag } })
-        }
-        case 'HEAD':
-        case 'GET':
-          if (!object)
-            return new Response(
-              request.method === 'HEAD'
-                ? null
-                : '<?xml version="1.0"?><Error><Code>NoSuchKey</Code><Message>The specified key does not exist.</Message></Error>',
-              { status: 404 },
-            )
-          return new Response(request.method === 'HEAD' ? null : object.bytes, {
-            headers: {
-              'content-length': String(object.bytes.byteLength),
-              'content-type': object.contentType,
-              etag: object.etag,
-            },
-          })
-        case 'DELETE':
-          objects.delete(key)
-          return new Response(null, { status: 204 })
-      }
-      return new Response(null, { status: 405 })
-    },
-  })
-  servers.push(server)
-  return { objects, seen, endpoint: `http://127.0.0.1:${server.port}` }
-}
-
-const servers: Array<ReturnType<typeof Bun.serve>> = []
-afterEach(() => {
-  while (servers.length > 0) servers.pop()?.stop(true)
-})
-
-const storeOn = (endpoint: string, extra: Partial<S3MediaStoreOptions> = {}) =>
-  s3MediaStore({
-    bucket: 'media',
-    region: 'us-east-1',
-    endpoint,
-    accessKeyId: 'right',
-    secretAccessKey: 'secret',
-    ...extra,
-  })
+afterEach(stopStores)
 
 const bytesOf = (text: string) => new TextEncoder().encode(text)
 
