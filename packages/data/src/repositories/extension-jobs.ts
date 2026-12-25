@@ -10,12 +10,13 @@ export type ExtensionJobKind = 'install' | 'upgrade' | 'remove'
 
 /**
  * Under way: `asking`, not accepted yet; `working`, accepted; `ready`, the host is done and
- * Crombolo's part goes on; `restarting`. The rest are ends.
+ * what arrived is checked; `finishing`, granted or being taken out; `restarting`. The rest are ends.
  */
 export type ExtensionJobState =
   | 'asking'
   | 'working'
   | 'ready'
+  | 'finishing'
   | 'restarting'
   | 'done'
   | 'refused'
@@ -255,6 +256,7 @@ export class ExtensionJobRepository {
       at: Date
       by?: string | null
       reasons?: readonly string[]
+      message?: string | null
       /** What was agreed without what must not outlast the job, such as a setting kept secret. */
       agreed: unknown
       carried?: unknown
@@ -267,6 +269,7 @@ export class ExtensionJobRepository {
         ended_at: DbDate.toDb(end.at),
         ended_by: end.by?.slice(0, 255) ?? null,
         reasons: JSON.stringify(end.reasons ?? []),
+        ...(end.message !== undefined ? { message: end.message } : {}),
         agreed: JSON.stringify(end.agreed),
         ...(end.carried !== undefined ? { carried: JSON.stringify(end.carried) } : {}),
         open_id: null,

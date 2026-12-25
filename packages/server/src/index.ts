@@ -149,6 +149,14 @@ export {
   removeExtension,
 } from './extension-install.ts'
 export {
+  EXTENSION_JOBS,
+  EXTENSION_JOBS_EVENT,
+  type ExtensionJobView,
+  giveUpJob,
+  hostText,
+  jobsIn,
+} from './extension-jobs.ts'
+export {
   type ExtensionOffer,
   extensionFieldFindings,
   extensionFieldProblem,
