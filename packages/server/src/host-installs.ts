@@ -15,6 +15,7 @@ import {
 } from '@crombolo/backoffice-host'
 import { LEVEL_WORDS, levelOf, USER_DELEGATE } from '@crombolo/backoffice-host/registry'
 import {
+  AccessPageError,
   type Db,
   ExtensionJobRepository,
   type ExtensionJobRow,
@@ -48,8 +49,10 @@ import {
 import type { ExtensionLock } from './extension-lock.ts'
 import {
   extensionInstallProblem,
+  openableBy,
   placeRootAlone,
   removeExtensionItems,
+  rootInUse,
   rootSummary,
   shippedPagesIn,
 } from './extension-root.ts'
@@ -300,7 +303,10 @@ export function createHostInstalls(shared: Shared, options: HostOptions): HostIn
   }
 
   /** The content its install added, put back; what to say where it could not be. */
-  const contentPutBack = async (packageName: string): Promise<string | undefined> => {
+  const contentPutBack = async (
+    packageName: string,
+    alongside: readonly string[],
+  ): Promise<string | undefined> => {
     try {
       const run = await new TransferRunRepository(db).appliedForPackage(packageName)
       if (!run) return undefined
@@ -308,6 +314,7 @@ export function createHostInstalls(shared: Shared, options: HostOptions): HostIn
       const reverted = await revertRun(db, run.id, {
         nodeId: config.nodeId,
         backOfficePath: config.backOfficePath,
+        alongside,
       })
       if (!reverted.runId)
         return `Its content could not be put back: ${reverted.check.findings.map((finding) => finding.message).join('; ')}.`
@@ -331,7 +338,8 @@ export function createHostInstalls(shared: Shared, options: HostOptions): HostIn
       return hold.change({ carried })
     }
     if (agreed.dropContent && !carried.content) {
-      const problem = await contentPutBack(job.packageName)
+      const root = await rootSummary(db, id)
+      const problem = await contentPutBack(job.packageName, root ? [root.key] : [])
       if (!(await keep({ content: true, notes: problem ? [problem] : [] }))) return { lost: true }
     }
     if (carried.root === undefined) {
@@ -343,7 +351,11 @@ export function createHostInstalls(shared: Shared, options: HostOptions): HostIn
     }
     await bundleGrants.forget(id)
     await new ExtensionSettingRepository(db).forget(id)
-    await removeExtensionItems(db, config, id)
+    // Story 816: a page came to use one of its pages since it was asked for.
+    await removeExtensionItems(db, config, id).catch((error: unknown) => {
+      if (!(error instanceof AccessPageError)) throw error
+      carried = { ...carried, root: `Its pages are still here. ${error.message}` }
+    })
     const purged = agreed.dropData ? await shared.dropData(id) : undefined
     if (agreed.dropData) rmSync(homeOf(id), { recursive: true, force: true })
     await shared.startedNow(id)
@@ -534,15 +546,22 @@ export function createHostInstalls(shared: Shared, options: HostOptions): HostIn
       const run = dropContent
         ? await new TransferRunRepository(db).appliedForPackage(name)
         : undefined
+      const mayOpen = openableBy(actor)
       if (run) {
         await askOfRevert(db, config, run.id)
-        const { outstanding } = await checkRevert(db, run.id)
+        const root = pkg ? await rootSummary(db, pkg.id) : undefined
+        const { outstanding } = await checkRevert(db, run.id, {
+          mayOpen,
+          ...(root ? { alongside: [root.key] } : {}),
+        })
         if (outstanding.length > 0)
           return {
             ok: false,
             message: `${name}'s content could not be put back, so it was not removed: ${outstanding.map((finding) => finding.message).join('; ')}`,
           }
       }
+      const used = pkg && !run ? await rootInUse(db, pkg.id, mayOpen) : undefined
+      if (used) return { ok: false, message: `${name} was not removed. ${used}` }
       return begun(actor, {
         kind: 'remove',
         extensionId: (pkg?.id ?? left?.extensionId) as string,

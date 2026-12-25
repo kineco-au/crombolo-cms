@@ -20,6 +20,7 @@ import {
 } from '@crombolo/backoffice-host/registry'
 import type { SiteForms } from '@crombolo/core'
 import {
+  AccessPageError,
   appendCacheInstruction,
   ContentTypeRepository,
   type Db,
@@ -68,9 +69,11 @@ import {
 import { importedBySite } from './extension-process.ts'
 import {
   extensionInstallProblem,
+  openableBy,
   placeRootAlone,
   type RootSummary,
   removeExtensionItems,
+  rootInUse,
   rootSummary,
   shippedPagesIn,
   type UpgradeChanges,
@@ -742,14 +745,23 @@ export function createBundleAdmin(options: {
           ok: false,
           message: `${name} is wired in the site's crombolo.config.ts, as the site's own code: take it out of \`bundles\` and deploy that first.`,
         }
+      const mayOpen = openableBy(actor)
+      const root = id ? await rootSummary(db, id) : undefined
+      // Story 816: before anything goes. With its content going too, the two are asked as one.
+      const run = dropContent
+        ? await new TransferRunRepository(db).appliedForPackage(name)
+        : undefined
+      const used = id && !run ? await rootInUse(db, id, mayOpen) : undefined
+      if (used) return { ok: false, message: `${name} was not removed. ${used}` }
       // The order is the story's: content, stop, revoke, files, then data.
       if (dropContent) {
-        const run = await new TransferRunRepository(db).appliedForPackage(name)
         if (run) {
           await askOfRevert(db, config, run.id)
           const reverted = await revertRun(db, run.id, {
             nodeId: config.nodeId,
             backOfficePath: config.backOfficePath,
+            mayOpen,
+            ...(root ? { alongside: [root.key] } : {}),
           })
           if (!reverted.runId)
             return {
@@ -773,7 +785,14 @@ export function createBundleAdmin(options: {
       const outcome = await marketplace.uninstall(name)
       if (!outcome.ok) return outcome
       // Story 459: its root and what is under it go to the recycle bin; its types wait for it.
-      const binned = id ? await removeExtensionItems(db, config, id) : undefined
+      let rootLeft: string | undefined
+      const binned = id
+        ? await removeExtensionItems(db, config, id).catch(async (error: unknown) => {
+            if (!(error instanceof AccessPageError)) throw error
+            rootLeft = `Its pages are still here. ${await error.said(mayOpen)}`
+            return undefined
+          })
+        : undefined
       let dropped: string[] = []
       let roleLeft: string | undefined
       if (id && options.dropData) {
@@ -801,7 +820,7 @@ export function createBundleAdmin(options: {
         ...(binned ? { root: binned } : {}),
         message: [
           outcome.message,
-          binned ? binnedLine(binned) : '',
+          binned ? binnedLine(binned) : (rootLeft ?? ''),
           options.dropData
             ? dropped.length > 0
               ? `Its data was deleted: ${dropped.join(', ')}.`
@@ -944,6 +963,8 @@ export function createBundleAdmin(options: {
           ok: false,
           message: `${pkg.name} is still installed: its root goes when it is removed.`,
         }
+      const used = await rootInUse(db, id, openableBy(actor))
+      if (used) return { status: 409, ok: false, message: used }
       const binned = await removeExtensionItems(db, config, id)
       if (!binned) return { status: 200, ok: true, message: `"${id}" owns no root here.` }
       await audit(actor, 'Remove root', id, binned.path)

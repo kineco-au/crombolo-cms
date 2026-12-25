@@ -10,13 +10,19 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join, sep } from 'node:path'
 import { discoverBundles } from '@crombolo/backoffice-host/registry'
+import { normaliseUuid } from '@crombolo/core'
 import {
   currentSchemaState,
   type Db,
   DocumentRepository,
+  inChunks,
+  inTheWay,
+  NodeRepository,
+  type NodeRow,
   ObjectTypes,
   type ServedLanguage,
   TransferRunRepository,
+  watchAccessPages,
 } from '@crombolo/data'
 import { loadSchemaDirectory, syncSchema } from '@crombolo/schema'
 import type { BundleManifest, ContentSet } from '@crombolo/transfer'
@@ -71,7 +77,9 @@ export interface PrunedNode {
 /**
  * Takes out what the site has and the file does not: the topmost of each such
  * branch, recycled or deleted, inside the caller's transaction. Answers what
- * was recycled, for the run to record so its revert can bring it back.
+ * was recycled, for the run to record so its revert can bring it back, and the
+ * rest of a `replace-all`, for once the file's pages are in: pages that one it
+ * keeps signs in on until the file gives it another (story 816).
  */
 export async function pruneSite(
   tx: Db,
@@ -80,11 +88,13 @@ export async function pruneSite(
   nodeId: string,
   /** Story 669: pages a workflow covers, kept with every page above them. */
   keep: ReadonlySet<string> = new Set(),
-): Promise<PrunedNode[]> {
+): Promise<{ pruned: PrunedNode[]; finish: () => Promise<void> }> {
   const inFile = new Set(set.nodes.map((node) => node.key.toLowerCase()))
   const state = await currentSchemaState(tx)
   const nodeState = { version: state.version, revision: state.revision }
   const pruned: PrunedNode[] = []
+  const nothingLeftWithout = await watchAccessPages(tx)
+  const later: Array<() => Promise<unknown>> = []
   for (const { objectType, kind } of PRUNED_KINDS) {
     const rows = await tx.q
       .selectFrom('node')
@@ -104,14 +114,24 @@ export async function pruneSite(
     // The top of each branch: recycling or deleting it takes its children too.
     const tops = leaving.filter((row) => !leavingIds.has(Number(row.parent_id)))
     const repo = new DocumentRepository(tx, { kind, nodeState, nodeId, inTreeLock: true })
+    const used =
+      mode === 'replace-all' && kind === 'document'
+        ? await pagesInUse(
+            tx,
+            tops.map((row) => String(row.unique_id)),
+          )
+        : new Set<string>()
     for (const row of tops) {
       const key = String(row.unique_id)
       if (mode === 'replace-all') {
-        await repo.delete(key)
+        if (used.has(normaliseUuid(key))) {
+          await repo.moveToRecycleBin(key, { accessChecked: true })
+          later.push(() => repo.delete(key))
+        } else await repo.delete(key, { accessChecked: true })
         continue
       }
       const markers = await repo.eventMarkers(key)
-      await repo.moveToRecycleBin(key)
+      await repo.moveToRecycleBin(key, { accessChecked: true })
       pruned.push({
         key,
         kind,
@@ -121,7 +141,20 @@ export async function pruneSite(
       })
     }
   }
-  return pruned
+  return {
+    pruned,
+    async finish() {
+      await nothingLeftWithout()
+      for (const remove of later) await remove()
+    },
+  }
+}
+
+/** Those of `keys` a page that stays has as its sign-in or no-access page. */
+async function pagesInUse(tx: Db, keys: readonly string[]): Promise<Set<string>> {
+  const nodes: NodeRow[] = []
+  for (const some of inChunks(keys)) nodes.push(...(await new NodeRepository(tx).byKeys(some)))
+  return new Set((await inTheWay(tx, 'delete', nodes)).map((page) => page.of))
 }
 
 /** Records what a replace recycled on its run, so `site revert` brings it back. */

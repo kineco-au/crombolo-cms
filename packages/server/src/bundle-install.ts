@@ -26,6 +26,7 @@ import {
 } from '@crombolo/backoffice-host/registry'
 import { normaliseUuid, ObjectTypes, type WorkflowKind } from '@crombolo/core'
 import {
+  AccessPageError,
   answersByNode,
   ChangeRepository,
   currentSchemaState,
@@ -1254,7 +1255,7 @@ async function installBundleContentAs(
           // Story 383: replacing a site that holds pages is a change marked as replacing everything.
           const replacing = replace ? await new ChangeRepository(tx).holdsPages() : false
           if (staged) await filesInTheWay(tx, stagedWrites(config, staged))
-          const pruned = replace ? await pruneSite(tx, set, replace, config.nodeId) : []
+          const prune = replace ? await pruneSite(tx, set, replace, config.nodeId) : undefined
           if (staged?.next.schema || (staged?.next.components && carriesTypes)) {
             const report = await syncSchemaDirectory(
               tx,
@@ -1307,7 +1308,8 @@ async function installBundleContentAs(
           })
           if (!imported.runId) throw new InstallRefused([], imported)
           if (extension) await recordExtensionItems(tx, extension, shippedPages, carried)
-          await recordPruned(tx, imported.runId, pruned)
+          await prune?.finish()
+          await recordPruned(tx, imported.runId, prune?.pruned ?? [])
           if (replacing) await new ChangeRepository(tx).markReplacing(imported.runId)
           // Story 731: a copy holds the changes the site it was taken from held.
           if (manifest.scope === 'site' && manifest.heldChanges)
@@ -1318,6 +1320,8 @@ async function installBundleContentAs(
     )
   } catch (error) {
     await undoStage()
+    // Story 816: only a replace asks, of a site its operator has the whole of.
+    if (error instanceof AccessPageError) return refuse([await error.said('everyone')], backup)
     if (!(error instanceof InstallRefused)) throw error
     if (!error.result) return refuse(error.problems, backup)
     await writeReport(db, error.result.check.findings, { source: 'transfer', scope: manifest.id })

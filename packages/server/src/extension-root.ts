@@ -23,6 +23,7 @@ import {
   uuidV5,
 } from '@crombolo/core'
 import {
+  AccessPageError,
   appendCacheInstruction,
   appliedValueKey,
   ContentAppliedRepository,
@@ -238,7 +239,13 @@ export async function placeExtensionRoot(
       problem: `${pkg.name} cannot be installed at ${root.path}: no page answers ${parentPath}, which its root page goes under.`,
     }
   if (existing) {
-    await repo.restore(key, parent.node.key)
+    try {
+      await repo.restore(key, parent.node.key)
+    } catch (error) {
+      if (!(error instanceof AccessPageError)) throw error
+      const why = await error.said(async (page) => page === normaliseUuid(key))
+      return { problem: `${pkg.name} cannot be installed at ${root.path}. ${why}` }
+    }
     return { node: (await nodes.byKey(key)) as NodeRow }
   }
   const type = await new ContentTypeRepository(tx).byAlias(root.type)
@@ -580,20 +587,48 @@ export async function rootSummary(db: Db, extensionId: string): Promise<RootSumm
 /**
  * Story 459: removing an extension sends its root and everything under it to the recycle
  * bin, and marks what it owns removed, its types kept until the bin holds none of their
- * content. Answers the root it sent there, if any.
+ * content. Answers the root it sent there, if any; throws `AccessPageError`, with nothing
+ * removed, where a page outside it signs in on one of its pages.
  */
 export async function removeExtensionItems(
   db: Db,
   config: CromboloConfig,
   extensionId: string,
 ): Promise<RootSummary | undefined> {
-  const summary = await rootSummary(db, extensionId)
-  const items = new ExtensionItemRepository(db)
-  await items.remove(extensionId)
-  if (summary)
-    await new DocumentRepository(db, { nodeId: config.nodeId }).moveToRecycleBin(summary.key)
+  const summary = await new DocumentRepository(db, { nodeId: config.nodeId }).atomically(
+    async (pages, tx) => {
+      const root = await rootSummary(tx, extensionId)
+      if (root) await pages.moveToRecycleBin(root.key)
+      await new ExtensionItemRepository(tx).remove(extensionId)
+      return root
+    },
+  )
   await sweepExtensionTypes(db, config)
   return summary
+}
+
+/** The pages a refusal may name to who manages extensions: an administrator's all, or none. */
+export const openableBy = (actor: { isAdmin: boolean; source: 'request' | 'cli' }) =>
+  actor.isAdmin || actor.source === 'cli' ? ('everyone' as const) : async () => false
+
+/**
+ * Story 816: why an extension's root may not go, one of its pages being the sign-in or
+ * no-access page of one that stays, named where this person may open it.
+ */
+export async function rootInUse(
+  db: Db,
+  extensionId: string,
+  mayOpen: Parameters<AccessPageError['said']>[0],
+): Promise<string | undefined> {
+  const root = await rootSummary(db, extensionId)
+  if (!root) return undefined
+  try {
+    await new DocumentRepository(db).assertAccess('trash', [root.key])
+    return undefined
+  } catch (error) {
+    if (error instanceof AccessPageError) return error.said(mayOpen)
+    throw error
+  }
 }
 
 /** The file defining a type in the site, found by its key. */
