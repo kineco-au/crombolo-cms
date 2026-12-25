@@ -140,9 +140,7 @@ describe(`a file for each language (${dialectUnderTest})`, () => {
     const [one, two] = [await make('one'), await make('two')]
     await s.done(await s.h.put(`${V1}/media/${one}/move-to-recycle-bin`, {}))
     expect(placed(s)).toHaveLength(4)
-    await s.done(
-      await s.h.put(`${V1}/recycle-bin/media/${one}/restore`, { target: null }),
-    )
+    await s.done(await s.h.put(`${V1}/recycle-bin/media/${one}/restore`, { target: null }))
     expect(await s.served(await s.src(one, DE))).toBe(200)
     await s.done(await s.h.del(`${V1}/media/${one}`))
     expect(placed(s)).toEqual(['two-de.png', 'two.png'])

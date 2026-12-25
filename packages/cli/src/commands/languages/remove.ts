@@ -6,6 +6,7 @@ import { CliError } from '../../errors.ts'
 import { acceptFlag } from '../../support/accept.ts'
 import { setupFileEdit } from '../../support/setup-edit.ts'
 import {
+  mediaIn,
   pagesIn,
   siteDefinitions,
   withDatabase,
@@ -44,6 +45,15 @@ export default class LanguagesRemove extends BaseCommand {
         `${args.iso} was not removed: ${pages} page(s) have a version in it.`,
         {
           hint: 'Removing a language deletes its translations. Remove those versions first, if they are to go.',
+        },
+      )
+    const media = (await withExisting(config, (db) => mediaIn(db, args.iso))) ?? 0
+    if (media > 0)
+      throw new CliError(
+        'refused',
+        `${args.iso} was not removed: ${media} media item(s) are in it.`,
+        {
+          hint: 'Removing a language deletes their names and files in it. Remove those first, if they are to go.',
         },
       )
     const outcome = await commitDefinitionEdit(

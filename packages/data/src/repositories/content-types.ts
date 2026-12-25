@@ -945,12 +945,17 @@ export class ContentTypeRepository {
         since_version: aggregate.sinceVersion ?? null,
       }
       let startsVarying = false
+      // Media left out of a language, or shown there after all: what is kept is out of date.
+      let changesFallback = false
       if (existing && aggregate.variesByCulture && !this.#copiesOf) {
         const before = await tx.q
           .selectFrom('content_type')
-          .select('variations')
+          .select(['variations', 'leave_out_where_missing'])
           .where('node_id', '=', nodeId)
           .executeTakeFirst()
+        changesFallback =
+          aggregate.leaveOutWhereMissing !== undefined &&
+          aggregate.leaveOutWhereMissing !== fromDbBool(before?.leave_out_where_missing)
         startsVarying = !variesByCulture(Number(before?.variations ?? 0))
       }
       if (existing) {
@@ -1177,7 +1182,7 @@ export class ContentTypeRepository {
         for (const property of carried) await carryLanguageSetting(tx, property, stateId, events)
       }
       // What is live was written again, so every node reads it again.
-      if (startsVarying || carried.length > 0)
+      if (startsVarying || carried.length > 0 || changesFallback)
         await appendCacheInstruction(tx, { kind: 'content', payload: { types: true } })
       if (this.#kind === 'member') {
         const bool = (v: boolean) => tx.dialect.boolValue(v)

@@ -5,7 +5,7 @@
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ADMIN_GROUP_ALIAS } from '@crombolo/core'
+import { ADMIN_GROUP_ALIAS, ObjectTypes } from '@crombolo/core'
 import {
   connect,
   type Db,
@@ -75,13 +75,21 @@ export async function withDatabase<T>(
 }
 
 /** How many pages have a version in a language, which removing it would delete. */
-export async function pagesIn(db: Db, iso: string): Promise<number> {
+export const pagesIn = (db: Db, iso: string) => itemsIn(db, iso, false)
+
+/** How many media items are in a language. */
+export const mediaIn = (db: Db, iso: string) => itemsIn(db, iso, true)
+
+async function itemsIn(db: Db, iso: string, media: boolean): Promise<number> {
   const language = await new LanguageRepository(db).byIso(iso)
   if (!language) return 0
   const rows = await db.q
     .selectFrom('document_culture_variation as v')
     .innerJoin('language as l', 'l.id', 'v.language_id')
+    .innerJoin('node as n', 'n.id', 'v.node_id')
     .select((eb) => eb.fn.countAll().as('n'))
+    .where('n.node_object_type', media ? '=' : '<>', ObjectTypes.Media)
+    .$if(media, (q) => q.where('v.name', '<>', ''))
     .where('l.iso_code', '=', language.isoCode)
     .execute()
   return Number(rows[0]?.n ?? 0)

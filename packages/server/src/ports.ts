@@ -233,7 +233,12 @@ function createManifestPort(
   }
 }
 
-function createLocalizationPort(db: Db | undefined, files?: SchemaFileWriter): LocalizationPort {
+function createLocalizationPort(
+  db: Db | undefined,
+  files?: SchemaFileWriter,
+  mediaFiles?: MediaFileStore,
+  onChange?: () => void,
+): LocalizationPort {
   const repo = db ? new LanguageRepository(db) : undefined
   const fallback = [
     {
@@ -276,11 +281,13 @@ function createLocalizationPort(db: Db | undefined, files?: SchemaFileWriter): L
         isMandatory: language.isMandatory,
         fallbackIsoCode: language.fallbackIsoCode,
       })
+      onChange?.()
       await files?.writeLanguages()
     },
     async deleteLanguage(isoCode) {
       if (!repo) return 'not-found'
-      const result = await repo.delete(isoCode)
+      const result = await repo.delete(isoCode, mediaFiles)
+      if (result === 'deleted') onChange?.()
       if (result === 'deleted') await files?.writeLanguages()
       return result
     },
@@ -590,6 +597,13 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
   const email = options.email ?? resolveEmailPort(options.config)
   // Asked each time: e-mail set up in Settings starts and stops without a restart (story 340).
   const sendUserLink = () => resolveUserLinkSender(options.config, email)
+  /** A media type or a language is part of what media is shown as, so what is kept of both goes. */
+  const everythingChanged = () => {
+    options.cache?.invalidate()
+    options.cache?.media?.clear()
+  }
+  const mediaFiles =
+    options.mediaFiles ?? new MediaFileStore(options.config.mediaStore ?? options.config.mediaDir)
   const deps: ManagementApiDeps = {
     server: createServerPort(options.config, () => Boolean(sendUserLink())),
     preview: createPreviewPort(
@@ -616,6 +630,8 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
       createLocalizationPort(
         options.db,
         options.db ? createSchemaFileWriter(options.db, schemaFiles(options.config)) : undefined,
+        mediaFiles,
+        everythingChanged,
       ),
       options.config.schemaDir,
     ),
@@ -625,8 +641,6 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
       options.db ? createNodeLookup(options.db) : undefined,
     ),
   }
-  const mediaFiles =
-    options.mediaFiles ?? new MediaFileStore(options.config.mediaStore ?? options.config.mediaDir)
   deps.temporaryFiles = createTemporaryFilePort(mediaFiles)
   const operations =
     options.operations ??
@@ -861,7 +875,7 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
       createContentTypePort(db, schemaFiles(options.config), {
         nodeState: options.schema?.nodeState,
         kind,
-        onSaved: () => options.cache?.invalidate(),
+        onSaved: () => (kind === 'media' ? everythingChanged() : options.cache?.invalidate()),
         ...(kind === 'document' ? { templates: typeTemplates, hasTemplate } : {}),
         ...(workspace ? inWorkspace(workspace) : {}),
       })

@@ -456,6 +456,7 @@ export async function mediaLanguageSite(
     })
     // The running site watches its files, and may have applied the change first.
     expect(['applied', 'skipped-same'], JSON.stringify(report)).toContain(report.action)
+    await h.server.poll()
   }
   const workspace = async (name = 'Spring') =>
     ((await (await done(await send('POST', WORKSPACES, { name }), 201)).json()) as { key: string })

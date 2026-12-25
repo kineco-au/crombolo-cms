@@ -3,7 +3,7 @@
  * language, written again under the new setting as the type is saved: the draft, and what
  * is live. What was written before stays, for the history.
  */
-import { variesByCulture } from '@crombolo/core'
+import { fileAddress, normaliseUuid, ObjectTypes, variesByCulture } from '@crombolo/core'
 import type { Db } from '../database.ts'
 import { DbDate, fromDbBool } from '../dialect.ts'
 import {
@@ -18,6 +18,7 @@ import { type Insertable, sql } from '../query.ts'
 import { queueForSearch } from '../search.ts'
 import type { CoreTables } from '../tables.gen.ts'
 import { publishedValueRows } from './documents.ts'
+import { fileOwners } from './media-access.ts'
 
 const BATCH = 200
 
@@ -83,6 +84,8 @@ export async function carryLanguageSetting(
     const rows = await rowsOf(tx, property.id, nodes)
     const served = await servedBy(tx, nodes)
     const upgrades = await upgradeEvents(tx, nodes)
+    const media = await mediaAmong(tx, nodes)
+    const held = property.varies ? await filesHeld(tx, rows) : new Map<string, number>()
     const retire: number[] = []
     const revive: number[] = []
     const write: Written[] = []
@@ -94,6 +97,8 @@ export async function carryLanguageSetting(
           defaultLanguageId,
           upgrades,
         )
+        // A language's own file is back, though the one all shared since was changed (story 581).
+        if (property.varies && media.has(nodeId)) keepOwn(plan, group, defaultLanguageId, held)
         retire.push(...plan.retire)
         revive.push(...plan.revive)
         write.push(...plan.write)
@@ -474,6 +479,43 @@ function spread(
   return { retire: [draft.id], revive: [], write }
 }
 
+/** Each language but the default writes what it last held, not what all shared since. */
+function keepOwn(
+  plan: Plan,
+  rows: readonly Row[],
+  defaultLanguageId: number,
+  held: ReadonlyMap<string, number>,
+): void {
+  for (const each of plan.write) {
+    if (each.languageId === null || each.languageId === defaultLanguageId) continue
+    const own = latestOf(inLanguage(rows, each.languageId))
+    if (!own || !holdsValue(own)) continue
+    const src = fileAddress(own.raw.varchar_value ?? own.raw.text_value)
+    if (src === null || !src.startsWith('/media/') || held.has(src)) each.from = own
+  }
+}
+
+/** The files these rows name that an item still answers for. */
+async function filesHeld(tx: Db, rows: ReadonlyMap<number, Row[]>): Promise<Map<string, number>> {
+  const named = [...rows.values()].flatMap((of) =>
+    of.flatMap((row) => fileAddress(row.raw.varchar_value ?? row.raw.text_value) ?? []),
+  )
+  return fileOwners(
+    tx,
+    named.filter((src) => src.startsWith('/media/')),
+  )
+}
+
+async function mediaAmong(tx: Db, nodes: number[]): Promise<Set<number>> {
+  const rows = await tx.q
+    .selectFrom('node')
+    .select('id')
+    .where('id', 'in', nodes)
+    .where('node_object_type', '=', ObjectTypes.Media)
+    .execute()
+  return new Set(rows.map((row) => Number(row.id)))
+}
+
 /** By language until now: the default language's text is shared, or the first there is. */
 function gather(rows: readonly Row[], served: Served, defaultLanguageId: number): Plan {
   const current = rows.filter((r) => r.languageId !== null && r.isCurrent)
@@ -662,7 +704,7 @@ export async function holdingItems<T>(
   const types = await db.q
     .selectFrom('content_type as ct')
     .innerJoin('node as n', 'n.id', 'ct.node_id')
-    .select(['n.unique_id', 'ct.alias', 'ct.variations'])
+    .select(['n.unique_id', 'n.node_object_type', 'ct.alias', 'ct.variations'])
     .where('ct.workspace_id', 'is', null)
     .execute()
   const starts = types.some((row) =>
@@ -693,7 +735,15 @@ export async function holdingItems<T>(
         ),
     ),
   )
-  return starts || changes ? db.locks.withLock(Locks.ContentTree, fn) : fn()
+  if (!starts && !changes) return fn()
+  const items = () => db.locks.withLock(Locks.ContentTree, fn)
+  // Media first, as whatever takes both does.
+  const media = types.some(
+    (row) =>
+      normaliseUuid(String(row.node_object_type)) === ObjectTypes.MediaType &&
+      changing.some(({ type }) => named(type, String(row.unique_id), String(row.alias))),
+  )
+  return media ? db.locks.withLock(Locks.MediaTree, items) : items()
 }
 
 /** Main's items holding different values of these properties in two languages or more, a row for each environment's. */

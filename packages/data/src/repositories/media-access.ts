@@ -327,6 +327,11 @@ export async function filesNotNeeded(
       .$if(eb === 'nodes', (q) => q.where('v.workspace_id', 'is', null))
       .orderBy('v.id')
       .execute()
+  const main = await db.q
+    .selectFrom('language')
+    .select('id')
+    .where('is_default', '=', db.dialect.boolValue(true) as boolean)
+    .executeTakeFirst()
   const held = (found: Awaited<ReturnType<typeof rows>>, retired: boolean) => {
     const groups = new Map<string, Map<number | null, (typeof found)[number]>>()
     for (const row of found) {
@@ -336,11 +341,12 @@ export async function filesNotNeeded(
     }
     for (const group of groups.values()) {
       const shared = group.get(null)
-      // Shared now: what each language held is kept, for the type varying again.
-      const all = retired || (shared !== undefined && fromDbBool(shared.is_current))
-      for (const row of group.values()) {
+      // Shared now: what each language but the default held is kept, for the type varying again.
+      const sharedNow = shared !== undefined && fromDbBool(shared.is_current)
+      for (const [language, row] of group) {
         const src = fileAddress(row.varchar_value ?? row.text_value)
-        if (src && (all || fromDbBool(row.is_current))) needed.add(src)
+        const kept = sharedNow && Number(language) !== Number(main?.id)
+        if (src && (retired || kept || fromDbBool(row.is_current))) needed.add(src)
       }
     }
   }

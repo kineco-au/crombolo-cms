@@ -1,8 +1,12 @@
-/** Languages, keyed by ISO code. Never deletes: content may reference a language. */
+/** Languages, keyed by ISO code. */
+import { appendCacheInstruction } from '../cluster.ts'
 import type { Db } from '../database.ts'
 import { fromDbBool } from '../dialect.ts'
+import { Locks } from '../locks.ts'
 import { queuePagesForSearch } from '../search.ts'
 import { searchesOutsideDatabase } from '../search-providers.ts'
+import { filesNotNeeded, forgetFiles } from './media-access.ts'
+import { dropMediaLanguage } from './media-language-removal.ts'
 
 export interface LanguageModel {
   isoCode: string
@@ -55,6 +59,9 @@ export class LanguageRepository {
         .where('iso_code', '<>', language.isoCode)
         .execute()
     await this.upsertAll([language])
+    // Media missing from a language is shown as in the default.
+    if (language.isDefault && known && !known.isDefault)
+      await appendCacheInstruction(this.#db, { kind: 'content', payload: { types: true } })
     if (!known) await this.#searchedInOthers()
     return (await this.byIso(language.isoCode)) as LanguageModel
   }
@@ -64,13 +71,37 @@ export class LanguageRepository {
     if (searchesOutsideDatabase(this.#db)) await queuePagesForSearch(this.#db)
   }
 
-  /** Never the default, and never one another language falls back to. */
-  async delete(isoCode: string): Promise<'deleted' | 'default' | 'in-use' | 'not-found'> {
+  /**
+   * Never the default, and never one another language falls back to. What media holds in it goes
+   * with it; `files` is where its files are kept.
+   */
+  async delete(
+    isoCode: string,
+    files?: { remove(src: string): Promise<void> },
+  ): Promise<'deleted' | 'default' | 'in-use' | 'not-found'> {
     const language = await this.byIso(isoCode)
     if (!language) return 'not-found'
     if (language.isDefault) return 'default'
     if ((await this.all()).some((l) => l.fallbackIsoCode === language.isoCode)) return 'in-use'
-    await this.#db.q.deleteFrom('language').where('iso_code', '=', language.isoCode).execute()
+    const gone = await this.#db.locks.withLock(Locks.MediaTree, () =>
+      this.#db.transaction(async (tx) => {
+        const row = await tx.q
+          .selectFrom('language')
+          .select('id')
+          .where('iso_code', '=', language.isoCode)
+          .executeTakeFirstOrThrow()
+        const held = await dropMediaLanguage(tx, Number(row.id))
+        await tx.q.deleteFrom('language').where('id', '=', Number(row.id)).execute()
+        if (held.nodeIds.length > 0)
+          await appendCacheInstruction(tx, { kind: 'content', payload: { types: true } })
+        return held
+      }),
+    )
+    if (files && gone.files.length > 0) {
+      const unneeded = await filesNotNeeded(this.#db, gone.files, gone.nodeIds)
+      for (const src of unneeded) await files.remove(src)
+      await forgetFiles(this.#db, unneeded)
+    }
     await this.#searchedInOthers()
     return 'deleted'
   }
