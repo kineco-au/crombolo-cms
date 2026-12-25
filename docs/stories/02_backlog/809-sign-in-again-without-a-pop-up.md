@@ -1,6 +1,6 @@
 # 809 — Sign in again without a pop-up
 
-**Epic:** C — The backoffice, end to end · **Priority:** should · **Size:** M · **Release:** to be decided
+**Epic:** C — The backoffice, end to end · **Priority:** should · **Size:** M · **Release:** 0.112.0
 **Depends on:** 808
 
 ## Story
@@ -22,8 +22,8 @@ the fork is expected.
 
 ## Design
 
-Approved by the maintainer, 2026-12-24, with its words: <https://claude.ai/artifact/WRDWdgrFxBtYEHpCdyYrLF>, artboards 60 and 62, "Sunrise". High
-contrast is on artboard 63.
+Approved by the maintainer, 2026-12-25, with its words: <https://claude.ai/artifact/WRDWdgrFxBtYEHpCdyYrLF>, artboards 71 and 73. High
+contrast is on artboard 74.
 
 ## Decisions
 
