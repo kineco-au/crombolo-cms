@@ -191,7 +191,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `819` | A first start and an import hold less at once | should | M | ready | 698 |
 | `820` | A small site stops workspace processes sooner | should | S | backlog | 818 |
 | `821` | The server takes less memory to load | should | S | ready | 698 |
-| `822` | A workspace process loads only what it draws with | could | M | ready | 699 |
+| `822` | A workspace process loads only what it draws with | could | M | in progress | 699 |
 
 ### Epic N — The assistant (closed with 179)
 
