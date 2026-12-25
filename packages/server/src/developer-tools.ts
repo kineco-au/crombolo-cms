@@ -9,6 +9,7 @@ import {
   type DeveloperReport,
   type ReportComponent,
   type ReportDrawing,
+  type ReportRoute,
 } from '@crombolo/common'
 import { ObjectTypes } from '@crombolo/core'
 import {
@@ -81,6 +82,7 @@ export interface DeveloperRenderAsked {
   principal: Principal
   page: { key: string; name: string; type: string; culture: string | null; url: string | null }
   workspace?: Pick<Workspace, 'id' | 'key' | 'name'>
+  route?: ReportRoute
 }
 
 /**
@@ -90,7 +92,7 @@ export interface DeveloperRenderAsked {
 export async function keepReport(
   db: Db,
   result: DeveloperRenderResult,
-  { principal, page, workspace }: DeveloperRenderAsked,
+  { principal, page, workspace, route }: DeveloperRenderAsked,
 ): Promise<DeveloperReport | undefined> {
   const { drawn } = result
   if (!drawn && result.status !== 'noTemplate') return undefined
@@ -120,12 +122,14 @@ export async function keepReport(
           outcome: {
             status: result.outcome.status,
             ...(result.outcome.location ? { location: result.outcome.location } : {}),
+            ...(drawn?.outcomeBy ? { by: drawn.outcomeBy } : {}),
           },
         }
       : {}),
     ...(drawn?.error ? { error: drawn.error } : {}),
     ms: Math.round((drawn?.ms ?? 0) * 100) / 100,
     components: changed ? withChanged(components, changed) : components,
+    ...(route ? { route } : {}),
   }
   await keepDeveloperReport(db, principal.id, report)
   return report
