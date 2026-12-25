@@ -14,13 +14,13 @@ From the proposal [`developer-tools-in-preview.md`](../../proposals/developer-to
 Type errors are a banner in development alone, a missing component is a placeholder in the page
 (story 184), and a missing dictionary item is an empty space.
 
-## Decisions
+## Decided
 
-Open, with what is recommended, to be put to the maintainer when this is planned:
+Maintainer, 2026-12-25: **problems with the code alone.** A picture with no alternative text or a heading out of order is for
+a proposal of its own, shown to editors. Not chosen: both, with the code's alone failing a check; both failing it.
 
-1. **Problems with the content.** A picture with no alternative text and a heading out of order are
-   mostly the editor's, who is not shown this panel. Recommended: left out here, for a proposal of
-   their own (the proposal's open decision 10).
+Taken as a default, not asked: **where types are not checked,** on a site that is not in development, the command says so, so
+that a check in CI does not pass for want of looking. The panel lists the rest, as drawn.
 
 ## Proposed
 
@@ -38,6 +38,6 @@ Drawn and approved by the maintainer, 2026-12-24, with its words: <https://claud
       are each listed with their component, and selecting one outlines its place.
 - [ ] A page with none says so.
 - [ ] **The command line:** `crombolo content inspect <page> --problems` exits 1 where there are any,
-      for a check in CI. `cli:spec` updated.
+      for a check in CI, and says when types were not checked. `cli:spec` updated.
 - [ ] The back office is as drawn, with its words.
 - [ ] Tests on SQLite and Postgres, a browser test, `docs/rendering.md`, release notes.
