@@ -93,6 +93,9 @@ export interface Website {
 /** The refusals that say the connection itself is wrong, which Settings marks. */
 const REFUSALS: readonly AnalyticsFailure[] = ['key', 'site']
 
+/** What a tool lacks to read figures, in its own words. */
+const needsOf = (tool: AnalyticsProvider) => tool.missing?.() ?? null
+
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
 const valuesOf = (tool: AnalyticsProvider, values: AnalyticsSetup) =>
   Object.fromEntries(
@@ -611,7 +614,7 @@ export async function createAnalytics(options: AnalyticsOptions): Promise<Analyt
         ...base,
         ok: true,
         reads: false,
-        message: 'Connected. Figures need an API key.',
+        message: `Connected. ${needsOf(tool) ?? 'Figures need an API key'}.`,
       })
     try {
       await tool.check(values, call())
@@ -719,6 +722,7 @@ export async function createAnalytics(options: AnalyticsOptions): Promise<Analyt
     const base = {
       page: { key, name: content?.name ?? null },
       tool: setup.tool.name,
+      needs: needsOf(setup.tool),
       days,
       ...periods,
     }
@@ -781,6 +785,7 @@ export async function createAnalytics(options: AnalyticsOptions): Promise<Analyt
         pages: [],
         others: null,
         reads: false,
+        needs: setup ? needsOf(setup.tool) : null,
         websites: all.length > 1 ? counted : [],
       })
 

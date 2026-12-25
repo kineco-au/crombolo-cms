@@ -20,7 +20,10 @@ export default class AnalyticsCount extends BaseCommand {
     '<%= config.bin %> analytics count plausible --profile production -o json',
   ]
   static override args = {
-    tool: Args.string({ required: true, description: 'the tool, by its name: plausible' }),
+    tool: Args.string({
+      required: true,
+      description: 'the tool, by its name: plausible or google-analytics',
+    }),
   }
   static override flags = { ...profileFlags }
   static override access = 'site' as const

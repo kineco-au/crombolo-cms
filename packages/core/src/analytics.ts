@@ -89,6 +89,8 @@ export interface AnalyticsPageFigures {
   sources?: AnalyticsShare[]
   /** Their devices, most first. */
   devices?: AnalyticsShare[]
+  /** Something to know about these figures, said to a person, such as small numbers left out. */
+  note?: string
 }
 
 export interface AnalyticsTopQuery {
@@ -119,7 +121,7 @@ export interface AnalyticsProvider {
   readonly timeoutMs?: number
   /**
    * What it still needs before it works, said to a person, such as "Figures need an API key";
-   * undefined when nothing. Settings marks its card with it.
+   * undefined when nothing. Settings marks its card with it, and it stands where figures would.
    */
   missing?(): string | undefined
   /** What is wrong with a setup, or undefined. */

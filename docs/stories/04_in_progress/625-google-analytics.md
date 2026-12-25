@@ -61,18 +61,56 @@ and an answer can say what it cost and what is left. Past a limit it answers 429
 
 ## Acceptance criteria
 
-- [ ] The service account's key comes from the environment, `GOOGLE_ANALYTICS_KEY`, read in the config, never typed into the back office or kept in the database; Settings shows it as set there or not set, and the Analytics card carries the warning while it is not set (story `602`, changed 2026-12-18).
-- [ ] Google Analytics is connected, changed and cleared in Settings as Plausible is, and for one
+- [x] The service account's key comes from the environment, `GOOGLE_ANALYTICS_KEY`, read in the config, never typed into the back office or kept in the database; Settings shows it as set there or not set, and the Analytics card carries the warning while it is not set (story `602`, changed 2026-12-18).
+- [x] Google Analytics is connected, changed and cleared in Settings as Plausible is, and for one
       website alone.
-- [ ] It passes the provider conformance check from `602`.
+- [x] It passes the provider conformance check from `602`.
 - [ ] Nothing is fetched from or sent to Google until the site's banner says yes, checked in a
       browser, Google's own cookies included.
-- [ ] The Analytics tab and Top pages show its figures, and leave out what it cannot answer.
-- [ ] A wrong key, a property the account cannot read and a limit reached are each said plainly in
+- [x] The Analytics tab and Top pages show its figures, and leave out what it cannot answer.
+- [x] A wrong key, a property the account cannot read and a limit reached are each said plainly in
       Settings and by `crombolo analytics check`.
-- [ ] `GOOGLE_ANALYTICS_KEY` takes the key's JSON as Google gives it, or as base64.
-- [ ] `docs/analytics.md` gives the way round an organisation that blocks service account keys.
-- [ ] The account's key is in no page, log, address, change, export or audit log entry.
-- [ ] `602`'s `crombolo analytics` commands work for it with no command of its own, tested.
+- [x] `GOOGLE_ANALYTICS_KEY` takes the key's JSON as Google gives it, or as base64.
+- [x] `docs/analytics.md` gives the way round an organisation that blocks service account keys.
+- [x] The account's key is in no page, log, address, change, export or audit log entry.
+- [x] `602`'s `crombolo analytics` commands work for it with no command of its own, tested.
 - [ ] Unit tests against a stand-in. It is tried once against a real account.
-- [ ] `docs/analytics.md` says how to set it up and what is sent to Google.
+- [x] `docs/analytics.md` says how to set it up and what is sent to Google.
+
+  Two are open. "Nothing is fetched from or sent to Google" is checked in a browser by
+  `tests/browser/analytics.browser.ts`, which CI runs; the unit tests hold the same of the script. "Unit
+  tests against a stand-in" are built and pass; the one try against a real account is
+  `tests/live/analytics-google.live.ts`, not run yet.
+
+## Implementation
+
+Built 2026-12-25 on `story-625`.
+
+- **`@crombolo/google-analytics`,** `googleAnalytics({ key, address, timeoutMs })`, id `google-analytics`.
+  Fields `measurement` (first, so it is the public ID the Delivery API gives) and `property`, both
+  required. `address` is a stand-in for Google, for tests. Its one dependency beyond core is `jose`.
+- **The key** (`src/key.ts`): JSON, or base64 of it; an RS256 assertion for
+  `https://oauth2.googleapis.com/token`, scope `analytics.readonly`, an hour long; the token kept in
+  memory until five minutes before it runs out, and asked for once more if Google withdraws it early.
+- **The tag:** loaded by the same loader. `send_page_view: false`, and a `page_view` for each page with its
+  address and title then, sent to this measurement ID alone. Google still counts page changes by
+  browser history where the stream's enhanced measurement has them on, whatever the script says, so the
+  docs have it turned off in the stream.
+- **Reports:** a page is one `batchRunReports` of four; top pages two `runReport`s. Views are
+  `screenPageViews`, visitors `activeUsers`, which Analytics' own reports call users. `sessionSource`,
+  `deviceCategory`, `date`. Rows whose path is `(not set)` or `(other)` are left out of Top pages.
+- **Quota** (`src/quota.ts`): with fewer than 200 tokens left, or twice the dearest answer, Google is not
+  asked for an hour, or until midnight Pacific when the day's are nearly gone. Each server keeps its own count.
+- **Refusals** mark the connection as Plausible's do: `key` for the key, `site` for the API off and a
+  property not readable. Google answers 403 for both a property the account can't read and one that is
+  not there, so one message says both.
+- **The contract grew by one field:** `note` on a page's figures, for small numbers left out, shown on
+  the tab and by `analytics page`. Top pages has no place for it.
+- **What figures need** is now said in the tool's own words (`missing()`), as an *API key* is another
+  thing in Google Cloud: on the tab, Top pages, Check and the commands.
+- **Tests:** `tests/google-analytics.test.ts`, with `tests/support/google-analytics.ts` standing in for
+  Google and checking the signature, audience, scope and times; the script in
+  `tests/analytics-front-end.test.ts`.
+
+**Gaps.** An hour's wait can be longer than Google's own refill. A domain with a port is asked for as it is
+given, as for Plausible. What a tab costs in tokens is Google's figure, until the live try prints it.

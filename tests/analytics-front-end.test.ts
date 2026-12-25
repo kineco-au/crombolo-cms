@@ -11,6 +11,7 @@ import { corsMethodsFor } from '@crombolo/api-delivery'
 import { type AnalyticsProvider, boundedAnalytics } from '@crombolo/core'
 import { ContentTypeRepository } from '@crombolo/data'
 import { type ApiAnalytics, countPage, placeAnalytics } from '@crombolo/delivery-client'
+import { googleAnalytics } from '@crombolo/google-analytics'
 import { plausible } from '@crombolo/plausible'
 import { loaderScript } from '../packages/server/src/analytics.ts'
 import { dialectUnderTest } from './support/db.ts'
@@ -51,16 +52,19 @@ interface FakePage {
   window: Record<string, unknown> & {
     crombolo?: { analytics: { allow(): void; refuse(): void; page(): void } }
     calls?: string[]
+    dataLayer?: Array<ArrayLike<unknown>>
     plausible?: ((...args: unknown[]) => void) & { q?: unknown[][] }
   }
   added: Array<{ src: string; attributes: Record<string, string> }>
   location: { href: string }
+  document: { title: string }
 }
 
 /** Runs a loader in a page of its own: what it adds to the head, and what it calls. */
 function runLoader(body: string): FakePage {
   const added: FakePage['added'] = []
   const document = {
+    title: 'Harbour',
     createElement: () => {
       const element = { src: '', defer: false, attributes: {} as Record<string, string> }
       return Object.assign(element, {
@@ -74,7 +78,7 @@ function runLoader(body: string): FakePage {
   const location = { href: 'https://www.example.com/' }
   const window: FakePage['window'] = {}
   new Function('window', 'document', 'location', body)(window, document, location)
-  return { window, added, location }
+  return { window, added, location, document }
 }
 
 describe('the loader', () => {
@@ -123,6 +127,43 @@ describe('the loader', () => {
     expect(page.added).toHaveLength(1)
     page.window.crombolo?.analytics.page()
     expect(page.window.calls).toBeUndefined()
+  })
+
+  test('Google’s tag counts nothing by itself, and is told each page with its address and title', () => {
+    const tool = googleAnalytics()
+    const setup = { tool, values: { measurement: 'G-ABC123DEF4', property: '412883907' } }
+    const page = runLoader(loaderScript(setup, 'banner'))
+    page.window.crombolo?.analytics.page()
+    expect(page.added).toEqual([])
+    expect(page.window.dataLayer).toBeUndefined()
+
+    page.window.crombolo?.analytics.allow()
+    expect(page.added.map((s) => s.src)).toEqual([
+      'https://www.googletagmanager.com/gtag/js?id=G-ABC123DEF4',
+    ])
+    page.location.href = 'https://www.example.com/ferry'
+    page.document.title = 'Ferry'
+    page.window.crombolo?.analytics.page()
+    const queued = page.window.dataLayer?.map((call) => Array.from(call))
+    expect(queued?.[0]?.[0]).toBe('js')
+    const shown = (page_location: string, page_title: string) => [
+      'event',
+      'page_view',
+      { send_to: 'G-ABC123DEF4', page_location, page_title },
+    ]
+    expect(queued?.slice(1)).toEqual([
+      ['config', 'G-ABC123DEF4', { send_page_view: false }],
+      shown('https://www.example.com/', 'Harbour'),
+      shown('https://www.example.com/ferry', 'Ferry'),
+    ])
+  })
+
+  test('what runs ahead of Google’s tag only queues: no element, request or cookie', () => {
+    const { pages } = googleAnalytics().script({ measurement: 'G-ABC123DEF4', property: '1' })
+    const window: Record<string, unknown> = {}
+    // Nothing but `window` is given, and the page's own globals are shadowed.
+    new Function('window', 'document', 'fetch', 'navigator', pages?.before ?? '')(window)
+    expect(Object.keys(window).sort()).toEqual(['dataLayer', 'gtag'])
   })
 
   test('Plausible loads its script without its own page counting, and is told each page', () => {

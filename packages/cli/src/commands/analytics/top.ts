@@ -15,6 +15,7 @@ interface Row {
 interface Top {
   period: { from: string; to: string }
   reads: boolean
+  needs?: string | null
   pages: Array<Row & { key: string; name: string; culture: string | null }>
   others: Row[] | null
   askedAt?: string | null
@@ -82,7 +83,7 @@ export default class AnalyticsTop extends BaseCommand {
       const where = site.where()
       const found = await site.json<Top>('GET', `analytics/top?${query}`)
       this.say(`  ${where}`)
-      if (!found.reads) this.say('  Figures need an API key.')
+      if (!found.reads) this.say(`  ${found.needs ?? 'Figures need an API key'}.`)
       if (found.problem) this.say(`  ${found.problem.message}`)
       for (const p of found.pages)
         this.say(`  ${String(p.views).padStart(7)}  ${p.name}  ${p.path}`)

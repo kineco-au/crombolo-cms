@@ -25,7 +25,8 @@ export default class AnalyticsCheck extends BaseCommand {
   ]
   static override flags = {
     tool: Flags.string({
-      summary: 'the tool, by its name: plausible; the one counting when left out',
+      summary:
+        'the tool, by its name: plausible or google-analytics; the one counting when left out',
       helpValue: '<tool>',
     }),
     ...profileFlags,

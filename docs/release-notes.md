@@ -8,6 +8,16 @@ point at `docs/stories/`.
 
 - **A refused change gives its reason in more places (811).** On a site whose content is locked, or for an item a
   workflow covers, some back office screens said only that it could not be done; they now say why.
+- **Google Analytics (625).** A site that uses Google Analytics connects it as Plausible is connected: name
+  `googleAnalytics({ key: process.env.GOOGLE_ANALYTICS_KEY })` from the new `@crombolo/google-analytics` in
+  `analytics.tools`, and give its Measurement ID and Property ID in Settings, Analytics. Nothing is fetched from or sent
+  to Google, and none of its cookies is set, until the site's banner allows it. With a service account's key, as Google's
+  JSON or as base64, each page's Analytics tab and Top pages show Google's figures, and `crombolo analytics` works for it with
+  `--tool google-analytics`. The tab says so where Google leaves out small numbers. `docs/analytics.md`, "Setting up Google
+  Analytics", has the steps, a setting of the data stream that a Next.js or single-page site must turn off, and the
+  addresses for a content security policy. `@crombolo/google-analytics` is published for the first time with this release.
+- **A tool of a site's own says what figures need (625).** What its `missing()` answers now stands where its figures would, in
+  place of *Figures need an API key*, and a page's figures can carry a `note`.
 
 ## v0.111.0 — 2026-12-24
 

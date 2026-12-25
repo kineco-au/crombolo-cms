@@ -58,7 +58,7 @@ These packages are supported in their own right:
 | `@crombolo/simple-redirects`, `@crombolo/entra` | as bundles: the factory a site wires, and the screens |
 | `@crombolo/shopify`, `@crombolo/commerce-sample` | a site's shop: `shopify()` and `sampleCommerce()`, the connectors a site names as `commerce` ([`commerce.md`](commerce.md)) |
 | `@crombolo/deepl`, `@crombolo/translation-sample` | a site's translation service: `deepl()` and `sampleTranslation()`, the connectors a site names as `translation` ([`translation.md`](translation.md#through-a-service)) |
-| `@crombolo/plausible` | a site's analytics tool: `plausible()`, which a site names in `analytics.tools` ([`analytics.md`](analytics.md)) |
+| `@crombolo/plausible`, `@crombolo/google-analytics` | a site's analytics tools: `plausible()` and `googleAnalytics()`, which a site names in `analytics.tools` ([`analytics.md`](analytics.md)) |
 | `@crombolo/typesense` | site search by a Typesense server: `typesenseSiteSearch()`, which a site names as `search.site` ([`search.md`](search.md), "Typesense") |
 
 The internal packages are still published, because `@crombolo/crombolo` depends

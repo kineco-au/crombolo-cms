@@ -436,6 +436,7 @@ crombolo/
 │   ├── commerce-sample/           # opt-in: a commerce platform held in memory, for tests and trying a shop out (docs/commerce.md)
 │   ├── shopify/                   # opt-in: Shopify as a commerce platform; test/recorded/ holds its answers for the suite to replay
 │   ├── deepl/                     # opt-in: DeepL as a translation service (docs/translation.md); tested against a stand-in
+│   ├── google-analytics/          # opt-in: Google Analytics as the site's analytics tool (docs/analytics.md); tested against a stand-in
 │   ├── plausible/                 # opt-in: Plausible as the site's analytics tool (docs/analytics.md); tested against a stand-in
 │   ├── translation-sample/        # opt-in: a translation service that marks each text, for tests and trying one out
 │   ├── typesense/                 # opt-in: site search by a Typesense server (docs/search.md); test/checks.ts runs against a stand-in and the real one

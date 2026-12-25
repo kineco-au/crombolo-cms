@@ -93,6 +93,9 @@ export const addressSays = (address, addresses = [address]) =>
 
 export const untilSays = (address) => (address.until ? `(until ${dayName(address.until)})` : '')
 
+/** What figures need before they can be read, in the tool's own words. */
+export const needsSays = (found) => `${found?.needs || 'Figures need an API key'}.`
+
 /** What the tab says when the tool answered with a problem. */
 export function problemSays(problem, askedAt) {
   if (!problem) return ''
