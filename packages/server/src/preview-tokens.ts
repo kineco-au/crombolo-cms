@@ -6,8 +6,8 @@
  * they may read are checked again on every request. docs/delivery-api.md,
  * "Preview".
  */
-import type { Db } from '@crombolo/data'
-import { ensureKeyValue, fromDbBool } from '@crombolo/data'
+import type { Db } from '@crombolo/data/store'
+import { ensureKeyValue, fromDbBool } from '@crombolo/data/store'
 
 const SIGNING_KEY = 'crombolo/previewTokenKey'
 

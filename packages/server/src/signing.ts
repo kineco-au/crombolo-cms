@@ -3,7 +3,7 @@
  * cookie, and an address kept as a salted hash. Synchronous, with `Bun.CryptoHasher`, as a
  * form is signed while its page renders.
  */
-import { type Db, ensureKeyValue } from '@crombolo/data'
+import { type Db, ensureKeyValue } from '@crombolo/data/store'
 
 /** Long enough to survive the redirect, short enough not to linger. */
 const FLASH_SECONDS = 60

@@ -12,7 +12,13 @@ import {
   type MiddlewareChain,
   type MiddlewareStage,
 } from '@crombolo/common'
-import { appendCacheInstruction, type Db, Locks, readKeyValue, writeKeyValue } from '@crombolo/data'
+import {
+  appendCacheInstruction,
+  type Db,
+  Locks,
+  readKeyValue,
+  writeKeyValue,
+} from '@crombolo/data/store'
 import {
   byOrder,
   type GenerationMiddleware,

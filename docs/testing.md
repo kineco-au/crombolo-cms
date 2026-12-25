@@ -417,7 +417,7 @@ each figure is the most seen, with its budget:
 | workspace of ten pages | 283 | 249 of 290 | 262 of 330 | 108 of 135 |
 | site import | 489 | 392 of 455 | 400 of 500 | 148 of 185 |
 | published cache rebuild | 341 | 273 of 315 | 286 of 360 | 118 of 150 |
-| an extension's screen and a workspace's page | 502 | 433 of 500 | 271 of 340 | 107 of 135 |
+| an extension's screen and a workspace's page | 388 | 342 of 395 | 268 of 340 | 112 of 135 |
 | `crombolo restart`, once used | 447 | 425 of 490 | 317 of 400 | 140 of 175 |
 
 Three of the server's figures are from CI's first run of this test, on x64, 2026-12-22, which held less
@@ -428,7 +428,9 @@ What they held was as before.
 
 Since story `755` that step builds the workspace's islands too, and the test checks that it did once
 every step is measured, since looking before the restart raised the heap read after it. In six runs
-on 2026-12-22 that step held 371 to 397, and the site was never close to its limit.
+on 2026-12-22 that step held 371 to 397, and the site was never close to its limit. Story `822` took a
+third off the workspace's process: the step's row is from three runs on 2026-12-25, which held 336 to
+342, and its budget for *held* came down from 500 by the same rule.
 
 Before story `698` it did not fit: the first start held 490 MB, and the last step was killed.
 

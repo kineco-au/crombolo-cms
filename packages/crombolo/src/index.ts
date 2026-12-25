@@ -6,14 +6,13 @@
  *   import { crombolo } from '@crombolo/crombolo'
  *   import config from './crombolo.config.ts'
  *   Bun.serve(await crombolo(config))
+ *
+ * A component that names anything here loads this file, so the server itself is loaded only by
+ * what starts one or checks a bundle (story 822): import values from `@crombolo/server/site`.
  */
-import {
-  assertPortAvailable,
-  type CromboloConfig,
-  createServer,
-  loadConfig,
-  type ServerHandle,
-} from '@crombolo/server'
+import type * as server from '@crombolo/server'
+import type { CromboloConfig, ServerHandle } from '@crombolo/server'
+import { assertPortAvailable, loadConfig } from '@crombolo/server/site'
 
 export { type ActionState, type ClientAction, clientAction, type FormValue } from '@crombolo/common'
 export type { FormFieldError, PickedForm } from '@crombolo/core'
@@ -139,7 +138,7 @@ export {
   type SiteTables,
   type SqlStep,
   type TablesDatabase,
-} from '@crombolo/data'
+} from '@crombolo/data/store'
 export type {
   BlockGridArea,
   BlockGridItem,
@@ -225,54 +224,56 @@ export {
   usePage,
 } from '@crombolo/render'
 export type { Child } from '@crombolo/render/jsx-runtime'
+export type {
+  AnonymiseRules,
+  AzureMediaStoreOptions,
+  AzureSchemaStoreOptions,
+  B2cFlows,
+  CromboloConfig,
+  CustomEmailOptions,
+  EmailAddress,
+  EmailAttachment,
+  EmailMessage,
+  EmailPort,
+  EmailResult,
+  GitConfig,
+  GitHubOptions,
+  IdentityProvider,
+  IdentityProviderOptions,
+  MediaStore,
+  PostmarkOptions,
+  ResendOptions,
+  S3MediaStoreOptions,
+  S3SchemaStoreOptions,
+  SchemaStore,
+  SearchConfig,
+  SearchProviderFactory,
+  ServerHandle,
+  SesOptions,
+} from '@crombolo/server'
 export {
-  type AnonymiseRules,
-  type AzureMediaStoreOptions,
-  type AzureSchemaStoreOptions,
   awsIdentityCenter,
   azureMediaStore,
   azureSchemaStore,
-  type B2cFlows,
   b2c,
-  type CromboloConfig,
-  type CustomEmailOptions,
   customEmail,
   defineConfig,
-  type EmailAddress,
-  type EmailAttachment,
-  type EmailMessage,
-  type EmailPort,
-  type EmailResult,
   entra,
   fileSystemMediaStore,
-  type GitConfig,
-  type GitHubOptions,
   gitHub,
-  type IdentityProvider,
-  type IdentityProviderOptions,
   logEmail,
-  type MediaStore,
   mediaStoreFor,
   oidc,
-  type PostmarkOptions,
   postmarkEmail,
   REMOTE_API_PATH,
   REMOTE_DISCOVERY_PATH,
-  type ResendOptions,
   resendEmail,
-  type S3MediaStoreOptions,
-  type S3SchemaStoreOptions,
-  type SchemaStore,
-  type SearchConfig,
-  type SearchProviderFactory,
-  type ServerHandle,
-  type SesOptions,
   s3MediaStore,
   s3SchemaStore,
   sesEmail,
   shopCustomers,
   VERSION,
-} from '@crombolo/server'
+} from '@crombolo/server/site'
 
 export { defineForm, type FormAskedField, type FormDefinitionOver } from './forms.ts'
 
@@ -296,7 +297,7 @@ export async function cromboloServer(
   const config = loadConfig(overrides, cwd)
   // The caller is about to serve, so fail here rather than after a migration and a seed.
   await assertPortAvailable(config.port)
-  return createServer(config)
+  return (await import('@crombolo/server')).createServer(config)
 }
 
 /** @deprecated Import it from `@crombolo/crombolo/host`. */
@@ -316,7 +317,7 @@ export type {
   BundleStep,
   BundleTables,
   LiveNode,
-} from '@crombolo/data'
+} from '@crombolo/data/store'
 /** @deprecated Import it from `@crombolo/crombolo/bundle`. */
 /** @deprecated Import it from `@crombolo/crombolo/bundle`. */
 /** @deprecated Import it from `@crombolo/crombolo/bundle`. */
@@ -326,7 +327,7 @@ export {
   bundleTablesCompatibility,
   defineBundleTables,
   liveNodes,
-} from '@crombolo/data'
+} from '@crombolo/data/store'
 // Deprecated at the root since 0.34.0 (story 173): each still works here for one
 // minor, and moves to the entry point its note names. `docs/api.md`.
 /** @deprecated Import it from `@crombolo/crombolo/bundle`. */
@@ -368,7 +369,25 @@ export type {
   ServerBundle,
 } from '@crombolo/server'
 /** @deprecated Import it from `@crombolo/crombolo/host`. */
+export { loadConfig } from '@crombolo/server/site'
+
 /** @deprecated Import it from `@crombolo/crombolo/host`. */
+export async function checkBundleCode(
+  ...args: Parameters<typeof server.checkBundleCode>
+): ReturnType<typeof server.checkBundleCode> {
+  return (await import('@crombolo/server')).checkBundleCode(...args)
+}
+
 /** @deprecated Import it from `@crombolo/crombolo/host`. */
+export async function createServer(
+  ...args: Parameters<typeof server.createServer>
+): ReturnType<typeof server.createServer> {
+  return (await import('@crombolo/server')).createServer(...args)
+}
+
 /** @deprecated Import it from `@crombolo/crombolo/host`. */
-export { checkBundleCode, createServer, installBundleCode, loadConfig } from '@crombolo/server'
+export async function installBundleCode(
+  ...args: Parameters<typeof server.installBundleCode>
+): ReturnType<typeof server.installBundleCode> {
+  return (await import('@crombolo/server')).installBundleCode(...args)
+}

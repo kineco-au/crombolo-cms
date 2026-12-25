@@ -9,10 +9,10 @@ import { dirname, join } from 'node:path'
 import { ContentTypeRepository, WorkspaceFileRepository, WorkspaceRepository } from '@crombolo/data'
 import type { CromboloConfig } from '@crombolo/server'
 import { ChangeBundleError, readChangeBundle, writeChangeBundle } from '@crombolo/transfer'
+import { mergeTypeDefinition } from '../packages/server/src/definition-merge.ts'
 import {
   definedKindOfKey,
   isDefinitionKey,
-  mergeTypeDefinition,
   openDefinitionTree,
   unreadable,
 } from '../packages/server/src/definition-tree.ts'

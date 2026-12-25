@@ -6,6 +6,10 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A workspace someone looks at takes less memory (822).** The process that draws a workspace's changed templates no longer
+  loads sign-in, the database's migrations, the back office's API or the rest of the server, none of which it used. As many
+  workspaces are shown at once as before.
+
 ## v0.111.1 — 2026-12-25
 
 Tried beside 0.111.0 and 0.110.0.

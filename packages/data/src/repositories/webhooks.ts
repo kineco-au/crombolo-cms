@@ -8,7 +8,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Db } from '../database.ts'
 import { DbDate, fromDbBool } from '../dialect.ts'
-import { currentEvent, eventsStored } from '../schema/published-names.ts'
+import { currentEvent, eventsStored } from '../event-names.ts'
 
 export interface WebhookRow {
   key: string

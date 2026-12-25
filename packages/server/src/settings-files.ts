@@ -25,7 +25,7 @@ import {
   synonymWord,
   tableOfRowsFile,
   writeKeyValue,
-} from '@crombolo/data'
+} from '@crombolo/data/store'
 import type { DatabaseFileKind } from './database-files.ts'
 import {
   type KeyedItem,

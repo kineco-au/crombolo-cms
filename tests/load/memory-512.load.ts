@@ -106,7 +106,7 @@ const BUDGETS = {
   'workspace of ten pages': { held: 290, resident: 330, heap: 135 },
   'site import': { held: 455, resident: 500, heap: 185 },
   'published cache rebuild': { held: 315, resident: 360, heap: 150 },
-  "an extension's screen and a workspace's page": { held: 500, resident: 340, heap: 135 },
+  "an extension's screen and a workspace's page": { held: 395, resident: 340, heap: 135 },
   'crombolo restart, once used': { held: 490, resident: 400, heap: 175 },
 }
 type Step = keyof typeof BUDGETS

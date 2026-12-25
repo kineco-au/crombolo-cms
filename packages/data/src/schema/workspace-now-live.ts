@@ -6,6 +6,7 @@
 import { normaliseUuid, ObjectTypes } from '@crombolo/core'
 import type { Db } from '../database.ts'
 import { hasColumn, type Migration } from '../migrations.ts'
+import { nowLiveOf } from '../now-live.ts'
 import { schemaOps } from '../schema-ops.ts'
 import { STATE_WORKSPACE_HOLDS } from './workspace-holds.ts'
 
@@ -173,11 +174,4 @@ export async function workspacesNowLive(
     out.push({ workspace: String(row.name), pages: names.map((n) => String(n.text ?? '')) })
   }
   return out
-}
-
-/** What a workspace open at the upgrade keeps to say. */
-export function nowLiveOf(stored: string | null | undefined): { pages: string[]; said: boolean } {
-  if (!stored) return { pages: [], said: true }
-  const held = JSON.parse(stored) as { pages?: string[]; said?: boolean }
-  return { pages: held.pages ?? [], said: held.said === true }
 }

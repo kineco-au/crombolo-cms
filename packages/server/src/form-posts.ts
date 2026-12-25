@@ -34,18 +34,11 @@ import {
   refusalOf,
   sayEntry,
 } from '@crombolo/render'
+import { checkSent, entrySent, FULL, PASSWORD } from './entry-answers.ts'
 import { askable, extensionErrors, NOT_OFFERED } from './extension-fields.ts'
 import type { HeldSends, LetGo } from './held-sends.ts'
 import { logger } from './logging.ts'
-import {
-  checkSent,
-  entrySent,
-  type FormEntries,
-  type FormEntryToKeep,
-  FULL,
-  type KeptFormEntry,
-  PASSWORD,
-} from './site-entries.ts'
+import type { FormEntries, FormEntryToKeep, KeptFormEntry } from './site-entries.ts'
 import { ACTION_FORGED, FORM_GONE, FormPostRefused } from './workspace-posts.ts'
 
 const log = logger('forms')

@@ -41,7 +41,7 @@ import {
   type DialectName,
   type NodeSchemaState,
   type WorkspaceScope,
-} from '@crombolo/data'
+} from '@crombolo/data/store'
 import {
   contentForNode,
   type DrawEmail,

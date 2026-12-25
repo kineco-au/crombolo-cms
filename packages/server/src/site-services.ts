@@ -15,7 +15,7 @@ import {
   ok,
   type Result,
 } from '@crombolo/core'
-import { type Db, MediaAccessRepository } from '@crombolo/data'
+import { type Db, MediaAccessRepository } from '@crombolo/data/store'
 import {
   type DrawEmail,
   type EntriesPort,

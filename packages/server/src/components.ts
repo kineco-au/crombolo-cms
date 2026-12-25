@@ -19,8 +19,8 @@ import {
   WORKFLOWS_DIR,
 } from '@crombolo/schema'
 import { decisionProblems } from './entry-decisions.ts'
-import { type LiveInterceptions, liveInterceptions } from './intercepted.ts'
 import { isServerOnly, serverImportRefusal } from './islands.ts'
+import { type LiveInterceptions, liveInterceptions } from './live-interceptions.ts'
 import type { DeclaredRoute } from './routes.ts'
 import { siteFormFindings } from './site-forms.ts'
 import { chainProblems, notRunWords } from './site-middleware.ts'

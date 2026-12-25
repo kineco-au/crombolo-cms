@@ -412,6 +412,8 @@ crombolo/
 │   ├── core/                      # domain primitives — problem details, notifications, paging
 │   ├── contracts/                 # OpenApi.json (vendored from Umbraco release-18.2.0, never edited; src/overrides.ts) + types
 │   ├── data/                      # dialect seam, drivers, Kysely query layer, migrations, repositories, bundle tables
+│   │                              #    `./store` is all but the migrations, for a workspace's process (story 822), as are
+│   │                              #    `./reading` of schema/ and `./site` of server/, which a site's components load
 │   ├── content/                   # every page and media write and its rules, whoever starts it (docs/architecture.md)
 │   ├── auth/                      # OAuth2 + PKCE, reference tokens, cookie redaction
 │   ├── api-management/            # contract-first router, authorization, ports, handlers; `./domain` is all but the

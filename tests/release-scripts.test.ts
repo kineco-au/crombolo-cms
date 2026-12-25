@@ -98,7 +98,7 @@ describe('the version bump', () => {
       const source = readFileSync(file, 'utf8')
       expect(changedLines(source, withVersionField(source, NEXT, file))).toHaveLength(1)
     }
-    const config = join(ROOT, 'packages/server/src/config.ts')
+    const config = join(ROOT, 'packages/server/src/version.ts')
     const source = readFileSync(config, 'utf8')
     expect(changedLines(source, withVersionConstant(source, NEXT, config))).toEqual([
       `export const VERSION = '${NEXT}'`,
