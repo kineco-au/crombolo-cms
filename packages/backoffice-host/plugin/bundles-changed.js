@@ -34,6 +34,10 @@ export default class CromboloBundlesChangedElement extends UmbElementMixin(LitEl
   static styles = css`
     :host { display: flex; align-items: center; padding: 0 var(--uui-size-space-3); }
     uui-tag { gap: var(--uui-size-space-2); }
+    @media (max-width: 600px) {
+      :host { position: fixed; inset: auto 0 var(--uui-size-space-5); justify-content: center; z-index: 1; pointer-events: none; }
+      uui-tag { pointer-events: auto; }
+    }
   `
 }
 

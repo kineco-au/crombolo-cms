@@ -74,8 +74,8 @@ no handler; the restart notice after a change of settings, which is 825.
 
 ## Acceptance criteria
 
-- [ ] The design is approved, and the screens are as drawn.
-- [ ] On a phone the Marketplace's cards stack in one column, and in Installed the details sit under the list, with nothing cut off or scrolling sideways.
+- [x] The design is approved, and the screens are as drawn.
+- [x] On a phone the Marketplace's cards stack in one column, and in Installed the details sit under the list, with nothing cut off or scrolling sideways.
 - [x] With a handler and `runtimeInstalls` off, someone with the right to installs, upgrades and removes an extension from the back
       office. The handler is given the name, the exact version, the integrity, the job's id and who asked. Neither the `bun add` line
       nor the `installsElsewhere` link is shown.
@@ -111,6 +111,7 @@ no handler; the restart notice after a change of settings, which is 825.
 - **The settings agreed to** wait sealed with the site's secret key, and leave the job as it ends.
 - **The remote** has the capability `extension-jobs`. The host's own refusal is 409 `host-refused`.
 - **The latest job of each extension is kept;** one that ended 30 days ago goes when another starts.
-- **On a phone** the Extensions tool takes away the back office's own least width of 920 px while it is open. The bar at the
-  top is the back office's, and its last button is still cut at 390 px.
+- **On a phone** the Extensions tool takes away the back office's own least width of 920 px while it is open. "Extensions changed" sits
+  at the foot of a narrow screen, so the bar at the top fits.
+- **A refused removal** on a site that installs elsewhere no longer takes the grant, settings and content before refusing.
 - **Open:** the browser test and the tests on Postgres run in CI. The optional line for each extension was left out.
