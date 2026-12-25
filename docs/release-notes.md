@@ -34,6 +34,13 @@ point at `docs/stories/`.
   container's list, which grew for as long as the container ran. A server now waits for its workspaces' and extensions'
   processes to end before it leaves, and kills any that has not within two seconds. `docs/operations.md`, "Restarting".
 
+- **What is shown of the live site stays current (829).** Where a site names its live site, the label between the two
+  sites, why the live site isn't answering and the live side's Inbox count are read again as the tab is shown, after a
+  call of `@crombolo/crombolo/publishing`, as the Inbox changes (sending for approval among them), on moving to another
+  section, and every five minutes; never while the tab is hidden, and at most once in 30 seconds. Each is the read the
+  back office loads with, which sends the live site nothing, so a live site that sleeps is not woken. An extension's
+  `liveSite` handlers are asked each time (`docs/extensions.md`, "The live site"). No migration.
+
 ## v0.112.0 — 2026-12-25
 
 Tried beside 0.111.1.

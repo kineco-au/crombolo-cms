@@ -948,6 +948,13 @@ nothing below shows.
   `GET <backoffice>/crombolo/api/live-site`, what this site last learned, which sends the live
   site nothing. Opening a live-side section checks it (`POST …/live-site/check`), one answer
   shared for 2 seconds by what opens together; Try again checks afresh.
+- **Read again** (story 829, `live-site-asks-model.js`): where a live site is named, the same
+  `GET` is made again as the tab shows, after a publishing call (`crombolo:published`), as the
+  Inbox changes (`crombolo:inbox-changed`), on moving to another section, and every five
+  minutes while the tab shows; never while it is hidden, and at most once in 30 seconds, one
+  asked for sooner made once the time is up. Never the check. A read that fails, answers
+  nothing or is overtaken by a newer answer leaves what is shown; otherwise the switcher, its
+  mark and the Inbox's count follow it in place (`liveSiteState`).
 - **One page while it does not answer** (`live-site-away.js`): in place of any live-side
   section, the live site's name and that it isn't answering (or turned this site away), the
   reason where one is given, Try again, and an extension's action as a link. Once a check

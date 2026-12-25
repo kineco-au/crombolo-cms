@@ -382,6 +382,13 @@ export function host() {
   to `http`, `https`, a path on this site or `section/…`.
 - **The first to answer is shown,** in install order; the site's own code may answer too,
   as `backoffice.liveSite` in its config, and is asked first.
+- **When they are asked** (story 829): as a back office loads, and again as its tab shows,
+  after a call of `@crombolo/crombolo/publishing`, as the Inbox changes (sending something
+  for approval among them), as its person moves to another section, and every five minutes
+  while the tab shows; never while it is hidden, and at most once in 30 seconds for each
+  open back office. A live-side section opening and Try again ask them too, before the live
+  site is checked. What is shown changes in place. A handler that is late or throws counts
+  as no answer, as at load; a read this site does not answer leaves what is shown.
 
 **The site's own handlers vouch for the person to the host** (story 554). Those in the
 site's `backoffice.liveSite` are given `principal` and `signal`, and `hostToken()`: a promise
