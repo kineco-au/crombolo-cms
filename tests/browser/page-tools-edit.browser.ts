@@ -1,7 +1,7 @@
 /**
  * Story 582: a part of the preview clicked opens its field in Page tools, in a block and by the
  * keyboard; what is saved is drawn again; and a part another page holds is offered before it is
- * opened, once what is unsaved is let go of.
+ * opened, once what is unsaved is let go of. In a narrow window the bar keeps Page tools and folds the rest.
  */
 import { BLOCK_ONLY_ELEMENT_TYPE, expect, signIn, test } from './fixtures.ts'
 
@@ -11,6 +11,7 @@ const PLUGIN = '/crombolo/crombolo/api'
 const unique = (name: string) => `${name} ${Math.random().toString(36).slice(2, 7)}`
 
 test('a click on a part of the preview opens the field it came from', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   await signIn(page)
   const types = (await (
     await page.request.get(`${API}/document-type/allowed-at-root?skip=0&take=100`)
@@ -159,6 +160,36 @@ export default ({ model, nav }) => (
   await expect(pick).toHaveAttribute('aria-pressed', 'false')
   await click(frame.getByRole('link', { name: 'To the top' }))
   await expect(pick).toHaveAttribute('aria-pressed', 'false')
+
+  // On a phone the panel is beneath the page, and the bar holds Page tools and the rest behind More.
+  const bar = page.locator('umb-preview #menu')
+  const more = bar.getByRole('button', { name: 'More', exact: true })
+  const leave = bar.getByRole('button', { name: 'Exit' })
+  await expect(more).toHaveCount(0)
+  await expect(leave).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(more).toBeVisible()
+  await expect(tools).toBeInViewport({ ratio: 1 })
+  await expect(more).toBeInViewport({ ratio: 1 })
+  await expect(leave).toBeHidden()
+  await expect.poll(async () => (await panel.boundingBox())?.width).toBe(390)
+  await expect
+    .poll(async () => (await page.locator('umb-preview iframe').boundingBox())?.width)
+    .toBe(390)
+  await more.focus()
+  await more.press('Enter')
+  await expect(leave).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Escape')
+  await expect(leave).toBeHidden()
+  await expect(more).toBeFocused()
+  await more.click()
+  await expect(leave).toBeVisible()
+  await page.mouse.click(60, 200)
+  await expect(leave).toBeHidden()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(more).toHaveCount(0)
+  await expect(leave).toBeVisible()
 
   await panel.getByRole('button', { name: 'Close' }).click()
   await expect(tools).toHaveAttribute('aria-checked', 'false')
