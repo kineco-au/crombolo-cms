@@ -6,7 +6,7 @@
  * the person signed in, and are audited as them.
  */
 import { basename } from 'node:path'
-import { SETTINGS_MEDIA_ACCESS_FILE } from '@crombolo/data'
+import { type Db, SETTINGS_MEDIA_ACCESS_FILE } from '@crombolo/data'
 import {
   bootstrapDatabase,
   FILE_NAME_HEADER,
@@ -24,6 +24,7 @@ import {
   type MediaUpdated,
   makeFolders,
   mediaAccess,
+  mediaLanguage,
   mediaStoreFor,
   type ReferencePage,
   setMediaAccess,
@@ -31,6 +32,7 @@ import {
   siteMediaOperations,
   updateMedia,
 } from '@crombolo/server'
+import { MEDIA_LANGUAGES } from '@crombolo/transfer'
 import { Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
 import { type HostedSite, hostedOrHere, type ProfileFlagValues } from '../profiles/choose.ts'
@@ -44,6 +46,9 @@ export type { MediaAccessView, MediaItem, MediaPage, MediaUpdated, ReferencePage
 
 /** What `media update` asks for: a new file by its path here. */
 export interface MediaEdit {
+  culture?: string
+  remove?: boolean
+  set?: ReadonlyArray<readonly [string, string]>
   name?: string
   alt?: string
   focal?: FocalPoint
@@ -57,7 +62,7 @@ export interface MediaSite {
   show(
     ref: string,
     references: boolean,
-    paging?: { skip?: number; take?: number },
+    paging?: { skip?: number; take?: number; culture?: string | undefined },
   ): Promise<MediaItem>
   update(ref: string, edit: MediaEdit, dryRun: boolean): Promise<MediaUpdated>
   folders(path: string): Promise<FoldersMade>
@@ -83,6 +88,15 @@ async function fileAt(path: string): Promise<File> {
   const file = Bun.file(path)
   if (!(await file.exists())) throw new CliError('not_found', `There is no file at ${path}.`)
   return new File([await file.bytes()], basename(path))
+}
+
+/** A language of this site, as it codes it, or none asked for. */
+export async function languageOf(db: Db, culture: string | undefined): Promise<string | null> {
+  try {
+    return await mediaLanguage(db, culture)
+  } catch (error) {
+    throw error instanceof MediaLibraryError ? refusal(error) : error
+  }
 }
 
 /** Runs `work` on the site chosen: this one, a folder profile's, or a hosted one. */
@@ -129,6 +143,9 @@ export async function withMediaLibrary<T>(
             commandActor(),
             ref,
             {
+              ...(edit.culture ? { culture: edit.culture } : {}),
+              ...(edit.remove ? { remove: true } : {}),
+              ...(edit.set ? { set: edit.set } : {}),
               ...(edit.name !== undefined ? { name: edit.name } : {}),
               ...(edit.alt !== undefined ? { alt: edit.alt } : {}),
               ...(edit.focal ? { focal: edit.focal } : {}),
@@ -163,6 +180,13 @@ async function hostedMedia(site: HostedSite, needs: keyof typeof CAPABILITIES): 
     throw new CliError('refused', `This site needs a newer crombolo to ${CAPABILITIES[needs]}.`, {
       hint: `${discovery.name} has to be upgraded first.`,
     })
+  /** Asked of a site from before media in languages, it would change the one file there is. */
+  const inLanguage = (culture: string | undefined) => {
+    if (culture && !discovery.capabilities?.includes(MEDIA_LANGUAGES))
+      throw new CliError('refused', 'This site needs a newer crombolo to hold media by language.', {
+        hint: `${discovery.name} has to be upgraded first.`,
+      })
+  }
   const env = `environments/${needEnvironment(environment, discovery)}/media-items`
   const item = (ref: string) => `${env}/${encodeURIComponent(ref)}`
   const send = <T>(path: string, method: string, body: unknown) =>
@@ -172,7 +196,9 @@ async function hostedMedia(site: HostedSite, needs: keyof typeof CAPABILITIES): 
       body: JSON.stringify(body),
     })
   const query = (asked: MediaQuery & { name?: string }) => {
+    inLanguage(asked.culture)
     const out = new URLSearchParams()
+    if (asked.culture) out.set('culture', asked.culture)
     if (asked.under) out.set('under', asked.under)
     if (asked.type) out.set('type', asked.type)
     if (asked.name !== undefined) out.set('name', asked.name)
@@ -184,15 +210,33 @@ async function hostedMedia(site: HostedSite, needs: keyof typeof CAPABILITIES): 
     hosted: true,
     list: (asked) => client.json(`${env}?${query(asked)}`),
     find: (asked) => client.json(`${env}?${query(asked)}`),
-    show: (ref, references, paging = {}) =>
-      client.json(
-        `${item(ref)}${references ? `?references=true&skip=${paging.skip ?? 0}&take=${paging.take ?? 25}` : ''}`,
-      ),
+    async show(ref, references, paging = {}) {
+      inLanguage(paging.culture)
+      const asked = new URLSearchParams({
+        ...(paging.culture ? { culture: paging.culture } : {}),
+        ...(references
+          ? {
+              references: 'true',
+              skip: String(paging.skip ?? 0),
+              take: String(paging.take ?? 25),
+            }
+          : {}),
+      }).toString()
+      return client.json(`${item(ref)}${asked && `?${asked}`}`)
+    },
     async update(ref, edit, dryRun) {
-      const { file, ...details } = edit
+      const { file, culture, ...details } = edit
+      inLanguage(culture)
+      if (details.set?.length && !discovery.capabilities?.includes(MEDIA_LANGUAGES))
+        throw new CliError('refused', 'This site needs a newer crombolo to take --set.', {
+          hint: `${discovery.name} has to be upgraded first.`,
+        })
       let updated: MediaUpdated | undefined
       if (Object.keys(details).length > 0)
         updated = await send<MediaUpdated>(item(ref), 'PATCH', {
+          ...(culture ? { culture } : {}),
+          ...(details.remove ? { remove: true } : {}),
+          ...(details.set ? { set: Object.fromEntries(details.set) } : {}),
           ...(details.name !== undefined ? { name: details.name } : {}),
           ...(details.alt !== undefined ? { alt: details.alt } : {}),
           ...(details.focal ? { focal: `${details.focal.left},${details.focal.top}` } : {}),
@@ -202,7 +246,10 @@ async function hostedMedia(site: HostedSite, needs: keyof typeof CAPABILITIES): 
       if (!(await Bun.file(file).exists()))
         throw new CliError('not_found', `There is no file at ${file}.`)
       const replaced = await client.json<MediaUpdated>(
-        `${item(updated?.key ?? ref)}/file${dryRun ? '?dryRun=true' : ''}`,
+        `${item(updated?.key ?? ref)}/file?${new URLSearchParams({
+          ...(dryRun ? { dryRun: 'true' } : {}),
+          ...(culture ? { culture } : {}),
+        })}`,
         {
           method: 'PUT',
           headers: { [FILE_NAME_HEADER]: encodeURIComponent(basename(file)) },
@@ -210,7 +257,7 @@ async function hostedMedia(site: HostedSite, needs: keyof typeof CAPABILITIES): 
         },
       )
       return updated
-        ? { ...replaced, changed: [...updated.changed, ...replaced.changed] }
+        ? { ...replaced, changed: [...new Set([...updated.changed, ...replaced.changed])] }
         : replaced
     },
     folders: (path) => send(`${env}/folders`, 'POST', { path }),
@@ -224,6 +271,8 @@ export const focalFlag = Flags.string({
   summary: 'the point a crop keeps, each from 0 to 1',
   helpValue: '<x,y>',
 })
+
+export const cultureFlag = (summary: string) => Flags.string({ summary, helpValue: '<iso>' })
 
 /** A size as people read it: 2.4 MB, 812 KB, 90 bytes. Pure. */
 export function sizeWords(bytes: number | null): string {
@@ -241,7 +290,7 @@ export function showingWords(skip: number, shown: number, total: number): string
 
 /** One item of a list: what it is, its size and its place. Pure. */
 export const mediaLine = (item: MediaPage['items'][number]): string =>
-  `  ${(item.folder ? 'folder' : item.type).padEnd(14)} ${sizeWords(item.size).padEnd(10)} ${item.path}`
+  `  ${(item.folder ? 'folder' : item.type).padEnd(14)} ${sizeWords(item.size).padEnd(10)} ${item.path}${item.languages?.length ? `  (${item.languages.join(', ')})` : ''}`
 
 /** What uses something, a line each. Pure. */
 export function referenceLines(references: ReferencePage): string[] {
@@ -307,6 +356,12 @@ export const listFields = [
         { name: 'type', type: 'string' },
         { name: 'folder', type: 'boolean' },
         { name: 'size', type: 'integer', nullable: true },
+        {
+          name: 'languages',
+          type: 'array',
+          items: { type: 'string' },
+          description: 'the languages it is in; none where it is the same in every one',
+        },
       ],
     },
   },

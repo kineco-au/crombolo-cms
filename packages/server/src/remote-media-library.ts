@@ -133,6 +133,7 @@ export function createMediaLibraryRoutes(options: MediaLibraryRouteOptions) {
     const query = {
       under: url.searchParams.get('under') || undefined,
       type: url.searchParams.get('type') || undefined,
+      culture: url.searchParams.get('culture') || undefined,
       ...paging(url),
     }
     const name = url.searchParams.get('name')
@@ -160,6 +161,7 @@ export function createMediaLibraryRoutes(options: MediaLibraryRouteOptions) {
       return Response.json(
         await showMedia(db, actor, ref, {
           references: url.searchParams.get('references') === 'true',
+          culture: url.searchParams.get('culture') || undefined,
           ...paging(url),
         }),
       )
@@ -172,15 +174,21 @@ export function createMediaLibraryRoutes(options: MediaLibraryRouteOptions) {
         code: 'bad-request',
         title: 'focal is two numbers from 0 to 1, as 0.4,0.6',
       })
-    for (const field of ['name', 'alt'] as const)
+    for (const field of ['name', 'alt', 'culture'] as const)
       if (asked[field] !== undefined && typeof asked[field] !== 'string')
         return problem(400, { code: 'bad-request', title: `${field} is text` })
+    const set = asked.set === undefined ? [] : Object.entries(asked.set ?? {})
+    if (set.some(([, value]) => typeof value !== 'string'))
+      return problem(400, { code: 'bad-request', title: 'set is text by property' })
     return Response.json(
       await updateMedia(
         { db, media: options.media, files: await options.files() },
         actor,
         ref,
         {
+          ...(typeof asked.culture === 'string' ? { culture: asked.culture } : {}),
+          ...(asked.remove === true ? { remove: true } : {}),
+          ...(set.length > 0 ? { set: set as Array<[string, string]> } : {}),
           ...(typeof asked.name === 'string' ? { name: asked.name } : {}),
           ...(typeof asked.alt === 'string' ? { alt: asked.alt } : {}),
           ...(focal ? { focal } : {}),
@@ -218,7 +226,7 @@ export function createMediaLibraryRoutes(options: MediaLibraryRouteOptions) {
           { db, media: options.media, files: await options.files() },
           actor,
           ref,
-          { file },
+          { file, culture: url.searchParams.get('culture') || undefined },
           { dryRun: url.searchParams.get('dryRun') === 'true' },
         ),
       )

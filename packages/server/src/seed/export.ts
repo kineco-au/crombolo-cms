@@ -36,7 +36,7 @@ import {
 import { createMediaPort } from '../adapters/media.ts'
 import type { MediaFileStore } from '../media-files.ts'
 import { seedKey } from './keys.ts'
-import { languageFileName, languageInName } from './media-files.ts'
+import { FILE_PROPERTIES, languageFileName, languageInName } from './media-files.ts'
 import {
   CONTENT_FILES_DIR,
   KIND_DIRS,
@@ -64,15 +64,6 @@ const fileName = (name: string) => {
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
-
-/** What a media item's own properties are, which its file stands for in a seed. */
-const FILE_PROPERTIES = new Set([
-  'umbracoFile',
-  'umbracoWidth',
-  'umbracoHeight',
-  'umbracoBytes',
-  'umbracoExtension',
-])
 
 interface LanguageFile {
   culture: string | null
@@ -260,9 +251,7 @@ export async function exportSeed(
         const item = await repos.media.byKey(child.key)
         const files = item && filesOf(item, main)
         if (files) mediaFile.set(child.key, files)
-        const base = fileName(
-          files ? files.base : (child.text ?? child.key),
-        )
+        const base = fileName(files ? files.base : (child.text ?? child.key))
         const path = place('media', child, parent, index, base, (name) =>
           files ? [name, ...files.tagged.map((f) => taggedName(name, f))] : [name],
         )

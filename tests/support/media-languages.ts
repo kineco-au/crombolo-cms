@@ -214,6 +214,7 @@ export async function mediaLanguageSite(
             publicDir: join(root, 'public'),
             componentsCacheDir: join(root, '.cache', 'components'),
             schemaWritable: true,
+            cliTokens: true,
             remote: {
               enabled: true,
               environment: 'production',

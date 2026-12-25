@@ -14,6 +14,15 @@ const TAGGED = [
 /** A language with its region or script, which no ordinary word in a file name is written as. */
 const REGIONAL = /^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|\d{3}))$/
 
+/** What a media item's own properties are, which its file stands for in a seed. */
+export const FILE_PROPERTIES = new Set([
+  'umbracoFile',
+  'umbracoWidth',
+  'umbracoHeight',
+  'umbracoBytes',
+  'umbracoExtension',
+])
+
 const nameIn = (path: string) => path.split('/').at(-1) as string
 const stemOf = (name: string) => name.slice(0, name.length - extname(name).length)
 

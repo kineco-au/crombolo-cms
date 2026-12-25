@@ -19,19 +19,21 @@ import {
   type DocumentAggregate,
   type DocumentValue,
   fallbackPermissions,
+  fileAddress,
   hasPathAccess,
   IMAGE_CROPPER_EDITOR_ALIAS,
   isProtectedMedia,
   MEMBER_FILE_TYPES,
   MediaPermissions,
   type MediaPolicy,
+  mediaCultures,
   mediaEdit,
-  mediaFileOf,
   mediaViewOf,
   normaliseUuid,
   ObjectTypes,
   parseMediaPolicy,
   SystemNodes,
+  sameValue,
 } from '@crombolo/core'
 import {
   appendCacheInstruction,
@@ -42,6 +44,7 @@ import {
   DocumentRepository,
   describeRefFailure,
   IMAGE_ALT_TEXT_ALIAS,
+  LanguageRepository,
   type MediaAccessEntry,
   type MediaAccessGroup,
   type MediaAccessMember,
@@ -58,6 +61,8 @@ import {
 import { createMediaPort } from './adapters/media.ts'
 import { type KeyedItem, readKeyedLines, writeKeyedLines } from './keyed-lines.ts'
 import type { MediaFileStore } from './media-files.ts'
+import { FILE_PROPERTIES } from './seed/media-files.ts'
+import { schemaLookup, siteValueRefs, typedValue, valueWriter } from './seed/values.ts'
 import { recordSettingsEdit, settingsPlace } from './settings-edits.ts'
 import { namedPath } from './undo.ts'
 import { currentWorkspace } from './workspaces.ts'
@@ -148,8 +153,30 @@ async function mediaDocuments(db: Db) {
   })
 }
 
-/** An item's values in the default language, or in all where it does not vary. */
-const valuesOf = (doc: DocumentAggregate) => mediaViewOf({ ...doc, name: '' }).values
+/** A language as the site codes it; refused where the site has none such. */
+export async function mediaLanguage(db: Db, culture: string | undefined): Promise<string | null> {
+  if (!culture) return null
+  const found = (await new LanguageRepository(db).all()).find(
+    (each) => each.isoCode.toLowerCase() === culture.toLowerCase(),
+  )
+  if (!found) throw new MediaLibraryError('not_found', `The site has no language "${culture}".`)
+  return found.isoCode
+}
+
+/** An item in one language as it is there, or undefined where it is not in it. */
+const inLanguage = (doc: DocumentAggregate, name: string, culture: string) => {
+  if (!doc.languages) return mediaViewOf({ ...doc, name })
+  if (!doc.languages.names[culture]) return undefined
+  return {
+    culture,
+    name: doc.languages.names[culture] as string,
+    values: doc.values.filter((v) => v.culture === null || v.culture === culture),
+  }
+}
+
+/** The languages an item is in; none where it is the same in every one. */
+const languagesOf = (doc: DocumentAggregate | undefined) =>
+  doc?.languages ? mediaCultures(doc.languages) : []
 
 const propertyValue = (values: readonly DocumentValue[], alias: string) =>
   values.find((v) => v.alias === alias && v.segment === null)?.value
@@ -176,6 +203,8 @@ export interface MediaListItem {
   folder: boolean
   /** In bytes; null for a folder, or a file whose size is not known. */
   size: number | null
+  /** The languages it is in; none where it is the same in every one. */
+  languages: string[]
 }
 
 export interface MediaPage {
@@ -190,6 +219,8 @@ export interface MediaQuery {
   type?: string
   /** Text the name holds, for `find`. */
   name?: string
+  /** Names and sizes in this language, and the default's where an item is not in it. */
+  culture?: string
   skip?: number
   take?: number
 }
@@ -218,6 +249,7 @@ async function pageOf(
 ): Promise<MediaPage> {
   const { skip, take } = mediaPaging(query.skip, query.take)
   const folder = query.under ? await mediaNode(db, actor, query.under) : undefined
+  const culture = await mediaLanguage(db, query.culture)
   const principal = principalOf(actor)
   const start = principal?.startNodes.media
   let startIds: number[] | undefined
@@ -238,7 +270,29 @@ async function pageOf(
   if (below === 'children') q = q.where('n.parent_id', '=', folder?.id ?? SystemNodes.Root)
   else if (folder) q = q.where('n.path', 'like', `${folder.path},%`)
   if (query.type) q = q.where('ct.alias', '=', query.type)
-  if (name) q = q.where((eb) => eb(eb.fn<string>('lower', ['n.text']), 'like', `%${name}%`))
+  if (name && culture) {
+    const named = db.q
+      .selectFrom('document_culture_variation as v')
+      .innerJoin('language as l', 'l.id', 'v.language_id')
+      .select('v.node_id')
+      .where('v.name', 'is not', null)
+      .where('v.name', '!=', '')
+    q = q.where((eb) =>
+      eb.or([
+        eb(
+          'n.id',
+          'in',
+          named
+            .where('l.iso_code', '=', culture)
+            .where((v) => v(v.fn<string>('lower', ['v.name']), 'like', `%${name}%`)),
+        ),
+        eb.and([
+          eb('n.id', 'not in', named),
+          eb(eb.fn<string>('lower', ['n.text']), 'like', `%${name}%`),
+        ]),
+      ]),
+    )
+  } else if (name) q = q.where((eb) => eb(eb.fn<string>('lower', ['n.text']), 'like', `%${name}%`))
   if (startIds) {
     const ids = startIds
     q = q.where((eb) =>
@@ -262,13 +316,18 @@ async function pageOf(
     const key = normaliseUuid(String(row.unique_id))
     const folderType = !withFile.has(Number(row.content_type_id))
     const doc = folderType ? undefined : await repo.byKey(key)
+    const shown =
+      doc &&
+      ((culture && inLanguage(doc, row.text ?? '', culture)) ||
+        mediaViewOf({ ...doc, name: row.text ?? '' }))
     items.push({
       key,
-      name: row.text ?? '',
+      name: (culture && shown?.name) || (row.text ?? ''),
       path: await pathOf(db, key),
       type: row.alias,
       folder: folderType,
-      size: doc ? numberOf(propertyValue(valuesOf(doc), 'umbracoBytes')) : null,
+      size: shown ? numberOf(propertyValue(shown.values, 'umbracoBytes')) : null,
+      languages: languagesOf(doc),
     })
   }
   return { total: Number(counted[0]?.n ?? 0), items }
@@ -378,32 +437,46 @@ export interface MediaItem {
   /** Its alternative text; null where its type has none, or none is set. */
   alt: string | null
   focal: FocalPoint | null
+  /** The language its name, file and words here are in; null where it is the same in every one. */
+  culture: string | null
+  /** Each language it is in, with its name and file there; none where it is the same in every one. */
+  languages: Array<{ culture: string; name: string; file: string | null }>
   /** Who may see it and change it, in the dialog's words. */
   access: string
   protected: boolean
   references?: ReferencePage
 }
 
+const notIn = (ref: string, culture: string, doc: DocumentAggregate) =>
+  new MediaLibraryError(
+    'not_found',
+    `"${ref}" is not in ${culture}. It is in ${listed(languagesOf(doc))}.`,
+  )
+
 /** One item: its type, folder, file, size, alternative text, focal point and who may see it. */
 export async function showMedia(
   db: Db,
   actor: Actor,
   ref: string,
-  options: { references?: boolean; skip?: number; take?: number } = {},
+  options: { references?: boolean; skip?: number; take?: number; culture?: string } = {},
 ): Promise<MediaItem> {
+  const culture = await mediaLanguage(db, options.culture)
   const node = await mediaNode(db, actor, ref)
   const doc = await (await mediaDocuments(db)).byKey(node.key)
   if (!doc) throw new MediaLibraryError('not_found', `"${ref}" is not a media item.`)
   const type = await new ContentTypeRepository(db, { kind: 'media' }).byKey(doc.contentTypeKey)
   const folder = !type?.properties.some((p) => p.alias === 'umbracoFile')
   const parent = node.parentId > 0 ? await new NodeRepository(db).byId(node.parentId) : undefined
-  const values = valuesOf(doc)
+  const text = node.text ?? ''
+  const shown = culture ? inLanguage(doc, text, culture) : mediaViewOf({ ...doc, name: text })
+  if (!shown) throw notIn(ref, culture as string, doc)
+  const { values } = shown
   const file = propertyValue(values, 'umbracoFile')
   const alt = propertyValue(values, IMAGE_ALT_TEXT_ALIAS)
   const state = await describeMediaAccess({ db }, node.key)
   return {
     key: node.key,
-    name: node.text ?? '',
+    name: shown.culture ? shown.name : text,
     path: await pathOf(db, node.key),
     type: { alias: doc.contentTypeAlias, name: type?.name ?? doc.contentTypeAlias },
     folder,
@@ -411,13 +484,21 @@ export async function showMedia(
       parent && parent.objectType === ObjectTypes.Media
         ? { key: parent.key, name: parent.text ?? '', path: await pathOf(db, parent.key) }
         : null,
-    file: mediaFileOf(doc),
+    file: fileAddress(file),
     size: numberOf(propertyValue(values, 'umbracoBytes')),
     width: numberOf(propertyValue(values, 'umbracoWidth')),
     height: numberOf(propertyValue(values, 'umbracoHeight')),
     extension: (propertyValue(values, 'umbracoExtension') as string | undefined) || null,
     alt: typeof alt === 'string' && alt !== '' ? alt : null,
     focal: focalOf(file),
+    culture: shown.culture,
+    languages: Object.entries(doc.languages?.names ?? {}).map(([iso, name]) => ({
+      culture: iso,
+      name,
+      file: fileAddress(
+        doc.values.find((v) => v.alias === 'umbracoFile' && v.culture === iso)?.value,
+      ),
+    })),
     access: state ? summarise(state) : '',
     protected: state?.protected ?? false,
     ...(options.references ? { references: await referencesTo(db, node.key, options) } : {}),
@@ -426,6 +507,12 @@ export async function showMedia(
 
 /** What `media update` changes; each absent part is left as it is. */
 export interface MediaChange {
+  /** The language changed, or given the item where it is not in it; the default when absent. */
+  culture?: string
+  /** Takes the item out of `culture`: its name, file and values there. */
+  remove?: boolean
+  /** Other properties, by alias, in the shorthand content files use. */
+  set?: ReadonlyArray<readonly [string, string]>
   name?: string
   alt?: string
   focal?: FocalPoint
@@ -443,8 +530,10 @@ export interface MediaUpdated {
   key: string
   name: string
   path: string
-  /** What changed, of name, alt, focal and file; empty when nothing did. */
-  changed: Array<'name' | 'alt' | 'focal' | 'file'>
+  /** What changed, of name, alt, focal, file, values and language; empty when nothing did. */
+  changed: Array<'name' | 'alt' | 'focal' | 'file' | 'values' | 'language'>
+  /** The language it changed in; null where it is the same in every one. */
+  culture: string | null
   /** With a new file: what uses the item, which keeps working since its key is kept. */
   references?: ReferencePage
 }
@@ -485,6 +574,42 @@ export async function checkMediaDetails(
     )
 }
 
+/** Values a change sets, each converted by its property's editor; refused, naming it, where one cannot be. */
+async function valuesSet(
+  db: Db,
+  doc: DocumentAggregate,
+  set: ReadonlyArray<readonly [string, string]>,
+  culture: string | null,
+): Promise<Array<[string, unknown]>> {
+  const lookup = schemaLookup(db)
+  const editors = await lookup.editorsOf('media', { key: normaliseUuid(doc.contentTypeKey) })
+  const { convert } = valueWriter(lookup, siteValueRefs(db))
+  const out: Array<[string, unknown]> = []
+  for (const [alias, text] of set) {
+    const property = editors.get(alias)
+    if (!property || FILE_PROPERTIES.has(alias))
+      throw new MediaLibraryError(
+        'refused',
+        `Nothing was changed: "${doc.contentTypeAlias}" has no property "${alias}" to set.`,
+      )
+    if (culture && !property.variesByCulture)
+      throw new MediaLibraryError(
+        'refused',
+        `Nothing was changed: "${alias}" is the same in every language, so it takes no --culture.`,
+      )
+    const converted = await convert(
+      property.editor,
+      typedValue(property.editor, text),
+      doc.key,
+      alias,
+    )
+    if (!converted.ok)
+      throw new MediaLibraryError('refused', `Nothing was changed: ${alias}: ${converted.message}.`)
+    out.push([alias, converted.value])
+  }
+  return out
+}
+
 /**
  * Changes an item's name, alternative text, focal point or file, through the
  * media operations, audited as the actor. A new file keeps the item's key, so
@@ -498,12 +623,23 @@ export async function updateMedia(
   options: { dryRun?: boolean } = {},
 ): Promise<MediaUpdated> {
   const { db } = writer
+  const culture = await mediaLanguage(db, change.culture)
   const node = await mediaNode(db, actor, ref)
   const doc = await (await mediaDocuments(db)).byKey(node.key)
   if (!doc) throw new MediaLibraryError('not_found', `"${ref}" is not a media item.`)
   const type = await new ContentTypeRepository(db, { kind: 'media' }).byKey(doc.contentTypeKey)
   const typeName = type?.name ?? doc.contentTypeAlias
   const shown = node.text ?? ref
+  if (culture && !doc.languages)
+    throw new MediaLibraryError(
+      'refused',
+      `${shown} is a ${typeName}, which does not vary by language.`,
+      'Without --culture, it changes for every language.',
+    )
+  if (change.remove && !culture)
+    throw new MediaLibraryError('usage', 'Name the language to take away, with --culture.')
+  if (change.remove && !languagesOf(doc).includes(culture as string))
+    throw notIn(ref, culture as string, doc)
   await checkMediaDetails(db, { key: doc.contentTypeKey, name: typeName }, shown, change)
   if (change.name !== undefined && change.name.trim() === '')
     throw new MediaLibraryError('usage', 'A media item needs a name.')
@@ -525,10 +661,21 @@ export async function updateMedia(
   }
 
   const changed: MediaUpdated['changed'] = []
-  const values = valuesOf(doc)
+  // A language it is not in yet starts with none of the default's file or words.
+  const text = node.text ?? ''
+  const view = culture
+    ? (inLanguage(doc, text, culture) ?? {
+        culture,
+        name: text,
+        values: doc.values.filter((v) => v.culture === null),
+      })
+    : mediaViewOf({ ...doc, name: text })
+  const { values } = view
+  const added = culture !== null && !languagesOf(doc).includes(culture)
   const edited: Record<string, unknown> = {}
-  const name = node.text ?? ''
-  if (change.name !== undefined && change.name !== name) changed.push('name')
+  const name = view.culture ? view.name : text
+  if (change.remove) changed.push('language')
+  if (change.name !== undefined && (added || change.name !== name)) changed.push('name')
   if (change.alt !== undefined && propertyValue(values, IMAGE_ALT_TEXT_ALIAS) !== change.alt) {
     edited[IMAGE_ALT_TEXT_ALIAS] = change.alt
     changed.push('alt')
@@ -539,6 +686,15 @@ export async function updateMedia(
   if (change.focal && (focalWas?.left !== change.focal.left || focalWas?.top !== change.focal.top))
     changed.push('focal')
   if (change.file) changed.push('file')
+  if (change.set?.length) {
+    const set = await valuesSet(db, doc, change.set, culture)
+    for (const [alias, value] of set)
+      if (!sameValue(propertyValue(values, alias), value)) {
+        edited[alias] = value
+        if (!changed.includes('values')) changed.push('values')
+      }
+  }
+  if (added && changed.length > 0) changed.push('language')
   const references = change.file
     ? await referencesTo(db, node.key, { take: MEDIA_PAGE_MAX })
     : undefined
@@ -547,6 +703,7 @@ export async function updateMedia(
     name: change.name ?? name,
     path: await pathOf(db, node.key),
     changed,
+    culture: view.culture,
     ...(references ? { references } : {}),
   })
   if (changed.length === 0 || options.dryRun) return done()
@@ -573,7 +730,9 @@ export async function updateMedia(
   const saved = await writer.media.save(actor, node.key, {
     contentTypeKey: doc.contentTypeKey,
     parentKey: doc.parentKey,
-    ...mediaEdit(doc, null, { name: change.name, values: edited }),
+    ...(change.remove
+      ? { values: [], variants: [{ culture, segment: null, name: '' }] }
+      : mediaEdit(doc, culture, { name: change.name, values: edited })),
   })
   if (!saved.ok)
     throw new MediaLibraryError(

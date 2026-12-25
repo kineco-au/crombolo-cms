@@ -1,6 +1,7 @@
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import {
+  cultureFlag,
   listFields,
   mediaLine,
   showingWords,
@@ -22,6 +23,7 @@ export default class MediaFind extends BaseCommand {
       helpValue: '<path|uuid>',
     }),
     type: Flags.string({ summary: 'only items of this media type', helpValue: '<alias>' }),
+    culture: cultureFlag('names and sizes in this language, and only names there are searched'),
     skip: Flags.integer({ summary: 'how many to skip', min: 0, default: 0 }),
     take: Flags.integer({ summary: 'how many to show', min: 1, max: 100, default: 25 }),
     ...profileFlags,
@@ -42,6 +44,7 @@ export default class MediaFind extends BaseCommand {
         name: flags.name,
         under: flags.under,
         type: flags.type,
+        culture: flags.culture,
         skip: flags.skip,
         take: flags.take,
       })

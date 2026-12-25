@@ -1,5 +1,6 @@
 export * from './compile.ts'
 export * from './export.ts'
 export * from './keys.ts'
+export { languageFileName, languageInName } from './media-files.ts'
 export * from './read.ts'
 export * from './values.ts'

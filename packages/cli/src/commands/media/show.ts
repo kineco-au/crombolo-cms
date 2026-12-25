@@ -2,6 +2,7 @@ import { usedByWords } from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import {
+  cultureFlag,
   referenceFields,
   referenceLines,
   showingWords,
@@ -22,6 +23,7 @@ export default class MediaShow extends BaseCommand {
     item: Args.string({ required: true, description: 'the media item: a path or a uuid' }),
   }
   static override flags = {
+    culture: cultureFlag('its name, file and words in this language; the default when not given'),
     references: Flags.boolean({ summary: 'list the pages and media that use it' }),
     skip: Flags.integer({ summary: 'with --references: how many to skip', min: 0, default: 0 }),
     take: Flags.integer({
@@ -75,6 +77,25 @@ export default class MediaShow extends BaseCommand {
           { name: 'top', type: 'number' },
         ],
       },
+      {
+        name: 'culture',
+        type: 'string',
+        nullable: true,
+        description: 'the language shown; null where it is the same in every one',
+      },
+      {
+        name: 'languages',
+        type: 'array',
+        description: 'each language it is in; none where it is the same in every one',
+        items: {
+          type: 'object',
+          fields: [
+            { name: 'culture', type: 'string' },
+            { name: 'name', type: 'string' },
+            { name: 'file', type: 'string', nullable: true },
+          ],
+        },
+      },
       { name: 'access', type: 'string', description: 'who can see and change it' },
       { name: 'protected', type: 'boolean' },
       referenceFields,
@@ -88,6 +109,7 @@ export default class MediaShow extends BaseCommand {
       const item = await site.show(args.item, flags.references, {
         skip: flags.skip,
         take: flags.take,
+        culture: flags.culture,
       })
       this.say(`${item.path}  (${item.folder ? 'folder' : item.type.name})`)
       this.say(`  key        ${item.key}`)
@@ -98,6 +120,11 @@ export default class MediaShow extends BaseCommand {
         this.say(`  dimensions ${item.width} × ${item.height}`)
       if (item.alt) this.say(`  alt text   ${item.alt}`)
       if (item.focal) this.say(`  focal      ${item.focal.left},${item.focal.top}`)
+      if (item.culture) {
+        this.say(`  language   ${item.culture}`)
+        for (const each of item.languages)
+          this.say(`    ${each.culture.padEnd(9)}${each.name}${each.file ? '' : '  (no file)'}`)
+      }
       this.say(`  access     ${item.access}`)
       if (item.references) {
         this.say(`\n  ${usedByWords(item.references)}`)
