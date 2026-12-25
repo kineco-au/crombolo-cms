@@ -8,7 +8,7 @@ import { DbDate } from './dialect.ts'
 
 /**
  * What a row is: a page or a member; an entry (story 743); an order a checkout made (story 738); a developer's own
- * record, `own` (story 733); and what goes with a visit but is nobody's record, so is never listed.
+ * record, `own` (story 733); a preview's post (story 802); and what goes with a visit but is nobody's record, so is never listed.
  */
 export type ScratchKind =
   | 'page'
@@ -20,9 +20,16 @@ export type ScratchKind =
   | 'email'
   | 'token'
   | 'session'
+  | 'post'
 
 /** Kept with a visit and gone with it, and not one of its records: never listed or counted. */
-export const UNLISTED_SCRATCH: readonly ScratchKind[] = ['file', 'email', 'token', 'session']
+export const UNLISTED_SCRATCH: readonly ScratchKind[] = [
+  'file',
+  'email',
+  'token',
+  'session',
+  'post',
+]
 
 /** How long a visit's store lasts after its last request. */
 export const SCRATCH_LASTS_MS = 60 * 60_000
@@ -53,6 +60,8 @@ export interface ScratchPlace {
   person?: string | null | (() => Promise<string | null>)
   /** Story 728: kept here in place of the table, while an action is tried. */
   held?: HeldScratch
+  /** Story 802: told of each record as it is kept. */
+  kept?: (record: { kind: ScratchKind; key: string }) => void
 }
 
 /** A scratch store held in memory, plain enough to write to a file (story 728). */
@@ -304,7 +313,35 @@ export async function keepScratchRecord(
       oc.columns(['visit', 'workspace', 'kind', 'record_key']).doUpdateSet(values),
     )
     .execute()
+  at.kept?.({ kind: record.kind, key: record.key.toLowerCase() })
   await touchScratchVisit(db, at.visit, now)
+}
+
+/** Lets go of all but the newest of a visit's records of one kind in a workspace. */
+export async function trimScratchRecords(
+  db: Db,
+  at: Pick<ScratchPlace, 'visit' | 'workspace'>,
+  kind: ScratchKind,
+  most: number,
+): Promise<void> {
+  const oldest = await db.q
+    .selectFrom('scratch_record')
+    .select('id')
+    .where('visit', '=', at.visit)
+    .where('workspace', '=', at.workspace)
+    .where('kind', '=', kind)
+    .orderBy('id', 'desc')
+    .offset(most)
+    .limit(1)
+    .executeTakeFirst()
+  if (!oldest) return
+  await db.q
+    .deleteFrom('scratch_record')
+    .where('visit', '=', at.visit)
+    .where('workspace', '=', at.workspace)
+    .where('kind', '=', kind)
+    .where('id', '<=', oldest.id)
+    .execute()
 }
 
 /** Destroys one record a visit holds, and answers whether it was there and still lasted. */

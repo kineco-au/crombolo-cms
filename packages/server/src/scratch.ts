@@ -18,6 +18,7 @@ import {
   touchScratchVisit,
 } from '@crombolo/data'
 import { hmac, sameSignature } from './preview-tokens.ts'
+import { watchedPost } from './watched-post.ts'
 
 /** The cookie naming a tester's visit. */
 export const SCRATCH_COOKIE = 'crombolo-scratch'
@@ -50,6 +51,12 @@ const visits = new AsyncLocalStorage<VisitScope>()
 
 /** Runs code that is no part of the visit whose request it may have started in, such as a job. */
 export const outsideVisit = <T>(run: () => T): T => visits.exit(run)
+
+/** Tells the post being watched, where one is, of each record as it is kept (story 802). */
+const heard = (): Pick<ScratchPlace, 'kept'> => {
+  const watched = watchedPost()
+  return watched ? { kept: (record) => void watched.made.push(record) } : {}
+}
 
 const keyOf = (secret: string) => hmac(secret, 'crombolo/scratch-visit')
 
@@ -149,17 +156,17 @@ export function createScratch(options: { db: Db; secret: string; secure: boolean
       if (scope.held) return { visit: '', workspace: '', held: scope.held }
       const visit = scope.visit ?? scope.started
       const person = scope.person
-      if (visit) return { visit, workspace: scope.workspace, person }
+      if (visit) return { visit, workspace: scope.workspace, person, ...heard() }
       if (!start) return undefined
       scope.started = crypto.randomUUID()
-      return { visit: scope.started, workspace: scope.workspace, person }
+      return { visit: scope.started, workspace: scope.workspace, person, ...heard() }
     },
 
     visiting() {
       const scope = visits.getStore()
       const visit = scope?.visit ?? scope?.started
       if (!scope || !visit || scope.live || scope.held) return undefined
-      return { visit, workspace: scope.workspace, person: scope.person }
+      return { visit, workspace: scope.workspace, person: scope.person, ...heard() }
     },
 
     async visitOf(request, workspace) {
