@@ -8,9 +8,7 @@ import type { Principal } from '@crombolo/api-management/domain'
 import { normaliseUuid } from '@crombolo/core'
 import {
   type Db,
-  DocumentRepository,
   type DocumentRepositoryOptions,
-  isDatabaseFile,
   isWorkspaceMember,
   type LinkedConflict,
   type LinkedSite,
@@ -20,7 +18,6 @@ import {
   NOTHING_AGREED,
   UserRepository,
   type Workspace,
-  WorkspaceFileRepository,
   WorkspaceRepository,
   WorkspaceRequestRepository,
 } from '@crombolo/data'
@@ -29,10 +26,8 @@ import {
   type ChangeTransfer,
   carriedFilesIn,
   carriedKey,
-  PAGE_KINDS,
   type StageOutcome,
   stagedName,
-  stateOf,
 } from './change-transfer.ts'
 import {
   agreedAfter,
@@ -54,6 +49,7 @@ import {
 } from './linked-state.ts'
 import type { MediaFileStore } from './media-files.ts'
 import { holdStaged } from './staged-media.ts'
+import { createEnds } from './workspace-end.ts'
 import { sentWords } from './workspaces.ts'
 
 type Received = { change: ChangeBundle; media: Map<string, Uint8Array> }
@@ -188,83 +184,12 @@ export function createLinkedWorkspaces(options: {
     if (!changes) throw new Error('Workspaces are not turned on for this site.')
     return changes
   }
-  const pagesIn = (kind: ChangeBundlePage['kind'], workspace: Workspace) =>
-    new DocumentRepository(db, { ...options.repository, workspace: workspace.id }).ofKind(kind)
-
-  /** A page as the workspace reads it now. */
-  async function readingOf(
-    workspace: Workspace,
-    key: string,
-    kind: string | undefined,
-    own: ChangeBundlePage | undefined,
-    binned: ReadonlySet<string>,
-  ): Promise<Reading | undefined> {
-    for (const one of PAGE_KINDS) {
-      if (kind && kind !== one) continue
-      const pages = pagesIn(one, workspace)
-      const doc = await pages.byKey(key)
-      if (!doc) continue
-      const node = await pages.nodes.byKey(key)
-      const waits = binned.has(key)
-      return {
-        exists: !waits && node?.trashed !== true,
-        binned: waits,
-        kind: one,
-        contentTypeKey: doc.contentTypeKey,
-        contentTypeAlias: doc.contentTypeAlias,
-        place: own ? own.parentKey : doc.parentKey,
-        standing: doc.parentKey,
-        state: {
-          ...stateOf(doc),
-          ...(one === 'document' ? { access: await transfer().accessIn(workspace, key) } : {}),
-        },
-      }
-    }
-    return undefined
-  }
-
-  /** This end as it stands: what its workspace changed, and how it reads what `also` names. */
-  async function endOf(
-    workspace: Workspace,
-    ...also: LinkedState[]
-  ): Promise<End & { media: Map<string, Uint8Array> }> {
-    const { change, media } = await transfer().exportWorkspace(workspace, true)
-    // Story 616: what waits in no folder until the merge makes it stands in that folder.
-    for (const filed of (workspace.stagedChanges ?? []).flatMap((c) => c.filed ?? [])) {
-      const page = change.pages.find((p) => normaliseUuid(p.key) === filed.key)
-      const folder = filed.folders.at(-1)
-      if (page && folder && (page.parentKey ?? null) === filed.from) page.parentKey = folder.key
-    }
-    const state = linkedStateOf(change)
-    const binned = new Set(
-      (await workspaces.pending(workspace.id)).flatMap((p) =>
-        (p.kind === 'trash' || p.kind === 'delete') && p.key ? [normaliseUuid(p.key)] : [],
-      ),
-    )
-    const kinds = new Map<string, string>()
-    for (const one of [state, ...also])
-      for (const [key, page] of Object.entries(one.pages)) kinds.set(key, page.kind)
-    const read = new Map<string, Reading>()
-    for (const [key, kind] of kinds) {
-      const own = change.pages.find((p) => normaliseUuid(p.key) === key)
-      const reading = await readingOf(workspace, key, kind, own, binned)
-      if (reading) read.set(key, reading)
-    }
-    const store = new WorkspaceFileRepository(db)
-    const texts = new Map<string, string | null>()
-    for (const path of new Set([state, ...also].flatMap((one) => Object.keys(one.files)))) {
-      const held = await store.held(workspace.id, path)
-      texts.set(
-        path,
-        held
-          ? held.text
-          : isDatabaseFile(path)
-            ? ((await options.schema()?.textNow(path)) ?? null)
-            : null,
-      )
-    }
-    return { change, state, read, texts, media }
-  }
+  const { endOf } = createEnds({
+    db,
+    repository: options.repository,
+    transfer,
+    textNow: async (key) => (await options.schema()?.textNow(key)) ?? null,
+  })
 
   /** What this end would send: its own, with what is unsettled as it was agreed. */
   async function sending(workspace: Workspace, link: LinkedWorkspace | undefined) {

@@ -37,6 +37,16 @@ export class ChangeSourceRepository {
     return rows.map((row) => Number(row.workspace_id))
   }
 
+  /** Story 834: what a workspace was last staged from, and what that staging carried. */
+  async stagedIn(workspaceId: number): Promise<{ source: string; snapshot: string } | undefined> {
+    const row = await this.#db.q
+      .selectFrom('change_source_staged')
+      .select(['source', 'snapshot'])
+      .where('workspace_id', '=', workspaceId)
+      .executeTakeFirst()
+    return row ? { source: String(row.source), snapshot: String(row.snapshot) } : undefined
+  }
+
   /** What a workspace holds, staged from the source: its base once the workspace merges. */
   async staged(workspaceId: number, name: string, snapshot: string): Promise<void> {
     await this.#db.q
