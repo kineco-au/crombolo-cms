@@ -15,17 +15,19 @@ Story `799` makes the report. This puts it beside the page: the switch, the pane
 The preview's toolbar already holds the visitor switch (story 443, a `previewApp`), and live reload
 already serves a script as a file.
 
-## Decisions
+## Decided
 
-Open, with what is recommended, to be put to the maintainer when this is planned:
+Maintainer, 2026-12-24: the switch is called "Developer tools", as drawn.
 
-1. **What the switch is called.** Taken with the design, 2026-12-24: "Developer tools", as drawn.
-2. **Where the panel may be.** Recommended: at the side, at the bottom, or in a window of its own, with
-   its place and size remembered in that browser.
-3. **A file opened on disk** from the tree in development (`vscode://file/…`), beside the link to the
-   back office's editor. No recommendation.
-4. **A panel in the page itself** for `bun run dev`, for a page opened outside the back office.
-   Recommended: left out here.
+Maintainer, 2026-12-25: **a file's *Open* goes to the back office's editor everywhere,** in development too. Not chosen: the
+person's own editor where a setting names it; a button for each.
+
+Taken as defaults, not asked:
+
+- **The panel** opens at the side, at the bottom or in a window of its own, as drawn. Its place and size are remembered in
+  that browser.
+- **No panel in the page itself** for a page opened outside the back office.
+- **On a production site** the switch is there only where story `799`'s setting turns the tools on.
 
 ## Proposed
 
