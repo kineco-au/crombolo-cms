@@ -32,7 +32,11 @@ const files = {
 export const contentPage = pageType({
   name: 'Page',
   allowAtRoot: true,
-  properties: { title: { type: textstring, name: 'Title' } },
+  properties: {
+    title: { type: textstring, name: 'Title' },
+    supplierToken: { type: textstring, name: 'Supplier token' },
+    note: { type: textstring, name: 'Note' },
+  },
 })
 `,
   'components/content-types/contentPage.tsx': `import { Card } from '../shared/card.tsx'
@@ -135,7 +139,10 @@ describe('on a site', () => {
     const created = await send('POST', `${V1}/document`, {
       documentType: { id: type },
       parent: null,
-      values: [],
+      values: [
+        { alias: 'title', culture: null, segment: null, value: 'Fresh' },
+        { alias: 'supplierToken', culture: null, segment: null, value: SECRET },
+      ],
       variants: [{ culture: null, segment: null, name: 'Home' }],
     })
     home = created.headers.get('umb-generated-resource') as string
@@ -223,6 +230,31 @@ describe('on a site', () => {
     expect(rows.length).toBeGreaterThan(0)
     expect(JSON.stringify(rows)).not.toContain(SECRET)
   })
+
+  test('it says what the page was given, every property its type has among it', async () => {
+    const properties = [
+      { alias: 'title', value: 'Fresh', from: 'own', culture: null },
+      { alias: 'supplierToken', value: { $: 'withheld' }, from: 'own', culture: null },
+      { alias: 'note', value: null, from: 'nothing' },
+    ]
+    const places: Record<string, string>[] = [{}, { 'crombolo-workspace': workspace }]
+    for (const inside of places) {
+      const made = (await (await inspect(h, '/Home', inside)).json()) as DeveloperReport
+      expect(made.data).toMatchObject({ properties, blocks: {}, visitor: null, dictionary: [] })
+    }
+    const run = await hosted('/Home', '--data')
+    expect(run.code, run.err).toBe(0)
+    expect(run.out).toMatch(/title +"Fresh" {2}\(all languages\)/)
+    expect(run.out).toMatch(/supplierToken +Withheld/)
+    expect(run.out).toMatch(/note +nothing/)
+    expect(run.out).toMatch(/Visitor +signed out/)
+    expect(run.out).not.toContain('Card × 3')
+    expect(run.out).not.toContain(SECRET)
+    const inSpring = await hosted('/Home', '--data', '--workspace', 'Spring')
+    expect(inSpring.out).toMatch(/title +"Fresh"/)
+    const json = JSON.parse((await hosted('/Home', '--data', '-o', 'json')).out) as DeveloperReport
+    expect(json.data?.properties).toEqual(properties as never)
+  }, 90_000)
 
   test('in a workspace it is that workspace’s page, with what it changed marked', async () => {
     const response = await inspect(h, '/Home', { 'crombolo-workspace': workspace })
@@ -328,6 +360,11 @@ describe('in a site folder', () => {
       expect(drawn.out).toContain('Frame  components/shared/frame.tsx')
       expect(drawn.out).toContain('Card × 3  components/shared/card.tsx')
       expect(drawn.out).not.toContain(SECRET)
+
+      const data = run(['content', 'inspect', '/Home', '--data'])
+      expect(data.code, data.err).toBe(0)
+      expect(data.out).toMatch(/title +nothing/)
+      expect(data.out).toContain('This render')
 
       const off = run(['content', 'inspect', '/Home'], { CROMBOLO_DEVELOPER_TOOLS: 'false' })
       expect(off.code).toBe(ERROR_KINDS.refused.exitCode)
