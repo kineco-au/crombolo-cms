@@ -3631,6 +3631,66 @@ crombolo content history show /Home 1042 --diff
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `unavailable`.
 
+### `crombolo content inspect`
+
+What drew a page: its components, their files, props and times. Changes nothing.
+
+```
+crombolo content inspect <page> [--profile <profile>] [--env <env>] [--workspace <workspace>] [--culture <culture>] [--components]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `page` | string | The page: a path or a uuid. Required. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+| `--workspace` | string | As this workspace has it, by its name or key. |
+| `--culture` | string | In this language. |
+| `--components` | boolean | The components that drew it, which is the default. |
+
+For example:
+
+```
+crombolo content inspect /Home
+crombolo content inspect /Home --workspace "Spring sale"
+crombolo content inspect /Home --profile production -o json
+```
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `version` (integer)
+- `id` (string)
+- `made` (string)
+- `page` (object)
+  - `key` (string)
+  - `name` (string)
+  - `type` (string)
+  - `culture` (string)
+  - `url` (string)
+- `workspace` (object)
+  - `key` (string)
+  - `name` (string)
+- `status` (string)
+- `outcome` (object)
+  - `status` (integer)
+  - `location` (string)
+- `error` (object)
+  - `message` (string)
+  - `location` (string)
+- `ms` (number)
+- `components` (array of object)
+  - `name` (string)
+  - `kind` (string)
+  - `file` (string)
+  - `extension` (string)
+  - `missing` (boolean)
+  - `changed` (boolean)
+  - `drawings` (array of string)
+  - `children` (array of string)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
+
 ### `crombolo content menu add`
 
 Add an item to a menu: a page, a media item, an address, or a heading. Each run acts again.

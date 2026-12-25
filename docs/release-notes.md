@@ -9,6 +9,11 @@ point at `docs/stories/`.
 - **A workspace someone looks at takes less memory (822).** The process that draws a workspace's changed templates no longer
   loads sign-in, the database's migrations, the back office's API or the rest of the server, none of which it used. As many
   workspaces are shown at once as before.
+- **What drew a page (799).** `crombolo content inspect <page>` lists the components that drew a page's draft, nested as they
+  sit on it, each with its file, what it was given and how long it took, here, in a workspace (`--workspace`) and on a hosted
+  site (`--profile`). It needs the Code permission. Values named as passwords, tokens, secrets or credentials are withheld. On in
+  development; a production site turns it on with `CROMBOLO_DEVELOPER_TOOLS=true`. `docs/rendering.md`, "What drew a page".
+- **Migration 169** (`AddDeveloperReports`) only adds: `developer_report`, which holds a report for five minutes.
 
 ## v0.111.1 — 2026-12-25
 

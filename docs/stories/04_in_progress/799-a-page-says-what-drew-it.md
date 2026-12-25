@@ -77,5 +77,35 @@ Taken as defaults, not asked:
 ## Notes
 
 - A new table: a migration that only adds.
-- `:empty` no longer matches an element that holds only a comment. The layout comparison is there to
-  find a site this changes.
+- `:empty` still matches an element that holds only comments (they do not count in Selectors); a script reading
+  `childNodes` can tell. The layout comparison is there to find a site this changes.
+
+## Implementation
+
+- **The render:** `RenderRequest.developer` (`packages/render/src/renderer.ts`). `developer-render.ts` numbers and marks,
+  `developer-report.ts` makes the tree, `component-tracker.ts` follows components. State is per render; with none under way
+  an ordinary render checks one number.
+- **The report's shape** is in `packages/common/src/developer-report.ts`, and the name rule in `secret-names.ts` beside it.
+- **Kept** by `packages/data/src/developer-reports.ts` (migration 169, `AddDeveloperReports`).
+- **Asked for** through `packages/server/src/developer-tools.ts`: `POST …/environments/<env>/inspect/<page>` for the command,
+  `GET <backoffice>/crombolo/api/preview/report/<id>` to read one again.
+- **The command:** `packages/cli/src/commands/content/inspect.ts`, printed by `support/inspect.ts`.
+- **What it costs:** on the demo site's code (`sites/crombolo-demo`, 232 addresses in two languages, median of 80 renders each
+  way, in Docker on SQLite), a page took 0.28 to 0.74 ms to draw and 0.49 to 1.32 ms as a developer render: 0.2 to 0.6 ms more,
+  mostly under 0.3. A page has 18 to 33 marked drawings; its report is 8 to 16 KB. Keeping it is not in these times.
+- **Choices:** Crombolo's own components are not listed. Only repeats side by side are one entry. The two older lists of
+  secret names (`upgrade-forms/extensions.ts`, `actions.ts`) are left: one is for refilling forms, the other for command lines.
+- **Gaps:** the browser comparison (`tests/browser/developer-render.browser.ts`) is written and has not run. Postgres runs in CI.
+  `tests/migrations.test.ts` refuses release 0.112.0 until `release:version` sets it.
+
+### For 801 to 807
+
+- **A part of the report** is an optional field on `DeveloperReport` (`packages/common/src/developer-report.ts`). What the
+  render knows goes on `DrawnReport` from `Renderer.#developerPage`, and crosses from a workspace's process in
+  `workspace-render-child.ts` and `workspace-processes.ts`; what the server knows is added in `keepReport`
+  (`packages/server/src/developer-tools.ts`). It is stored as JSON: no migration.
+- **Withholding:** write every value with `reportWriter().value(name, value)` or `.props(values)`; it asks `namesASecret`.
+- **Who may:** `developerToolsRefusal(config, principal)`, and the page by `draftModel`.
+- **A flag of the command:** an entry in `PARTS` (`packages/cli/src/support/inspect.ts`), its flag, and its field in
+  `outputFields` (`commands/content/inspect.ts`); then `bun run generate`.
+- **The panel (800):** render with `developer: true` in `renderPreview`, call `keepReport`, and read it by its id.
