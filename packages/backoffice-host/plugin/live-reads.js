@@ -3,17 +3,12 @@
  * only, and what a read that fails means for a live-side section. Shared by every section on
  * the live side that shows what the live site holds.
  */
+import { apiUrl, callerAt } from './api.js'
 
 /** @typedef {'needs-newer-release' | 'away' | 'forbidden' | 'missing' | 'failed'} LiveProblemKind */
 
-const base = () =>
-  (globalThis.document?.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(
-    /\/$/,
-    '',
-  )
-
 /** This site's address for a read of the live site, with what is set of `query`. */
-export function liveAddress(path, query = {}, root = `${base()}/crombolo/api/live`) {
+export function liveAddress(path, query = {}, root = apiUrl('live')) {
   const params = new URLSearchParams()
   for (const [name, value] of Object.entries(query))
     if (value !== undefined && value !== null && value !== '') params.set(name, String(value))
@@ -56,17 +51,19 @@ export function problemOf(status, body) {
  *
  * @param {string} path below `live/`, e.g. `content/roots`
  * @param {Record<string, unknown>} [query]
- * @param {typeof fetch} [fetcher]
+ * @param {typeof fetch} [send]
  */
-export async function readLive(path, query = {}, fetcher = fetch) {
-  const response = await fetcher(liveAddress(path, query), {
-    credentials: 'include',
-    headers: { accept: 'application/json' },
-  }).catch(() => undefined)
-  if (!response) throw new LiveProblem('away')
-  const body = await response.json().catch(() => null)
-  if (!response.ok) throw problemOf(response.status, body)
-  return body
+export async function readLive(path, query = {}, send) {
+  try {
+    return await callerAt(() => liveAddress(path, query), { send })()
+  } catch (error) {
+    throw error.status === undefined
+      ? new LiveProblem('away')
+      : Object.assign(problemOf(error.status, error.body), {
+          status: error.status,
+          body: error.body,
+        })
+  }
 }
 
 /** The event a live-side view sends up when a read fails, for its section's frame to show. */

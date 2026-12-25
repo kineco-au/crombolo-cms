@@ -3,28 +3,19 @@
  * carries the session, and the header the tab's workspace (story 691). Every answer
  * resolves; a refusal carries the server's own words in `message`.
  */
-import { workspaceHeaders } from './workspace-client.js'
+import { answered, callerOf, notAllowedOr } from './api.js'
 
-const apiBase = () =>
-  `${(document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(/\/$/, '')}/crombolo/api/history`
+const ask = callerOf('history', {
+  workspace: true,
+  reads: ['message', 'title'],
+  otherwise: notAllowedOr(),
+})
 
-async function call(path, init = {}) {
-  const response = await fetch(`${apiBase()}/${path}`, {
-    credentials: 'include',
-    ...init,
-    headers: {
-      accept: 'application/json',
-      'content-type': 'application/json',
-      ...workspaceHeaders(),
-      ...init.headers,
-    },
-  }).catch(() => undefined)
-  if (!response) return { ok: false, message: 'The site could not be reached.' }
-  const body = await response.json().catch(() => ({}))
-  if (response.status === 403 && !body.message)
-    return { ok: false, message: 'You are not allowed to do that.' }
-  return { ok: response.ok, status: response.status, ...body }
-}
+const call = (path, init) =>
+  answered(ask(`/${path}`, init)).catch(() => ({
+    ok: false,
+    message: 'The site could not be reached.',
+  }))
 
 const query = (params) => {
   const q = new URLSearchParams(
@@ -40,14 +31,14 @@ export const compareVersions = (key, from, to, show) =>
 export const restorePlan = (id, body) =>
   call(`content/versions/${encodeURIComponent(id)}/plan`, {
     method: 'POST',
-    body: JSON.stringify(body),
+    body,
   })
 /** Story 691: what rolling back to a version changes, Main's changes since marked. */
 export const rollsBack = (id) => call(`content/versions/${encodeURIComponent(id)}/rolls-back`)
 export const restoreVersion = (id, body) =>
   call(`content/versions/${encodeURIComponent(id)}/rollback`, {
     method: 'POST',
-    body: JSON.stringify(body),
+    body,
   })
 
 /** Story 675: the threads a merge kept, by its change's id. */

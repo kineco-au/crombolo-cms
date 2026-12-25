@@ -3,6 +3,7 @@
  * side the entries its site last said wait there; and beside it the Releases tab's (story 791). Read again whenever the server, or a screen
  * here, says what waits has changed; the Inbox's own screens follow the same event.
  */
+import { callerOf } from './api.js'
 import { liveSiteState } from './live-site.js'
 import { RELEASES_CHANGED, RELEASES_EVENT, RELEASES_SECTION, readStuck } from './releases-count.js'
 
@@ -13,8 +14,7 @@ export const INBOX_CHANGED = 'crombolo:inbox-changed'
 
 export const inboxChanged = () => window.dispatchEvent(new Event(INBOX_CHANGED))
 
-const apiBase = () =>
-  `${(document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(/\/$/, '')}/crombolo/api/inbox`
+const ask = callerOf('inbox', { strict: true })
 
 /**
  * What waits on the person: `{ total, items }`, or undefined when it cannot be read.
@@ -22,13 +22,8 @@ const apiBase = () =>
  * @param {number} [skip]
  * @param {number} [take] 0 only counts
  */
-export async function readInbox(skip = 0, take = 25) {
-  const response = await fetch(`${apiBase()}?skip=${skip}&take=${take}`, {
-    credentials: 'include',
-    headers: { accept: 'application/json' },
-  }).catch(() => undefined)
-  return response?.ok ? response.json() : undefined
-}
+export const readInbox = (skip = 0, take = 25) =>
+  ask(`?skip=${skip}&take=${take}`).catch(() => undefined)
 
 /**
  * The count a tab shows, or undefined for a section with none.

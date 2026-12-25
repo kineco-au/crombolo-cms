@@ -71,6 +71,22 @@ export function moduleFileName(typed, was = '') {
   return `${name}${/\.tsx?$/.exec(was)?.[0] ?? '.ts'}`
 }
 
+/** The path of a new module in `folder` (`''` the top), from the name typed. */
+export const newModulePath = (folder, typed) =>
+  [folder, moduleFileName(typed)].filter(Boolean).join('/')
+
+/**
+ * What an editor with `path`, or a new module in `folder`, open does as the address comes to open
+ * `opened`: the path and folder it takes, and whether it starts afresh, as it does not where only
+ * a new module's folder was renamed. Undefined for nothing.
+ */
+export function editorAfter({ path, folder }, opened) {
+  if (opened?.kind === 'module')
+    return opened.path === path ? undefined : { path: opened.path, fresh: true }
+  if (opened?.kind === 'new') return { folder: opened.folder, fresh: folder === undefined }
+  return undefined
+}
+
 /** The folders and modules one level under `folder` (`''` the top), folders first. */
 export function underFolder(list, folder, entryOf) {
   const folders = (list?.folders ?? []).filter(

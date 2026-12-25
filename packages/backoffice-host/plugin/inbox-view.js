@@ -3,6 +3,7 @@
  * and decided there. What is chosen is in the address. On the live side it holds the live
  * site's form entries and the files it received. docs/workflows.md, "The Inbox".
  */
+import { base as root } from './api.js'
 import './callout.js'
 import { css, html, nothing, repeat } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
@@ -41,9 +42,6 @@ const STATES = [
   ['approved', 'Approved'],
   ['rejected', 'Rejected'],
 ]
-
-const root = () =>
-  (document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(/\/$/, '')
 
 const when = (at) =>
   new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })

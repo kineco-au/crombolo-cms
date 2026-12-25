@@ -10,23 +10,11 @@ import { moduleFiles } from './module-client.js'
  */
 export const ACTIONS_CHANGED = 'crombolo:actions-changed'
 
-const files = moduleFiles('actions')
+export const actionFiles = moduleFiles('actions')
 
 /** Every action module, with its actions and where each is used. */
-export const listActions = files.list
+export const listActions = actionFiles.list
 
-/** One module's text, as Main has it. */
-export const readActionModule = files.read
-
-/** What a new module starts as. */
-export const readNewAction = files.readNew
-
-/** Saves a module in Main: refused unless the person may change code and it is not locked. */
-export const saveActionModule = files.save
-
-/** Makes a module in `folder`, `''` the top. */
-export const createActionModule = files.create
-
-export const renameActionModule = files.rename
-export const deleteActionModule = files.remove
-export const sendActionFolder = files.sendFolder
+export const renameActionModule = actionFiles.rename
+export const deleteActionModule = actionFiles.remove
+export const sendActionFolder = actionFiles.sendFolder

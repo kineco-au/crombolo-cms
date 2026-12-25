@@ -18,6 +18,7 @@ import '@umbraco-cms/backoffice/member'
 import { css, html, nothing, repeat } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { umbConfirmModal } from '@umbraco-cms/backoffice/modal'
+import { base, callerAt } from './api.js'
 import {
   actionBody,
   fieldProblems,
@@ -28,9 +29,6 @@ import {
   visibleFields,
 } from './extension-screen-model.js'
 import { sideHeaders } from './sides.js'
-import { workspaceHeaders } from './workspace-client.js'
-
-const backOfficeBase = () => document.querySelector('base')?.getAttribute('href') ?? '/umbraco/'
 
 const LOOKS = {
   primary: { look: 'primary', color: 'default' },
@@ -84,27 +82,18 @@ export default class CromboloExtensionScreenElement extends UmbLitElement {
     }
     this._busy = true
     try {
-      const response = await fetch(screenUrl(backOfficeBase(), bundle, screen), {
-        method: 'POST',
-        credentials: 'include',
-        // Story 459: what the screen writes through the site lands in the tab's workspace;
-        // story 545: on the live side, in none, and its handler is told the side.
-        headers: {
-          accept: 'application/json',
-          'content-type': 'application/json',
-          ...workspaceHeaders(),
-          ...sideHeaders(),
-        },
-        body: JSON.stringify({ state: this._state, ...body }),
+      const call = callerAt(() => screenUrl(base(), bundle, screen), {
+        workspace: true,
+        reads: ['message'],
+        otherwise: (status) => `The extension's screen answered ${status}.`,
       })
-      const answer = await response.json().catch(() => ({}))
-      if (!response.ok) {
-        this._problem =
-          typeof answer?.message === 'string'
-            ? answer.message
-            : `The extension's screen answered ${response.status}.`
-        return
-      }
+      // Story 459: what the screen writes through the site lands in the tab's workspace;
+      // story 545: on the live side, in none, and its handler is told the side.
+      const answer = await call('', {
+        method: 'POST',
+        headers: sideHeaders(),
+        body: { state: this._state, ...body },
+      })
       if (typeof answer.problem === 'string') {
         this._problem = answer.problem
         this._notice = ''
@@ -211,7 +200,7 @@ export default class CromboloExtensionScreenElement extends UmbLitElement {
       case 'tag':
         return html`<uui-tag look=${cell.look ?? 'default'} size="s">${cell.text}</uui-tag>`
       case 'link': {
-        const href = linkTarget(cell.href, backOfficeBase())
+        const href = linkTarget(cell.href, base())
         if (!href) return html`${cell.text}`
         const external = /^https?:/i.test(href)
         return html`<a

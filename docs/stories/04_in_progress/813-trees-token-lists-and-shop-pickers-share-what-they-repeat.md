@@ -64,9 +64,9 @@ run in CI.
 
 ## Acceptance criteria
 
-- [ ] Opening, closing, loading, renaming and moving in a tree are written once for the three trees.
-- [ ] The token table and revoking are written once for the two screens.
-- [ ] Asking the shop, and what is said when it is busy or not set up, are written once for the two
+- [x] Opening, closing, loading, renaming and moving in a tree are written once for the three trees.
+- [x] The token table and revoking are written once for the two screens.
+- [x] Asking the shop, and what is said when it is busy or not set up, are written once for the two
       pickers.
 - [ ] Each family's files together are at least a third shorter, or the story says why one was left.
 - [ ] Each screen looks and behaves as before: its words, its addresses, its requests and its events.
@@ -74,6 +74,42 @@ run in CI.
       where it is pure.
 
 It adds no operation, so no command.
+
+## Implementation
+
+- **Tokens:** `cli-tokens-table.js` has the box, the table, its styles, how the routes are called and
+  `revokeToken`. Another person's screen no longer loads the person's own to reach the server.
+- **Pickers:** `commerce/shop-asked.js` is a class both extend: the item and results asked for, a busy shop
+  asked again, what is said when it cannot be, the search box, the results and "Used on". Each picker says what
+  it asks for (`asks`) and keeps what is picked, how it is stored and its own rows. It is loaded only by the
+  two, which only a site with a shop registers.
+- **Trees:** `tree-parts.js` is a class, not loose functions as planned: the four trees share when they listen
+  and stop, as well as what they draw. It has which rows are open, a row and its menu, the naming form, a change
+  sent and the tree read again. `types-tree.js` extends it for Content types and for Media, Data and Member types:
+  reading and opening down to the address, folders, moving. Forms and `module-tree.js` (Actions, Routes,
+  Middleware) extend `tree-parts.js` directly, so none was left.
+- **Kept with its owner:** the kind a content type may become (`type-tree.js`); Built in (`definition-type-tree.js`);
+  what draws a form, asked before a rename or delete, and everything starting open (`definition-tree.js`); a module's
+  change, which moves the open screen with it (`module-tree.js`).
+- `folderNamed` (`type-tree-model.js`) says what a folder's form sends, for types and forms alike; `folderChange`
+  adds the kind.
+
+| Family | Lines before | Its files now | What is shared | Together |
+|---|---|---|---|---|
+| Tokens (2 files) | 311 | 219 | 75 | 294, 5% fewer |
+| Pickers (2) | 495 | 241 | 188 | 429, 13% fewer |
+| Trees (4) | 1519 | 674 | 404 | 1078, 29% fewer |
+
+- **A third shorter is not met once the shared files are counted.** The files themselves are 30%, 51% and 56%
+  shorter. The token screens repeat little beyond their table, and what each picker and tree has of its own is
+  most of what is left. Nothing was cut to reach the figure.
+- **Compared:** each screen, before and after, was run without a browser on stand-ins for Lit, the server and the
+  address, through every menu, form, search and refusal: what was drawn, asked, sent and told was the same, in
+  the same order, but for the three below. The browser files were read against it, not run.
+- **What differs:** the "+" on a Forms row closes an open "…" menu, as it does in Actions; before, the menu stayed
+  until the dialog opened over it. A folder of modules with nothing in it is no longer marked open, which drew
+  nothing. Listeners are added in another order. The ids that tie a menu to its button are numbers in every tree,
+  as they were in the modules'.
 
 ## Notes
 

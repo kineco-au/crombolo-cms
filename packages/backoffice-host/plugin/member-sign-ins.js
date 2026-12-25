@@ -5,9 +5,9 @@
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { UMB_MEMBER_WORKSPACE_CONTEXT } from '@umbraco-cms/backoffice/member'
+import { callerOf } from './api.js'
 
-const base = () =>
-  (document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(/\/$/, '')
+const members = callerOf('members', { strict: true })
 
 export class CromboloMemberSignInsElement extends UmbLitElement {
   static properties = { _items: { state: true } }
@@ -27,12 +27,8 @@ export class CromboloMemberSignInsElement extends UmbLitElement {
 
   async #load(key) {
     try {
-      const response = await fetch(`${base()}/crombolo/api/members/${key}/sign-ins`, {
-        credentials: 'include',
-        headers: { accept: 'application/json' },
-      })
-      if (!response.ok || key !== this.#key) return
-      this._items = (await response.json()).items
+      const { items } = await members(`/${key}/sign-ins`)
+      if (key === this.#key) this._items = items
     } catch {
       // Left out when it cannot be read: the rest of Info stands.
     }

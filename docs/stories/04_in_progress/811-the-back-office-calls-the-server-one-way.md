@@ -90,20 +90,50 @@ tests of its screens; the browser suite runs once in CI at the end.
 
 ## Acceptance criteria
 
-- [ ] `api.js` gives the back office's address, a route's address and a caller for a named set of routes;
+- [x] `api.js` gives the back office's address, a route's address and a caller for a named set of routes;
       its tests cover a body sent, none, a `204`, a refusal in each of the three fields, and an answer
       that is not JSON.
 - [ ] Every `*-client.js` and every screen that called `fetch` itself calls through it; no file but
       `api.js` reads `<base>`.
-- [ ] A refusal carries its `status` and `body` wherever it is caught.
-- [ ] A test fails for a `fetch(` or a read of `<base>` outside `api.js` that is not a listed exception.
-- [ ] A call made after a session has ended still signs in again and is sent once.
+- [x] A refusal carries its `status` and `body` wherever it is caught.
+- [x] A test fails for a `fetch(` or a read of `<base>` outside `api.js` that is not a listed exception.
+- [x] A call made after a session has ended still signs in again and is sent once.
 - [ ] No word, address or request a screen sends changes, but for the refusals of decision 3, each listed
       below.
 - [ ] The browser suite passes unchanged.
-- [ ] `docs/development.md` says where a screen's calls go.
+- [x] `docs/development.md` says where a screen's calls go.
 
 It adds no operation, so no command.
+
+## Implementation
+
+- `api.js`: `base`, `apiUrl`, `managementUrl`, `callerAt(address, options)` and `callerOf(name, options)`;
+  `settled` and `answered` turn a refusal into a result, `saying` and `notAllowedOr` give it a screen's own
+  words. It works with no page, so the unit tests import it. `workspaceHeaders`, `headerFor` and
+  `WORKSPACE_HEADER` moved there from `workspace-client.js`, which still exports them.
+- Options keep each request and its words as they were: `workspace`, `headers` (`undefined` leaves one out),
+  `send` (`coveredFetch`, or a test's), `reads` (which fields hold the words), `otherwise`, `strict` (an
+  answer that is not JSON is an error).
+- **The exceptions,** in `tests/backoffice-api.test.ts` with why: `connection-guard`, `session-guard`,
+  `scheduled-prompt`, `covered-prompt`, `handover-prompt`, `publishing-contract`, `markdown-preview-app`,
+  `download`, `file-body`, `media-jobs`, `shared-code`, `theme-sync` (its save), and `workspace-client` (a
+  publishing action, and a workspace sent back). All but the two guards and `publishing-contract` take any
+  back office address from `api.js`.
+- **`document.baseURI` is not held to this:** 33 files resolve a link against it, none a call.
+- **Refusals that now say why** (decision 3). Where content is locked, a workflow covers the item, or the
+  tab's workspace is gone, the server answers a title and detail, which these read past to their own words or
+  none: types and their files and folders, form folders, what is read of components, routes and middleware,
+  the dictionary, page addresses, the schema import, workspaces, releases, approvals, history, comments and
+  the live side's form entries.
+- **Kept, by `reads`:** `title` for a received file added to the library and for CI access, `reason` for a
+  webhook's workflows and media permissions, `message` then `title` for history, `detail` for two-factor
+  sign-in, `detail` then `message` for components and forms saved as files, `message` for an extension's
+  screen. Screens that gave one fixed sentence still do.
+- **Compared:** the 43 modules that load without a page had their exports called with stand-in arguments,
+  before and after, against eleven kinds of answer: each request was the same but for that `content-type`, and
+  each result but for the refusals above.
+- **`content-type` is no longer sent with no body** by workspaces, releases, history, approvals and
+  environment values.
 
 ## Notes
 

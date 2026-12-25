@@ -4,17 +4,15 @@
  * Forms' root opens the list of forms; a folder is a real folder of files.
  */
 import { css, html, nothing, repeat } from '@umbraco-cms/backoffice/external/lit'
-import './item-marks.js'
-import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { ask } from './ask.js'
 import { definitionTree, readOnlyWords } from './definition-tree-model.js'
-import { actionButtons } from './dialog-actions.js'
 import { formsTree, sendFormFolder } from './forms-client.js'
 import { askNewForm } from './new-form.js'
 import { deleteSiteForm, readSiteForm } from './site-forms-client.js'
 import { deletingWords, markedAs, namesOf, siteFormHref } from './site-forms-model.js'
-import { countIn } from './type-tree-model.js'
-import { undoChoices, watchUndo } from './workspace-undo.js'
+import { CromboloTreeElement, url } from './tree-parts.js'
+import { countIn, folderNamed } from './type-tree-model.js'
+import { undoChoices } from './workspace-undo.js'
 
 /** Structure, a place under Content (story 385). */
 const STRUCTURE = 'section/content/structure'
@@ -41,10 +39,7 @@ const KINDS = {
   },
 }
 
-const url = (path) =>
-  new URL(path, document.baseURI).pathname + new URL(path, document.baseURI).search
-
-export default class CromboloDefinitionTreeElement extends UmbLitElement {
+export default class CromboloDefinitionTreeElement extends CromboloTreeElement {
   static properties = {
     /** The tree to show; without it, the menu item's, else whichever the address belongs to. */
     kind: { type: String },
@@ -53,325 +48,148 @@ export default class CromboloDefinitionTreeElement extends UmbLitElement {
     _kind: { state: true },
     _tree: { state: true },
     _because: { state: true },
-    _asking: { state: true },
-    _problem: { state: true },
   }
 
   /** Its items, by file. */
   #files = []
 
-  #follow = () => {
-    // The row of what the address opens is marked.
-    this.requestUpdate()
+  get reloads() {
+    return ['crombolo:definitions-changed']
+  }
+
+  begin() {
+    this.moved()
+  }
+
+  moved() {
+    super.moved()
     const kind = this.kind ?? this.manifest?.meta?.kind ?? 'Forms'
     if (kind === this._kind) return
     this._kind = kind
-    this.#load()
+    this.load()
   }
-
-  #reload = () => this.#load()
 
   willUpdate(changed) {
-    if (changed.has('manifest')) this.#follow()
-  }
-
-  #stopUndo
-
-  connectedCallback() {
-    super.connectedCallback()
-    this.#stopUndo = watchUndo(this)
-    this.#follow()
-    window.addEventListener('changestate', this.#follow)
-    window.addEventListener('popstate', this.#follow)
-    window.addEventListener('crombolo:definitions-changed', this.#reload)
-  }
-
-  disconnectedCallback() {
-    super.disconnectedCallback()
-    this.#stopUndo?.()
-    window.removeEventListener('changestate', this.#follow)
-    window.removeEventListener('popstate', this.#follow)
-    window.removeEventListener('crombolo:definitions-changed', this.#reload)
+    if (changed.has('manifest')) this.moved()
   }
 
   get #config() {
     return KINDS[this._kind]
   }
 
-  async #load() {
+  async load() {
     const kind = this._kind
     const { items, folders, readOnlyBecause } = await this.#config.load()
     // A menu item names its tree after it is made: a load for the tree it had is dropped.
     if (kind !== this._kind) return
     this._tree = definitionTree(items, folders)
     this.#files = items
-    this._folders = folders
     this._because = readOnlyBecause
   }
 
-  get #editable() {
-    return !this._because
+  /** Everything starts open, so what is kept is what was closed. */
+  isOpen(path) {
+    return !super.isOpen(path)
   }
 
-  /** A folder change, and what stopped it, if anything did. */
-  async #send(change) {
-    this._problem = undefined
-    const result = await change()
-    if (result.ok === false) this._problem = result.message ?? 'That could not be done.'
-    this._asking = undefined
-    await this.#load()
+  toggle(path, open) {
+    super.toggle(path, !open)
   }
 
-  async #submit(event) {
-    event.preventDefault()
-    const name = new FormData(event.target).get('name')?.toString().trim()
-    if (!name) return
+  async named(name) {
     const { verb, path } = this._asking
-    const parent = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''
-    if (verb === 'new') {
-      const target = path ? `${path}/${name}` : name
-      this.#send(() => this.#config.folder('POST', { path: target }))
-    } else {
-      const to = parent ? `${parent}/${name}` : name
-      const drawn = await this.#drawnFrom(path)
-      if (
-        drawn.length > 0 &&
-        !(await ask(this, {
-          headline: `Rename "${path.split('/').pop()}"?`,
-          content: `Used by ${drawn.join(', ')}.`,
-          confirmLabel: 'Rename',
-        }))
-      )
-        return
-      this.#send(() => this.#config.folder('PUT', { from: path, to }))
-    }
+    if (verb === 'rename' && !(await this.#mayRename(path))) return
+    const { method, body } = folderNamed(verb, path, name)
+    this.send(() => this.#config.folder(method, body))
   }
 
-  #asking() {
-    if (!this._asking) return nothing
-    return html`<form class="ask" @submit=${(event) => this.#submit(event)}>
-      <input
-        name="name"
-        aria-label="Folder name"
-        placeholder="Folder name"
-        .value=${this._asking.verb === 'rename' ? this._asking.path.split('/').pop() : ''}
-        autofocus
-      />
-      ${actionButtons(
-        {
-          kind: 'secondary',
-          label: 'Cancel',
-          onClick: () => {
-            this._asking = undefined
-          },
-        },
-        {
-          kind: 'primary',
-          label: this._asking.verb === 'rename' ? 'Rename' : 'Add',
-          onClick: (event) => event.currentTarget.closest('form')?.requestSubmit(),
-        },
-      )}
-    </form>`
-  }
-
-  /** Which folders are open, by path; the root is `''`. Everything starts open. */
-  #closed = new Set()
-
-  #toggle(path, open) {
-    if (open) this.#closed.delete(path)
-    else this.#closed.add(path)
-    this.requestUpdate()
-  }
-
-  /** The popovers this render made: drawn after the tree, since a closed folder hides its children. */
-  #popovers = []
-
-  /**
-   * A row's actions, as Umbraco's tree draws them: "…" for a popover of choices, then the
-   * first choice as a button of its own when it is marked `quick`, e.g. "+" for a new item.
-   */
-  #menu(id, label, choices) {
-    if (choices.length === 0) return nothing
-    const pick = (run) => () => {
-      this.renderRoot.querySelector(`#${id}`)?.hidePopover?.()
-      run()
-    }
-    this.#popovers.push(html`<uui-popover-container id=${id} placement="bottom-start">
-      <umb-popover-layout>
-        ${choices.map(
-          (choice) =>
-            html`<uui-menu-item label=${choice.label} @click-label=${pick(choice.run)}>
-              <umb-icon slot="icon" name=${choice.icon}></umb-icon>
-            </uui-menu-item>`,
-        )}
-      </umb-popover-layout>
-    </uui-popover-container>`)
-    const [first] = choices
-    return html`<uui-action-bar slot="actions">
-      <uui-button compact label=${`Actions for ${label}`} popovertarget=${id}
-        ><uui-symbol-more></uui-symbol-more
-      ></uui-button>
-      ${
-        first.quick
-          ? html`<uui-button compact label=${first.label} title=${first.label} @click=${first.run}
-              ><umb-icon name=${first.icon}></umb-icon
-            ></uui-button>`
-          : nothing
-      }
-    </uui-action-bar>`
-  }
-
-  /** What a folder offers: a new item or folder in it, and, below the root, renaming or deleting it. */
-  #folderChoices(path) {
-    if (!this.#editable) return []
-    return [
-      {
-        label: `New ${this.#config.itemNoun}`,
-        icon: 'icon-add',
-        quick: true,
-        run: () => this.#config.create(path),
-      },
-      {
-        label: 'New folder…',
-        icon: 'icon-folder',
-        run: () => {
-          this._asking = { verb: 'new', path }
-        },
-      },
-      ...(path
-        ? [
-            {
-              label: 'Rename…',
-              icon: 'icon-edit',
-              run: () => {
-                this._asking = { verb: 'rename', path }
-              },
-            },
-            {
-              label: 'Delete',
-              icon: 'icon-trash',
-              run: () => this.#send(() => this.#config.folder('DELETE', { path })),
-            },
-          ]
-        : []),
-    ]
-  }
-
-  /** How the workspace's marks name an item. */
-  #marked(item) {
-    return markedAs(item.path)
-  }
-
-  /** What draws the forms in a folder, by name: their imports of them are not rewritten. */
-  async #drawnFrom(folder) {
+  /** Asked where forms in the folder are drawn elsewhere: imports of them are not rewritten. */
+  async #mayRename(folder) {
     const inside = this.#files.filter((item) => `${item.folder}/`.startsWith(`${folder}/`))
     const read = await Promise.all(inside.map((item) => readSiteForm(item.path)))
-    return namesOf(read.flatMap((form) => form.usedBy ?? []))
+    const drawn = namesOf(read.flatMap((form) => form.usedBy ?? []))
+    if (drawn.length === 0) return true
+    return ask(this, {
+      headline: `Rename "${folder.split('/').pop()}"?`,
+      content: `Used by ${drawn.join(', ')}.`,
+      confirmLabel: 'Rename',
+    })
+  }
+
+  removeFolder(path) {
+    this.send(() => this.#config.folder('DELETE', { path }))
+  }
+
+  folderChoices(path) {
+    if (this._because) return []
+    const { itemNoun, create } = this.#config
+    const made = { label: `New ${itemNoun}`, icon: 'icon-add', quick: true }
+    return [{ ...made, run: () => create(path) }, ...super.folderChoices(path)]
   }
 
   async #deleteFile(item) {
     const { usedBy = [] } = await readSiteForm(item.path)
-    if (await ask(this, deletingWords(item, usedBy))) this.#send(() => deleteSiteForm(item.path))
+    if (await ask(this, deletingWords(item, usedBy))) this.send(() => deleteSiteForm(item.path))
   }
 
   /** What an item offers: deleting it, and taking back what a workspace changed. */
   #itemChoices(item) {
-    const undo = undoChoices(this, this.#marked(item), (c) => this.#send(c))
-    if (!this.#editable) return undo
+    const undo = undoChoices(this, markedAs(item.path), (change) => this.send(change))
+    if (this._because) return undo
     return [{ label: 'Delete', icon: 'icon-trash', run: () => this.#deleteFile(item) }, ...undo]
   }
 
-  #idFor(kind, key) {
-    return `${kind}-${key.replace(/[^a-z0-9]/gi, '-')}`
+  folderHref(path) {
+    return path ? undefined : url(this.#config.root)
   }
 
-  /** A folder, or with `root`, the tree's own row: its icon and how many it holds (story 532). */
-  #folder(node, label, href, root = false) {
-    const children = node.folders.length + node.items.length > 0
-    return html`<uui-menu-item
-      label=${root ? `${label} ${countIn(node)}` : label}
-      href=${href ?? nothing}
-      .hasChildren=${children}
-      .showChildren=${children && !this.#closed.has(node.path)}
-      ?active=${href !== undefined && url(this.#config.root) === location.pathname}
-      @show-children=${() => this.#toggle(node.path, true)}
-      @hide-children=${() => this.#toggle(node.path, false)}
-      @click-label=${href ? nothing : () => this.#toggle(node.path, this.#closed.has(node.path))}
-    >
-      <umb-icon slot="icon" name=${root ? this.#config.icon : 'icon-folder'}></umb-icon>
-      <span slot="label">${label}</span>
-      ${root ? html`<span slot="badge" class="count">${countIn(node)}</span>` : nothing}
-      ${this.#menu(this.#idFor('folder', node.path || 'root'), label, this.#folderChoices(node.path))}
-      ${repeat(
-        node.folders,
-        (folder) => folder.path,
-        (folder) => this.#folder(folder, folder.name),
-      )}
-      ${repeat(
-        node.items,
-        (item) => item.alias,
-        (item) => {
-          const href = url(this.#config.open(item))
-          return html`<uui-menu-item
-            label=${item.name}
-            href=${href}
-            ?active=${`${location.pathname}${location.search}` === href}
-          >
-            <umb-icon slot="icon" name=${this.#config.icon}></umb-icon>
-            <span slot="label">${item.name}</span>
-            <crombolo-item-marks
-              slot="label"
-              .unique=${this.#marked(item)}
-            ></crombolo-item-marks>
-            ${this.#menu(this.#idFor('item', item.alias), item.name, this.#itemChoices(item))}
-          </uui-menu-item>`
-        },
-      )}
-    </uui-menu-item>`
+  #item(item) {
+    const href = url(this.#config.open(item))
+    return this.drawRow({
+      label: item.name,
+      icon: this.#config.icon,
+      href,
+      active: `${location.pathname}${location.search}` === href,
+      unique: markedAs(item.path),
+      choices: this.#itemChoices(item),
+    })
+  }
+
+  drawContents(node) {
+    return html`${repeat(
+      node.folders,
+      (folder) => folder.path,
+      (folder) => this.drawFolder(folder),
+    )}
+    ${repeat(
+      node.items,
+      (item) => item.alias,
+      (item) => this.#item(item),
+    )}`
   }
 
   render() {
     if (!this._tree) return html`<uui-loader></uui-loader>`
-    const words = readOnlyWords(this.#config.label, this._because)
-    this.#popovers = []
-    const tree = this.#folder(this._tree, this.#config.rootLabel, url(this.#config.root), true)
-    return html`${this.#asking()}
-      ${this._problem ? html`<p class="problem" role="alert">${this._problem}</p>` : nothing}
-      ${words ? html`<p class="note" role="status">${words}</p>` : nothing}
-<uui-menu-item-list>${tree}</uui-menu-item-list>
-      ${this.#popovers}`
+    const { label, rootLabel, icon } = this.#config
+    const words = readOnlyWords(label, this._because)
+    const root = { label: rootLabel, icon, count: countIn(this._tree) }
+    return this.drawn(() => this.drawFolder(this._tree, root), {
+      below: words ? html`<p class="note" role="status">${words}</p>` : nothing,
+    })
   }
 
-  static styles = css`
-    :host {
-      display: block;
-    }
-    .count {
-      color: var(--uui-color-text-alt);
-      font-size: var(--uui-type-small-size);
-    }
-    .ask {
-      display: flex;
-      flex-wrap: wrap;
-      gap: var(--uui-size-space-2);
-      padding: var(--uui-size-space-2) var(--uui-size-space-4);
-    }
-    .ask input {
-      flex: 1 1 100%;
-      font: inherit;
-    }
-    .note,
-    .problem {
-      margin: 0;
-      padding: var(--uui-size-space-2) var(--uui-size-space-4);
-      font-size: var(--uui-type-small-size);
-      line-height: 1.5;
-      color: var(--uui-color-text-alt);
-    }
-    .problem {
-      color: var(--uui-color-danger-standalone);
-    }
-  `
+  static styles = [
+    super.styles,
+    css`
+      .note {
+        margin: 0;
+        padding: var(--uui-size-space-2) var(--uui-size-space-4);
+        font-size: var(--uui-type-small-size);
+        line-height: 1.5;
+        color: var(--uui-color-text-alt);
+      }
+    `,
+  ]
 }
 
 customElements.define('crombolo-definition-tree', CromboloDefinitionTreeElement)

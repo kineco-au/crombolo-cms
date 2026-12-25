@@ -3,10 +3,8 @@
  * image, title, price, and a word when it is not for sale or has gone.
  */
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
+import { base } from '../api.js'
 import { priceLabel, statusLabel, usedOnLabel } from './picker-model.js'
-
-const base = () =>
-  (document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(/\/$/, '')
 
 /** "Used on n other pages", opening the list of them, each to its editor (story 574). */
 export function renderUsedOn(pages) {

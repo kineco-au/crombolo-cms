@@ -3,9 +3,7 @@
  * with a line naming who keeps them, and the Members list marks each one. The server
  * refuses the changes too; this says so before anyone types.
  */
-
-const base = () =>
-  (document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(/\/$/, '')
+import { callerOf } from './api.js'
 
 /** The flag the server sets on a member a directory keeps. */
 export const MANAGED_FLAG = 'Crombolo.Member.Managed'
@@ -27,16 +25,12 @@ const asked = new Map()
  * Who keeps a member, or null for the site's own. The workspace's guard, Save and the
  * footer ask together, so an answer is shared for a few seconds, then asked again.
  */
-export function managerOf(key, fetcher = fetch) {
+export function managerOf(key, send) {
   if (!key) return Promise.resolve(null)
   if (!asked.has(key)) {
     asked.set(
       key,
-      fetcher(`${base()}/crombolo/api/members/${encodeURIComponent(key)}/manager`, {
-        credentials: 'include',
-        headers: { accept: 'application/json' },
-      })
-        .then((response) => (response.ok ? response.json() : {}))
+      callerOf('members', { send })(`/${encodeURIComponent(key)}/manager`)
         .then((answer) => answer?.managedBy ?? null)
         .catch(() => null),
     )

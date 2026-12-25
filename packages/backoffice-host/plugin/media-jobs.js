@@ -8,13 +8,13 @@ import { UmbElementMixin } from '@umbraco-cms/backoffice/element-api'
 import { UmbRequestReloadChildrenOfEntityEvent } from '@umbraco-cms/backoffice/entity-action'
 import { css, html, LitElement, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UMB_MANAGEMENT_API_SERVER_EVENT_CONTEXT } from '@umbraco-cms/backoffice/management-api'
+import { apiUrl } from './api.js'
 import { mediaJobWords } from './media-jobs-words.js'
 
 const POLL_MS = 2000
 const SHOWN_AFTER_MS = 5000
 
-const statusUrl = (id) =>
-  `${(document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(/\/$/, '')}/crombolo/api/media-jobs/${encodeURIComponent(id)}`
+const statusUrl = (id) => apiUrl('media-jobs', `/${encodeURIComponent(id)}`)
 
 export default class CromboloMediaJobsElement extends UmbElementMixin(LitElement) {
   static properties = { _jobs: { state: true } }

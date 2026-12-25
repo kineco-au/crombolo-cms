@@ -4,25 +4,17 @@
  * The list is fetched once and shared, and fetched again after a change.
  */
 
+import { callerOf, settled } from './api.js'
+
 /** Sent on `window` after a word is saved, so every chip shows the new words. */
 export const WORDS_CHANGED = 'crombolo:dictionary-words-changed'
 
-const base = () => {
-  const href = document.querySelector('base')?.getAttribute('href') ?? '/umbraco/'
-  return `${href.replace(/\/$/, '')}/crombolo/api/dictionary`
-}
+const ask = callerOf('dictionary', { otherwise: '' })
 
+/** `{ ok, body }`, the body's `message` a refusal's words where it has any. */
 const call = async (path, init) => {
-  const response = await fetch(`${base()}${path}`, {
-    credentials: 'include',
-    headers: {
-      accept: 'application/json',
-      ...(init?.body ? { 'content-type': 'application/json' } : {}),
-    },
-    ...init,
-  })
-  const body = await response.json().catch(() => ({}))
-  return { ok: response.ok, status: response.status, body }
+  const { ok, status, message, body } = await settled(ask(path, init))
+  return ok ? { ok, body } : { ok, status, body: { ...body, message } }
 }
 
 let listed
@@ -42,7 +34,7 @@ export const dictionaryWord = (name) => call(`/words/${encodeURIComponent(name)}
 export const saveDictionaryWord = async (name, words) => {
   const answer = await call(`/words/${encodeURIComponent(name)}`, {
     method: 'PUT',
-    body: JSON.stringify({ words }),
+    body: { words },
   })
   if (answer.ok) {
     listed = undefined

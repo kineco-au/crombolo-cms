@@ -4,9 +4,9 @@
  * site names that address, a link to the same item there. The server refuses the
  * writes too; this only says so before anyone types.
  */
+import { base, callerOf } from './api.js'
 
-const base = () =>
-  (document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(/\/$/, '')
+const ask = callerOf('workspaces', { headers: { accept: undefined }, strict: true })
 
 /** The workspaces whose items arrive by change. */
 export const LOCKED_WORKSPACES = [
@@ -82,11 +82,9 @@ export const LOCKED_INFO = {
 }
 
 export const onInit = async (_host, extensionRegistry) => {
-  const response = await fetch(`${base()}/crombolo/api/workspaces/mine`, {
-    credentials: 'include',
-  }).catch(() => undefined)
-  if (!response?.ok) return
-  const { contentLocked, editedAt } = await response.json()
+  const mine = await ask('/mine').catch(() => undefined)
+  if (!mine) return
+  const { contentLocked, editedAt } = mine
   if (!contentLocked) return
   lockedState.editedAt = editedAt ?? null
   extensionRegistry.register(LOCKED_GUARD)

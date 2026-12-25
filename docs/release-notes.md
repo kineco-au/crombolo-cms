@@ -6,6 +6,9 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A refused change gives its reason in more places (811).** On a site whose content is locked, or for an item a
+  workflow covers, some back office screens said only that it could not be done; they now say why.
+
 ## v0.111.0 — 2026-12-24
 
 Tried beside 0.110.0.

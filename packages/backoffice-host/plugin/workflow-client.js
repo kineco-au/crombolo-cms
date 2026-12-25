@@ -3,28 +3,13 @@
  * The cookie carries the session. Every answer resolves; a refusal carries the
  * server's own words in `message`.
  */
+import { answered, callerOf, notAllowedOr } from './api.js'
 import { inboxChanged } from './inbox-count.js'
 
-const apiBase = () =>
-  `${(document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(/\/$/, '')}/crombolo/api/approvals`
+const ask = callerOf('approvals', { otherwise: notAllowedOr() })
+const call = (path, init) => answered(ask(`/${path}`, init))
 
-async function call(path, init = {}) {
-  const response = await fetch(`${apiBase()}/${path}`, {
-    credentials: 'include',
-    ...init,
-    headers: {
-      accept: 'application/json',
-      'content-type': 'application/json',
-      ...init.headers,
-    },
-  })
-  const body = await response.json().catch(() => ({}))
-  if (response.status === 403 && !body.message)
-    return { ok: false, message: 'You are not allowed to do that.' }
-  return { ok: response.ok, status: response.status, ...body }
-}
-
-const post = (path, body = {}) => call(path, { method: 'POST', body: JSON.stringify(body) })
+const post = (path, body = {}) => call(path, { method: 'POST', body })
 
 /** Story 692: the workflows covering a page, for its Info tab. */
 export const coveringPage = (key) => call(`covering/${encodeURIComponent(key)}`)
@@ -51,20 +36,20 @@ export const previewWorkflow = (alias, workflow) =>
 export const saveWorkflow = (alias, workflow, folder) =>
   call(`workflows/${encodeURIComponent(alias)}`, {
     method: 'PUT',
-    body: JSON.stringify({ workflow, folder }),
+    body: { workflow, folder },
   })
 /** The file a workflow is kept in, and its Source tab's save (story 503). */
 export const workflowSource = (alias) => call(`workflows/${encodeURIComponent(alias)}/source`)
 export const saveWorkflowSource = (alias, content) =>
   call(`workflows/${encodeURIComponent(alias)}/source`, {
     method: 'PUT',
-    body: JSON.stringify({ content }),
+    body: { content },
   })
 /** `accept` names the findings the person accepted, as `workflow-requests-withdrawn`. */
 export const deleteWorkflow = (alias, accept = []) =>
   call(`workflows/${encodeURIComponent(alias)}`, {
     method: 'DELETE',
-    body: JSON.stringify({ accept }),
+    body: { accept },
   })
 export const previewDelete = (alias) =>
   call(`workflows/${encodeURIComponent(alias)}/preview`, { method: 'DELETE' })

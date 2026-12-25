@@ -5,24 +5,15 @@
  * Administrators also see there that the site is close to its memory limit or short of it
  * (story 699).
  */
+import { callerOf } from './api.js'
 import { bannerLines, msUntilBack } from './maintenance-words.js'
-
-const base = () =>
-  (document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(/\/$/, '')
-
-export const MAINTENANCE_ENDPOINT = () => `${base()}/crombolo/api/maintenance`
 
 /** How often the back office asks. */
 export const POLL_MS = 5000
 
 /** What the banner has to say: `{ paused, memory }`; undefined when it could not be asked. */
-export async function readNotice(fetcher = fetch) {
-  const response = await fetcher(MAINTENANCE_ENDPOINT(), {
-    credentials: 'include',
-    headers: { accept: 'application/json' },
-  }).catch(() => undefined)
-  if (!response?.ok) return undefined
-  const body = await response.json().catch(() => undefined)
+export async function readNotice(send) {
+  const body = await callerOf('maintenance', { send, strict: true })().catch(() => undefined)
   return body ? { paused: body.paused ?? null, memory: body.memory } : undefined
 }
 

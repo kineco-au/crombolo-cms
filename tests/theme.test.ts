@@ -202,7 +202,7 @@ describe('the themes and the switch', () => {
       js: '/crombolo-plugin/theme-sync.js',
     })
     expect(readFileSync(join(PLUGIN, 'theme-sync.js'), 'utf8')).toContain(
-      '/management/api/v1/user-data',
+      "managementUrl('/user-data')",
     )
   })
 })

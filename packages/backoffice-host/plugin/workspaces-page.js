@@ -9,6 +9,7 @@ import { DocumentService } from '@umbraco-cms/backoffice/external/backend-api'
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { changedActionRows } from './actions-model.js'
+import { callerOf } from './api.js'
 import { ask } from './ask.js'
 import { actionButtons } from './dialog-actions.js'
 import { filterPillStyles } from './filter-pills.js'
@@ -177,6 +178,13 @@ const mergePageWords = (page) => {
     .filter(Boolean)
     .join(', ')
 }
+
+const readChange = callerOf('changes', {
+  headers: { accept: undefined },
+  reads: [],
+  otherwise: 'That workspace could not be found.',
+  strict: true,
+})
 
 export default class CromboloWorkspacesPageElement extends UmbLitElement {
   static properties = {
@@ -540,15 +548,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
   async #loadSummary(id) {
     this._summary = { id, loading: true }
     try {
-      const base = (document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(
-        /\/$/,
-        '',
-      )
-      const response = await fetch(`${base}/crombolo/api/changes/${encodeURIComponent(id)}`, {
-        credentials: 'include',
-      })
-      if (!response.ok) throw new Error('That workspace could not be found.')
-      const change = await response.json()
+      const change = await readChange(`/${encodeURIComponent(id)}`)
       const keys = [...new Set((change.pageChanges ?? []).map((p) => p.key))]
       const [found, addresses] = keys.length
         ? await Promise.all([

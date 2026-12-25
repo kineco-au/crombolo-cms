@@ -11,9 +11,7 @@ import {
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { umbOpenModal } from '@umbraco-cms/backoffice/modal'
-
-const base = () =>
-  (document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(/\/$/, '')
+import { base } from './api.js'
 
 const here = () => location.pathname.slice(base().length)
 

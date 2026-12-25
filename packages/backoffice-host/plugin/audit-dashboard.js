@@ -5,6 +5,7 @@
  */
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
+import { base, callerOf } from './api.js'
 
 const PAGE_SIZE = 50
 
@@ -111,20 +112,12 @@ const words = (name) =>
 const actionLabel = (action) => ACTIONS[action] ?? words(action)
 const itemType = (type) => ITEM_TYPES[type] ?? words(type.replace(/Folder$/, ' folder'))
 
-function apiBase() {
-  const base = document.querySelector('base')?.getAttribute('href') ?? '/umbraco/'
-  return `${base.replace(/\/$/, '')}/crombolo/api/audit`
-}
-
-async function get(path, params) {
-  const query = params ? `?${new URLSearchParams(params)}` : ''
-  const response = await fetch(`${apiBase()}${path}${query}`, {
-    credentials: 'include',
-    headers: { accept: 'application/json' },
-  })
-  if (!response.ok) throw new Error(`The audit log could not be read (${response.status}).`)
-  return response.json()
-}
+const ask = callerOf('audit', {
+  reads: [],
+  otherwise: (status) => `The audit log could not be read (${status}).`,
+  strict: true,
+})
+const get = (path, params) => ask(`${path}${params ? `?${new URLSearchParams(params)}` : ''}`)
 
 function fromWhere(entry) {
   if (entry.source === 'cli') return 'Command line'
@@ -309,10 +302,9 @@ export default class CromboloAuditDashboardElement extends UmbLitElement {
     if (!item) return nothing
     const label = item.name ?? item.key ?? ''
     const link = item.key && WORKSPACE[item.type]?.(item.key)
-    const base = document.querySelector('base')?.getAttribute('href') ?? '/umbraco/'
     return html`
       <small>${itemType(item.type)}</small>
-      ${link ? html`<a href=${`${base.replace(/\/$/, '')}/${link}`}>${label}</a>` : label}
+      ${link ? html`<a href=${`${base()}/${link}`}>${label}</a>` : label}
     `
   }
 

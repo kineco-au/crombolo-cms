@@ -5,6 +5,7 @@
  */
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
+import { callerOf, settled } from './api.js'
 
 const PAGE_SIZE = 50
 
@@ -18,21 +19,15 @@ const STATES = [
 
 const STATE_LABELS = { queued: 'Waiting', running: 'Running', failed: 'Failed', succeeded: 'Done' }
 
-function apiBase() {
-  const base = document.querySelector('base')?.getAttribute('href') ?? '/umbraco/'
-  return `${base.replace(/\/$/, '')}/crombolo/api/jobs`
-}
+const ask = callerOf('jobs', {
+  reads: [],
+  otherwise: (status) => `The background jobs could not be read (${status}).`,
+})
 
+/** The answer; a 409 is one too. */
 async function call(path, init, params) {
   const query = params ? `?${new URLSearchParams(params)}` : ''
-  const response = await fetch(`${apiBase()}${path}${query}`, {
-    credentials: 'include',
-    headers: { accept: 'application/json' },
-    ...init,
-  })
-  const body = await response.json().catch(() => ({}))
-  if (!response.ok && response.status !== 409)
-    throw new Error(`The background jobs could not be read (${response.status}).`)
+  const { body } = await settled(ask(`${path}${query}`, init), ({ status }) => status === 409)
   return body
 }
 

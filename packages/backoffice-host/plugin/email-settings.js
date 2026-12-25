@@ -7,28 +7,11 @@
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { umbConfirmModal } from '@umbraco-cms/backoffice/modal'
+import { callerOf } from './api.js'
 import { bodyOf, draftOf, fieldsFor, PROVIDERS, summaryOf } from './email-settings-words.js'
 
-const base = () => {
-  const href = document.querySelector('base')?.getAttribute('href') ?? '/umbraco/'
-  return `${href.replace(/\/$/, '')}/crombolo/api/email`
-}
-
-/** The answer and its body; an outcome the server refused carries its message. */
-async function call(path, method = 'GET', body) {
-  const response = await fetch(`${base()}${path}`, {
-    method,
-    credentials: 'include',
-    headers: {
-      accept: 'application/json',
-      ...(body ? { 'content-type': 'application/json' } : {}),
-    },
-    ...(body ? { body: JSON.stringify(body) } : {}),
-  })
-  const json = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(json.message ?? `E-mail settings answered ${response.status}.`)
-  return json
-}
+const ask = callerOf('email', { otherwise: (status) => `E-mail settings answered ${status}.` })
+const call = (path, method = 'GET', body = undefined) => ask(path, { method, body })
 
 export default class CromboloEmailSettingsElement extends UmbLitElement {
   static properties = {

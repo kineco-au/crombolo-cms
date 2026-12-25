@@ -203,6 +203,37 @@ its handler runs. The Management API's write operations are classified by operat
 `tests/locked-writes.test.ts`. What each class covers is in
 [`docs/configuration.md`](configuration.md), "What a locked site takes".
 
+### Calls from the back office
+
+A screen in `packages/backoffice-host/plugin` calls the server through `api.js`, never `fetch` itself:
+`callerOf('releases')` calls `<back office>/crombolo/api/releases…`, and `callerAt` any other address, such as one
+from `managementUrl`. The page's `<base>` is read there alone, by `base()`.
+
+- A refused call is thrown, an `Error` with `status` and `body`. Its words are the refusal's `detail`, `message`,
+  `title` or `error`, the first it has, else the caller's `otherwise`. A screen that shows a refusal in place
+  asks through `settled` or `answered`. A call that got no answer throws what `fetch` threw, with no `status`.
+- The tab's workspace is sent only by a caller made with `{ workspace: true }`; without it a call is Main's.
+- A write a workflow may cover goes through `coveredFetch`, given as `send`.
+
+`tests/backoffice-api.test.ts` lists the few files that use `fetch` themselves, each with why, and fails for any other.
+
+### Actions, Routes and Middleware
+
+The three rows of Components whose modules are server code share their screens (story 812): the tree in
+`module-tree.js`, the editor in `module-editor.js` and the list's frame in `module-overview.js`, each a class the
+row's own file extends with a `row` saying what differs. A fix to all three goes in the shared file.
+
+### Trees, token lists and shop pickers
+
+Screens that are nearly the same share what they repeat (story 813), and each keeps its own file and tag:
+
+- **A tree of the back office's own** extends `CromboloTreeElement` (`tree-parts.js`): which rows are open, a row with
+  its menu, the form that asks a name, sending a change and reading again. Forms (`definition-tree.js`) and Actions,
+  Routes and Middleware (`module-tree.js`) extend it; the four rows of types do through `types-tree.js`.
+- **Command-line tokens,** a person's own and another's, draw and revoke through `cli-tokens-table.js`.
+- **The shop's pickers** extend `commerce/shop-asked.js`, which asks the shop, asks a busy one again and says why it
+  can't be asked.
+
 ### Generated files
 
 After a change to a command, a setting, a guide, a template, the supported API or the vendored

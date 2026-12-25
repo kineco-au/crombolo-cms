@@ -3,6 +3,7 @@
  * file came from, and the folders a copy may go in. Pure but for the back office's own
  * address, which `root` stands in for.
  */
+import { base as backOffice } from './api.js'
 import { day, fileSize, isPicture } from './live-items.js'
 
 /** The built-in Folder media type, the only kind the folder picker lists. */
@@ -10,12 +11,6 @@ export const FOLDER_TYPE = 'f38bd2d7-65d0-48e6-95dc-87ce06ec2d3d'
 
 /** How many files a page of the list reads. */
 export const RECEIVED_PAGE = 50
-
-const backOffice = () =>
-  (globalThis.document?.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(
-    /\/$/,
-    '',
-  )
 
 /** Where the live side lists received files. */
 export const receivedHref = (root = backOffice()) => `${root}/live/section/inbox/view/received`

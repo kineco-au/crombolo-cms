@@ -5,9 +5,14 @@
  */
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
+import { callerOf, settled } from './api.js'
 
-const endpoint = () =>
-  `${(document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(/\/$/, '')}/crombolo/api/url-options`
+const read = callerOf('url-options', {
+  reads: [],
+  otherwise: 'The address settings could not be read.',
+  strict: true,
+})
+const save = callerOf('url-options', { otherwise: 'The setting was not saved.' })
 
 export default class CromboloAddressesDashboardElement extends UmbLitElement {
   static properties = {
@@ -31,32 +36,25 @@ export default class CromboloAddressesDashboardElement extends UmbLitElement {
   }
 
   async #load() {
-    const response = await fetch(endpoint(), {
-      credentials: 'include',
-      headers: { accept: 'application/json' },
-    })
-    if (!response.ok) {
-      this._message = 'The address settings could not be read.'
+    const { ok, message, body } = await settled(read())
+    if (!ok) {
+      this._message = message
       return
     }
-    this._settings = await response.json()
+    this._settings = body
     this._showTopLevel = !this._settings.hideTopLevel
   }
 
   async #save() {
     this._busy = true
     try {
-      const response = await fetch(endpoint(), {
-        method: 'PUT',
-        credentials: 'include',
-        headers: { accept: 'application/json', 'content-type': 'application/json' },
-        body: JSON.stringify({ hideTopLevel: !this._showTopLevel }),
-      })
-      const result = await response.json().catch(() => ({}))
-      this._message = response.ok
+      const { ok, message, body } = await settled(
+        save('', { method: 'PUT', body: { hideTopLevel: !this._showTopLevel } }),
+      )
+      this._message = ok
         ? 'Saved. Pages that moved still answer on their old addresses, which now redirect.'
-        : (result.message ?? 'The setting was not saved.')
-      if (response.ok) this._settings = result
+        : message
+      if (ok) this._settings = body
     } finally {
       this._busy = false
     }

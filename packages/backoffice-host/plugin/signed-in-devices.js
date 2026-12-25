@@ -5,9 +5,15 @@
  */
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
+import { callerAt, managementUrl, settled } from './api.js'
 
-/** The Management API, under the back office wherever it is mounted. */
-const API = `${(document.querySelector('base')?.getAttribute('href') ?? '/crombolo/').replace(/\/$/, '')}/management/api/v1/security/back-office/devices`
+const devices = callerAt(() => managementUrl('/security/back-office/devices'), {
+  headers: { accept: undefined },
+  strict: true,
+})
+const signOut = callerAt(() => managementUrl('/security/back-office/devices'), {
+  headers: { accept: undefined },
+})
 
 const when = (iso) => (iso ? new Date(iso).toLocaleString() : '—')
 
@@ -30,16 +36,16 @@ export default class CromboloSignedInDevicesElement extends UmbLitElement {
 
   async #load() {
     try {
-      const response = await fetch(API, { credentials: 'include' })
-      this._devices = response.ok ? await response.json() : []
+      const { ok, body } = await settled(devices())
+      this._devices = ok ? body : []
     } catch {
       this._error = 'Could not load what is signed in as you.'
     }
   }
 
   async #signOut(id) {
-    const response = await fetch(`${API}/${id}`, { method: 'DELETE', credentials: 'include' })
-    if (!response.ok) this._error = 'That could not be signed out.'
+    const { ok } = await settled(signOut(`/${id}`, { method: 'DELETE' }))
+    if (!ok) this._error = 'That could not be signed out.'
     await this.#load()
   }
 

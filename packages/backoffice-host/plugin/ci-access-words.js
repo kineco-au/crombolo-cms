@@ -1,4 +1,5 @@
 /** CI access's words and its one API call (story 160). Pure but for `trustApi`. */
+import { callerOf } from './api.js'
 
 /** What a rule may hold, in the order a person reads them. */
 export const CI_PERMISSIONS = [
@@ -38,26 +39,13 @@ export function providerName(issuer) {
   return `GitLab at ${issuer.replace(/^https?:\/\//, '')}`
 }
 
-const base = () =>
-  `${(document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(/\/$/, '')}/crombolo/api/remote-trust`
+const ask = callerOf('remote-trust', {
+  reads: ['title'],
+  otherwise: (status) => `Deployment pipelines responded ${status}`,
+})
 
 /** Calls the trust rules; a refusal throws with the server's reasons as `items`. */
-export async function trustApi(method, path = '', body) {
-  const response = await fetch(`${base()}${path}`, {
-    method,
-    credentials: 'include',
-    headers: {
-      accept: 'application/json',
-      ...(body ? { 'content-type': 'application/json' } : {}),
-    },
-    ...(body ? { body: JSON.stringify(body) } : {}),
+export const trustApi = (method, path = '', body = undefined) =>
+  ask(path, { method, body }).catch((error) => {
+    throw Object.assign(error, { items: error.body?.items })
   })
-  if (response.status === 204) return undefined
-  const result = await response.json().catch(() => ({}))
-  if (!response.ok) {
-    const error = new Error(result.title ?? `Deployment pipelines responded ${response.status}`)
-    error.items = result.items
-    throw error
-  }
-  return result
-}
