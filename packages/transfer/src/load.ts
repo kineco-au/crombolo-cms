@@ -94,6 +94,8 @@ export interface LoadedBundle {
   blobs: Map<string, string>
   /** Each of those files' SHA-256 as it was checked, which `checkedBlob` holds its bytes to. */
   blobHashes: ReadonlyMap<string, string>
+  /** Where it was read from. */
+  dir: string
   /** Whether the files on disk are still the ones this was read from: hashed again, not kept. */
   unchanged: () => boolean
 }
@@ -692,7 +694,7 @@ export function loadBundle(dir: string): LoadedBundle {
   const blobs = new Map<string, string>()
   const blobHashes = new Map<string, string>()
   const files = new Map<string, string>()
-  const unread = { set: undefined, problems, blobs, blobHashes, files, unchanged: () => false }
+  const unread = { dir, set: undefined, problems, blobs, blobHashes, files, unchanged: () => false }
   const manifestFile = join(dir, MANIFEST_FILE)
   if (!existsSync(manifestFile)) {
     problems.push({ file: MANIFEST_FILE, message: `no bundle at ${dir}` })
@@ -1024,6 +1026,7 @@ export function loadBundle(dir: string): LoadedBundle {
     }
   }
   return {
+    dir,
     set,
     problems,
     blobs,
@@ -1037,6 +1040,11 @@ export function loadBundle(dir: string): LoadedBundle {
 }
 
 /** A bundle opened with its passphrase: values filled in, people read, media files openable. */
+/** A bundle's files, read once: as `before` read them while they are the same, or else anew. */
+export function loadedAgain(dir: string, before?: LoadedBundle): LoadedBundle {
+  return before?.dir === dir && before.unchanged() ? before : loadBundle(dir)
+}
+
 export interface OpenedBundle {
   set: ContentSet
   people: BundlePeople | undefined

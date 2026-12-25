@@ -59,6 +59,7 @@ import {
 } from '@crombolo/data'
 import { parseDefinition, typeKeyFor } from '@crombolo/schema'
 import {
+  BlobChangedError,
   BUNDLE_FOLDERS,
   type BundleNode,
   type ChangeBundle,
@@ -71,9 +72,11 @@ import {
   type ChangeValue,
   type ContentSet,
   type CoveredPages,
+  checkedBlob,
   earlierAddressesOf,
   isBundleFolder,
-  loadBundle,
+  type LoadedBundle,
+  loadedAgain,
   type PageSchedule,
 } from '@crombolo/transfer'
 import { type ChangedActions, changedActions } from './action-modules.ts'
@@ -185,7 +188,12 @@ export interface StagedContent {
   set: ContentSet
   /** A carried media file's bytes as they were exported. */
   openBlob: (key: string, bytes: Uint8Array) => Uint8Array
+  /** Its files as the import read them, read again here only if they are not the same. */
+  loaded?: LoadedBundle
 }
+
+/** The media files a change brings, by URL; a function reads one only as it is held. */
+export type CarriedMedia = ReadonlyMap<string, Uint8Array | (() => Promise<Uint8Array>)>
 
 /** What staging a site bundle did, or would do with `check`. */
 export type SiteStageOutcome =
@@ -1492,7 +1500,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
    * changed since being a conflict.
    */
   async function stage(
-    bundles: ReadonlyArray<{ change: ChangeBundle; media: Map<string, Uint8Array> }>,
+    bundles: ReadonlyArray<{ change: ChangeBundle; media: CarriedMedia }>,
     principal: Principal,
     into?: Workspace,
     /** Story 400: staged only to see what it would do, so the workspace raises nothing. */
@@ -1771,10 +1779,18 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       await sweepStaged(db, options.media.store)
       const carried = namedByChange(change)
       if (!quiet)
-        for (const [url, bytes] of media) {
+        for (const [url, file] of media) {
           if (!carried.has(url)) continue
           const key = carriedKey(options.media, url)
-          if (key) await holdStaged(options.media.store, workspace.key, key, bytes)
+          if (!key) continue
+          let bytes: Uint8Array
+          try {
+            bytes = typeof file === 'function' ? await file() : file
+          } catch (error) {
+            await undo()
+            throw error
+          }
+          await holdStaged(options.media.store, workspace.key, key, bytes)
         }
       // Story 430: a branch is binned whole, so a page it deletes goes before those below it.
       const deleted = new Map(
@@ -2941,7 +2957,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
    * holding them, open to edit, and changes nothing here.
    */
   async function apply(
-    bundles: ReadonlyArray<{ change: ChangeBundle; media: Map<string, Uint8Array> }>,
+    bundles: ReadonlyArray<{ change: ChangeBundle; media: CarriedMedia }>,
     principal: Principal,
     run: { userId?: number; accepted?: readonly string[] },
   ): Promise<ApplyOutcome> {
@@ -3451,7 +3467,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const refused = (status: number, code: string, title: string, detail?: string) =>
       ({ ok: false, status, code, title, ...(detail ? { detail } : {}) }) as const
     await options.schema()?.reconcile?.()
-    const loaded = loadBundle(input.dir)
+    const loaded = loadedAgain(input.dir, input.opened?.loaded)
     if (!loaded.set || loaded.problems.length > 0)
       return refused(
         400,
@@ -3460,7 +3476,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         loaded.problems.map((p) => `${p.file}: ${p.message}`).join(' '),
       )
     const set = input.opened?.set ?? loaded.set
-    const openBlob = input.opened?.openBlob ?? ((_key: string, bytes: Uint8Array) => bytes)
+    const openBlob =
+      input.opened?.openBlob ??
+      ((key: string, bytes: Uint8Array) => checkedBlob(loaded, key, bytes))
     if (set.sealed)
       return refused(400, 'sealed', 'Its content is sealed: export it with its content open')
 
@@ -3796,13 +3814,12 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         'You may not stage this site here',
         'It carries templates or the site\'s own code, which needs "Install code on this site" (Crombolo.Remote.InstallCode).',
       )
-    const media = new Map<string, Uint8Array>()
+    const media = new Map<string, () => Promise<Uint8Array>>()
     for (const url of change.media) {
       const stripped = url.replace(/^\/media\//, '')
       const key = loaded.blobs.has(stripped) ? stripped : url
       const onDisk = loaded.blobs.get(key)
-      if (onDisk)
-        media.set(url, openBlob(key, new Uint8Array(await Bun.file(onDisk).arrayBuffer())))
+      if (onDisk) media.set(url, async () => openBlob(key, await Bun.file(onDisk).bytes()))
     }
     const told = {
       pages: change.pages.map((p) => ({
@@ -3923,7 +3940,13 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           })
       into = undefined
     }
-    const outcome = await stage([{ change, media }], principal, into)
+    let outcome: StageOutcome
+    try {
+      outcome = await stage([{ change, media }], principal, into)
+    } catch (error) {
+      if (!(error instanceof BlobChangedError)) throw error
+      return refused(400, 'not-a-site', 'It is not a site bundle this site can read', error.message)
+    }
     if (outcome.workspace) {
       if (!into) await workspaces.rename(outcome.workspace.id, named?.name ?? input.into)
       await sources.staged(

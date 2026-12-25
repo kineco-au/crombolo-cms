@@ -465,9 +465,9 @@ async function bootWithRetries(io: Io, config: CromboloConfig, options: StartOpt
  * page or import run means the site has content of its own, which only `--bundle .` changes.
  */
 async function isNewSite(server: ServerHandle, config: CromboloConfig): Promise<boolean> {
-  if (readSeed(config.siteDir).items.length === 0) return false
   if ((await new TransferRunRepository(server.db).count()) > 0) return false
-  return (await new DocumentRepository(server.db).children(null, 0, 1)).total === 0
+  if ((await new DocumentRepository(server.db).children(null, 0, 1)).total > 0) return false
+  return readSeed(config.siteDir).items.length > 0
 }
 
 /**
@@ -622,6 +622,7 @@ async function importStartupBundles(
             stage: (input) => stage(target, input),
           },
           local ? { vouchedBy: 'site' } : undefined,
+          resolved,
         )
         if (result.staged !== undefined) {
           sayStagedAt(set.manifest.id, result.staged ?? undefined)
@@ -668,7 +669,7 @@ async function importStartupBundles(
       if (workspaceOnly || (covered.length > 0 && !skipWorkflows)) {
         const staged = await stage(target, {
           payloadDir: resolved.payloadDir,
-          opened: { set, openBlob: resolved.openBlob },
+          opened: { set, openBlob: resolved.openBlob, loaded: resolved.loaded },
           name: options.label ?? resolved.package.packageName ?? set.manifest.id,
           bundleId: set.manifest.id,
           publish: options.publish === true,
@@ -680,6 +681,11 @@ async function importStartupBundles(
           continue
         }
       }
+      // Its media files are placed once its content is in, so they are held to it before.
+      if (!resolved.loaded.unchanged())
+        throw new CliError('refused', `${target} cannot be read. The site has not started.`, {
+          details: ['The bundle is incomplete or damaged; nothing was read from it.'],
+        })
       const started = performance.now()
       const result = await importBundle(db, set, {
         ...prepared.options,

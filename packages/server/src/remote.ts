@@ -67,6 +67,7 @@ import {
   askOfRevert,
   checkBundleContent,
   installBundleContent,
+  type ResolvedBundle,
   readBundle,
   revertSections,
 } from './bundle-install.ts'
@@ -1299,8 +1300,10 @@ export function createRemote(options: RemoteOptions): Remote {
       let structural: boolean
       let code: SectionFile[]
       let carried: CarriedSections
+      let read: ResolvedBundle | undefined
       try {
-        carried = readBundle(dir, config.siteDir).carried
+        read = readBundle(dir, config.siteDir)
+        carried = read.carried
         structural = carriesSections(carried)
         // A bundle's value migrations are code too (story 300), and so are its templates (336).
         code = [
@@ -1390,7 +1393,7 @@ export function createRemote(options: RemoteOptions): Remote {
         outstanding: check.outstanding.length,
       })
       if (asked.dryRun) {
-        const checked = await checkBundleContent(db, config, input)
+        const checked = await checkBundleContent(db, config, input, undefined, read)
         return Response.json({
           dryRun: true,
           structural,
@@ -1409,20 +1412,26 @@ export function createRemote(options: RemoteOptions): Remote {
       const canBackUp = config.dialect === 'sqlite' || Boolean(config.pgDump)
       let result: Awaited<ReturnType<typeof installBundleContent>>
       try {
-        result = await installBundleContent(db, config, {
-          ...input,
-          backupTaken: !canBackUp,
-          label: asked.label ?? `bundle from ${principal.name}`,
-          ...(options.stager
-            ? {
-                stage: options.stager(principal, {
-                  ...(asked.workspace ? { workspace: asked.workspace } : {}),
-                  editable: asked.editable,
-                  ...(asked.toMain ? { toMain: true } : {}),
-                }),
-              }
-            : {}),
-        })
+        result = await installBundleContent(
+          db,
+          config,
+          {
+            ...input,
+            backupTaken: !canBackUp,
+            label: asked.label ?? `bundle from ${principal.name}`,
+            ...(options.stager
+              ? {
+                  stage: options.stager(principal, {
+                    ...(asked.workspace ? { workspace: asked.workspace } : {}),
+                    editable: asked.editable,
+                    ...(asked.toMain ? { toMain: true } : {}),
+                  }),
+                }
+              : {}),
+          },
+          undefined,
+          read,
+        )
       } catch (error) {
         if (!(error instanceof ImportStagingRefused)) throw error
         return problem(error.status, {
@@ -1465,6 +1474,8 @@ export function createRemote(options: RemoteOptions): Remote {
           'RemoteBundleApplied',
           `${result.bundle.id} as run ${result.runId}${structural ? ', with structure' : ''}; ${describeProvenance(provenance)}`,
         )
+        // Let go of before the published cache is built.
+        read = undefined
         await options.onApplied?.()
       }
       return Response.json(

@@ -47,14 +47,17 @@ import {
   writeReport,
 } from '@crombolo/data'
 import {
+  BlobChangedError,
   BUNDLE_SECTIONS,
   type CheckOptions,
   type ContentSet,
   checkBundle,
+  checkedBlob,
   type ImportResult,
   importBundle,
   isPackageName,
-  loadBundle,
+  type LoadedBundle,
+  loadedAgain,
   loadResolutions,
   mediaOwnershipProblems,
   mergeResolutions,
@@ -213,6 +216,8 @@ export interface ResolvedBundle {
   carried: CarriedSections
   /** A carried media file's bytes as exported: opened, when the bundle sealed them. */
   openBlob: (key: string, bytes: Uint8Array) => Uint8Array
+  /** Its files as they were read and checked, for whoever reads it next. */
+  loaded: LoadedBundle
 }
 
 /** Where a package directory or a dependency's name points, before anything is read. */
@@ -240,7 +245,11 @@ export function readBundle(
   target: string,
   siteDir: string,
   passphrase?: string,
-  options: { expects?: BundleType } = {},
+  options: {
+    expects?: BundleType
+    /** The bundle as read before: its files are read again only if they are not the same. */
+    before?: ResolvedBundle
+  } = {},
 ): ResolvedBundle {
   const { directory, dependency } = locate(target, siteDir)
   const json = readPackageJson(join(directory, 'package.json'))
@@ -287,7 +296,7 @@ export function readBundle(
   const peer = peerRangeProblem(pkg, VERSION)
   if (peer) throw new CommandError(`${pkg.packageName} cannot be installed here: ${peer}.`)
 
-  const loaded = loadBundle(pkg.contentDir)
+  const loaded = loadedAgain(pkg.contentDir, options.before?.loaded)
   const problems = loaded.problems.map((problem) => `${problem.file}: ${problem.message}`)
   if (!loaded.set || problems.length > 0)
     throw new CommandError(
@@ -306,7 +315,7 @@ export function readBundle(
     set: loaded.set,
     people: undefined,
     siteData: undefined,
-    openBlob: (_key, bytes) => bytes,
+    openBlob: (key, bytes) => checkedBlob(loaded, key, bytes),
   }
   if (passphrase !== undefined && passphrase !== '')
     try {
@@ -338,6 +347,7 @@ export function readBundle(
     blobs: loaded.blobs,
     carried: carriedSections(loaded),
     openBlob: opened.openBlob,
+    loaded,
   }
 }
 
@@ -747,9 +757,12 @@ export async function checkBundleContent(
   config: CromboloConfig,
   input: TransferInput,
   vouch?: Vouch,
+  /** The bundle as the caller read it. */
+  before?: ResolvedBundle,
 ): Promise<ContentCheckResult> {
   const bundle = readBundle(input.bundle, config.siteDir, input.passphrase, {
     expects: input.expects,
+    before,
   })
   const provenance = await bundleProvenance(bundle, vouch)
   const signature = await signatureDecision(db, config, bundle, provenance, input)
@@ -989,10 +1002,19 @@ export async function installBundleContent(
   config: CromboloConfig,
   input: ContentImportInput,
   vouch?: Vouch,
+  /** The bundle as the caller read it. */
+  readBefore?: ResolvedBundle,
 ): Promise<ContentImportResult> {
   const state = async () => (await currentSchemaState(db).catch(() => undefined))?.id ?? null
   const before = await state()
-  const result = await installBundleContentAs(db, config, input, vouch)
+  const result = await installBundleContentAs(db, config, input, vouch, readBefore).catch(
+    (error: unknown) => {
+      if (!(error instanceof BlobChangedError)) throw error
+      throw new CommandError('The bundle is incomplete or damaged; nothing was read from it.', [
+        error.message,
+      ])
+    },
+  )
   return { ...result, schema: { before, after: await state() } }
 }
 
@@ -1001,9 +1023,11 @@ async function installBundleContentAs(
   config: CromboloConfig,
   input: ContentImportInput,
   vouch?: Vouch,
+  readBefore?: ResolvedBundle,
 ): Promise<ContentImportResult> {
   const bundle = readBundle(input.bundle, config.siteDir, input.passphrase, {
     expects: input.expects,
+    before: readBefore,
   })
   const { blobs } = bundle
   let carried = bundle.carried
@@ -1106,7 +1130,7 @@ async function installBundleContentAs(
       }
     const staged = await input.stage({
       payloadDir: bundle.payloadDir,
-      opened: { set, openBlob: bundle.openBlob },
+      opened: { set, openBlob: bundle.openBlob, loaded: bundle.loaded },
       name: input.label ?? bundle.package.packageName ?? manifest.id,
       bundleId: manifest.id,
       replace: Boolean(replace),
@@ -1228,15 +1252,19 @@ async function installBundleContentAs(
       ? stageSections(config, carried, { ...effective, replace: Boolean(replace) }, runDir)
       : undefined
   let placed: ContentImportResult['blobs'] = null
-  if (store && media) {
-    await keepMedia(store, runDir, media.replaced)
-    placed = await placeBlobs(store, blobs, bundle.openBlob)
-  }
   const undoStage = async () => {
     for (const key of media?.fresh ?? []) await store?.delete(key).catch(() => {})
     if (store) await restoreMedia(store, runDir).catch(() => {})
     rmSync(runDir, { recursive: true, force: true })
   }
+  if (store && media)
+    try {
+      await keepMedia(store, runDir, media.replaced)
+      placed = await placeBlobs(store, blobs, bundle.openBlob)
+    } catch (error) {
+      await undoStage()
+      throw error
+    }
 
   const carriesSchema = (carried.carries.schema ?? []).length > 0
   // Story 509: page, block and composition types are files under components/; story 689:

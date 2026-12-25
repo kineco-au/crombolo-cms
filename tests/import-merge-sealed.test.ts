@@ -4,12 +4,27 @@
  * without the stager, before anything is staged; and the passphrase is kept nowhere.
  */
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import { contentImport, importStager } from '@crombolo/cli'
 import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import { ContentTypeRepository, WorkspaceRepository } from '@crombolo/data'
-import { configureLogging, exportSite } from '@crombolo/server'
+import {
+  configureLogging,
+  exportSite,
+  extractTarball,
+  type ImportToStage,
+  installBundleContent,
+  readBundle,
+} from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -321,5 +336,103 @@ describe(`a sealed site file into a merge-only Main (story 710, ${dialectUnderTe
     expect(rows).not.toContain(PASSPHRASE)
     expect(lines.join('\n')).not.toContain(PASSPHRASE)
     expect(logFiles(root)).not.toContain(PASSPHRASE)
+  }, 180_000)
+})
+
+describe('an import read once (story 819)', () => {
+  const changedPhoto = (blobs: ReadonlyMap<string, string>, key: string) =>
+    writeFileSync(blobs.get(key) as string, new Uint8Array([...PHOTO].reverse()))
+
+  const pagesIn = async (h: Harness) =>
+    (await h.json<{ total: number }>(`${V1}/tree/document/root?take=10`)).total
+
+  test('passed along it imports as one read again, and a file changed since is refused', async () => {
+    const made = await files()
+    const { h, root } = await site('import-once')
+    const { db, config } = h.server
+    const dir = temp('import-once-bundle')
+    await extractTarball(made.open, dir)
+    const input = {
+      bundle: dir,
+      publish: true,
+      withoutSchema: true,
+      withoutFiles: true,
+      backupTaken: true,
+    }
+    const read = readBundle(dir, config.siteDir)
+    const whole = readFileSync(read.blobs.get(made.mediaKey) as string)
+    changedPhoto(read.blobs, made.mediaKey)
+    const refused = await installBundleContent(
+      db,
+      config,
+      input,
+      { vouchedBy: 'site' },
+      read,
+    ).catch((error: Error & { problems?: string[] }) => error)
+    expect(refused).toBeInstanceOf(Error)
+    expect((refused as Error).message).toBe(
+      'The bundle is incomplete or damaged; nothing was read from it.',
+    )
+    expect((refused as { problems?: string[] }).problems?.join()).toContain(
+      'integrity does not match the files',
+    )
+    expect(await pagesIn(h)).toBe(0)
+    expect(existsSync(join(root, 'media', ...made.mediaKey.split('/')))).toBe(false)
+
+    writeFileSync(read.blobs.get(made.mediaKey) as string, whole)
+    const done = await installBundleContent(db, config, input, { vouchedBy: 'site' }, read)
+    expect(done.problems).toEqual([])
+    expect(await heldIn(h, root, made.home, made.mediaKey)).toEqual({
+      roots: ['Home'],
+      title: 'From the sealed file',
+      photo: [...PHOTO],
+    })
+  }, 180_000)
+
+  test('a file changed while it is staged is refused, and no workspace is left', async () => {
+    const made = await files()
+    const { h, root } = await site('import-once-staged', { mainWorkspaceOnly: true })
+    const stager = importStager(h.server.config, { server: h.server, toMain: true })
+    const staging = (alter: (input: ImportToStage) => ImportToStage) =>
+      contentImport(h.server.config, {
+        bundle: made.open,
+        publish: true,
+        withoutSchema: true,
+        withoutFiles: true,
+        backupTaken: true,
+        server: h.server,
+        stage: (input) => stager.stage(alter(input)),
+      }).then(
+        () => 'imported',
+        (error: Error) => error.message,
+      )
+    try {
+      expect(
+        await staging((input) => {
+          changedPhoto(input.opened.loaded?.blobs ?? new Map(), made.mediaKey)
+          return input
+        }),
+      ).toContain('integrity does not match the files')
+      // Changed after that check too: what is staged is held to the bytes that were checked.
+      expect(
+        await staging((input) => {
+          const { openBlob } = input.opened
+          const other = (key: string, bytes: Uint8Array) =>
+            openBlob(key, new Uint8Array([...bytes].reverse()))
+          return { ...input, opened: { ...input.opened, openBlob: other } }
+        }),
+      ).toContain(`media/${made.mediaKey} changed after the bundle was checked`)
+    } finally {
+      await stager.close()
+    }
+    const left = await h.server.db.q
+      .selectFrom('workspace')
+      .select('state')
+      .where('state', '=', 'open')
+      .execute()
+    expect(left).toEqual([])
+    expect(await pagesIn(h)).toBe(0)
+    const waiting = join(root, 'media', '.staged')
+    expect(existsSync(waiting) ? readdirSync(waiting, { recursive: true }) : []).toEqual([])
   }, 180_000)
 })

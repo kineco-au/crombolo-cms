@@ -243,7 +243,7 @@ export async function contentImport(
   const bundle = await unpackBundle(rest.bundle, config.siteDir)
   // Read before anything is opened or backed up, so a bundle that is not one is
   // refused before a backup is taken on its behalf.
-  readBundle(bundle, config.siteDir)
+  const read = readBundle(bundle, config.siteDir)
   await useSchemaStore(config)
   const stager = stagerServerOf(rest.stage)
   if (given) stager?.use(given)
@@ -258,6 +258,7 @@ export async function contentImport(
       config,
       { installTemplates: true, ...rest, bundle },
       vouch,
+      read,
     )
   } finally {
     if (!server) await db.close()
@@ -282,13 +283,13 @@ export async function siteReplaceCheck(
   const resolved = readBundle(bundle, config.siteDir, input.passphrase, { expects: 'site' })
   const { db } = await bootstrapDatabase(config)
   try {
-    const check = await checkBundleContent(db, config, {
-      ...input,
-      expects: 'site',
-      bundle,
-      resolveAll: 'take-bundle',
-      replaceFiles: true,
-    })
+    const check = await checkBundleContent(
+      db,
+      config,
+      { ...input, expects: 'site', bundle, resolveAll: 'take-bundle', replaceFiles: true },
+      undefined,
+      resolved,
+    )
     const summary = await replaceSummary(db, resolved.set, new Set(resolved.carried.files.keys()), [
       { section: 'schema', dir: config.schemaDir },
       { section: 'components', dir: config.componentsDir },
