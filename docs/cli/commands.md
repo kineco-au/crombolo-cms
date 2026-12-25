@@ -3636,7 +3636,7 @@ crombolo content history show /Home 1042 --diff
 What drew a page: its components, their files, props and times. Changes nothing.
 
 ```
-crombolo content inspect <page> [--profile <profile>] [--env <env>] [--workspace <workspace>] [--culture <culture>] [--components]
+crombolo content inspect <page> [--profile <profile>] [--env <env>] [--workspace <workspace>] [--culture <culture>] [--components] [--route]
 ```
 
 | Argument | Type | What it is |
@@ -3647,6 +3647,7 @@ crombolo content inspect <page> [--profile <profile>] [--env <env>] [--workspace
 | `--workspace` | string | As this workspace has it, by its name or key. |
 | `--culture` | string | In this language. |
 | `--components` | boolean | The components that drew it, which is the default. |
+| `--route` | boolean | How its address was answered, and what a visitor there is sent. |
 
 For example:
 
@@ -3654,6 +3655,7 @@ For example:
 crombolo content inspect /Home
 crombolo content inspect /Home --workspace "Spring sale"
 crombolo content inspect /Home --profile production -o json
+crombolo content inspect /Home --route
 ```
 
 **Output** (single, with `-o json`):
@@ -3675,6 +3677,7 @@ crombolo content inspect /Home --profile production -o json
 - `outcome` (object)
   - `status` (integer)
   - `location` (string)
+  - `by` (integer)
 - `error` (object)
   - `message` (string)
   - `location` (string)
@@ -3688,6 +3691,28 @@ crombolo content inspect /Home --profile production -o json
   - `changed` (boolean)
   - `drawings` (array of string)
   - `children` (array of string)
+- `route` (object)
+  - `address` (string)
+  - `domain` (string)
+  - `language` (object)
+    - `code` (string)
+    - `name` (string)
+  - `typeName` (string)
+  - `template` (object)
+    - `file` (string)
+    - `extension` (string)
+  - `middleware` (array of object)
+    - `name` (string)
+    - `stage` (string)
+    - `ran` (boolean)
+  - `middlewareError` (string)
+  - `visitor` (object)
+    - `status` (string)
+    - `cacheControl` (string)
+    - `keptFor` (integer)
+    - `memberFiles` (array of string)
+    - `location` (string)
+    - `message` (string)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
 

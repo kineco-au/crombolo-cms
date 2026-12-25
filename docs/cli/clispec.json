@@ -6488,6 +6488,11 @@
             {
               "name": "location",
               "type": "string"
+            },
+            {
+              "name": "by",
+              "type": "integer",
+              "description": "the id of the drawing whose code answered"
             }
           ]
         },
@@ -6558,6 +6563,123 @@
               }
             ]
           }
+        },
+        {
+          "name": "route",
+          "type": "object",
+          "description": "how its address was matched, and what a visitor there is sent",
+          "fields": [
+            {
+              "name": "address",
+              "type": "string",
+              "nullable": true
+            },
+            {
+              "name": "domain",
+              "type": "string",
+              "nullable": true
+            },
+            {
+              "name": "language",
+              "type": "object",
+              "nullable": true,
+              "fields": [
+                {
+                  "name": "code",
+                  "type": "string"
+                },
+                {
+                  "name": "name",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "name": "typeName",
+              "type": "string",
+              "nullable": true
+            },
+            {
+              "name": "template",
+              "type": "object",
+              "nullable": true,
+              "fields": [
+                {
+                  "name": "file",
+                  "type": "string",
+                  "nullable": true
+                },
+                {
+                  "name": "extension",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "name": "middleware",
+              "type": "array",
+              "description": "in order: those that take its address, none of which this command runs",
+              "items": {
+                "type": "object",
+                "fields": [
+                  {
+                    "name": "name",
+                    "type": "string"
+                  },
+                  {
+                    "name": "stage",
+                    "type": "string",
+                    "description": "request, route or page"
+                  },
+                  {
+                    "name": "ran",
+                    "type": "boolean"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "middlewareError",
+              "type": "string"
+            },
+            {
+              "name": "visitor",
+              "type": "object",
+              "description": "as its published version is sent to someone signed out",
+              "fields": [
+                {
+                  "name": "status",
+                  "type": "string",
+                  "description": "shared, notShared, membersOnly, unpublished, redirected or notRendered"
+                },
+                {
+                  "name": "cacheControl",
+                  "type": "string"
+                },
+                {
+                  "name": "keptFor",
+                  "type": "integer",
+                  "nullable": true,
+                  "description": "in seconds"
+                },
+                {
+                  "name": "memberFiles",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "name": "location",
+                  "type": "string"
+                },
+                {
+                  "name": "message",
+                  "type": "string"
+                }
+              ]
+            }
+          ]
         }
       ],
       "args": [
@@ -6591,6 +6713,11 @@
           "name": "--components",
           "type": "boolean",
           "description": "the components that drew it, which is the default"
+        },
+        {
+          "name": "--route",
+          "type": "boolean",
+          "description": "how its address was answered, and what a visitor there is sent"
         }
       ],
       "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
