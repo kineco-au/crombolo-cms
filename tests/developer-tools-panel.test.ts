@@ -1,10 +1,19 @@
 /**
- * Stories 800 to 802: what the developer tools' panel shows of a report and of a preview's posts,
+ * Stories 800 to 803: what the developer tools' panel shows of a report and of a preview's posts,
  * what it has selected as the page is pointed at and drawn again, and who it and the page's script
  * listen to. No browser: the page's script runs here against the few parts of a document it reads.
  */
 import { describe, expect, test } from 'bun:test'
-import type { DeveloperReport, ReportComponent, ReportDrawing, ReportPost } from '@crombolo/common'
+import {
+  type DeveloperReport,
+  isInformation,
+  LINES_KEPT,
+  type ReportComponent,
+  type ReportDrawing,
+  type ReportLine,
+  type ReportLogs,
+  type ReportPost,
+} from '@crombolo/common'
 import {
   DEVELOPER_SCRIPT,
   DEVELOPER_MESSAGE as PAGE_MESSAGE,
@@ -15,6 +24,7 @@ const PLUGIN = '../packages/backoffice-host/plugin'
 type Loose = any
 const model = (await import(`${PLUGIN}/developer-tools-model.js`)) as Loose
 const activity = (await import(`${PLUGIN}/developer-tools-activity-model.js`)) as Loose
+const { logsOf } = (await import(`${PLUGIN}/developer-tools-logs-model.js`)) as Loose
 const { dataShown } = (await import(`${PLUGIN}/developer-tools-data-model.js`)) as Loose
 const { DeveloperToolsState } = (await import(`${PLUGIN}/developer-tools-state.js`)) as Loose
 const { DEVELOPER_MESSAGE, originOfFrame, pageIn } = (await import(
@@ -328,12 +338,15 @@ describe('the panel’s place', () => {
   test('is remembered, with its sizes', () => {
     const own = storage()
     expect(model.storedPanel(own)).toMatchObject({ place: 'side', side: 600, hover: false })
-    model.storePanel({ ...model.storedPanel(own), place: 'bottom', bottom: 280, hover: true }, own)
+    expect(model.storedPanel(own).everything).toBe(false)
+    const kept = { ...model.storedPanel(own), everything: true }
+    model.storePanel({ ...kept, place: 'bottom', bottom: 280, hover: true }, own)
     expect(model.storedPanel(own)).toMatchObject({
       place: 'bottom',
       side: 600,
       bottom: 280,
       hover: true,
+      everything: true,
     })
     for (const wrong of ['nonsense', 'null', '{"place":"top","side":"wide"}'])
       expect(model.storedPanel(storage(wrong))).toMatchObject({ place: 'side', side: 600 })
@@ -590,6 +603,122 @@ describe('the posts', () => {
     fails = true
     await state.posted()
     expect(state.posts).toHaveLength(1)
+  })
+})
+
+describe('the lines logged', () => {
+  const line = (n: number, more: Partial<ReportLine> = {}): ReportLine => ({
+    n,
+    at: new Date(Date.UTC(2026, 0, 1, 9, 41, 0, n)).toISOString(),
+    level: 'info',
+    text: `line ${n}`,
+    from: 'site',
+    ...more,
+  })
+  const logs = (lines: ReportLine[], more: Partial<ReportLogs> = {}): ReportLogs => ({
+    lines,
+    site: lines.filter((one) => !isInformation(one)).length,
+    information: lines.filter(isInformation).length,
+    ...more,
+  })
+  const post = {
+    id: 'p1',
+    at: '2026-01-01T09:41:00Z',
+    name: 'SignUpForm',
+    logs: logs([line(500, { level: 'error' })]),
+  }
+  const shown = (own: ReportLogs, more: Loose = {}, posts: Loose[] = []) => {
+    const drawn = report({ logs: own })
+    return logsOf({ report: drawn, posts, tree: model.treeOf(drawn) }, more)
+  }
+
+  test('are the page’s and its posts’, newest first, each with what wrote it', () => {
+    const own = logs([
+      line(4, { from: 'crombolo', level: 'warning' }),
+      line(3, { middleware: 'basket' }),
+      line(2, { drawing: 3, text: { $: 'withheld' } }),
+      line(1, { from: 'crombolo' }),
+    ])
+    const { any, lines } = shown(own, {}, [post])
+    expect(any).toBe(true)
+    expect(lines.map(({ by }: Loose) => by.name)).toEqual([
+      expect.stringMatching(/^SignUpForm, posted \d\d:41:00$/),
+      'Crombolo',
+      'basket',
+      'homePage',
+    ])
+    expect(lines[0].by.post).toBe('p1')
+    expect(lines[0].at).toMatch(/:41:00\.500$/)
+    expect(lines[3]).toMatchObject({ text: 'Withheld', withheld: true })
+    expect(lines[3].by.key).toBeDefined()
+    expect(shown(own, { everything: true }).lines).toHaveLength(4)
+    expect(shown(own, { level: 'warning' }).lines).toHaveLength(1)
+    expect(shown(logs([]))).toMatchObject({ any: false, lines: [] })
+  })
+
+  test('are the newest of each kind, with how many there were', () => {
+    const site = Array.from({ length: LINES_KEPT }, (_, n) => line(n))
+    const own = logs([...site, line(300, { from: 'crombolo' })], { site: 348, information: 9 })
+    expect(shown(own)).toMatchObject({ kept: LINES_KEPT, of: 348 })
+    expect(shown(own, { everything: true })).toMatchObject({ kept: LINES_KEPT + 1, of: 357 })
+    const all = shown(own, {}, [post])
+    expect(all).toMatchObject({ kept: LINES_KEPT, of: 349 })
+    expect(all.lines[0].by.post).toBe('p1')
+  })
+
+  test('are read again until after() has no more to write, and no longer', async () => {
+    const later: Array<() => Promise<void>> = []
+    let own = logs([], { waiting: true })
+    let read = 0
+    const kept: boolean[] = []
+    const state = new DeveloperToolsState({
+      page: { mode: () => {}, outline: () => {}, url: (path: string) => path },
+      read: async () => {
+        read++
+        return report({ logs: own })
+      },
+      readPosts: async () => [],
+      changed: () => {},
+      keepEverything: (on: boolean) => kept.push(on),
+      later: (run: () => Promise<void>) => later.push(run),
+    })
+    await state.ready('r1')
+    expect(later).toHaveLength(1)
+    await later[0]?.()
+    expect(later).toHaveLength(2)
+    own = logs([line(1)])
+    await later[1]?.()
+    expect(later).toHaveLength(2)
+    expect(state.report.logs.lines).toHaveLength(1)
+    expect(read).toBe(3)
+    expect(state.everything).toBe(false)
+    state.showEverything(true)
+    expect(kept).toEqual([true])
+    own = logs([], { waiting: true })
+    await state.ready('r2')
+    state.stop()
+    await later[2]?.()
+    expect(later).toHaveLength(3)
+  })
+
+  test('select the component that wrote them, or open the post', async () => {
+    const tools: string[] = []
+    const state = new DeveloperToolsState({
+      page: { mode: () => {}, outline: () => {}, url: (path: string) => path },
+      read: async () => report({ logs: logs([line(1, { drawing: 3 })]) }),
+      readPosts: async () => [post],
+      changed: () => {},
+    })
+    state.showTool = (id: string) => tools.push(id)
+    await state.ready('r1')
+    const [, one] = logsOf(state, state).lines
+    state.selectLine(one.id, one.by.key)
+    expect(state.selectedKey).toBe(one.by.key)
+    expect(state.lineSelected(one.id, one.by.key)).toBe(true)
+    expect(state.lineSelected('other', one.by.key)).toBe(false)
+    state.showPost('p1')
+    expect(tools).toEqual(['activity'])
+    expect(state.openedPosts.get('p1')).toBe(true)
   })
 })
 

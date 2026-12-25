@@ -127,18 +127,18 @@ export class DeveloperToolsState {
     const { report, posts } = this
     const waits = report?.logs?.waiting || posts.some(({ logs }) => logs?.waiting)
     if (!waits || this.#stopped || tries === ASKED_AGAIN.length) return
-    this.#again = this.#later(async () => {
+    const own = this.#later(async () => {
       if (report.logs?.waiting) {
         const now = await this.#read(report.id).catch(() => undefined)
         if (now) report.logs = now.logs
       }
       if (this.report !== report || this.#stopped) return
       this.#changed()
-      const asked = this.#again
       await this.#readPostsOf(report)
       // Another post, or page, asks for itself.
-      if (this.#again === asked && this.report === report) this.#askAgain(tries + 1)
+      if (this.#again === own && this.report === report) this.#askAgain(tries + 1)
     }, ASKED_AGAIN[tries])
+    this.#again = own
   }
 
   stop() {
