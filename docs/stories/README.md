@@ -100,7 +100,9 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `272` | Shared Library elements inside block editors | should | L | ready | 027, 277, 345 |
 | `274` | Who else is editing a page | could | L | ready | 172 |
 | `581` | Media that varies by language | should | XL | ready | 277 |
-| `582` | Click a part of the preview to edit it | should | L | ready | 466 |
+| `582` | Click a part of the preview to edit it (queued for 0.113.0) | should | XL | ready | 466, 800, 801, 807 |
+| `826` | The preview follows as you type | should | L | backlog | 582 |
+| `827` | Click to edit on a separate front end (0.114.0) | should | L | backlog | 582 |
 
 ### Epic D — Members and identity
 
