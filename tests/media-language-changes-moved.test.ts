@@ -2,10 +2,11 @@
  * Story 581: a change to media in languages taken to another site, a site staged as a change and
  * staged again, and each undone.
  */
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ContentSet } from '@crombolo/transfer'
+import { beside, dropBesides } from './support/beside.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE } from './support/harness.ts'
 import { type BrochureType, DE, EN, FR, picture } from './support/media-languages.ts'
@@ -16,8 +17,9 @@ const open: MovingSite[] = []
 afterEach(async () => {
   while (open.length > 0) await open.pop()?.close()
 })
+afterAll(dropBesides, 120_000)
 const site = async (...args: Parameters<typeof movingSite>) => {
-  const s = await movingSite(...args)
+  const s = await beside(() => movingSite(...args), open.length)
   open.push(s)
   return s
 }

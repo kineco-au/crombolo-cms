@@ -113,7 +113,12 @@ describe(`a site's schema through the remote protocol (${dialectUnderTest})`, ()
       base: { [DIAGRAM]: null },
     })
     expect(added.status).toBe(200)
-    expect(await added.json()).toMatchObject({ changed: true, action: 'applied', version: '1.1.0' })
+    // The site watches its files, and may have applied this one before the edit gets to.
+    expect(await added.json()).toMatchObject({
+      changed: true,
+      action: expect.stringMatching(/^(applied|skipped-same)$/),
+      version: '1.1.0',
+    })
     expect(readFileSync(join(schemaDir, DIAGRAM), 'utf8')).toBe(hook('diagram', DIAGRAM_URL))
     expect(readFileSync(join(schemaDir, 'schema.ts'), 'utf8')).toContain('1.1.0')
     expect(await hasHook(h, DIAGRAM_URL)).toBe(true)

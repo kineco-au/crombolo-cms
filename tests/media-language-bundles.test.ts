@@ -2,10 +2,11 @@
  * Story 581: a site or a selection of it in a bundle, with every language's file, names and
  * values: there and back, from a release before, and to a site whose types or languages differ.
  */
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, describe, expect, test } from 'bun:test'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { type ContentSet, loadBundle, revertRun } from '@crombolo/transfer'
+import { beside, dropBesides } from './support/beside.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type BrochureType, DE, EN, FR, picture } from './support/media-languages.ts'
 import { type MovingSite, movingSite } from './support/media-moves.ts'
@@ -14,8 +15,9 @@ const open: MovingSite[] = []
 afterEach(async () => {
   while (open.length > 0) await open.pop()?.close()
 })
+afterAll(dropBesides, 120_000)
 const site = async (...args: Parameters<typeof movingSite>) => {
-  const s = await movingSite(...args)
+  const s = await beside(() => movingSite(...args), open.length)
   open.push(s)
   return s
 }

@@ -2,13 +2,14 @@
  * Story 581: a media item's files in each language among a site's content files, read,
  * written and applied: `bottle.jpg`, `bottle.de-DE.jpg` and `bottle.jpg.ts`.
  */
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { NodeRepository } from '@crombolo/data'
 import { definitionPlaces, loadSchemaDirectory } from '@crombolo/schema'
 import { compileSeed, exportSeed, MediaFileStore, mediaStoreFor, seedKey } from '@crombolo/server'
 import type { BundleFile, BundleNode } from '@crombolo/transfer'
+import { beside, dropBesides } from './support/beside.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type BrochureType, DE, EN, FR, picture } from './support/media-languages.ts'
 import { type MovingSite, movingSite } from './support/media-moves.ts'
@@ -17,8 +18,9 @@ const open: MovingSite[] = []
 afterEach(async () => {
   while (open.length > 0) await open.pop()?.close()
 })
+afterAll(dropBesides, 120_000)
 const site = async (type: BrochureType = { varies: true }, languages?: never) => {
-  const s = await movingSite(type, languages)
+  const s = await beside(() => movingSite(type, languages), open.length)
   open.push(s)
   const media = join(s.root, 'content', 'media')
   const put = (files: Record<string, string | Uint8Array>) => {
