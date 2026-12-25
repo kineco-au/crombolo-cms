@@ -20,7 +20,10 @@ export type ReportNote =
   | { $: 'date'; date: string }
   /** A number JSON has no spelling for. */
   | { $: 'number'; text: string }
-  | { $: 'page' | 'block' | 'media'; name?: string; type?: string; key?: string }
+  | { $: 'page' | 'block'; name?: string; type?: string; key?: string }
+  | { $: 'media'; name?: string; type?: string; key?: string; url?: string }
+  /** What a block editor holds. */
+  | { $: 'blocks'; count: number }
   | { $: 'object'; name?: string }
   | { $: 'circular' }
   /** Too deep, or past what one report holds. */
@@ -94,6 +97,52 @@ export interface ReportComponent {
   children: ReportComponent[]
 }
 
+/**
+ * Where a property's value came from: its own; another language's, or a page's above it, which its
+ * template said to fall back to; what the template gives for none; or nowhere.
+ */
+export type ReportSource = 'own' | 'language' | 'ancestor' | 'default' | 'nothing'
+
+/** A property as its template read it, or as `value()` gives it where none did. */
+export interface ReportProperty {
+  alias: string
+  value: ReportValue
+  from: ReportSource
+  /** The language the value is in, null for all of them; absent for a default and for nothing. */
+  culture?: string | null
+  /** The page above that it came from. */
+  page?: string
+}
+
+export interface ReportElement {
+  type: string | null
+  properties: ReportProperty[]
+}
+
+/** A dictionary item a render read. */
+export interface ReportWord {
+  key: string
+  value: ReportValue
+  /** The language it was read in. */
+  wanted: string | null
+  /** The language its words are in, another than `wanted` where it fell back; null for no words. */
+  culture: string | null
+}
+
+/** What a page was given, and what else its render read (story 801). */
+export interface ReportData {
+  properties: ReportProperty[]
+  /** Each block drawn, by its key. */
+  blocks: { [key: string]: ReportElement & { settings?: ReportElement } }
+  /** The language it was drawn in; null on a site with none. */
+  language: string | null
+  /** A member of these groups; null signed out. */
+  visitor: { groups: string[] } | null
+  /** The aliases read of the site's settings. */
+  settings: string[]
+  dictionary: ReportWord[]
+}
+
 export interface DeveloperReport {
   version: typeof DEVELOPER_REPORT_VERSION
   id: string
@@ -109,12 +158,13 @@ export interface DeveloperReport {
   /** The whole render. */
   ms: number
   components: ReportComponent[]
+  data?: ReportData
   /** What its head says (story 807); absent where no page was drawn. */
   head?: ReportHead
 }
 
 /** What a render hands back for its report: all but what the server knows. */
-export type DrawnReport = Pick<DeveloperReport, 'error' | 'ms' | 'components'>
+export type DrawnReport = Pick<DeveloperReport, 'error' | 'ms' | 'components' | 'data'>
 
 // ------------------------------------------------------------------ markers
 
@@ -280,9 +330,13 @@ export function reportText(value: ReportValue): string {
       return value.text
     case 'more':
       return `…${value.count} more`
+    case 'blocks':
+      return `${value.count} ${value.count === 1 ? 'block' : 'blocks'}`
+    case 'media':
+      if (value.url) return value.url
+      return `(media${value.name ? ` ${JSON.stringify(value.name)}` : ''})`
     case 'page':
     case 'block':
-    case 'media':
       return `(${value.$}${value.name ? ` ${JSON.stringify(value.name)}` : value.type ? ` ${value.type}` : ''})`
     case 'function':
     case 'object':

@@ -6406,7 +6406,7 @@
     },
     {
       "name": "content inspect",
-      "description": "what drew a page: its components, their files, props and times",
+      "description": "what drew a page: its components, their files, props and times, and its data",
       "effects": "read_only",
       "cardinality": "single",
       "output_fields": [
@@ -6560,6 +6560,72 @@
           }
         },
         {
+          "name": "data",
+          "type": "object",
+          "description": "what the page was given, and what else its render read",
+          "fields": [
+            {
+              "name": "properties",
+              "type": "array",
+              "description": "from says where a value came from: own, language, ancestor, default or nothing",
+              "items": {
+                "type": "object",
+                "fields": [
+                  {
+                    "name": "alias",
+                    "type": "string"
+                  },
+                  {
+                    "name": "from",
+                    "type": "string"
+                  },
+                  {
+                    "name": "culture",
+                    "type": "string",
+                    "nullable": true
+                  },
+                  {
+                    "name": "page",
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "blocks",
+              "type": "object",
+              "description": "each block drawn, by its key"
+            },
+            {
+              "name": "language",
+              "type": "string",
+              "nullable": true
+            },
+            {
+              "name": "visitor",
+              "type": "object",
+              "nullable": true,
+              "description": "null signed out"
+            },
+            {
+              "name": "settings",
+              "type": "array",
+              "description": "the aliases read",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "dictionary",
+              "type": "array",
+              "description": "culture is the language the words are in, null for none",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
+        {
           "name": "head",
           "type": "object",
           "description": "what the page’s head says; absent where no page was drawn",
@@ -6660,6 +6726,11 @@
           "name": "--components",
           "type": "boolean",
           "description": "the components that drew it, which is the default"
+        },
+        {
+          "name": "--data",
+          "type": "boolean",
+          "description": "the values it and its blocks were given, where each came from, and what else it read"
         },
         {
           "name": "--head",

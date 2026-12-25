@@ -14,6 +14,7 @@ const PLUGIN = '../packages/backoffice-host/plugin'
 // biome-ignore lint/suspicious/noExplicitAny: the back office's own scripts have no types
 type Loose = any
 const model = (await import(`${PLUGIN}/developer-tools-model.js`)) as Loose
+const { dataShown } = (await import(`${PLUGIN}/developer-tools-data-model.js`)) as Loose
 const { DeveloperToolsState } = (await import(`${PLUGIN}/developer-tools-state.js`)) as Loose
 const { DEVELOPER_MESSAGE, originOfFrame, pageIn } = (await import(
   `${PLUGIN}/developer-tools-frame.js`
@@ -211,6 +212,104 @@ describe('the tree', () => {
     expect(said({ $: 'withheld' })).toBe('Withheld')
     expect(said({ $: 'page', name: 'Shop' })).toBe('(page "Shop")')
     expect(said([1, { $: 'more', count: 12 }])).toBe('[1, …12 more]')
+  })
+})
+
+describe('the data', () => {
+  const own = (alias: string, value: unknown, more: object = {}) => ({
+    alias,
+    value,
+    from: 'own',
+    culture: null,
+    ...more,
+  })
+  const data = {
+    properties: [
+      own('title', 'Fresh every morning', { culture: 'es-ES' }),
+      own('heroImage', { $: 'media', name: 'Harbour', url: '/media/harbour.jpg' }),
+      own('seoDescription', 'Baked daily.', { from: 'language', culture: 'en-US' }),
+      own('phone', '555', { from: 'ancestor', page: 'Shop' }),
+      { alias: 'showBanner', value: true, from: 'default' },
+      own('blocks', { $: 'blocks', count: 5 }),
+      own('supplierToken', { $: 'withheld' }),
+      { alias: 'note', value: null, from: 'nothing' },
+    ],
+    blocks: {
+      c0: { type: 'card', properties: [own('title', 'Sourdough')] },
+      c1: {
+        type: 'card',
+        properties: [own('price', 6.5)],
+        settings: { type: 'style', properties: [own('colour', 'red')] },
+      },
+    },
+    language: 'es-ES',
+    visitor: null,
+    settings: ['siteName', 'currency'],
+    dictionary: [
+      { key: 'nav.home', value: 'Inicio', wanted: 'es-ES', culture: 'es-ES' },
+      { key: 'nav.shop', value: 'Shop', wanted: 'es-ES', culture: 'en-US' },
+      { key: 'footer.legal', value: null, wanted: 'es-ES', culture: null },
+    ],
+  }
+  const of = report({ data } as Partial<DeveloperReport>)
+  const said = (rows: Loose[]) =>
+    rows.map(({ name, text, source, tag }) => [name, text, source, tag].filter(Boolean).join(' | '))
+
+  test('is the page’s, with where each value came from', () => {
+    const { lists, render, words } = dataShown(of, undefined)
+    expect(lists.map(({ title }: Loose) => title)).toEqual(['Home · Home page'])
+    expect(said(lists[0].rows)).toEqual([
+      'title | Fresh every morning | Spanish',
+      'heroImage | /media/harbour.jpg | All languages',
+      'seoDescription | Baked daily. | Fallback from English | fallback',
+      'phone | 555 | Fallback from Shop | fallback',
+      'showBanner | true | Default | default',
+      'blocks | 5 blocks | All languages',
+      'supplierToken | Withheld | All languages',
+      'note | Nothing',
+    ])
+    expect(render).toEqual([
+      { name: 'Language', text: 'Spanish (Spain)' },
+      { name: 'Visitor', text: 'Signed out' },
+      { name: 'Settings read', aliases: ['siteName', 'currency'] },
+    ])
+    expect(said(words)).toEqual([
+      'nav.home | Inicio',
+      'nav.shop | Shop | No words in Spanish | fallback',
+      'footer.legal | Nothing | No words in Spanish | fallback',
+    ])
+    // A component that is no block leaves the page's shown.
+    expect(dataShown(of, nodeOf(of, 9)).lists[0].title).toBe('Home · Home page')
+  })
+
+  test('is a selected block’s alone, or each of a list’s', () => {
+    const one = dataShown(of, nodeOf(of, 6))
+    expect(one).toMatchObject({ words: [], render: undefined })
+    expect(one.lists.map(({ title, rows }: Loose) => [title, ...said(rows)])).toEqual([
+      ['ProductCard · Product card', 'price | 6.5 | All languages'],
+      ['Settings', 'colour | red | All languages'],
+    ])
+    const list = model.byKey(model.treeOf(of), nodeOf(of, 6).key.replace(/\[\d\]$/, '')).at(-1)
+    expect(dataShown(of, list).lists.map(({ title }: Loose) => title)).toEqual([
+      'ProductCard 1 · Product card',
+      'ProductCard 2 · Product card',
+      'Settings',
+    ])
+  })
+
+  test('says a member’s groups, and names two of one language apart', () => {
+    const two = {
+      ...data,
+      visitor: { groups: ['Trade customers'] },
+      properties: [own('title', 'x', { culture: 'es-MX' })],
+    }
+    const { lists, render } = dataShown(
+      report({ data: two } as Partial<DeveloperReport>),
+      undefined,
+    )
+    expect(render[1].text).toBe('Member of Trade customers')
+    expect(said(lists[0].rows)).toEqual(['title | x | Spanish (Mexico)'])
+    expect(dataShown(report(), undefined).lists).toEqual([])
   })
 })
 

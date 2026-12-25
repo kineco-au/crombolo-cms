@@ -7,13 +7,15 @@ import { whereField } from '../../support/site-flags.ts'
 
 /** What drew a page (story 799). */
 export default class ContentInspect extends BaseCommand {
-  static override summary = 'what drew a page: its components, their files, props and times'
+  static override summary =
+    'what drew a page: its components, their files, props and times, and its data'
   static override description = [
-    'Draws the page’s draft as preview does, for a visitor who is not signed in, and lists the components that drew it, nested as they sit on the page. One drawn many times in a list is one line with its count, and the first’s props. A prop whose name reads as a password, token, secret or credential is withheld.',
+    'Draws the page’s draft as preview does, for a visitor who is not signed in, and lists the components that drew it, nested as they sit on the page. One drawn many times in a list is one line with its count, and the first’s props. A prop or a property whose name reads as a password, token, secret or credential is withheld.',
     'It needs Code, and a site with the developer tools on: in development they are, and elsewhere CROMBOLO_DEVELOPER_TOOLS=true turns them on.',
   ].join('\n\n')
   static override examples = [
     '<%= config.bin %> content inspect /Home',
+    '<%= config.bin %> content inspect /Home --data',
     '<%= config.bin %> content inspect /Home --workspace "Spring sale"',
     '<%= config.bin %> content inspect /Home --profile production -o json',
     '<%= config.bin %> content inspect /Home --head',
@@ -29,6 +31,10 @@ export default class ContentInspect extends BaseCommand {
     }),
     culture: Flags.string({ summary: 'in this language', helpValue: '<code>' }),
     components: Flags.boolean({ summary: 'the components that drew it, which is the default' }),
+    data: Flags.boolean({
+      summary:
+        'the values it and its blocks were given, where each came from, and what else it read',
+    }),
     head: Flags.boolean({ summary: 'what its head says, and what is missing from it' }),
   }
   static override access = 'site' as const
@@ -101,6 +107,38 @@ export default class ContentInspect extends BaseCommand {
             { name: 'children', type: 'array' },
           ],
         },
+      },
+      {
+        name: 'data',
+        type: 'object',
+        optional: true,
+        description: 'what the page was given, and what else its render read',
+        fields: [
+          {
+            name: 'properties',
+            type: 'array',
+            description:
+              'from says where a value came from: own, language, ancestor, default or nothing',
+            items: {
+              type: 'object',
+              fields: [
+                { name: 'alias', type: 'string' },
+                { name: 'from', type: 'string' },
+                { name: 'culture', type: 'string', nullable: true, optional: true },
+                { name: 'page', type: 'string', optional: true },
+              ],
+            },
+          },
+          { name: 'blocks', type: 'object', description: 'each block drawn, by its key' },
+          { name: 'language', type: 'string', nullable: true },
+          { name: 'visitor', type: 'object', nullable: true, description: 'null signed out' },
+          { name: 'settings', type: 'array', description: 'the aliases read' },
+          {
+            name: 'dictionary',
+            type: 'array',
+            description: 'culture is the language the words are in, null for none',
+          },
+        ],
       },
       {
         name: 'head',

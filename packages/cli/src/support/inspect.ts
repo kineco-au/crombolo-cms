@@ -8,6 +8,7 @@ import {
   type ReportDrawing,
   type ReportHeadEntry,
   type ReportHeadMissing,
+  type ReportProperty,
   reportText,
 } from '@crombolo/core'
 
@@ -16,6 +17,7 @@ type Printed = (report: DeveloperReport, width: number) => string[]
 /** By the flag that asks for it; the first is what is printed when none is asked for. */
 export const PARTS = {
   components: (report, width) => componentLines(report.components, width),
+  data: (report, width) => dataLines(report, width),
   head: (report) => headLines(report),
 } as const satisfies Record<string, Printed>
 
@@ -71,6 +73,85 @@ function componentLines(
       ...componentLines(one.children, width, depth + 1),
     ]
   })
+}
+
+/** Names, then a value, then a word on it, the names in a column. */
+function columns(rows: ReadonlyArray<readonly [string, string, string]>, width: number): string[] {
+  const names = Math.max(0, ...rows.map(([name]) => name.length))
+  return rows.map(([name, value, note]) => {
+    const end = note ? `  ${note}` : ''
+    return `    ${name.padEnd(names)}  ${cut(oneLine(value), Math.max(20, width - names - end.length - 6))}${end}`
+  })
+}
+
+const cameFrom = ({ from, culture, page }: ReportProperty): string => {
+  const language = culture ?? 'all languages'
+  if (from === 'nothing') return ''
+  if (from === 'default') return '(default)'
+  if (from === 'ancestor') return `(fallback from ${page})`
+  return `(${from === 'language' ? 'fallback from ' : ''}${language})`
+}
+
+const propertyLines = (properties: readonly ReportProperty[], width: number) =>
+  columns(
+    properties.map((one) => [
+      one.alias,
+      one.value === null ? 'nothing' : reportText(one.value),
+      cameFrom(one),
+    ]),
+    width,
+  )
+
+/** What each component drew a block for, by the block's key. */
+const blockNames = (components: readonly ReportComponent[]): Array<[string, string]> =>
+  components.flatMap((one) => [
+    ...one.drawings.flatMap(
+      ({ of }): Array<[string, string]> => (of?.kind === 'block' ? [[of.key, one.name]] : []),
+    ),
+    ...blockNames(one.children),
+  ])
+
+/** The page's values, each block's, and what else was read. */
+function dataLines({ data, page, components }: DeveloperReport, width: number): string[] {
+  if (!data) return []
+  const names = new Map(blockNames(components))
+  const { language, visitor, settings, dictionary } = data
+  const groups = visitor?.groups.join(', ')
+  return [
+    `  ${page.name}  (${page.type})`,
+    ...propertyLines(data.properties, width),
+    ...Object.entries(data.blocks).flatMap(([key, block]) => [
+      `  ${names.get(key) ?? 'Block'}  (${block.type ?? 'block'})`,
+      ...propertyLines(block.properties, width),
+      ...(block.settings?.properties.length
+        ? ['    settings', ...propertyLines(block.settings.properties, width)]
+        : []),
+    ]),
+    '  This render',
+    ...columns(
+      [
+        ...(language ? [['Language', language, ''] as const] : []),
+        ['Visitor', visitor ? `member${groups ? ` of ${groups}` : ''}` : 'signed out', ''],
+        ...(settings.length > 0 ? [['Settings read', settings.join(', '), ''] as const] : []),
+      ],
+      Number.POSITIVE_INFINITY,
+    ),
+    ...(dictionary.length > 0
+      ? [
+          '  Dictionary',
+          ...columns(
+            dictionary.map(({ key, value, wanted, culture }) => [
+              key,
+              value === null ? 'nothing' : reportText(value),
+              wanted && culture?.toLowerCase() !== wanted.toLowerCase()
+                ? `(no words in ${wanted}${culture ? `, from ${culture}` : ''})`
+                : '',
+            ]),
+            width,
+          ),
+        ]
+      : []),
+  ]
 }
 
 const HEAD_WORDS = {

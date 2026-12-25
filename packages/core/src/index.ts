@@ -16,6 +16,7 @@ export {
   type ReportDrawing,
   type ReportHeadEntry,
   type ReportHeadMissing,
+  type ReportProperty,
   Result,
   reportText,
 } from '@crombolo/common'

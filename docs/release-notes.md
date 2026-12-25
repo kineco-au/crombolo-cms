@@ -27,6 +27,10 @@ point at `docs/stories/`.
   props, what it drew and its time. For whoever has the Code permission, in development and where a production site turns the
   tools on as above. A preview link, a workspace's site and the live site never carry it. `docs/rendering.md`, "Developer
   tools in preview".
+- **The data a page was given (801).** *Data* in the developer tools lists each of the page's properties with its value and where
+  it came from: its language, a fallback or a default. Below are the language, the visitor, the settings read and each dictionary
+  item, marking those with no words in the page's language. A block selected in the tree shows its own values. `crombolo content
+  inspect <page> --data` prints the same. `docs/rendering.md`, "What drew a page".
 - **What a page's head says (807).** *Head*, a tab of the developer tools, lists a page's title, description, canonical address,
   the addresses of its other languages, sharing tags and structured data, each with the component that wrote it, and first what is
   missing: any of the first three, a language with no link to it, and structured data that does not parse, with the line it stops

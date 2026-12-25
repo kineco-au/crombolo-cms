@@ -27,6 +27,7 @@ import {
   type SiteForms,
 } from '@crombolo/core'
 import { currentPagePath, formsInScope, warnOnce } from './context.ts'
+import { currentReads } from './developer-render.ts'
 import { shownBy } from './form-component.ts'
 import type { PublishedMedia } from './media.ts'
 import type { MediaCache } from './media-cache.ts'
@@ -1527,12 +1528,15 @@ export function translate(
   culture: string | null,
 ): string {
   const item = snapshot.dictionary.get(key.toLowerCase())
-  if (!item) return ''
   const wanted = culture ?? snapshot.defaultCulture
-  for (const c of [wanted, ...fallbackChain(snapshot.languages, wanted)]) {
-    const text = c ? item.get(c.toLowerCase()) : undefined
-    if (text) return text
-  }
+  if (item)
+    for (const c of [wanted, ...fallbackChain(snapshot.languages, wanted)]) {
+      const text = c ? item.get(c.toLowerCase()) : undefined
+      if (!text) continue
+      currentReads()?.word(key, wanted, c, text)
+      return text
+    }
+  currentReads()?.word(key, wanted, null, null)
   return ''
 }
 
