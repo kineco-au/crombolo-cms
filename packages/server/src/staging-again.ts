@@ -25,6 +25,7 @@ import {
 } from '@crombolo/data'
 import type { ChangeBundle, ChangeBundlePage, ChangePageState } from '@crombolo/transfer'
 import {
+  type CarriedMedia,
   type ChangeConflict,
   type ChangeTransferOptions,
   carriedKey,
@@ -68,7 +69,7 @@ export interface AgainInput {
   source: string
   /** What the bundle changes, measured from the source's base, with its media. */
   change: ChangeBundle
-  media: Map<string, Uint8Array>
+  media: CarriedMedia
   /** The bundle as this site holds one: what the workspace is remembered as staged from. */
   came: SiteSnapshot
   prune: boolean
@@ -203,15 +204,20 @@ export async function stageAgain(
               done = staged
               throw new Undone()
             }
-            // A file under a key the workspace lacks is held before the commit, one it has after.
+            // A file under a key the workspace lacks is held before the commit, one it has after,
+            // but every one is read before: a file changed since the check undoes it all.
             replacing = []
             const has = new Set(await stagedKeys(store, input.workspace.key))
             const named = namedByChange(staged.delta)
-            for (const [url, bytes] of media) {
+            for (const [url, file] of media) {
               const key = carriedKey(options.media, url)
               if (!key || (!named.has(url) && !has.has(key))) continue
-              if (has.has(key)) replacing.push([key, bytes])
-              else {
+              const bytes = typeof file === 'function' ? await file() : file
+              if (has.has(key)) {
+                const now = await openStaged(store, input.workspace.key, key)
+                if (!now || !Buffer.from(await now.bytes()).equals(Buffer.from(bytes)))
+                  replacing.push([key, bytes])
+              } else {
                 held.push(key)
                 await holdStaged(store, input.workspace.key, key, bytes)
               }
@@ -231,11 +237,7 @@ export async function stageAgain(
     await letGo()
     throw error
   }
-  for (const [key, bytes] of replacing) {
-    const now = await openStaged(store, input.workspace.key, key)
-    if (now && Buffer.from(await now.bytes()).equals(Buffer.from(bytes))) continue
-    await holdStaged(store, input.workspace.key, key, bytes)
-  }
+  for (const [key, bytes] of replacing) await holdStaged(store, input.workspace.key, key, bytes)
   return done as StageOutcome & { kept: KeptEdit[] }
 }
 

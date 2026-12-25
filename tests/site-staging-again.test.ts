@@ -1066,6 +1066,28 @@ describe(`a source staged again, keeping edits (story 834, ${dialectUnderTest})`
       'ci00/banner.png': 'two',
       'ci01/logo.png': 'logo',
     })
+    // Another file in the place of the one checked: one it has, then one it lacks.
+    const whole = await s.whole(workspace)
+    const read = Bun.file
+    for (const [at, make] of [
+      [
+        'ci00/banner.png',
+        (c: Checkout) => c.image(photo, banner, 'Banner', 'ci00/banner.png', '3'),
+      ],
+      ['ci02/late.png', (c: Checkout) => c.image(photo, key(), 'Late', 'ci02/late.png', 'late')],
+    ] as const) {
+      const swapped = spyOn(Bun, 'file').mockImplementation(((path: string, options?: object) =>
+        String(path).endsWith(`media/${at}`) && !String(path).includes('.staged')
+          ? new Blob(['swapped'])
+          : read(path, options)) as typeof Bun.file)
+      const answered = await s.again(s.bundle(make)).finally(() => swapped.mockRestore())
+      expect(answered.status, JSON.stringify(answered.body)).toBe(400)
+      expect(answered.body).toMatchObject({
+        message: 'It is not a site bundle this site can read',
+        detail: `media/${at} changed after the bundle was checked`,
+      })
+      expect(await s.whole(workspace)).toEqual(whole)
+    }
     const name = async (of: string) => (await media.byKey(of))?.variants[0]?.name
     expect(await name(banner)).toBe('Banner, edited')
     expect(await name(logo)).toBe('Logo')

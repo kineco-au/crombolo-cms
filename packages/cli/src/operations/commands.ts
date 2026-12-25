@@ -256,9 +256,8 @@ export async function contentImport(
     return await installBundleContent(
       db,
       config,
-      { installTemplates: true, ...rest, bundle },
+      { installTemplates: true, ...rest, bundle, read },
       vouch,
-      read,
     )
   } finally {
     if (!server) await db.close()
@@ -283,13 +282,14 @@ export async function siteReplaceCheck(
   const resolved = readBundle(bundle, config.siteDir, input.passphrase, { expects: 'site' })
   const { db } = await bootstrapDatabase(config)
   try {
-    const check = await checkBundleContent(
-      db,
-      config,
-      { ...input, expects: 'site', bundle, resolveAll: 'take-bundle', replaceFiles: true },
-      undefined,
-      resolved,
-    )
+    const check = await checkBundleContent(db, config, {
+      ...input,
+      expects: 'site',
+      bundle,
+      resolveAll: 'take-bundle',
+      replaceFiles: true,
+      read: resolved,
+    })
     const summary = await replaceSummary(db, resolved.set, new Set(resolved.carried.files.keys()), [
       { section: 'schema', dir: config.schemaDir },
       { section: 'components', dir: config.componentsDir },

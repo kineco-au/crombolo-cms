@@ -423,6 +423,8 @@ export interface TransferInput extends SectionOptions {
    * than being refused (story 476).
    */
   replace?: ReplaceMode
+  /** The bundle as the caller read it: its files are read again only if they are not the same. */
+  read?: ResolvedBundle
 }
 
 /** Why a bundle's code, migrations or templates are refused where installs are off (story 336). */
@@ -757,12 +759,10 @@ export async function checkBundleContent(
   config: CromboloConfig,
   input: TransferInput,
   vouch?: Vouch,
-  /** The bundle as the caller read it. */
-  before?: ResolvedBundle,
 ): Promise<ContentCheckResult> {
   const bundle = readBundle(input.bundle, config.siteDir, input.passphrase, {
     expects: input.expects,
-    before,
+    before: input.read,
   })
   const provenance = await bundleProvenance(bundle, vouch)
   const signature = await signatureDecision(db, config, bundle, provenance, input)
@@ -1002,19 +1002,15 @@ export async function installBundleContent(
   config: CromboloConfig,
   input: ContentImportInput,
   vouch?: Vouch,
-  /** The bundle as the caller read it. */
-  readBefore?: ResolvedBundle,
 ): Promise<ContentImportResult> {
   const state = async () => (await currentSchemaState(db).catch(() => undefined))?.id ?? null
   const before = await state()
-  const result = await installBundleContentAs(db, config, input, vouch, readBefore).catch(
-    (error: unknown) => {
-      if (!(error instanceof BlobChangedError)) throw error
-      throw new CommandError('The bundle is incomplete or damaged; nothing was read from it.', [
-        error.message,
-      ])
-    },
-  )
+  const result = await installBundleContentAs(db, config, input, vouch).catch((error: unknown) => {
+    if (!(error instanceof BlobChangedError)) throw error
+    throw new CommandError('The bundle is incomplete or damaged; nothing was read from it.', [
+      error.message,
+    ])
+  })
   return { ...result, schema: { before, after: await state() } }
 }
 
@@ -1023,11 +1019,10 @@ async function installBundleContentAs(
   config: CromboloConfig,
   input: ContentImportInput,
   vouch?: Vouch,
-  readBefore?: ResolvedBundle,
 ): Promise<ContentImportResult> {
   const bundle = readBundle(input.bundle, config.siteDir, input.passphrase, {
     expects: input.expects,
-    before: readBefore,
+    before: input.read,
   })
   const { blobs } = bundle
   let carried = bundle.carried

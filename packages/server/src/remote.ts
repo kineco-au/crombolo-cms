@@ -1379,6 +1379,7 @@ export function createRemote(options: RemoteOptions): Remote {
         resolveAll: asked.resolveAll,
         allowDowngrade: asked.allowDowngrade,
         by: principal.name,
+        read,
       }
       const report = (check: {
         counts: unknown
@@ -1395,7 +1396,7 @@ export function createRemote(options: RemoteOptions): Remote {
         outstanding: check.outstanding.length,
       })
       if (asked.dryRun) {
-        const checked = await checkBundleContent(db, config, input, undefined, read)
+        const checked = await checkBundleContent(db, config, input)
         return Response.json({
           dryRun: true,
           structural,
@@ -1414,26 +1415,20 @@ export function createRemote(options: RemoteOptions): Remote {
       const canBackUp = config.dialect === 'sqlite' || Boolean(config.pgDump)
       let result: Awaited<ReturnType<typeof installBundleContent>>
       try {
-        result = await installBundleContent(
-          db,
-          config,
-          {
-            ...input,
-            backupTaken: !canBackUp,
-            label: asked.label ?? `bundle from ${principal.name}`,
-            ...(options.stager
-              ? {
-                  stage: options.stager(principal, {
-                    ...(asked.workspace ? { workspace: asked.workspace } : {}),
-                    editable: asked.editable,
-                    ...(asked.toMain ? { toMain: true } : {}),
-                  }),
-                }
-              : {}),
-          },
-          undefined,
-          read,
-        )
+        result = await installBundleContent(db, config, {
+          ...input,
+          backupTaken: !canBackUp,
+          label: asked.label ?? `bundle from ${principal.name}`,
+          ...(options.stager
+            ? {
+                stage: options.stager(principal, {
+                  ...(asked.workspace ? { workspace: asked.workspace } : {}),
+                  editable: asked.editable,
+                  ...(asked.toMain ? { toMain: true } : {}),
+                }),
+              }
+            : {}),
+        })
       } catch (error) {
         if (!(error instanceof ImportStagingRefused)) throw error
         return problem(error.status, {

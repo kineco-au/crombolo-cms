@@ -365,9 +365,8 @@ describe('an import read once (story 819)', () => {
     const refused = await installBundleContent(
       db,
       config,
-      input,
+      { ...input, read },
       { vouchedBy: 'site' },
-      read,
     ).catch((error: Error & { problems?: string[] }) => error)
     expect(refused).toBeInstanceOf(Error)
     expect((refused as Error).message).toBe(
@@ -380,7 +379,7 @@ describe('an import read once (story 819)', () => {
     expect(existsSync(join(root, 'media', ...made.mediaKey.split('/')))).toBe(false)
 
     writeFileSync(read.blobs.get(made.mediaKey) as string, whole)
-    const done = await installBundleContent(db, config, input, { vouchedBy: 'site' }, read)
+    const done = await installBundleContent(db, config, { ...input, read }, { vouchedBy: 'site' })
     expect(done.problems).toEqual([])
     expect(await heldIn(h, root, made.home, made.mediaKey)).toEqual({
       roots: ['Home'],

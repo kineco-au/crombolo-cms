@@ -620,9 +620,9 @@ async function importStartupBundles(
             skipWorkflows,
             firstContent: isNew,
             stage: (input) => stage(target, input),
+            read: resolved,
           },
           local ? { vouchedBy: 'site' } : undefined,
-          resolved,
         )
         if (result.staged !== undefined) {
           sayStagedAt(set.manifest.id, result.staged ?? undefined)

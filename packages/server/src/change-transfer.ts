@@ -3466,6 +3466,20 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
   ): Promise<SiteStageOutcome> {
     const refused = (status: number, code: string, title: string, detail?: string) =>
       ({ ok: false, status, code, title, ...(detail ? { detail } : {}) }) as const
+    /** Stages, refusing a media file that is no longer the one checked. */
+    const asChecked = async <T extends StageOutcome>(run: () => Promise<T>) => {
+      try {
+        return await run()
+      } catch (error) {
+        if (!(error instanceof BlobChangedError)) throw error
+        return refused(
+          400,
+          'not-a-site',
+          'It is not a site bundle this site can read',
+          error.message,
+        )
+      }
+    }
     await options.schema()?.reconcile?.()
     const loaded = loadedAgain(input.dir, input.opened?.loaded)
     if (!loaded.set || loaded.problems.length > 0)
@@ -3858,28 +3872,32 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const keeping = input.keepEdits
       ? await keepingIn(input.source, input.into, principal)
       : undefined
-    if (keeping?.workspace) {
-      const outcome = await stageAgain(options, {
-        workspace: keeping.workspace,
-        source: input.source,
-        change,
-        media,
-        came: remembered,
-        prune: input.prune === true,
-        difference: (snapshot, prune) => {
-          const lines = snapshot.files[WORKSPACE_DICTIONARY]
-          const files =
-            lines === undefined
-              ? snapshot.files
-              : {
-                  ...snapshot.files,
-                  [WORKSPACE_DICTIONARY]: stagedDictionary(lines, baseDictionary, prune),
-                }
-          return difference({ ...snapshot, files }, prune)
-        },
-        principal,
-        check: input.check === true,
-      })
+    const again = keeping?.workspace
+    if (keeping && again) {
+      const outcome = await asChecked(() =>
+        stageAgain(options, {
+          workspace: again,
+          source: input.source,
+          change,
+          media,
+          came: remembered,
+          prune: input.prune === true,
+          difference: (snapshot, prune) => {
+            const lines = snapshot.files[WORKSPACE_DICTIONARY]
+            const files =
+              lines === undefined
+                ? snapshot.files
+                : {
+                    ...snapshot.files,
+                    [WORKSPACE_DICTIONARY]: stagedDictionary(lines, baseDictionary, prune),
+                  }
+            return difference({ ...snapshot, files }, prune)
+          },
+          principal,
+          check: input.check === true,
+        }),
+      )
+      if ('ok' in outcome) return outcome
       const notes = [
         ...(outcome.notes ?? []),
         ...(outcome.refused ? [] : [...keeping.besides, ...memberTypesNote]),
@@ -3940,13 +3958,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           })
       into = undefined
     }
-    let outcome: StageOutcome
-    try {
-      outcome = await stage([{ change, media }], principal, into)
-    } catch (error) {
-      if (!(error instanceof BlobChangedError)) throw error
-      return refused(400, 'not-a-site', 'It is not a site bundle this site can read', error.message)
-    }
+    const outcome = await asChecked(() => stage([{ change, media }], principal, into))
+    if ('ok' in outcome) return outcome
     if (outcome.workspace) {
       if (!into) await workspaces.rename(outcome.workspace.id, named?.name ?? input.into)
       await sources.staged(
