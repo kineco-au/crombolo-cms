@@ -1,6 +1,6 @@
 # 833 — Whoever may publish a change may undo it
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** M · **Release:** to be decided
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** L · **Release:** to be decided
 **Depends on:** —
 
 ## Story
@@ -15,12 +15,33 @@ to anyone but an administrator, *Only an administrator reverts a change.* (`chan
 `toWorkspace`. `crombolo revert` goes through the same route. A workspace is published by whoever holds each change's
 permissions (story `650`), so the person who published a change often cannot undo it.
 
-## To decide, when planned
+Read when planned: a revert asks nothing of a workflow, nor of the rule that Main takes changes only from a workspace, as
+only administrators could make one. The back office has no button for it: `crombolo revert` and the API are the only ways.
 
-- **Whether a site can keep it to administrators,** by a setting, and which way it is by default.
-- **What counts as the rights to publish it:** the rights its publish needed then, or those it would need now, where
-  permissions or a workflow have changed since.
-- **A change a workflow approved:** whether undoing it needs approval too, or only the rights.
+## Decided
+
+Planned 2026-12-25 with the maintainer.
+
+- **No setting:** whoever holds the rights to publish everything in the change may undo it, the same on every site.
+- **The rights are those held now,** not when the change was published.
+- **Where a workflow covers anything in it, or Main takes changes only from a workspace,** the undo is put in a workspace
+  holding everything as it was before the change, ready to send or publish. Nothing changes in Main until then.
+- **An administrator** can undo at once in either case, as today, or choose to have it put in a workspace and sent
+  through the workflow.
+- **The back office gets an *Undo* button** in this story, on a published workspace's page, opened from the *Published*
+  list of the Workspaces screen. Its design is drawn and approved before it is built. A change that was not published
+  from a workspace is not in that list, and is undone from the command line or the API.
+
+`toWorkspace` stays what it is: it undoes the change and reopens its work to carry on with. The undo put in a workspace
+is the other way about, and has a name of its own in the API and the command.
+
+## Plan
+
+1. **Design:** the button, its dialog, and an administrator's choice in it, for approval.
+2. **The rights:** one check, shared with publishing (`mergeRefusals`), of what the undo would write.
+3. **The undo in a workspace:** each page, file and definition as it was before the change.
+4. **The route and `crombolo revert`,** then the button.
+5. **Docs and release notes,** which say that editors gain this.
 
 ## Acceptance criteria
 
@@ -32,7 +53,11 @@ permissions (story `650`), so the person who published a change often cannot und
 - [ ] With `toWorkspace`, the reopened workspace belongs to whoever undid it.
 - [ ] The history names the person who did it. An agent acting for someone is held to that person's rights and to its
       own grants, and is named as one.
-- [ ] The back office offers it only to those who may.
+- [ ] Where a workflow covers anything in it, or Main takes changes only from a workspace, the undo opens a workspace
+      holding everything as it was before the change, and nothing in Main changes until that is published.
+- [ ] An administrator may undo at once in either case, or choose the workspace, in the back office, the API and
+      `crombolo revert`.
+- [ ] The *Undo* button is as the approved design, offered only to those who may.
 - [ ] `crombolo revert`, in a site's own folder and with `--profile`, follows the same rule and gives the same refusal,
       with `-o json`, and a test runs it as someone who may and someone who may not.
 - [ ] `docs/changes.md` and `docs/permissions.md` say who may, with tests on SQLite and Postgres and release notes.

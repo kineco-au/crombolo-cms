@@ -23,10 +23,23 @@ Asked for by people who host Crombolo, 2026-12-25. Checked in the code at 0.112.
   how many items lose text, in words only.
 - **None says how many are live.**
 
-## To decide, when planned
+## Decided
 
-- **Media, members and Library items** hold values too: whether they are counted with pages, apart, or not at all.
-- **Where a retired type is refused today** because pages of it stay (`typeKept`): whether the count joins that refusal.
+Planned 2026-12-25 with the maintainer.
+
+- **Each kind is counted apart:** pages, media, members and Library items each have a number of their own, shown where
+  there are some: "12 pages, 9 live. 140 media items." Live is said of pages and Library items only.
+- **A retired type** is refused while any item of it stays (`typeKept`), and the refusal says how many. Its count covers
+  what the same change deletes.
+
+## Plan
+
+1. **The count,** once for the whole plan, in the data layer: the items holding each value, blocks included, each once,
+   and those of them that are live. A block's values are inside its page's stored value, which `pagesHolding` does not
+   look into. Measured on a large site.
+2. **The plan's numbers:** in the JSON, by kind, in place of `pagesHolding` and the words of `withLosses`.
+3. **The words** in the back office's publish screen and the command line.
+4. **Docs and release notes.**
 
 ## Acceptance criteria
 
@@ -34,6 +47,7 @@ Asked for by people who host Crombolo, 2026-12-25. Checked in the code at 0.112.
       type retired, a property purged, a data type removed, an editor changed, a property made invariant, a language
       removed.
 - [ ] How many of those are live is given on its own, beside the number in all.
+- [ ] Media, members and Library items affected are counted in the same way, each kind with a number of its own.
 - [ ] A page counts once, however many languages or blocks hold the value. A value inside a block counts for the page that
       holds the block.
 - [ ] None is said as none. Where it cannot be counted, the number is absent, never 0.

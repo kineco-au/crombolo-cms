@@ -18,10 +18,22 @@ Asked for by people who host Crombolo, 2026-12-25. Checked in `docs/changes.md` 
 - **A workspace staged from a source** is replaced only by its owner or an administrator; anyone else's staging is put
   beside it (story `658`).
 
-## To decide, when planned
+## Decided
 
-- **How it is asked for,** and whether replacing stays what a staging does when nothing is said.
-- **A conflict:** refuse the whole staging, as asked for here, or stage what does not conflict and list the rest.
+Planned 2026-12-25 with the maintainer.
+
+- **Only when asked:** `--keep-edits` on `crombolo changes stage`, and the same on `changes/from-site`. Without it the
+  workspace is replaced, as today.
+- **A conflict refuses the whole staging:** nothing in the workspace changes, and each conflict is listed.
+
+## Plan
+
+1. **What each staging wrote** is kept with the workspace, as the text to compare with: `change_source` already holds the
+   bundle's items for a source (`sources.staged`). Whether that is enough is checked first.
+2. **The comparison:** what the source staged last, the new bundle, and the workspace as it is now, item by item and
+   field by field, all in one transaction.
+3. **The option** on the request, the remote protocol and the command, with `check`.
+4. **Docs and release notes.**
 
 ## Acceptance criteria
 
