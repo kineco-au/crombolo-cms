@@ -20,6 +20,7 @@ import {
   removeKeptFigures,
   SearchIndex,
   sendSynonyms,
+  sweepDeveloperReports,
   sweepScratchRecords,
   WebhookDeliveryRepository,
 } from '@crombolo/data'
@@ -437,7 +438,11 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
       hourly(() => removeKeptFigures(options.db, new Date(Date.now() - 30 * 86_400_000)))
       // Story 726: a visit's scratch store goes an hour after its last request; a read already
       // finds nothing of it, so this only clears the rows.
-      every(options.scratchSweepMs ?? 5 * 60_000, () => sweepScratchRecords(options.db))
+      // Story 799: a developer's report goes after its five minutes the same way.
+      every(options.scratchSweepMs ?? 5 * 60_000, async () => {
+        await sweepScratchRecords(options.db)
+        await sweepDeveloperReports(options.db)
+      })
       const files = options.mediaFiles
       if (files) hourly(() => files.cleanupExpired())
     },

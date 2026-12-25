@@ -8,9 +8,10 @@
 import { basename } from 'node:path'
 import { contentHash, hashedAddress } from './assets.ts'
 import { currentDeferred, currentPlace } from './context.ts'
+import { describeDrawn, drawnMarkup, drawnName } from './developer-render.ts'
 import { escapeHtml, RawHtml } from './html.ts'
 import { hasDirective, serializeProps } from './islands.ts'
-import { type Child, renderToString } from './jsx-runtime.ts'
+import { type Child, renderChild, renderToString } from './jsx-runtime.ts'
 import type { SnapshotTransform } from './snapshots.ts'
 
 /** Where a part is rendered for the visitor. */
@@ -132,12 +133,13 @@ async function renderDeferred(
 ): Promise<RawHtml> {
   if (typeof component !== 'function')
     throw new Error(`${module} has no export "${exportName}" a page can render.`)
+  describeDrawn({ kind: 'part', module, name: drawnName(module, exportName) })
   const { fallback, ...rest } = props ?? {}
   const scope = currentDeferred()
   const place = currentPlace()
   // Outside a page, or with nobody to sign for it, the part renders where it is, as any view.
   if (!scope || scope.inPart || !place)
-    return new RawHtml(await renderToString(component(rest as Record<string, unknown>)))
+    return drawnMarkup(await renderChild(component(rest as Record<string, unknown>)))
   const json = serializeProps(rest, module, 'part')
   const src = deferredAddress(
     { module, exportName, key: place.key, culture: place.culture, props: JSON.parse(json) },

@@ -260,6 +260,7 @@ import type { CommerceCache } from './commerce-cache.ts'
 import type { ShopCustomerSessions } from './commerce-customers.ts'
 import type { CommerceHandleIndex } from './commerce-handles.ts'
 import { cartCookieName } from './commerce-site.ts'
+import { createDeveloperTools, keepReport } from './developer-tools.ts'
 import { answerInbox, createInbox, INBOX_CHANGED_EVENT } from './inbox.ts'
 import { createPageCommentRoutes } from './page-comments-routes.ts'
 import { RELEASES_CHANGED_EVENT } from './releases-list.ts'
@@ -1852,6 +1853,8 @@ export async function createServer(
     middlewareSwitch,
     analytics,
     synonyms,
+    // Made further down, with the workspace scope.
+    developerTools: () => developerTools,
     webhooks: remoteWebhooks,
     onSearchQueued: () => wake('search'),
     restart: serverOptions.restart,
@@ -2164,6 +2167,7 @@ export async function createServer(
   const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
   const UUID_PATH = /^\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i
   const previewMemberPath = `${paths.pluginPath}/api/preview-member`
+  const previewReportPath = `${paths.pluginPath}/api/preview/report`
 
   /**
    * Which groups this user previews as a member of (story 443): `GET` lists the
@@ -5845,6 +5849,15 @@ export async function createServer(
     }
     return undefined
   }
+  const apiPreviewReport: PluginApiHandler = async ({ request, pathname }) => {
+    // Non-contract, Code: what drew a page, for whoever asked for it (story 799).
+    if (pathname.startsWith(`${previewReportPath}/`)) {
+      const principal = await authenticate(request)
+      if (!principal) return new Response('Unauthorized', { status: 401 })
+      return developerTools.report(principal, pathname.slice(previewReportPath.length + 1))
+    }
+    return undefined
+  }
   const apiMediaAccess: PluginApiHandler = async ({ request, pathname }) => {
     // Non-contract, Media: who may read and change a media folder or item (story 196).
     if (pathname.startsWith(`${mediaAccessPath}/`)) {
@@ -8080,6 +8093,7 @@ export async function createServer(
     any('page-sharing/*rest', 'allowed', apiPageSharing),
     any('file-item/*rest', 'allowed', apiFileItem),
     any('preview-member', 'allowed', apiPreviewMember),
+    read('preview/report/:id', apiPreviewReport),
     // classified inside media-access
     any('media-access/*rest', 'allowed', apiMediaAccess),
     // classified inside git-routes
@@ -8934,6 +8948,58 @@ export async function createServer(
     const chosen = chosenGroups(keys, groups)
     return chosen.length > 0 ? previewStandIn(chosen.map((g) => g.name)) : undefined
   }
+
+  /**
+   * Story 799: a page's draft drawn as a developer render, signed out and sent nowhere, for the
+   * report of what drew it. Undefined where whoever asks may not read it.
+   */
+  const developerTools = createDeveloperTools({
+    db,
+    config,
+    mayPreviewIn,
+    async draw(request, key, { principal, culture, workspace }) {
+      const work = async () => {
+        const draft = await draftModel(key, culture, principal, workspace)
+        if (!draft) return undefined
+        const { content } = draft
+        const address = new URL(content.url, publicOrigin(request, config))
+        const place = {
+          preview: true,
+          workspace: workspace?.name,
+          ...(workspace ? { workspaceKey: workspace.key } : {}),
+        }
+        const result = await interceptIn(
+          place,
+          `the developer tools, for the page ${address.pathname}`,
+          async () =>
+            renderer.renderModel(content, draft.culture, {
+              ...(await pageRequest(new Request(address))),
+              search: siteSearchFor(db, cache, undefined),
+              site: siteServicesFor(undefined),
+              preview: true,
+              developer: true,
+              actions: { place: actionPlaceField(true) },
+            }),
+          [],
+          core.interception,
+        )
+        return keepReport(db, result, {
+          principal,
+          page: {
+            key: content.key,
+            name: content.name,
+            type: content.contentType.alias,
+            culture: draft.culture,
+            url: content.url,
+          },
+          ...(workspace ? { workspace } : {}),
+        })
+      }
+      if (!workspace) return work()
+      const site = await workspaceSites.siteFor({ id: workspace.id, key: workspace.key })
+      return workspaceSiteScope.run({ ...site, drafts: true }, work)
+    },
+  })
 
   /**
    * Whether a published page's copies are shared, and what stops it (story

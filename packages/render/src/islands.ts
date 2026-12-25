@@ -9,6 +9,7 @@
 
 import { contentHash, hashedAddress } from './assets.ts'
 import { actionIdOf, actionPlace, markIslands } from './context.ts'
+import { describeDrawn, drawnName } from './developer-render.ts'
 import { onlyItsForm } from './form-action.ts'
 import { escapeHtml, RawHtml } from './html.ts'
 import { ISLAND_LOADER_SCRIPT } from './islands-loader.ts'
@@ -158,6 +159,11 @@ interface IslandOptions {
 
 async function renderIsland(options: IslandOptions): Promise<RawHtml> {
   const { load = 'visible', fallback, children, ...rest } = options.props
+  describeDrawn({
+    kind: 'island',
+    module: options.module,
+    name: drawnName(options.module, options.exportName),
+  })
   const where =
     options.kind === 'mount'
       ? `<Island name="${options.module.slice('client/'.length)}">`

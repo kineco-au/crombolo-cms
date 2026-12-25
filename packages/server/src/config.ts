@@ -451,6 +451,11 @@ export interface CromboloConfig {
    */
   liveReload: boolean
   /**
+   * Whether someone with Code may ask what drew a page (story 799).
+   * `CROMBOLO_DEVELOPER_TOOLS`; on in development only.
+   */
+  developerTools: boolean
+  /**
    * Whether webhooks, a form's send-to-URL workflow and an identity provider's
    * test may reach loopback, private and link-local addresses (stories 301,
    * 304). `CROMBOLO_ALLOW_PRIVATE_ADDRESSES`; on in development only.
@@ -1621,6 +1626,7 @@ function configFrom(overrides: Partial<CromboloConfig>, cwd: string): CromboloCo
     },
     // Resolved again below, once it is known whether this is development.
     errors: { showDetails: envFlag(setting('CROMBOLO_SHOW_ERROR_DETAILS')) ?? false },
+    developerTools: envFlag(setting('CROMBOLO_DEVELOPER_TOOLS')) ?? false,
     styles: { tailwind: envFlag(setting('CROMBOLO_STYLES_TAILWIND')) ?? true },
     liveReload: envFlag(setting('CROMBOLO_LIVE_RELOAD')) ?? false,
     allowPrivateAddresses: envFlag(setting('CROMBOLO_ALLOW_PRIVATE_ADDRESSES')) ?? false,
@@ -1836,6 +1842,8 @@ function configFrom(overrides: Partial<CromboloConfig>, cwd: string): CromboloCo
       envFlag(setting('CROMBOLO_SHOW_ERROR_DETAILS')) ??
       merged.development,
   }
+  merged.developerTools =
+    overrides.developerTools ?? envFlag(setting('CROMBOLO_DEVELOPER_TOOLS')) ?? merged.development
   merged.liveReload =
     overrides.liveReload ??
     envFlag(setting('CROMBOLO_LIVE_RELOAD')) ??

@@ -1,0 +1,341 @@
+/**
+ * Story 799: what drew a page, asked for on a site and read back. Who may ask, and where; a
+ * report read by its own person alone; a prop whose name says secret withheld in what is kept
+ * and in what the command prints; and a workspace's page drawn by its own components, the ones
+ * it changed marked. The report itself is covered by `developer-render.test.ts`.
+ */
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { DeveloperReport, ReportComponent } from '@crombolo/common'
+import { ContentTypeRepository, UserGroupRepository } from '@crombolo/data'
+import { REMOTE_API_PATH } from '@crombolo/server'
+import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
+import { commandBeside } from './support/command.ts'
+import {
+  BACKOFFICE,
+  type Harness,
+  ORIGIN,
+  signedInServer,
+  signInAsGroup,
+  V1,
+} from './support/harness.ts'
+import { cli, localSite, serveSite } from './support/local-site.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
+
+const SECRET = 'sk-do-not-print-me'
+
+const files = {
+  'schema/schema.ts': SCHEMA_TS,
+  'components/content-types/contentPage.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  properties: { title: { type: textstring, name: 'Title' } },
+})
+`,
+  'components/content-types/contentPage.tsx': `import { Card } from '../shared/card.tsx'
+import { Frame } from '../shared/frame.tsx'
+
+export default ({ model }) => (
+  <Frame title={model.name}>
+    {[1, 2, 3].map((n) => <Card n={n} settings={{ apiToken: '${SECRET}', shown: 'yes' }} />)}
+  </Frame>
+)
+`,
+  'components/shared/frame.tsx':
+    'export const Frame = ({ title, children }) => <main><h1>{title}</h1>{children}</main>\n',
+  'components/shared/card.tsx': 'export const Card = ({ n }) => <p>Card {n}</p>\n',
+}
+
+const named = (components: ReportComponent[], name: string): ReportComponent | undefined => {
+  for (const one of components) {
+    const found = one.name === name ? one : named(one.children, name)
+    if (found) return found
+  }
+  return undefined
+}
+
+const ENV = `${REMOTE_API_PATH}/environments/production`
+const remote = {
+  enabled: true,
+  environment: 'production',
+  protected: false,
+  approvals: false,
+  maxUploadBytes: 1024 ** 2,
+  oidcIssuers: [],
+}
+
+describe('on a site', () => {
+  let h: Harness
+  let root: string
+  let home: string
+  let workspace: string
+  let listening: ReturnType<typeof Bun.serve>
+  let token: string
+
+  const inspect = async (as: Harness, page = '/Home', headers: Record<string, string> = {}) =>
+    h.server.fetch(
+      new Request(`${ORIGIN}${ENV}/inspect/${encodeURIComponent(page)}`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${await as.bearer()}`, ...headers },
+      }),
+    )
+  const report = (as: Harness, id: string) =>
+    as.call(`${BACKOFFICE}/crombolo/api/preview/report/${id}`)
+  const kept = async () => (await h.server.db.query('SELECT data FROM developer_report')).length
+  const send = async (method: string, path: string, body: unknown, inside?: string) => {
+    const response = await h.call(path, {
+      method,
+      headers: {
+        'content-type': 'application/json',
+        ...(inside ? { 'crombolo-workspace': inside } : {}),
+      },
+      body: JSON.stringify(body),
+    })
+    expect(response.status, await response.clone().text()).toBeLessThan(300)
+    return response
+  }
+  /** Someone in a group of their own with these sections, starting at a page or at the root. */
+  const someone = async (alias: string, sections: string[], reads = true) => {
+    const groups = new UserGroupRepository(h.server.db)
+    const writer = await groups.byAlias('writer')
+    if (!writer) throw new Error('no writer group')
+    await groups.save({
+      ...writer,
+      key: crypto.randomUUID(),
+      alias,
+      name: alias,
+      sections,
+      ...(reads ? {} : { permissions: [] }),
+    })
+    return signInAsGroup(h, alias)
+  }
+
+  beforeAll(async () => {
+    root = mkdtempSync(join(process.cwd(), 'output', 'developer-tools-'))
+    writeFiles(root, { ...files, 'package.json': '{ "name": "site", "type": "module" }\n' })
+    h = await signedInServer({
+      config: {
+        siteDir: root,
+        schemaDir: join(root, 'schema'),
+        componentsDir: join(root, 'components'),
+        componentsCacheDir: join(root, '.cache', 'components'),
+        sqliteFile: join(root, 'site.sqlite'),
+        schemaWritable: true,
+        workspaces: true,
+        cliTokens: true,
+        developerTools: true,
+        remote,
+      },
+    })
+    h.server.jobs.stop()
+    const type = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))?.key
+    const created = await send('POST', `${V1}/document`, {
+      documentType: { id: type },
+      parent: null,
+      values: [],
+      variants: [{ culture: null, segment: null, name: 'Home' }],
+    })
+    home = created.headers.get('umb-generated-resource') as string
+    const opened = await send('POST', `${BACKOFFICE}/crombolo/api/workspaces`, { name: 'Spring' })
+    workspace = ((await opened.json()) as { key: string }).key
+    await send(
+      'PUT',
+      `${V1}/partial-view/${encodeURIComponent('shared/card.tsx')}`,
+      { content: 'export const Card = ({ n }) => <b>Spring card {n}</b>\n' },
+      workspace,
+    )
+    listening = Bun.serve({ port: 0, fetch: (request) => h.server.fetch(request) })
+    writeFileSync(join(root, 'profiles'), `[prod]\nurl = "http://localhost:${listening.port}"\n`)
+    token = (
+      (await (
+        await h.post(`${BACKOFFICE}/crombolo/api/cli-tokens`, { name: 'inspect' })
+      ).json()) as { token: string }
+    ).token
+  }, 120_000)
+  afterAll(async () => {
+    await listening?.stop(true)
+    await h?.db.close()
+    rmSync(root, { recursive: true, force: true })
+  })
+
+  const hosted = (...args: string[]) =>
+    commandBeside(['content', 'inspect', ...args, '--profile', 'prod'], {
+      cwd: root,
+      env: {
+        ...process.env,
+        CROMBOLO_PROFILES_FILE: join(root, 'profiles'),
+        CROMBOLO_TOKEN: token,
+      },
+    })
+
+  test('a page drawn for the site, or for an editor who did not ask, keeps no report', async () => {
+    await h.call(`${BACKOFFICE}/crombolo/api/preview?id=${home}`)
+    await h.server.fetch(new Request(`${ORIGIN}/`))
+    expect(await kept()).toBe(0)
+  })
+
+  test('its report is read by whoever asked, and nobody else', async () => {
+    const response = await inspect(h)
+    expect(response.status, await response.clone().text()).toBe(200)
+    expect(response.headers.get('cache-control')).toContain('no-store')
+    const made = (await response.json()) as DeveloperReport
+    expect(made).toMatchObject({
+      version: 1,
+      status: 'drawn',
+      workspace: null,
+      page: { key: home, name: 'Home', type: 'contentPage' },
+    })
+    expect(named(made.components, 'Card')).toMatchObject({ file: 'components/shared/card.tsx' })
+    expect(named(made.components, 'Card')?.drawings).toHaveLength(3)
+
+    const read = await report(h, made.id)
+    expect(read.status).toBe(200)
+    expect(await read.json()).toEqual(made)
+    const other = await someone('developer', ['content', 'code'])
+    expect((await report(other, made.id)).status).toBe(404)
+    expect((await report(await signInAsGroup(h, 'writer'), made.id)).status).toBe(403)
+    const nobody = await h.server.fetch(
+      new Request(`${ORIGIN}${BACKOFFICE}/crombolo/api/preview/report/${made.id}`),
+    )
+    expect(nobody.status).toBe(401)
+    expect((await report(h, 'not-a-report')).status).toBe(404)
+  })
+
+  test('asking needs Code, and the page to be one they may read', async () => {
+    const before = await kept()
+    const writer = await inspect(await signInAsGroup(h, 'writer', 'second@example.com'))
+    expect(writer.status).toBe(403)
+    expect(((await writer.json()) as { title: string }).title).toContain('Code permission')
+    const unread = await inspect(await someone('unread', ['content', 'code'], false), home)
+    expect(unread.status).toBe(403)
+    expect((await inspect(h, '/Nowhere')).status).toBe(404)
+    expect(await kept()).toBe(before)
+  })
+
+  test('a value whose name says secret is in neither what is kept nor what is answered', async () => {
+    const answered = await (await inspect(h)).text()
+    expect(answered).not.toContain(SECRET)
+    expect(answered).toContain('withheld')
+    const rows = await h.server.db.query('SELECT data FROM developer_report')
+    expect(rows.length).toBeGreaterThan(0)
+    expect(JSON.stringify(rows)).not.toContain(SECRET)
+  })
+
+  test('in a workspace it is that workspace’s page, with what it changed marked', async () => {
+    const response = await inspect(h, '/Home', { 'crombolo-workspace': workspace })
+    expect(response.status, await response.clone().text()).toBe(200)
+    const made = (await response.json()) as DeveloperReport
+    expect(made.workspace).toEqual({ key: workspace, name: 'Spring' })
+    expect(named(made.components, 'Card')).toMatchObject({
+      file: 'components/shared/card.tsx',
+      changed: true,
+    })
+    expect(named(made.components, 'Frame')?.file).toBe('components/shared/frame.tsx')
+    expect(named(made.components, 'Frame')?.changed).toBeUndefined()
+    expect((await inspect(h, '/Home', { 'crombolo-workspace': home })).status).toBe(404)
+  }, 60_000)
+
+  test('the command prints the tree of a hosted site, in Main and in a workspace', async () => {
+    const run = await hosted('/Home')
+    expect(run.code, run.err).toBe(0)
+    expect(run.out).toMatch(/Home {2}\(contentPage\) {2}drawn in [\d.]+ ms/)
+    expect(run.out).toMatch(/\n {4,}Card × 3 {2}components\/shared\/card\.tsx {2}[\d.]+ ms\n/)
+    expect(run.out).not.toContain(SECRET)
+    expect(run.out).not.toContain('changed in this workspace')
+
+    const inSpring = await hosted('/Home', '--workspace', 'Spring', '--components')
+    expect(inSpring.code, inSpring.err).toBe(0)
+    expect(inSpring.out).toContain('› workspace Spring')
+    expect(inSpring.out).toMatch(/Card × 3 .*changed in this workspace/)
+
+    const json = await hosted('/Home', '-o', 'json')
+    expect(json.code, json.err).toBe(0)
+    const made = JSON.parse(json.out) as DeveloperReport & { where: string }
+    expect(made.where).toContain('(main)')
+    expect(named(made.components, 'Card')?.drawings).toHaveLength(3)
+    expect((await hosted('/Nowhere')).code).toBe(ERROR_KINDS.not_found.exitCode)
+  }, 90_000)
+
+  test('turned off, nobody may ask or read, and the command names the setting', async () => {
+    const { id } = (await (await inspect(h)).json()) as DeveloperReport
+    const before = await kept()
+    h.server.config.developerTools = false
+    try {
+      const refused = await inspect(h)
+      expect(refused.status).toBe(403)
+      expect(((await refused.json()) as { title: string }).title).toContain(
+        'CROMBOLO_DEVELOPER_TOOLS',
+      )
+      expect((await report(h, id)).status).toBe(403)
+      const run = await hosted('/Home')
+      expect(run.code).toBe(ERROR_KINDS.refused.exitCode)
+      expect(run.err).toContain('CROMBOLO_DEVELOPER_TOOLS=true')
+      expect(await kept()).toBe(before)
+    } finally {
+      h.server.config.developerTools = true
+    }
+  }, 60_000)
+})
+
+describe('the setting', () => {
+  const developerTools = async (env: Record<string, string>) => {
+    const proc = Bun.spawnSync({
+      cmd: [
+        process.execPath,
+        '-e',
+        "import { loadConfig } from '@crombolo/server'; console.log(loadConfig().developerTools)",
+      ],
+      cwd: process.cwd(),
+      env: { ...process.env, CROMBOLO_SECRET_KEY: 'a'.repeat(40), ...env },
+    })
+    return proc.stdout.toString().trim()
+  }
+
+  test('is on in development alone, unless it says', async () => {
+    expect(await developerTools({ NODE_ENV: 'development' })).toBe('true')
+    expect(await developerTools({ NODE_ENV: 'production' })).toBe('false')
+    const off = { CROMBOLO_DEVELOPER_TOOLS: 'false' }
+    expect(await developerTools({ NODE_ENV: 'development', ...off })).toBe('false')
+    const on = { CROMBOLO_DEVELOPER_TOOLS: 'true' }
+    expect(await developerTools({ NODE_ENV: 'production', ...on })).toBe('true')
+  }, 30_000)
+})
+
+describe('in a site folder', () => {
+  test('the command draws the page here, and says when the tools are off', async () => {
+    const here = localSite('inspect-cli')
+    try {
+      writeFiles(here.dir, {
+        ...files,
+        'tsconfig.json': JSON.stringify({
+          compilerOptions: { jsx: 'react-jsx', jsxImportSource: '@crombolo/crombolo' },
+        }),
+      })
+      const run = (args: string[], env: Record<string, string> = {}) => {
+        const on = { NODE_ENV: 'development', CROMBOLO_DEVELOPER_TOOLS: 'true' }
+        return cli(here, args, { ...on, ...env })
+      }
+      expect(run(['types', 'sync']).code).toBe(0)
+      await (await serveSite(here)).db.close()
+      const made = run(['content', 'new', '/Home', '--type', 'contentPage'])
+      expect(made.code, made.err).toBe(0)
+
+      const drawn = run(['content', 'inspect', '/Home'])
+      expect(drawn.code, drawn.err).toBe(0)
+      expect(drawn.out).toContain('Frame  components/shared/frame.tsx')
+      expect(drawn.out).toContain('Card × 3  components/shared/card.tsx')
+      expect(drawn.out).not.toContain(SECRET)
+
+      const off = run(['content', 'inspect', '/Home'], { CROMBOLO_DEVELOPER_TOOLS: 'false' })
+      expect(off.code).toBe(ERROR_KINDS.refused.exitCode)
+      expect(off.err).toContain('CROMBOLO_DEVELOPER_TOOLS=true')
+      expect(run(['content', 'inspect', '/Nowhere']).code).toBe(ERROR_KINDS.not_found.exitCode)
+      expect(run(['content', 'inspect']).code).toBe(ERROR_KINDS.usage.exitCode)
+    } finally {
+      rmSync(here.dir, { recursive: true, force: true })
+    }
+  }, 120_000)
+})

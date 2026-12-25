@@ -1,0 +1,85 @@
+/**
+ * What drew a page, as `content inspect` prints it (story 799). Each part of the report has a
+ * flag and the lines it is printed as; a new one is an entry in `PARTS`, with its flag.
+ */
+import {
+  type DeveloperReport,
+  type ReportComponent,
+  type ReportDrawing,
+  reportText,
+} from '@crombolo/core'
+
+type Printed = (report: DeveloperReport, width: number) => string[]
+
+/** By the flag that asks for it; the first is what is printed when none is asked for. */
+export const PARTS = {
+  components: (report, width) => componentLines(report.components, width),
+} as const satisfies Record<string, Printed>
+
+export type InspectPart = keyof typeof PARTS
+
+export const partsAsked = (flags: Partial<Record<InspectPart, boolean>>): InspectPart[] => {
+  const asked = (Object.keys(PARTS) as InspectPart[]).filter((part) => flags[part])
+  return asked.length > 0 ? asked : ['components']
+}
+
+const took = (ms: number) => `${ms < 10 ? Math.round(ms * 10) / 10 : Math.round(ms)} ms`
+
+const cut = (line: string, width: number) =>
+  line.length > width ? `${line.slice(0, Math.max(1, width - 1))}…` : line
+
+/** Its props on one line; what it holds as children is beneath it. */
+const given = (drawing: ReportDrawing): string =>
+  Object.entries(drawing.props)
+    .filter(([name]) => name !== 'children')
+    .map(([name, value]) => `${name}: ${reportText(value)}`)
+    .join(', ')
+
+const oneLine = (text: string) => text.replace(/\s+/g, ' ')
+
+/** A component, its props beneath it, and then what it holds. */
+function componentLines(
+  components: readonly ReportComponent[],
+  width: number,
+  depth = 1,
+): string[] {
+  const at = '  '.repeat(depth)
+  return components.flatMap((one) => {
+    const { drawings } = one
+    const times = drawings.flatMap(({ ms }) => (ms === null ? [] : [ms]))
+    const total = times.reduce((sum, ms) => sum + ms, 0)
+    const first = drawings[0] as ReportDrawing
+    const threw = drawings.find((drawing) => drawing.threw !== undefined)?.threw
+    const props = given(first)
+    const head = [
+      `${one.name}${one.kind === 'component' ? '' : ` (${one.kind})`}${drawings.length > 1 ? ` × ${drawings.length}` : ''}`,
+      one.file ?? (one.extension ? `the extension ${one.extension}` : undefined),
+      times.length > 0 ? took(total) : undefined,
+      one.missing ? 'no component' : undefined,
+      !threw && !one.missing && drawings.every((drawing) => drawing.empty)
+        ? 'drew nothing'
+        : undefined,
+      one.changed ? 'changed in this workspace' : undefined,
+    ]
+    return [
+      `${at}${head.filter(Boolean).join('  ')}`,
+      ...(props ? [cut(`${at}  ${oneLine(props)}`, width)] : []),
+      ...(threw === undefined ? [] : [cut(`${at}  Threw: ${oneLine(threw)}`, width)]),
+      ...componentLines(one.children, width, depth + 1),
+    ]
+  })
+}
+
+/** The page, and how its render ended. */
+export function pageLine(report: DeveloperReport): string {
+  const { page, status, outcome, error } = report
+  const ended =
+    status === 'drawn'
+      ? `drawn in ${took(report.ms)}`
+      : status === 'outcome'
+        ? `answered ${outcome?.status}${outcome?.location ? `, to ${outcome.location}` : ''}`
+        : status === 'noTemplate'
+          ? 'its type has no template'
+          : `failed${error?.location ? ` at ${error.location}` : ''}: ${oneLine(error?.message ?? '')}`
+  return `${page.name}  (${page.type}${page.culture ? `, ${page.culture}` : ''})  ${ended}`
+}

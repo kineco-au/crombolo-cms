@@ -20,6 +20,7 @@ import {
   type WorkspaceScope,
 } from '@crombolo/data'
 import type {
+  DeveloperRenderResult,
   ExtensionFieldsPort,
   PublishedContent,
   Renderer,
@@ -855,7 +856,7 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
         content: PublishedContent,
         culture: string | null,
         request: RenderRequest,
-      ): Promise<RenderResult> => {
+      ): Promise<DeveloperRenderResult> => {
         const site = request.site as (() => SiteServices) | undefined
         // A call comes back outside the request: made in its context, so on this workspace.
         const inRequest = AsyncLocalStorage.snapshot()
@@ -895,7 +896,8 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
             ),
         )
         for (const operation of answer.intercepted ?? []) recordIntercepted(operation)
-        return resultOf(answer, content, options.stylesheet?.())
+        const result = resultOf(answer, content, options.stylesheet?.())
+        return answer.drawn ? { ...result, drawn: answer.drawn } : result
       }
       return new Proxy(shared, {
         get(target, property) {
@@ -1004,6 +1006,7 @@ function plainOf(request: RenderRequest): PlainRequest {
     'url',
     'seo',
     'preview',
+    'developer',
     'antiforgery',
     'part',
     'product',

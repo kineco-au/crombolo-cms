@@ -197,6 +197,14 @@ crombolo content history keep /Home 1042 --off</code></pre>
 <p>For example:</p>
 <pre><code>crombolo content history show /Home previous
 crombolo content history show /Home 1042 --diff</code></pre>
+<h2 id="content-inspect"><code>crombolo content inspect</code></h2>
+<p>What drew a page: its components, their files, props and times. Changes nothing.</p>
+<pre><code>crombolo content inspect &lt;page&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--workspace &lt;workspace&gt;] [--culture &lt;culture&gt;] [--components]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--workspace</code></td><td>As this workspace has it, by its name or key.</td></tr><tr><td><code>--culture</code></td><td>In this language.</td></tr><tr><td><code>--components</code></td><td>The components that drew it, which is the default.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content inspect /Home
+crombolo content inspect /Home --workspace &quot;Spring sale&quot;
+crombolo content inspect /Home --profile production -o json</code></pre>
 <h2 id="content-menu-add"><code>crombolo content menu add</code></h2>
 <p>Add an item to a menu: a page, a media item, an address, or a heading. Each run acts again.</p>
 <pre><code>crombolo content menu add &lt;alias&gt; [&lt;link&gt;] [--label &lt;label&gt;] [--target &lt;target&gt;] [--under &lt;under&gt;] [--first] [--before &lt;before&gt;] [--after &lt;after&gt;] [--accept &lt;accept&gt;] [--publish] [--dry-run]</code></pre>
@@ -1001,6 +1009,14 @@ crombolo content history keep /Home 1042 --off</code></pre>
 <p>For example:</p>
 <pre><code>crombolo content history show /Home previous
 crombolo content history show /Home 1042 --diff</code></pre>
+<h2 id="content-inspect"><code>crombolo content inspect</code></h2>
+<p>What drew a page: its components, their files, props and times. Changes nothing.</p>
+<pre><code>crombolo content inspect &lt;page&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--workspace &lt;workspace&gt;] [--culture &lt;culture&gt;] [--components]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--workspace</code></td><td>As this workspace has it, by its name or key.</td></tr><tr><td><code>--culture</code></td><td>In this language.</td></tr><tr><td><code>--components</code></td><td>The components that drew it, which is the default.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content inspect /Home
+crombolo content inspect /Home --workspace &quot;Spring sale&quot;
+crombolo content inspect /Home --profile production -o json</code></pre>
 <h2 id="content-menu-add"><code>crombolo content menu add</code></h2>
 <p>Add an item to a menu: a page, a media item, an address, or a heading. Each run acts again.</p>
 <pre><code>crombolo content menu add &lt;alias&gt; [&lt;link&gt;] [--label &lt;label&gt;] [--target &lt;target&gt;] [--under &lt;under&gt;] [--first] [--before &lt;before&gt;] [--after &lt;after&gt;] [--accept &lt;accept&gt;] [--publish] [--dry-run]</code></pre>

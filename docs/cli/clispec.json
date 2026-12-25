@@ -6405,6 +6405,197 @@
       "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
     },
     {
+      "name": "content inspect",
+      "description": "what drew a page: its components, their files, props and times",
+      "effects": "read_only",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "version",
+          "type": "integer",
+          "description": "raised when a part changes its meaning"
+        },
+        {
+          "name": "id",
+          "type": "string"
+        },
+        {
+          "name": "made",
+          "type": "string"
+        },
+        {
+          "name": "page",
+          "type": "object",
+          "fields": [
+            {
+              "name": "key",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            },
+            {
+              "name": "type",
+              "type": "string"
+            },
+            {
+              "name": "culture",
+              "type": "string",
+              "nullable": true
+            },
+            {
+              "name": "url",
+              "type": "string",
+              "nullable": true
+            }
+          ]
+        },
+        {
+          "name": "workspace",
+          "type": "object",
+          "nullable": true,
+          "description": "null in Main",
+          "fields": [
+            {
+              "name": "key",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "description": "drawn, outcome, failed or noTemplate"
+        },
+        {
+          "name": "outcome",
+          "type": "object",
+          "description": "the redirect or refusal its code answered with",
+          "fields": [
+            {
+              "name": "status",
+              "type": "integer"
+            },
+            {
+              "name": "location",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "error",
+          "type": "object",
+          "description": "what a component threw",
+          "fields": [
+            {
+              "name": "message",
+              "type": "string"
+            },
+            {
+              "name": "location",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "ms",
+          "type": "number"
+        },
+        {
+          "name": "components",
+          "type": "array",
+          "description": "each with its drawings, and the components in it under children",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "kind",
+                "type": "string"
+              },
+              {
+                "name": "file",
+                "type": "string",
+                "nullable": true
+              },
+              {
+                "name": "extension",
+                "type": "string"
+              },
+              {
+                "name": "missing",
+                "type": "boolean"
+              },
+              {
+                "name": "changed",
+                "type": "boolean"
+              },
+              {
+                "name": "drawings",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "name": "children",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "page",
+          "type": "string",
+          "required": true,
+          "description": "the page: a path or a uuid"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "as this workspace has it, by its name or key"
+        },
+        {
+          "name": "--culture",
+          "type": "string",
+          "description": "in this language"
+        },
+        {
+          "name": "--components",
+          "type": "boolean",
+          "description": "the components that drew it, which is the default"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+    },
+    {
       "name": "content menu add",
       "description": "add an item to a menu: a page, a media item, an address, or a heading",
       "effects": "non_idempotent",

@@ -262,6 +262,7 @@ rather than the running server. Secret ones are never printed or logged.
 | `CROMBOLO_INDEXABLE` | `true` / `false` | `true` | Off keeps search engines out entirely, for a staging site: robots are refused, there is no sitemap and every page asks not to be indexed. |
 | `CROMBOLO_PUBLIC_URL` | string | — | Where visitors see the site, when that is an app on another address, such as https://www.example.com. Used for preferred addresses, the sitemap and robots.txt. |
 | `CROMBOLO_SHOW_ERROR_DETAILS` | `true` / `false` | — | Shows a server error's message, the template file and line, and the stack on the error page. On in development, off otherwise; with it off a visitor sees only the error's reference, which the log carries too. |
+| `CROMBOLO_DEVELOPER_TOOLS` | `true` / `false` | — | Lets whoever holds Code ask what drew a page: its components, their files and what each was given. On in development, off otherwise. |
 | `CROMBOLO_LIVE_RELOAD` | `true` / `false` | — | Reloads open pages when the components, the schema or the content change, and shows type errors on them. On in development, off in production and under `bun test`. |
 | `CROMBOLO_STYLES_TAILWIND` | `true` / `false` | `true` | Generates the Tailwind CSS for the classes the views use and links it in every page's head, Tailwind's base reset included. `false` generates and links nothing; `styles.tailwind` in `crombolo.config.ts` does the same. |
 | `CROMBOLO_SITEMAP` | `true` / `false` | `true` | Serves `/sitemap.xml`. |
@@ -459,6 +460,7 @@ is code rather than a value:
 | `schedules` | when the site's jobs run by themselves: `{ job, cron, timezone?, missed? }` |
 | `queries` | the site's named queries, modules each export of which runs as `site().queries.<module>.<name>(…)` against the site's tables ([`rendering.md`](rendering.md#named-queries)) |
 | `interceptIn` | where what the site's code wraps in `interceptable` is intercepted, in place of the default, everywhere but the live site; an action's own rule and an operation's win over it, and one that would intercept on the live site is warned of at a start and by `crombolo status` (story 727, [`actions.md`](actions.md#where-to-intercept-a-rule-of-your-own)). Not `actions`, which is where sites listed their actions before 1.0 and is refused at a start |
+| `developerTools` | someone with Code may see what drew a page; `CROMBOLO_DEVELOPER_TOOLS`, on in development only ([`rendering.md`](rendering.md#what-drew-a-page)) |
 | `liveReload` | open pages reload when the components, the schema or the content change, and show the background type check's findings; `CROMBOLO_LIVE_RELOAD`, on in development except under `bun test` ([`writing-components.md`](writing-components.md#the-development-loop)) |
 | `pages` | the pages in the content tree, by path, that answer `notFound`, `unauthorized` and `error` outcomes from a page's code, per hostname or language if need be ([`rendering.md`](rendering.md#status-pages)) |
 | `events` | handlers for content events, by the names webhooks use, each run as a site job |

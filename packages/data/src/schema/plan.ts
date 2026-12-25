@@ -53,6 +53,7 @@ import { createdPackagesMigration } from './created-packages.ts'
 import { dataTypeSettingsMigration } from './data-type-settings.ts'
 import { defaultLanguagePagesMigration } from './default-language-pages.ts'
 import { deliveryMemberTokensMigration } from './delivery-member-tokens.ts'
+import { developerReportsMigration } from './developer-reports.ts'
 import { diagnosticsMigration } from './diagnostics.ts'
 import { dropAssistantMigration } from './drop-assistant.ts'
 import { elementsMigration } from './elements.ts'
@@ -351,4 +352,5 @@ export const cromboloPlan = new MigrationPlan([
   workspaceGoLiveMigration,
   scheduledClashesMigration,
   workspaceReleasesMigration,
+  developerReportsMigration,
 ])

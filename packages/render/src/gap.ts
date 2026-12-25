@@ -3,8 +3,9 @@
  * visitors see the rest of the page and an editor's preview says what is missing.
  */
 import { isPreview } from './context.ts'
-import { escapeHtml, RawHtml } from './html.ts'
-import { type Child, renderToString } from './jsx-runtime.ts'
+import { drawnMarkup } from './developer-render.ts'
+import { escapeHtml, type RawHtml } from './html.ts'
+import { type Child, renderChild } from './jsx-runtime.ts'
 
 export interface GapProps {
   /** Why this part is missing. */
@@ -21,10 +22,10 @@ const BOX =
 
 /** Its children or nothing to visitors; in preview, a box saying what is missing. */
 export async function Gap(props: GapProps): Promise<RawHtml> {
-  const children = await renderToString(props.children)
-  if (!isPreview()) return new RawHtml(children)
+  const children = await renderChild(props.children)
+  if (!isPreview()) return drawnMarkup(children)
   const was = props.was ? `<span style="display: block;">Was: ${escapeHtml(props.was)}</span>` : ''
-  return new RawHtml(
+  return drawnMarkup(
     `<span class="crombolo-gap" style="${BOX}"><span style="display: block;"><strong>Missing:</strong> ${escapeHtml(props.reason)}</span>${was}<span style="display: block;">Visitors don't see this box.</span>${children}</span>`,
   )
 }

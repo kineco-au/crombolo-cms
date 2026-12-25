@@ -8,6 +8,7 @@ import {
   ApprovalRepository,
   cromboloPlan,
   type Db,
+  developerReportsMigration,
   entryAnswersMarkedMigration,
   entryWorkMigration,
   formsTablesDroppedMigration,
@@ -29,7 +30,6 @@ import {
   webhooksInDatabaseMigration,
   workspaceActionsMigration,
   workspaceHoldsMigration,
-  workspaceReleasesMigration,
 } from '@crombolo/data'
 import { dialectUnderTest, migratedDb, undoPageRequestsRemoved } from './support/db.ts'
 
@@ -152,7 +152,7 @@ describe(`migration 152, before and after (${dialectUnderTest})`, () => {
         formsTablesDroppedMigration.to,
         workspaceHoldsMigration.to,
         scheduledClashesMigration.to,
-        workspaceReleasesMigration.to,
+        developerReportsMigration.to,
       ],
     )
     return { db, requests, page, part, step }

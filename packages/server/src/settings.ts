@@ -1132,6 +1132,13 @@ const DECLARED = [
       "Shows a server error's message, the template file and line, and the stack on the error page. On in development, off otherwise; with it off a visitor sees only the error's reference, which the log carries too.",
   },
   {
+    env: 'CROMBOLO_DEVELOPER_TOOLS',
+    kind: 'boolean',
+    section: 'Public site',
+    description:
+      'Lets whoever holds Code ask what drew a page: its components, their files and what each was given. On in development, off otherwise.',
+  },
+  {
     env: 'CROMBOLO_LIVE_RELOAD',
     kind: 'boolean',
     section: 'Public site',

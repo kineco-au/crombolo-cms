@@ -11,6 +11,7 @@
  */
 import { ACTION_PLACE_FIELD, ACTIONS_PATH } from '@crombolo/common'
 import { actionFormFields, actionIdFor } from './context.ts'
+import { drawnMarkup, isDeveloperRender, markedText, unmarked } from './developer-render.ts'
 import { onlyItsForm } from './form-action.ts'
 import { escapeHtml, RawHtml, serializeAttributes, VOID_ELEMENTS } from './html.ts'
 import type { CustomElementAttributes, KnownElements } from './jsx-attributes.ts'
@@ -55,16 +56,17 @@ export type Component = (props: ElementProps) => Child
 export const Fragment = Symbol.for('crombolo.fragment')
 
 /**
- * Where a development server installs its component tracker (story 214), on the
- * global object so a view generation imported from another path finds it too.
+ * Where `component-tracker.ts` puts its tracker while component stacks (story 214) or a developer
+ * render (story 799) need one, on the global object so a view generation imported from
+ * another path finds it too.
  */
 export const COMPONENT_TRACKER = Symbol.for('crombolo.componentTracker')
 
-type ComponentTracker = (name: string, call: () => Child) => Child
+export type ComponentTracker = (type: Component, props: ElementProps) => Html
 
-function callComponent(type: Component, props: ElementProps): Child {
+function callComponent(type: Component, props: ElementProps): Html {
   const track = (globalThis as { [COMPONENT_TRACKER]?: ComponentTracker })[COMPONENT_TRACKER]
-  return track ? track(type.name || 'Anonymous', () => type(props)) : type(props)
+  return track ? track(type, props) : toHtml(renderChild(type(props)))
 }
 
 export function isPromise(value: unknown): value is Promise<unknown> {
@@ -98,9 +100,10 @@ function refuseChild(child: unknown): never {
   )
 }
 
-function renderChild(child: Child): string | Promise<string> {
+/** A child as text, with its comments in a developer render: for what goes into more markup. */
+export function renderChild(child: Child): string | Promise<string> {
   if (child === null || child === undefined || child === false || child === true) return ''
-  if (child instanceof RawHtml) return child.value
+  if (child instanceof RawHtml) return markedText(child)
   if (isPromise(child))
     return (child as Promise<unknown>).then((value) => renderChild(value as Child))
   if (Array.isArray(child)) {
@@ -114,9 +117,13 @@ function renderChild(child: Child): string | Promise<string> {
   return refuseChild(child)
 }
 
-function toHtml(content: string | Promise<string>, wrap = (inner: string) => inner): Html {
-  if (!isPromise(content)) return new RawHtml(wrap(content))
-  const html = content.then((inner) => new RawHtml(wrap(inner)))
+export function toHtml(
+  content: string | Promise<string>,
+  wrap = (inner: string) => inner,
+  failed?: (error: unknown) => never,
+): Html {
+  if (!isPromise(content)) return drawnMarkup(wrap(content))
+  const html = content.then((inner) => drawnMarkup(wrap(inner)), failed)
   // Marked handled so an element built but never rendered does not surface as an
   // unhandled rejection; whoever renders it still receives the error.
   html.catch(() => {})
@@ -186,8 +193,8 @@ class OptgroupHtml extends RawHtml {
 
 function optgroup(props: ElementProps): Html {
   const inner = renderChild(props.children)
-  if (!isPromise(inner)) return new OptgroupHtml(props, inner)
-  const group = inner.then((done) => new OptgroupHtml(props, done))
+  if (!isPromise(inner)) return new OptgroupHtml(props, unmarked(inner))
+  const group = inner.then((done) => new OptgroupHtml(props, unmarked(done)))
   group.catch(() => {})
   return group
 }
@@ -302,12 +309,30 @@ function withAction(type: string, props: ElementProps): ElementProps {
   return props
 }
 
+const withoutComments = (text: string | Promise<string>) =>
+  isPromise(text) ? text.then(unmarked) : unmarked(text)
+
+/** Elements a comment is text in, or that write their content again. */
+const NO_COMMENTS = new Set([
+  'title',
+  'textarea',
+  'script',
+  'style',
+  'option',
+  'noscript',
+  'iframe',
+  'noembed',
+  'noframes',
+  'plaintext',
+  'xmp',
+])
+
 export function jsx(type: string | Component | typeof Fragment, props: ElementProps | null): Html {
   const actual = props ?? {}
 
   if (type === Fragment) return toHtml(renderChild(actual.children))
 
-  if (typeof type === 'function') return toHtml(renderChild(callComponent(type, actual)))
+  if (typeof type === 'function') return callComponent(type, actual)
 
   if (type === 'select' && (actual.value != null || actual.defaultValue != null))
     return select(actual)
@@ -322,7 +347,8 @@ export function jsx(type: string | Component | typeof Fragment, props: ElementPr
   if (type === 'optgroup') return optgroup(attributes)
   const open = `<${type}${serializeAttributes(attributes, type)}`
   if (VOID_ELEMENTS.has(type)) return new RawHtml(`${open} />`)
-  const inner = innerHtml(type, attributes)
+  const drawn = innerHtml(type, attributes)
+  const inner = NO_COMMENTS.has(type) && isDeveloperRender() ? withoutComments(drawn) : drawn
   if (type === 'option') {
     if (!isPromise(inner)) return new OptionHtml(attributes, inner)
     const option = inner.then((done) => new OptionHtml(attributes, done))
@@ -394,7 +420,8 @@ export declare namespace JSX {
 
 /** Renders a template's return value to HTML: a string, or a promise of one when anything in it is async. */
 export function renderToString(child: Child): string | Promise<string> {
-  return renderChild(child)
+  const text = renderChild(child)
+  return isDeveloperRender() ? withoutComments(text) : text
 }
 
 /**

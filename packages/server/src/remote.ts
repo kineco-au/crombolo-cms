@@ -88,6 +88,7 @@ import {
   workspacesOn,
 } from './config.ts'
 import { answerContentQuery, contentQueryScope } from './content-query.ts'
+import { CONTENT_INSPECT, type DeveloperTools } from './developer-tools.ts'
 import type { EmailPort } from './email.ts'
 import { entryFormsOf } from './entry-forms.ts'
 import { entryAccess } from './form-entries-api.ts'
@@ -208,6 +209,8 @@ export interface RemoteOptions {
   /** Story 602: the analytics tool's setup and figures. */
   analytics?: AnalyticsHost
   synonyms?: SynonymsHost
+  /** Story 799: what drew a page, for `crombolo content inspect`. */
+  developerTools?: () => DeveloperTools
   /** Story 708: the environment's webhooks, for `crombolo webhooks`. */
   webhooks?: RemoteWebhooksHost
   /** Something was queued for search to index. */
@@ -423,6 +426,7 @@ export function createRemote(options: RemoteOptions): Remote {
       ...(options.analytics ? [ANALYTICS] : []),
       ...(options.synonyms ? [SYNONYMS] : []),
       ...(options.webhooks ? [WEBHOOKS] : []),
+      ...(options.developerTools ? [CONTENT_INSPECT] : []),
       ...searchIndexRoutes.capabilities,
       ...(options.operations ? ['content-history', 'recycle-bin'] : []),
       ...(approvalRoutes?.capabilities ?? []),
@@ -2245,6 +2249,14 @@ export function createRemote(options: RemoteOptions): Remote {
     // Story 708: a webhook is the environment's own, written straight to it.
     any(`${WEBHOOKS}/*rest`, 'allowed', ({ request, principal }, { rest }) =>
       options.webhooks ? options.webhooks.handle(request, rest ?? '', principal) : nothingHere(),
+    ),
+    // Story 799: it changes nothing a visitor or an editor sees, so a locked site allows it.
+    any('inspect/*rest', 'allowed', async ({ request, url, principal }, { rest }) =>
+      options.developerTools
+        ? options
+            .developerTools()
+            .routes.handle(request, `inspect/${rest ?? ''}`, { request, url, principal }, gate)
+        : nothingHere(),
     ),
     // Finding pages by their facts (story 183), as the signed-in user, as in the back office.
     write('POST', 'content/query', 'allowed', async ({ request, principal }) => {

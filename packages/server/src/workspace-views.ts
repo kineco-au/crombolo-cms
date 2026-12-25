@@ -215,6 +215,7 @@ export function createWorkspaceViews(options: {
       renderer: new Renderer({
         cache,
         componentsDir: src,
+        shownAs: basename(options.config.componentsDir),
         snapshots,
         siteForms,
         ...(options.extensionFields ? { extensionFields: options.extensionFields } : {}),

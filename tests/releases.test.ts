@@ -11,7 +11,12 @@ import {
   WorkspaceReleaseRepository,
 } from '@crombolo/data'
 import { STATE_SCHEDULED_CLASHES } from '../packages/data/src/schema/scheduled-clashes.ts'
-import { dialectUnderTest, migratedDb, WORKSPACE_RELEASES_REWIND } from './support/db.ts'
+import {
+  DEVELOPER_REPORTS_REWIND,
+  dialectUnderTest,
+  migratedDb,
+  WORKSPACE_RELEASES_REWIND,
+} from './support/db.ts'
 import { type Harness, ORIGIN, V1 } from './support/harness.ts'
 import { eventsOf, make, RELEASES, releaseCall, runs, show } from './support/releases.ts'
 import { API, closeSites, type Site, site, WORKSPACES } from './support/waiting-workspaces.ts'
@@ -602,7 +607,8 @@ describe(`the upgrade to releases (${dialectUnderTest}, story 790)`, () => {
             granular: [],
           }),
         ).toBe('saved')
-      for (const statement of WORKSPACE_RELEASES_REWIND) await db.exec(statement)
+      for (const statement of [...DEVELOPER_REPORTS_REWIND, ...WORKSPACE_RELEASES_REWIND])
+        await db.exec(statement)
       await db.exec('UPDATE key_value SET value = ? WHERE key = ?', [
         STATE_SCHEDULED_CLASHES,
         MIGRATION_STATE_KEY,

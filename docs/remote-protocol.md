@@ -114,6 +114,7 @@ down notices (story 365).
     with what uses it, changed and given folders, and who may see an item read
     and set; `content-show` means a page can be read as `content show` gives it
     (see below).
+  - `content-inspect` means what drew a page can be asked for (story 799, see below).
   - `schema-files` and `schema-edit` mean the site's schema files can be read,
     and changed by the definition (see below).
   - `workspace-publish` means a workspace can be published into what the site serves
@@ -1402,6 +1403,20 @@ confused with `media/{key}`, a push's or a pull's file.
   are, `Save` and `Create` of `Media`, and a change to who may see it as
   `SetPermissions` of `MediaAccess`, with the summary it came to; each as the person,
   with their address.
+
+## What drew a page (`content-inspect`, optional)
+
+Story 799. The components that drew a page's draft, as `content inspect` prints them.
+
+| | |
+| --- | --- |
+| `POST <api>/environments/{id}/inspect/{page}[?culture=<code>]` | draws the page and answers its report: `version`, `id`, `made`, `page`, `workspace`, `status`, `ms` and `components` ([`rendering.md`](rendering.md#what-drew-a-page)) |
+
+- **`{page}`** is a key, or a path encoded as one segment. `Crombolo-Workspace` names a workspace by its key.
+- **Who:** a person, or CI whose rule's groups give it the area, with Code and Read on the page; else 403 `forbidden`. A
+  page or workspace not found is 404.
+- **Turned off** on the site: 403 `turned-off`, its `title` naming `CROMBOLO_DEVELOPER_TOOLS`.
+- It changes nothing the site serves, so a locked site answers it too. The report is kept five minutes for who asked.
 
 ## Installed bundles (`bundle-manage`, optional)
 
