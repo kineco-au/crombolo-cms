@@ -50,7 +50,9 @@ const withChanged = (
 ): ReportComponent[] =>
   components.map((one) => ({
     ...one,
-    ...(one.file && changed.has(one.file.replace(/^[^/]+/, 'components')) ? { changed: true as const } : {}),
+    ...(one.file && changed.has(one.file.replace(/^[^/]+/, 'components'))
+      ? { changed: true as const }
+      : {}),
     children: withChanged(one.children, changed),
   }))
 

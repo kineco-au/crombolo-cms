@@ -1,5 +1,6 @@
 export {
   assertSafeLocation,
+  type DeveloperReport,
   type FieldError,
   isOk,
   isOutcome,
@@ -11,7 +12,10 @@ export {
   ok,
   type RedirectStatus,
   type RefusalStatus,
+  type ReportComponent,
+  type ReportDrawing,
   Result,
+  reportText,
 } from '@crombolo/common'
 export * from './analytics.ts'
 export * from './analytics-conformance.ts'
