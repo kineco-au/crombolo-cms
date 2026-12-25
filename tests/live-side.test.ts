@@ -12,6 +12,7 @@ import {
   checkLiveSite,
   keepCurrent,
   liveSiteState,
+  PUBLISHED_EVENT_SOURCE,
   readAgain,
   readLiveSite,
   sidesHooks,
@@ -407,12 +408,13 @@ describe('what is shown is read again (story 829)', () => {
     doc.hidden = false
     const clock = testClock()
     const reads: number[] = []
-    const stop = keepCurrent(win, doc, () => reads.push(clock.now()), clock)
+    const kept = keepCurrent(win, doc, () => reads.push(clock.now()), clock)
+    const stop = () => kept.stop()
     const after = (ms: number, name: string, target: EventTarget = win) => {
       clock.advance(ms)
       target.dispatchEvent(new Event(name))
     }
-    return { win, doc, clock, reads, stop, after }
+    return { win, doc, clock, reads, stop, after, ask: kept.ask }
   }
 
   test('publishing, the Inbox and the tab shown again each ask, 30 seconds apart', () => {
@@ -422,6 +424,21 @@ describe('what is shown is read again (story 829)', () => {
       after(AT_MOST_EVERY_MS, 'crombolo:inbox-changed')
       after(AT_MOST_EVERY_MS, 'visibilitychange', doc)
       expect(reads).toEqual([30_000, 60_000, 90_000])
+    } finally {
+      stop()
+    }
+  })
+
+  test("the server's word that anyone published asks, as the others do", () => {
+    expect(PUBLISHED_EVENT_SOURCE).toBe('Crombolo:Published')
+    const { clock, reads, stop, ask } = setUp()
+    try {
+      clock.advance(10_000)
+      ask()
+      ask()
+      expect(reads).toEqual([])
+      clock.advance(20_000)
+      expect(reads).toEqual([30_000])
     } finally {
       stop()
     }

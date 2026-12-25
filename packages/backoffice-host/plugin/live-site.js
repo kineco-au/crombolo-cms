@@ -78,9 +78,13 @@ export async function readAgain(send) {
 const sectionOf = (pathname) =>
   /^(?:live\/)?section\/[^/]+/.exec(below(pathname, backOfficeBase()))?.[0] ?? ''
 
+/** The server event an open back office hears as anyone puts something live or takes it down. */
+export const PUBLISHED_EVENT_SOURCE = 'Crombolo:Published'
+
 /**
  * Story 829: reads again as the tab shows, after a publishing call, as the Inbox changes, as the
- * person moves to another section, and every five minutes, as `liveSiteAsks` allows.
+ * person moves to another section, and every five minutes, as `liveSiteAsks` allows. Answers
+ * `ask`, for the server's events, and `stop`.
  *
  * @param {EventTarget & { location: { pathname: string } }} [win]
  * @param {EventTarget & { hidden: boolean }} [doc]
@@ -104,12 +108,15 @@ export function keepCurrent(win = window, doc = document, read = readAgain, cloc
   win.addEventListener(PUBLISHED, asks.ask)
   win.addEventListener(INBOX_CHANGED, asks.ask)
   win.addEventListener('navigationend', moved)
-  return () => {
-    doc.removeEventListener('visibilitychange', asks.shown)
-    win.removeEventListener(PUBLISHED, asks.ask)
-    win.removeEventListener(INBOX_CHANGED, asks.ask)
-    win.removeEventListener('navigationend', moved)
-    asks.stop()
+  return {
+    ask: asks.ask,
+    stop() {
+      doc.removeEventListener('visibilitychange', asks.shown)
+      win.removeEventListener(PUBLISHED, asks.ask)
+      win.removeEventListener(INBOX_CHANGED, asks.ask)
+      win.removeEventListener('navigationend', moved)
+      asks.stop()
+    },
   }
 }
 
@@ -243,11 +250,21 @@ export const liveSectionManifests = () => [
   ...LIVE_SECTIONS.flatMap((s) => [s, layout(s)]),
 ]
 
-export const onInit = async (_host, extensionRegistry) => {
+export const onInit = async (host, extensionRegistry) => {
   const answer = await liveSiteAtStart()
   if (!answer) return
   liveSiteState.set(answer)
-  keepCurrent()
+  const { ask } = keepCurrent()
+  import('@umbraco-cms/backoffice/management-api').then(
+    ({ UMB_MANAGEMENT_API_SERVER_EVENT_CONTEXT }) =>
+      host.consumeContext(UMB_MANAGEMENT_API_SERVER_EVENT_CONTEXT, (context) => {
+        if (!context) return
+        host.observe(
+          context.byEventSourcesAndEventTypes([PUBLISHED_EVENT_SOURCE], ['Changed']),
+          (event) => event && ask(),
+        )
+      }),
+  )
   for (const manifest of [...liveSectionManifests(), MEMBER_TYPES_SCREEN])
     if (!extensionRegistry.isRegistered(manifest.alias)) extensionRegistry.register(manifest)
   const [{ umbCromboloHooks }] = await Promise.all([
