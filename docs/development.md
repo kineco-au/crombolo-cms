@@ -223,6 +223,17 @@ The three rows of Components whose modules are server code share their screens (
 `module-tree.js`, the editor in `module-editor.js` and the list's frame in `module-overview.js`, each a class the
 row's own file extends with a `row` saying what differs. A fix to all three goes in the shared file.
 
+### Trees, token lists and shop pickers
+
+Screens that are nearly the same share what they repeat (story 813), and each keeps its own file and tag:
+
+- **A tree of the back office's own** extends `CromboloTreeElement` (`tree-parts.js`): which rows are open, a row with
+  its menu, the form that asks a name, sending a change and reading again. Forms (`definition-tree.js`) and Actions,
+  Routes and Middleware (`module-tree.js`) extend it; the four rows of types do through `types-tree.js`.
+- **Command-line tokens,** a person's own and another's, draw and revoke through `cli-tokens-table.js`.
+- **The shop's pickers** extend `commerce/shop-asked.js`, which asks the shop, asks a busy one again and says why it
+  can't be asked.
+
 ### Generated files
 
 After a change to a command, a setting, a guide, a template, the supported API or the vendored
