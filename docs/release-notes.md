@@ -25,6 +25,11 @@ point at `docs/stories/`.
   props, what it drew and its time. For whoever has the Code permission, in development and where a production site turns the
   tools on as above. A preview link, a workspace's site and the live site never carry it. `docs/rendering.md`, "Developer
   tools in preview".
+- **What a preview's posts did (802).** *Activity*, in the developer tools, lists each form and action you posted from the preview:
+  what it was sent, what it answered and which fields it refused, what was not performed, and the temporary records and jobs it
+  made. `crombolo content inspect <page> --activity` prints the same. Only your own, only while the tools are on, and gone with
+  the preview's temporary records. A password is never kept, and a sensitive answer reads *Withheld* to someone who may not
+  see one. No migration. `docs/actions.md`, "What a preview's posts did".
 - **Migration 169** (`AddDeveloperReports`) only adds: `developer_report`, which holds a report for five minutes.
 
 ## v0.111.1 — 2026-12-25

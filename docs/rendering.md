@@ -1890,6 +1890,7 @@ one: Main's preview and a workspace's.
 - **Components** is the tree. Pointing at an entry outlines it on the page and scrolls to it; selecting it shows its file,
   what it drew, its time and its props. *Open* goes to the file in the back office's editor. A list's component is one entry,
   opened for each of its drawings, and one that drew nothing says *Nothing*.
+- **Activity** is what the preview's posts did ([`actions.md`](actions.md), "What a preview's posts did").
 - ***Pick from page*** selects the component under a click, and the page's own links and buttons do nothing. ***Select on
   hover*** selects the one under the pointer and leaves them working. Each turns the other off.
 - **It follows the page:** a link followed, a save or live reload brings the next page's report, with the same component
@@ -1901,7 +1902,7 @@ one: Main's preview and a workspace's.
 - **On, the page carries** its markers and one script, `/crombolo/developer-tools.js`, with its report's id and the back
   office's origin: a file, so a strict `script-src 'self'` holds. It and the panel talk by `postMessage`, each checking the
   other's exact origin and window, so the preview may be on another origin. The page sends its report's id and, for a
-  component pointed at or picked, its number and rectangle, and nothing of its content.
+  component pointed at or picked, its number and rectangle, that an island posted to an action, and nothing of its content.
 - **The outline** is round everything between a component's markers, which may be text or several elements, in a closed shadow
   root at the end of `<html>`. A part that arrives later is found as it arrives.
 
