@@ -268,6 +268,15 @@ test('a block drawn says its own values, and its settings', async () => {
   })
 })
 
+test('a block’s value that names no language is in the language of the property holding it', async () => {
+  const properties = shop.properties.map((one) =>
+    one.alias === 'blocks' ? { ...one, culture: 'es-ES' } : one,
+  )
+  const block = (await data({}, { properties })).blocks[CARD as string]
+  expect(block?.properties[0]).toMatchObject({ alias: 'title', culture: 'es-ES' })
+  expect(block?.settings?.properties[0]).toMatchObject({ alias: 'colour', culture: 'es-ES' })
+})
+
 test('what else was read: the language, the visitor, settings, and each dictionary item once', async () => {
   const signedOut = await data()
   expect(signedOut.language).toBe('es-ES')

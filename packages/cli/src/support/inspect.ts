@@ -131,7 +131,7 @@ function dataLines({ data, page, components }: DeveloperReport, width: number): 
         ['Visitor', visitor ? `member${groups ? ` of ${groups}` : ''}` : 'signed out', ''],
         ...(settings.length > 0 ? [['Settings read', settings.join(', '), ''] as const] : []),
       ],
-      width,
+      Number.POSITIVE_INFINITY,
     ),
     ...(dictionary.length > 0
       ? [

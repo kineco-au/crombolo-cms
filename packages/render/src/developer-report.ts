@@ -18,7 +18,7 @@ import type { Drawing, DrawnEntry } from './developer-render.ts'
 import { RawHtml } from './html.ts'
 import { ImageCropperValue, MediaWithCrops, PublishedMedia } from './media.ts'
 import { PublishedContent } from './model.ts'
-import { PublishedElement, RichTextValue } from './values.ts'
+import { type BlockGridItem, type BlockItem, PublishedElement, RichTextValue } from './values.ts'
 
 /** Where a component is, as the views it was drawn from say. */
 export interface FoundComponent {
@@ -192,12 +192,25 @@ const MOST_DATA = 200_000
 
 /** The blocks a value holds, counted: each drawn is listed by itself. */
 class HeldBlocks {
-  constructor(readonly count: number) {}
+  readonly items: readonly BlockItem[]
+
+  constructor(value: unknown) {
+    this.items = Array.isArray(value) ? value : value ? [value as BlockItem] : []
+  }
 }
+
+/** Every block among these, those in a grid's areas too. */
+const everyItem = (items: readonly BlockItem[]): BlockItem[] =>
+  items.flatMap((item) => [
+    item,
+    ...('areas' in item
+      ? (item as BlockGridItem).areas.flatMap((area) => everyItem(area.items))
+      : []),
+  ])
 
 /** As `describeValue`, with a file by its address and blocks by how many. */
 function describeData(value: object): ReportNote | undefined {
-  if (value instanceof HeldBlocks) return { $: 'blocks', count: value.count }
+  if (value instanceof HeldBlocks) return { $: 'blocks', count: value.items.length }
   if (value instanceof ImageCropperValue)
     return value.src ? { $: 'media', url: value.src } : undefined
   const note = describeValue(value)
@@ -209,6 +222,8 @@ function describeData(value: object): ReportNote | undefined {
 interface Read {
   alias: string
   value: unknown
+  /** The blocks in it, whose values are in its language where they name none. */
+  blocks?: readonly BlockItem[]
   source: ValueSource
 }
 
@@ -224,11 +239,17 @@ const settled = (reads: readonly Read[]): Promise<Read[]> =>
           : given instanceof RichTextValue
             ? given.markup
             : editor === 'Umbraco.BlockList' || editor === 'Umbraco.BlockGrid'
-              ? new HeldBlocks(Array.isArray(given) ? given.length : 0)
+              ? new HeldBlocks(given)
               : editor === SINGLE_BLOCK_EDITOR_ALIAS && given
-                ? new HeldBlocks(1)
+                ? new HeldBlocks(given)
                 : given
-      return { alias, value: shown, source }
+      const blocks =
+        shown instanceof HeldBlocks
+          ? shown.items
+          : given instanceof RichTextValue
+            ? given.blocks
+            : undefined
+      return { alias, value: shown, source, ...(blocks ? { blocks } : {}) }
     }),
   )
 
@@ -268,17 +289,23 @@ export async function drawnData(content: PublishedContent, drawing: Drawing): Pr
   )
 
   const writer = reportWriter({ describe: describeData, most: MOST_DATA })
-  const written = (reads: readonly Read[]): ReportProperty[] =>
-    reads.map(({ alias, value, source }) => ({
-      alias,
-      value: writer.value(alias, value),
-      from: source.from,
-      ...('property' in source ? { culture: source.property.culture } : {}),
-      ...('page' in source ? { page: source.page } : {}),
-    }))
-  const element = async (one: PublishedElement): Promise<ReportElement> => ({
+  /** The language of the property that holds a block, by the block's key. */
+  const heldIn = new Map<string, string | null>()
+  const written = (reads: readonly Read[], within: string | null = null): ReportProperty[] =>
+    reads.map(({ alias, value, source, blocks }) => {
+      const culture = 'property' in source ? (source.property.culture ?? within) : undefined
+      for (const { contentKey } of everyItem(blocks ?? [])) heldIn.set(contentKey, culture ?? null)
+      return {
+        alias,
+        value: writer.value(alias, value),
+        from: source.from,
+        ...(culture === undefined ? {} : { culture }),
+        ...('page' in source ? { page: source.page } : {}),
+      }
+    })
+  const element = async (one: PublishedElement, key: string): Promise<ReportElement> => ({
     type: one.contentType.alias,
-    properties: written(await settled(readsOf(one))),
+    properties: written(await settled(readsOf(one)), heldIn.get(key)),
   })
 
   const data: ReportData = {
@@ -296,8 +323,8 @@ export async function drawnData(content: PublishedContent, drawing: Drawing): Pr
   }
   for (const [key, { content: own, settings }] of blocks)
     data.blocks[key] = {
-      ...(await element(own)),
-      ...(settings ? { settings: await element(settings) } : {}),
+      ...(await element(own, key)),
+      ...(settings ? { settings: await element(settings, key) } : {}),
     }
   return data
 }
