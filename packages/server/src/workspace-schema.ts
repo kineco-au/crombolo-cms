@@ -99,6 +99,7 @@ import {
   unreadable,
   withMainOnly,
 } from './definition-tree.ts'
+import { importedBySite } from './extension-process.ts'
 import { logger } from './logging.ts'
 import { type MiddlewareChange, middlewareChanges } from './middleware-changes.ts'
 import { databaseId, openJournal, recoverPublishes } from './publish-journal.ts'
@@ -1270,8 +1271,10 @@ export function createWorkspaceSchema(
       },
       async after() {
         for (const [key] of settings) await afterDatabaseFile(db, key)
-        // An extension reads its settings as it starts.
-        const extensions = settings.flatMap(([key]) => extensionOfSettingsFile(key) ?? [])
+        // One the site's code imports reads its settings only as the site starts.
+        const extensions = settings
+          .flatMap(([key]) => extensionOfSettingsFile(key) ?? [])
+          .filter((id) => importedBySite(config, id))
         if (extensions.length > 0)
           markRestartPending(config.siteDir, `Settings of ${extensions.join(', ')} changed`)
         if (publish && config.schemaStore)

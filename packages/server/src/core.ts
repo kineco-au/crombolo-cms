@@ -122,6 +122,7 @@ import {
   entryCovers,
   extensionEntryProblems,
   readRecordedExtensions,
+  settingsOf,
   startExtension,
   startExtensions,
 } from './extension-discovery.ts'
@@ -267,6 +268,8 @@ export interface LiveRouteTable {
 export interface ExtensionRunning {
   running: boolean
   reason?: string
+  /** It runs, and a change to it waits for the site's restart (story 825). */
+  restart?: boolean
 }
 
 /**
@@ -1115,24 +1118,38 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     }
     return chain
   }
-  /** Takes an extension out of everything that serves it; its tables too, unless kept. */
-  const unmount = async (id: string, options: { keepTables: boolean }) => {
+  /** Takes an extension out of everything that serves it, but its tables. */
+  const takeOut = (id: string) => {
     bundles.remove(id)
     routeTable?.remove(`the bundle ${id}`)
     extensionComponents.remove(id)
     bundleMediaFolders.delete(id)
     const at = config.bundles.findIndex((bundle) => bundle.id === id)
     if (at >= 0) config.bundles.splice(at, 1)
-    if (options.keepTables) return
+  }
+  /** Takes it out for good, its tables closed. */
+  const unmount = async (id: string) => {
+    takeOut(id)
     const chain = chains.findIndex((candidate) => candidate.id === id)
     if (chain < 0) return
     const [closing] = chains.splice(chain, 1)
     if (closing) await closeTables([closing]).catch(() => {})
   }
+  /** Replaced ones, each finishing what it is answering (story 825). */
+  const retiring = new Set<ExtensionProcess>()
+  const letGoOf = (id: string) => {
+    const found = extensionProcesses.filter((process) => process.id === id)
+    for (const process of found) extensionProcesses.splice(extensionProcesses.indexOf(process), 1)
+    return found
+  }
+  const retireProcess = (id: string) => {
+    for (const process of letGoOf(id)) {
+      retiring.add(process)
+      void process.retire().finally(() => retiring.delete(process))
+    }
+  }
   const stopProcess = async (id: string) => {
-    const stopping = extensionProcesses.filter((process) => process.id === id)
-    for (const process of stopping)
-      extensionProcesses.splice(extensionProcesses.indexOf(process), 1)
+    const stopping = [...letGoOf(id), ...[...retiring].filter((process) => process.id === id)]
     await Promise.all(stopping.map((process) => process.stop()))
   }
   const setFailed = (id: string, reason?: string) => {
@@ -1140,18 +1157,31 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       if (failedExtensions[at]?.id === id) failedExtensions.splice(at, 1)
     if (reason) failedExtensions.push({ id, reason })
   }
-  /** Starts an extension and wires it into everything boot wires it into, checked as boot checks it. */
-  const startLive = async (pkg: BundlePackage): Promise<ExtensionRunning> => {
+  const settingsNow = (pkg: BundlePackage, stored: Record<string, unknown> | undefined) =>
+    settingsOf(pkg, stored, config.extensions?.[pkg.id], config.secretKey)
+  /**
+   * Starts an extension and wires it into everything boot wires it into, checked as boot
+   * checks it. One already running serves until the new one takes its place, and goes
+   * whether or not it does.
+   */
+  const startLive = async (
+    pkg: BundlePackage,
+    settings: Record<string, unknown>,
+  ): Promise<ExtensionRunning> => {
     const started = await startExtension(
       config,
       pkg,
       {
         grant: bundleGrants.state(pkg).grant,
-        settings: await new ExtensionSettingRepository(db).of(pkg.id).catch(() => ({})),
+        settings,
       },
       bundleLog(pkg.id),
       activity,
     )
+    if (started.status !== 'started') {
+      takeOut(pkg.id)
+      retireProcess(pkg.id)
+    }
     if (started.status === 'not-granted') return { running: false }
     if (started.status === 'failed') {
       setFailed(pkg.id, started.reason)
@@ -1160,8 +1190,6 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     const { bundle, process } = started
     const name = (id: string) => (id === pkg.id ? pkg.name : id)
     try {
-      // One turned off keeps its routes, answering "Turned off"; on again, its new process takes them.
-      await unmount(pkg.id, { keepTables: true })
       const problems = [
         ...validateServerBundles([bundle], [pkg], VERSION),
         ...bundleEventProblems([bundle]),
@@ -1173,13 +1201,13 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       for (const id of bundlesWithMergeChoices([bundle], [pkg]))
         log.warning('{ignored}', { ignored: mergeChoicesIgnored(id) })
       const chain = await tablesOf(bundle, pkg)
-      // Nothing awaited from here, so no request sees it half mounted.
+      // Nothing awaited from here, so no request sees it half mounted. What it takes the place of:
+      // the process before it, or the routes of one turned off, which answer "Turned off".
+      takeOut(pkg.id)
+      retireProcess(pkg.id)
       const mounted = bundles.add(bundle, pkg)
       const routed = mounted.length > 0 ? [] : (routeTable?.add(bundles.siteRoutes(pkg.id)) ?? [])
-      if (mounted.length + routed.length > 0) {
-        bundles.remove(pkg.id)
-        throw new Error([...mounted, ...routed].join(' '))
-      }
+      if (mounted.length + routed.length > 0) throw new Error([...mounted, ...routed].join(' '))
       if (chain && !chains.includes(chain)) chains.push(chain)
       const known = bundlePackages.findIndex((candidate) => candidate.id === pkg.id)
       if (known >= 0) bundlePackages.splice(known, 1, pkg)
@@ -1199,6 +1227,8 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       bundleLog(pkg.id).info('{package} started, with no restart', { package: pkg.packageName })
       return { running: true }
     } catch (error) {
+      takeOut(pkg.id)
+      retireProcess(pkg.id)
       await process.stop()
       const reason = error instanceof Error ? error.message : String(error)
       setFailed(pkg.id, reason)
@@ -1216,17 +1246,17 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
    * Brings one extension on this node to what its grant says now (story 346):
    * started and mounted when granted and on, its process stopped when off (its
    * routes stay, answering "Turned off"), unmounted when it is no longer installed.
+   * One running with other settings than are stored is started again (story 825).
    */
   const reconcile = async (id: string): Promise<ExtensionRunning> => {
-    const running = () => extensionProcesses.some((process) => process.id === id)
     // The site's own code, imported the old way, runs in this process from boot to boot.
-    if (wiredByImport.has(id)) return { running: true }
+    if (wiredByImport.has(id)) return { running: true, restart: true }
     extensions.invalidate()
     await bundleGrants.refresh()
     const pkg = extensions.bundles().bundles.find((candidate) => candidate.id === id)
     if (!pkg?.carries.server) {
       await stopProcess(id)
-      await unmount(id, { keepTables: false })
+      await unmount(id)
       setFailed(id)
       return { running: false }
     }
@@ -1237,8 +1267,13 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       setFailed(id)
       return { running: false }
     }
-    if (running()) return { running: true }
-    return startLive(pkg)
+    const stored = await new ExtensionSettingRepository(db).of(id)
+    const current = extensionProcesses.find((process) => process.id === id)
+    // A new version's code and tables wait for the restart, and settings saved since with them.
+    if (current && current.pkg.version !== pkg.version) return { running: true, restart: true }
+    if (current && Bun.deepEquals(current.settings, settingsNow(pkg, stored)))
+      return { running: true }
+    return startLive(pkg, stored)
   }
   /** One at a time for each extension, so a change and the instruction it sends cannot race. */
   const settling = new Map<string, Promise<ExtensionRunning>>()
@@ -1257,6 +1292,17 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       })
     settling.set(id, next)
     return next
+  }
+  /** Settings saved where no instruction told this node: as it started, or while it was away. */
+  const settingsMissed = async () => {
+    if (extensionProcesses.length === 0) return
+    try {
+      const stored = await new ExtensionSettingRepository(db).all()
+      for (const { id, pkg, settings } of extensionProcesses)
+        if (!Bun.deepEquals(settings, settingsNow(pkg, stored.get(id)))) void settle(id)
+    } catch (error) {
+      log.error("The extensions' settings could not be read: {error}", { error: String(error) })
+    }
   }
 
   // Story 568: every call bounded, and what pages read kept by this node.
@@ -1361,6 +1407,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       },
     },
     onMissed: () => {
+      void settingsMissed()
       void siteMiddleware.load()
       snapshots.announce()
       snapshots.look()
@@ -1825,6 +1872,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
      * poll; Postgres only, as a worker is.
      */
     async startJobs(): Promise<void> {
+      await settingsMissed()
       backOfficeWatch.start()
       if (!runsJobs(config)) {
         if (!hooks.besideSite) workerWatch.start()
@@ -1851,7 +1899,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       listening = undefined
       await Promise.all([jobRunner.stop(), sendsRunner.stop()])
       await jobs.stop()
-      await Promise.all(extensionProcesses.map((process) => process.stop()))
+      await Promise.all([...extensionProcesses, ...retiring].map((process) => process.stop()))
       await activity.stop()
       await commerceFailures?.stop()
       commerceHandles?.stop()

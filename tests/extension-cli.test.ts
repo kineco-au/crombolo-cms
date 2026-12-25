@@ -263,9 +263,9 @@ describe('extension settings', () => {
   test('sets a text and a number, typed as each setting holds it, and takes one back with key=', async () => {
     installed(here)
     const saved = ok('extension', 'settings', NAME, 'greeting=hi there', 'limit=25')
-    expect(saved.out).toContain(
-      "CRM's settings are saved. They take effect when the site restarts.",
-    )
+    expect(saved.out).toContain("CRM's settings are saved.\n")
+    expect(saved.out).not.toContain('restart')
+    expect(json<{ restartPending: unknown }>('extension', 'list').restartPending).toBeNull()
     const after = json<{ settings: Array<{ key: string; value: unknown }> }>(
       'extension',
       'settings',

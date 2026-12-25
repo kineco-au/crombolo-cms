@@ -271,6 +271,8 @@ export interface ExtensionProcessOptions {
 const START_TIMEOUT_MS = 30_000
 /** Unused for this long, its process may be stopped when the site is short of memory (story 699). */
 const RESTS_AFTER_MS = 10_000
+/** How long a replaced process waits for a call already on its way to it (story 825). */
+const RETIRES_AFTER_MS = 1000
 
 /** One extension's process: started when first needed, restarted after it stops, with a back-off. */
 export class ExtensionProcess {
@@ -303,6 +305,11 @@ export class ExtensionProcess {
   /** What a person calls it: its manifest's name. */
   get name(): string {
     return this.#options.pkg.name
+  }
+
+  /** The package as it was when this was started. */
+  get pkg(): BundlePackage {
+    return this.#options.pkg
   }
 
   /** The settings it was started with. */
@@ -513,6 +520,18 @@ export class ExtensionProcess {
     const child = this.#child
     this.#kill()
     await child?.exited
+  }
+
+  /** Stops it once what it is answering is answered, or has had a call's time: another took its place. */
+  async retire(): Promise<void> {
+    const until = Date.now() + (this.#options.timeoutMs ?? 30_000)
+    do await Bun.sleep(RETIRES_AFTER_MS)
+    while (!this.#stopped && this.#pending.size + this.#transactions.size > 0 && Date.now() < until)
+    if (this.#stopped) return
+    await this.stop()
+    this.#failInFlight(
+      new ExtensionStoppedError(`The extension ${this.id} was replaced before it answered.`),
+    )
   }
 
   /** Lends a database for one backfill, under an id the extension's queries name. */
@@ -839,6 +858,12 @@ const ROLLBACK = Symbol('rollback')
 /** The first table a statement names after `into`, `update` or `from`, quoted or not. */
 const TABLE_OF = /\b(?:into|update|from)\s+["`]?([A-Za-z_][\w.]*)["`]?/i
 
+const apart = new WeakSet<ServerBundle>()
+
+/** Whether the site's own code imports this extension, so it runs in the server's process. */
+export const importedBySite = (config: { bundles: readonly ServerBundle[] }, id: string): boolean =>
+  config.bundles.some((bundle) => bundle.id === id && !apart.has(bundle))
+
 /**
  * The extension, as the CMS mounts it: what it described, with each handler
  * sending its call to the process. The host's checks run on this as they do on
@@ -893,7 +918,7 @@ export function isolatedBundle(process: ExtensionProcess): ServerBundle {
       )
       return response ?? value
     }
-  return {
+  const bundle: ServerBundle = {
     id: d.id,
     section: d.section as ServerBundle['section'],
     capabilities: d.capabilities as ServerBundle['capabilities'],
@@ -1051,6 +1076,8 @@ export function isolatedBundle(process: ExtensionProcess): ServerBundle {
         }
       : {}),
   }
+  apart.add(bundle)
+  return bundle
 }
 
 /** Why a described extension cannot run apart from the CMS, if it cannot. */

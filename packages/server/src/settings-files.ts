@@ -121,6 +121,11 @@ export const extensionSettingsFiles: DatabaseFileKind = {
       if (!isSealed(held[item.key]) && !isSealed(item.value))
         await store.set(id, item.key, item.value, null)
   },
+  // Every server starts it again with them, this one too (story 825).
+  async applied(db, path) {
+    const id = extensionOfSettingsFile(path)
+    if (id) await appendCacheInstruction(db, { kind: 'extensions', payload: { id } })
+  },
   merge: mergeKeyedLines,
 }
 
