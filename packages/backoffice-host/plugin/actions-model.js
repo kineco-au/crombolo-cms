@@ -16,18 +16,19 @@ export const changedActionRows = (actions) =>
 /** A module's key: its path under `actions/` without the extension. */
 export const moduleKey = (path) => String(path).replace(/\.(tsx|ts|jsx|js)$/, '')
 
-const row = moduleRow('actions')
+/** Where the Actions row and its screens open. */
+export const ACTIONS = moduleRow('actions')
 
 /** Where the Actions row opens: the list of modules. */
-export const ACTIONS_HREF = row.href
+export const ACTIONS_HREF = ACTIONS.href
 
 /** The address of an action module's screen. */
-export const actionModuleHref = row.moduleHref
+export const actionModuleHref = ACTIONS.moduleHref
 
 /** The address a new action is written at, in `folder` (`''` the top). */
-export const newActionHref = row.newHref
+export const newActionHref = ACTIONS.newHref
 
-export const { openedAt, addressAfter, openedFor } = row
+export const { openedAt, addressAfter, openedFor } = ACTIONS
 
 export { moduleFileName, movedPath }
 
