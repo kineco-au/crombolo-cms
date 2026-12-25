@@ -35,9 +35,20 @@ Planned 2026-12-25 with the maintainer.
 `toWorkspace` stays what it is: it undoes the change and reopens its work to carry on with. The undo put in a workspace
 is the other way about, and has a name of its own in the API and the command.
 
+## Design
+
+Drawn and approved by the maintainer, 2026-12-25, with its words: <https://claude.ai/artifact/UDLP3bM9jFjHsYBUS4jirG>.
+
+- *Undo* is in the foot of a published workspace's page, between *See it in History* and *Back to Main*.
+- The dialog lists each thing and what becomes of it: *Goes back*, *To the recycle bin*, *Removed*.
+- Where a workflow covers something, the dialog names both and the button is *Undo in a workspace*. An administrator has
+  *Undo now* beside it.
+- Where something was changed again since, the dialog names it and what changed it, and offers only *Close*.
+- Once undone, the page says *Undone*, by whom and when, and has no *Undo*.
+
 ## Plan
 
-1. **Design:** the button, its dialog, and an administrator's choice in it, for approval.
+1. **The design** is approved, above. Bring any change to it back to the maintainer.
 2. **The rights:** one check, shared with publishing (`mergeRefusals`), of what the undo would write.
 3. **The undo in a workspace:** each page, file and definition as it was before the change.
 4. **The route and `crombolo revert`,** then the button.

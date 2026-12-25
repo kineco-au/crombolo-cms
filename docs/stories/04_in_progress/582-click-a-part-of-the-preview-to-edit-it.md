@@ -57,7 +57,7 @@ Drawn and approved by the maintainer, 2026-12-25, with its words: <https://claud
 ## Plan
 
 1. **Prove the hardest part first:** the page's editor inside the panel, opened at a given field, tab and nested block. If
-   it needs changes to the fork, tell the maintainer before going on.
+   it can be done no other way, small changes to the fork are agreed (maintainer, 2026-12-25); report them.
 2. **The design** is approved, above. Bring any change to it back to the maintainer.
 3. **Mark the fields,** in Main and in a workspace.
 4. **The *Edit* tab and click to open,** by mouse and keyboard, following the language, the workspace and links clicked.

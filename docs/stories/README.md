@@ -100,7 +100,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `272` | Shared Library elements inside block editors | should | L | ready | 027, 277, 345 |
 | `274` | Who else is editing a page | could | L | ready | 172 |
 | `581` | Media that varies by language | should | XL | ready | 277 |
-| `582` | Click a part of the preview to edit it (queued for 0.113.0) | should | XL | ready | 466, 800, 801, 807 |
+| `582` | Click a part of the preview to edit it (queued for 0.113.0) | should | XL | in progress | 466, 800, 801, 807 |
 | `826` | The preview follows as you type | should | L | backlog | 582 |
 | `827` | Click to edit on a separate front end (0.114.0) | should | L | backlog | 582 |
 | `829` | What is shown of the live site stays current (queued for 0.113.0) | should | S | in progress | 545 |
@@ -306,7 +306,7 @@ it.
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `715` | A page opened as it was at a version in its history | should | M | backlog | 368, 592, 714 |
 | `832` | A publish says how many live pages each loss affects (queued for 0.113.0) | should | M | in progress | — |
-| `833` | Whoever may publish a change may undo it (queued for 0.113.0) | should | L | ready | — |
+| `833` | Whoever may publish a change may undo it (queued for 0.113.0) | should | L | in progress | — |
 | `834` | A site bundle staged again keeps edits made in its workspace (queued for 0.113.0) | should | L | ready | — |
 
 ### Epic T — Types and templates
