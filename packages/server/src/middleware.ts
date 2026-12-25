@@ -13,6 +13,7 @@ import type {
   MiddlewareHandler,
   MiddlewareStage,
 } from '@crombolo/common'
+import { linesOfMiddleware } from '@crombolo/render'
 import { heldAnswer } from './after.ts'
 
 /** A middleware that threw, overran, or tried what its stage refuses, by name. */
@@ -214,12 +215,15 @@ export function runStage(options: StageOptions): Promise<Response> {
       name,
       options.budget,
       // Assigned, not spread: spreading would read `cookies`, which marks the answer personal.
-      (next) =>
-        handlerOf(middleware)(
-          request,
-          next,
-          Object.assign(options.context(request), { stage: options.stage }) as MiddlewareContext,
-        ),
+      (next) => {
+        const run = () =>
+          handlerOf(middleware)(
+            request,
+            next,
+            Object.assign(options.context(request), { stage: options.stage }) as MiddlewareContext,
+          )
+        return options.ran ? linesOfMiddleware(name, run) : run()
+      },
       (changed) => step(index + 1, changed ?? request),
     )
   }

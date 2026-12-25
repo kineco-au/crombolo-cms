@@ -85,3 +85,38 @@ format. A collector takes each as a plain message.
 
 In development, the notice for an operation the back office asked for and the server does not
 yet answer (`501 …`) is its own line as text. As `json`, it is an event like any other.
+
+## What a preview logged
+
+*Logs*, a tab of the developer tools in preview ([`rendering.md`](rendering.md), "Developer tools in preview"; story 803),
+lists what a page's code wrote with `console` as it was drawn, and what the posts made from the preview wrote, newest first.
+Crombolo's warnings and errors of the same page and posts are among them, and its information lines too with *Show everything*,
+which that browser remembers. `crombolo content inspect <page> --logs` prints the same, and `--everything` adds the
+information lines.
+
+- **A copy, not another place.** What the site writes goes to the server's output as before, in the same bytes and order, and
+  still not to the log's files. What Crombolo logs goes where it went. In a workspace that changed its code the site's code runs in a
+  process of its own, whose `console` is shown nowhere: here is the one place its lines are.
+- **`console` is wrapped only while something is looked into:** a developer render, or a post of someone with the tools on, in
+  that process. It is `log`, `info`, `debug`, `dir` and `table` (information), `warn`, and `error` and a failed `assert`. When
+  the last one ends, the same functions are put back. One that never ends is listened to for five minutes. A function the site
+  puts in the place of one of these is left there.
+- **Whose line it is** comes from the async scope of the code that wrote it, so another person's request, or a job, running at the
+  same moment has none taken. A line names the component whose code was running, the middleware, or the post.
+- **`after()`** runs once the answer has gone. Its lines are added to the report or the post it was asked in, where that is
+  still kept, and the panel reads them for some thirty seconds.
+- **Two hundred lines of a page, and of each post,** the newest: the site's with Crombolo's warnings and errors, and two hundred of
+  Crombolo's information lines apart. A line is cut at 1,000 characters. In all, each kind has 100,000 characters for a page
+  and 40,000 for a post. The panel and the command show the newest two hundred of each kind over the page and its posts, and say
+  how many there were.
+- **A page's line is withheld by nothing but its size.** A post's is withheld as the rest of the post is
+  ([`actions.md`](actions.md), "What a preview's posts did"): one that repeats a password is not kept, and one that repeats a sensitive
+  answer reads *Withheld* to someone who may not see one. One over 20,000 characters is not looked through, and says only that it is too
+  large.
+- **Not listed:** what is written with a reference to `console.log` taken before the page was asked for, with `console.write`,
+  `process.stdout` or `console.trace`, whose stack would then not be the same; what is written after the answer outside `after()`; and a middleware's lines where it answered in the
+  page's place, which leaves no report.
+
+The report's `logs` and each post's (`packages/common/src/developer-logs.ts`) are filled by the recorder in
+`packages/render/src/developer-lines.ts`. A workspace's process sends its lines as `logged` messages, all of them before the
+answer they are of.

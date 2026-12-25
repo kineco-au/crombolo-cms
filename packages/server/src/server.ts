@@ -99,7 +99,6 @@ import {
   asMainWriter,
   byActor,
   ContentTypeRepository,
-  changeDeveloperReport,
   classifyContention,
   currentAuditContext,
   type Db,
@@ -176,11 +175,13 @@ import {
   LIVE_RELOAD_SCRIPT,
   LIVE_RELOAD_SCRIPT_PATH,
   type Lifetime,
+  LineRecorder,
   languageVersions,
   lifetimeFor,
   notModified,
   outsideAfter,
   outsideInterception,
+  outsideLines,
   type PageOutcome,
   PRIVATE_NO_STORE,
   PublishedCache,
@@ -281,6 +282,8 @@ import {
   createDeveloperTools,
   developerToolsRefusal,
   keepReport,
+  keepReported,
+  type ReportedPage,
   TYPE_CHECK_IDLE_SECONDS,
   waitsForTypes,
 } from './developer-tools.ts'
@@ -492,7 +495,6 @@ import {
   ACTION_FORM_FIELD,
   ACTION_STEP_FIELD,
   ACTIONS_PATH,
-  type DeveloperReport,
   type InterceptedOperation,
   type InterceptPlace,
   isLivePlace,
@@ -3184,6 +3186,7 @@ export async function createServer(
         memoryMb: config.workspaceProcessMemoryMb,
         renderMs: config.workspaceRenderSeconds * 1000,
         siteRule: config.interceptIn !== undefined,
+        logLevel: config.logLevel,
         development: config.development,
         viteIslands: viteIslandsAddress(config),
         services: {
@@ -5234,16 +5237,22 @@ export async function createServer(
     intercepted: InterceptedOperation[]
     /** Story 805: which ran, in an editor's preview alone, and the report made of its page. */
     ran?: Set<AnyMiddleware>
-    reported?: { person: string; report: DeveloperReport }
+    reported?: ReportedPage
+    /** Story 803: what they write, where the page is drawn for its editor's developer tools. */
+    lines?: LineRecorder
   }
 
   /** The chain round an editor's preview, for the report of a developer render in it. */
   const previewChain = new AsyncLocalStorage<ChainRun>()
 
   /** Story 805: what the middleware did to the answer, which is known once its report is kept. */
-  async function reportMiddleware({ reported, personal }: ChainRun, response: Response) {
-    const route = reported?.report.route
-    if (!reported || !route) return
+  async function reportMiddleware(
+    reported: ReportedPage,
+    { personal }: ChainRun,
+    response: Response,
+  ) {
+    const { route } = reported.report
+    if (!route) return keepReported(db, reported)
     const control = response.headers.get('cache-control')
     const visitor = sentAfter(route.visitor, {
       personal:
@@ -5254,10 +5263,11 @@ export async function createServer(
       // A preview's page is private until a middleware says otherwise.
       ...(control && control !== PRIVATE_NO_STORE ? { cacheControl: control } : {}),
     })
-    if (visitor === route.visitor) return
-    // On the report itself, which is written once more when a type check it was made during is done.
-    reported.report.route = { ...route, visitor }
-    await changeDeveloperReport(db, reported.person, reported.report)
+    await keepReported(
+      db,
+      reported,
+      visitor === route.visitor ? undefined : { route: { ...route, visitor } },
+    )
   }
 
   /** Story 725: a stage's middleware at the request's place; crombolo's own handling outside it. */
@@ -5265,12 +5275,16 @@ export async function createServer(
     interceptIn(
       run.place,
       'the middleware',
-      () => askingAfter(work, afterMiddleware(run)),
+      () => {
+        const asking = () => askingAfter(work, afterMiddleware(run))
+        return run.lines ? run.lines.run(asking) : asking()
+      },
       run.intercepted,
       core.interception,
     )
 
-  const outsideChain = <T>(work: () => T): T => outsideInterception(() => outsideAfter(work))
+  const outsideChain = <T>(work: () => T): T =>
+    outsideInterception(() => outsideAfter(() => outsideLines(work)))
 
   /** Story 772: what a middleware gives `after()` has `site()`, and may send, as an action's has. */
   const afterMiddleware =
@@ -5546,7 +5560,8 @@ export async function createServer(
     url: URL,
     chain: MiddlewareSet,
   ): Promise<Response> {
-    const preview = Boolean(readCookie(request, PREVIEW_COOKIE) && (await editorOf(request)))
+    const editor = readCookie(request, PREVIEW_COOKIE) ? await editorOf(request) : undefined
+    const preview = editor !== undefined
     const run: ChainRun = {
       request,
       original: url,
@@ -5563,6 +5578,7 @@ export async function createServer(
       place: await requestPlace(request),
       intercepted: [],
       ...(preview ? { ran: new Set() } : {}),
+      ...(editor && drawnForTools(request, editor) ? { lines: new LineRecorder() } : {}),
     }
     const answer = () =>
       inMiddleware(run, () =>
@@ -5582,7 +5598,7 @@ export async function createServer(
       )
     try {
       const response = await (preview ? previewChain.run(run, answer) : answer())
-      if (run.reported) await reportMiddleware(run, response)
+      if (run.reported) await reportMiddleware(run.reported, run, response)
       return await answerIntercepted(finishChain(response, run), run.intercepted, carryIntercepted)
     } catch (error) {
       return middlewareFailure(request, url, error)
@@ -8970,21 +8986,20 @@ export async function createServer(
     at: { host: string; pathname: string },
     render: (developer: { developer?: true }) => Promise<DeveloperRenderResult>,
   ): Promise<RenderResult> {
-    const office =
-      editor && readCookie(request, PREVIEW_COOKIE) && mayBeFramed(request)
-        ? developerOffice(request, editor)
-        : undefined
+    const office = editor && drawnForTools(request, editor)
     if (!editor || !office) return render({})
-    const result = await render({ developer: true })
+    const run = previewChain.getStore()
+    const lines = run?.lines ?? new LineRecorder()
+    const result = await lines.run(() => render({ developer: true }))
     const shown = workspaceSiteScope.getStore()?.workspace
     const workspace = shown && (await new WorkspaceRepository(db).byId(shown.id))
-    const run = previewChain.getStore()
     const asked = new URL((siteRequestAsked.getStore() ?? request).url)
-    const report = await keepReport(
+    const reported = await keepReport(
       db,
       result,
       {
         principal: editor,
+        lines,
         page: reportedPage(page),
         versions: await versionsOf(request, page.content.key),
         types: reportTypes,
@@ -9003,9 +9018,23 @@ export async function createServer(
       },
       config,
     )
-    if (report) developerPages.set(request, { report: report.id, office })
-    if (report && run) run.reported = { person: editor.id, report }
+    if (reported) developerPages.set(request, { report: reported.report.id, office, reported })
+    if (reported && run) run.reported = reported
     return result
+  }
+
+  /** The back office whose developer tools a preview's page is drawn for; undefined for none. */
+  const drawnForTools = (request: Request, editor: Principal): string | undefined =>
+    readCookie(request, PREVIEW_COOKIE) && mayBeFramed(request)
+      ? developerOffice(request, editor)
+      : undefined
+
+  /** Story 803: logs something of a page once it is drawn, and among its lines where it has them. */
+  async function logOfPage(request: Request, write: () => void): Promise<void> {
+    const reported = developerPages.get(request)?.reported
+    if (!reported) return write()
+    await reported.lines.run(async () => write())
+    await keepReported(db, reported)
   }
 
   /** Story 805: how a page's address was matched and what a visitor there is sent. */
@@ -9032,7 +9061,7 @@ export async function createServer(
     )
 
   /** The developer renders answering a request now, for the script each carries (story 800). */
-  const developerPages = new WeakMap<Request, DeveloperPage>()
+  const developerPages = new WeakMap<Request, DeveloperPage & { reported: ReportedPage }>()
 
   const reportedPage = ({
     content,
@@ -9277,26 +9306,30 @@ export async function createServer(
           workspace: workspace?.name,
           ...(workspace ? { workspaceKey: workspace.key } : {}),
         }
-        const result = await interceptIn(
-          place,
-          `the developer tools, for the page ${address.pathname}`,
-          async () =>
-            renderer.renderModel(content, draft.culture, {
-              ...(await pageRequest(new Request(address))),
-              search: siteSearchFor(db, cache, undefined),
-              site: siteServicesFor(undefined),
-              preview: true,
-              developer: true,
-              actions: { place: actionPlaceField(true) },
-            }),
-          [],
-          core.interception,
+        const lines = new LineRecorder()
+        const result = await lines.run(() =>
+          interceptIn(
+            place,
+            `the developer tools, for the page ${address.pathname}`,
+            async () =>
+              renderer.renderModel(content, draft.culture, {
+                ...(await pageRequest(new Request(address))),
+                search: siteSearchFor(db, cache, undefined),
+                site: siteServicesFor(undefined),
+                preview: true,
+                developer: true,
+                actions: { place: actionPlaceField(true) },
+              }),
+            [],
+            core.interception,
+          ),
         )
-        return keepReport(
+        const reported = await keepReport(
           db,
           result,
           {
             principal,
+            lines,
             page: reportedPage(draft),
             versions: await versionsOf(request, content.key),
             types: reportTypes,
@@ -9312,6 +9345,7 @@ export async function createServer(
           },
           config,
         )
+        return reported?.report
       }
       if (!workspace) return work()
       const site = await workspaceSites.siteFor({ id: workspace.id, key: workspace.key })
@@ -9894,14 +9928,16 @@ export async function createServer(
         // rather than the snapshot generation it was imported from.
         const detail = renderer.inSource(result.error.stack ?? result.error.message)
         const reference = requestReference()
-        renderLog.error(
-          'Template error while rendering {name} ({key}), reference {reference}: {detail}',
-          {
-            name: result.content.name,
-            key: result.content.key,
-            reference,
-            detail,
-          },
+        await logOfPage(request, () =>
+          renderLog.error(
+            'Template error while rendering {name} ({key}), reference {reference}: {detail}',
+            {
+              name: result.content.name,
+              key: result.content.key,
+              reference,
+              detail,
+            },
+          ),
         )
         const described = renderer.describeError(result.error)
         return statusResponse(

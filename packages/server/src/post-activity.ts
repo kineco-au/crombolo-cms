@@ -9,12 +9,14 @@ import {
   namesASecret,
   type ReportFile,
   type ReportIntercepted,
+  type ReportLogs,
   type ReportPost,
   type ReportText,
 } from '@crombolo/common'
 import { hasAccessToSensitiveData } from '@crombolo/core'
 import {
   ContentTypeRepository,
+  changeScratchRecord,
   type Db,
   keepScratchRecord,
   type ScratchPlace,
@@ -25,6 +27,7 @@ import {
   UNLISTED_SCRATCH,
   type WorkspaceScope,
 } from '@crombolo/data'
+import { lineText } from '@crombolo/render'
 import { PASSWORD } from './entry-answers.ts'
 import { entryAccess } from './form-entries-api.ts'
 import { listedRecord } from './scratch-listed.ts'
@@ -62,6 +65,9 @@ interface KeptPost
   intercepted: Array<{ does: Said; shows?: Said; email?: Kept<ReportIntercepted['email']> }>
   made: Array<{ kind: string; name: Said }>
   queued: string[]
+  logs?: Omit<ReportLogs, 'lines'> & {
+    lines: Array<Omit<ReportLogs['lines'][number], 'text'> & { text: Said }>
+  }
 }
 
 // ------------------------------------------------------------------ what is kept
@@ -107,6 +113,9 @@ function decoded(text: string): string {
   }
 }
 
+/** Text as it is with the line ends and tabs that JSON, or an object logged, writes as letters. */
+const unescaped = (text: string) => text.replace(/\\[bfnrtv]/g, ' ')
+
 const APART = /[^\p{L}\p{N}]+/gu
 const lettersOf = (text: string) => text.toLowerCase().replace(APART, '')
 
@@ -115,7 +124,7 @@ export function holds(text: string, value: string): boolean {
   const wanted = lettersOf(value)
   const own = value.trim().toLowerCase()
   if (!own) return false
-  return [text, decoded(text)].some((one) => {
+  return [text, decoded(text), unescaped(text)].some((one) => {
     const said = one.toLowerCase()
     if (wanted.length >= 4) return lettersOf(said).includes(wanted)
     return (own.length > 1 && said.includes(own)) || said.split(APART).includes(own)
@@ -154,14 +163,17 @@ interface Posted {
   at: Date
 }
 
-/** A post as it is kept: every value held to its name, its size, and what the post has that is secret. */
+/**
+ * A post as it is kept: every value held to its name, its size, and what the post has that is
+ * secret; and its lines, asked for again once `after()` has written more.
+ */
 function keptPost(
   watched: WatchedPost,
   { action, fields, page, at }: Posted,
   { answer, status, location, message, errors = [] }: PostAnswer,
   records: readonly ScratchRecord[],
   aliases: ReadonlyMap<string, Level>,
-): KeptPost {
+): { post: KeptPost; logs(): NonNullable<KeptPost['logs']> } {
   const { asks, ofForm } = watched
   const secrets = new Set<string>()
   const answers = new Map<string, Level>()
@@ -212,13 +224,13 @@ function keptPost(
       : text
   }
   const isHeld = (text: string) => [...secrets].some((secret) => holds(text, secret))
-  const said = (given: string, sensitive?: Level): Said => {
+  const said = (given: string, sensitive?: Level, sized = cut): Said => {
     const text = withoutSecrets(given)
     if (isHeld(text)) return { is: WITHHELD }
     let level = sensitive
     for (const [value, its] of answers)
       if (level !== 'member' && holds(text, value)) level = higher(level, its)
-    return { is: cut(text), ...(level ? { sensitive: level } : {}) }
+    return { is: sized(text), ...(level ? { sensitive: level } : {}) }
   }
 
   const sent = new Map<string, KeptPost['sent'][number]>()
@@ -240,7 +252,17 @@ function keptPost(
       field.values.push({ $: 'file', name: value.name.slice(0, MOST_NAME), size: value.size })
   }
 
-  return {
+  const logs = () => {
+    const { lines, ...counts } = watched.lines.logs(
+      (line): Said =>
+        // One too long to be looked through may have anything in the rest of it.
+        line.length === undefined
+          ? said(line.text, undefined, (text) => lineText({ ...line, text }))
+          : { is: { $: 'large' } },
+    )
+    return { ...counts, lines }
+  }
+  const post: KeptPost = {
     id: watched.id,
     at: at.toISOString(),
     name: asks?.component ?? action,
@@ -281,6 +303,7 @@ function keptPost(
     }),
     queued: watched.queued.slice(0, MOST_LISTED),
   }
+  return { post, logs }
 }
 
 export interface PostToWatch {
@@ -306,7 +329,7 @@ export async function watchPost(
   const watched = new WatchedPost()
   watched.ofForm = ofForm
   const at = new Date()
-  const response = await watchingPost.run(watched, run)
+  const response = await watchingPost.run(watched, () => watched.lines.run(run))
   try {
     const answer = watched.answerWith(response)
     const here = place()
@@ -322,14 +345,23 @@ export async function watchPost(
       if (record) records.push(record)
     }
     const aliases = ofForm ? new Map<string, Level>() : await sensitiveAliases(db, workspace)
-    const data = keptPost(
+    const { post, logs } = keptPost(
       watched,
       { action, fields, page: await page(), at },
       answer,
       records,
       aliases,
     )
-    await keepScratchRecord(db, own, { kind: 'post', key: watched.id, data })
+    const record = () => ({
+      kind: 'post' as const,
+      key: watched.id,
+      data: { ...post, logs: logs() },
+    })
+    const { changes } = watched.lines
+    await keepScratchRecord(db, own, record())
+    watched.lines.keep = () =>
+      changeScratchRecord(db, own, record()).catch((error: Error) => failed(error))
+    if (watched.lines.changes !== changes) await watched.lines.keep()
     await trimScratchRecords(db, own, 'post', POSTS_KEPT)
   } catch (error) {
     failed(error as Error)
@@ -363,6 +395,14 @@ function shownPost(post: KeptPost, may: (level: Level) => boolean): ReportPost {
           : {}),
     })),
     made: post.made.map(({ kind, name }) => ({ kind, name: shown(name) })),
+    ...(post.logs
+      ? {
+          logs: {
+            ...post.logs,
+            lines: post.logs.lines.map(({ text, ...line }) => ({ ...line, text: shown(text) })),
+          },
+        }
+      : { logs: undefined }),
   }
 }
 

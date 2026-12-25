@@ -14,7 +14,7 @@ import {
   type JobRow,
   type JobState,
 } from '@crombolo/data'
-import { currentInterceptPlace, outsideAfter } from '@crombolo/render'
+import { currentInterceptPlace, outsideAfter, outsideLines } from '@crombolo/render'
 import { type Cron, isTimezone, nextOccurrence, parseCron } from './cron.ts'
 import { type EntryWork, keysIn } from './entry-work.ts'
 import { HeldSends, queueSends, type SendToQueue } from './held-sends.ts'
@@ -486,7 +486,8 @@ export function createJobRunner(options: {
     },
 
     wake() {
-      if (timer) void tick()
+      // Never the lines of the request that woke it.
+      if (timer) outsideLines(() => void tick())
     },
 
     state() {

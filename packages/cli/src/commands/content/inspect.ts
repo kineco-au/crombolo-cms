@@ -2,8 +2,47 @@ import type { DeveloperReport } from '@crombolo/core'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
+import { consoleAside } from '../../support/console-aside.ts'
 import { profileFlags } from '../../support/remote.ts'
 import { whereField } from '../../support/site-flags.ts'
+
+const LOGS_FIELD = {
+  name: 'logs',
+  type: 'object',
+  optional: true,
+  description: 'what the page logged, newest first, and how many lines there were',
+  fields: [
+    {
+      name: 'lines',
+      type: 'array',
+      items: {
+        type: 'object',
+        fields: [
+          { name: 'n', type: 'integer' },
+          { name: 'at', type: 'string' },
+          { name: 'level', type: 'string', description: 'info, warning or error' },
+          { name: 'text', type: 'string', description: 'an object where withheld or cut' },
+          { name: 'from', type: 'string', description: 'site or crombolo' },
+          {
+            name: 'drawing',
+            type: 'integer',
+            optional: true,
+            description: 'the id of the drawing whose code was running',
+          },
+          { name: 'middleware', type: 'string', optional: true },
+        ],
+      },
+    },
+    { name: 'site', type: 'integer', description: 'with Crombolo’s warnings and errors' },
+    { name: 'information', type: 'integer', description: 'Crombolo’s information lines' },
+    {
+      name: 'waiting',
+      type: 'boolean',
+      optional: true,
+      description: 'what after() was given has not all been run',
+    },
+  ],
+} as const
 
 /** What drew a page (story 799). */
 export default class ContentInspect extends BaseCommand {
@@ -12,6 +51,7 @@ export default class ContentInspect extends BaseCommand {
   static override description = [
     'Draws the page’s draft as preview does, for a visitor who is not signed in, and lists the components that drew it, nested as they sit on the page. One drawn many times in a list is one line with its count, and the first’s props. A prop or a property whose name reads as a password, token, secret or credential is withheld.',
     '--activity lists what you posted from your newest preview of it with the developer tools on, newest first: what each form or action was sent, what it answered, what was not performed, and the temporary records and jobs it made. A sensitive answer is withheld from someone who may not see one.',
+    '--logs lists what the page’s code wrote with console as it was drawn, and what those posts wrote, newest first, with Crombolo’s warnings and errors of them, each with the component or the post that wrote it. --everything adds Crombolo’s information lines. The newest two hundred of each are kept.',
     'It needs Code, and a site with the developer tools on: in development they are, and elsewhere CROMBOLO_DEVELOPER_TOOLS=true turns them on.',
     '--problems is a check for CI: it exits 20 where the page’s code has any. It waits for the type check, which runs in development, and says when types were not checked, as on any other site and in a workspace that changed the code.',
   ].join('\n\n')
@@ -20,6 +60,7 @@ export default class ContentInspect extends BaseCommand {
     '<%= config.bin %> content inspect /Home --data',
     '<%= config.bin %> content inspect /Home --workspace "Spring sale"',
     '<%= config.bin %> content inspect /Home --activity',
+    '<%= config.bin %> content inspect /Home --logs --everything',
     '<%= config.bin %> content inspect /Home --profile production -o json',
     '<%= config.bin %> content inspect /Home --timing',
     '<%= config.bin %> content inspect /Home --route',
@@ -42,6 +83,10 @@ export default class ContentInspect extends BaseCommand {
         'the values it and its blocks were given, where each came from, and what else it read',
     }),
     activity: Flags.boolean({ summary: 'what the posts of your newest preview of it did' }),
+    logs: Flags.boolean({ summary: 'what it and those posts logged' }),
+    everything: Flags.boolean({
+      summary: 'with --logs or -o json, Crombolo’s information lines as well',
+    }),
     timing: Flags.boolean({
       summary: 'what its time went on: each component, slowest first, and the lookups it made',
     }),
@@ -195,9 +240,11 @@ export default class ContentInspect extends BaseCommand {
             { name: 'intercepted', type: 'array', description: 'what was not performed' },
             { name: 'made', type: 'array', description: 'its temporary records' },
             { name: 'queued', type: 'array', description: 'its jobs, by name' },
+            { ...LOGS_FIELD, description: 'what it logged, as the page’s logs' },
           ],
         },
       },
+      LOGS_FIELD,
       {
         name: 'timing',
         type: 'object',
@@ -393,8 +440,13 @@ export default class ContentInspect extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(ContentInspect)
-    const [{ jsonOf, workSite, workspaceNamed }, { hasProblems, PARTS, pageLine, partsAsked }] =
-      await Promise.all([import('../../support/work-site.ts'), import('../../support/inspect.ts')])
+    const [
+      { jsonOf, workSite, workspaceNamed },
+      { hasProblems, PARTS, pageLine, partsAsked, withoutInformation },
+    ] = await Promise.all([
+      import('../../support/work-site.ts'),
+      import('../../support/inspect.ts'),
+    ])
     const site = await workSite(flags)
     try {
       if (!site.offers('content-inspect'))
@@ -407,17 +459,20 @@ export default class ContentInspect extends BaseCommand {
         ...(flags.culture ? { culture: flags.culture } : {}),
         ...(flags.problems ? { types: 'settled' } : {}),
       }).toString()
-      const response = await site.call(
-        'POST',
-        `inspect/${encodeURIComponent(args.page)}${asked && `?${asked}`}`,
-        undefined,
-        inOne ? { 'crombolo-workspace': inOne.key } : {},
-      )
+      const ask = () =>
+        site.call(
+          'POST',
+          `inspect/${encodeURIComponent(args.page)}${asked && `?${asked}`}`,
+          undefined,
+          inOne ? { 'crombolo-workspace': inOne.key } : {},
+        )
+      const response = await (site.kind === 'local' ? consoleAside(ask) : ask())
       if (response.status === 403) {
         const said = (await response.clone().json()) as { code?: string; title?: string }
         if (said.code === 'turned-off') throw new CliError('refused', said.title as string)
       }
-      const report = await jsonOf<DeveloperReport>(response)
+      const all = await jsonOf<DeveloperReport>(response)
+      const report = flags.everything ? all : withoutInformation(all)
       if (flags.problems && !report.problems)
         throw new CliError(
           'refused',

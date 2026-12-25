@@ -19,7 +19,7 @@ const LEAST = { side: 320, bottom: 160 }
 const PAGE_LEAST = 240
 const STEP = 16
 
-/** The panel's place, its sizes and *Select on hover*, as this browser keeps them. */
+/** The panel's place, its sizes, *Select on hover* and *Show everything*, as this browser keeps them. */
 export function storedPanel(storage = globalThis.localStorage) {
   let kept = {}
   try {
@@ -33,6 +33,7 @@ export function storedPanel(storage = globalThis.localStorage) {
     width: size('width'),
     height: size('height'),
     hover: kept.hover === true,
+    everything: kept.everything === true,
   }
 }
 

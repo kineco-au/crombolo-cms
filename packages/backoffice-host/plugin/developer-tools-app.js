@@ -100,6 +100,11 @@ export default class CromboloDeveloperToolsElement extends UmbLitElement {
         kept.hover = hover
         model.storePanel(kept)
       },
+      everything: kept.everything,
+      keepEverything: (everything) => {
+        kept.everything = everything
+        model.storePanel(kept)
+      },
     })
     this.#panel = new DeveloperToolsPanel({
       state: this.#state,

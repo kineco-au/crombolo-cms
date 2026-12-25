@@ -12,6 +12,7 @@ import { activityTool } from './developer-tools-activity.js'
 import { componentsTool } from './developer-tools-components.js'
 import { dataTool } from './developer-tools-data.js'
 import { headTool } from './developer-tools-head.js'
+import { logsTool } from './developer-tools-logs.js'
 import { clampSize, limitsOf, PLACES, sizeForKey, storePanel } from './developer-tools-model.js'
 import { problemsTool } from './developer-tools-problems.js'
 import { routeTool } from './developer-tools-route.js'
@@ -23,6 +24,7 @@ export const TOOLS = [
   componentsTool,
   dataTool,
   activityTool,
+  logsTool,
   timingTool,
   routeTool,
   problemsTool,
@@ -59,6 +61,11 @@ export class DeveloperToolsPanel {
    */
   constructor({ state, kept, preview, closed, reload }) {
     this.#state = state
+    state.showTool = (id) => {
+      this.#tool = TOOLS.find((tool) => tool.id === id) ?? this.#tool
+      this.draw()
+      this.#root?.querySelector('[role="tab"][tabindex="0"]')?.focus()
+    }
     this.#kept = kept
     this.#preview = preview
     this.#closed = closed

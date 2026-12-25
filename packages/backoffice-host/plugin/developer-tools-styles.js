@@ -107,6 +107,24 @@ export const PANEL_STYLES = `
   .part { padding: 8px 12px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
   .part .sec { margin-bottom: 4px; }
   .part .kv { padding: 0; }
+  .fb.last { margin-left: auto; }
+  .fb.switch[aria-checked='true'] .sw { background: #2fa56a; }
+  .fb.switch[aria-checked='true'] .sw i { left: 14px; }
+  .logged { margin: 0; padding: 0; list-style: none; overflow: hidden; }
+  .logged li { display: grid; grid-template-columns: 76px 1fr; gap: 10px; align-items: baseline;
+    padding: 8px 12px; border-top: 1px solid var(--line); }
+  .logged li:first-child { border-top: 0; }
+  .logged li > div { min-width: 0; }
+  .logged li.sel { background: color-mix(in srgb, var(--accent) 14%, var(--card));
+    box-shadow: inset 3px 0 0 var(--accent); }
+  .wrote { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .when { font-size: 13px; color: var(--soft); overflow-wrap: anywhere; }
+  .level { padding: 1px 10px; border-radius: 999px; font-size: 12px; font-weight: 700;
+    background: #e9ded5; color: #4a2c1f; }
+  .level.warning { background: #fdf1d6; color: #5c4600; }
+  .level.error { background: #fbe3e0; color: #7a1f14; }
+  .link { padding: 0; border: 0; background: none; font-weight: 700; text-align: left;
+    text-decoration: underline; color: var(--uui-color-interactive, #8f3a20); }
   .held { display: flex; justify-content: space-between; gap: 10px; }
   .held a { flex: none; font-weight: 700; }
   .kv a { font-weight: 700; }

@@ -4,11 +4,15 @@
  */
 import {
   type DeveloperReport,
+  isInformation,
+  LINES_KEPT,
   type ReportComponent,
   type ReportDrawing,
   type ReportFile,
   type ReportHeadEntry,
   type ReportHeadMissing,
+  type ReportLine,
+  type ReportLogs,
   type ReportLookup,
   type ReportLookups,
   type ReportPost,
@@ -25,6 +29,7 @@ export const PARTS = {
   components: (report, width) => componentLines(report.components, width),
   data: (report, width) => dataLines(report, width),
   activity: (report, width) => activityLines(report.activity ?? [], width),
+  logs: (report, width) => logLines(report, width),
   timing: (report, width) => timingLines(report, width),
   route: (report) => routeLines(report),
   problems: (report) => problemLines(report),
@@ -189,6 +194,8 @@ const answered = ({ answer, location, message, errors, status }: ReportPost): st
   return `${answer === 'threw' ? 'Threw' : 'Refused'} ${status}${why.length > 0 ? `  ${why.join(', ')}` : ''}`
 }
 
+const clock = (at: string) => new Date(at).toLocaleTimeString('en-GB', { timeStyle: 'medium' })
+
 /** What each post did, newest first. */
 function activityLines(posts: readonly ReportPost[], width: number): string[] {
   if (posts.length === 0) return ['  No posts yet.']
@@ -213,7 +220,7 @@ function activityLines(posts: readonly ReportPost[], width: number): string[] {
       ],
       ['Queued', post.queued.map((name) => `Job ${name}`)],
     ]
-    const at = new Date(post.at).toLocaleTimeString('en-GB', { timeStyle: 'medium' })
+    const at = clock(post.at)
     return [
       cut(`  ${at}  ${post.name}  ${answered(post)}`, width),
       ...parts.flatMap(([title, lines]) =>
@@ -223,6 +230,66 @@ function activityLines(posts: readonly ReportPost[], width: number): string[] {
       ),
     ]
   })
+}
+
+/** The report with Crombolo's information lines left out of every part, but not of the counts. */
+export function withoutInformation(report: DeveloperReport): DeveloperReport {
+  const less = (logs: ReportLogs): ReportLogs => ({
+    ...logs,
+    lines: logs.lines.filter((line) => !isInformation(line)),
+  })
+  return {
+    ...report,
+    ...(report.logs ? { logs: less(report.logs) } : {}),
+    ...(report.activity
+      ? {
+          activity: report.activity.map((post) =>
+            post.logs ? { ...post, logs: less(post.logs) } : post,
+          ),
+        }
+      : {}),
+  }
+}
+
+const LEVEL_WORDS = { info: 'Info', warning: 'Warning', error: 'Error' } as const
+
+/** What the page and its posts logged, newest first, each with what wrote it. */
+function logLines({ logs, activity = [], components }: DeveloperReport, width: number): string[] {
+  if (!logs) return ['  This site needs a newer crombolo to say what a page logged.']
+  const all: Array<{ line: ReportLine; post?: ReportPost }> = [
+    ...logs.lines.map((line) => ({ line })),
+    ...activity.flatMap((post) => (post.logs?.lines ?? []).map((line) => ({ line, post }))),
+  ].sort((a, b) => Date.parse(b.line.at) - Date.parse(a.line.at) || b.line.n - a.line.n)
+  const newest = (information: boolean) =>
+    all.filter(({ line }) => isInformation(line) === information).slice(0, LINES_KEPT)
+  const [site, information] = [newest(false), newest(true)]
+  const kept = new Set([...site, ...information])
+  const sources = [logs, ...activity.flatMap((post) => (post.logs ? [post.logs] : []))]
+  const of = sources.reduce(
+    (sum, one) => sum + one.site + (information.length > 0 ? one.information : 0),
+    0,
+  )
+  if (kept.size === 0) return ['  Nothing logged.']
+  const by = ({ from, drawing, middleware }: ReportLine, post: ReportPost | undefined) => {
+    const wrote = post
+      ? `${post.name}, posted ${clock(post.at)}`
+      : from === 'crombolo'
+        ? undefined
+        : (componentOf(components, drawing)?.name ?? middleware)
+    return [from === 'crombolo' ? 'Crombolo' : undefined, wrote].filter(Boolean).join(', ')
+  }
+  return [
+    ...(of > kept.size ? [`  The newest ${kept.size} of ${of}`] : []),
+    ...all
+      .filter((one) => kept.has(one))
+      .map(({ line, post }) => {
+        const at = `${clock(line.at)}.${line.at.slice(20, 23)}`
+        const wrote = by(line, post)
+        const start = `  ${at}  ${LEVEL_WORDS[line.level].padEnd(7)}  `
+        const end = wrote ? `  ${wrote}` : ''
+        return `${start}${cut(said(line.text), Math.max(20, width - start.length - end.length))}${end}`
+      }),
+  ]
 }
 
 const inQuotes = (text: string) =>

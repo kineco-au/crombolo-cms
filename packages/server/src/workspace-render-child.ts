@@ -21,6 +21,7 @@
  * says what its routes and middleware would be with files changed.
  * Story 771: `middleware` runs one of its own middleware, answered by `middled` and `route-over`;
  * each `next()` goes to the node as `middleware-next`, answered by `middleware-nexted`.
+ * Story 803: a call with `logs` has what its code writes sent as `logged`, all of it before its answer.
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks'
@@ -54,7 +55,9 @@ import {
   type RenderRequest,
   type RequestMember,
   requestScope,
+  sendingLines,
   setActionFormSigner,
+  type WrittenLines,
 } from '@crombolo/render'
 import {
   createMediaSource,
@@ -63,6 +66,7 @@ import {
 } from './adapters/documents.ts'
 import { refuseHeadersAfter } from './after.ts'
 import { type ActionPost, type PostAsks, postAsks, runPosted } from './form-posts.ts'
+import { configureLinesAlone } from './logging.ts'
 import { requestCookies } from './middleware.ts'
 import { revivedNode } from './scratch-pages.ts'
 import { formSigningSecret } from './signing.ts'
@@ -137,6 +141,8 @@ export interface ChildInit {
   services: ServicesInit
   /** Story 727: the site's config gives a rule for where to intercept, which the node asks. */
   siteRule?: boolean
+  /** The least severe event the site logs. */
+  logLevel?: Parameters<typeof configureLinesAlone>[0]
   /** The manifest Main's pages name where Vite builds its islands (story 755). */
   viteIslands?: string
 }
@@ -177,6 +183,7 @@ export interface ChildAct {
   revision: string
   /** Story 802: whether the post is watched, and so told what its form asks. */
   watched?: true
+  logs?: true
 }
 
 /** What an action answered, as plain values. */
@@ -220,6 +227,13 @@ export interface ChildRender {
   /** Story 726: the page as the visit's scratch store has it, and its address. */
   node?: PublishedNode
   url?: string
+  logs?: true
+}
+
+/** Story 803: what the code of a call has written since it last said. */
+export interface ChildLogged extends WrittenLines {
+  type: 'logged'
+  id: number
 }
 
 /** Story 755: its views brought up to date, for a file of them another node was asked for. */
@@ -291,6 +305,7 @@ export type ChildAnswer =
   | ChildNext
   | ChildMiddled
   | ChildActed
+  | ChildLogged
   | ChildAfterAsked
   | ChildAfterRan
   | { type: 'ready' }
@@ -332,8 +347,34 @@ let nextCall = 1
 /** The generations whose islands the node is building. */
 const building = new Map<string, () => void>()
 
-const send = (answer: ChildAnswer) => process.send?.(answer)
-const afters = createChildAfters(send)
+/** What sends the lines a call has written so far, by its id. */
+const unsent = new Map<number, () => void>()
+
+const send = (answer: ChildAnswer) => {
+  if ('id' in answer && answer.type !== 'logged') unsent.get(answer.id)?.()
+  return process.send?.(answer)
+}
+
+/** Runs the code of a call, sending what it writes where that is asked for. */
+async function logged<T>(
+  { id, logs }: { id: number; logs?: true },
+  run: () => Promise<T>,
+): Promise<T> {
+  if (!logs) return run()
+  try {
+    return await sendingLines(
+      (lines) => void send({ type: 'logged', id, ...lines }),
+      (flush) => {
+        unsent.set(id, flush)
+        return run()
+      },
+    )
+  } finally {
+    unsent.delete(id)
+  }
+}
+
+const afters = createChildAfters(send, logged)
 const bodies = createBodies(send)
 
 /** One call of the site's services, made on the node for the page rendering here. */
@@ -361,6 +402,7 @@ async function init(message: ChildInit) {
   db = await connect({ dialect: message.dialect, file: message.sqliteFile, poolSize: 2 })
   workspace = message.workspace
   siteRule = message.siteRule === true
+  configureLinesAlone(message.logLevel ?? 'info')
   schema = {
     nodeState: message.nodeState,
     nodeId: message.nodeId,
@@ -461,14 +503,17 @@ async function render(message: ChildRender) {
     const intercepted: InterceptedOperation[] = []
     const draw = () =>
       drawing.run(message.id, () => renderer.renderModel(content, message.culture, request))
-    const result = await (message.place
-      ? interceptionScope(
-          processInterceptionScope(placeHere(message.place), intercepted, siteRule, (call) =>
-            ask(message.id, call),
-          ),
-          draw,
-        )
-      : draw())
+    const { place: at } = message
+    const result = await logged(message, () =>
+      at
+        ? interceptionScope(
+            processInterceptionScope(placeHere(at), intercepted, siteRule, (call) =>
+              ask(message.id, call),
+            ),
+            draw,
+          )
+        : draw(),
+    )
     const answer: ChildAnswer = { type: 'rendered', id: message.id, status: result.status }
     if (result.status === 'ok' || result.status === 'outcome') {
       answer.personal = result.personal
@@ -611,18 +656,20 @@ const middleware = createChildMiddleware({
       site,
       ...(page ? { page } : {}),
       scoped: (run) =>
-        interceptionScope(
-          processInterceptionScope(placeHere(message.place), intercepted, siteRule, (call) =>
-            ask(message.id, call),
-          ),
-          () =>
-            afters.within(message.id, run, (work) =>
-              requestScope(
-                { headers: new Headers(headers), ...(address ? { address } : {}), host },
-                site,
-                work,
-              ),
+        logged(message, () =>
+          interceptionScope(
+            processInterceptionScope(placeHere(message.place), intercepted, siteRule, (call) =>
+              ask(message.id, call),
             ),
+            () =>
+              afters.within(message.id, run, (work) =>
+                requestScope(
+                  { headers: new Headers(headers), ...(address ? { address } : {}), host },
+                  site,
+                  work,
+                ),
+              ),
+          ),
         ),
     }
   },
@@ -707,14 +754,14 @@ async function act(message: ChildAct) {
     let result: unknown
     try {
       // Story 725: what it wraps is intercepted where it was posted from; the node logs each.
-      result = await interceptionScope(
-        processInterceptionScope(
-          placeHere({ preview: message.preview, workspace: message.workspace }),
-          intercepted,
-          siteRule,
-          (call) => ask(message.id, call),
-        ),
-        () =>
+      const scope = processInterceptionScope(
+        placeHere({ preview: message.preview, workspace: message.workspace }),
+        intercepted,
+        siteRule,
+        (call) => ask(message.id, call),
+      )
+      result = await logged(message, () =>
+        interceptionScope(scope, () =>
           requestScope(
             {
               headers,
@@ -733,6 +780,7 @@ async function act(message: ChildAct) {
                 }),
               ),
           ),
+        ),
       )
     } catch (error) {
       if (!isOutcome(error)) throw error

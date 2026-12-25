@@ -4,6 +4,7 @@
  * docs/rendering.md, "What drew a page".
  */
 import type { ReportPost } from './developer-activity.ts'
+import type { ReportLogs } from './developer-logs.ts'
 import type { MiddlewareStage } from './middleware.ts'
 import type { ReportHead } from './report-head.ts'
 import type { ReportProblem, ReportProblems } from './report-problems.ts'
@@ -232,6 +233,8 @@ export interface DeveloperReport {
   data?: ReportData
   /** What the posts of the page's newest preview did, newest first: added as it is read, never kept. */
   activity?: ReportPost[]
+  /** What its code logged, and Crombolo of it (story 803). */
+  logs?: ReportLogs
   timing?: ReportTiming
   route?: ReportRoute
   /** What is wrong with its code (story 806). */

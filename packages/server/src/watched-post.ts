@@ -5,6 +5,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { type InterceptedOperation, isOutcome, type ReportPost } from '@crombolo/common'
 import type { ScratchKind } from '@crombolo/data'
+import { LineRecorder } from '@crombolo/render'
 import type { PostAsks } from './form-posts.ts'
 
 /** What it answered, in the action's own words. */
@@ -23,6 +24,9 @@ function ofResponse(response: Response): PostAnswer {
   return { answer: answerOf(status), status, ...(location ? { location } : {}) }
 }
 
+/** What the lines of one post come to, in characters (story 803). */
+const MOST_LINES = 40_000
+
 /** One post, told of what it does as it does it. */
 export class WatchedPost {
   /** The key of its record, which is there once it has been answered. */
@@ -34,6 +38,8 @@ export class WatchedPost {
   intercepted: readonly InterceptedOperation[] = []
   readonly made: Array<{ kind: ScratchKind; key: string }> = []
   readonly queued: string[] = []
+  /** What it writes, what it gives `after()` included. */
+  readonly lines = new LineRecorder(MOST_LINES)
   #answer: PostAnswer | undefined
 
   answered(answer: unknown): void {

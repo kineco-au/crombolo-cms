@@ -6715,9 +6715,135 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              {
+                "name": "logs",
+                "type": "object",
+                "description": "what it logged, as the page’s logs",
+                "fields": [
+                  {
+                    "name": "lines",
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "fields": [
+                        {
+                          "name": "n",
+                          "type": "integer"
+                        },
+                        {
+                          "name": "at",
+                          "type": "string"
+                        },
+                        {
+                          "name": "level",
+                          "type": "string",
+                          "description": "info, warning or error"
+                        },
+                        {
+                          "name": "text",
+                          "type": "string",
+                          "description": "an object where withheld or cut"
+                        },
+                        {
+                          "name": "from",
+                          "type": "string",
+                          "description": "site or crombolo"
+                        },
+                        {
+                          "name": "drawing",
+                          "type": "integer",
+                          "description": "the id of the drawing whose code was running"
+                        },
+                        {
+                          "name": "middleware",
+                          "type": "string"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "name": "site",
+                    "type": "integer",
+                    "description": "with Crombolo’s warnings and errors"
+                  },
+                  {
+                    "name": "information",
+                    "type": "integer",
+                    "description": "Crombolo’s information lines"
+                  },
+                  {
+                    "name": "waiting",
+                    "type": "boolean",
+                    "description": "what after() was given has not all been run"
+                  }
+                ]
               }
             ]
           }
+        },
+        {
+          "name": "logs",
+          "type": "object",
+          "description": "what the page logged, newest first, and how many lines there were",
+          "fields": [
+            {
+              "name": "lines",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "fields": [
+                  {
+                    "name": "n",
+                    "type": "integer"
+                  },
+                  {
+                    "name": "at",
+                    "type": "string"
+                  },
+                  {
+                    "name": "level",
+                    "type": "string",
+                    "description": "info, warning or error"
+                  },
+                  {
+                    "name": "text",
+                    "type": "string",
+                    "description": "an object where withheld or cut"
+                  },
+                  {
+                    "name": "from",
+                    "type": "string",
+                    "description": "site or crombolo"
+                  },
+                  {
+                    "name": "drawing",
+                    "type": "integer",
+                    "description": "the id of the drawing whose code was running"
+                  },
+                  {
+                    "name": "middleware",
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "site",
+              "type": "integer",
+              "description": "with Crombolo’s warnings and errors"
+            },
+            {
+              "name": "information",
+              "type": "integer",
+              "description": "Crombolo’s information lines"
+            },
+            {
+              "name": "waiting",
+              "type": "boolean",
+              "description": "what after() was given has not all been run"
+            }
+          ]
         },
         {
           "name": "timing",
@@ -7107,6 +7233,16 @@
           "name": "--activity",
           "type": "boolean",
           "description": "what the posts of your newest preview of it did"
+        },
+        {
+          "name": "--logs",
+          "type": "boolean",
+          "description": "what it and those posts logged"
+        },
+        {
+          "name": "--everything",
+          "type": "boolean",
+          "description": "with --logs or -o json, Crombolo’s information lines as well"
         },
         {
           "name": "--timing",

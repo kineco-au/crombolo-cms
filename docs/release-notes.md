@@ -40,6 +40,11 @@ point at `docs/stories/`.
   made. `crombolo content inspect <page> --activity` prints the same. Only your own, only while the tools are on, and gone with
   the preview's temporary records. A password is never kept, and a sensitive answer reads *Withheld* to someone who may not
   see one. No migration. `docs/actions.md`, "What a preview's posts did".
+- **What a page and its actions logged (803).** *Logs*, a tab of the developer tools, lists what a page's code and the posts from
+  its preview wrote with `console`, with Crombolo's warnings and errors of them, each by the component or the post that wrote
+  it; *Show everything* adds Crombolo's information lines. `crombolo content inspect <page> --logs` prints the same, with
+  `--everything` for those. The log and the server's output are as they were. In a site folder, `content inspect` now sends
+  what the page's code prints to stderr, so that `-o json` is only the answer. No migration. `docs/logging.md`, "What a preview logged".
 - **What a page's head says (807).** *Head*, a tab of the developer tools, lists a page's title, description, canonical address,
   the addresses of its other languages, sharing tags and structured data, each with the component that wrote it, and first what is
   missing: any of the first three, a language with no link to it, and structured data that does not parse, with the line it stops

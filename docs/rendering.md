@@ -1949,6 +1949,8 @@ one: Main's preview and a workspace's.
   and the dictionary items, those with no words in the page's language marked. With a block selected in the tree it is that
   block's values and its settings; with a list of blocks, each one's.
 - **Activity** is what the preview's posts did ([`actions.md`](actions.md), "What a preview's posts did").
+- **Logs** is what the page and those posts logged ([`logging.md`](logging.md), "What a preview logged"; story 803). A line's
+  component is selected in the tree, and its post opened in *Activity*.
 - **Timing** is what the page's time went on (story 804). A row opened lists its lookups, and each drawing of a list's component.
 - **Route** is how the page's address was answered, and what a visitor there is sent (story 805).
 - ***Pick from page*** selects the component under a click, and the page's own links and buttons do nothing. ***Select on

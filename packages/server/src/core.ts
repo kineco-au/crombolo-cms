@@ -50,6 +50,7 @@ import {
   islandTransform,
   MEMBER_EXTERNAL_SIGN_IN_PATH,
   MediaCache,
+  outsideLines,
   PublishedCache,
   Renderer,
   recordIntercepted,
@@ -825,9 +826,11 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
    */
   const wake = (work: JobWake) => {
     if (runsJobs(config)) {
-      if (work === 'events') dispatcher.nudge()
-      else if (work === 'search') jobs.kickSearchIndexing()
-      else wakeRunners()
+      outsideLines(() => {
+        if (work === 'events') dispatcher.nudge()
+        else if (work === 'search') jobs.kickSearchIndexing()
+        else wakeRunners()
+      })
       return
     }
     // Told once of what is left together, as a merge's many pages are (story 615).

@@ -12,7 +12,10 @@ import {
   treeOf,
 } from './developer-tools-model.js'
 
-const aWhile = () => new Promise((resolve) => setTimeout(resolve, 1000))
+/** How long apart what `after()` has yet to write is asked for: some 30 seconds in all. */
+const ASKED_AGAIN = [500, 1000, 2000, 4000, 8000, 15000]
+
+const aWhile = (ms = 1000) => new Promise((resolve) => setTimeout(resolve, ms))
 
 export class DeveloperToolsState {
   /** The page's report; the last one until the next is read. */
@@ -30,6 +33,12 @@ export class DeveloperToolsState {
   posts = []
   openedPosts = new Map()
 
+  /** What Logs shows: one level or all of them, and Crombolo's information lines too. */
+  level = undefined
+  everything = false
+  /** Shows a tool by its id, given by the panel. */
+  showTool = () => {}
+
   #page
   #read
   #readPosts
@@ -38,6 +47,10 @@ export class DeveloperToolsState {
   #wait
   #asked = undefined
   #pointed = undefined
+  #keepEverything
+  #line = undefined
+  /** Whatever waits for lines now; anything before it has been let go of. */
+  #awaited = undefined
 
   /**
    * @param {{
@@ -45,11 +58,14 @@ export class DeveloperToolsState {
    *   read: (id: string) => Promise<any>,
    *   readPosts?: (workspace: string) => Promise<any[]>,
    *   changed: () => void,
-   *   wait?: () => Promise<void>,
+   *   wait?: (ms?: number) => Promise<void>,
    *   hover?: boolean,
    *   keepHover?: (on: boolean) => void,
-   * }} options `page` as `pageIn` answers it; `keepHover` remembers *Select on hover*;
-   *   `wait` passes the time between two readings of a report still being made
+   *   everything?: boolean,
+   *   keepEverything?: (on: boolean) => void,
+   * }} options `page` as `pageIn` answers it; `keepHover` remembers *Select on hover*, and
+   *   `keepEverything` *Show everything*; `wait` passes the time between two readings of a report
+   *   still being made, or of lines still being written
    */
   constructor({
     page,
@@ -58,6 +74,8 @@ export class DeveloperToolsState {
     changed,
     hover = false,
     keepHover = () => {},
+    everything = false,
+    keepEverything = () => {},
     wait = aWhile,
   }) {
     this.#page = page
@@ -65,6 +83,8 @@ export class DeveloperToolsState {
     this.#readPosts = readPosts
     this.#changed = changed
     this.#keepHover = keepHover
+    this.everything = everything
+    this.#keepEverything = keepEverything
     this.#wait = wait
     this.mode = hover ? 'hover' : 'off'
   }
@@ -112,6 +132,13 @@ export class DeveloperToolsState {
 
   /** The page in the frame has posted, or has been drawn again: what its posts did is read. */
   async posted() {
+    const own = {}
+    this.#awaited = own
+    await this.#readPostsHere()
+    if (this.#awaited === own) void this.#awaitLines(own, this.#asked)
+  }
+
+  async #readPostsHere() {
     const { report } = this
     const asked = this.#asked
     if (!report) return
@@ -119,6 +146,51 @@ export class DeveloperToolsState {
     if (!posts || this.#asked !== asked) return
     this.posts = posts
     this.#changed()
+  }
+
+  /** What `after()` writes comes once the page is here: it is read until there is no more to come. */
+  async #awaitLines(own, id) {
+    const over = () => this.#awaited !== own || this.#asked !== id
+    for (const ms of ASKED_AGAIN) {
+      const { report } = this
+      if (!report?.logs?.waiting && !this.posts.some(({ logs }) => logs?.waiting)) return
+      await this.#wait(ms)
+      if (over()) return
+      if (report?.logs?.waiting) {
+        const now = await this.#read(id).catch(() => undefined)
+        if (over()) return
+        if (now) this.report.logs = now.logs
+        this.#changed()
+      }
+      await this.#readPostsHere()
+      if (over()) return
+    }
+  }
+
+  showLevel(level) {
+    this.level = level
+    this.#changed()
+  }
+
+  /** *Show everything*, which this browser remembers. */
+  showEverything(on) {
+    this.everything = on
+    this.#keepEverything(on)
+    this.#changed()
+  }
+
+  /** Selects the component that wrote a line, and the line with it. */
+  selectLine(id, key) {
+    this.#line = id
+    this.select(key)
+  }
+
+  lineSelected = (id, key) => key !== undefined && id === this.#line && key === this.selectedKey
+
+  /** Shows what a post did, in Activity. */
+  showPost(id) {
+    this.openedPosts.set(id, true)
+    this.showTool('activity')
   }
 
   openPost(id, open) {

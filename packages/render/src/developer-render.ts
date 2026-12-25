@@ -113,6 +113,15 @@ function current(): Frame | undefined {
 /** Whether what is drawn here is recorded. */
 export const isDeveloperRender = (): boolean => current() !== undefined
 
+/** The numbers of the drawings whose code is running here, the innermost first. */
+export function drawingsHere(): number[] {
+  const frame = current()
+  const all: number[] = []
+  for (let entry = frame?.entry; entry; entry = frame?.drawing.entries[(entry.by ?? 0) - 1])
+    all.push(entry.id)
+  return all
+}
+
 /** What the developer render under way here has read; undefined where nobody asked for one. */
 export const currentReads = (): DrawnReads | undefined => current()?.drawing.reads
 

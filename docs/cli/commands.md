@@ -3636,7 +3636,7 @@ crombolo content history show /Home 1042 --diff
 What drew a page: its components, their files, props and times, and its data. Changes nothing.
 
 ```
-crombolo content inspect <page> [--profile <profile>] [--env <env>] [--workspace <workspace>] [--culture <culture>] [--components] [--data] [--activity] [--timing] [--route] [--problems] [--head]
+crombolo content inspect <page> [--profile <profile>] [--env <env>] [--workspace <workspace>] [--culture <culture>] [--components] [--data] [--activity] [--logs] [--everything] [--timing] [--route] [--problems] [--head]
 ```
 
 | Argument | Type | What it is |
@@ -3649,6 +3649,8 @@ crombolo content inspect <page> [--profile <profile>] [--env <env>] [--workspace
 | `--components` | boolean | The components that drew it, which is the default. |
 | `--data` | boolean | The values it and its blocks were given, where each came from, and what else it read. |
 | `--activity` | boolean | What the posts of your newest preview of it did. |
+| `--logs` | boolean | What it and those posts logged. |
+| `--everything` | boolean | With --logs or -o json, Crombolo’s information lines as well. |
 | `--timing` | boolean | What its time went on: each component, slowest first, and the lookups it made. |
 | `--route` | boolean | How its address was answered, and what a visitor there is sent. |
 | `--problems` | boolean | Type errors, missing components and dictionary items with no words; exits 20 for any. |
@@ -3661,6 +3663,7 @@ crombolo content inspect /Home
 crombolo content inspect /Home --data
 crombolo content inspect /Home --workspace "Spring sale"
 crombolo content inspect /Home --activity
+crombolo content inspect /Home --logs --everything
 crombolo content inspect /Home --profile production -o json
 crombolo content inspect /Home --timing
 crombolo content inspect /Home --route
@@ -3727,6 +3730,30 @@ crombolo content inspect /Home --head
   - `intercepted` (array of string)
   - `made` (array of string)
   - `queued` (array of string)
+  - `logs` (object)
+    - `lines` (array of object)
+      - `n` (integer)
+      - `at` (string)
+      - `level` (string)
+      - `text` (string)
+      - `from` (string)
+      - `drawing` (integer)
+      - `middleware` (string)
+    - `site` (integer)
+    - `information` (integer)
+    - `waiting` (boolean)
+- `logs` (object)
+  - `lines` (array of object)
+    - `n` (integer)
+    - `at` (string)
+    - `level` (string)
+    - `text` (string)
+    - `from` (string)
+    - `drawing` (integer)
+    - `middleware` (string)
+  - `site` (integer)
+  - `information` (integer)
+  - `waiting` (boolean)
 - `timing` (object)
   - `lookups` (array of object)
     - `by` (integer)

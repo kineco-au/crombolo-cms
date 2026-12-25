@@ -317,6 +317,22 @@ export async function keepScratchRecord(
   await touchScratchVisit(db, at.visit, now)
 }
 
+/** Writes a record's new state where it still is: one that has gone stays gone, and no visit is seen for it. */
+export async function changeScratchRecord(
+  db: Db,
+  at: Pick<ScratchPlace, 'visit' | 'workspace'>,
+  { kind, key, data }: { kind: ScratchKind; key: string; data: unknown },
+): Promise<void> {
+  await db.q
+    .updateTable('scratch_record')
+    .set({ data: JSON.stringify(data) })
+    .where('visit', '=', at.visit)
+    .where('workspace', '=', at.workspace)
+    .where('kind', '=', kind)
+    .where('record_key', '=', key.toLowerCase())
+    .execute()
+}
+
 /** Lets go of all but the newest of a visit's records of one kind in a workspace. */
 export async function trimScratchRecords(
   db: Db,
