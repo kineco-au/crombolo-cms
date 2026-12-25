@@ -1,6 +1,6 @@
 # 825 — Every server hears of an extension's changed settings
 
-**Epic:** G — Trusting and extending bundles · **Priority:** should · **Size:** S
+**Epic:** G — Trusting and extending bundles · **Priority:** should · **Size:** S · **Release:** 0.112.0
 **Depends on:** 310, 346
 
 ## Story
