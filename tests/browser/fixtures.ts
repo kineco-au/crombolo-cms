@@ -23,6 +23,9 @@ export const MEMBERS_CONTENT_SITE = {
   secret: 'a-content-site-secret',
 }
 
+/** Story 830: what the content site's own code says needs attention, beside its name in the switcher. */
+export const SITE_ATTENTION = { label: 'Storage nearly full', href: 'section/settings' }
+
 /**
  * Story 444: the second site `serve.ts` boots, whose members the suite's server holds.
  * At 127.0.0.1, not localhost, so its sign-in cookies are its own: cookies ignore the port.

@@ -70,6 +70,7 @@ import {
   MERGE_ONLY_PAGE,
   MERGE_ONLY_SCREEN_PAGE,
   PLAUSIBLE_URL,
+  SITE_ATTENTION,
 } from './fixtures.ts'
 import { serveHostSite } from './host-site.ts'
 import { servePlausible } from './plausible.ts'
@@ -877,6 +878,7 @@ const contentSite = await createServer(
       development: true,
       immutableAssets: true,
       liveSite: { address: `http://localhost:${port + 5}`, client: MEMBERS_CONTENT_SITE },
+      backoffice: { liveSite: { attention: () => SITE_ATTENTION } },
     },
     contentRoot,
   ),

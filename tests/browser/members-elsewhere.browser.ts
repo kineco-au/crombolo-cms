@@ -5,6 +5,8 @@
  *
  * Story 461: with that site not answering, the Members and Member groups lists and a
  * member's editor say so with Try again in their place, and come back once it answers.
+ *
+ * Story 830: the site's own code saying it needs attention shows as a badge after its name.
  */
 import type { APIRequestContext, Page } from '@playwright/test'
 import {
@@ -14,6 +16,7 @@ import {
   MEMBERS_CONTENT_SITE,
   MEMBERS_SOURCE_SWITCH,
   MEMBERS_SOURCE_URL,
+  SITE_ATTENTION,
   settle,
   signIn,
   test,
@@ -248,4 +251,25 @@ test('member types stay in Settings, as the members are another site’s (633)',
   )
   await expect(page).toHaveURL(editor, { timeout: 30_000 })
   await expect(page.locator('umb-member-type-workspace-editor')).toBeVisible()
+})
+
+test('a badge after this site’s name says it needs attention, and opens the place given (830)', async ({
+  page,
+}) => {
+  await signInToContentSite(page)
+  await page.goto(`${CONTENT_SITE_URL}/crombolo/section/content`)
+  const sites = page.getByRole('navigation', { name: 'Sites' })
+  const here = sites.getByRole('group', { name: `This site: ${SITE_ATTENTION.label}` })
+  await expect(here).toBeVisible({ timeout: 30_000 })
+  await expect(here.getByRole('link', { name: 'This site' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  )
+  const badge = here.getByRole('link', { name: SITE_ATTENTION.label })
+  await expect(badge).toHaveAttribute('href', `/crombolo/${SITE_ATTENTION.href}`)
+  await badge.click()
+  await expect(page).toHaveURL(/\/crombolo\/section\/settings/)
+  await expect(
+    sites.getByRole('group', { name: `This site: ${SITE_ATTENTION.label}` }),
+  ).toBeVisible()
 })
