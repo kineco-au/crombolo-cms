@@ -71,7 +71,7 @@ export function sizeForKey(place, key, size, room) {
 const isNote = (value) => typeof value?.$ === 'string'
 
 /** What one of a list's drawings is called: its page's name, or a title it was given. */
-function drawingName(component, drawing, index) {
+export function drawingName(component, drawing, index) {
   if (drawing.of?.name) return drawing.of.name
   for (const name of ['title', 'name', 'heading', 'label']) {
     const given = drawing.props[name]

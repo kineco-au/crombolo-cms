@@ -7,14 +7,16 @@ import {
   type ReportData,
   type ReportDrawing,
   type ReportElement,
+  type ReportLookups,
   type ReportNote,
   type ReportProperty,
+  type ReportTiming,
   type ReportWriter,
   reportWriter,
 } from '@crombolo/common'
 import { SINGLE_BLOCK_EDITOR_ALIAS } from '@crombolo/core'
 import { heldByShop, resolving, type ValueSource } from './developer-reads.ts'
-import type { Drawing, DrawnEntry } from './developer-render.ts'
+import type { Drawing, DrawnEntry, DrawnLookup } from './developer-render.ts'
 import { RawHtml } from './html.ts'
 import { ImageCropperValue, MediaWithCrops, PublishedMedia } from './media.ts'
 import { PublishedContent } from './model.ts'
@@ -111,6 +113,8 @@ export function drawnReport(
   components: ReportComponent[]
   /** The number of the drawing whose code answered with this redirect or refusal. */
   answeredBy: (outcome: unknown) => number | undefined
+  /** The number a drawing is listed under: its own, or that of what wrote one of Crombolo's own. */
+  listedAs: (entry: DrawnEntry) => number | undefined
 } {
   const { entries } = drawing
   const shown = (id: number) => found.get(id)?.own !== true
@@ -193,7 +197,76 @@ export function drawnReport(
     const entry = entries.find(({ answered }) => answered !== undefined && answered === outcome)
     return entry && listedAs(entry)
   }
-  return { html: page, components: together([roots]), answeredBy }
+  return { html: page, components: together([roots]), answeredBy, listedAs }
+}
+
+// ------------------------------------------------------------------ what it cost
+
+/** The lookups one report lists, the slowest; every one is counted. */
+const MOST_LOOKUPS = 1_000
+/** What the arguments of a report's lookups come to. */
+const MOST_ARGUMENTS = 100_000
+
+const inHundredths = (ms: number) => Math.round(ms * 100) / 100
+
+/** How long at least one of these was under way, between two times. */
+function covered(spans: ReadonlyArray<readonly [number, number]>, from: number, to: number) {
+  let total = 0
+  let at = from
+  for (const [start, end] of [...spans].sort(([a], [b]) => a - b)) {
+    const stop = Math.min(end, to)
+    if (stop <= at) continue
+    total += stop - Math.max(start, at)
+    at = stop
+  }
+  return total
+}
+
+/** The lookups a render of `ms` made, by the drawing whose code made each (story 804). */
+export function drawnTiming(
+  drawing: Drawing,
+  ms: number,
+  listedAs: (entry: DrawnEntry) => number | undefined,
+): ReportTiming {
+  const { entries, lookups, metadata, started } = drawing
+  const over = started + ms
+  const took = (lookup: DrawnLookup) => lookup.ms ?? Math.max(0, over - lookup.started)
+  const writer = reportWriter({ describe: describeValue, most: MOST_ARGUMENTS })
+  const made = new Map<number | null, { all: DrawnLookup[]; listed: ReportLookups['lookups'] }>()
+  const slowest = [...lookups].sort((a, b) => took(b) - took(a))
+  for (const [index, lookup] of slowest.entries()) {
+    const { kind, name, args, by } = lookup
+    const id = (by && listedAs(by)) ?? null
+    const own = made.get(id) ?? { all: [], listed: [] }
+    made.set(id, own)
+    own.all.push(lookup)
+    if (index >= MOST_LOOKUPS) continue
+    own.listed.push({
+      kind,
+      name,
+      args: args.map((arg) => writer.value(name, arg)),
+      ms: lookup.ms === undefined ? null : inHundredths(lookup.ms),
+    })
+  }
+  return {
+    lookups: [...made]
+      .sort(([a], [b]) => (a ?? 0) - (b ?? 0))
+      .map(([id, { all, listed }]) => {
+        const whose = id === null ? metadata : entries[id - 1]
+        const from = whose?.started ?? started
+        const to = whose?.ms === undefined ? over : from + whose.ms
+        const spans = all.map((one) => [one.started, one.started + took(one)] as const)
+        return {
+          by: id,
+          count: all.length,
+          ms: inHundredths(covered(spans, from, to)),
+          lookups: listed,
+        }
+      }),
+    ...(metadata
+      ? { metadata: { ms: metadata.ms === undefined ? null : inHundredths(metadata.ms) } }
+      : {}),
+  }
 }
 
 // ------------------------------------------------------------------ what it was given

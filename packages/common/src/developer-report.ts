@@ -184,6 +184,34 @@ export interface ReportRoute {
   visitor: ReportVisitor
 }
 
+/** A lookup a component made (story 804). */
+export interface ReportLookup {
+  kind: 'site' | 'query' | 'search'
+  /** What of `site()` was called, as `media.get`; a named query, as `news.latest`; or `search`. */
+  name: string
+  args: ReportValue[]
+  /** From its call to its answer; null where it had not answered when the render stopped. */
+  ms: number | null
+}
+
+/** The lookups one drawing's code made. */
+export interface ReportLookups {
+  /** The drawing's number; null for the page's `generateMetadata`, which no component calls. */
+  by: number | null
+  count: number
+  /** How much of its own time was waiting on them, those under way at once counted once. */
+  ms: number
+  /** The slowest first; fewer than `count` where the render made more than a report lists. */
+  lookups: ReportLookup[]
+}
+
+/** What the render's time went on, beside each drawing's own `ms` (story 804). */
+export interface ReportTiming {
+  lookups: ReportLookups[]
+  /** The page's `generateMetadata`, where its template has one. */
+  metadata?: { ms: number | null }
+}
+
 export interface DeveloperReport {
   version: typeof DEVELOPER_REPORT_VERSION
   id: string
@@ -203,13 +231,17 @@ export interface DeveloperReport {
   data?: ReportData
   /** What the posts of the page's newest preview did, newest first: added as it is read, never kept. */
   activity?: ReportPost[]
+  timing?: ReportTiming
   route?: ReportRoute
   /** What its head says (story 807); absent where no page was drawn. */
   head?: ReportHead
 }
 
 /** What a render hands back for its report: all but what the server knows. */
-export type DrawnReport = Pick<DeveloperReport, 'error' | 'ms' | 'components' | 'data'> & {
+export type DrawnReport = Pick<
+  DeveloperReport,
+  'error' | 'ms' | 'components' | 'data' | 'timing'
+> & {
   template?: ReportRoute['template']
   outcomeBy?: number
 }

@@ -17,6 +17,8 @@ export {
   type ReportFile,
   type ReportHeadEntry,
   type ReportHeadMissing,
+  type ReportLookup,
+  type ReportLookups,
   type ReportPost,
   type ReportProperty,
   type ReportText,

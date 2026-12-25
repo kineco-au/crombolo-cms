@@ -5,7 +5,7 @@
  * docs/rendering.md, "What drew a page".
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
-import type { ReportComponentKind, ReportSubject } from '@crombolo/common'
+import type { ReportComponentKind, ReportLookup, ReportSubject } from '@crombolo/common'
 import { isOutcome } from '@crombolo/core'
 import { DrawnReads } from './developer-reads.ts'
 import { RawHtml } from './html.ts'
@@ -39,6 +39,17 @@ export interface DrawnEntry extends Drawn {
   threw?: unknown
   /** The redirect or refusal its code answered with. */
   answered?: unknown
+}
+
+/** A lookup as it was made (story 804): `ms` is absent until it answers. */
+export interface DrawnLookup {
+  kind: ReportLookup['kind']
+  name: string
+  args: readonly unknown[]
+  /** The drawing whose code made it; none for the page's `generateMetadata`. */
+  by: DrawnEntry | undefined
+  started: number
+  ms?: number
 }
 
 interface Frame {
@@ -96,6 +107,42 @@ export const isDeveloperRender = (): boolean => current() !== undefined
 
 /** What the developer render under way here has read; undefined where nobody asked for one. */
 export const currentReads = (): DrawnReads | undefined => current()?.drawing.reads
+
+/** Makes a lookup, timed from its call to its answer where this is a developer render. */
+export function timedLookup<T>(
+  what: Pick<DrawnLookup, 'kind' | 'name' | 'args'>,
+  make: () => T,
+): T {
+  const frame = current()
+  if (!frame) return make()
+  const { drawing, entry } = frame
+  const lookup: DrawnLookup = { ...what, by: entry, started: performance.now() }
+  drawing.lookups.push(lookup)
+  const answered = () => {
+    if (!drawing.over) lookup.ms = performance.now() - lookup.started
+  }
+  let waiting = false
+  try {
+    const answer = make()
+    waiting = answer instanceof Promise
+    return waiting ? ((answer as Promise<unknown>).finally(answered) as T) : answer
+  } finally {
+    if (!waiting) answered()
+  }
+}
+
+/** Times the page's `generateMetadata`, which no component's time has in it. */
+export async function timedMetadata<T>(generate: () => T | Promise<T>): Promise<T> {
+  const drawing = current()?.drawing
+  if (!drawing) return generate()
+  const metadata: Drawing['metadata'] = { started: performance.now() }
+  drawing.metadata = metadata
+  try {
+    return await generate()
+  } finally {
+    if (!drawing.over) metadata.ms = performance.now() - metadata.started
+  }
+}
 
 /** Runs what is no part of the page being drawn, such as an e-mail or another page. */
 export const outsideDrawing = <T>(run: () => T): T =>
@@ -185,6 +232,8 @@ export class Drawing {
   readonly #threw = new Set<unknown>()
   readonly started = performance.now()
   readonly reads = new DrawnReads()
+  readonly lookups: DrawnLookup[] = []
+  metadata: { started: number; ms?: number } | undefined
   over = false
 
   run<T>(draw: () => T): T {

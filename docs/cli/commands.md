@@ -3636,7 +3636,7 @@ crombolo content history show /Home 1042 --diff
 What drew a page: its components, their files, props and times, and its data. Changes nothing.
 
 ```
-crombolo content inspect <page> [--profile <profile>] [--env <env>] [--workspace <workspace>] [--culture <culture>] [--components] [--data] [--activity] [--head] [--route]
+crombolo content inspect <page> [--profile <profile>] [--env <env>] [--workspace <workspace>] [--culture <culture>] [--components] [--data] [--activity] [--timing] [--head] [--route]
 ```
 
 | Argument | Type | What it is |
@@ -3649,6 +3649,7 @@ crombolo content inspect <page> [--profile <profile>] [--env <env>] [--workspace
 | `--components` | boolean | The components that drew it, which is the default. |
 | `--data` | boolean | The values it and its blocks were given, where each came from, and what else it read. |
 | `--activity` | boolean | What the posts of your newest preview of it did. |
+| `--timing` | boolean | What its time went on: each component, slowest first, and the lookups it made. |
 | `--head` | boolean | What its head says, and what is missing from it. |
 | `--route` | boolean | How its address was answered, and what a visitor there is sent. |
 
@@ -3661,6 +3662,7 @@ crombolo content inspect /Home --workspace "Spring sale"
 crombolo content inspect /Home --activity
 crombolo content inspect /Home --profile production -o json
 crombolo content inspect /Home --head
+crombolo content inspect /Home --timing
 crombolo content inspect /Home --route
 ```
 
@@ -3723,6 +3725,18 @@ crombolo content inspect /Home --route
   - `intercepted` (array of string)
   - `made` (array of string)
   - `queued` (array of string)
+- `timing` (object)
+  - `lookups` (array of object)
+    - `by` (integer)
+    - `count` (integer)
+    - `ms` (number)
+    - `lookups` (array of object)
+      - `kind` (string)
+      - `name` (string)
+      - `args` (array of string)
+      - `ms` (number)
+  - `metadata` (object)
+    - `ms` (number)
 - `head` (object)
   - `missing` (array of object)
     - `kind` (string)

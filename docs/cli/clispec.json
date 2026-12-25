@@ -6720,6 +6720,79 @@
           }
         },
         {
+          "name": "timing",
+          "type": "object",
+          "description": "the lookups its time went on, beside each drawing’s own ms",
+          "fields": [
+            {
+              "name": "lookups",
+              "type": "array",
+              "description": "by is the number of the drawing that made them, null for the page’s generateMetadata; ms how much of its time they took",
+              "items": {
+                "type": "object",
+                "fields": [
+                  {
+                    "name": "by",
+                    "type": "integer",
+                    "nullable": true
+                  },
+                  {
+                    "name": "count",
+                    "type": "integer"
+                  },
+                  {
+                    "name": "ms",
+                    "type": "number"
+                  },
+                  {
+                    "name": "lookups",
+                    "type": "array",
+                    "description": "the slowest first",
+                    "items": {
+                      "type": "object",
+                      "fields": [
+                        {
+                          "name": "kind",
+                          "type": "string",
+                          "description": "site, query or search"
+                        },
+                        {
+                          "name": "name",
+                          "type": "string"
+                        },
+                        {
+                          "name": "args",
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        {
+                          "name": "ms",
+                          "type": "number",
+                          "nullable": true
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "name": "metadata",
+              "type": "object",
+              "description": "the page’s generateMetadata, where it has one",
+              "fields": [
+                {
+                  "name": "ms",
+                  "type": "number",
+                  "nullable": true
+                }
+              ]
+            }
+          ]
+        },
+        {
           "name": "head",
           "type": "object",
           "description": "what the page’s head says; absent where no page was drawn",
@@ -6947,6 +7020,11 @@
           "name": "--activity",
           "type": "boolean",
           "description": "what the posts of your newest preview of it did"
+        },
+        {
+          "name": "--timing",
+          "type": "boolean",
+          "description": "what its time went on: each component, slowest first, and the lookups it made"
         },
         {
           "name": "--head",

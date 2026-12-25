@@ -106,5 +106,21 @@ export const PANEL_STYLES = `
   .ran { margin: 0; padding-left: 20px; }
   .ran .k { white-space: nowrap; }
   .said { padding: 10px 12px; overflow-wrap: anywhere; }
+  .total { font-size: 18px; }
+  .tm { overflow: hidden; }
+  .tm .part { padding: 9px 12px; border-top: 1px solid var(--line); }
+  .tm .part:first-child { border-top: 0; }
+  .tm .part.sel { background: color-mix(in srgb, var(--accent) 14%, var(--card));
+    box-shadow: inset 3px 0 0 var(--accent); }
+  .tm button { display: grid; grid-template-columns: minmax(0, 170px) 1fr 56px; gap: 10px;
+    align-items: center; width: 100%; padding: 0; border: 0; background: none; text-align: left; }
+  .tm button strong { overflow-wrap: anywhere; }
+  .tm .time { text-align: right; white-space: nowrap; }
+  .tm .bar { display: block; height: 8px; border-radius: 4px; background: var(--accent); }
+  .tm .sum { margin-top: 2px; font-size: 13px; }
+  .tm ul { margin: 6px 0 0; padding: 6px 10px; list-style: none; background: var(--card);
+    border: 1px solid var(--line); border-radius: 8px; }
+  .tm li { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; }
+  .tm li .mono { min-width: 0; overflow-wrap: anywhere; }
   a { color: var(--uui-color-interactive, #8f3a20); }
 `

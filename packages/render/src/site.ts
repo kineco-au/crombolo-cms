@@ -20,6 +20,8 @@ import {
 } from '@crombolo/core'
 import type { Listing } from './commerce-listing.ts'
 import { currentSite, siteInScope } from './context.ts'
+import { timedServices } from './developer-lookups.ts'
+import { isDeveloperRender } from './developer-render.ts'
 import type { PublishedMedia } from './media.ts'
 import type { RequestMember } from './model.ts'
 import type { SiteEntries } from './site-entries.ts'
@@ -341,7 +343,8 @@ export interface SiteServices {
 
 /** The site's services as the visitor; only while a page renders. */
 export function site(): SiteServices {
-  return currentSite('site()') as SiteServices
+  const services = currentSite('site()') as SiteServices
+  return isDeveloperRender() ? timedServices(services) : services
 }
 
 /** A slot not filled yet: every call answers `notFound`, saying what is missing. */

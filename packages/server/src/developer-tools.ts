@@ -184,6 +184,7 @@ export async function keepReport(
     ms: Math.round((drawn?.ms ?? 0) * 100) / 100,
     components: changed ? withChanged(components, changed) : components,
     ...(drawn?.data ? { data: await withEveryProperty(db, drawn.data, page, workspace) } : {}),
+    ...(drawn?.timing ? { timing: drawn.timing } : {}),
     ...(result.status === 'ok' ? { head: await reportHead(db, result.html, versions) } : {}),
     ...(route ? { route } : {}),
   }
