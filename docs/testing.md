@@ -405,7 +405,7 @@ step, as does a step past its budget.
     sampled ten times a second. This is what the limit kills for;
   - *resident* and *heap*: the server's own report, its resident memory and what its heap has
     reserved, once a second (`CROMBOLO_HEAP_INTERVAL_SECONDS`). No status route answers these.
-- **The budgets** are the most measured in nine runs (eight of the last step; six where story `821` lowered one), plus 15% for *held* and 25% for the server's
+- **The budgets** are the most measured in nine runs (eight of the last step; six where story `821` or `819` lowered one), plus 15% for *held* and 25% for the server's
   two, which a sample a second may catch or miss, rounded up to 5. There is no further margin.
   *Held* varied by under 7% between runs, and on a container pinned to one CPU or four it was the
   same or up to 12% less.
@@ -415,12 +415,12 @@ each figure is the most seen, with its budget:
 
 | Step | Peak | Held | Resident | Heap |
 | --- | --- | --- | --- | --- |
-| first start | 470 | 405 of 465 | 382 of 480 | 198 of 250 |
-| restart | 470 | 326 of 365 | 326 of 405 | 177 of 220 |
+| first start | 444 | 308 of 355 | 290 of 365 | 112 of 140 |
+| restart | 444 | 235 of 275 | 326 of 405 | 177 of 220 |
 | 2,000 page requests | 243 | 235 of 275 | 239 of 300 | 90 of 115 |
 | back office | 393 | 371 of 430 | 354 of 445 | 192 of 240 |
 | workspace of ten pages | 283 | 249 of 290 | 262 of 330 | 108 of 135 |
-| site import | 489 | 392 of 455 | 400 of 500 | 148 of 185 |
+| site import | 426 | 351 of 405 | 362 of 455 | 144 of 180 |
 | published cache rebuild | 341 | 273 of 315 | 286 of 360 | 116 of 145 |
 | an extension's screen and a workspace's page | 416 | 335 of 390 | 268 of 340 | 112 of 135 |
 | `crombolo restart`, once used | 436 | 374 of 435 | 317 of 400 | 140 of 175 |
@@ -458,6 +458,18 @@ when their budgets were set, and the restarts' figures for the server, and two o
 The site quiet, 20 seconds after a restart and one page, three starts each: it held 164 to 169 before and 154 or 155
 after; with Tailwind off, 154 to 158 and 142 to 144. Of those 12 MB the assistant's tools are 11, Tailwind about 2, and
 the signature checks nothing that could be told from the difference between two starts.
+
+Story `819` lowered the first start, the restart and the site import, whose rows above are its six runs on 2026-12-25
+(the restart's two figures for the server are still CI's). Three runs before it and six after, MB held:
+
+| Step | Held before | Held after |
+| --- | --- | --- |
+| first start | 387 to 397 | 285 to 308 |
+| restart | 326 to 328 | 225 to 235 |
+| site import | 379 to 395 | 330 to 351 |
+
+`CROMBOLO_MEMORY_SITE_PAGES` makes the site another size, to measure one: 3,000 pages are in `operations.md`, "The memory a
+site needs". The budgets are for 1,000.
 
 Before story `698` it did not fit: the first start held 490 MB, and the last step was killed.
 

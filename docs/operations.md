@@ -65,12 +65,19 @@ short:
 | --- | --- |
 | quiet | 155 |
 | serving pages | 240 |
-| starting, on a site already set up | 326 |
+| starting, on a site already set up | 235 |
 | someone at work in the back office, 100 thumbnails made at once | 371 |
-| importing the whole site again | 393 |
-| the first start, writing all its content | 407 |
+| importing the whole site again | 351 |
+| the first start, writing all its content | 308 |
 | showing a workspace with a changed template, which runs in a process of its own | 335 |
 
+- **What fits in 512 MB** (story `819`). A site of 3,000 pages was measured there too, on SQLite with the same media and
+  extension: its first start held up to 387 MB. Importing the whole of it into a workspace and publishing that held 423 to
+  457 MB, which is about as far as an import that way goes on 512 MB; written straight to Main it held 348 MB. For a larger
+  site, or to import a large one while people are working in it, choose 1 GB.
+- **Media files hardly count.** They are hashed and copied a piece or a file at a time, so how large the library is matters
+  little: a first start with 300 MB more media held no more, and reading an import takes about as much memory with
+  900 MB of media as with none. A single very large file is still held whole as it is placed.
 - **Three parts are loaded when first used** (story `821`), and stay loaded: the assistant's tools, about 11 MB, at the
   first request from someone's agent; Tailwind, about 12 MB with the stylesheet it builds, as the site starts unless
   `styles.tailwind` is off; and the checks of a signature made in CI. If Crombolo's packages are upgraded while the
