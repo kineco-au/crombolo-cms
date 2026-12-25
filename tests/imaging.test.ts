@@ -248,6 +248,25 @@ describe('the media route and resize URLs', () => {
     const url = urls[0]?.urlInfos[0]?.url as string
     expect(url).toMatch(/^\/media\/[0-9a-f]{8}\/halves\.png\?width=4&height=4&rmode=crop$/)
 
+    // Anything that is no picture has none to show, so the back office draws its icon.
+    const paper = crypto.randomUUID()
+    const pdf = new FormData()
+    pdf.set('Id', paper)
+    pdf.set('File', new File(['%PDF-1.4'], 'hours.pdf'))
+    await h.call(`${V1}/temporary-file`, { method: 'POST', body: pdf })
+    const filed = await h.post(`${V1}/media`, {
+      mediaType: { id: SYSTEM_MEDIA_TYPE_KEYS.File },
+      parent: null,
+      values: [
+        { alias: 'umbracoFile', culture: null, segment: null, value: { temporaryFileId: paper } },
+      ],
+      variants: [{ culture: null, segment: null, name: 'Hours' }],
+    })
+    const document = filed.headers.get('umb-generated-resource') as string
+    expect(await h.json<unknown>(`${V1}/imaging/resize/urls?id=${document}&width=4`)).toEqual([
+      { id: document, urlInfos: [] },
+    ])
+
     const first = await h.call(url)
     expect(first.status).toBe(200)
     expect(first.headers.get('content-type')).toBe('image/png')

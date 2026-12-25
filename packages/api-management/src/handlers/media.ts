@@ -6,6 +6,7 @@
 import type { MediaOperations, Refusal } from '@crombolo/content'
 import type { DocumentAggregate, DocumentTreeItem } from '@crombolo/core'
 import {
+  DEFAULT_UPLOAD_SETTINGS,
   invalidSkipTake,
   mediaViewOf,
   notFound,
@@ -107,6 +108,14 @@ function toMediaRecycleBinItem(item: DocumentTreeItem) {
 /** Where an item's file is served: in each language it is in, or once for all of them. */
 const urlsOf = (item: Awaited<ReturnType<MediaPort['urls']>>[number]) =>
   item.byCulture ?? (item.url ? [{ culture: null, url: item.url }] : [])
+
+const PICTURES = [...DEFAULT_UPLOAD_SETTINGS.imageFileTypes, 'svg', 'avif', 'ico']
+
+/** Anything else has no picture to show, and the back office draws its icon. */
+const isPicture = (url: string) => {
+  const extension = /\.([a-z0-9]+)$/i.exec(url)?.[1]?.toLowerCase() ?? ''
+  return PICTURES.includes(extension)
+}
 
 const refId = (value: unknown): string | null => {
   if (!value || typeof value !== 'object') return null
@@ -322,10 +331,9 @@ export function registerMediaHandlers(
     return Response.json(
       found.map((m) => ({
         id: m.key,
-        urlInfos: urlsOf(m).map((each) => ({
-          ...each,
-          url: query ? `${each.url}?${query}` : each.url,
-        })),
+        urlInfos: urlsOf(m)
+          .filter((each) => isPicture(each.url))
+          .map((each) => ({ ...each, url: query ? `${each.url}?${query}` : each.url })),
       })),
     )
   })
