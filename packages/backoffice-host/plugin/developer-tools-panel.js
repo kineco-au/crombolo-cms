@@ -343,8 +343,7 @@ export class DeveloperToolsPanel {
     const { report } = this.#state
     if (!this.#root.querySelector('iframe')) {
       if (!report) return nothing
-      // The editor works where the preview does.
-      writeStored(CHOSEN_KEY, report.workspace, (this.#popup ?? window).sessionStorage)
+      this.#chooseWorkspace()
     }
     return html`<iframe
       class="editor"
@@ -352,6 +351,21 @@ export class DeveloperToolsPanel {
       src=${this.#editorAddress}
       ?hidden=${this.#tool.id !== 'edit'}
     ></iframe>`
+  }
+
+  /** The editor works where the preview does. */
+  #chooseWorkspace() {
+    const { sessionStorage } = this.#popup ?? window
+    writeStored(CHOSEN_KEY, this.#state.report?.workspace ?? undefined, sessionStorage)
+  }
+
+  /** Loads the editor again, for a preview now in another workspace. */
+  restartEditor() {
+    const frame = this.#root?.querySelector('iframe')
+    if (!frame) return
+    this.#chooseWorkspace()
+    this.#state.edit.gone()
+    frame.contentWindow.location.replace(this.#editorAddress)
   }
 
   /** One address for as long as the frame is there: it goes on by itself. */

@@ -38,9 +38,13 @@ export class PageToolsEdit {
   #ask
   #changed
   #reload
+  #move
+  #restart
   #report = undefined
   /** The page and language the editor was last sent to with the preview. */
   #followed = undefined
+  /** The workspace the preview is in, null for Main. */
+  #workspace = undefined
   #wanted = undefined
   #leaving = undefined
 
@@ -50,14 +54,19 @@ export class PageToolsEdit {
    *   ask: (does: string, more?: object) => void,
    *   changed: () => void,
    *   reload: (saved: string) => void,
+   *   move: (workspace: { key: string, name: string }) => void,
+   *   restart: () => void,
    * }} options `ask` says something to the editor in the panel; `reload` draws the preview again
-   *   once the item with that key is saved
+   *   once the item with that key is saved; `move` puts the preview in a workspace, and `restart`
+   *   loads the editor again, in the preview's
    */
-  constructor({ page, ask, changed, reload }) {
+  constructor({ page, ask, changed, reload, move, restart }) {
     this.#page = page
     this.#ask = ask
     this.#changed = changed
     this.#reload = reload
+    this.#move = move
+    this.#restart = restart
   }
 
   get #tools() {
@@ -68,6 +77,11 @@ export class PageToolsEdit {
   follow(report) {
     this.#report = report
     if (!report) return
+    // What it saves goes to the workspace it was loaded in.
+    const workspace = report.workspace?.key ?? null
+    const moved = this.#workspace !== undefined && workspace !== this.#workspace
+    this.#workspace = workspace
+    if (moved) void this.mayLeave().then((may) => may && this.#restart())
     const { key, culture } = report.page
     const at = `${lower(key)}|${culture ?? ''}`
     if (at === this.#followed) {
@@ -154,6 +168,11 @@ export class PageToolsEdit {
     if (said.does === 'left') {
       this.#leaving?.(said.may === true)
       this.#leaving = undefined
+    }
+    if (said.does === 'moved' && typeof said.workspace?.key === 'string') {
+      // The switch has asked about anything unsaved already.
+      this.gone()
+      this.#move(said.workspace)
     }
     if (said.does !== 'open') return
     const before = this.open

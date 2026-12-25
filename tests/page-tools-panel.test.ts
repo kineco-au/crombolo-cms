@@ -51,15 +51,19 @@ describe('Edit', () => {
   let asked: Loose[]
   let outlined: Loose[]
   let reloaded: string[]
+  let moved: Loose[]
   beforeEach(() => {
     asked = []
     outlined = []
     reloaded = []
+    moved = []
     edit = new PageToolsEdit({
       page: { outline: (shown: Loose, more: Loose) => outlined.push([shown, more]) },
       ask: (does: string, more: Loose) => asked.push([does, more?.target]),
       changed: () => {},
       reload: (key: string) => reloaded.push(key),
+      move: (workspace: Loose) => moved.push(workspace),
+      restart: () => moved.push('restarted'),
     })
     edit.follow(report())
   })
@@ -158,6 +162,25 @@ describe('Edit', () => {
     open({ changed: true })
     open({ unique: SETTINGS, changed: false })
     expect(reloaded).toHaveLength(1)
+  })
+
+  test('and the preview are in one workspace: each goes where the other does', async () => {
+    const spring = { key: 'w1', name: 'Spring' }
+    edit.heard({ does: 'moved', workspace: spring })
+    expect(moved).toEqual([spring])
+    edit.follow({ ...report(), workspace: spring })
+    await Promise.resolve()
+    expect(moved).toEqual([spring, 'restarted'])
+    edit.follow({ ...report(), workspace: spring })
+    await Promise.resolve()
+    expect(moved).toHaveLength(2)
+
+    // Moved from elsewhere with something unsaved, it asks first.
+    open({ changed: true })
+    edit.follow(report())
+    edit.heard({ does: 'left', may: false })
+    await Promise.resolve()
+    expect(moved).toHaveLength(2)
   })
 
   test('may be left at once with nothing unsaved, else as the person answers', async () => {

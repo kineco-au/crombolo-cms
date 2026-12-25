@@ -19,6 +19,7 @@ import {
 } from '@umbraco-cms/backoffice/workspace'
 import { opening } from './page-editor-opening.js'
 import { panelOf } from './page-editor-told.js'
+import { WORKSPACE_CHOSEN } from './workspace-contract.js'
 
 /** Opens a block among the page's own fields, and everything else as the back office does. */
 class BlocksInPlace extends UmbModalManagerContext {
@@ -320,6 +321,9 @@ customElements.define('crombolo-page-editor-item', CromboloPageEditorItemElement
 export default class CromboloPageEditorElement extends UmbLitElement {
   #panel
 
+  /** Put in another workspace from here, as *Open it there* does: the preview goes there too. */
+  #moved = ({ detail: { key, name } }) => this.#panel.tell('moved', { workspace: { key, name } })
+
   connectedCallback() {
     super.connectedCallback()
     this.#panel = panelOf({
@@ -327,12 +331,14 @@ export default class CromboloPageEditorElement extends UmbLitElement {
       leave: async () => this.#panel.tell('left', { may: await this.#mayLeave() }),
     })
     opening.addEventListener('change', this.#tell)
+    window.addEventListener(WORKSPACE_CHOSEN, this.#moved)
     this.#panel.tell('ready')
   }
 
   disconnectedCallback() {
     super.disconnectedCallback()
     opening.removeEventListener('change', this.#tell)
+    window.removeEventListener(WORKSPACE_CHOSEN, this.#moved)
     this.#panel?.stop()
   }
 

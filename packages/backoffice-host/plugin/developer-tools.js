@@ -1,10 +1,11 @@
 /**
- * Page tools in preview (story 800): a switch in the preview's toolbar, for whoever works on
- * pages: *Edit*, *Data* and *Head*, and with Code what drew the page. The server keeps the choice in a cookie of this user's. On, the page in
- * the frame says which report is its own, and the panel shows it.
+ * Page tools in preview (stories 800 and 582): a switch in the preview's toolbar, for whoever works
+ * on pages: *Edit*, *Data* and *Head*, and with Code what drew the page. The server keeps the choice
+ * in a cookie of this user's. On, the page in the frame says which report is its own, and the panel
+ * shows it.
  * docs/rendering.md, "Page tools".
  */
-import { callerOf, settled } from './api.js'
+import { callerOf, managementUrl, settled, workspaceHeaders } from './api.js'
 
 const read = callerOf('preview', { strict: true })
 const choose = callerOf('preview', { otherwise: 'The choice was not kept.' })
@@ -17,6 +18,15 @@ export const readDeveloperTools = async () => {
 
 export const switchDeveloperTools = (on) =>
   choose('/developer-tools', { method: 'PUT', body: { on } })
+
+/** Puts this browser's preview in the tab's workspace, or in Main. */
+export const enterPreview = (page) =>
+  fetch(
+    managementUrl(
+      `/document/${encodeURIComponent(page)}/preview-url?providerAlias=umbDocumentUrlProvider`,
+    ),
+    { credentials: 'include', headers: workspaceHeaders() },
+  )
 
 /** What drew a page, by its report's id; undefined once it is gone. */
 export const readReport = async (id) => {

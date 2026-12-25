@@ -7,11 +7,13 @@ import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { UMB_NOTIFICATION_CONTEXT } from '@umbraco-cms/backoffice/notification'
 import { UMB_PREVIEW_CONTEXT } from '@umbraco-cms/backoffice/preview'
 import {
+  enterPreview,
   readActivity,
   readDeveloperTools,
   readReport,
   switchDeveloperTools,
 } from './developer-tools.js'
+import { CHOSEN_KEY, MAIN, writeStored } from './workspace-contract.js'
 
 /** How long a page that has loaded may take to say which report is its own. */
 const QUIET = 1500
@@ -121,9 +123,19 @@ export default class CromboloDeveloperToolsElement extends UmbLitElement {
       page: this.#page,
       ask: (does, more) => this.#panel?.askEditor(does, more),
       changed: () => this.#panel?.draw(),
+      move: async (workspace) => {
+        const chosen = workspace.key === MAIN.key ? undefined : workspace
+        writeStored(CHOSEN_KEY, chosen)
+        await enterPreview(this.#state?.report?.page.key)
+        this.#reload()
+      },
+      restart: () => this.#panel?.restartEditor(),
       reload: (saved) => {
-        // The preview draws its own page again itself.
-        if (saved !== new URLSearchParams(location.search).get('id')) this.#reload()
+        // The preview hears of its own page's saves in Main, and draws it again itself.
+        const hears =
+          !this.#state?.report?.workspace &&
+          saved.toLowerCase() === new URLSearchParams(location.search).get('id')?.toLowerCase()
+        if (!hears) this.#reload()
       },
     })
     this.#panel = new DeveloperToolsPanel({
