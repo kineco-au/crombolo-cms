@@ -47,12 +47,16 @@ const save = (
   { name = 'Home', ...held }: Values,
   workspace?: string,
   who = s.people.editor,
+  headers = {},
 ) =>
-  s.call(
-    who,
-    'PUT',
-    `${V1}/document/${page}`,
-    {
+  who.call(`${V1}/document/${page}`, {
+    method: 'PUT',
+    headers: {
+      'content-type': 'application/json',
+      ...headers,
+      ...(workspace ? { 'crombolo-workspace': workspace } : {}),
+    },
+    body: JSON.stringify({
       template: null,
       values: Object.entries(held).map(([alias, value]) => ({
         alias,
@@ -61,9 +65,8 @@ const save = (
         value,
       })),
       variants: [{ culture: null, segment: null, name }],
-    },
-    workspace,
-  )
+    }),
+  })
 
 const publish = (s: Site, page: string, who: Harness = s.people.editor, headers = {}) =>
   who.call(`${V1}/document/${page}/publish`, {
@@ -258,7 +261,7 @@ describe(`two scheduled workspaces (${dialectUnderTest}, story 789)`, () => {
     await s.ok(await schedule(s, one, at))
     const [conflict] = await conflictsOf(await schedule(s, two, then))
     await s.ok(await schedule(s, two, then, { answers: { [(conflict as Conflict).id]: 'mine' } }))
-    await s.ok(await save(s, page, { body: 'first', more: 'main' }, undefined, s.admin))
+    await s.ok(await save(s, page, { body: 'first', more: 'main' }, undefined, s.admin, GO))
     await s.ok(await publish(s, page, s.admin, GO))
     expect((await run(s, after(at))).published).toEqual([])
     expect(await goLive(s, one)).toMatchObject({ state: 'not-published' })
@@ -330,7 +333,11 @@ describe(`two scheduled workspaces (${dialectUnderTest}, story 789)`, () => {
     expect(text).not.toContain('hidden')
     const [conflict] = await conflictsOf(refused)
     expect(conflict?.with).toEqual({ at: at.toISOString(), by: 'editor@example.com' })
-    await s.ok(await save(s, page, { body: 'main', more: 'first' }, undefined, s.people.other))
+    // Story 817: its draft is asked about as it is saved, naming none either.
+    const draft = await save(s, page, { body: 'main', more: 'first' }, undefined, s.people.other)
+    expect(await draft.clone().text()).not.toMatch(/Secret|hidden/)
+    expect((await inTheWay(draft))[0]?.workspace).toBeUndefined()
+    await s.ok(await save(s, page, { body: 'main', more: 'first' }, undefined, s.people.other, GO))
     const main = await publish(s, page, s.people.other)
     expect(await main.clone().text()).not.toMatch(/Secret|hidden/)
     const [warned] = await inTheWay(main)
@@ -349,10 +356,15 @@ describe(`a change in Main in the way of a scheduled workspace (${dialectUnderTe
     return { page, key, at }
   }
 
-  test('a draft is saved unsaid; publishing it is refused, then allowed, and the scheduler told at once', async () => {
+  test('a draft is asked about (story 817); publishing it is refused, then allowed, and the scheduler told at once', async () => {
     const s = await site()
     const { page, key, at } = await sale(s)
-    await s.ok(await save(s, page, { body: 'fix', more: 'first' }, undefined, s.admin))
+    const [drafted] = await inTheWay(
+      await save(s, page, { body: 'fix', more: 'first' }, undefined, s.admin),
+    )
+    expect(drafted).toMatchObject({ workspace: { key }, items: [{ name: 'Home' }] })
+    await s.ok(await save(s, page, { body: 'fix', more: 'first' }, undefined, s.admin, GO))
+    await until(async () => (await goLive(s, key))?.state === 'cannot-publish')
     const [warned] = await inTheWay(await publish(s, page, s.admin))
     expect(warned).toMatchObject({
       at: at.toISOString(),
@@ -362,8 +374,8 @@ describe(`a change in Main in the way of a scheduled workspace (${dialectUnderTe
     expect(await values(s, page)).toMatchObject({ state: 'PublishedPendingChanges' })
     await s.ok(await publish(s, page, s.admin, GO))
     expect(await values(s, page)).toMatchObject({ body: 'fix', state: 'Published' })
-    await until(async () => (await goLive(s, key))?.state === 'cannot-publish')
-    expect((await goLive(s, key))?.reason).toBe('Main has changed Home since')
+    await until(async () => (await goLive(s, key))?.reason === 'Main has changed Home since')
+    expect((await goLive(s, key))?.state).toBe('cannot-publish')
     const inbox = await s.people.editor.json<{ items: Array<{ kind: string }> }>(`${API}/inbox`)
     expect(inbox.items.map((i) => i.kind)).toContain('cannot-publish')
   })
@@ -371,9 +383,9 @@ describe(`a change in Main in the way of a scheduled workspace (${dialectUnderTe
   test('another field, or the same value, is in nobody’s way', async () => {
     const s = await site()
     const { page } = await sale(s)
-    await s.ok(await save(s, page, { body: 'first', more: 'fix' }, undefined, s.admin))
+    await s.ok(await save(s, page, { body: 'first', more: 'fix' }, undefined, s.admin, GO))
     await s.ok(await publish(s, page, s.admin))
-    await s.ok(await save(s, page, { body: 'sale', more: 'fix' }, undefined, s.admin))
+    await s.ok(await save(s, page, { body: 'sale', more: 'fix' }, undefined, s.admin, GO))
     await s.ok(await publish(s, page, s.admin))
   })
 
@@ -385,7 +397,7 @@ describe(`a change in Main in the way of a scheduled workspace (${dialectUnderTe
       `${V1}/tree/document-type/root?skip=0&take=100`,
     )
     expect(types.items.length).toBeGreaterThan(0)
-    await s.ok(await save(s, page, { body: 'fix', more: 'first' }, undefined, s.admin))
+    await s.ok(await save(s, page, { body: 'fix', more: 'first' }, undefined, s.admin, GO))
     const json = { 'content-type': 'application/json' }
     const writes: Array<[string, string, unknown]> = [
       [
@@ -593,7 +605,7 @@ describe(`a change in Main in the way of a scheduled workspace (${dialectUnderTe
   test('a page of Main’s going live at its own time is let through, and the scheduler told', async () => {
     const s = await site()
     const { page, key } = await sale(s)
-    await s.ok(await save(s, page, { body: 'fix', more: 'first' }, undefined, s.admin))
+    await s.ok(await save(s, page, { body: 'fix', more: 'first' }, undefined, s.admin, GO))
     const timed = {
       publishSchedules: [{ culture: null, schedule: { publishTime: inHours(2).toISOString() } }],
     }
@@ -788,7 +800,7 @@ describe(`a change in Main in the way of a scheduled workspace (${dialectUnderTe
   test('one scheduled before it that Main has moved on from is still settled with', async () => {
     const s = await site()
     const { page, key } = await sale(s)
-    await s.ok(await save(s, page, { body: 'fix', more: 'first' }))
+    await s.ok(await save(s, page, { body: 'fix', more: 'first' }, undefined, s.people.editor, GO))
     await s.ok(await publish(s, page, s.people.editor, { 'crombolo-accept': 'scheduled' }))
     const two = await workspace(s, 'Two', [[page, { body: 'two', more: 'first' }]])
     const at = inHours(40)

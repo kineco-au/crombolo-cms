@@ -155,7 +155,7 @@ describe(`a scheduled release (${dialectUnderTest}, story 790)`, () => {
   test('something in one’s way is said once, publishes neither at its time, and leaves both open', async () => {
     const s = await site()
     const { key, at, memo, news, sale } = await scheduled(s)
-    await s.ok(await s.edit(memo, 'Memo main', undefined, s.admin))
+    await s.ok(await s.edit(memo, 'Memo main', undefined, s.admin, true))
     await run(s, new Date(Date.now() + 5 * MINUTE))
     const stuck = await show(s, s.people.editor, key)
     expect(stuck).toMatchObject({
@@ -220,7 +220,7 @@ describe(`a scheduled release (${dialectUnderTest}, story 790)`, () => {
     const first = await make(s, s.people.editor, 'First', [sale])
     const second = await make(s, s.people.editor, 'Second', [spring])
     for (const one of [first, second]) await s.ok(await schedule(s, s.people.editor, one.key, at))
-    await s.ok(await s.edit(memo, 'Memo main', undefined, s.admin))
+    await s.ok(await s.edit(memo, 'Memo main', undefined, s.admin, true))
     const done = await run(s, after(at))
     expect([done.published, done.failed.map((f) => f.key)]).toEqual([[second.key], [first.key]])
     expect(await bodies(s, memo, news)).toEqual(['Memo main', 'News new'])
@@ -255,7 +255,11 @@ describe(`a scheduled release (${dialectUnderTest}, story 790)`, () => {
       s.call(who, 'PUT', `${V1}/document/${memo}/publish`, {
         publishSchedules: [{ culture: null }],
       })
-    await s.ok(await s.edit(memo, 'Memo main', undefined, s.people.other))
+    // Its draft is asked about as it is saved, naming no more either (story 817).
+    const drafted = await s.edit(memo, 'Memo main', undefined, s.people.other)
+    expect(drafted.status).toBe(409)
+    expect(await drafted.text()).not.toMatch(/Spring|Sale/)
+    await s.ok(await s.edit(memo, 'Memo main', undefined, s.people.other, true))
     const refused = await publish(s.people.other)
     expect(refused.status).toBe(409)
     const said = await refused.text()
@@ -268,7 +272,7 @@ describe(`what a scheduled release holds (${dialectUnderTest}, story 790)`, () =
   test('one taken out leaves the rest scheduled, looked at at once; the last out takes the time off', async () => {
     const s = await site()
     const { key, at, memo, news, sale, spring } = await scheduled(s)
-    await s.ok(await s.edit(memo, 'Memo main', undefined, s.admin))
+    await s.ok(await s.edit(memo, 'Memo main', undefined, s.admin, true))
     await run(s, new Date(Date.now() + 5 * MINUTE))
     expect((await show(s, s.people.editor, key)).state).toBe('cannot-publish')
     await s.ok(await releaseCall(s, s.people.editor, 'DELETE', `${key}/workspaces/${sale}`))

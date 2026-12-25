@@ -320,7 +320,7 @@ describe(`what comes in its way (${dialectUnderTest}, story 788)`, () => {
   test('a change in Main: said within five minutes, told once, and cleared by itself', async () => {
     const s = await site()
     const { memo, key } = await scheduled(s)
-    await s.ok(await s.edit(memo, 'Memo main', undefined, s.admin))
+    await s.ok(await s.edit(memo, 'Memo main', undefined, s.admin, true))
     const reason = 'Main has changed Memo since'
     expect(await check(s, key, 5)).toMatchObject({ state: 'cannot-publish', reason })
     expect(await told(s.people.editor)).toEqual([
@@ -416,7 +416,9 @@ describe(`at its time (${dialectUnderTest}, story 788)`, () => {
   test('one that cannot be published stays put, says why, tells its scheduler, and is not tried again', async () => {
     const s = await site()
     const { memo, key, at } = await scheduled(s)
-    await s.ok(await s.edit(memo, 'Memo main', undefined, s.admin))
+    await s.ok(await s.edit(memo, 'Memo main', undefined, s.admin, true))
+    // Story 817: told of the draft as it is saved, and then that it was not published.
+    await run(s, new Date(Date.now() + 5 * MINUTE))
     const reason = 'Main has changed Memo since'
     expect((await run(s, after(at))).failed).toEqual([{ key, reason }])
     expect(await s.viewOf(key)).toMatchObject({
@@ -426,6 +428,7 @@ describe(`at its time (${dialectUnderTest}, story 788)`, () => {
     expect((await s.edit(memo, 'Memo later', key)).status).toBe(409)
     expect(await told(s.people.editor)).toEqual([
       expect.objectContaining({ kind: 'not-published', reason }),
+      expect.objectContaining({ kind: 'cannot-publish', reason }),
     ])
     expect(s.emails.filter((m) => m.subject?.startsWith('Sale was not published'))).toHaveLength(1)
     expect((await raised(s)).at(-1)).toMatchObject({
@@ -464,7 +467,7 @@ describe(`at its time (${dialectUnderTest}, story 788)`, () => {
     const note = await s.page('note', 'Second')
     const second = await s.workspace('Second', [[note, 'Second new']])
     await s.ok(await schedule(s, s.people.editor, second, at))
-    await s.ok(await s.edit(memo, 'Memo main', undefined, s.admin))
+    await s.ok(await s.edit(memo, 'Memo main', undefined, s.admin, true))
     const done = await run(s, after(at))
     expect([done.published, done.failed.map((f) => f.key)]).toEqual([[second], [key]])
     expect((await s.inMain(note)).body).toBe('Second new')
@@ -733,7 +736,7 @@ describe(`a page in a workspace has no time of its own (${dialectUnderTest}, sto
 test('a notice is told again for a new time', async () => {
   const s = await site()
   const { memo, key } = await scheduled(s)
-  await s.ok(await s.edit(memo, 'Memo main', undefined, s.admin))
+  await s.ok(await s.edit(memo, 'Memo main', undefined, s.admin, true))
   await run(s, new Date(Date.now() + 5 * MINUTE))
   expect(await told(s.people.editor)).toHaveLength(1)
   await new ApprovalNoticeRepository(s.db).goLiveSettled(key)

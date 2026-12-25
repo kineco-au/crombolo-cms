@@ -117,6 +117,8 @@ export interface MainWriter<P = unknown> {
   since: Date
   /** The timer publishing a scheduled one, which looks at what the others settled itself. */
   silent?: true
+  /** Story 817: the items it saves to publish in a second step, by key: the draft it leaves goes. */
+  serving?: Set<string>
   /** What to do once it has answered: the schedulers it is in the way of are told. */
   after?: Array<() => void>
 }

@@ -110,6 +110,7 @@ const holdOf = (id: string): Hold | string | undefined => {
   return undefined
 }
 
+const GO = { 'crombolo-accept': 'scheduled' }
 const CSS = 'body { color: black; }\n'
 const JS = 'export const speed = 1\n'
 const VIEW = 'export default () => <p>One</p>\n'
@@ -359,9 +360,10 @@ describe(`what writes to Main (${dialectUnderTest}, story 789)`, () => {
       variants: s.variant(name),
     })
     const named = (name: string) => ({ values: [], variants: s.variant(name) })
-    // Drafts of Main's, saved and in nobody's way until they are published.
-    await s.ok(await s.send('PUT', `document/${s.page}`, page('Fix')))
-    await s.ok(await s.send('PUT', `element/${s.element}`, named('Fix')))
+    // Drafts of Main's that publishing it would publish too, asked about as they are saved (story 817).
+    expect((await s.send('PUT', `document/${s.page}`, page('Fix'))).status).toBe(409)
+    await s.ok(await s.send('PUT', `document/${s.page}`, page('Fix'), GO))
+    await s.ok(await s.send('PUT', `element/${s.element}`, named('Fix'), GO))
     const get = async (path: string) => {
       const { id: _, ...rest } = await s.admin.json<Record<string, unknown>>(`${V1}/${path}`)
       return rest
@@ -566,11 +568,12 @@ describe(`what writes to Main (${dialectUnderTest}, story 789)`, () => {
     const at = (path: string) => `/crombolo/remote/v1/environments/production/${path}`
     const body = [{ alias: 'body', culture: null, segment: null, value: 'Fix' }]
     await s.ok(
-      await s.send('PUT', `document/${s.page}`, {
-        template: null,
-        values: body,
-        variants: s.variant('Fix'),
-      }),
+      await s.send(
+        'PUT',
+        `document/${s.page}`,
+        { template: null, values: body, variants: s.variant('Fix') },
+        GO,
+      ),
     )
     const writes: Array<[string, string, string, unknown?]> = [
       ['words', 'PUT', plugin('dictionary/words/Greeting'), { words: { 'en-US': 'Good day' } }],

@@ -153,18 +153,27 @@ export async function site(options: { sqliteFile?: string } = {}) {
     )
     return key
   }
-  const edit = (key: string, text: string, workspace?: string, who: Harness = people.editor) =>
-    call(
-      who,
-      'PUT',
-      `${V1}/document/${key}`,
-      {
+  /** A page's draft saved; in Main, `goAhead` says to go ahead where a scheduled one would publish it (story 817). */
+  const edit = (
+    key: string,
+    text: string,
+    workspace?: string,
+    who: Harness = people.editor,
+    goAhead = false,
+  ) =>
+    who.call(`${V1}/document/${key}`, {
+      method: 'PUT',
+      headers: {
+        'content-type': 'application/json',
+        ...(workspace ? { 'crombolo-workspace': workspace } : {}),
+        ...(goAhead ? { 'crombolo-accept': 'scheduled' } : {}),
+      },
+      body: JSON.stringify({
         template: null,
         values: values(text),
         variants: [{ culture: null, segment: null, name: text.split(' ')[0] as string }],
-      },
-      workspace,
-    )
+      }),
+    })
   /** The editor's workspace with each page changed in it. */
   const workspace = async (name: string, pages: Array<[string, string]>) => {
     const made = await ok(await call(people.editor, 'POST', WORKSPACES, { name }), 201)

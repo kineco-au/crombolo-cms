@@ -30,7 +30,7 @@ interface Scheduled {
 
 type Values = { body?: string; more?: string }
 
-const save = (s: Site, page: string, held: Values, who: Harness, headers = {}, workspace?: string) =>
+const save = (page: string, held: Values, who: Harness, headers = {}, workspace?: string) =>
   who.call(`${V1}/document/${page}`, {
     method: 'PUT',
     headers: {
@@ -75,15 +75,15 @@ const until = async (check: () => Promise<boolean>) => {
 /** Home, live, and Spring sale scheduled to change its Body. */
 async function springSale(s: Site, draftFirst?: Values) {
   const page = await s.page('note', 'Home')
-  await s.ok(await save(s, page, { body: 'first', more: 'first' }, s.admin))
+  await s.ok(await save(page, { body: 'first', more: 'first' }, s.admin))
   await s.ok(await publish(page, s.admin))
   const made = await s.ok(
     await s.call(s.people.editor, 'POST', WORKSPACES, { name: 'Spring sale' }),
     201,
   )
   const { key } = (await made.json()) as { key: string }
-  await s.ok(await save(s, page, { body: 'sale', more: 'first' }, s.people.editor, {}, key))
-  if (draftFirst) await s.ok(await save(s, page, draftFirst, s.admin))
+  await s.ok(await save(page, { body: 'sale', more: 'first' }, s.people.editor, {}, key))
+  if (draftFirst) await s.ok(await save(page, draftFirst, s.admin))
   const at = inHours(30)
   return { page, key, at }
 }
@@ -107,7 +107,8 @@ const values = async (s: Site, page: string) => {
   }
 }
 
-const SHARED_DRAFT = 'Publishing "Home" also publishes changes made to it in Main that were not published.'
+const SHARED_DRAFT =
+  'Publishing "Home" also publishes changes made to it in Main that were not published.'
 
 describe(`a draft in Main of a page a scheduled workspace publishes (${dialectUnderTest}, story 817)`, () => {
   test('is warned of as it is saved, and saved anyway stops the workspace, its scheduler told', async () => {
@@ -115,7 +116,7 @@ describe(`a draft in Main of a page a scheduled workspace publishes (${dialectUn
     const { page, key, at } = await springSale(s)
     await s.ok(await schedule(s, key, at))
     // A field the workspace never touches.
-    const [warned] = await inTheWay(await save(s, page, { body: 'first', more: 'other' }, s.admin))
+    const [warned] = await inTheWay(await save(page, { body: 'first', more: 'other' }, s.admin))
     expect(warned).toMatchObject({
       at: at.toISOString(),
       workspace: { key, name: 'Spring sale' },
@@ -123,7 +124,7 @@ describe(`a draft in Main of a page a scheduled workspace publishes (${dialectUn
     })
     expect(warned?.items[0]).not.toHaveProperty('what')
     expect(await values(s, page)).toMatchObject({ more: 'first', state: 'Published' })
-    await s.ok(await save(s, page, { body: 'first', more: 'other' }, s.admin, GO))
+    await s.ok(await save(page, { body: 'first', more: 'other' }, s.admin, GO))
     await until(async () => (await goLive(s, key))?.state === 'cannot-publish')
     expect((await goLive(s, key))?.reason).toContain(SHARED_DRAFT.slice(0, -1))
     const run = await s.admin.server.runScheduledWorkspaces(after(at))
@@ -134,19 +135,19 @@ describe(`a draft in Main of a page a scheduled workspace publishes (${dialectUn
     const s = await site()
     const { page, key, at } = await springSale(s)
     await s.ok(await schedule(s, key, at))
-    await s.ok(await save(s, page, { body: 'first', more: 'one' }, s.admin, GO))
-    await s.ok(await save(s, page, { body: 'first', more: 'two' }, s.admin))
-    await inTheWay(await save(s, page, { body: 'first', more: 'three' }, s.people.editor))
+    await s.ok(await save(page, { body: 'first', more: 'one' }, s.admin, GO))
+    await s.ok(await save(page, { body: 'first', more: 'two' }, s.admin))
+    await inTheWay(await save(page, { body: 'first', more: 'three' }, s.people.editor))
   })
 
   test('a page the workspace does not publish, or nothing scheduled, is not warned of', async () => {
     const s = await site()
     const { page, key, at } = await springSale(s)
-    await s.ok(await save(s, page, { body: 'first', more: 'unscheduled' }, s.admin))
+    await s.ok(await save(page, { body: 'first', more: 'unscheduled' }, s.admin))
     await s.ok(await publish(page, s.admin))
     const about = await s.page('note', 'About')
     await s.ok(await schedule(s, key, at))
-    await s.ok(await save(s, about, { body: 'about', more: 'about' }, s.admin))
+    await s.ok(await save(about, { body: 'about', more: 'about' }, s.admin))
   })
 
   test('saved and published in one go leaves no draft, and is not asked about one', async () => {
@@ -186,9 +187,9 @@ describe(`a draft in Main of a page a scheduled workspace publishes (${dialectUn
     const s = await site()
     const { page, key, at } = await springSale(s, { body: 'first', more: 'draft' })
     await s.ok(await schedule(s, key, at, { accept: [`${DRAFT}:${page}`] }))
-    const [warned] = await inTheWay(await save(s, page, { body: 'first', more: 'half' }, s.admin))
+    const [warned] = await inTheWay(await save(page, { body: 'first', more: 'half' }, s.admin))
     expect(warned?.workspace?.key).toBe(key)
-    await s.ok(await save(s, page, { body: 'first', more: 'half' }, s.admin, GO))
+    await s.ok(await save(page, { body: 'first', more: 'half' }, s.admin, GO))
     await until(async () => (await goLive(s, key))?.state === 'cannot-publish')
     expect((await s.admin.server.runScheduledWorkspaces(after(at))).published).toEqual([])
     expect(await values(s, page)).toMatchObject({ body: 'first', more: 'half' })
@@ -204,7 +205,7 @@ describe(`a draft in Main of a page a scheduled workspace publishes (${dialectUn
       .set({ go_live_accepted: JSON.stringify([DRAFT]) })
       .where('key', '=', key)
       .execute()
-    await s.ok(await save(s, page, { body: 'first', more: 'half' }, s.admin, GO))
+    await s.ok(await save(page, { body: 'first', more: 'half' }, s.admin, GO))
     await until(async () => (await goLive(s, key))?.state === 'cannot-publish')
     expect((await s.admin.server.runScheduledWorkspaces(after(at))).published).toEqual([])
   })
@@ -270,7 +271,10 @@ describe(`a draft in a language the workspace does not publish (${dialectUnderTe
     const done = await scheduled()
     expect(done.status, await done.clone().text()).toBe(200)
     expect((await s.h.server.runScheduledWorkspaces(after(at))).published).toEqual([spring.key])
-    expect(await s.live(home)).toMatchObject({ [`title@${EN}`]: 'Welcome', [`title@${DA}`]: 'Forår' })
+    expect(await s.live(home)).toMatchObject({
+      [`title@${EN}`]: 'Welcome',
+      [`title@${DA}`]: 'Forår',
+    })
   })
 
   test('is not warned of, and one in the language it publishes is', async () => {

@@ -10,9 +10,13 @@ import { hasSection, type Principal } from '@crombolo/api-management/domain'
 import {
   clashesBetween,
   clashesWithMain,
+  draftMoved,
+  draftPinned,
   type MainChange,
+  type MergePlan,
   previewWorkspaceMerge,
   type ScheduledConflict,
+  SHARED_DRAFT,
   sameAddress,
   settledBy,
   type Touch,
@@ -216,22 +220,24 @@ export async function mayOpen(
   )
 }
 
-const plannedTouches = async (
+/** What a workspace changes of Main, less what it settled to leave alone, with the plan it is read from. */
+async function plannedIn(
   db: Db,
-  repository: DocumentRepositoryOptions | undefined,
   workspace: Workspace,
-  answers: readonly ScheduledAnswer[],
-): Promise<Touches> => {
+  answers?: readonly ScheduledAnswer[],
+): Promise<{ touches: Touches; plan: MergePlan }> {
+  const settled = answers ?? (await new WorkspaceGoLiveRepository(db).answers(workspace.id))
+  const plan = await previewWorkspaceMerge(db, given.get(db.locks)?.repository, workspace, settled)
   const touches = touchesOf(
-    await previewWorkspaceMerge(db, repository, workspace, answers),
-    new Set(answers.filter((a) => a.take === 'theirs').map((a) => `${a.key}|${a.field}`)),
+    plan,
+    new Set(settled.filter((a) => a.take === 'theirs').map((a) => `${a.key}|${a.field}`)),
   )
   // By Main's names: a workspace's own are not everyone's to read.
   for (const [id, stamp] of await mainStamps(db, touches.items.keys())) {
     const own = touches.items.get(id)
     if (own) own.name = stamp.name
   }
-  return touches
+  return { touches, plan }
 }
 
 /** What a workspace changes of Main, less what it settled to leave alone. */
@@ -240,12 +246,66 @@ export async function touchesIn(
   workspace: Workspace,
   answers?: readonly ScheduledAnswer[],
 ): Promise<Touches> {
-  return plannedTouches(
-    db,
-    given.get(db.locks)?.repository,
-    workspace,
-    answers ?? (await new WorkspaceGoLiveRepository(db).answers(workspace.id)),
+  return (await plannedIn(db, workspace, answers)).touches
+}
+
+/** Story 817: the pages whose draft in Main a workspace's merge would publish too, by key. */
+const draftsIn = (plan: MergePlan) =>
+  new Set(
+    plan.findings.flatMap((f) =>
+      f.key !== null && f.id.startsWith(`${SHARED_DRAFT}:`) ? [normaliseUuid(f.key)] : [],
+    ),
   )
+
+/** Story 817: whether Main has a draft of each page, by language; `''` for the page as a whole. */
+async function draftsOf(db: Db, ids: readonly number[]): Promise<Map<number, Set<string>>> {
+  const out = new Map<number, Set<string>>()
+  const add = (id: unknown, language: string) =>
+    out.set(Number(id), (out.get(Number(id)) ?? new Set()).add(language))
+  const edited = db.dialect.boolValue(true) as boolean
+  for (const some of inChunks(ids)) {
+    for (const row of await db.q
+      .selectFrom('document')
+      .select('node_id')
+      .where('node_id', 'in', some)
+      .where('edited', '=', edited)
+      .execute())
+      add(row.node_id, '')
+    for (const row of await db.q
+      .selectFrom('document_culture_variation as c')
+      .innerJoin('language as l', 'l.id', 'c.language_id')
+      .select(['c.node_id', 'l.iso_code'])
+      .where('c.node_id', 'in', some)
+      .where('c.edited', '=', edited)
+      .execute())
+      add(row.node_id, String(row.iso_code))
+  }
+  return out
+}
+
+/**
+ * Story 817: whether this person saved a draft of an item since its workspace's time was set
+ * and since it was last published, before this write: asked once, they are not asked again.
+ */
+async function savedSince(
+  db: Db,
+  asked: MainWriter['asked'],
+  was: MainStamp,
+  setAt: Date,
+): Promise<boolean> {
+  if (!asked || asked === 'operator' || was.head === null) return false
+  const row = await db.q
+    .selectFrom('content_version as v')
+    .innerJoin('user_account as u', 'u.id', 'v.user_id')
+    .select('v.id')
+    .where('v.node_id', '=', was.id)
+    .where('v.workspace_id', 'is', null)
+    .where('v.id', '<=', was.head)
+    .where('v.id', '>', was.event ?? 0)
+    .where('v.version_date', '>=', DbDate.toDb(setAt))
+    .where('u.key', '=', normaliseUuid((asked as Principal).id))
+    .executeTakeFirst()
+  return row !== undefined
 }
 
 const stood = (stamp: MainStamp, going: boolean): MainItemThen => ({
@@ -604,6 +664,8 @@ const checkpoint: MainCheckpoint = {
       )
     const before = await ofTree()
     const besideBefore = await beside()
+    const draftedBefore =
+      tree === 'content' && before.size > 0 ? await draftsOf(tx, [...before.keys()]) : new Map()
     let affected: number[] = []
 
     return {
@@ -639,6 +701,8 @@ const checkpoint: MainCheckpoint = {
         }
         const workspaces = new WorkspaceRepository(tx)
         const inTheWay: Array<{ workspace: Workspace; clashes: Clash[] }> = []
+        const toldOnly = new Set<number>()
+        const agreed: Array<{ workspace: Workspace; accepted: string[] }> = []
         for (const { id } of waiting) {
           const own = changed.filter(([node]) => held.get(id)?.has(node))
           const near = named.filter(([, page]) => places.get(id)?.has(page.parentId))
@@ -647,7 +711,7 @@ const checkpoint: MainCheckpoint = {
           // Published by this very write, or taken off its time by it.
           if (workspace?.state !== 'open' || workspace.goLive?.state !== 'scheduled') continue
           const answers = await new WorkspaceGoLiveRepository(tx).answers(id)
-          const touches = await touchesIn(tx, workspace, answers)
+          const { touches, plan } = await plannedIn(tx, workspace, answers)
           const settled = settledBy(answers)
           const clashes: Clash[] = []
           for (const [node, was] of own) {
@@ -697,6 +761,33 @@ const checkpoint: MainCheckpoint = {
                 (now?.has(answer.field) && valueHash(now.get(answer.field)) === answer.theirs))
             if (!stands) open.push(clash)
           }
+          // Story 817: a draft its merge would publish, written now.
+          const drafts = draftsIn(plan)
+          let accepted: string[] | undefined
+          for (const [node, was] of own) {
+            const now = after.get(node)
+            if (!now || now.trashed || now.head === was.head || !drafts.has(was.key)) continue
+            if (writer?.serving?.has(was.key)) continue
+            const kept = accepted ?? workspace.goLive.accepted
+            if (writer?.silent) {
+              accepted = draftMoved(kept, was.key, was.head, now.head) ?? accepted
+              continue
+            }
+            accepted = draftPinned(kept, was.key, was.head) ?? accepted
+            const published = [...(touches.items.get(node)?.live ?? [])].flatMap(([culture, up]) =>
+              up ? [culture] : [],
+            )
+            const had = published.some((culture) => draftedBefore.get(node)?.has(culture))
+            if (
+              had &&
+              asks(writer) &&
+              (await savedSince(tx, writer.asked, was, workspace.goLive.setAt))
+            )
+              toldOnly.add(id)
+            else if (!open.some((c) => c.key === was.key))
+              open.push({ kind: was.kind, key: was.key, name: was.name })
+          }
+          if (accepted) agreed.push({ workspace, accepted })
           if (open.length > 0) inTheWay.push({ workspace, clashes: open })
           else if (writer?.silent && workspace.goLive.main) {
             // The one going first has changed what this one rests on, in nobody's way.
@@ -734,7 +825,15 @@ const checkpoint: MainCheckpoint = {
             if (workspace) late.push({ workspace, clashes })
           }
         await decide(tx, writer, [...late, ...inTheWay])
-        affected = inTheWay.map((each) => each.workspace.id)
+        for (const { workspace, accepted } of agreed)
+          if (workspace.goLive)
+            await new WorkspaceGoLiveRepository(tx).agreed(
+              workspace.id,
+              workspace.goLive.token,
+              accepted,
+            )
+        await tellSchedulers(tx, [...toldOnly])
+        affected = [...new Set([...inTheWay.map((each) => each.workspace.id), ...toldOnly])]
       },
       afterCommit() {
         if (affected.length > 0) afterWrite(() => given.get(tx.locks)?.told?.(affected))
@@ -825,6 +924,11 @@ export type AboutToServe =
  */
 export async function askBeforeServing(db: Db, key: string, next: AboutToServe): Promise<void> {
   const writer = mainWriter()
+  // Story 817: the draft this leaves is published by its second step.
+  if (writer) {
+    writer.serving ??= new Set()
+    writer.serving.add(normaliseUuid(key))
+  }
   if (!asks(writer)) return
   const waiting = await scheduledNow(db)
   if (waiting.length === 0) return

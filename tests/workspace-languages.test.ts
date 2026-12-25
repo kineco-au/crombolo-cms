@@ -223,9 +223,12 @@ describe(`languages both sides changed (${dialectUnderTest})`, () => {
       const field = (await s.conflicts())[0]?.field as string
       await s.spring.docs.rebaseWorkspacePage(s.home, { [field]: answer })
       expect(await s.conflicts()).toEqual([])
-      // Main's own draft of the page is asked about first (story 782).
+      // Main's own draft of the page is asked about first (story 782), in a language it
+      // publishes (story 817): taking the site's, Danish is not.
       const { findings } = await previewWorkspaceMerge(s.db, undefined, s.spring)
-      expect(findings.map((f) => f.id.split(':')[0])).toEqual(['publishes-shared-draft'])
+      expect(findings.map((f) => f.id.split(':')[0])).toEqual(
+        answer === 'mine' ? ['publishes-shared-draft'] : [],
+      )
       const accepted = findings.map((f) => f.id)
       expect(await s.merge(s.spring, accepted)).toMatchObject({ ok: true })
       expect(await s.draft(s.home)).toMatchObject({
