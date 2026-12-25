@@ -11,7 +11,7 @@ can be looked at on the same instance.
 ## Context
 
 `workspace-render-child.ts` draws a workspace's pages in a process of its own. On a Mac, 2026-12-25, loading its code took 67
-to 72 MB, of the 95 it holds in the 512 MB test: 1,131 modules, whose source is 8 MB on disk. With a package replaced by
+to 72 MB, of the 132 it holds in the 512 MB test, about 95 of them shared with no other process: 1,131 modules, whose source is 8 MB on disk. With a package replaced by
 an empty one, five runs each:
 
 | Left out | Memory |
@@ -45,11 +45,11 @@ Maintainer, 2026-12-25: **the memory saved is left free.** As many run at once a
 
 ## Acceptance criteria
 
-- [ ] A workspace's process holds at least 25 MB less in the 512 MB test, or the story says why not.
+- [x] A workspace's process holds at least 25 MB less in the 512 MB test, or the story says why not.
 - [x] It loads neither sign-in, the migrations, `transfer` nor the Management API's routes, held by a test, or the story
       says which it still needs and why.
-- [ ] Pages, forms, actions, routes, middleware and islands in a workspace work as they did.
-- [ ] As many run at once as before; `docs/operations.md` has the new figure for one.
+- [x] Pages, forms, actions, routes, middleware and islands in a workspace work as they did.
+- [x] As many run at once as before; `docs/operations.md` has the new figure for one.
 - [x] No command: it adds no operation. Release notes.
 
 ## Implementation
@@ -100,4 +100,14 @@ What was left:
 - **Kysely** (254 modules), which every query is written with.
 - **The repositories the process does not use.** Naming only those it does saves 2 MB more, for a list to keep.
 
-`workspaceProcessShare` is as it was. The 512 MB test and `docs/operations.md`'s figure are still to do.
+`workspaceProcessShare` is as it was.
+
+**In the 512 MB test,** 2026-12-25, on one CPU of an Apple silicon machine (arm64), showing an extension's screen and a
+workspace's page:
+
+| | Workspace's process | Whole site, held | Whole site, peak |
+| --- | --- | --- | --- |
+| before, one run | 132 MB | 377 to 401 MB over the day's runs | 413 to 429 MB |
+| after, three runs | 95, 95 and 84 MB | 342, 340 and 336 MB | 369, 367 and 388 MB |
+
+The test's limit for what that step holds came down from 500 to 395 MB, by its own rule (the most measured, plus 15%).
