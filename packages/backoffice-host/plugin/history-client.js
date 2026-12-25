@@ -5,7 +5,11 @@
  */
 import { answered, callerOf, notAllowedOr } from './api.js'
 
-const ask = callerOf('history', { workspace: true, otherwise: notAllowedOr() })
+const ask = callerOf('history', {
+  workspace: true,
+  reads: ['message', 'title'],
+  otherwise: notAllowedOr(),
+})
 
 const call = (path, init) =>
   answered(ask(`/${path}`, init)).catch(() => ({

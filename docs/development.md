@@ -203,6 +203,20 @@ its handler runs. The Management API's write operations are classified by operat
 `tests/locked-writes.test.ts`. What each class covers is in
 [`docs/configuration.md`](configuration.md), "What a locked site takes".
 
+### Calls from the back office
+
+A screen in `packages/backoffice-host/plugin` calls the server through `api.js`, never `fetch` itself:
+`callerOf('releases')` calls `<back office>/crombolo/api/releases…`, and `callerAt` any other address, such as one
+from `managementUrl`. The page's `<base>` is read there alone, by `base()`.
+
+- A refused call is thrown, an `Error` with `status` and `body`. Its words are the refusal's `detail`, `message`,
+  `title` or `error`, the first it has, else the caller's `otherwise`. A screen that shows a refusal in place
+  asks through `settled` or `answered`. A call that got no answer throws what `fetch` threw, with no `status`.
+- The tab's workspace is sent only by a caller made with `{ workspace: true }`; without it a call is Main's.
+- A write a workflow may cover goes through `coveredFetch`, given as `send`.
+
+`tests/backoffice-api.test.ts` lists the few files that use `fetch` themselves, each with why, and fails for any other.
+
 ### Generated files
 
 After a change to a command, a setting, a guide, a template, the supported API or the vendored
