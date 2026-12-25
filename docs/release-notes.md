@@ -13,6 +13,11 @@ point at `docs/stories/`.
   sit on it, each with its file, what it was given and how long it took, here, in a workspace (`--workspace`) and on a hosted
   site (`--profile`). It needs the Code permission. Values named as passwords, tokens, secrets or credentials are withheld. On in
   development; a production site turns it on with `CROMBOLO_DEVELOPER_TOOLS=true`. `docs/rendering.md`, "What drew a page".
+- **Developer tools in preview (800).** A switch in the preview's toolbar opens a panel, at the side, at the bottom or in its own
+  window, with the components that drew the page: point at one to outline it, or pick one from the page, to see its file,
+  props, what it drew and its time. For whoever has the Code permission, in development and where a production site turns the
+  tools on as above. A preview link, a workspace's site and the live site never carry it. `docs/rendering.md`, "Developer
+  tools in preview".
 - **Migration 169** (`AddDeveloperReports`) only adds: `developer_report`, which holds a report for five minutes.
 
 ## v0.111.1 — 2026-12-25
