@@ -10,7 +10,6 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { join } from 'node:path'
 import {
   BUNDLE_FORMAT_VERSION,
-  PLAIN_BUNDLE_FORMAT_VERSION,
   BUNDLE_SECTIONS,
   type BundleFile,
   type BundleNode,
@@ -22,6 +21,7 @@ import {
   mediaOwnershipProblems,
   mediaUri,
   OLD_LAYOUT,
+  PLAIN_BUNDLE_FORMAT_VERSION,
   referenceCandidates,
   writeBundle,
 } from '@crombolo/transfer'

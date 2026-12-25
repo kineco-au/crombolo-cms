@@ -190,7 +190,10 @@ export default class MediaImport extends BaseCommand {
         const person = signedInPerson()
         const barred = person ? saved.touched.filter((l) => !mayUseCultures(person, [l])) : []
         if (barred.length > 0)
-          this.fail('refused', `You may not edit ${barred.join(', ')}, so ${shown} was not imported.`)
+          this.fail(
+            'refused',
+            `You may not edit ${barred.join(', ')}, so ${shown} was not imported.`,
+          )
         return saved
       }
       /** Sets what differs on an item already here, in one language; whether anything did. */

@@ -644,11 +644,7 @@ describe('a site pulled without its media files', () => {
     await ok('live-languages', ['media', 'import', uploads])
     const live = await serve('live-languages', remoteSettings(false))
     const administrator = await administratorOf(live, 'laptop-languages')
-    await ok(
-      'laptop-languages',
-      ['pull', '--yes', '--backup-taken', '--lazy-media'],
-      administrator,
-    )
+    await ok('laptop-languages', ['pull', '--yes', '--backup-taken', '--lazy-media'], administrator)
     expect(filesNamed('laptop-languages', 'hours.guide')).toEqual([])
     const fetched = await ok('laptop-languages', ['media', 'fetch'], administrator)
     expect(fetched.out).toContain('2 fetched')
