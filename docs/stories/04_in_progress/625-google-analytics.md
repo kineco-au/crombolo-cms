@@ -50,7 +50,7 @@ and an answer can say what it cost and what is left. Past a limit it answers 429
   - the key, held as base64 in the maintainer's local `.env` as `GOOGLE_ANALYTICS_KEY`, never in the repository;
   - a Google Analytics account, whose property the service account can read: signed in with the key, the Data API's metadata, a 28-day report and a live report all answered, with no rows while nothing is counted.
   - the property's Web data stream. A page on `localhost` with Google's tag sent a visit, and the live report gave it back in about 20 seconds: the stream takes visits from any host, whatever its own address.
-- **Still to do:** try the built provider against it.
+- **Tried,** 2026-12-25, with the built provider: the check, a page's figures and the top pages answered, and a wrong key and a property it can't read were each refused plainly.
 
 **Found while setting it up:**
 
@@ -74,13 +74,13 @@ and an answer can say what it cost and what is left. Past a limit it answers 429
 - [x] `docs/analytics.md` gives the way round an organisation that blocks service account keys.
 - [x] The account's key is in no page, log, address, change, export or audit log entry.
 - [x] `602`'s `crombolo analytics` commands work for it with no command of its own, tested.
-- [ ] Unit tests against a stand-in. It is tried once against a real account.
+- [x] Unit tests against a stand-in. It is tried once against a real account.
 - [x] `docs/analytics.md` says how to set it up and what is sent to Google.
 
   Two are open. "Nothing is fetched from or sent to Google" is checked in a browser by
   `tests/browser/analytics.browser.ts`, which CI runs; the unit tests hold the same of the script. "Unit
   tests against a stand-in" are built and pass; the one try against a real account is
-  `tests/live/analytics-google.live.ts`, not run yet.
+  `tests/live/analytics-google.live.ts`, run 2026-12-25.
 
 ## Implementation
 
@@ -113,4 +113,4 @@ Built 2026-12-25 on `story-625`.
   `tests/analytics-front-end.test.ts`.
 
 **Gaps.** An hour's wait can be longer than Google's own refill. A domain with a port is asked for as it is
-given, as for Plausible. What a tab costs in tokens is Google's figure, until the live try prints it.
+given, as for Plausible. On the test property, with one visit, a tab cost 4 tokens and the top pages 2.

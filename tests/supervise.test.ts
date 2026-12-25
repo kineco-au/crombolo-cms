@@ -1,5 +1,6 @@
 /** What `crombolo start` supervises with, and how its server's heap is sized (story 698). */
 import { afterEach, describe, expect, test } from 'bun:test'
+import { join } from 'node:path'
 import { remoteOutcome } from '../packages/cli/src/support/restart.ts'
 import {
   CHILD_ENV,
@@ -27,6 +28,21 @@ describe('a start that only supervises', () => {
   test('is not the server it supervises', () => {
     Bun.env[CHILD_ENV] = '1'
     expect(supervisesAlone(['start'])).toBe(false)
+  })
+})
+
+describe('crombolo restart (story 814)', () => {
+  test('never loads the server, which it runs beside on a small instance', () => {
+    const command = join(import.meta.dir, '../packages/cli/src/commands/restart.ts')
+    const probe = Bun.spawnSync([
+      'bun',
+      '-e',
+      `await import(${JSON.stringify(command)}); console.log(JSON.stringify(Object.keys(require.cache)))`,
+    ])
+    const loaded = JSON.parse(probe.stdout.toString()) as string[]
+    expect(loaded.some((file) => file.endsWith('/packages/cli/src/support/restart.ts'))).toBe(true)
+    expect(loaded.filter((file) => file.endsWith('/packages/server/src/index.ts'))).toEqual([])
+    expect(loaded.filter((file) => file.endsWith('/packages/server/src/server.ts'))).toEqual([])
   })
 })
 

@@ -111,6 +111,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 |---|---|---|---|---|---|
 | `590` | SAML sign-in and SCIM provisioning | could | L | ready | 031 |
 | `754` | An action signs a member in | should | M | ready | 733 |
+| `816` | A page with public access can be deleted | must | S | backlog | — |
 
 ### Epic E — Cross-cutting
 
@@ -187,6 +188,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 |---|---|---|---|---|---|
 | `121` | Reads from a Postgres replica | could | M | ready | 174 |
 | `185` | Several API nodes behind one load balancer | should | L | ready | 187 |
+| `814` | `crombolo restart` does not run out of memory with a workspace open | must | S | in progress | 718 |
 
 ### Epic N — The assistant (closed with 179)
 
@@ -280,6 +282,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `811` | The back office calls the server one way | should | L | in progress | — |
 | `812` | Actions, routes and middleware share one editor | should | M | in progress | 811 |
 | `813` | Trees, token lists and shop pickers share what they repeat | could | M | in progress | 811 |
+| `815` | An action can be saved again after a dropped connection | should | S | in progress | 812 |
 
 ### Epic S — Workspaces and changes
 
@@ -312,6 +315,7 @@ it.
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `715` | A page opened as it was at a version in its history | should | M | backlog | 368, 592, 714 |
+| `817` | A draft in Main does not stop a scheduled workspace unsaid | should | M | backlog | 788, 789 |
 
 ### Epic T — Types and templates
 

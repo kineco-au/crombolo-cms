@@ -25,8 +25,7 @@ export const url = (path) => {
  * `moduleRow`; `files`, its `moduleFiles`; `readOnlyWords(because)`; `items(module, code, edited)`,
  * what the panel lists, `item(one, path)` drawing one and `count(n)` counting them; and
  * `before(host, { name, path, content })`, where a row has it, asked before a save: an answer
- * stops the save, its `message` shown. `staysSaving` leaves *Save* off after a save that got no
- * answer at all.
+ * stops the save, its `message` shown.
  */
 export class CromboloModuleEditorElement extends UmbLitElement {
   static properties = {
@@ -116,7 +115,7 @@ export class CromboloModuleEditorElement extends UmbLitElement {
   }
 
   async #save() {
-    const { before, files, at, changed, staysSaving = false } = this.row
+    const { before, files, at, changed } = this.row
     const making = this._path === undefined
     if (!making && this._edited === undefined) return
     const folder = this._folder
@@ -125,19 +124,17 @@ export class CromboloModuleEditorElement extends UmbLitElement {
     const content = this._edited ?? this._code
     this._saving = true
     this._problem = undefined
-    let answered = false
     try {
       const stopped = before && (await before(this, { name, path, content }))
       const result =
         stopped ??
         (await (making ? files.create(folder, name, content) : files.save(path, content)))
-      answered = true
       if (stopped || !result.ok) {
         this._problem = result.message
         return
       }
     } finally {
-      this._saving = !answered && staysSaving
+      this._saving = false
     }
     this.#notifications?.peek('positive', { data: { message: 'Saved' } })
     window.dispatchEvent(new CustomEvent(changed))

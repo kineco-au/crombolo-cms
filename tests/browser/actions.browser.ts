@@ -46,6 +46,50 @@ test('the Actions row lists the modules, and one opens with its actions, saved i
   await expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
 })
 
+test('a save whose connection drops can be made again (story 815)', async ({
+  page,
+  diagnostics,
+}) => {
+  diagnostics.allowed.push('Failed to fetch', 'ERR_CONNECTION_FAILED')
+  await signIn(page)
+  await page.goto(MODULE)
+  await settle(page)
+  const screen = page.locator('crombolo-action-module')
+  const save = screen.getByRole('button', { name: 'Save' })
+  await expect(screen.locator('umb-body-layout')).toHaveAttribute('headline', 'notes.ts')
+  const editor = screen.locator('umb-code-editor')
+  await expect(editor.locator('.monaco-editor')).toBeVisible()
+  await editor.evaluate((element) => {
+    const code = element as unknown as {
+      editor: { monacoEditor: { getModel(): { setValue(text: string): void; getValue(): string } } }
+    }
+    const model = code.editor.monacoEditor.getModel()
+    model.setValue(`${model.getValue()}\nexport function kept() {\n  return null\n}\n`)
+  })
+  await expect(screen.getByText('3 actions')).toBeVisible()
+  const saves = (url: URL) => url.pathname.startsWith(FILES)
+  let dropped = 0
+  await page.route(saves, (route) => {
+    if (route.request().method() !== 'PUT') return route.fallback()
+    dropped++
+    return route.abort('connectionfailed')
+  })
+  await save.click()
+  await expect.poll(() => dropped).toBe(1)
+  await expect(save).toBeEnabled()
+  await expect(screen.locator('[slot="panel"]')).toContainText('notes.kept')
+  await page.unroute(saves)
+  // Answered here, so the suite's own module is left as it is.
+  let made = 0
+  await page.route(saves, (route) => {
+    if (route.request().method() !== 'PUT') return route.fallback()
+    made++
+    return route.fulfill({ status: 200, body: '' })
+  })
+  await save.click()
+  await expect.poll(() => made).toBe(1)
+})
+
 test('clicking the Actions row selects it and opens the actions', async ({ page }) => {
   await signIn(page)
   await page.goto('/crombolo/section/content/structure')

@@ -51,7 +51,6 @@ const ROW = {
   at: ACTIONS,
   files: actionFiles,
   readOnlyWords: actionsReadOnlyWords,
-  staysSaving: true,
   items: actionsAsEdited,
   count: actionsCount,
   item: (action, open) => html`<code>${action.id}</code>

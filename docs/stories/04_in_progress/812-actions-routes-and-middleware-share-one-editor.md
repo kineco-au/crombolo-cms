@@ -1,6 +1,6 @@
 # 812 — Actions, routes and middleware share one editor
 
-**Epic:** R — Architecture and reliability · **Priority:** should · **Size:** M · **Release:** 0.112.0
+**Epic:** R — Architecture and reliability · **Priority:** should · **Size:** M · **Release:** 0.111.1
 **Depends on:** 811
 
 ## Story
@@ -99,7 +99,7 @@ It adds no operation, so no command.
   and a new one, and draws the header. Each overview keeps its `rows`: 109, 89 and 261 lines, 459 in place of 702.
   The two with a table share its styles.
 - **Kept, by `staysSaving`:** after a save that got no answer at all, an action's *Save* stays off until the
-  screen is left for the list, where a route's and a middleware's comes back. It looks like a fault; removing the option mends it.
+  screen is left for the list, where a route's and a middleware's comes back. It looks like a fault; story `815` mends it.
 - **Compared:** the old and new files run beside each other with a stand-in page and server, 147 scenes over the
   three rows (loading, answers in either order and after the address moved, renames, refusals, no answer, a
   workspace chosen, a locked site): the same requests, events, addresses and markup in the same order. The
@@ -108,7 +108,7 @@ It adds no operation, so no command.
 
 ## Notes
 
-- After 811, as both are in 0.112.0: what is shared is written against one way of calling the server,
+- After 811, as both are in 0.111.1: what is shared is written against one way of calling the server,
   and no file is moved twice.
 - `tests/browser/actions.browser.ts`, `routes.browser.ts`, `middleware.browser.ts`,
   `workspace-action-posts.browser.ts`, `workspace-routes.browser.ts` and

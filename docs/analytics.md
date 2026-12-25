@@ -328,7 +328,8 @@ Google Analytics counts in tokens: a standard property has
 (read 2026-12-25). A page's figures are one request holding four reports (the period and the one
 before together, by day, sources, devices), the top pages two requests of one report each, and
 Check one small report. Google says most reports cost 10 tokens or fewer, more with more visits, so
-at most about 40 for a page's tab and 20 for the top pages on most sites, by that figure: an hour holds some 350 tabs not asked for in the
+at most about 40 for a page's tab and 20 for the top pages on most sites, by that figure (tried against a real
+property with one visit on 2026-12-25: 4 and 2): an hour holds some 350 tabs not asked for in the
 last 15 minutes. Each answer says what is left. With fewer than 200 left, or twice the dearest
 answer so far, Google is not asked again: for an hour, or until midnight Pacific Standard Time when
 it is the day's that are nearly gone. The last figures kept are shown meanwhile, with their time.

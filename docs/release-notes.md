@@ -6,6 +6,13 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+## v0.111.1 — 2026-12-25
+
+- **`crombolo restart` no longer runs a small site out of memory (814).** On 512 MB, with a workspace open, the command
+  could take the site down with it: it loaded the whole server only to signal the one running. It now takes about 45 MB in place
+  of 170 MB.
+- **An action can be saved again after the connection drops (815).** *Save* stayed off until the screen was left, and what
+  was typed was lost.
 - **A refused change gives its reason in more places (811).** On a site whose content is locked, or for an item a
   workflow covers, some back office screens said only that it could not be done; they now say why.
 - **Google Analytics (625).** A site that uses Google Analytics connects it as Plausible is connected: name
@@ -18,6 +25,11 @@ point at `docs/stories/`.
   addresses for a content security policy. `@crombolo/google-analytics` is published for the first time with this release.
 - **A tool of a site's own says what figures need (625).** What its `missing()` answers now stands where its figures would, in
   place of *Figures need an API key*, and a page's figures can carry a `note`.
+
+### Upgrade notes
+
+- No migration, and nothing to do for a site that does not use Google Analytics.
+- On 512 MB, upgrade the site's own packages for the `crombolo restart` fix: the command runs the site's copy.
 
 ## v0.111.0 — 2026-12-24
 

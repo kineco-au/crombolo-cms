@@ -1,6 +1,6 @@
 # 813 — Trees, token lists and shop pickers share what they repeat
 
-**Epic:** R — Architecture and reliability · **Priority:** could · **Size:** M · **Release:** 0.112.0
+**Epic:** R — Architecture and reliability · **Priority:** could · **Size:** M · **Release:** 0.111.1
 **Depends on:** 811
 
 ## Story
@@ -113,7 +113,7 @@ It adds no operation, so no command.
 
 ## Notes
 
-- After 811, as both are in 0.112.0: what is shared is written against one way of calling the server,
+- After 811, as both are in 0.111.1: what is shared is written against one way of calling the server,
   and no file is moved twice.
 - Commerce is an optional extra (Epic V): the pickers' shared part stays under `commerce/`, loaded only
   where a site has set it up.

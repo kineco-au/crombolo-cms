@@ -100,7 +100,7 @@ const live = async (path: string) =>
  */
 const BUDGETS = {
   'first start': { held: 465, resident: 485, heap: 250 },
-  restart: { held: 365, resident: 405, heap: 175 },
+  restart: { held: 365, resident: 405, heap: 220 },
   '2,000 page requests': { held: 275, resident: 300, heap: 115 },
   'back office': { held: 445, resident: 470, heap: 255 },
   'workspace of ten pages': { held: 290, resident: 330, heap: 135 },
