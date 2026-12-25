@@ -298,7 +298,7 @@ async function answered(response: Response): Promise<Answer> {
 }
 
 const priceIn = async (response: Response) =>
-  /Price: (?:<!-- -->)?([^<]*)/.exec(await response.text())?.[1]
+  /Price: (?:<!--.*?-->)*([^<]*)/.exec(await response.text())?.[1]
 
 describe(`an action wrapped whole, on the live site (story 726, ${dialectUnderTest})`, () => {
   test('is the action unchanged: its write is real, nothing is kept or listed', async () => {

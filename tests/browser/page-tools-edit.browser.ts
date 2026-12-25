@@ -66,7 +66,12 @@ test('a click on a part of the preview opens the field it came from', async ({ p
     data: { name: unique('Loaves') },
   })
   expect(opened.ok()).toBe(true)
-  const inside = { 'crombolo-workspace': ((await opened.json()) as { key: string }).key }
+  const workspace = (await opened.json()) as { key: string; name: string }
+  const inside = { 'crombolo-workspace': workspace.key }
+  await page.evaluate(
+    (chosen) => sessionStorage.setItem('crombolo.workspace', JSON.stringify(chosen)),
+    { key: workspace.key, name: workspace.name },
+  )
   for (const [file, content] of [
     [
       'aliasedBlocksPage.tsx',
@@ -120,7 +125,7 @@ export default ({ model, nav }) => (
 
   // Saved with the page's own button, the preview says it, and the field stays open.
   await words.fill('Sourdough')
-  await editor.getByRole('button', { name: 'Save', exact: true }).click()
+  await editor.getByTestId('workspace-action:Umb.WorkspaceAction.Document.Save').click()
   await expect(loaf).toHaveText('Sourdough', { timeout: 20_000 })
   await expect(words).toHaveValue('Sourdough')
 
