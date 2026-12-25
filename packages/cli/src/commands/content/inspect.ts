@@ -7,16 +7,21 @@ import { whereField } from '../../support/site-flags.ts'
 
 /** What drew a page (story 799). */
 export default class ContentInspect extends BaseCommand {
-  static override summary = 'what drew a page: its components, their files, props and times'
+  static override summary =
+    'what drew a page: its components, their files, props and times, and its data'
   static override description = [
-    'Draws the page’s draft as preview does, for a visitor who is not signed in, and lists the components that drew it, nested as they sit on the page. One drawn many times in a list is one line with its count, and the first’s props. A prop whose name reads as a password, token, secret or credential is withheld.',
+    'Draws the page’s draft as preview does, for a visitor who is not signed in, and lists the components that drew it, nested as they sit on the page. One drawn many times in a list is one line with its count, and the first’s props. A prop or a property whose name reads as a password, token, secret or credential is withheld.',
+    '--activity lists what you posted from your newest preview of it with the developer tools on, newest first: what each form or action was sent, what it answered, what was not performed, and the temporary records and jobs it made. A sensitive answer is withheld from someone who may not see one.',
     'It needs Code, and a site with the developer tools on: in development they are, and elsewhere CROMBOLO_DEVELOPER_TOOLS=true turns them on.',
     '--problems is a check for CI: it exits 20 where the page’s code has any. It waits for the type check, which runs in development, and says when types were not checked, as on any other site and in a workspace that changed the code.',
   ].join('\n\n')
   static override examples = [
     '<%= config.bin %> content inspect /Home',
+    '<%= config.bin %> content inspect /Home --data',
     '<%= config.bin %> content inspect /Home --workspace "Spring sale"',
+    '<%= config.bin %> content inspect /Home --activity',
     '<%= config.bin %> content inspect /Home --profile production -o json',
+    '<%= config.bin %> content inspect /Home --route',
     '<%= config.bin %> content inspect /Home --problems',
     '<%= config.bin %> content inspect /Home --head',
   ]
@@ -31,6 +36,14 @@ export default class ContentInspect extends BaseCommand {
     }),
     culture: Flags.string({ summary: 'in this language', helpValue: '<code>' }),
     components: Flags.boolean({ summary: 'the components that drew it, which is the default' }),
+    data: Flags.boolean({
+      summary:
+        'the values it and its blocks were given, where each came from, and what else it read',
+    }),
+    activity: Flags.boolean({ summary: 'what the posts of your newest preview of it did' }),
+    route: Flags.boolean({
+      summary: 'how its address was answered, and what a visitor there is sent',
+    }),
     problems: Flags.boolean({
       summary:
         'type errors, missing components and dictionary items with no words; exits 20 for any',
@@ -77,6 +90,12 @@ export default class ContentInspect extends BaseCommand {
         fields: [
           { name: 'status', type: 'integer' },
           { name: 'location', type: 'string', optional: true },
+          {
+            name: 'by',
+            type: 'integer',
+            optional: true,
+            description: 'the id of the drawing whose code answered',
+          },
         ],
       },
       {
@@ -107,6 +126,134 @@ export default class ContentInspect extends BaseCommand {
             { name: 'children', type: 'array' },
           ],
         },
+      },
+      {
+        name: 'data',
+        type: 'object',
+        optional: true,
+        description: 'what the page was given, and what else its render read',
+        fields: [
+          {
+            name: 'properties',
+            type: 'array',
+            description:
+              'from says where a value came from: own, language, ancestor, default or nothing',
+            items: {
+              type: 'object',
+              fields: [
+                { name: 'alias', type: 'string' },
+                { name: 'from', type: 'string' },
+                { name: 'culture', type: 'string', nullable: true, optional: true },
+                { name: 'page', type: 'string', optional: true },
+              ],
+            },
+          },
+          { name: 'blocks', type: 'object', description: 'each block drawn, by its key' },
+          { name: 'language', type: 'string', nullable: true },
+          { name: 'visitor', type: 'object', nullable: true, description: 'null signed out' },
+          { name: 'settings', type: 'array', description: 'the aliases read' },
+          {
+            name: 'dictionary',
+            type: 'array',
+            description: 'culture is the language the words are in, null for none',
+          },
+        ],
+      },
+      {
+        name: 'activity',
+        type: 'array',
+        optional: true,
+        description: 'what the posts of your newest preview of it did, newest first',
+        items: {
+          type: 'object',
+          fields: [
+            { name: 'id', type: 'string' },
+            { name: 'at', type: 'string' },
+            { name: 'name', type: 'string', description: 'the form, or the action' },
+            { name: 'action', type: 'string' },
+            { name: 'page', type: 'string', nullable: true },
+            { name: 'answer', type: 'string', description: 'accepted, refused or threw' },
+            { name: 'status', type: 'integer' },
+            {
+              name: 'location',
+              type: 'string',
+              optional: true,
+              description: 'an object where withheld or cut',
+            },
+            {
+              name: 'message',
+              type: 'string',
+              optional: true,
+              description: 'an object where withheld or cut',
+            },
+            { name: 'errors', type: 'array' },
+            { name: 'sent', type: 'array' },
+            { name: 'intercepted', type: 'array', description: 'what was not performed' },
+            { name: 'made', type: 'array', description: 'its temporary records' },
+            { name: 'queued', type: 'array', description: 'its jobs, by name' },
+          ],
+        },
+      },
+      {
+        name: 'route',
+        type: 'object',
+        optional: true,
+        description: 'how its address was matched, and what a visitor there is sent',
+        fields: [
+          { name: 'address', type: 'string', nullable: true },
+          { name: 'domain', type: 'string', nullable: true },
+          {
+            name: 'language',
+            type: 'object',
+            nullable: true,
+            fields: [
+              { name: 'code', type: 'string' },
+              { name: 'name', type: 'string' },
+            ],
+          },
+          { name: 'typeName', type: 'string', nullable: true },
+          {
+            name: 'template',
+            type: 'object',
+            nullable: true,
+            fields: [
+              { name: 'file', type: 'string', nullable: true },
+              { name: 'extension', type: 'string', optional: true },
+            ],
+          },
+          {
+            name: 'middleware',
+            type: 'array',
+            description: 'in order: those that take its address, none of which this command runs',
+            items: {
+              type: 'object',
+              fields: [
+                { name: 'name', type: 'string' },
+                { name: 'stage', type: 'string', description: 'request, route or page' },
+                { name: 'ran', type: 'boolean' },
+              ],
+            },
+          },
+          { name: 'middlewareError', type: 'string', optional: true },
+          {
+            name: 'visitor',
+            type: 'object',
+            description: 'as its published version is sent to someone signed out',
+            fields: [
+              {
+                name: 'status',
+                type: 'string',
+                description:
+                  'shared, notShared, membersOnly, unpublished, redirected or notRendered',
+              },
+              { name: 'cacheControl', type: 'string', optional: true },
+              { name: 'keptFor', type: 'integer', nullable: true, description: 'in seconds' },
+              { name: 'memberFiles', type: 'array', items: { type: 'string' } },
+              { name: 'location', type: 'string', optional: true },
+              { name: 'message', type: 'string', optional: true },
+            ],
+          },
+        ],
       },
       {
         name: 'problems',

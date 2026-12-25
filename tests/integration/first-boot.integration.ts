@@ -34,6 +34,7 @@ import {
   SCHEDULED_CLASHES_REWIND,
   SCRATCH_RECORD_PEOPLE_REWIND,
   SCRATCH_RECORDS_REWIND,
+  SESSION_SIGNED_IN_WITH_REWIND,
   TRANSLATION_SERVICE_COLUMNS,
   WEBHOOKS_IN_DATABASE_REWIND,
   WORKFLOWS_IN_MAIN_REWIND,
@@ -196,6 +197,7 @@ describe('the first boot of a self-hosted site', () => {
         sqlite.exec(`ALTER TABLE user_group DROP COLUMN ${column}`)
       for (const column of TRANSLATION_SERVICE_COLUMNS)
         sqlite.exec(`ALTER TABLE translation_job DROP COLUMN ${column}`)
+      for (const statement of SESSION_SIGNED_IN_WITH_REWIND) sqlite.exec(statement)
       for (const statement of DEVELOPER_REPORTS_REWIND) sqlite.exec(statement)
       for (const statement of WORKSPACE_RELEASES_REWIND) sqlite.exec(statement)
       for (const statement of SCHEDULED_CLASHES_REWIND) sqlite.exec(statement)

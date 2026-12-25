@@ -201,6 +201,7 @@ import { recordCacheLookup, startTelemetry, tracedDb, tracedEmail } from './tele
 import { TRANSLATION_SERVICE_JOB } from './translation.ts'
 import { redirectAfterUrlChange, type UrlChangeContext } from './url-settings.ts'
 import { assertViewRuntime } from './view-runtime.ts'
+import { watchedPost } from './watched-post.ts'
 import { bundleEventProblems, createWebhookService } from './webhooks.ts'
 import { tellApprovers } from './without-approval.ts'
 import { createWorkerWatch } from './worker-watch.ts'
@@ -1551,9 +1552,11 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
         const temporary = await temporaryIn(db, scratch.visiting(), payload)
         if (temporary) throw Outcome.unprocessableContent([], temporaryRefusal(temporary))
         const work = heldSends()?.work ?? new EntryWork()
-        return jobRunner
+        const id = await jobRunner
           .jobsFor(SITE_OWNER, await queuedBy(), undefined, work)
           .enqueue(name, payload)
+        watchedPost()?.queued.push(name)
+        return id
       },
       status: async (id) =>
         id.startsWith(SCRATCH_JOB_PREFIX)

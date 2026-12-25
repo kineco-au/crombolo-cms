@@ -7,7 +7,9 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { ReportComponentKind, ReportProblem, ReportSubject } from '@crombolo/common'
 import { isOutcome } from '@crombolo/core'
+import { DrawnReads } from './developer-reads.ts'
 import { RawHtml } from './html.ts'
+import type { BlockItem } from './values.ts'
 
 /** What is about to be drawn, as whoever draws it knows it. */
 export interface Drawn {
@@ -23,6 +25,7 @@ export interface Drawn {
   missing?: true
   props: Readonly<Record<string, unknown>>
   of?: ReportSubject
+  block?: BlockItem
 }
 
 /** One drawing, as it is recorded. */
@@ -34,6 +37,8 @@ export interface DrawnEntry extends Drawn {
   ms?: number
   empty?: boolean
   threw?: unknown
+  /** The redirect or refusal its code answered with. */
+  answered?: unknown
 }
 
 /** What a component said was missing as it drew. */
@@ -91,6 +96,9 @@ function current(): Frame | undefined {
 
 /** Whether what is drawn here is recorded. */
 export const isDeveloperRender = (): boolean => current() !== undefined
+
+/** What the developer render under way here has read; undefined where nobody asked for one. */
+export const currentReads = (): DrawnReads | undefined => current()?.drawing.reads
 
 /** Runs what is no part of the page being drawn, such as an e-mail or another page. */
 export const outsideDrawing = <T>(run: () => T): T =>
@@ -188,6 +196,7 @@ export class Drawing {
   readonly #of = Math.random().toString(36).slice(2, 10)
   readonly #threw = new Set<unknown>()
   readonly started = performance.now()
+  readonly reads = new DrawnReads()
   over = false
 
   run<T>(draw: () => T): T {
@@ -209,7 +218,10 @@ export class Drawing {
   fail(entry: DrawnEntry, error: unknown): void {
     entry.ms = performance.now() - entry.started
     // The innermost says it first; a redirect or a refusal is an answer, not a fault.
-    if (!isOutcome(error) && !this.#threw.has(error)) entry.threw = error ?? 'undefined'
+    if (!this.#threw.has(error)) {
+      if (isOutcome(error)) entry.answered = error
+      else entry.threw = error ?? 'undefined'
+    }
     this.#threw.add(error)
   }
 

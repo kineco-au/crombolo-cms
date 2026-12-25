@@ -173,6 +173,23 @@ function formOfPost(said: SiteForms, { id, action, post }: PostedToAction): Site
   return form
 }
 
+/** What a watched post is told of its form (story 802): its component, and which answers are sensitive. */
+export interface PostAsks {
+  component: string
+  sensitive: string[]
+}
+
+/** What the form a post says it is of asks; undefined for one these forms do not have. Pure. */
+export function postAsks(said: SiteForms, post: ActionPost | undefined): PostAsks | undefined {
+  const form = post && said.forms.find((one) => one.alias === post.form.form)
+  return (
+    form && {
+      component: form.component,
+      sensitive: form.fields.filter((field) => field.sensitive).map((field) => field.alias),
+    }
+  )
+}
+
 /** Its fields as the page that drew it asked them. */
 async function asked(
   { cache }: FormPostDeps,

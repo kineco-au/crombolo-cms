@@ -433,7 +433,9 @@ describe('on a site', () => {
     }
     expect(kept.problems?.types).toEqual({ state: 'checked' })
     expect(kept.problems?.list[0]).toMatchObject(TYPE_ERROR)
-    expect({ ...kept, problems: undefined }).toEqual({ ...report, problems: undefined })
+    // The posts' own part is added to an answer, never kept.
+    const rest = { problems: undefined, activity: undefined }
+    expect({ ...kept, ...rest }).toEqual({ ...report, ...rest })
   }, 60_000)
 
   test('the command lists them and exits with what it found', async () => {
@@ -697,21 +699,36 @@ describe('the panel', async () => {
     const state = new DeveloperToolsState({
       page: { mode: () => {}, outline: () => {} },
       read: async () => answers[Math.min(reads++, 2)],
+      // Read as the report is read again: neither loses the other.
+      readPosts: async () => {
+        await Bun.sleep(2)
+        return [{ id: 'p1' }]
+      },
       changed: () => draws++,
       wait: async () => {},
     })
     await state.ready('r1')
     state.select(treeOf(answers[0])[0].key)
-    await Bun.sleep(5)
+    await Bun.sleep(10)
     expect(reads).toBe(3)
-    expect(draws).toBe(3)
+    expect(draws).toBe(4)
+    expect(state.posts).toEqual([{ id: 'p1' }])
     expect(problemCount(state.report)).toBe(1)
     expect(state.selected.name).toBe('homePage')
 
-    reads = 0
-    await state.ready('r2')
-    state.stop()
-    await Bun.sleep(5)
-    expect(reads).toBeLessThan(3)
+    let closedReads = 0
+    const closed = new DeveloperToolsState({
+      page: { mode: () => {}, outline: () => {} },
+      read: async () => {
+        closedReads++
+        return report([], 'checking')
+      },
+      changed: () => {},
+      wait: () => Bun.sleep(10),
+    })
+    await closed.ready('r2')
+    closed.stop()
+    await Bun.sleep(30)
+    expect(closedReads).toBe(1)
   })
 })

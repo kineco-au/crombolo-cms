@@ -7,7 +7,6 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import {
   cromboloPlan,
   type Db,
-  developerReportsMigration,
   entryAnswersMarkedMigration,
   entryWorkMigration,
   fileHash,
@@ -21,6 +20,7 @@ import {
   scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
+  sessionSignedInWithMigration,
   WorkspaceFileRepository,
   WorkspaceRepository,
   workspaceActionsMigration,
@@ -126,7 +126,7 @@ describe(`migration 153, before and after (${dialectUnderTest})`, () => {
         formsTablesDroppedMigration.to,
         workspaceHoldsMigration.to,
         scheduledClashesMigration.to,
-        developerReportsMigration.to,
+        sessionSignedInWithMigration.to,
       ],
     )
     await migrate(db, cromboloPlan, { by: 'test' })

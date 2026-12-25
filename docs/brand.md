@@ -95,7 +95,7 @@ High contrast stays Umbraco's own.
 
 The sign-in page (story 808) is a dark sky with concentric circles rising from the bottom edge and the
 form a little above the middle, and the dialog shown when a session ends is a card of the same dark,
-with no circles. Both are the same in the light, dark and system themes; High contrast and forced
+with no circles. The dialog's fields, buttons and two-factor step are the page's (`form.js`). Both are the same in the light, dark and system themes; High contrast and forced
 colours have plain colours and no circles. They share `plugin/sign-in/sunrise.js`, whose tokens are in
 `theme.css`.
 

@@ -130,6 +130,7 @@ import { sentBackChangesMigration } from './sent-back-changes.ts'
 import { servedChangesMigration } from './served-changes.ts'
 import { serverRoleMigration } from './server-role.ts'
 import { serviceAccountSecretsMigration } from './service-account-secrets.ts'
+import { sessionSignedInWithMigration } from './session-signed-in-with.ts'
 import { sessionViewAsMigration } from './session-view-as.ts'
 import { sharedLinksMigration } from './shared-links.ts'
 import { sinceVersionMigration } from './since-version.ts'
@@ -353,4 +354,5 @@ export const cromboloPlan = new MigrationPlan([
   scheduledClashesMigration,
   workspaceReleasesMigration,
   developerReportsMigration,
+  sessionSignedInWithMigration,
 ])

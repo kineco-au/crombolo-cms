@@ -99,6 +99,7 @@ import {
   asMainWriter,
   byActor,
   ContentTypeRepository,
+  changeDeveloperReport,
   classifyContention,
   currentAuditContext,
   type Db,
@@ -222,6 +223,7 @@ import {
   PLACE_FIELD,
   postOf,
   readActionPlace,
+  sentFrom,
   signActionPlace,
 } from './actions.ts'
 import {
@@ -274,6 +276,7 @@ import {
   mayBeFramed,
   withDeveloperScript,
 } from './developer-page.ts'
+import { type PageSharing, type RouteAsked, reportRoute, sentAfter } from './developer-route.ts'
 import {
   createDeveloperTools,
   developerToolsRefusal,
@@ -378,6 +381,7 @@ import { noNodesPage } from './no-nodes.ts'
 import { NotImplementedLog } from './not-implemented.ts'
 import { overview, readOverviewQuery } from './overview.ts'
 import { createDeps, PREVIEW_COOKIE, resolveUserLinkSender } from './ports.ts'
+import { watchPost } from './post-activity.ts'
 import { isNavigation, mayLabel, PREVIEW_EXIT_PAGE, withPreviewLabel } from './preview-label.ts'
 import {
   PREVIEW_LINK_COOKIE,
@@ -472,6 +476,7 @@ import {
 import { changeKind, kindChoices } from './type-kind-change.ts'
 import { definitionRows, inWorkspaceTypes, typeTree, typeTreeAction } from './type-tree.ts'
 import { changeUrlOptions, urlSettingEditable } from './url-settings.ts'
+import { watchedPost } from './watched-post.ts'
 import { webhookFileLeftSays, webhookFilesLeft } from './webhook-files-moved.ts'
 import type { JobsStatus } from './worker-watch.ts'
 import { inSchemaPlace, type SchemaPlace } from './workspace-schema-dir.ts'
@@ -487,6 +492,7 @@ import {
   ACTION_FORM_FIELD,
   ACTION_STEP_FIELD,
   ACTIONS_PATH,
+  type DeveloperReport,
   type InterceptedOperation,
   type InterceptPlace,
   isLivePlace,
@@ -568,6 +574,7 @@ import {
 } from './members-remote.ts'
 import type { MemoryReport } from './memory-watch.ts'
 import {
+  type AnyMiddleware,
   hasMiddleware,
   isSitePath,
   type MiddlewareBudget,
@@ -614,7 +621,7 @@ import {
 import { refuseRoutesBefore } from './routes-before.ts'
 import { importSchema, type SchemaBoot, watchSchema } from './schema.ts'
 import { publishSchema, type SchemaStore } from './schema-store.ts'
-import { carriesVisit } from './scratch.ts'
+import { carriesVisit, readVisit, SCRATCH_COOKIE } from './scratch.ts'
 import {
   checkoutAddress,
   type HeldOrder,
@@ -1310,6 +1317,12 @@ export async function createServer(
     cookies,
     applicationUrl: config.applicationUrl || undefined,
     allowLocalLogin: config.allowLocalLogin,
+    providers: () =>
+      config.backofficeIdentityProviders.map(({ oidc: { id, name } }) => ({
+        id,
+        name,
+        startUrl: (returnUrl) => backofficeExternal?.startUrl(id, returnUrl) ?? '',
+      })),
     twoFactor: {
       providersFor: (userKey) => twoFactor.providers(userKey),
       verify: (userKey, provider, code) =>
@@ -2210,6 +2223,7 @@ export async function createServer(
   const UUID_PATH = /^\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i
   const previewMemberPath = `${paths.pluginPath}/api/preview-member`
   const previewReportPath = `${paths.pluginPath}/api/preview/report`
+  const previewActivityPath = `${paths.pluginPath}/api/preview/activity`
   const developerSwitchPath = `${paths.pluginPath}/api/preview/developer-tools`
 
   /** Story 800: the back office a preview's developer tools were turned on from, by this user. */
@@ -4172,6 +4186,7 @@ export async function createServer(
     if (named !== undefined && (!served || !sameWorkspaceKey(named, served.key)))
       return refuse(404, 'There is no such workspace, or it is not yours to see.')
     const preview = drawn !== 'none' && drawn.preview
+    const watched = await postWatcher(request, url, id, preview && !step)
     if (named === undefined) {
       // A workspace's own address answers only its own forms; Main's, a cookie or not, Main's.
       if (served && site?.hosted) return refuse(403, ACTION_ELSEWHERE)
@@ -4192,7 +4207,8 @@ export async function createServer(
           : notFoundAction()
       }
       // Story 726: a wrapped action's writes from Main's preview are the visit's.
-      const visited = () => scratch.within(request, '', async () => main(), null, !preview)
+      const visited = () =>
+        scratch.within(request, '', () => watched(async () => main()), null, !preview)
       return served ? workspaceSiteScope.exit(visited) : visited()
     }
     const workspace = await new WorkspaceRepository(db).byKey(named)
@@ -4215,14 +4231,18 @@ export async function createServer(
       request,
       workspace.key,
       () =>
-        withWorkspaceContent(workspace, () =>
-          siteRoutes.invoke(
-            route,
-            request,
-            url,
-            {},
-            { checks: true, extra, place: { ...extra, workspaceKey: workspace.key } },
-          ),
+        watched(
+          () =>
+            withWorkspaceContent(workspace, () =>
+              siteRoutes.invoke(
+                route,
+                request,
+                url,
+                {},
+                { checks: true, extra, place: { ...extra, workspaceKey: workspace.key } },
+              ),
+            ),
+          workspace,
         ),
       poster.userKey,
     )
@@ -4242,6 +4262,59 @@ export async function createServer(
     return answered
   }
 
+  /**
+   * Story 802: what answers a preview's post while its person has the developer tools on, and
+   * keeps what it did with their visit; any other's is answered as it is, with nothing read.
+   */
+  async function postWatcher(
+    request: Request,
+    url: URL,
+    action: string,
+    watchable: boolean,
+  ): Promise<(run: () => Promise<Response>, workspace?: Workspace) => Promise<Response>> {
+    const asIs = (run: () => Promise<Response>) => run()
+    if (
+      !watchable ||
+      !readCookie(request, DEVELOPER_TOOLS_COOKIE) ||
+      !readCookie(request, PREVIEW_COOKIE) ||
+      // A tab of its own is no developer render, nor what it posts.
+      request.headers.get('sec-fetch-dest') === 'document'
+    )
+      return asIs
+    const editor = await editorOf(request)
+    if (!editor || !developerOffice(request, editor)) return asIs
+    const form = await request
+      .clone()
+      .formData()
+      .catch(() => new FormData())
+    const { fields, path } = sentFrom(request, form)
+    const pageOf = async () => {
+      const pathname = path && new URL(path, url).pathname
+      if (!pathname) return null
+      const key = UUID_PATH.exec(pathname)?.[1]
+      const found = key ?? (await cache.resolve(url.host, pathname))?.content.key
+      return found ? normaliseUuid(found) : null
+    }
+    return (run, workspace) =>
+      watchPost(
+        {
+          db,
+          person: editor.id,
+          action,
+          ofForm: form.has(ACTION_FORM_FIELD),
+          fields,
+          page: pageOf,
+          ...(workspace ? { workspace } : {}),
+          place: () => scratch.here(true),
+          failed: (error) =>
+            log.warning('What a post in preview did could not be kept: {error}', {
+              error: error.message,
+            }),
+        },
+        run,
+      )
+  }
+
   const notFoundAction = () =>
     new Response('Not Found', { status: 404, headers: { 'cache-control': 'no-store' } })
 
@@ -4255,6 +4328,7 @@ export async function createServer(
   ): ActionRun {
     return async (form, context, post, entries) => {
       const processes = workspaceProcesses as WorkspaceProcesses
+      const watched = watchedPost()
       const member = (await context.member()) as RequestMember | undefined
       const fields: PlainField[] = []
       for (const [name, value] of form)
@@ -4300,10 +4374,12 @@ export async function createServer(
           preview: place.preview,
           workspace: place.workspace,
           revision,
+          ...(watched ? { watched: true as const } : {}),
         },
         (call) => inPost(() => serve(call)),
         childAfters(serve),
       )
+      if (watched && answer.type === 'acted') watched.asks = answer.asks
       for (const [name, value, options] of answer.type === 'acted' ? (answer.cookies ?? []) : [])
         context.setCookie(name, value, options)
       // Story 725: what its process intercepted, logged and listed here as this post's.
@@ -5156,6 +5232,32 @@ export async function createServer(
     /** Story 725: where the request was made, and what its middleware intercepted. */
     place: InterceptPlace
     intercepted: InterceptedOperation[]
+    /** Story 805: which ran, in an editor's preview alone, and the report made of its page. */
+    ran?: Set<AnyMiddleware>
+    reported?: { person: string; report: DeveloperReport }
+  }
+
+  /** The chain round an editor's preview, for the report of a developer render in it. */
+  const previewChain = new AsyncLocalStorage<ChainRun>()
+
+  /** Story 805: what the middleware did to the answer, which is known once its report is kept. */
+  async function reportMiddleware({ reported, personal }: ChainRun, response: Response) {
+    const route = reported?.report.route
+    if (!reported || !route) return
+    const control = response.headers.get('cache-control')
+    const visitor = sentAfter(route.visitor, {
+      personal:
+        personal ||
+        response.headers
+          .getSetCookie()
+          .some((cookie) => !cookie.startsWith(`${ACTION_FLASH_COOKIE}=`)),
+      // A preview's page is private until a middleware says otherwise.
+      ...(control && control !== PRIVATE_NO_STORE ? { cacheControl: control } : {}),
+    })
+    if (visitor === route.visitor) return
+    // On the report itself, which is written once more when a type check it was made during is done.
+    reported.report.route = { ...route, visitor }
+    await changeDeveloperReport(db, reported.person, reported.report)
   }
 
   /** Story 725: a stage's middleware at the request's place; crombolo's own handling outside it. */
@@ -5460,14 +5562,16 @@ export async function createServer(
       routed: false,
       place: await requestPlace(request),
       intercepted: [],
+      ...(preview ? { ran: new Set() } : {}),
     }
-    try {
-      const response = await inMiddleware(run, () =>
+    const answer = () =>
+      inMiddleware(run, () =>
         runStage({
           stage: 'request',
           chain: chain.request,
           request,
           budget: run.budget,
+          ran: run.ran,
           context: (current) => chainContext(current, run, {}),
           inner: (current) =>
             outsideChain(() => {
@@ -5476,6 +5580,9 @@ export async function createServer(
             }),
         }),
       )
+    try {
+      const response = await (preview ? previewChain.run(run, answer) : answer())
+      if (run.reported) await reportMiddleware(run, response)
       return await answerIntercepted(finishChain(response, run), run.intercepted, carryIntercepted)
     } catch (error) {
       return middlewareFailure(request, url, error)
@@ -5949,6 +6056,16 @@ export async function createServer(
       return developerTools.report(principal, pathname.slice(previewReportPath.length + 1))
     }
     return undefined
+  }
+  const apiPreviewActivity: PluginApiHandler = async ({ request, pathname }) => {
+    // Non-contract, Code: what the posts of one's own preview did (story 802).
+    if (pathname !== previewActivityPath) return undefined
+    const principal = await authenticate(request)
+    if (!principal) return new Response('Unauthorized', { status: 401 })
+    return developerTools.activity(principal, {
+      workspace: new URL(request.url).searchParams.get('workspace') ?? '',
+      visit: readVisit(formSecret, readCookie(request, SCRATCH_COOKIE)),
+    })
   }
   const apiMediaAccess: PluginApiHandler = async ({ request, pathname }) => {
     // Non-contract, Media: who may read and change a media folder or item (story 196).
@@ -8186,6 +8303,7 @@ export async function createServer(
     any('file-item/*rest', 'allowed', apiFileItem),
     any('preview-member', 'allowed', apiPreviewMember),
     read('preview/report/:id', apiPreviewReport),
+    read('preview/activity', apiPreviewActivity),
     any('preview/developer-tools', 'allowed', apiDeveloperSwitch),
     // classified inside media-access
     any('media-access/*rest', 'allowed', apiMediaAccess),
@@ -8822,7 +8940,7 @@ export async function createServer(
     // whoever the visit is signed in as from its scratch store (story 733).
     const visiting = link?.workspace ? undefined : await members.visiting()
     const member = visiting?.member ?? (link ? undefined : await previewMember(request, principal))
-    return asDeveloper(request, editor, draft, async (developer) =>
+    return asDeveloper(request, editor, draft, { host, pathname }, async (developer) =>
       renderer.renderModel(draft.content, draft.culture, {
         ...(await pageRequest(request)),
         member,
@@ -8849,6 +8967,7 @@ export async function createServer(
     request: Request,
     editor: Principal | undefined,
     page: { content: PublishedContent; culture: string | null },
+    at: { host: string; pathname: string },
     render: (developer: { developer?: true }) => Promise<DeveloperRenderResult>,
   ): Promise<RenderResult> {
     const office =
@@ -8859,6 +8978,8 @@ export async function createServer(
     const result = await render({ developer: true })
     const shown = workspaceSiteScope.getStore()?.workspace
     const workspace = shown && (await new WorkspaceRepository(db).byId(shown.id))
+    const run = previewChain.getStore()
+    const asked = new URL((siteRequestAsked.getStore() ?? request).url)
     const report = await keepReport(
       db,
       result,
@@ -8868,12 +8989,47 @@ export async function createServer(
         versions: await versionsOf(request, page.content.key),
         types: reportTypes,
         ...(workspace ? { workspace } : {}),
+        route: await routeReported(request, await requestPlace(request), {
+          page,
+          result,
+          // The back office's frame asks for a page by its key, which is no address of the site's.
+          ...(UUID_PATH.test(at.pathname) || UUID_PATH.test(asked.pathname)
+            ? {}
+            : { asked: { url: asked, ...at } }),
+          chain: async () => run?.chain,
+          ran: run?.ran ?? new Set(),
+          ...(workspace ? { workspace } : {}),
+        }),
       },
       config,
     )
     if (report) developerPages.set(request, { report: report.id, office })
+    if (report && run) run.reported = { person: editor.id, report }
     return result
   }
+
+  /** Story 805: how a page's address was matched and what a visitor there is sent. */
+  const routeReported = (
+    request: Request,
+    place: InterceptPlace,
+    asked: Omit<RouteAsked, 'origin' | 'sharing'>,
+  ) =>
+    reportRoute(
+      { db, cache, caching },
+      {
+        ...asked,
+        origin: publicOrigin(request, config),
+        // Drawn once more, as the visitor's: what its code wraps is not done, nor listed as this page's.
+        sharing: (key, culture) =>
+          interceptIn(
+            place,
+            'the developer tools, for what a visitor is sent',
+            () => sharingOf(request, key, culture),
+            [],
+            core.interception,
+          ),
+      },
+    )
 
   /** The developer renders answering a request now, for the script each carries (story 800). */
   const developerPages = new WeakMap<Request, DeveloperPage>()
@@ -8951,6 +9107,7 @@ export async function createServer(
           chain: chain.route,
           request,
           budget: run.budget,
+          ran: run.ran,
           context: (current) => chainContext(current, run, { page: resolved?.content }),
           inner: (current) =>
             outsideChain(() => {
@@ -8998,6 +9155,7 @@ export async function createServer(
         chain: chain.page,
         request,
         budget: run.budget,
+        ran: run.ran,
         context: (current) => chainContext(current, run, { page: shown, member }),
         inner: (current) =>
           outsideChain(() => {
@@ -9144,6 +9302,13 @@ export async function createServer(
             types: reportTypes,
             waits,
             ...(workspace ? { workspace } : {}),
+            route: await routeReported(request, place, {
+              page: draft,
+              result,
+              chain: chainFor,
+              ran: new Set(),
+              ...(workspace ? { workspace } : {}),
+            }),
           },
           config,
         )
@@ -9158,17 +9323,19 @@ export async function createServer(
    * Whether a published page's copies are shared, and what stops it (story
    * 264): rendered as a signed-out visitor and sent nowhere, for the Info panel.
    */
-  async function pageSharing(request: Request, key: string, principal: Principal) {
-    if (!(await canReadDocument(principal, key, nodeLookup)))
-      return new Response('Not Found', { status: 404 })
-    const culture = new URL(request.url).searchParams.get('culture') || null
+  async function sharingOf(
+    request: Request,
+    key: string,
+    culture: string | null,
+  ): Promise<PageSharing> {
     const content = await cache.byKey(key, culture)
-    if (!content) return Response.json({ status: 'unpublished' })
+    if (!content) return { status: 'unpublished' }
     if ((await members.decide(content, undefined)).status !== 'allowed')
-      return Response.json({ status: 'membersOnly' })
+      return { status: 'membersOnly' }
     const address = new URL(content.url, publicOrigin(request, config))
     const page = new Request(address)
-    let personal = false
+    // A cart is each visitor's own, whatever it reads.
+    let personal = content.contentType.alias === COMMERCE_CART_TYPE_ALIAS
     const result = await renderer.renderModel(content, content.culture, {
       access: async (shown) => {
         const decision = await members.decide(shown, undefined)
@@ -9179,17 +9346,41 @@ export async function createServer(
       site: siteServicesFor(undefined),
       signDeferred,
       ...(await pageRequest(page)),
+      staff: async () => false,
     })
     if (result.status !== 'ok')
-      return Response.json({
+      return {
         status: 'notRendered',
-        message: result.status === 'error' ? result.error.message : undefined,
-      })
+        ...(result.status === 'error' ? { message: result.error.message } : {}),
+        ...(result.status === 'outcome' && result.outcome.location
+          ? { location: result.outcome.location }
+          : {}),
+      }
+    return {
+      status: personal || result.personal ? 'notShared' : 'shared',
+      lifetime: pageLifetime(result),
+      checkedWithoutRendering:
+        publishedValidator && validatorFor(caching, [content.contentType.alias]) === 'published',
+      memberFiles: result.memberFiles ?? [],
+      content,
+    }
+  }
+
+  /** What the Info panel is told of a page's copies. */
+  async function pageSharing(request: Request, key: string, principal: Principal) {
+    if (!(await canReadDocument(principal, key, nodeLookup)))
+      return new Response('Not Found', { status: 404 })
+    const culture = new URL(request.url).searchParams.get('culture') || null
+    const sharing = await sharingOf(request, key, culture)
+    if (sharing.status === 'notRendered')
+      return Response.json({ status: sharing.status, message: sharing.message })
+    if (sharing.status === 'unpublished' || sharing.status === 'membersOnly')
+      return Response.json(sharing)
+    const { status, content, lifetime, checkedWithoutRendering } = sharing
     const views = `${basename(config.componentsDir)}/`
-    const memberFiles = (result.memberFiles ?? []).map((file) =>
+    const memberFiles = sharing.memberFiles.map((file) =>
       file.startsWith(views) ? `/${file.slice(views.length)}` : file,
     )
-    const lifetime = pageLifetime(result)
     // Where its sharing is chosen: its own "Keep copies for", once its type has Caching.
     const types = new ContentTypeRepository(db)
     const type = await types.byAlias(content.contentType.alias)
@@ -9205,11 +9396,10 @@ export async function createServer(
       return false
     }
     return Response.json({
-      status: personal || result.personal ? 'notShared' : 'shared',
+      status,
       options: { keepFor: await hasKeepFor(type) },
       keptFor: lifetime === undefined ? null : lifetime === 'none' ? 0 : lifetime.maxAge,
-      checkedWithoutRendering:
-        publishedValidator && validatorFor(caching, [content.contentType.alias]) === 'published',
+      checkedWithoutRendering,
       memberFiles,
     })
   }
@@ -9331,7 +9521,8 @@ export async function createServer(
     const editor = preview ? await editorOf(request) : undefined
     const session = editor ? await members.visiting() : await members.session(request)
     const member = session?.member ?? (editor ? await previewMember(request, editor) : undefined)
-    return asDeveloper(request, editor, { content, culture }, async (developer) =>
+    const shown = { content, culture }
+    return asDeveloper(request, editor, shown, { host, pathname }, async (developer) =>
       renderer.renderModel(content, culture, {
         ...(await pageRequest(request)),
         member,

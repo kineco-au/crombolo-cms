@@ -32,7 +32,11 @@ const files = {
 export const contentPage = pageType({
   name: 'Page',
   allowAtRoot: true,
-  properties: { title: { type: textstring, name: 'Title' } },
+  properties: {
+    title: { type: textstring, name: 'Title' },
+    supplierToken: { type: textstring, name: 'Supplier token' },
+    note: { type: textstring, name: 'Note' },
+  },
 })
 `,
   'components/content-types/contentPage.tsx': `import { Card } from '../shared/card.tsx'
@@ -135,7 +139,10 @@ describe('on a site', () => {
     const created = await send('POST', `${V1}/document`, {
       documentType: { id: type },
       parent: null,
-      values: [],
+      values: [
+        { alias: 'title', culture: null, segment: null, value: 'Fresh' },
+        { alias: 'supplierToken', culture: null, segment: null, value: SECRET },
+      ],
       variants: [{ culture: null, segment: null, name: 'Home' }],
     })
     home = created.headers.get('umb-generated-resource') as string
@@ -181,7 +188,8 @@ describe('on a site', () => {
     const response = await inspect(h)
     expect(response.status, await response.clone().text()).toBe(200)
     expect(response.headers.get('cache-control')).toContain('no-store')
-    const made = (await response.json()) as DeveloperReport
+    const { activity, ...made } = (await response.json()) as DeveloperReport
+    expect(activity).toEqual([])
     expect(made).toMatchObject({
       version: 1,
       status: 'drawn',
@@ -223,6 +231,31 @@ describe('on a site', () => {
     expect(rows.length).toBeGreaterThan(0)
     expect(JSON.stringify(rows)).not.toContain(SECRET)
   })
+
+  test('it says what the page was given, every property its type has among it', async () => {
+    const properties = [
+      { alias: 'title', value: 'Fresh', from: 'own', culture: null },
+      { alias: 'supplierToken', value: { $: 'withheld' }, from: 'own', culture: null },
+      { alias: 'note', value: null, from: 'nothing' },
+    ]
+    const places: Record<string, string>[] = [{}, { 'crombolo-workspace': workspace }]
+    for (const inside of places) {
+      const made = (await (await inspect(h, '/Home', inside)).json()) as DeveloperReport
+      expect(made.data).toMatchObject({ properties, blocks: {}, visitor: null, dictionary: [] })
+    }
+    const run = await hosted('/Home', '--data')
+    expect(run.code, run.err).toBe(0)
+    expect(run.out).toMatch(/title +"Fresh" {2}\(all languages\)/)
+    expect(run.out).toMatch(/supplierToken +Withheld/)
+    expect(run.out).toMatch(/note +nothing/)
+    expect(run.out).toMatch(/Visitor +signed out/)
+    expect(run.out).not.toContain('Card × 3')
+    expect(run.out).not.toContain(SECRET)
+    const inSpring = await hosted('/Home', '--data', '--workspace', 'Spring')
+    expect(inSpring.out).toMatch(/title +"Fresh"/)
+    const json = JSON.parse((await hosted('/Home', '--data', '-o', 'json')).out) as DeveloperReport
+    expect(json.data?.properties).toEqual(properties as never)
+  }, 90_000)
 
   test('in a workspace it is that workspace’s page, with what it changed marked', async () => {
     const response = await inspect(h, '/Home', { 'crombolo-workspace': workspace })
@@ -356,6 +389,14 @@ describe('in a site folder', () => {
     try {
       writeFiles(here.dir, {
         ...files,
+        'components/actions/notes.ts': `import { Outcome } from '@crombolo/crombolo/server'
+
+export const keep = async () => Outcome.unprocessableContent([], 'Not now.')
+`,
+        'components/shared/card.tsx': `import { keep } from '../actions/notes.ts'
+
+export const Card = ({ n }) => <form action={keep}>Card {n}</form>
+`,
         'tsconfig.json': JSON.stringify({
           compilerOptions: { jsx: 'react-jsx', jsxImportSource: '@crombolo/crombolo' },
         }),
@@ -375,9 +416,50 @@ describe('in a site folder', () => {
       expect(drawn.out).toContain('Card × 3  components/shared/card.tsx')
       expect(drawn.out).not.toContain(SECRET)
 
+      const data = run(['content', 'inspect', '/Home', '--data'])
+      expect(data.code, data.err).toBe(0)
+      expect(data.out).toMatch(/title +nothing/)
+      expect(data.out).toContain('This render')
+
       const head = run(['content', 'inspect', '/Home', '--head'])
       expect(head.code, head.err).toBe(0)
       expect(head.out).toMatch(/Missing\n {4}Title\n {4}Description\n {4}Canonical\n/)
+
+      expect(drawn.out).not.toContain('No posts yet.')
+      const none = run(['content', 'inspect', '/Home', '--activity'])
+      expect(none.out).toContain('No posts yet.')
+      expect(none.out).not.toContain('Card × 3')
+
+      const { page } = JSON.parse(run(['content', 'inspect', '/Home', '-o', 'json']).out)
+
+      // Posted in the site's own preview, listed here for the person this folder works as.
+      const served = await serveSite(here, { developerTools: true })
+      try {
+        const preview = `${V1}/document/${page.key}/preview-url?providerAlias=umbDocumentUrlProvider`
+        expect((await served.call(preview)).status).toBe(200)
+        const on = `${BACKOFFICE}/crombolo/api/preview/developer-tools`
+        expect((await served.put(on, { on: true })).status).toBe(200)
+        const html = await (await served.call(`/${page.key}`)).text()
+        const body = new FormData()
+        body.append('__place', /name="__place" value="([^"]+)"/.exec(html)?.[1] ?? '')
+        body.append('__return', `/${page.key}`)
+        body.append('note', 'hello there')
+        body.append('password', SECRET)
+        const posted = await served.call('/crombolo/actions/notes.keep', {
+          method: 'POST',
+          body,
+          headers: { 'sec-fetch-site': 'same-origin' },
+        })
+        expect(posted.status, await posted.clone().text()).toBe(303)
+      } finally {
+        await served.db.close()
+      }
+      const posts = run(['content', 'inspect', '/Home', '--activity', '--components'])
+      expect(posts.code, posts.err).toBe(0)
+      expect(posts.out).toContain('Card × 3')
+      expect(posts.out).toMatch(/notes\.keep {2}Refused 422 {2}Not now\./)
+      expect(posts.out).toMatch(/Sent +note: hello there/)
+      expect(posts.out).not.toContain(SECRET)
 
       const off = run(['content', 'inspect', '/Home'], { CROMBOLO_DEVELOPER_TOOLS: 'false' })
       expect(off.code).toBe(ERROR_KINDS.refused.exitCode)

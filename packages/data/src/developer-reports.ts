@@ -45,11 +45,11 @@ export async function keepDeveloperReport(
       .execute()
 }
 
-/** Puts a report in the place of the one kept under its id, for as long as that one had left. */
-export async function replaceDeveloperReport(
+/** Writes a report again in its place, by its id; it is kept no longer for it. */
+export async function changeDeveloperReport<T extends { id: string }>(
   db: Db,
   person: string,
-  report: { id: string },
+  report: T,
 ): Promise<void> {
   await db.q
     .updateTable('developer_report')

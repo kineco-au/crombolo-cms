@@ -6406,7 +6406,7 @@
     },
     {
       "name": "content inspect",
-      "description": "what drew a page: its components, their files, props and times",
+      "description": "what drew a page: its components, their files, props and times, and its data",
       "effects": "read_only",
       "cardinality": "single",
       "output_fields": [
@@ -6488,6 +6488,11 @@
             {
               "name": "location",
               "type": "string"
+            },
+            {
+              "name": "by",
+              "type": "integer",
+              "description": "the id of the drawing whose code answered"
             }
           ]
         },
@@ -6558,6 +6563,278 @@
               }
             ]
           }
+        },
+        {
+          "name": "data",
+          "type": "object",
+          "description": "what the page was given, and what else its render read",
+          "fields": [
+            {
+              "name": "properties",
+              "type": "array",
+              "description": "from says where a value came from: own, language, ancestor, default or nothing",
+              "items": {
+                "type": "object",
+                "fields": [
+                  {
+                    "name": "alias",
+                    "type": "string"
+                  },
+                  {
+                    "name": "from",
+                    "type": "string"
+                  },
+                  {
+                    "name": "culture",
+                    "type": "string",
+                    "nullable": true
+                  },
+                  {
+                    "name": "page",
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "blocks",
+              "type": "object",
+              "description": "each block drawn, by its key"
+            },
+            {
+              "name": "language",
+              "type": "string",
+              "nullable": true
+            },
+            {
+              "name": "visitor",
+              "type": "object",
+              "nullable": true,
+              "description": "null signed out"
+            },
+            {
+              "name": "settings",
+              "type": "array",
+              "description": "the aliases read",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "dictionary",
+              "type": "array",
+              "description": "culture is the language the words are in, null for none",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
+        {
+          "name": "activity",
+          "type": "array",
+          "description": "what the posts of your newest preview of it did, newest first",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "id",
+                "type": "string"
+              },
+              {
+                "name": "at",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string",
+                "description": "the form, or the action"
+              },
+              {
+                "name": "action",
+                "type": "string"
+              },
+              {
+                "name": "page",
+                "type": "string",
+                "nullable": true
+              },
+              {
+                "name": "answer",
+                "type": "string",
+                "description": "accepted, refused or threw"
+              },
+              {
+                "name": "status",
+                "type": "integer"
+              },
+              {
+                "name": "location",
+                "type": "string",
+                "description": "an object where withheld or cut"
+              },
+              {
+                "name": "message",
+                "type": "string",
+                "description": "an object where withheld or cut"
+              },
+              {
+                "name": "errors",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "name": "sent",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "name": "intercepted",
+                "type": "array",
+                "description": "what was not performed",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "name": "made",
+                "type": "array",
+                "description": "its temporary records",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "name": "queued",
+                "type": "array",
+                "description": "its jobs, by name",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "route",
+          "type": "object",
+          "description": "how its address was matched, and what a visitor there is sent",
+          "fields": [
+            {
+              "name": "address",
+              "type": "string",
+              "nullable": true
+            },
+            {
+              "name": "domain",
+              "type": "string",
+              "nullable": true
+            },
+            {
+              "name": "language",
+              "type": "object",
+              "nullable": true,
+              "fields": [
+                {
+                  "name": "code",
+                  "type": "string"
+                },
+                {
+                  "name": "name",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "name": "typeName",
+              "type": "string",
+              "nullable": true
+            },
+            {
+              "name": "template",
+              "type": "object",
+              "nullable": true,
+              "fields": [
+                {
+                  "name": "file",
+                  "type": "string",
+                  "nullable": true
+                },
+                {
+                  "name": "extension",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "name": "middleware",
+              "type": "array",
+              "description": "in order: those that take its address, none of which this command runs",
+              "items": {
+                "type": "object",
+                "fields": [
+                  {
+                    "name": "name",
+                    "type": "string"
+                  },
+                  {
+                    "name": "stage",
+                    "type": "string",
+                    "description": "request, route or page"
+                  },
+                  {
+                    "name": "ran",
+                    "type": "boolean"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "middlewareError",
+              "type": "string"
+            },
+            {
+              "name": "visitor",
+              "type": "object",
+              "description": "as its published version is sent to someone signed out",
+              "fields": [
+                {
+                  "name": "status",
+                  "type": "string",
+                  "description": "shared, notShared, membersOnly, unpublished, redirected or notRendered"
+                },
+                {
+                  "name": "cacheControl",
+                  "type": "string"
+                },
+                {
+                  "name": "keptFor",
+                  "type": "integer",
+                  "nullable": true,
+                  "description": "in seconds"
+                },
+                {
+                  "name": "memberFiles",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "name": "location",
+                  "type": "string"
+                },
+                {
+                  "name": "message",
+                  "type": "string"
+                }
+              ]
+            }
+          ]
         },
         {
           "name": "problems",
@@ -6747,6 +7024,21 @@
           "name": "--components",
           "type": "boolean",
           "description": "the components that drew it, which is the default"
+        },
+        {
+          "name": "--data",
+          "type": "boolean",
+          "description": "the values it and its blocks were given, where each came from, and what else it read"
+        },
+        {
+          "name": "--activity",
+          "type": "boolean",
+          "description": "what the posts of your newest preview of it did"
+        },
+        {
+          "name": "--route",
+          "type": "boolean",
+          "description": "how its address was answered, and what a visitor there is sent"
         },
         {
           "name": "--problems",

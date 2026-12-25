@@ -12,9 +12,13 @@ point at `docs/stories/`.
 - **Signing in looks like Crombolo (808).** The sign-in page is a dark sky with circles rising from the bottom of the
   window, and the dialog shown when a session ends is a dark card over the page you were on, which stays in view behind
   it. Both are the same in the light, dark and system themes; High contrast has plain colours and no circles. In a short
-  window, or zoomed in, the fields go on one line. How signing in works has not changed.
+  window, or zoomed in, the fields go on one line.
 - **The approval pages match it (810).** The pages where you allow a command-line sign-in or an agent, or approve a push,
   have the same dark sky and circles, with what is asked on a dark card. What they say and do has not changed.
+- **Signing in again without a pop-up (809).** When a session ends, the dialog asks for the password, and a two-factor code
+  where there is one, and the page carries on as it was, unsaved changes included. Someone who signed in with an
+  identity provider gets that provider's button, which opens a pop-up. *Not you?* goes to the sign-in page, and asks first when
+  something on the page is unsaved. Refusals, lockout and the audit log are the sign-in page's.
 - **A workspace someone looks at takes less memory (822).** The process that draws a workspace's changed templates no longer
   loads sign-in, the database's migrations, the back office's API or the rest of the server, none of which it used. As many
   workspaces are shown at once as before.
@@ -27,10 +31,23 @@ point at `docs/stories/`.
   props, what it drew and its time. For whoever has the Code permission, in development and where a production site turns the
   tools on as above. A preview link, a workspace's site and the live site never carry it. `docs/rendering.md`, "Developer
   tools in preview".
+- **The data a page was given (801).** *Data* in the developer tools lists each of the page's properties with its value and where
+  it came from: its language, a fallback or a default. Below are the language, the visitor, the settings read and each dictionary
+  item, marking those with no words in the page's language. A block selected in the tree shows its own values. `crombolo content
+  inspect <page> --data` prints the same. `docs/rendering.md`, "What drew a page".
+- **What a preview's posts did (802).** *Activity*, in the developer tools, lists each form and action you posted from the preview:
+  what it was sent, what it answered and which fields it refused, what was not performed, and the temporary records and jobs it
+  made. `crombolo content inspect <page> --activity` prints the same. Only your own, only while the tools are on, and gone with
+  the preview's temporary records. A password is never kept, and a sensitive answer reads *Withheld* to someone who may not
+  see one. No migration. `docs/actions.md`, "What a preview's posts did".
 - **What a page's head says (807).** *Head*, a tab of the developer tools, lists a page's title, description, canonical address,
   the addresses of its other languages, sharing tags and structured data, each with the component that wrote it, and first what is
   missing: any of the first three, a language with no link to it, and structured data that does not parse, with the line it stops
   at. `crombolo content inspect <page> --head` prints the same. `docs/rendering.md`, "What a page's head says".
+- **How an address was answered (805).** The developer tools' Route tab, and `crombolo content inspect <page> --route`, say which
+  domain, language and template a page's address was matched to, the middleware that ran in order, and a redirect with the
+  component that made it; and what a visitor is sent: whether the copy is shared, for how long, and which files make it each
+  member's own. `docs/rendering.md`, "How an address was answered".
 - **A page's problems in one list (806).** *Problems*, a tab of the developer tools, lists what is wrong with a page's code:
   type errors in the files it used, blocks with no component and gaps, and dictionary items with no words, each with its
   component, outlined when selected. `crombolo content inspect <page> --problems` prints the same and exits 20 for any, for a check
@@ -38,6 +55,8 @@ point at `docs/stories/`.
 - **The type check runs again when a type changes (806).** In development it ran as components changed, and not when a
   definition was applied.
 - **Migration 169** (`AddDeveloperReports`) only adds: `developer_report`, which holds a report for five minutes.
+- **Migration 170** (`AddSessionSignedInWith`) only adds: `signed_in_with` on `user_login_session`, how a session was signed in. For a
+  session from before the upgrade it is empty, and its dialog opens the sign-in page as it did.
 
 ## v0.111.1 — 2026-12-25
 

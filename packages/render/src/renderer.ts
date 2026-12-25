@@ -40,6 +40,7 @@ import {
   isDeferredSource,
 } from './deferred.ts'
 import {
+  currentReads,
   type DrawnEntry,
   drawnMarkup,
   handedDrawn,
@@ -48,7 +49,7 @@ import {
   outsideDrawing,
   recordDrawn,
 } from './developer-render.ts'
-import { drawnMissed, drawnReport, type FoundComponent } from './developer-report.ts'
+import { drawnData, drawnMissed, drawnReport, type FoundComponent } from './developer-report.ts'
 import type { EmailProps, EmailRenderResult } from './email.ts'
 import { type ExtensionFieldsPort, NO_EXTENSION_FIELDS } from './extension-fields.ts'
 import { formsScope, rememberFormFile } from './form-component.ts'
@@ -548,13 +549,26 @@ export class Renderer {
       this.#renderPage(content, template, culture, request),
     )
     const found = await this.#componentsDrawn(drawing.entries)
-    const { html, components } = drawnReport(
+    const { html, components, answeredBy } = drawnReport(
       drawing,
       result.status === 'ok' ? result.html : undefined,
       found,
       (error) => this.describeError(error).message,
     )
-    const drawn: DrawnReport = { ms, components, missed: drawnMissed(drawing, found) }
+    const file = this.componentPath(template)
+    const drawn: DrawnReport = {
+      ms,
+      components,
+      data: await drawnData(content, drawing),
+      missed: drawnMissed(drawing, found),
+      template: file
+        ? { file: this.#onSite(this.#shownPath(file)) }
+        : { file: null, extension: template.split('/')[0] as string },
+    }
+    if (result.status === 'outcome') {
+      const by = answeredBy(result.outcome)
+      if (by !== undefined) drawn.outcomeBy = by
+    }
     if (result.status === 'error') {
       const { message, location } = this.describeError(result.error)
       drawn.error = { message, ...(location ? { location: this.#onSite(location) } : {}) }
@@ -715,6 +729,11 @@ export class Renderer {
     const menu = (alias: string) => menus.get(alias.trim().toLowerCase())?.items ?? []
     const root = nav.ancestors(content).at(-1) ?? content
     const settings = (await this.#cache.settings(root.key, culture)) ?? null
+    currentReads()?.draws(content, {
+      settings,
+      member,
+      language: culture ?? snapshot.defaultCulture ?? null,
+    })
     const origin = (request.origin ?? 'http://localhost').replace(/\/$/, '')
     const props: PageProps = {
       model: content,

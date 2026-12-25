@@ -2,9 +2,11 @@
  * The developer tools in a preview (story 800): the switch's cookie, which previews honour it, and
  * the script a developer render carries. The script finds the numbered comments, outlines what is
  * between them and says which is under the pointer. It answers the back office's origin alone, and
- * sends a comment's number and rectangle and nothing of the page.
+ * sends a comment's number and rectangle, that something was posted, and nothing of the page.
  * docs/rendering.md, "Developer tools in preview".
  */
+
+import { ACTIONS_PATH } from '@crombolo/common'
 
 /** The switch, kept signed for the person who turned it on, with the back office's own origin. */
 export const DEVELOPER_TOOLS_COOKIE = 'crombolo-developer-tools'
@@ -263,6 +265,14 @@ export const DEVELOPER_SCRIPT = String.raw`/* crombolo: developer tools in previ
   }
   for (const type of ['click', 'auxclick', 'dblclick', 'mousedown', 'mouseup', 'pointerdown', 'pointerup', 'keydown', 'keyup', 'submit'])
     window.addEventListener(type, hold, true)
+
+  // ------------------------------------------------------------ an island's post, which loads no page
+  if (window.PerformanceObserver)
+    new window.PerformanceObserver((list) => {
+      const posted = list.getEntries().some(({ name }) =>
+        new URL(name).pathname.startsWith('${ACTIONS_PATH}/'))
+      if (posted) say('posted')
+    }).observe({ type: 'resource' })
 
   // ------------------------------------------------------------ the page moving
   window.addEventListener('scroll', () => { redraw(); look() }, { capture: true, passive: true })

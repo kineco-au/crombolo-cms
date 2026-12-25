@@ -1873,12 +1873,44 @@ drew and its time, nested as they sit on the page. `crombolo content inspect <pa
   component a list repeats is one entry with its `drawings`; a deferred part is at its place; an island is one entry. A
   template that throws gives the tree as far as it got, `threw` on what threw. Crombolo's own components, such as
   `<Blocks>`, are not listed: what they draw is under the component that wrote them.
+- **What it was given** (`data`, story 801; `--data`): each property of the page, and of each block drawn by the block's key,
+  with its value and `from`: `own`, `language` or `ancestor` (a fallback), `default` or `nothing`. The code that resolves a value
+  says so, for the options the template gave. A property read more than once is as the first read that gave something; one not
+  read is as `value()` gives it. Every property of the type is listed, and none its type has not.
+- **What else it read,** in the same part: the language, the visitor's groups, the aliases read of the site's settings, and each
+  dictionary item, `{#name}` in a text among them, with the language its words are in.
+- **As written there:** a file is its address, a block editor how many blocks it holds, rich text its markup, and a product or
+  collection what was picked, as the shop is not asked again. A block's value that names no language is in the language of the
+  property that holds it.
 - **Withheld:** a value whose name reads as a password, token, secret, credential or API key (`namesASecret`), at any depth,
   before the report is kept. A page, a block, a function or anything over a size is named by its kind. Nothing is withheld by
   what it holds: a secret passed as `value` is shown.
 - **Kept** in `developer_report` (migration 169) for five minutes, the newest twenty a person, and swept with the temporary
   records. `GET <backoffice>/crombolo/api/preview/report/<id>` reads one, for whoever asked for it alone; any server of the
   site answers.
+
+#### How an address was answered
+
+The report's `route` (story 805) says how the page's address was matched and what a visitor there is sent. The Route tab of
+the developer tools shows it, and `crombolo content inspect <page> --route` prints it.
+
+- **How it was answered** is of this render: the address, the domain it matched (`PublishedCache.domainFor`), the language it was
+  drawn in, the page, its type, the template that drew it, the middleware and a redirect its code made, with the component that
+  threw it. A page asked for by its key, as the back office's frame does, is told of at its own address; one followed to by a
+  link, at the address asked for. One not published has no address.
+- **The middleware** are those that ran in this preview, in order. The frame asks for `/<key>`, so one whose matcher names a
+  path does not run there: it is listed where its matcher takes a signed-out visitor's request for the address, as *Not run in
+  preview*. The command runs none, so all it lists are *not run here*. One that answers or redirects by itself leaves no page,
+  and so no report.
+- **What a visitor is sent** is not of this render: the published page is drawn once more, as the Info tab does ("Caching,
+  inferred"), signed out, sent nowhere and with what its code wraps intercepted. In a workspace it is the page as the
+  workspace would publish it. *Shared copy* is the lifetime in the `Cache-Control` it is sent with, and the files are those
+  that show the signed-in member.
+- **Middleware may change that.** Where one that ran read `context.cookies`, set a cookie or gave a `Cache-Control` of its own,
+  that is what is said. Where one of the address's did not run, nobody knows, and the copy is said to be so "before middleware".
+- **Only a developer render does any of it.** Any other preview or request draws once and keeps nothing.
+
+`packages/server/src/developer-route.ts` gathers it.
 
 ### Developer tools in preview
 
@@ -1890,6 +1922,11 @@ one: Main's preview and a workspace's.
 - **Components** is the tree. Pointing at an entry outlines it on the page and scrolls to it; selecting it shows its file,
   what it drew, its time and its props. *Open* goes to the file in the back office's editor. A list's component is one entry,
   opened for each of its drawings, and one that drew nothing says *Nothing*.
+- **Data** (story 801) is what the page was given, with where each value came from, the language, the visitor, the settings read
+  and the dictionary items, those with no words in the page's language marked. With a block selected in the tree it is that
+  block's values and its settings; with a list of blocks, each one's.
+- **Activity** is what the preview's posts did ([`actions.md`](actions.md), "What a preview's posts did").
+- **Route** is how the page's address was answered, and what a visitor there is sent (story 805).
 - ***Pick from page*** selects the component under a click, and the page's own links and buttons do nothing. ***Select on
   hover*** selects the one under the pointer and leaves them working. Each turns the other off.
 - **It follows the page:** a link followed, a save or live reload brings the next page's report, with the same component
@@ -1901,7 +1938,7 @@ one: Main's preview and a workspace's.
 - **On, the page carries** its markers and one script, `/crombolo/developer-tools.js`, with its report's id and the back
   office's origin: a file, so a strict `script-src 'self'` holds. It and the panel talk by `postMessage`, each checking the
   other's exact origin and window, so the preview may be on another origin. The page sends its report's id and, for a
-  component pointed at or picked, its number and rectangle, and nothing of its content.
+  component pointed at or picked, its number and rectangle, that an island posted to an action, and nothing of its content.
 - **The outline** is round everything between a component's markers, which may be text or several elements, in a closed shadow
   root at the end of `<html>`. A part that arrives later is found as it arrives.
 

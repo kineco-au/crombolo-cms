@@ -13,7 +13,6 @@ import {
   cromboloPlan,
   type Db,
   DbDate,
-  developerReportsMigration,
   holdsScratch,
   jobPlacesMigration,
   keepScratchRecord,
@@ -25,8 +24,10 @@ import {
   scratchRecords,
   scratchRecordsMigration,
   scratchRecordsOf,
+  sessionSignedInWithMigration,
   sweepScratchRecords,
   touchScratchVisit,
+  trimScratchRecords,
 } from '@crombolo/data'
 import {
   dialectUnderTest,
@@ -71,7 +72,7 @@ describe(`migration 155, before and after (${dialectUnderTest})`, () => {
     await undoScratchRecords(db)
     await db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       jobPlacesMigration.to,
-      developerReportsMigration.to,
+      sessionSignedInWithMigration.to,
     ])
     await expect(db.query('SELECT * FROM scratch_record')).rejects.toThrow()
     await migrate(db, cromboloPlan, { by: 'test' })
@@ -171,7 +172,7 @@ describe('migration 156 (story 734)', () => {
     await undoScratchRecordPeople(db)
     await db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       scratchRecordsMigration.to,
-      developerReportsMigration.to,
+      sessionSignedInWithMigration.to,
     ])
     await db.exec(
       "INSERT INTO scratch_record (visit, workspace, kind, record_key, data, made_at, seen_at) VALUES (?, 'spring', 'page', 'p', '{}', ?, ?)",
@@ -251,5 +252,25 @@ describe(`a person's own records (story 734, ${dialectUnderTest})`, () => {
     expect(await scratchRecordsOf(db, 'summer', ADA_KEY)).toHaveLength(1)
     expect(await scratchRecordsOf(db, 'spring', GRACE_KEY)).toHaveLength(1)
     expect(await clearScratchOf(db, 'spring', ADA_KEY)).toEqual({ cleared: 0, visits: [] })
+  })
+
+  test('posts are kept with them, on no list and in no count, the newest of each visit’s', async () => {
+    const db = await fresh()
+    const at = { ...ADA, person: ADA_KEY }
+    const post = (place: typeof at, n: number) =>
+      keepScratchRecord(db, place, { kind: 'post', key: `${MEMBER.slice(0, -1)}${n}`, data: { n } })
+    await keepScratchRecord(db, at, { kind: 'page', key: PAGE, data: {} })
+    for (const n of [1, 2, 3, 4]) await post(at, n)
+    await post({ ...at, visit: GRACE.visit }, 5)
+    await post({ ...at, workspace: 'summer' }, 6)
+    await trimScratchRecords(db, at, 'post', 2)
+    const numbers = async (workspace: string) =>
+      (await scratchRecordsOf<{ n: number }>(db, workspace, ADA_KEY, 'post')).map((r) => r.data.n)
+    expect(await numbers('spring')).toEqual([3, 4, 5])
+    expect(await numbers('summer')).toEqual([6])
+    expect((await scratchRecords(db, at)).map(({ kind }) => kind)).toEqual(['page'])
+    expect(await scratchRecordsOf(db, 'spring', ADA_KEY)).toHaveLength(1)
+    expect((await clearScratchOf(db, 'spring', ADA_KEY)).cleared).toBe(1)
+    expect(await numbers('spring')).toEqual([])
   })
 })

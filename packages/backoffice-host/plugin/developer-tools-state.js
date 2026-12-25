@@ -26,8 +26,13 @@ export class DeveloperToolsState {
   /** `off`, `pick` (*Pick from page*) or `hover` (*Select on hover*). */
   mode = 'off'
 
+  /** What the preview's posts did, newest first, and those opened (true) or closed (false). */
+  posts = []
+  openedPosts = new Map()
+
   #page
   #read
+  #readPosts
   #changed
   #keepHover
   #wait
@@ -38,6 +43,7 @@ export class DeveloperToolsState {
    * @param {{
    *   page: { mode: Function, outline: Function },
    *   read: (id: string) => Promise<any>,
+   *   readPosts?: (workspace: string) => Promise<any[]>,
    *   changed: () => void,
    *   wait?: () => Promise<void>,
    *   hover?: boolean,
@@ -45,9 +51,18 @@ export class DeveloperToolsState {
    * }} options `page` as `pageIn` answers it; `keepHover` remembers *Select on hover*;
    *   `wait` passes the time between two readings of a report still being made
    */
-  constructor({ page, read, changed, hover = false, keepHover = () => {}, wait = aWhile }) {
+  constructor({
+    page,
+    read,
+    readPosts = async () => [],
+    changed,
+    hover = false,
+    keepHover = () => {},
+    wait = aWhile,
+  }) {
     this.#page = page
     this.#read = read
+    this.#readPosts = readPosts
     this.#changed = changed
     this.#keepHover = keepHover
     this.#wait = wait
@@ -73,6 +88,7 @@ export class DeveloperToolsState {
     this.#outline()
     this.#changed()
     void this.#follow(id)
+    await this.posted()
   }
 
   /** Reads the report again until the type check it was made during is done (story 806). */
@@ -92,6 +108,27 @@ export class DeveloperToolsState {
   /** The panel is closed: nothing more is read. */
   stop() {
     this.#asked = undefined
+  }
+
+  /** The page in the frame has posted, or has been drawn again: what its posts did is read. */
+  async posted() {
+    const { report } = this
+    const asked = this.#asked
+    if (!report) return
+    const posts = await this.#readPosts(report.workspace?.key ?? '').catch(() => undefined)
+    if (!posts || this.#asked !== asked) return
+    this.posts = posts
+    this.#changed()
+  }
+
+  openPost(id, open) {
+    this.openedPosts.set(id, open)
+    this.#changed()
+  }
+
+  /** One of the preview's own addresses. */
+  pageUrl(path) {
+    return this.#page.url(path)
   }
 
   /** The page in the frame has no report. */

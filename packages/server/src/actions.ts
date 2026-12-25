@@ -22,7 +22,7 @@ import {
   type RouteContext,
   route,
 } from '@crombolo/common'
-import type { SiteForms } from '@crombolo/core'
+import { FORM_HONEYPOT_FIELD, type SiteForms } from '@crombolo/core'
 import { interceptedSoFar, type PostedForm, refusesPost } from '@crombolo/render'
 import type { ActionRegistry } from './action-generations.ts'
 import {
@@ -30,6 +30,7 @@ import {
   entriesOfPost,
   type FormPostDeps,
   type PostEntries,
+  postAsks,
   runPosted,
   settlingPost,
 } from './form-posts.ts'
@@ -40,6 +41,7 @@ import { readSignedFlash, writeSignedFlash } from './signing.ts'
 import { withSiteWrites } from './site-content.ts'
 import type { FormEntries } from './site-entries.ts'
 import { readActionForm, typedIn } from './site-forms.ts'
+import { watchedPost } from './watched-post.ts'
 import { FormPostRefused } from './workspace-posts.ts'
 
 export {
@@ -121,6 +123,22 @@ export function returnPath(value: FormDataEntryValue | null): string {
   if (typeof value !== 'string') return '/'
   if (!value.startsWith('/') || value.startsWith('//') || value.startsWith('/\\')) return '/'
   return value
+}
+
+/** An action's fields without those Crombolo adds, and the path of the page it was sent from. */
+export function sentFrom(request: Request, form: FormData) {
+  const own = [
+    RETURN_FIELD,
+    ANTIFORGERY_FIELD,
+    PLACE_FIELD,
+    ACTION_FORM_FIELD,
+    ACTION_STEP_FIELD,
+    FORM_HONEYPOT_FIELD,
+  ]
+  return {
+    fields: [...form].filter(([name]) => !own.includes(name)),
+    path: form.has(RETURN_FIELD) ? returnPath(form.get(RETURN_FIELD)) : refererPath(request),
+  }
 }
 
 /** The page of this site an island's call was made from, which carries no field to say so. */
@@ -226,7 +244,12 @@ export function actionRoutes(
       } as ActionContext
       const entries = entriesOfPost(forms.entries)
       const sends = new HeldSends({ form: post !== undefined })
-      const settle = settlingPost(entries, sends, forms.letGo)
+      const watched = watchedPost()
+      if (watched) watched.intercepted = interceptedSoFar()
+      const settle = settlingPost(entries, sends, async (out, work) => {
+        await forms.letGo(out, work)
+        watched?.queued.push(...out.map(({ name }) => name))
+      })
       const inPost = AsyncLocalStorage.snapshot()
       // Answered already, as the time limit answers: what it kept goes, and it keeps no more.
       const overran = () => {
@@ -245,9 +268,13 @@ export function actionRoutes(
           () => sends.within(() => run(form, actionContext, post, entries)),
         )
       } catch (error) {
-        if (error instanceof FormPostRefused) return error.outcome as never
+        if (error instanceof FormPostRefused) {
+          watched?.answered(error.outcome)
+          return error.outcome as never
+        }
         // `redirect()` and `notFound()` throw their outcome, as in a page.
         if (!isOutcome(error)) {
+          watched?.threw(error)
           await settle(false)
           throw error
         }
@@ -256,6 +283,7 @@ export function actionRoutes(
         rest.signal.removeEventListener('abort', overran)
       }
       await settle(!refusesPost(answer))
+      watched?.answered(answer)
       const accepted = entries.accepted()
       const kept = app && accepted ? { entryId: accepted.key } : {}
       const said = accepted?.message === undefined ? {} : { message: accepted.message }
@@ -327,18 +355,21 @@ export function actionRoutes(
   ): DeclaredRoute | undefined => {
     const action = registry.byId(id)
     if (!action && id !== KEEP_ENTRIES_ACTION) return undefined
-    return declare(id, (form, context, post, entries) =>
-      runPosted(
+    return declare(id, (form, context, post, entries) => {
+      const asked = said()
+      const watched = watchedPost()
+      if (watched) watched.asks = postAsks(asked, post)
+      return runPosted(
         {
-          said: said(),
+          said: asked,
           cache: forms.cache,
           uploads: forms.uploads,
           entries,
           extensionFields: forms.extensionFields,
         },
         { id, action, form, context, ...(post ? { post } : {}) },
-      ),
-    )
+      )
+    })
   }
   // Each generation's routes made once, and dropped with it.
   const declared = new WeakMap<ActionRegistry, Map<string, DeclaredRoute>>()

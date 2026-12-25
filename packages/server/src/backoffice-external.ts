@@ -76,12 +76,13 @@ export function backofficeAudience(
     setGroups: async (account, groupAliases) => {
       await users.setGroups([account.key], await keysOf(groupAliases))
     },
-    signIn: async (account, request) => {
+    signIn: async (account, request, provider) => {
       const user = await users.byKey(account.key)
       if (!user) return { refused: 'This account no longer exists.' }
       const result = await options.auth.signInExternally(
         user.userName,
         options.clientAddress?.(request),
+        `provider:${provider.oidc.id}`,
       )
       if (result.status !== 'success')
         return {

@@ -1231,6 +1231,7 @@ export interface CoreTables {
     logged_in_utc: Timestamp
     logged_out_utc: Timestamp | null
     session_id: string
+    signed_in_with: string | null
     user_id: number
     view_as_groups: string | null
     view_as_until: Timestamp | null

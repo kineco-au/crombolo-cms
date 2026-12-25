@@ -14,9 +14,13 @@ export {
   type RefusalStatus,
   type ReportComponent,
   type ReportDrawing,
+  type ReportFile,
   type ReportHeadEntry,
   type ReportHeadMissing,
+  type ReportPost,
   type ReportProblem,
+  type ReportProperty,
+  type ReportText,
   Result,
   reportText,
 } from '@crombolo/common'

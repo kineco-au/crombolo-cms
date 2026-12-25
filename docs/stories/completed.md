@@ -102,6 +102,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `808` | The sunrise sign-in | should | M | done | — |
 | `823` | The new logo | should | S | done | — |
 | `810` | The approval pages match the sign-in | could | S | done | 808 |
+| `809` | Sign in again without a pop-up | should | M | done | 808 |
 
 ### Epic D — Members and identity
 
@@ -446,6 +447,9 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `799` | A page says what drew it | should | L | done | — |
 | `800` | Developer tools in preview, with the component tree | should | L | done | 799 |
 | `807` | What a page's head says | could | S | done | 799, 800 |
+| `801` | The data a page was given | should | M | done | 799, 800 |
+| `805` | How an address was answered | could | S | done | 799, 800 |
+| `802` | What a preview's posts did | should | M | done | 800 |
 
 ### Epic P — The command line
 

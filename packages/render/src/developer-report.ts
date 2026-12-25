@@ -4,17 +4,22 @@
  */
 import {
   type ReportComponent,
+  type ReportData,
   type ReportDrawing,
+  type ReportElement,
   type ReportNote,
   type ReportProblem,
+  type ReportProperty,
   type ReportWriter,
   reportWriter,
 } from '@crombolo/common'
+import { SINGLE_BLOCK_EDITOR_ALIAS } from '@crombolo/core'
+import { heldByShop, resolving, type ValueSource } from './developer-reads.ts'
 import type { Drawing, DrawnEntry } from './developer-render.ts'
 import { RawHtml } from './html.ts'
-import { MediaWithCrops, PublishedMedia } from './media.ts'
+import { ImageCropperValue, MediaWithCrops, PublishedMedia } from './media.ts'
 import { PublishedContent } from './model.ts'
-import { PublishedElement, RichTextValue } from './values.ts'
+import { type BlockGridItem, type BlockItem, PublishedElement, RichTextValue } from './values.ts'
 
 /** Where a component is, as the views it was drawn from say. */
 export interface FoundComponent {
@@ -102,7 +107,12 @@ export function drawnReport(
   /** An error in words, naming files a person can open. */
   say: (error: unknown) => string,
   writer: ReportWriter = reportWriter({ describe: describeValue }),
-): { html: string | undefined; components: ReportComponent[] } {
+): {
+  html: string | undefined
+  components: ReportComponent[]
+  /** The number of the drawing whose code answered with this redirect or refusal. */
+  answeredBy: (outcome: unknown) => number | undefined
+} {
   const { entries } = drawing
   const shown = (id: number) => found.get(id)?.own !== true
   const { within, placed, order, html: page } = drawing.finish(html, shown)
@@ -155,9 +165,11 @@ export function drawnReport(
       },
     })
   }
+  const listedAs = (entry: DrawnEntry) =>
+    shown(entry.id) ? entry.id : (writtenBy(entry) ?? parentOf(entry.id))
   for (const entry of entries) {
     if (entry.threw === undefined) continue
-    const id = shown(entry.id) ? entry.id : (writtenBy(entry) ?? parentOf(entry.id))
+    const id = listedAs(entry)
     const node = id === undefined ? undefined : nodes.get(id)
     if (node) node.drawing.threw ??= say(entry.threw)
   }
@@ -178,7 +190,155 @@ export function drawnReport(
     const parent = node.drawing.within === null ? undefined : nodes.get(node.drawing.within)
     ;(parent?.children ?? roots).push(node)
   }
-  return { html: page, components: together([roots]) }
+  const answeredBy = (outcome: unknown) => {
+    const entry = entries.find(({ answered }) => answered !== undefined && answered === outcome)
+    return entry && listedAs(entry)
+  }
+  return { html: page, components: together([roots]), answeredBy }
+}
+
+// ------------------------------------------------------------------ what it was given
+
+/** What the values of a page and its blocks come to, beside the props. */
+const MOST_DATA = 200_000
+
+/** The blocks a value holds, counted: each drawn is listed by itself. */
+class HeldBlocks {
+  readonly items: readonly BlockItem[]
+
+  constructor(value: unknown) {
+    this.items = Array.isArray(value) ? value : value ? [value as BlockItem] : []
+  }
+}
+
+/** Every block among these, those in a grid's areas too. */
+const everyItem = (items: readonly BlockItem[]): BlockItem[] =>
+  items.flatMap((item) => [
+    item,
+    ...('areas' in item
+      ? (item as BlockGridItem).areas.flatMap((area) => everyItem(area.items))
+      : []),
+  ])
+
+/** As `describeValue`, with a file by its address and blocks by how many. */
+function describeData(value: object): ReportNote | undefined {
+  if (value instanceof HeldBlocks) return { $: 'blocks', count: value.items.length }
+  if (value instanceof ImageCropperValue)
+    return value.src ? { $: 'media', url: value.src } : undefined
+  const note = describeValue(value)
+  if (note?.$ !== 'media') return note
+  const { url } = value instanceof MediaWithCrops ? value.media : (value as PublishedMedia)
+  return url ? { ...note, url } : note
+}
+
+interface Read {
+  alias: string
+  value: unknown
+  /** The blocks in it, whose values are in its language where they name none. */
+  blocks?: readonly BlockItem[]
+  source: ValueSource
+}
+
+/** Each read once its value is there: rich text as its markup, and '' as nothing. */
+const settled = (reads: readonly Read[]): Promise<Read[]> =>
+  Promise.all(
+    reads.map(async ({ alias, value, source }) => {
+      const given = await Promise.resolve(value).catch((error) => error)
+      const editor = 'property' in source ? source.property.editorAlias : undefined
+      const shown =
+        given === '' || given === undefined
+          ? null
+          : given instanceof RichTextValue
+            ? given.markup
+            : editor === 'Umbraco.BlockList' || editor === 'Umbraco.BlockGrid'
+              ? new HeldBlocks(given)
+              : editor === SINGLE_BLOCK_EDITOR_ALIAS && given
+                ? new HeldBlocks(given)
+                : given
+      const blocks =
+        shown instanceof HeldBlocks
+          ? shown.items
+          : given instanceof RichTextValue
+            ? given.blocks
+            : undefined
+      return { alias, value: shown, source, ...(blocks ? { blocks } : {}) }
+    }),
+  )
+
+/** A value read for the report alone, whose failing is only ever its own. */
+function attempt<T>(read: () => T): T | Error {
+  try {
+    return read()
+  } catch (error) {
+    return error instanceof Error ? error : new Error(String(error))
+  }
+}
+
+/** A block's properties: it has no fallback, so each is its own or nothing. */
+const readsOf = (element: PublishedElement): Read[] =>
+  [...new Set(element.properties.map(({ alias }) => alias))].map((alias) => {
+    const property = element.properties.find((one) => one.alias === alias)
+    if (!property || property.value === null || property.value === '')
+      return { alias, value: null, source: { from: 'nothing' } }
+    const value = attempt(() =>
+      heldByShop(property) ? element.references(alias) : element.value(alias),
+    )
+    return { alias, value, source: { from: 'own', property } }
+  })
+
+/** What a developer render's page and blocks hold, and what else it read. */
+export async function drawnData(content: PublishedContent, drawing: Drawing): Promise<ReportData> {
+  const { asked, settings, words, drawn } = drawing.reads
+  const aliases = new Set([...content.properties.map(({ alias }) => alias), ...asked.keys()])
+  const page = [...aliases].map((alias): Read => {
+    const read = attempt(() => resolving.value?.(content, alias, asked.get(alias)?.options ?? {}))
+    return read instanceof Error || !read
+      ? { alias, value: read, source: { from: 'nothing' } }
+      : { alias, ...read }
+  })
+  const blocks = new Map(
+    drawing.entries.flatMap(({ block }) => (block ? [[block.contentKey, block] as const] : [])),
+  )
+
+  const writer = reportWriter({ describe: describeData, most: MOST_DATA })
+  /** The language of the property that holds a block, by the block's key. */
+  const heldIn = new Map<string, string | null>()
+  const written = (reads: readonly Read[], within: string | null = null): ReportProperty[] =>
+    reads.map(({ alias, value, source, blocks }) => {
+      const culture = 'property' in source ? (source.property.culture ?? within) : undefined
+      for (const { contentKey } of everyItem(blocks ?? [])) heldIn.set(contentKey, culture ?? null)
+      return {
+        alias,
+        value: writer.value(alias, value),
+        from: source.from,
+        ...(culture === undefined ? {} : { culture }),
+        ...('page' in source ? { page: source.page } : {}),
+      }
+    })
+  const element = async (one: PublishedElement, key: string): Promise<ReportElement> => ({
+    type: one.contentType.alias,
+    properties: written(await settled(readsOf(one)), heldIn.get(key)),
+  })
+
+  const data: ReportData = {
+    properties: written(await settled(page)),
+    blocks: {},
+    language: drawn?.language ?? content.culture,
+    visitor: drawn?.member ? { groups: [...drawn.member.roles] } : null,
+    settings: [...settings],
+    dictionary: [...words.values()].map(({ key, text, wanted, culture }) => ({
+      key,
+      value: writer.value(key, text),
+      wanted,
+      culture,
+    })),
+  }
+  for (const [key, { content: own, settings }] of blocks)
+    data.blocks[key] = {
+      ...(await element(own, key)),
+      ...(settings ? { settings: await element(settings, key) } : {}),
+    }
+  return data
 }
 
 /** What was said to be missing, each by the nearest component the report lists. */

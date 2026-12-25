@@ -2,10 +2,11 @@
  * Nothing a person sees names Umbraco: not the dialog a timed-out session
  * shows, and not any section of the backoffice. Text, image alternatives and
  * labels are read through every shadow root, which is where the client keeps
- * almost everything.
+ * almost everything. And each way of signing in again from that dialog (story 809).
  */
+import { base32Decode, totpCode, totpStep } from '@crombolo/auth'
 import type { Page } from '@playwright/test'
-import { expect, goToSection, settle, signIn, test } from './fixtures.ts'
+import { BROWSER_ADMIN, expect, goToSection, settle, signIn, test } from './fixtures.ts'
 
 /** Every piece of text a person can read or a screen reader announces. */
 async function displayed(page: Page): Promise<string[]> {
@@ -102,6 +103,162 @@ test('in high contrast the dialog has the ordinary logo', async ({ page }) => {
   const dialog = page.locator('crombolo-sign-in-dialog')
   await expect(dialog.getByRole('button', { name: 'Sign in' })).toBeVisible()
   await expect(dialog.locator('#logo')).toHaveAttribute('src', /login-logo-alternative$/)
+})
+
+const API = '/umbraco/management/api/v1'
+
+/** A page open with a name typed and not saved, its session then ended. */
+async function endedWithUnsaved(page: Page, typed: string) {
+  await goToSection(page, 'Content')
+  const id = await page.evaluate(async (api) => {
+    const roots = await (await fetch(`${api}/tree/document/root?skip=0&take=1`)).json()
+    return roots.items[0].id
+  }, API)
+  await page.goto(`/crombolo/section/content/workspace/document/edit/${id}`)
+  const name = page.locator('umb-workspace-split-view-variant-selector input, #name-input input')
+  await expect(name.first()).toBeVisible({ timeout: 30_000 })
+  await settle(page)
+  await name.first().fill(typed)
+  await page.context().clearCookies()
+  await timeOut(page)
+  await expect(page.locator('crombolo-sign-in-dialog')).toBeVisible()
+  return name.first()
+}
+
+test('the password in the dialog carries on where they were, with no pop-up', async ({
+  page,
+  diagnostics,
+}) => {
+  diagnostics.allowed.push('401')
+  const popUps: Page[] = []
+  page.on('popup', (popUp) => popUps.push(popUp))
+  await signIn(page)
+  const name = await endedWithUnsaved(page, 'Not saved yet')
+  const dialog = page.locator('crombolo-sign-in-dialog')
+  await expect(dialog.getByText(`Password for ${BROWSER_ADMIN.login}`)).toBeVisible()
+  const password = dialog.locator('input[name="password"]')
+  await expect(password).toBeFocused()
+
+  await password.fill('not the password')
+  await password.press('Enter')
+  await expect(dialog.getByRole('alert')).toHaveText('Those credentials were not recognised.')
+  await expect(password).toHaveValue('')
+  await expect(password).toBeFocused()
+
+  await password.fill(BROWSER_ADMIN.password)
+  await password.press('Enter')
+  await expect(dialog).toHaveCount(0)
+  await expect(name).toHaveValue('Not saved yet')
+  await expect(name).toBeFocused()
+  expect(popUps).toEqual([])
+})
+
+test('someone else signs in from the sign-in page, asked first when something is unsaved', async ({
+  page,
+}) => {
+  const native: string[] = []
+  page.on('dialog', (asked) => {
+    native.push(asked.type())
+    asked.accept()
+  })
+  await signIn(page)
+  await endedWithUnsaved(page, 'About to be lost')
+  const dialog = page.locator('crombolo-sign-in-dialog')
+  await dialog.getByRole('button', { name: 'Not you?' }).click()
+  await expect(dialog.getByText('Your unsaved changes on this page will be lost.')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog.locator('input[name="password"]')).toBeFocused()
+  await dialog.getByRole('button', { name: 'Not you?' }).click()
+  await dialog.getByRole('button', { name: 'Continue' }).click()
+  await expect(page).toHaveURL(/\/crombolo\/login\?/)
+  expect(native).toEqual([])
+})
+
+test('two-factor is asked for in the dialog, and a wrong code can be tried again', async ({
+  page,
+  browser,
+  diagnostics,
+}) => {
+  diagnostics.allowed.push('400', '401', '402')
+  const person = {
+    login: `two-factor-${Date.now()}@example.com`,
+    password: 'a-long-enough-password',
+  }
+  await signIn(page)
+  await page.evaluate(
+    async ([api, { login, password }]) => {
+      const send = (path: string, body: unknown) =>
+        fetch(`${api}${path}`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        })
+      const groups = await (await fetch(`${api}/user-group?skip=0&take=100`)).json()
+      const admin = groups.items.find((group: { alias: string }) => group.alias === 'admin')
+      const made = await send('/user', {
+        kind: 'Default',
+        email: login,
+        userName: login,
+        name: login,
+        userGroupIds: [{ id: admin.id }],
+      })
+      const key = made.headers.get('umb-generated-resource')
+      await send(`/user/${key}/change-password`, { newPassword: password })
+    },
+    [API, person] as const,
+  )
+  const context = await browser.newContext({ baseURL: new URL(page.url()).origin })
+  const theirs = await context.newPage()
+  await signIn(theirs, person)
+  const authenticator = `${API}/user/current/2fa/UmbracoUserAppAuthenticator`
+  const { secret } = (await (await context.request.get(authenticator)).json()) as { secret: string }
+  const code = (offset: number) => totpCode(base32Decode(secret), totpStep() + offset)
+  const on = await context.request.post(authenticator, { data: { code: await code(-1), secret } })
+  expect(on.status()).toBe(200)
+
+  await context.clearCookies()
+  await timeOut(theirs)
+  const dialog = theirs.locator('crombolo-sign-in-dialog')
+  await dialog.locator('input[name="password"]').fill(person.password)
+  await dialog.locator('input[name="password"]').press('Enter')
+  const field = dialog.locator('input[name="code"]')
+  await expect(field).toBeFocused()
+  await field.fill('000000')
+  await field.press('Enter')
+  await expect(dialog.getByRole('alert')).toHaveText('That code is not right. Try the next one.')
+  await field.fill(await code(0))
+  await field.press('Enter')
+  await expect(dialog).toHaveCount(0)
+  await context.close()
+})
+
+test('someone who signed in with a provider gets its button, and its pop-up closes the dialog', async ({
+  page,
+}) => {
+  // The suite has no provider: the server's answer is given here, and the pop-up signs in by the page.
+  await page
+    .context()
+    .route('**/security/back-office/signed-in-with', (route) =>
+      route.fulfill({ json: { password: false, provider: { id: 'fake', name: 'Microsoft' } } }),
+    )
+  await page.context().route('**/security/back-office/external-login?*', (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: '<script>location.replace("/crombolo/login?ReturnUrl=/crombolo/auth-callback")</script>',
+    }),
+  )
+  await signIn(page)
+  const name = await endedWithUnsaved(page, 'Kept through a pop-up')
+  const dialog = page.locator('crombolo-sign-in-dialog')
+  await expect(dialog.locator('input')).toHaveCount(0)
+  const opened = page.waitForEvent('popup')
+  await dialog.getByRole('button', { name: 'Sign in with Microsoft' }).click()
+  const popUp = await opened
+  await popUp.locator('input[name="username"]').fill(BROWSER_ADMIN.login)
+  await popUp.locator('input[name="password"]').fill(BROWSER_ADMIN.password)
+  await popUp.locator('input[name="password"]').press('Enter')
+  await expect(dialog).toHaveCount(0)
+  await expect(name).toHaveValue('Kept through a pop-up')
 })
 
 test('no section of the backoffice names Umbraco', async ({ page, diagnostics }) => {

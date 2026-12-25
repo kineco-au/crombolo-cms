@@ -699,6 +699,35 @@ profile.save       Profile page   Nothing
   or an alias from `tsconfig.json` is not.
 - **It says what is wrapped, not what was forgotten:** a `fetch` beside a wrapped operation is real.
 
+## What a preview's posts did
+
+*Activity*, a tab of the developer tools in preview ([`rendering.md`](rendering.md), "Developer tools in preview"; story
+802), lists each post a person made from the preview, newest first: the form or action, what it was sent, what it answered,
+what was not performed, the temporary records it made and the jobs it queued. `crombolo content inspect <page> --activity`
+prints those sent from that page in the newest preview that has any, here, in a workspace (`--workspace`) and on a hosted
+site (`--profile`).
+
+- **Kept only while the tools are on,** for a post of a form drawn in the preview, by a person signed in and allowed the
+  tools. Any other post is not read twice, watched or kept. Checking a form's step, a post from a tab of its own, one whose
+  form's signature does not hold, and a member form of Crombolo's own are not listed.
+- **Kept as a record of the visit,** of kind `post` in `scratch_record`, in the site's database, so any server lists it. It goes
+  when the visit's temporary records go: an hour after its last request, at *Exit preview*, and at *Clear*. It is on no
+  list of temporary records and in no count of them.
+- **Read by its own person alone,** with the Code permission and the tools on
+  (`GET <backoffice>/crombolo/api/preview/activity?workspace=<key>`).
+- **Never kept:** a field whose name ends in `password`, not even its name; the value of a field, a JSON property or an
+  address's query parameter named as a token, secret or credential; and any message, address or value that repeats one of
+  those. A file is its name and size.
+- **A sensitive answer is marked as it is kept and withheld as it is read,** by the permissions its reader has then. A
+  form's fields say which are sensitive. An action's own form has no such fields, so a value is sensitive when any type
+  has a sensitive property of that name, or an entry the post made holds it as one. A message, an address or a record's name
+  that repeats a sensitive answer is withheld too, and so is whatever an operation not performed `shows`, and its e-mail, in
+  a post with a sensitive answer.
+- **Bounds:** the newest 50 posts of a visit in each workspace, 500 characters of a value, 50 fields, and 40,000 characters
+  in all for a post.
+
+`packages/server/src/post-activity.ts` keeps and reads them; `watched-post.ts` is what is noted while one is answered.
+
 ## Trying an action
 
 An action can be run as Main's preview would run it, with no browser, and says what was intercepted

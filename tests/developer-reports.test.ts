@@ -12,10 +12,16 @@ import {
   developerReportsMigration,
   keepDeveloperReport,
   migrate,
+  sessionSignedInWithMigration,
   sweepDeveloperReports,
   workspaceReleasesMigration,
 } from '@crombolo/data'
-import { DEVELOPER_REPORTS_REWIND, dialectUnderTest, migratedDb } from './support/db.ts'
+import {
+  DEVELOPER_REPORTS_REWIND,
+  dialectUnderTest,
+  migratedDb,
+  SESSION_SIGNED_IN_WITH_REWIND,
+} from './support/db.ts'
 
 const dbs: Db[] = []
 afterEach(async () => {
@@ -43,10 +49,11 @@ describe(`migration 169 (${dialectUnderTest})`, () => {
       from: workspaceReleasesMigration.to,
     })
     const db = await fresh()
-    for (const statement of DEVELOPER_REPORTS_REWIND) await db.exec(statement)
+    for (const statement of [...SESSION_SIGNED_IN_WITH_REWIND, ...DEVELOPER_REPORTS_REWIND])
+      await db.exec(statement)
     await db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       workspaceReleasesMigration.to,
-      developerReportsMigration.to,
+      sessionSignedInWithMigration.to,
     ])
     await migrate(db, cromboloPlan, { by: 'test' })
     expect(await db.query('SELECT * FROM developer_report')).toEqual([])
