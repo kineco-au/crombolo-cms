@@ -4,6 +4,7 @@
  */
 import { UmbControllerBase } from '@umbraco-cms/backoffice/class-api'
 import { UMB_USER_WORKSPACE_CONTEXT } from '@umbraco-cms/backoffice/user'
+import { base } from './api.js'
 import { accountHref } from './service-accounts-words.js'
 
 export class CromboloServiceAccountRedirect extends UmbControllerBase {
@@ -13,11 +14,7 @@ export class CromboloServiceAccountRedirect extends UmbControllerBase {
       this.observe(context?.kind, (kind) => {
         const key = context?.getUnique?.()
         if (kind !== 'Api' || !key) return
-        const base = (document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(
-          /\/?$/,
-          '/',
-        )
-        history.replaceState(null, '', `${base}${accountHref(key)}`)
+        history.replaceState(null, '', `${base()}/${accountHref(key)}`)
         window.dispatchEvent(new PopStateEvent('popstate'))
       })
     })

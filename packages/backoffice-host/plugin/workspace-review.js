@@ -7,6 +7,7 @@
  * shown come from `workspace-review-model.js`. Says `crombolo-decided` once decided.
  */
 import { css, html, LitElement, nothing } from '@umbraco-cms/backoffice/external/lit'
+import { base as backOffice } from './api.js'
 import { commentCount } from './comments-model.js'
 import { commentsApi, commentsState } from './comments-state.js'
 import { decideWorkspace, markWorkspaceItem, workspaceRequestInFull } from './workflow-client.js'
@@ -22,9 +23,6 @@ import {
   REVIEW_WORDS as W,
 } from './workspace-review-model.js'
 import { cardStyles } from './workspace-update.js'
-
-const backOffice = () =>
-  (document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(/\/$/, '')
 
 export class CromboloWorkspaceReview extends LitElement {
   static properties = {

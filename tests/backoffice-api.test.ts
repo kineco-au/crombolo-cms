@@ -251,14 +251,11 @@ const uses = (source: string) => {
 /** The files that do it themselves: how often each uses `fetch` and reads `<base>`, and why. */
 const ITSELF: Record<string, { fetch: number; base: number; why: string }> = {
   'api.js': { fetch: 1, base: 1, why: 'the one way' },
-  'approvals-words.js': { fetch: 0, base: 1, why: 'not moved yet' },
-  'commerce/picker-parts.js': { fetch: 0, base: 1, why: 'not moved yet' },
   'connection-guard.js': {
     fetch: 2,
     base: 1,
     why: "wraps the page's fetch, and asks beneath it whether the server is back",
   },
-  'content-home-dashboard.js': { fetch: 0, base: 1, why: 'not moved yet' },
   'covered-prompt.js': {
     fetch: 2,
     base: 0,
@@ -271,7 +268,6 @@ const ITSELF: Record<string, { fetch: number; base: number; why: string }> = {
     why: "a refusal leaves the editor's notes empty and says nothing",
   },
   'handover-prompt.js': { fetch: 1, base: 0, why: 'sends a whole Request again' },
-  'inbox-view.js': { fetch: 0, base: 1, why: 'not moved yet' },
   'markdown-preview-app.js': {
     fetch: 1,
     base: 0,
@@ -283,33 +279,23 @@ const ITSELF: Record<string, { fetch: number; base: number; why: string }> = {
     base: 1,
     why: "bundled into a site's own code, so it imports only workspace-contract.js",
   },
-  'received-files-model.js': { fetch: 0, base: 1, why: 'not moved yet' },
   'scheduled-prompt.js': {
     fetch: 3,
     base: 0,
     why: "wraps the page's fetch, to ask before a scheduled change",
   },
-  'schema-transfer.js': { fetch: 0, base: 1, why: 'not moved yet' },
-  'service-account-redirect.js': { fetch: 0, base: 1, why: 'not moved yet' },
   'session-guard.js': { fetch: 2, base: 1, why: "wraps the page's fetch, to sign in again" },
   'shared-code.js': {
     fetch: 1,
     base: 0,
     why: 'a count of three trees, each address made by the count',
   },
-  'sign-in/sign-in-dialog.js': { fetch: 0, base: 1, why: 'not moved yet' },
   'theme-sync.js': { fetch: 1, base: 0, why: "reads the new row's key from a header" },
-  'translation-nav.js': { fetch: 0, base: 1, why: 'not moved yet' },
-  'translation-new-job.js': { fetch: 0, base: 1, why: 'not moved yet' },
-  'workflow-designer.js': { fetch: 0, base: 1, why: 'not moved yet' },
   'workspace-client.js': {
     fetch: 2,
     base: 0,
     why: 'a publishing answer read with its headers, and a file sent back',
   },
-  'workspace-request.js': { fetch: 0, base: 1, why: 'not moved yet' },
-  'workspace-review-bar.js': { fetch: 0, base: 1, why: 'not moved yet' },
-  'workspace-review.js': { fetch: 0, base: 1, why: 'not moved yet' },
 }
 
 test('nothing in the plugin calls fetch or reads <base> but api.js and what is listed', () => {

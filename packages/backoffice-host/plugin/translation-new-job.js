@@ -6,6 +6,7 @@
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { umbOpenModal } from '@umbraco-cms/backoffice/modal'
+import { base as root } from './api.js'
 import { readJobs, sendJobs } from './translation-client.js'
 import {
   languagesFor,
@@ -18,9 +19,6 @@ import {
   withShares,
 } from './translation-model.js'
 import { leaveNewJob, showSent } from './translation-nav.js'
-
-const root = () =>
-  (document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(/\/$/, '')
 
 const sectionHere = () => /\/section\/([^/]+)/.exec(location.pathname)?.[1] ?? 'content'
 

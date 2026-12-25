@@ -1,4 +1,5 @@
 /** What the Approvals section says (story 028). Pure. */
+import { base } from './api.js'
 
 /** What Approvals says while the site has no workflow. */
 export const NO_WORKFLOWS = 'You have no approval workflows'
@@ -11,9 +12,5 @@ export const CREATE_WORKFLOW = 'Create one here'
 
 /** Where workflows are made: the Workflows card in Settings (story 674). */
 export const designerHref = () => {
-  const base = (document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(
-    /\/$/,
-    '',
-  )
-  return `${base}/section/settings/dashboard/workflows`
+  return `${base()}/section/settings/dashboard/workflows`
 }

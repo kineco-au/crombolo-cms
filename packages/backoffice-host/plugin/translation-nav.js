@@ -2,10 +2,8 @@
  * Going to and from New translation job (story 600): where it was opened from, for Cancel, and
  * what a send left out, for the list it goes to.
  */
+import { base as root } from './api.js'
 import { newJobPath, translationsPath } from './translation-model.js'
-
-const root = () =>
-  (document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(/\/$/, '')
 
 let cameFrom
 let notSent = []
