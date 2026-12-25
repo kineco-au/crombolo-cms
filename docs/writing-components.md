@@ -286,7 +286,8 @@ export default function Product({ model }: PageProps) {
   with its file, line, reason and `was`, and `crombolo components check` lists
   them too. A reason worked out in code shows as `(set in code)`, so write
   it as a string.
-- **A gap is never an error.** A site with gaps checks, builds and serves.
+- **A gap is never an error.** A site with gaps checks, builds and serves. Only `crombolo content inspect <page> --problems`,
+  which asks what a page has left to do, counts one it drew.
 - **A `'use client'` file cannot use it,** as `@crombolo/crombolo` runs only on the
   server. Put the `Gap` in the template, around or in place of the island.
 
@@ -840,7 +841,8 @@ code it imports, changes. Open pages keep up by themselves (story 214):
   ([`rendering.md`](rendering.md#styling-with-tailwind)).
 
 *Developer tools*, a switch in the back office's preview (story 800), shows which components drew the page, each with its
-file, props and time. Point at one to outline it on the page, or pick it from the page. It is there in development, and on a
+file, props and time. Point at one to outline it on the page, or pick it from the page. *Problems* lists
+the page's type errors, missing components, gaps and dictionary items with no words ([`rendering.md`](rendering.md#a-pages-problems)). It is there in development, and on a
 production site with `CROMBOLO_DEVELOPER_TOOLS=true`, for someone with Code
 ([`rendering.md`](rendering.md#developer-tools-in-preview)).
 

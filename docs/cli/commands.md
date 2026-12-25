@@ -3636,7 +3636,7 @@ crombolo content history show /Home 1042 --diff
 What drew a page: its components, their files, props and times. Changes nothing.
 
 ```
-crombolo content inspect <page> [--profile <profile>] [--env <env>] [--workspace <workspace>] [--culture <culture>] [--components] [--head]
+crombolo content inspect <page> [--profile <profile>] [--env <env>] [--workspace <workspace>] [--culture <culture>] [--components] [--problems] [--head]
 ```
 
 | Argument | Type | What it is |
@@ -3647,6 +3647,7 @@ crombolo content inspect <page> [--profile <profile>] [--env <env>] [--workspace
 | `--workspace` | string | As this workspace has it, by its name or key. |
 | `--culture` | string | In this language. |
 | `--components` | boolean | The components that drew it, which is the default. |
+| `--problems` | boolean | Type errors, missing components and dictionary items with no words; exits 20 for any. |
 | `--head` | boolean | What its head says, and what is missing from it. |
 
 For example:
@@ -3655,6 +3656,7 @@ For example:
 crombolo content inspect /Home
 crombolo content inspect /Home --workspace "Spring sale"
 crombolo content inspect /Home --profile production -o json
+crombolo content inspect /Home --problems
 crombolo content inspect /Home --head
 ```
 
@@ -3690,6 +3692,24 @@ crombolo content inspect /Home --head
   - `changed` (boolean)
   - `drawings` (array of string)
   - `children` (array of string)
+- `problems` (object)
+  - `types` (object)
+    - `state` (string)
+    - `note` (string)
+  - `list` (array of object)
+    - `kind` (string)
+    - `file` (string)
+    - `line` (integer)
+    - `message` (string)
+    - `of` (string)
+    - `type` (string)
+    - `typeName` (string)
+    - `reason` (string)
+    - `was` (string)
+    - `key` (string)
+    - `culture` (string)
+    - `name` (string)
+    - `by` (integer)
 - `head` (object)
   - `missing` (array of object)
     - `kind` (string)
@@ -3705,6 +3725,8 @@ crombolo content inspect /Home --head
     - `by` (integer)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
+
+**Outcomes:** `problems_found`.
 
 ### `crombolo content menu add`
 
@@ -12976,7 +12998,7 @@ crombolo restart --profile production
 | 8 | `refused` | The site or the remote said no: findings outstanding, a permission, a protected environment. |
 | 9 | `unavailable` | The database or the remote could not be reached. |
 | 10 | `io` | A file could not be read or written. |
-| 20 | `problems_found` | The check found problems: `status`, `types check`, `components check`, `content check`. |
+| 20 | `problems_found` | The check found problems: `status`, `types check`, `components check`, `content check`, `content inspect --problems`. |
 | 21 | `blocked` | Something must be resolved by a person first: `site apply --dry-run`, `upgrade check`. |
 | 22 | `conflicts_found` | A workspace has conflicts to resolve: `workspace conflicts`, `workspace publish`. |
 | 23 | `lossy_unaccepted` | A change loses data, removes or renames, and was not accepted: `workspace publish --accept-lossy`. |

@@ -31,6 +31,12 @@ point at `docs/stories/`.
   the addresses of its other languages, sharing tags and structured data, each with the component that wrote it, and first what is
   missing: any of the first three, a language with no link to it, and structured data that does not parse, with the line it stops
   at. `crombolo content inspect <page> --head` prints the same. `docs/rendering.md`, "What a page's head says".
+- **A page's problems in one list (806).** *Problems*, a tab of the developer tools, lists what is wrong with a page's code:
+  type errors in the files it used, blocks with no component and gaps, and dictionary items with no words, each with its
+  component, outlined when selected. `crombolo content inspect <page> --problems` prints the same and exits 20 for any, for a check
+  in CI. Types are checked in development alone, and both say when they were not. `docs/rendering.md`, "A page's problems".
+- **The type check runs again when a type changes (806).** In development it ran as components changed, and not when a
+  definition was applied.
 - **Migration 169** (`AddDeveloperReports`) only adds: `developer_report`, which holds a report for five minutes.
 
 ## v0.111.1 — 2026-12-25
