@@ -202,6 +202,13 @@ describe('a site bundle', () => {
 })
 
 describe('a scaffolded site', () => {
+  test('ignores uploads, and commits the media among its content files', () => {
+    const ignore =
+      scaffoldFiles({ siteName: 'Harbour' }).find((file) => file.path === '.gitignore')?.text ?? ''
+    expect(ignore.split('\n')).toContain('/media/')
+    expect(ignore.split('\n')).not.toContain('media/')
+  })
+
   test('commits bundles/: its .gitignore ignores neither the folder nor a .tgz', () => {
     const files = scaffoldFiles({ siteName: 'A site' })
     const ignore = files.find((file) => file.path === '.gitignore')?.text ?? ''

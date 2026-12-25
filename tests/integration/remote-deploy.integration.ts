@@ -517,6 +517,67 @@ describe('a template edited locally and deployed to a remote', () => {
   }, 600_000)
 })
 
+describe('media in two languages deployed to a remote', () => {
+  test('each language gets its own file there, and one changed is the only one replaced', async () => {
+    await newSite('live-guides')
+    const typed = (path: string) => join(siteDir('live-guides'), path)
+    for (const folder of ['components/data-types', 'components/media-types'])
+      mkdirSync(typed(folder), { recursive: true })
+    writeFileSync(typed('components/data-types/guideFile.type.ts'), GUIDE_FILE)
+    writeFileSync(typed('components/media-types/guide.type.ts'), GUIDE)
+    await ok('live-guides', ['languages', 'add', 'de-DE'])
+    await trustCi('live-guides', [
+      RemotePermissions.Pull,
+      RemotePermissions.Push,
+      RemotePermissions.ApplyTypes,
+      RemotePermissions.InstallCode,
+    ])
+    const live = await serve('live-guides', remoteSettings(false))
+    const identity = identityFor(live)
+    await laptopFrom('laptop-guides', identity)
+    await trustLaptop('live-guides', 'laptop-guides')
+
+    const media = join(siteDir('laptop-guides'), 'content', 'media')
+    mkdirSync(media, { recursive: true })
+    writeFileSync(join(media, 'hours.guide'), 'open')
+    writeFileSync(join(media, 'hours.de-DE.guide'), 'offen')
+    git('laptop-guides', 'init', '--quiet', '--initial-branch', 'main')
+    const deploy = async (message: string) => {
+      git('laptop-guides', 'add', '-A')
+      git('laptop-guides', 'commit', '--quiet', '-m', message)
+      let sent = await cli('laptop-guides', ['site', 'deploy', '--yes'], await identity())
+      if (sent.code !== 0 && sent.out.includes('not yet committed')) {
+        git('laptop-guides', 'add', '-A')
+        git('laptop-guides', 'commit', '--quiet', '-m', 'the raised version')
+        sent = await cli('laptop-guides', ['site', 'deploy', '--yes'], await identity())
+      }
+      expect(sent.code, sent.out).toBe(0)
+    }
+    const held = async (name: string) => {
+      const out = join(dir, name)
+      await ok('live-guides', ['media', 'export', '--out', out])
+      return Object.fromEntries(
+        readdirSync(out)
+          .filter((file) => file.endsWith('.guide'))
+          .map((file) => [file, readFileSync(join(out, file), 'utf8')]),
+      )
+    }
+
+    await deploy('opening hours, in English and German')
+    expect(await held('guides-first')).toEqual({
+      'hours.guide': 'open',
+      'hours.de-DE.guide': 'offen',
+    })
+
+    writeFileSync(join(media, 'hours.de-DE.guide'), 'länger offen')
+    await deploy('the German hours change')
+    expect(await held('guides-second')).toEqual({
+      'hours.guide': 'open',
+      'hours.de-DE.guide': 'länger offen',
+    })
+  }, 600_000)
+})
+
 describe('a push to a remote that holds pushes for approval', () => {
   test('waits for someone signed in as themselves, and is applied once they approve it', async () => {
     await newSite('live-held')

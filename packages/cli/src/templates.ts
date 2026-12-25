@@ -499,8 +499,8 @@ export default await crombolo(config)
     {
       path: '.gitignore',
       // `.crombolo/` holds the view snapshots: pure cache, rebuilt from `components/`
-      // at every boot, and per node.
-      text: '*.sqlite\n*.sqlite-*\nnode_modules/\n.env\n.crombolo/\nmedia/\nlogs/\nbackups/\n',
+      // at every boot, and per node. `/media/` is the uploads alone: `content/media/` is committed.
+      text: '*.sqlite\n*.sqlite-*\nnode_modules/\n.env\n.crombolo/\n/media/\nlogs/\nbackups/\n',
     },
   ]
 

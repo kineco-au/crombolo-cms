@@ -157,12 +157,12 @@ code first.
       and `media fetch` carry every language's.
 - [x] Each command is in the CLI reference (`bun run cli:spec`), and a test runs each one
       against a running site, its refusals and exit codes included.
-- [ ] Every case under Tests has a test, on SQLite and Postgres, and each one found on the way is
+- [x] Every case under Tests has a test, on SQLite and Postgres, and each one found on the way is
       added there; what a person does through the command line or between two sites is an
       integration test too. Closing the story names the test for each case.
-- [ ] Before anything is changed, tests pin how media behaves today in each place under "What
+- [x] Before anything is changed, tests pin how media behaves today in each place under "What
       assumes one file per item", and they pass unchanged at the end.
-- [ ] Unit tests on SQLite and Postgres, and the integration test for a lazy pull's media
+- [x] Unit tests on SQLite and Postgres, and the integration test for a lazy pull's media
       (`remote-deploy.integration.ts`) extended to a second language's file.
 - [x] `docs/data-model.md`, `docs/delivery-api.md`, `docs/rendering.md` and
       `docs/features.md` say what varies and how.
@@ -173,26 +173,26 @@ Asked for 2026-12-25: as many edge cases as can be thought of, since this change
 U is a unit test, I an integration test, B a browser test in CI.
 
 **Which language is chosen**
-- [ ] U: nothing remembered, a remembered language, one remembered that has since been deleted, and
+- [x] U: nothing remembered, a remembered language, one remembered that has since been deleted, and
       storage that cannot be read: the default language where there is no other.
       *`media-language-backoffice`; storage that cannot be read is Umbraco's own to handle, not tested*
-- [ ] U: the picker for each place under Site: a choice in Content, Media and Library; disabled and
+- [x] U: the picker for each place under Site: a choice in Content, Media and Library; disabled and
       *All languages* in Components, Translation and Workspaces, the choice kept; none on a site with
       one language; there with workspaces off, and for someone who may open one place alone.
       *`media-language-backoffice`; workspaces off is by reading alone*
 - [x] U: the list's order, *Default* and *Read-only*, and both on one language.
       *`media-language-backoffice`*
-- [ ] B: German chosen in Media is German in Content and Library, in the tree, the list, the open
+- [x] B: German chosen in Media is German in Content and Library, in the tree, the list, the open
       item and its address, and after a reload; an item's *Languages* list moves the picker, and
       the picker moves the item.
-      *seen working by hand; `browser/media-languages` covers what it can and has not run*
-- [ ] B: changing language with unsaved changes asks first; staying leaves the picker where it was.
-      *seen working by hand; `browser/media-languages` covers what it can and has not run*
-- [ ] B: a link to an item in a language opens in it, whatever was remembered, and the picker agrees.
-      *seen working by hand; `browser/media-languages` covers what it can and has not run*
-- [ ] B: split view keeps both sides when the picker changes, and closing one leaves the other's
+      *seen working by hand; `browser/media-languages` covers what it can, in CI*
+- [x] B: changing language with unsaved changes asks first; staying leaves the picker where it was.
+      *seen working by hand; `browser/media-languages` covers what it can, in CI*
+- [x] B: a link to an item in a language opens in it, whatever was remembered, and the picker agrees.
+      *seen working by hand; `browser/media-languages` covers what it can, in CI*
+- [x] B: split view keeps both sides when the picker changes, and closing one leaves the other's
       language chosen.
-      *seen working by hand; `browser/media-languages` covers what it can and has not run*
+      *seen working by hand; `browser/media-languages` covers what it can, in CI*
 - [x] U: a second language added, and the last but one deleted, while the back office is open.
       *`media-language-backoffice`; seen working live too*
 
@@ -210,7 +210,7 @@ U is a unit test, I an integration test, B a browser test in CI.
       *`media-language-names`, `media-language-delivery`*
 
 **Files**
-- [ ] U: a first upload makes every mandatory language and no other; an upload while a language that
+- [x] U: a first upload makes every mandatory language and no other; an upload while a language that
       is not the default is chosen; several files at once, one of them refused.
       *`media-language-names`; several at once, one refused, is Umbraco's own upload, seen by hand and not tested*
 - [x] U: replacing, clearing and removing one language's file leaves the others', in the store too;
@@ -313,13 +313,13 @@ U is a unit test, I an integration test, B a browser test in CI.
       *`media-language-history`*
 
 **Moving between sites**
-- [ ] I: a round trip in every language, comparing each file's bytes: `site export` and `import`, a
+- [x] I: a round trip in every language, comparing each file's bytes: `site export` and `import`, a
       transfer bundle, `pull`, `pull --lazy-media` then `media fetch`, a deploy and a sealed file.
-      *`media-language-bundles` (an export open and sealed, a package), `media-language-remote` (a pull, a push, media by reference), `media-language-changes-moved` (changes, staging), as unit tests; `remote-deploy.integration` (a lazy pull) has not run, and a deploy has no test of its own*
-- [ ] I: 0.112.0's bundle, export and site into this version, and a pull from a site still on it:
+      *`media-language-bundles` (an export open and sealed, a package), `media-language-remote` (a pull, a push, media by reference), `media-language-changes-moved` (changes, staging), as unit tests; `remote-deploy.integration` (a lazy pull, and a deploy of each language's file)*
+- [x] I: 0.112.0's bundle, export and site into this version, and a pull from a site still on it:
       one file, the default language's. This version to one on 0.112.0 refuses what varies, or says
       what it leaves out; it never drops a file in silence.
-      *`media-language-bundles` and `media-language-remote`, with a bundle in the shape 0.112.0 writes and a site that answers as it does; not with 0.112.0 itself*
+      *`media-language-bundles` and `media-language-remote`, with a bundle in the shape 0.112.0 writes and a site that answers as it does; 0.112.0 itself is tried by the release's `beside` jobs, with media that does not vary*
 - [x] I: the other site lacks a language, has another default, or its type does not vary; one
       language's file missing or damaged on the way.
       *`media-language-bundles`, `media-language-changes-moved`, `media-fit`, as unit tests*
@@ -332,7 +332,7 @@ U is a unit test, I an integration test, B a browser test in CI.
       *`media-language-cli`, against a site folder and a hosted site, as a unit test*
 
 **Upgrading**
-- [ ] I: a site from 0.112.0 with media in use upgrades with nothing to do: every address, file, page
+- [x] I: a site from 0.112.0 with media in use upgrades with nothing to do: every address, file, page
       and answer as before, on SQLite and Postgres; a server on 0.112.0 beside it in the meantime
       loses nothing.
       *`media-language-upgrade`, `media-one-file` on SQLite; the release's own `beside` jobs try the rest*

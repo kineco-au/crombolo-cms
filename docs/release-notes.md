@@ -134,6 +134,10 @@ point at `docs/stories/`.
   All but `import` and `export` do so with `--profile` too, which refuses a site before 0.113.0.
 - **Content files keep a media type its file's extension does not imply (581).** `crombolo content export` left it out, so the item
   came back as another type.
+- **Media among a new site's content files is committed to git (581).** The `.gitignore` a new site starts with ignored
+  `content/media/` as well as the uploads in `media/`, so a site deployed from its repository went without it.
+  *Upgrading:* where a site keeps media in `content/media/`, change `media/` to `/media/` in its `.gitignore`, then add the
+  folder: `git add content/media`.
 - **A language added to a page keeps its name when the change is staged on another site (581).** It arrived with none.
 - **Replacing a file in a workspace no longer deletes the live site's (581).** The file Main still showed was removed from the
   store as the workspace was saved. It now stays until the workspace is merged and nothing needs it.
