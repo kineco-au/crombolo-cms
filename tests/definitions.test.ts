@@ -214,6 +214,19 @@ describe('what is outside the form is refused, named (496)', () => {
     expect(list?.value).toMatchObject({ kind: 'array', items: [{ value: true }, { kind: 'null' }] })
     expect(syntax.argument.inner.map((c) => c.text)).toEqual(['/* nothing more */'])
   })
+
+  test('a string is what it says, its escapes and what is between them', () => {
+    const written = String.raw`"é🐟 a\tb\\ \u{1F41F}\x41 \"q\" \
+on\
+"`
+    const syntax = parseDefinition(
+      `import { pageType } from 'x'\nexport const a = pageType({ name: ${written} })\n`,
+    )
+    expect(syntax.argument.entries[0]?.value).toMatchObject({
+      kind: 'string',
+      value: 'é🐟 a\tb\\ 🐟A "q" on',
+    })
+  })
 })
 
 describe('a definition is held to its folder, its name and its kind (496)', () => {

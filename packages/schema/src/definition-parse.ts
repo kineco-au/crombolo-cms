@@ -276,6 +276,8 @@ class Lexer {
     const s = this.source
     let value = ''
     let i = start + 1
+    // Taken a run at a time: a character at a time leaves a string behind for each (story 819).
+    let run = i
     for (;;) {
       const c = s[i]
       if (c === undefined) this.fail('this string is never closed', start)
@@ -284,10 +286,10 @@ class Lexer {
       if (quote === '`' && c === '$' && s[i + 1] === '{')
         this.fail('a string cannot hold `$' + '{…}`: a definition has no computed values', i)
       if (c !== '\\') {
-        value += c
         i++
         continue
       }
+      value += s.slice(run, i)
       const e = s[i + 1]
       if (e === undefined) this.fail('this string is never closed', start)
       if (e === 'u' || e === 'x') {
@@ -303,19 +305,24 @@ class Lexer {
           this.fail('this escape is not a character', i)
         value += String.fromCodePoint(Number.parseInt(hex, 16))
         i = braced ? close + 1 : i + 2 + hex.length
+        run = i
         continue
       }
       if (e === '\n') {
         i += 2
+        run = i
         continue
       }
       if (e === '\r' && s[i + 2] === '\n') {
         i += 3
+        run = i
         continue
       }
       value += ESCAPES[e] ?? e
       i += 2
+      run = i
     }
+    value += s.slice(run, i)
     return { kind: 'string', text: s.slice(start, i + 1), value, start, end: i + 1 }
   }
 }
