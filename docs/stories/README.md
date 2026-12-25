@@ -147,6 +147,7 @@ requests, only server-side and build-time front ends can call it.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `073` | Import a WordPress site | should | L | on hold | 141, 142 |
+| `836` | A replace takes down what its file has unpublished | must | S | ready | — |
 
 ### Epic I — Hardening
 
