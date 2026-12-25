@@ -3,17 +3,20 @@
  * side an address is on, the sections each side lists and their addresses, where an old
  * address of a section now on the live side opens, what the switcher offers and says, the
  * one page in place of a live-side section, the line under the header, and the live side
- * sending no workspace.
+ * sending no workspace. Story 829: what is shown read again, and what asks for it.
  */
 import { describe, expect, test } from 'bun:test'
 import { linkTarget } from '../packages/backoffice-host/plugin/extension-screen-model.js'
 import {
   CHECK_SHARED_MS,
   checkLiveSite,
+  keepCurrent,
   liveSiteState,
+  readAgain,
   readLiveSite,
   sidesHooks,
 } from '../packages/backoffice-host/plugin/live-site.js'
+import { AT_MOST_EVERY_MS } from '../packages/backoffice-host/plugin/live-site-asks-model.js'
 import {
   awayHeadline,
   below,
@@ -46,6 +49,7 @@ import {
   WORKSPACE_HEADER,
   workspaceHeaders,
 } from '../packages/backoffice-host/plugin/workspace-client.js'
+import { testClock } from './support/test-clock.ts'
 
 const section = (alias: string, pathname: string, cromboloSide?: string, allowedWith?: string) => ({
   type: 'section',
@@ -323,6 +327,132 @@ describe('what is asked of this site', () => {
       ...answer,
       state: 'not-answering',
     })
+  })
+})
+
+describe('what is shown is read again (story 829)', () => {
+  const answer = { names: { here: 'This site', live: 'Live site' }, state: 'answering' }
+  const answering = (body: unknown, asked: string[] = []) =>
+    (async (url: string, init?: RequestInit) => {
+      asked.push(`${init?.method ?? 'GET'} ${url}`)
+      return Response.json(body)
+    }) as unknown as typeof fetch
+
+  const following = () => {
+    const seen: unknown[] = []
+    const stop = liveSiteState.subscribe((a: unknown) => seen.push(a))
+    return { seen, stop }
+  }
+
+  test('a read shows its answer to all that follow it, and asks only what is known', async () => {
+    liveSiteState.set(answer)
+    const asked: string[] = []
+    const { seen, stop } = following()
+    try {
+      const later = { ...answer, between: { label: '2 waiting', href: 'section/changes' } }
+      await readAgain(answering(later, asked))
+      expect(asked).toEqual(['GET /umbraco/crombolo/api/live-site'])
+      expect(liveSiteState.get()).toEqual(later)
+      expect(seen).toEqual([later])
+      await readAgain(answering(later, asked))
+      expect(seen).toHaveLength(1)
+    } finally {
+      stop()
+    }
+  })
+
+  test('a read that fails or answers nothing leaves what is shown', async () => {
+    liveSiteState.set(answer)
+    const { seen, stop } = following()
+    try {
+      await readAgain((async () => new Response('', { status: 502 })) as unknown as typeof fetch)
+      await readAgain((async () => new Response('', { status: 404 })) as unknown as typeof fetch)
+      await readAgain((async () => {
+        throw new Error('offline')
+      }) as unknown as typeof fetch)
+      expect(liveSiteState.get()).toEqual(answer)
+      expect(seen).toEqual([])
+    } finally {
+      stop()
+    }
+  })
+
+  test('a read overtaken by a newer answer leaves the newer one', async () => {
+    liveSiteState.set(answer)
+    let answerFirst = (_: Response) => {}
+    const slow = (() =>
+      new Promise<Response>((resolve) => {
+        answerFirst = resolve
+      })) as unknown as typeof fetch
+    const first = readAgain(slow)
+    const checked = { ...answer, state: 'not-answering' }
+    liveSiteState.set(checked)
+    answerFirst(Response.json({ ...answer, between: { label: 'old', href: '/' } }))
+    await first
+    expect(liveSiteState.get()).toEqual(checked)
+
+    const second = readAgain(slow)
+    const resolveSecond = answerFirst
+    const fresh = { ...answer, between: { label: 'new', href: '/' } }
+    await readAgain(answering(fresh))
+    resolveSecond(Response.json({ ...answer, between: { label: 'old', href: '/' } }))
+    await second
+    expect(liveSiteState.get()).toEqual(fresh)
+  })
+
+  const setUp = () => {
+    const win = new EventTarget() as EventTarget & { location: { pathname: string } }
+    win.location = { pathname: '/section/content' }
+    const doc = new EventTarget() as EventTarget & { hidden: boolean }
+    doc.hidden = false
+    const clock = testClock()
+    const reads: number[] = []
+    const stop = keepCurrent(win, doc, () => reads.push(clock.now()), clock)
+    const after = (ms: number, name: string, target: EventTarget = win) => {
+      clock.advance(ms)
+      target.dispatchEvent(new Event(name))
+    }
+    return { win, doc, clock, reads, stop, after }
+  }
+
+  test('publishing, the Inbox and the tab shown again each ask, 30 seconds apart', () => {
+    const { doc, reads, stop, after } = setUp()
+    try {
+      after(AT_MOST_EVERY_MS, 'crombolo:published')
+      after(AT_MOST_EVERY_MS, 'crombolo:inbox-changed')
+      after(AT_MOST_EVERY_MS, 'visibilitychange', doc)
+      expect(reads).toEqual([30_000, 60_000, 90_000])
+    } finally {
+      stop()
+    }
+  })
+
+  test('moving to another section asks, moving within one does not', () => {
+    const { win, reads, stop, after } = setUp()
+    try {
+      win.location.pathname = '/section/content/workspace/document/edit/1'
+      after(AT_MOST_EVERY_MS, 'navigationend')
+      expect(reads).toEqual([])
+      win.location.pathname = '/live/section/content'
+      after(0, 'navigationend')
+      expect(reads).toEqual([30_000])
+    } finally {
+      stop()
+    }
+  })
+
+  test('a hidden tab asks nothing, and once stopped nothing asks', () => {
+    const { doc, reads, stop, after } = setUp()
+    doc.hidden = true
+    after(0, 'visibilitychange', doc)
+    after(AT_MOST_EVERY_MS, 'crombolo:published')
+    after(AT_MOST_EVERY_MS, 'crombolo:inbox-changed')
+    expect(reads).toEqual([])
+    stop()
+    doc.hidden = false
+    after(0, 'visibilitychange', doc)
+    after(AT_MOST_EVERY_MS, 'crombolo:published')
+    expect(reads).toEqual([])
   })
 })
 

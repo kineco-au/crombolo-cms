@@ -2,11 +2,14 @@
  * The live site, where a site names one (story 545): what is known of it, shared by the
  * switcher, the line under the header and the page in place of a live-side section; and
  * the two sides put to work through `umbCromboloHooks.sides`. Loading the back office reads
- * only what this site last learned, and sends the live site nothing: a check goes as a
- * live-side section opens, or as Try again is pressed. docs/backoffice-hosting.md, "The two
- * sides".
+ * only what this site last learned, and sends the live site nothing, as does each read after
+ * (story 829): a check goes as a live-side section opens, or as Try again is pressed.
+ * docs/backoffice-hosting.md, "The two sides".
  */
 import { callerOf } from './api.js'
+import { INBOX_CHANGED } from './inbox-count.js'
+import { liveSiteAsks } from './live-site-asks-model.js'
+import { PUBLISHED } from './publishing-contract.js'
 import {
   backOfficeBase,
   below,
@@ -38,18 +41,71 @@ export const liveSiteAtStart = () => {
 
 let current = null
 const listeners = new Set()
+/** Answers shown by anything but a read, and reads begun: a read shows only if neither moved on. */
+let others = 0
+let reads = 0
+
+const show = (answer) => {
+  current = answer
+  for (const listener of [...listeners]) listener(answer)
+}
 
 /** The last answer, shared by everything that shows it. */
 export const liveSiteState = {
   get: () => current,
   set(answer) {
-    current = answer
-    for (const listener of [...listeners]) listener(answer)
+    others += 1
+    show(answer)
   },
   subscribe(listener) {
     listeners.add(listener)
     return () => listeners.delete(listener)
   },
+}
+
+/**
+ * Reads again what this site last learned, and shows it. A read that fails, answers nothing or
+ * is overtaken by a newer answer leaves what is shown.
+ */
+export async function readAgain(send) {
+  const read = ++reads
+  const before = others
+  const answer = await readLiveSite(send)
+  if (!answer || read !== reads || others !== before) return
+  if (JSON.stringify(answer) !== JSON.stringify(current)) show(answer)
+}
+
+const sectionOf = (pathname) =>
+  /^(?:live\/)?section\/[^/]+/.exec(below(pathname, backOfficeBase()))?.[0] ?? ''
+
+/**
+ * Story 829: reads again as the tab shows, after a publishing call, as the Inbox changes, as the
+ * person moves to another section, and every five minutes, as `liveSiteAsks` allows.
+ */
+export function keepCurrent(win = window, doc = document, read = readAgain, clock = undefined) {
+  const asks = liveSiteAsks(
+    () => read(),
+    () => doc.hidden === true,
+    clock,
+  )
+  let section = sectionOf(win.location.pathname)
+  const moved = () => {
+    const now = sectionOf(win.location.pathname)
+    if (now === section) return
+    section = now
+    asks.ask()
+  }
+  doc.addEventListener('visibilitychange', asks.shown)
+  win.addEventListener(PUBLISHED, asks.ask)
+  win.addEventListener(INBOX_CHANGED, asks.ask)
+  win.addEventListener('navigationend', moved)
+  return () => {
+    doc.removeEventListener('visibilitychange', asks.shown)
+    win.removeEventListener(PUBLISHED, asks.ask)
+    win.removeEventListener(INBOX_CHANGED, asks.ask)
+    win.removeEventListener('navigationend', moved)
+    asks.stop()
+  }
 }
 
 /** How long one check is shared by what opens together. */
@@ -186,6 +242,7 @@ export const onInit = async (_host, extensionRegistry) => {
   const answer = await liveSiteAtStart()
   if (!answer) return
   liveSiteState.set(answer)
+  keepCurrent()
   for (const manifest of [...liveSectionManifests(), MEMBER_TYPES_SCREEN])
     if (!extensionRegistry.isRegistered(manifest.alias)) extensionRegistry.register(manifest)
   const [{ umbCromboloHooks }] = await Promise.all([
