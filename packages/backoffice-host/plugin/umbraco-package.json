@@ -146,6 +146,12 @@
     },
     {
       "type": "backofficeEntryPoint",
+      "alias": "Crombolo.EntryPoint.PageEditor",
+      "name": "Crombolo Page Editor In Preview",
+      "js": "/crombolo-plugin/page-editor.js"
+    },
+    {
+      "type": "backofficeEntryPoint",
       "alias": "Crombolo.EntryPoint.ViewAs",
       "name": "Crombolo View As A Group",
       "js": "/crombolo-plugin/view-as.js"

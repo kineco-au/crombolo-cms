@@ -7,6 +7,7 @@ import { UmbElementMixin } from '@umbraco-cms/backoffice/element-api'
 import { css, html, LitElement, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { markLabel, openOn } from './comments-model.js'
 import { commentsHere, commentsState } from './comments-state.js'
+import { inPageTools } from './page-editor.js'
 
 class CromboloCommentMarkElement extends UmbElementMixin(LitElement) {
   static properties = {
@@ -75,7 +76,8 @@ function threadAsked() {
 }
 
 export const onInit = async () => {
-  if (!commentsHere()) return
+  // The page's editor in Page tools has no room of its own for them (story 582).
+  if (!commentsHere() || inPageTools()) return
   const { umbCromboloHooks } = await import('@umbraco-cms/backoffice/extension-registry')
   umbCromboloHooks.propertyMark = (field) => {
     const mark = document.createElement('crombolo-comment-mark')
