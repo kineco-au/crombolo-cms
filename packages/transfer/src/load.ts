@@ -1039,12 +1039,12 @@ export function loadBundle(dir: string): LoadedBundle {
   }
 }
 
-/** A bundle opened with its passphrase: values filled in, people read, media files openable. */
 /** A bundle's files, read once: as `before` read them while they are the same, or else anew. */
 export function loadedAgain(dir: string, before?: LoadedBundle): LoadedBundle {
   return before?.dir === dir && before.unchanged() ? before : loadBundle(dir)
 }
 
+/** A bundle opened with its passphrase: values filled in, people read, media files openable. */
 export interface OpenedBundle {
   set: ContentSet
   people: BundlePeople | undefined
