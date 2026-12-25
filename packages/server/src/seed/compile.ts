@@ -22,6 +22,7 @@ import {
   type Db,
   LanguageRepository,
   looksLikeKey,
+  mediaTypesHere,
   NodeRepository,
   resolveNodeRef,
   typeShowsForm,
@@ -49,6 +50,7 @@ import { type CromboloConfig, VERSION } from '../config.ts'
 import { type DictionaryEntry, keyedEntries, writeDictionaryUdt } from '../dictionary-transfer.ts'
 import { formsToPick, pickOf } from '../form-picks.ts'
 import { SEED_NAMESPACE, seedKey, uuidV5 } from './keys.ts'
+import { groupMediaLanguages } from './media-files.ts'
 import {
   DICTIONARY_FILE,
   kindDir,
@@ -81,7 +83,6 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
   const tree = readSeed(config.siteDir)
   const findings: SeedFinding[] = [...tree.findings]
   const counts = { content: 0, library: 0, media: 0 }
-  for (const item of tree.items) counts[item.kind] += 1
 
   const dictionary = readSeedDictionary(config.siteDir)
   const dictionaryFile = dictionary?.file ?? DICTIONARY_FILE
@@ -144,6 +145,34 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
     (await new LanguageRepository(db).all()).map((l) => [l.isoCode.toLowerCase(), l.isoCode]),
   )
 
+  // ------------------------------------------------------ the site's schema
+  const lookup = schemaLookup(db)
+  const typeOf = (repo: ContentTypeRepository, alias: string) =>
+    lookup.typeOf(repo === mediaTypes ? 'media' : 'document', alias)
+  const editorsOf = (repo: ContentTypeRepository, type: ContentTypeAggregate) =>
+    lookup.editorsOf(repo === mediaTypes ? 'media' : 'document', type)
+  const typeOfMedia = async (item: SeedItem) => {
+    const alias =
+      typeof item.data.type === 'string' ? item.data.type : item.folder ? 'Folder' : undefined
+    if (alias) return typeOf(mediaTypes, alias)
+    const choices = await port.typesForExtension(extname(item.path))
+    const choice = choices.find((c) => c.matched) ?? choices[0]
+    return choice ? mediaTypes.byKey(choice.key) : undefined
+  }
+
+  // Story 581: a language's file is its item's, where the type varies.
+  const mediaHere = mediaTypesHere(db)
+  const grouped = await groupMediaLanguages(tree.items, {
+    languages,
+    varies: async (item) => {
+      const type = await typeOfMedia(item)
+      return type !== undefined && (await mediaHere(type))?.varies === true
+    },
+  })
+  tree.items = grouped.items
+  findings.push(...grouped.findings)
+  for (const item of tree.items) counts[item.kind] += 1
+
   const find = (item: SeedItem, path: readonly string[], code: string, message: string) =>
     findings.push({
       file: item.file ?? `${kindDir(item.kind)}/${item.path}`,
@@ -188,13 +217,6 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
   const contentByPath = byPath('content')
   const libraryByPath = byPath('library')
   const mediaByPath = byPath('media')
-
-  // ------------------------------------------------------ the site's schema
-  const lookup = schemaLookup(db)
-  const typeOf = (repo: ContentTypeRepository, alias: string) =>
-    lookup.typeOf(repo === mediaTypes ? 'media' : 'document', alias)
-  const editorsOf = (repo: ContentTypeRepository, type: ContentTypeAggregate) =>
-    lookup.editorsOf(repo === mediaTypes ? 'media' : 'document', type)
 
   /** Content on the site the seed does not declare, by path or key, for a reference to point at. */
   const expected = new Map<string, { key: string; objectType: string; name: string; why: string }>()
@@ -292,12 +314,7 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
   for (const item of tree.items.filter((i) => i.kind === 'media')) {
     const alias =
       typeof item.data.type === 'string' ? item.data.type : item.folder ? 'Folder' : undefined
-    let type = alias ? await typeOf(mediaTypes, alias) : undefined
-    if (!type && !item.folder && !alias) {
-      const choices = await port.typesForExtension(extname(item.path))
-      const choice = choices.find((c) => c.matched) ?? choices[0]
-      type = choice ? await mediaTypes.byKey(choice.key) : undefined
-    }
+    let type = await typeOfMedia(item)
     if (!type && item.folder && folderType) type = await mediaTypes.byKey(folderType.key)
     if (!type) {
       find(
@@ -480,13 +497,70 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
       else find(item, ['values'], 'bad-values', 'values is a table: [values]')
     }
 
-    if (item.kind === 'media' && item.source) {
-      const { size } = statSync(item.source)
-      const file = item.path.split('/').at(-1) as string
+    let names = nameOf(item)
+    const files: Array<{ culture: string | null; source: string }> = []
+    if (item.kind === 'media' && !item.folder) {
+      const own = item.languages ?? []
+      const here = await mediaHere(type)
+      const held = here?.varies ? here : undefined
+      const given = names.flatMap((n) => n.culture ?? [])
+      const valued = values.flatMap((v) => v.culture ?? [])
+      if (held && [...own, ...given, ...valued].length > 0) {
+        // The file with no language in its name is the default's, unless the names say whose.
+        const left = given.filter((iso) => !own.some((f) => f.culture === iso))
+        const base = !item.source
+          ? undefined
+          : given.length === 0 || left.includes(held.default ?? '')
+            ? held.default
+            : left[0]
+        if (
+          item.source &&
+          (!base ||
+            own.some((f) => f.culture === base) ||
+            (given.length > 0 && !left.includes(held.default ?? '') && left.length !== 1))
+        )
+          find(
+            item,
+            ['name'],
+            'which-language',
+            `the names do not say which language ${item.path.split('/').at(-1)} is in: put the language in its name, or name it in the default language`,
+          )
+        else {
+          if (item.source && base) files.push({ culture: base, source: item.source })
+          files.push(...own)
+        }
+        const main = names.find((n) => n.culture === held.default)?.name ?? names[0]?.name ?? ''
+        const cultures = new Set([...given, ...files.flatMap((f) => f.culture ?? []), ...valued])
+        names = [...cultures].map((culture) => {
+          usedLanguages.add(culture)
+          return { culture, name: names.find((n) => n.culture === culture)?.name ?? main }
+        })
+      } else if (item.source) files.push({ culture: null, source: item.source })
+    }
+    const point = isRecord(item.data.focalPoint) ? item.data.focalPoint : undefined
+    const pointIn = (culture: string | null, first: boolean) => {
+      if (!point) return null
+      if ('left' in point || 'top' in point) return first ? point : null
+      const own = Object.entries(point).find(
+        ([iso]) => iso.toLowerCase() === culture?.toLowerCase(),
+      )
+      return isRecord(own?.[1]) ? own[1] : null
+    }
+    for (const iso of Object.keys(point && !('left' in point || 'top' in point) ? point : {}))
+      if (!files.some((f) => f.culture?.toLowerCase() === iso.toLowerCase()))
+        find(
+          item,
+          ['focalPoint', iso],
+          'language-missing',
+          `focalPoint names "${iso}", which has no file here`,
+        )
+    for (const { culture, source } of files) {
+      const { size } = statSync(source)
+      const file = source.split(sep).at(-1) as string
       const blobKey = `${key.replaceAll('-', '').slice(0, 8)}/${file}`
       const src = `/media/${blobKey}`
       const fileEditor = editors.get('umbracoFile')?.editor
-      const focalPoint = isRecord(item.data.focalPoint) ? item.data.focalPoint : null
+      const focalPoint = pointIn(culture, source === item.source || files.length === 1)
       const media: Record<string, unknown> = {
         umbracoFile:
           fileEditor === IMAGE_CROPPER_EDITOR_ALIAS ? { src, crops: [], focalPoint } : src,
@@ -496,7 +570,7 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
       }
       if (fileEditor === IMAGE_CROPPER_EDITOR_ALIAS)
         try {
-          const { width, height } = await new Bun.Image(readFileSync(item.source)).metadata()
+          const { width, height } = await new Bun.Image(readFileSync(source)).metadata()
           media.umbracoWidth = width
           media.umbracoHeight = height
         } catch {
@@ -504,14 +578,15 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
         }
       for (const [alias, value] of Object.entries(media)) {
         const editor = editors.get(alias)?.editor
-        if (editor && !values.some((v) => v.property === alias))
-          values.push({ property: alias, culture: null, segment: null, editor, value })
+        if (editor && !values.some((v) => v.property === alias && v.culture === culture))
+          values.push({ property: alias, culture, segment: null, editor, value })
       }
-      const etag = hashFile(item.source)
-      blobs.set(blobKey, { source: item.source, size, sha256: etag })
+      const etag = hashFile(source)
+      blobs.set(blobKey, { source, size, sha256: etag })
       blobList.push({
         key: blobKey,
         node: key,
+        ...(culture ? { culture } : {}),
         etag,
         size,
         included: true,
@@ -529,7 +604,6 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
               : contentByPath
           ).get(item.parent.toLowerCase()) as SeedItem,
         ) ?? null)
-    const names = nameOf(item)
     // Some languages alone may be live: `published: ['en-US']` (story 795).
     const listed = Array.isArray(item.data.published) ? item.data.published.map(String) : undefined
     const liveIn = listed && new Set(listed.map((iso) => iso.toLowerCase()))
@@ -605,6 +679,10 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
   for (const item of tree.items) {
     identity.update(`${item.kind}\0${item.path}\0${item.text}\0`)
     if (item.source) hashFileInto(item.source, identity)
+    for (const { culture, source } of item.languages ?? []) {
+      identity.update(`\0${culture}\0`)
+      hashFileInto(source, identity)
+    }
   }
   if (dictionary) identity.update(`dictionary\0${dictionary.text}\0`)
   const id = uuidV5(`seed:${identity.digest('hex')}`, SEED_NAMESPACE)

@@ -6,7 +6,7 @@
  * a media file may have a sidecar, `photo.jpg.ts`.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { extname, join, relative } from 'node:path'
 import {
   type ContentFileKind,
   type ContentTypeCache,
@@ -15,6 +15,7 @@ import {
   readContentDefinition,
 } from '@crombolo/schema'
 import { readDictionaryFile } from '../dictionary-file.ts'
+import { languageInName } from './media-files.ts'
 
 export type SeedKind = 'content' | 'library' | 'media'
 
@@ -45,7 +46,9 @@ export interface SeedItem {
   text: string
   data: Record<string, unknown>
   /** Where a media file is; it is read a piece at a time as it is needed. */
-  source?: string
+  source?: string | undefined
+  /** Its file in each language that has one of its own (story 581); `source` is the default's. */
+  languages?: Array<{ culture: string; source: string }>
   /** A folder: a directory under `content/media/` or `content/library/`. */
   folder?: boolean
   /** The line a key path is on in its file. */
@@ -205,13 +208,27 @@ export function readSeed(siteDir: string): SeedTree {
       // A sidecar is the file it describes with `.ts` after its name.
       const described = stem(name)
       if (described !== name && (names.includes(described) || described.includes('.'))) {
-        if (!names.includes(described))
-          findings.push({
-            file: shown(path),
-            line: 1,
-            code: 'orphan-sidecar',
-            message: `there is no ${described} beside this sidecar`,
-          })
+        if (names.includes(described)) continue
+        const base = described.slice(0, described.length - extname(described).length)
+        // In some languages and not the default (story 581): the sidecar and their files are all.
+        if (names.some((other) => languageInName(other)?.stem === base)) {
+          const parsed = parse(path, 'media')
+          if (parsed)
+            items.push({
+              kind: 'media',
+              path: parent ? `${parent}/${described}` : described,
+              parent,
+              file: shown(path),
+              ...parsed,
+            })
+          continue
+        }
+        findings.push({
+          file: shown(path),
+          line: 1,
+          code: 'orphan-sidecar',
+          message: `there is no ${described} beside this sidecar`,
+        })
         continue
       }
       const sidecarName = `${name}${FORM}`

@@ -11,12 +11,19 @@
  * would derive, so a round trip names the same nodes.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { join, resolve, sep } from 'node:path'
-import { mediaFileOf, normaliseUuid, ObjectTypes } from '@crombolo/core'
+import { extname, join, resolve, sep } from 'node:path'
+import {
+  type DocumentAggregate,
+  fileAddress,
+  isNamed,
+  normaliseUuid,
+  ObjectTypes,
+} from '@crombolo/core'
 import {
   currentSchemaState,
   type Db,
   DocumentRepository,
+  LanguageRepository,
   NodeRepository,
   type NodeRow,
 } from '@crombolo/data'
@@ -26,8 +33,10 @@ import {
   type ContentPlaces,
   printContentFile,
 } from '@crombolo/schema'
+import { createMediaPort } from '../adapters/media.ts'
 import type { MediaFileStore } from '../media-files.ts'
 import { seedKey } from './keys.ts'
+import { languageFileName, languageInName } from './media-files.ts'
 import {
   CONTENT_FILES_DIR,
   KIND_DIRS,
@@ -64,6 +73,55 @@ const FILE_PROPERTIES = new Set([
   'umbracoBytes',
   'umbracoExtension',
 ])
+
+interface LanguageFile {
+  culture: string | null
+  src: string
+  focalPoint?: unknown
+}
+
+/** An item's files as they are written: one with no language in its name, and one for each with. */
+interface MediaFiles {
+  /** The file name the item's own comes from, with no language in it. */
+  base: string
+  plain?: LanguageFile | undefined
+  tagged: LanguageFile[]
+}
+
+const nameFrom = (path: string) => path.split('/').at(-1) as string
+
+const taggedName = (name: string, file: LanguageFile) =>
+  languageFileName(name, file.culture as string, extname(file.src))
+
+/**
+ * An item's files, or none for a folder. One of several takes no language in its name only
+ * where it is the default's and each language has a file, so the names say whose it is. Pure.
+ */
+function filesOf(
+  item: Pick<DocumentAggregate, 'values' | 'variants'>,
+  main: string | undefined,
+): MediaFiles | undefined {
+  const named = item.variants.flatMap((v) => (v.culture && isNamed(v.name) ? v.culture : []))
+  const files = item.values.flatMap((v): LanguageFile[] => {
+    const src = v.alias === 'umbracoFile' ? fileAddress(v.value) : null
+    if (!src || (v.culture !== null && !named.includes(v.culture))) return []
+    const focalPoint = isRecord(v.value) ? (v.value.focalPoint ?? undefined) : undefined
+    return [{ culture: v.culture, src, focalPoint }]
+  })
+  const shared = files.find((f) => f.culture === null)
+  if (shared) return { base: nameFrom(shared.src), plain: shared, tagged: [] }
+  const [first] = files
+  if (!first) return undefined
+  const own = files.find((f) => f.culture === main)
+  const plain = files.length === named.length ? own : undefined
+  const from = own ?? first
+  const name = languageInName(nameFrom(from.src))
+  return {
+    base: name && name.culture === from.culture ? name.base : nameFrom(from.src),
+    plain,
+    tagged: files.filter((f) => f !== plain),
+  }
+}
 
 export interface SeedExportOptions {
   /** The pages to export, each with every page below it. */
@@ -129,13 +187,32 @@ export async function exportSeed(
   const entries: Entry[] = []
   const pathOf = new Map<string, { kind: Kind; path: string }>()
   const taken = new Set<string>()
-  const place = (kind: Kind, node: NodeRow, parent: string | null, order: number, base: string) => {
+  /** Names in a folder without their extensions: those in use, and those one item alone may use. */
+  const stems = { used: new Set<string>(), own: new Set<string>() }
+  /** `files` are the names an item's files take under a name (story 581). */
+  const place = (
+    kind: Kind,
+    node: NodeRow,
+    parent: string | null,
+    order: number,
+    base: string,
+    files: (name: string) => string[] = (name) => [name],
+  ) => {
     const dot = kind === 'media' ? base.lastIndexOf('.') : -1
+    const at = (name: string) => `${kind}/${parent ? `${parent}/` : ''}${name}`
+    const stem = (each: string) => at(each.slice(0, each.length - extname(each).length))
+    // Files of one item that differ in extension are told from another's by the name before it.
+    const mixed = new Set(files(base).map(extname)).size > 1
+    const clashes = (name: string) =>
+      files(name).some((each) => taken.has(at(each))) ||
+      (kind === 'media' && (stems.own.has(stem(name)) || (mixed && stems.used.has(stem(name)))))
     let name = base
-    for (let n = 2; taken.has(`${kind}/${parent ? `${parent}/` : ''}${name}`); n++)
+    for (let n = 2; clashes(name); n++)
       name = dot > 0 ? `${base.slice(0, dot)}-${n}${base.slice(dot)}` : `${base}-${n}`
     const path = parent ? `${parent}/${name}` : name
-    taken.add(`${kind}/${path}`)
+    for (const each of files(name)) taken.add(at(each))
+    stems.used.add(stem(name))
+    if (mixed) stems.own.add(stem(name))
     pathOf.set(normaliseUuid(node.key), { kind, path })
     entries.push({ kind, node, path, order })
     return path
@@ -174,19 +251,22 @@ export async function exportSeed(
     await walkLibrary(-1, null)
   }
 
-  const mediaFile = new Map<string, string>()
+  const mediaFile = new Map<string, MediaFiles>()
+  const main = (await new LanguageRepository(db).all()).find((l) => l.isDefault)?.isoCode
   if (options.media) {
     const walkMedia = async (parentId: number, parent: string | null) => {
       const children = await nodes.children(parentId, ObjectTypes.Media, 0, Number.MAX_SAFE_INTEGER)
       for (const [index, child] of children.items.entries()) {
         const item = await repos.media.byKey(child.key)
-        const src = item ? mediaFileOf(item) : null
-        if (src) mediaFile.set(child.key, src)
-        const base = src
-          ? fileName(src.split('/').at(-1) as string)
-          : fileName(child.text ?? child.key)
-        const path = place('media', child, parent, index, base)
-        if (!src) await walkMedia(child.id, path)
+        const files = item && filesOf(item, main)
+        if (files) mediaFile.set(child.key, files)
+        const base = fileName(
+          files ? files.base : (child.text ?? child.key),
+        )
+        const path = place('media', child, parent, index, base, (name) =>
+          files ? [name, ...files.tagged.map((f) => taggedName(name, f))] : [name],
+        )
+        if (!files) await walkMedia(child.id, path)
       }
     }
     await walkMedia(-1, null)
@@ -248,6 +328,18 @@ export async function exportSeed(
     return Object.keys(out).length > 0 ? { values: out } : {}
   }
 
+  const media = createMediaPort(db, { nodeState })
+  /** A media item's type where its extension would give another, and a file can name it. */
+  const typeToSay = async (key: string, path: string) => {
+    const choices = await media.typesForExtension(extname(path))
+    const given = choices.find((c) => c.matched) ?? choices[0]
+    if (given && normaliseUuid(given.key) === normaliseUuid(key)) return undefined
+    const alias = await aliasOf(key)
+    return places.fileOf('media', alias) || places.builtIns.get(alias) === 'media'
+      ? alias
+      : undefined
+  }
+
   for (const { kind, node, path, order } of entries) {
     const derived = seedKey(`${kind}/${path}`)
     if (kind === 'library' && libraryFolders.has(node.key)) {
@@ -267,33 +359,54 @@ export async function exportSeed(
     const live = kind === 'media' ? undefined : await repos[kind].byKeyLive(node.key)
     const doc = live ?? saved
     if (kind === 'media') {
-      const src = mediaFile.get(node.key)
-      if (!src) {
+      const files = mediaFile.get(node.key)
+      if (!files) {
         // A folder: its directory says it, unless it has a name or key of its own.
         mkdirSync(under(`media/${path}`), { recursive: true })
         continue
       }
-      const stored = options.files ? await options.files.open(src) : undefined
-      if (stored) {
-        const file = under(`media/${path}`)
+      const folder = path.slice(0, path.length - nameFrom(path).length)
+      for (const { name, src } of [
+        ...(files.plain ? [{ name: nameFrom(path), src: files.plain.src }] : []),
+        ...files.tagged.map((f) => ({ name: taggedName(nameFrom(path), f), src: f.src })),
+      ]) {
+        const stored = options.files ? await options.files.open(src) : undefined
+        if (!stored) continue
+        const file = under(`media/${folder}${name}`)
         mkdirSync(join(file, '..'), { recursive: true })
         writeFileSync(file, await stored.bytes())
-        written.push(`${kindDir('media')}/${path}`)
+        written.push(`${kindDir('media')}/${folder}${name}`)
       }
       // A sidecar only for what the file cannot say.
+      const named = doc?.variants.filter((v) => v.culture !== null && isNamed(v.name)) ?? []
       const name = doc?.variants[0]?.name
-      const file = doc?.values.find((v) => v.alias === 'umbracoFile')?.value
+      const points = [...(files.plain ? [files.plain] : []), ...files.tagged].flatMap((f) =>
+        f.focalPoint ? [f] : [],
+      )
+      const focalPoint =
+        points.length === 0
+          ? undefined
+          : points.length === 1 && points[0] === files.plain
+            ? files.plain?.focalPoint
+            : Object.fromEntries(points.map((f) => [f.culture as string, f.focalPoint]))
       const own = doc
         ? await valueData(
             doc.values.filter((v) => !FILE_PROPERTIES.has(v.alias)),
             await editorsOf(doc.contentTypeKey, true),
           )
         : {}
+      const alias = doc && (await typeToSay(doc.contentTypeKey, path))
       writeTs(`media/${path}.ts`, 'media', {
+        ...(alias ? { type: alias } : {}),
         ...(normaliseUuid(node.key) !== derived ? { key: node.key } : {}),
         order,
-        ...(name && name !== path.split('/').at(-1) ? { name } : {}),
-        ...(isRecord(file) && isRecord(file.focalPoint) ? { focalPoint: file.focalPoint } : {}),
+        // Which language each file is in: another site's default may not be this one's.
+        ...(named.length > 0
+          ? { name: Object.fromEntries(named.map((v) => [v.culture as string, v.name])) }
+          : name && name !== nameFrom(path)
+            ? { name }
+            : {}),
+        ...(focalPoint ? { focalPoint } : {}),
         ...own,
       })
       continue

@@ -231,7 +231,13 @@ export interface ElementItem<W = unknown> extends Item<W> {
 }
 
 export interface MediaItem<W = unknown> extends Item<W> {
-  focalPoint?: { left: number; top: number }
+  /** Its file's, or each language's own: `{ 'de-DE': { left: 0.2, top: 0.5 } }`. */
+  focalPoint?: FocalPoint | Readonly<Record<string, FocalPoint>>
+}
+
+interface FocalPoint {
+  left: number
+  top: number
 }
 
 export interface FolderItem {
