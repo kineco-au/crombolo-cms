@@ -394,6 +394,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `822` | A workspace process loads only what it draws with | could | M | done | 699 |
 | `818` | A restart leaves no finished process behind | could | S | done | 814 |
 | `821` | The server takes less memory to load | should | S | done | 698 |
+| `819` | A first start and an import hold less at once | should | M | done | 698 |
 
 ### Epic N — The assistant (closed with 179)
 

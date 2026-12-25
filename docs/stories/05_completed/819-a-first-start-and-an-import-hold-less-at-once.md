@@ -62,7 +62,7 @@ written, or an import would not be all or nothing.
 - [x] An import is still all or nothing: one that fails at any point leaves the site as it was.
 - [x] Neither takes more than a tenth longer.
 - [x] `crombolo import`, here and with `--profile`, does and says what it did. No new operation, so no command.
-- [ ] Tests on SQLite and Postgres; release notes.
+- [x] Tests on SQLite and Postgres; release notes. (Postgres runs in CI.)
 
 ## Implementation
 
