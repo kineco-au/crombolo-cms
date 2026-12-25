@@ -5,7 +5,7 @@
  * that we have not built). Those are exactly the failures that leave the
  * backoffice showing a spinner with nothing logged on the server.
  */
-import { test as base, expect, type Page } from '@playwright/test'
+import { test as base, expect, type Frame, type Page, type Request } from '@playwright/test'
 
 /** The editor's own paths and the API's, which do not move with it. */
 const OURS = /^\/(crombolo|umbraco)\//
@@ -100,6 +100,8 @@ export const FAILED_BOOKINGS = ['Ada Overbooked', 'Bea Overbooked', 'Cy Overbook
 export interface Problem {
   kind: 'console' | 'pageerror' | 'requestfailed' | 'response'
   text: string
+  /** The frame whose request was cut short. */
+  aborted?: Frame
 }
 
 /** The client asks whether a session exists on first load, and 401 is its answer when none does. */
@@ -109,6 +111,15 @@ const UPSTREAM_BY_DESIGN = [
   // asked for arrives: leaving one quickly is ordinary, on a fast runner most of all.
   'Context request was cancelled, host was disconnected',
 ]
+
+const frameOf = (request: Request): Frame | undefined => {
+  try {
+    return request.frame()
+  } catch {
+    // A navigation's request has none until it is answered.
+    return undefined
+  }
+}
 
 export class Diagnostics {
   readonly problems: Problem[] = []
@@ -139,6 +150,7 @@ export class Diagnostics {
       this.problems.push({
         kind: 'requestfailed',
         text: `${request.method()} ${request.url()} — ${errorText}`,
+        ...(errorText === 'net::ERR_ABORTED' ? { aborted: frameOf(request) } : {}),
       })
     })
     page.on('response', async (response) => {
@@ -156,7 +168,12 @@ export class Diagnostics {
   }
 
   unexpected(): Problem[] {
-    return this.problems.filter((p) => !this.allowed.some((a) => p.text.includes(a)))
+    return this.problems
+      .filter(
+        // What a frame taken off the page was still loading: Page tools' editor, left early.
+        (p) => !p.aborted?.isDetached() && !this.allowed.some((a) => p.text.includes(a)),
+      )
+      .map(({ kind, text }) => ({ kind, text }))
   }
 }
 
@@ -168,7 +185,11 @@ export const test = base.extend<{ diagnostics: Diagnostics }>({
       await use(diagnostics)
       if (diagnostics.problems.length > 0)
         await testInfo.attach('browser-problems.json', {
-          body: JSON.stringify(diagnostics.problems, null, 2),
+          body: JSON.stringify(
+            diagnostics.problems.map(({ kind, text }) => ({ kind, text })),
+            null,
+            2,
+          ),
           contentType: 'application/json',
         })
       expect(diagnostics.unexpected(), 'the browser reported problems').toEqual([])
@@ -267,6 +288,13 @@ export async function goToSection(page: Page, name: string): Promise<void> {
   await settle(page)
 }
 
+/** Crombolo's, in the place of Umbraco's own (story 581). */
+const OWN_EDITORS = [
+  'crombolo-upload-field',
+  'crombolo-media-picker',
+  'crombolo-single-media-picker',
+]
+
 /**
  * Waits until every property on the page has rendered its editor, then
  * requires that none is Umbraco's missing-UI placeholder — which a data type
@@ -275,7 +303,7 @@ export async function goToSection(page: Page, name: string): Promise<void> {
 export async function expectEveryPropertyEditorRenders(page: Page): Promise<void> {
   // Properties and their editors live in shadow roots, so walk them all.
   const scan = () =>
-    page.evaluate(() => {
+    page.evaluate((own) => {
       let properties = 0
       const editors: string[] = []
       const walk = (root: Document | ShadowRoot) => {
@@ -285,14 +313,18 @@ export async function expectEveryPropertyEditorRenders(page: Page): Promise<void
           // Umbraco names most editors `umb-property-editor-ui-<name>`, but not
           // all of them: the element picker is `umb-element-picker-property-editor-ui`.
           // Matching only the prefix counts a rendered editor as missing.
-          if (tag.startsWith('umb-property-editor-ui-') || tag.endsWith('-property-editor-ui'))
+          if (
+            tag.startsWith('umb-property-editor-ui-') ||
+            tag.endsWith('-property-editor-ui') ||
+            own.includes(tag)
+          )
             editors.push(tag)
           if (el.shadowRoot) walk(el.shadowRoot)
         }
       }
       walk(document)
       return { properties, editors }
-    })
+    }, OWN_EDITORS)
   await expect
     .poll(
       async () => {

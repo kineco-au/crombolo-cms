@@ -324,8 +324,8 @@ test('a page others use to sign in is not trashed, and says which use it (story 
   expect(set.ok(), await set.text()).toBe(true)
   await showContent(page)
 
-  // Refused on purpose, which the browser logs.
-  diagnostics.allowed.push('409')
+  // Refused on purpose, which the browser and the back office log.
+  diagnostics.allowed.push('409', 'Used as the sign-in or no-access page of')
   await openAction(page, LOGIN, 'RecycleBin.Trash')
   await page.locator('uui-modal-dialog').last().getByRole('button', { name: /Trash/ }).click()
   await expect(

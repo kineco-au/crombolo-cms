@@ -13,15 +13,32 @@ import { expect, test } from './fixtures.ts'
 
 const SITE = 'http://drawn.test'
 
-/** Each element's tag, place, size and what its pseudo-elements say, in the page's order. */
+type Placed = { is: string; at: number[] }
+
+/** Each element's place and size, its tag and what its pseudo-elements say, in the page's order. */
 const laidOut = (page: Page) =>
-  page.evaluate(() =>
+  page.evaluate((): Placed[] =>
     [...document.querySelectorAll('*')].map((element) => {
       const { x, y, width, height } = element.getBoundingClientRect()
       const said = ['::before', '::after'].map((part) => getComputedStyle(element, part).content)
-      return [element.tagName, x, y, width, height, ...said].join(' ')
+      return { is: [element.tagName, ...said].join(' '), at: [x, y, width, height] }
     }),
   )
+
+/** Text either side of a comment is measured apart, each to the nearest 1/64 of a pixel. */
+const ROUNDING = 0.1
+
+/** The elements of `now` that are not where, or what, they were. */
+const moved = (was: Placed[], now: Placed[]) => [
+  ...(was.length === now.length ? [] : [`${was.length} elements, now ${now.length}`]),
+  ...now.flatMap((element, i) => {
+    const before = was[i]
+    const same =
+      before?.is === element.is &&
+      element.at.every((n, j) => Math.abs(n - (before.at[j] as number)) < ROUNDING)
+    return same ? [] : [`${before?.is} ${before?.at} → ${element.is} ${element.at}`]
+  }),
+]
 
 test('a page of each template is laid out the same with its components marked', async ({
   browser,
@@ -65,7 +82,7 @@ test('a page of each template is laid out the same with its components marked', 
       const without = await laidOut(page)
       shown = marked
       await page.goto(`${SITE}/page`)
-      expect(await laidOut(page), `${name} at ${width}`).toEqual(without)
+      expect(moved(without, await laidOut(page)), `${name} at ${width}`).toEqual([])
     }
   }
   await context.close()
