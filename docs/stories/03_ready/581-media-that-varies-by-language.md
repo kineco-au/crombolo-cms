@@ -156,7 +156,123 @@ code first.
       and `media fetch` carry every language's.
 - [ ] Each command is in the CLI reference (`bun run cli:spec`), and a test runs each one
       against a running site, its refusals and exit codes included.
+- [ ] Every case under Tests has a test, on SQLite and Postgres, and each one found on the way is
+      added there; what a person does through the command line or between two sites is an
+      integration test too. Closing the story names the test for each case.
+- [ ] Before anything is changed, tests pin how media behaves today in each place under "What
+      assumes one file per item", and they pass unchanged at the end.
 - [ ] Unit tests on SQLite and Postgres, and the integration test for a lazy pull's media
       (`remote-deploy.integration.ts`) extended to a second language's file.
 - [ ] `docs/data-model.md`, `docs/delivery-api.md`, `docs/rendering.md` and
       `docs/features.md` say what varies and how.
+
+## Tests
+
+Asked for 2026-12-25: as many edge cases as can be thought of, since this changes how media works.
+U is a unit test, I an integration test, B a browser test in CI.
+
+**Which language is chosen**
+- [ ] U: nothing remembered, a remembered language, one remembered that has since been deleted, and
+      storage that cannot be read: the default language where there is no other.
+- [ ] U: the picker for each place under Site: a choice in Content, Media and Library; disabled and
+      *All languages* in Components, Translation and Workspaces, the choice kept; none on a site with
+      one language; there with workspaces off, and for someone who may open one place alone.
+- [ ] U: the list's order, *Default* and *Read-only*, and both on one language.
+- [ ] B: German chosen in Media is German in Content and Library, in the tree, the list, the open
+      item and its address, and after a reload; an item's *Languages* list moves the picker, and
+      the picker moves the item.
+- [ ] B: changing language with unsaved changes asks first; staying leaves the picker where it was.
+- [ ] B: a link to an item in a language opens in it, whatever was remembered, and the picker agrees.
+- [ ] B: split view keeps both sides when the picker changes, and closing one leaves the other's
+      language chosen.
+- [ ] U: a second language added, and the last but one deleted, while the back office is open.
+
+**Names and availability**
+- [ ] U: an item in every language, in some, in the default alone, and in all but the default.
+- [ ] U: a name with no file, a file with no name, an empty or blank name, the same name in two
+      languages, and a name in brackets of its own.
+- [ ] U: an item that does not vary, and a folder, in every language; varying and not in one folder;
+      a varying item inside a folder.
+- [ ] U: lists, filters, sorting and pages of results by the name in the language, with items
+      missing from it, and past one page.
+
+**Files**
+- [ ] U: a first upload makes every mandatory language and no other; an upload while a language that
+      is not the default is chosen; several files at once, one of them refused.
+- [ ] U: replacing, clearing and removing one language's file leaves the others', in the store too;
+      two languages uploading files of the same name; one store key held by two languages.
+- [ ] U: a different kind of file in each language (a photo and a PDF), and each one's size,
+      dimensions, extension, crops and focal point.
+- [ ] U: a save that fails, or is refused for a missing mandatory language, deletes no file and
+      leaves none behind; two people saving two languages at once keep both.
+- [ ] U: the recycle bin, a restore, deleting for good, emptying the bin and copying, each with
+      every language's files; a file an earlier version, a workspace or a copy still needs is kept.
+- [ ] U: each media store: on disk, S3 and Azure.
+
+**A type or the languages change**
+- [ ] U: a type with items starts to vary: each item keeps its name, file, address and crops, in the
+      default language; workspaces and earlier versions too.
+- [ ] U: a type stops varying: the default language's file is the item's; the others are kept, and
+      are back if it varies again; an item with no file in the default language.
+- [ ] U: one property starts or stops varying alone, the file or another; a composition brings it.
+- [ ] U: the fallback choice changed on a type with items reaches rendered pages at once.
+- [ ] U: a language added; made mandatory with items lacking it; the default moved to another;
+      a language deleted, whose names, values and files go and nobody else's.
+- [ ] U: varying by segment, and a member type varying, refused, naming why.
+
+**What a visitor sees**
+- [ ] U: for each of a media picker, several picked, a crop, a rich text image, a URL picker, a tree
+      picker, a block, a block inside a block, `site()` and a typed template: in the language, missing
+      and left out, missing and falling back, and not varying.
+- [ ] U: falling back takes the default language's file, alternative text and crops together, never
+      one from each; missing from the default too is left out.
+- [ ] U: a required picker whose only item is left out; a list left empty; a gap in an ordered list.
+- [ ] U: a shared picker on a page that varies, and a page that does not vary, on a site in several
+      languages: which language its media is in.
+- [ ] U: a kept page or fragment in one language is never served for another, and one language's
+      new file refreshes it.
+- [ ] U: protected media: each language's file refused alike, at its old address too.
+- [ ] U: search in each language, a name found in its own language alone, and one cleared no longer
+      found; where an item is used, whichever language shows it.
+
+**The Delivery API**
+- [ ] U: `Accept-Language` missing, exact, in another case, `de` for `de-DE`, several with weights,
+      `*`, one the site lacks, and one that is not a language.
+- [ ] U: item by id and by path, lists, filters, totals and pages of results, 404 when left out,
+      `cultures`, expanded pickers, and `Vary`; two languages asked in turn never share an answer.
+- [ ] U: a site with no media that varies gives the same answers, byte for byte, as before.
+
+**Who may**
+- [ ] U: someone limited to German cannot change, clear or delete the English name, file or values,
+      by the back office, the API, the command line or `--profile`; what they send of it is refused or
+      kept as it was, as for pages.
+- [ ] U: someone without *Fields every language shares* cannot change those; deleting an item that
+      has languages they may not edit.
+
+**Workspaces, scheduling and history**
+- [ ] U: a file changed for German in a workspace shows there alone, and merges without touching
+      English; English changed in Main meanwhile is no conflict, German is.
+- [ ] U: a workspace discarded removes its uploads and no others; a merge undone puts back each
+      language's file.
+- [ ] U: history says which language changed, and rolling one back leaves the others.
+
+**Moving between sites**
+- [ ] I: a round trip in every language, comparing each file's bytes: `site export` and `import`, a
+      transfer bundle, `pull`, `pull --lazy-media` then `media fetch`, a deploy and a sealed file.
+- [ ] I: 0.112.0's bundle, export and site into this version, and a pull from a site still on it:
+      one file, the default language's. This version to one on 0.112.0 refuses what varies, or says
+      what it leaves out; it never drops a file in silence.
+- [ ] I: the other site lacks a language, has another default, or its type does not vary; one
+      language's file missing or damaged on the way.
+- [ ] U: content files: `name.de-DE.jpg` read and written, a file name that already looks like that,
+      `zh-Hant-TW`, a language the site lacks, a language's file with no default beside it, and one
+      renamed or deleted between two syncs.
+- [ ] I: each `crombolo media` command with `--culture`, without it, with a language that is not
+      there and on a type that does not vary, here and with `--profile`, exit codes included.
+
+**Upgrading**
+- [ ] I: a site from 0.112.0 with media in use upgrades with nothing to do: every address, file, page
+      and answer as before, on SQLite and Postgres; a server on 0.112.0 beside it in the meantime
+      loses nothing.
+- [ ] U: a type that already said `variesByCulture` before this release, which was not refused: what
+      its items hold is kept and shown.
