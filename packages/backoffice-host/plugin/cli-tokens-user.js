@@ -7,15 +7,11 @@
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { UMB_USER_WORKSPACE_CONTEXT } from '@umbraco-cms/backoffice/user'
-import { callerOf, settled } from './api.js'
-import { ask } from './ask.js'
-import { tokensApi } from './cli-tokens.js'
-import { HEADLINE, NONE, OTHERS_INTRO, revokeQuestion, tokenLine } from './cli-tokens-words.js'
+import { settled } from './api.js'
+import { revokeToken, tokensBox, tokensCaller, tokensStyles } from './cli-tokens-table.js'
+import { HEADLINE, OTHERS_INTRO } from './cli-tokens-words.js'
 
-const readTokens = callerOf('cli-tokens', {
-  headers: { accept: undefined },
-  otherwise: 'Could not load the tokens.',
-})
+const readTokens = tokensCaller('Could not load the tokens.')
 
 export default class CromboloCliTokensUserElement extends UmbLitElement {
   static properties = { _state: { state: true }, _error: { state: true } }
@@ -48,68 +44,30 @@ export default class CromboloCliTokensUserElement extends UmbLitElement {
   }
 
   async #revoke(token) {
-    if (!(await ask(this, { headline: revokeQuestion(token.name), confirmLabel: 'Revoke' }))) return
-    const { ok } = await settled(tokensApi(`/${token.key}`, { method: 'DELETE' }))
-    if (!ok) this._error = 'That token could not be revoked.'
-    await this.#load()
+    if (await revokeToken(this, token)) await this.#load()
   }
 
   render() {
     if (!this._state) return nothing
     if (!this._state.enabled)
       return html`<uui-box headline=${HEADLINE}><p>This site does not take command-line tokens.</p></uui-box>`
-    const items = this._state.items ?? []
-    return html`<uui-box headline=${HEADLINE}>
-      <p class="muted">${OTHERS_INTRO}</p>
-      ${this._error ? html`<p class="error">${this._error}</p>` : nothing}
-      ${
-        items.length === 0
-          ? html`<p>${NONE}</p>`
-          : html`<ul>
-              ${items.map(
-                (token) => html`<li>
-                  <div>
-                    <strong>${token.name}</strong>
-                    <small>${tokenLine(token)}</small>
-                  </div>
-                  <uui-button look="secondary" color="danger" label="Revoke" @click=${() => this.#revoke(token)}></uui-button>
-                </li>`,
-              )}
-            </ul>`
-      }
-    </uui-box>`
+    return tokensBox({
+      intro: OTHERS_INTRO,
+      error: this._error,
+      items: this._state.items,
+      onRevoke: (token) => this.#revoke(token),
+    })
   }
 
-  static styles = css`
-    :host {
-      display: block;
-      padding: var(--uui-size-layout-1);
-    }
-    ul {
-      list-style: none;
-      margin: 0;
-      padding: 0;
-    }
-    li {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: var(--uui-size-space-4);
-      padding: var(--uui-size-space-3) 0;
-      border-bottom: 1px solid var(--uui-color-divider);
-    }
-    li div {
-      display: flex;
-      flex-direction: column;
-    }
-    small,
-    .muted {
-      color: var(--uui-color-text-alt);
-    }
-    .error {
-      color: var(--uui-color-danger-standalone);
-    }
-  `
+  static styles = [
+    tokensStyles,
+    css`
+      :host {
+        display: block;
+        padding: var(--uui-size-layout-1);
+      }
+    `,
+  ]
 }
 
 customElements.define('crombolo-cli-tokens-user', CromboloCliTokensUserElement)
