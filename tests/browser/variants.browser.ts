@@ -17,6 +17,7 @@ test('a page that varies by culture publishes English, then Danish, and renders 
   // Visiting the site itself, Chrome asks it for a favicon the test site has not got
   diagnostics.allowed.push('/favicon.ico')
   const EN = unique('Welcome')
+  const DA = unique('Hjem')
   await signIn(page)
   const language = await page.request.post(`${API}/language`, {
     data: {
@@ -82,8 +83,8 @@ test('a page that varies by culture publishes English, then Danish, and renders 
     'Danish',
   )
   await expect(page.locator('#name-input input')).toHaveValue('')
-  await page.locator('#name-input input').fill('Hjem')
-  await expect(page.locator('#name-input input')).toHaveValue('Hjem')
+  await page.locator('#name-input input').fill(DA)
+  await expect(page.locator('#name-input input')).toHaveValue(DA)
   await saveAndPublish(page, 'Danish')
   await expect.poll(states).toEqual({ 'en-US': 'Published', 'da-DK': 'Published' })
 
@@ -106,12 +107,16 @@ test('a page that varies by culture publishes English, then Danish, and renders 
       })
     ).status(),
   ).toBe(200)
+  // Development reloads a page after a change, which cuts off a visit begun just then.
+  await page.route('**/crombolo/dev/live.js', (route) =>
+    route.fulfill({ contentType: 'text/javascript', body: '' }),
+  )
   await page.goto(`/${en}/`)
   await expect(page.locator('h1')).toHaveText(`${EN} home`)
   await expect(page.locator('p.title')).toHaveText(EN)
   await expect(page.locator('i')).toHaveText('en-US')
   await page.goto(`/${da}/`)
-  await expect(page.locator('h1')).toHaveText('Hjem')
+  await expect(page.locator('h1')).toHaveText(DA)
   // Nothing in Danish: the title falls back to English
   await expect(page.locator('p.title')).toHaveText(EN)
   await expect(page.locator('i')).toHaveText('da-DK')
