@@ -216,8 +216,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `803` | What a page and its actions logged | should | M | backlog | 799, 800, 802 |
 | `804` | What a page cost to draw | could | M | ready | 799, 800 |
 | `805` | How an address was answered | could | S | in progress | 799, 800 |
-| `806` | A page's problems in one list | could | M | ready | 799, 800 |
-| `807` | What a page's head says | could | S | in progress | 799, 800 |
+| `806` | A page's problems in one list | could | M | in progress | 799, 800 |
 
 ### Epic P — The command line
 
