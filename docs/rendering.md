@@ -2945,7 +2945,8 @@ export default function Card({ model }: PageProps) {
 ```
 
 - **The server generates the stylesheet** with Tailwind's JavaScript compiler (the
-  `tailwindcss` package, version 4, which the CMS ships and upgrades in its releases): at
+  `tailwindcss` package, version 4, which the CMS ships and upgrades in its releases, and
+  loads at the first build, so never with `styles.tailwind` off): at
   boot, on every save of a view, partial or component in the template editor, and in
   development as a view changes on disk. It reads every `.tsx`, `.ts`, `.jsx`, `.js` and
   `.html` file under `components/` for anything that could be a class, and Tailwind keeps

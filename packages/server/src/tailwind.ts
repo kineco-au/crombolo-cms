@@ -8,7 +8,11 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { contentHash, hashedAddress } from '@crombolo/render'
-import { __unstable__loadDesignSystem, compile } from 'tailwindcss'
+import { LaterPartError, laterPart, partUnavailable } from './later-part.ts'
+
+type Tailwind = typeof import('tailwindcss')
+/** Loaded at the first build or class list, so never where a site has Tailwind off (story 821). */
+const tailwindPart = laterPart('Tailwind', () => import('tailwindcss'))
 
 /** Where the stylesheet is served, and the site's own input lives under `css/`. */
 export const TAILWIND_PATH = '/css/tailwind.css'
@@ -188,6 +192,8 @@ export interface SiteTailwindOptions {
   stylesheetsDir: string
   /** A build failed; called again only when the problem changes. */
   onProblem?: (problem: TailwindProblem) => void
+  /** Loads the compiler; a test gives its own. */
+  load?: () => Promise<Tailwind>
   /** A build succeeded after a failure. */
   onRecovered?: () => void
   /** A build made a stylesheet different from the one before. */
@@ -228,15 +234,19 @@ export class SiteTailwind {
 
   /**
    * Builds the stylesheet from the files as they are now. A build asked for while
-   * one runs runs once after it, so the result is always of the latest files.
+   * one runs runs once after it, so the result is always of the latest files. Rejects when
+   * the compiler could not be loaded, and what was built before stays.
    */
   refresh(): Promise<void> {
     if (this.#queued) return this.#queued
     if (this.#running) {
-      this.#queued = this.#running.then(() => {
-        this.#queued = undefined
-        return this.refresh()
-      })
+      // One that could not load its compiler does not stop the next from trying.
+      this.#queued = this.#running
+        .catch(() => {})
+        .then(() => {
+          this.#queued = undefined
+          return this.refresh()
+        })
       return this.#queued
     }
     this.#running = this.#build().finally(() => {
@@ -278,6 +288,7 @@ export class SiteTailwind {
   }
 
   async #build(): Promise<void> {
+    const { compile } = await (this.#options.load ?? tailwindPart)()
     const input = this.input()
     const { siteDir, stylesheetsDir } = this.#options
     let css: string
@@ -398,12 +409,18 @@ function matching(base: string, pattern: string): string[] {
 
 /** Tailwind's own classes, with none of a site's: once per process, for this version. */
 let tailwindsOwn: Promise<Set<string>> | undefined
-function tailwindClassNames(siteDir: string, base: string): Promise<Set<string>> {
-  tailwindsOwn ??= __unstable__loadDesignSystem(TAILWIND_DEFAULT_INPUT, {
-    base,
-    loadStylesheet: stylesheetLoader(siteDir),
-    loadModule,
-  }).then((design) => new Set(design.getClassList().map(([name]) => name)))
+function tailwindClassNames(
+  tailwind: Tailwind,
+  siteDir: string,
+  base: string,
+): Promise<Set<string>> {
+  tailwindsOwn ??= tailwind
+    .__unstable__loadDesignSystem(TAILWIND_DEFAULT_INPUT, {
+      base,
+      loadStylesheet: stylesheetLoader(siteDir),
+      loadModule,
+    })
+    .then((design) => new Set(design.getClassList().map(([name]) => name)))
   return tailwindsOwn
 }
 
@@ -411,9 +428,10 @@ function tailwindClassNames(siteDir: string, base: string): Promise<Set<string>>
 async function designSystemList(
   css: string,
   file: string | undefined,
-  options: Pick<SiteTailwindOptions, 'siteDir' | 'stylesheetsDir'>,
+  options: Pick<SiteTailwindOptions, 'siteDir' | 'stylesheetsDir' | 'load'>,
 ): Promise<TailwindClassList> {
-  const design = await __unstable__loadDesignSystem(css, {
+  const tailwind = await (options.load ?? tailwindPart)()
+  const design = await tailwind.__unstable__loadDesignSystem(css, {
     base: options.stylesheetsDir,
     ...(file ? { from: file } : {}),
     loadStylesheet: stylesheetLoader(options.siteDir),
@@ -422,7 +440,7 @@ async function designSystemList(
   const names = design.getClassList().map(([name]) => name)
   const made = design.candidatesToCss(names)
   // Story 455: a class Tailwind alone would not make is the site's own.
-  const tailwinds = await tailwindClassNames(options.siteDir, options.stylesheetsDir)
+  const tailwinds = await tailwindClassNames(tailwind, options.siteDir, options.stylesheetsDir)
   const classes: TailwindClass[] = []
   names.forEach((name, index) => {
     const text = made[index]
@@ -501,7 +519,13 @@ export async function tailwindClassesResponse(
   request: Request,
   tailwind: SiteTailwind | undefined,
 ): Promise<Response> {
-  const list = tailwind ? await tailwind.classList() : NO_CLASSES
+  let list: TailwindClassList
+  try {
+    list = tailwind ? await tailwind.classList() : NO_CLASSES
+  } catch (error) {
+    if (error instanceof LaterPartError) return partUnavailable(error)
+    throw error
+  }
   let answer = answers.get(list)
   if (!answer) {
     const body = JSON.stringify(list)
