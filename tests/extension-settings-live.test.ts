@@ -301,12 +301,14 @@ describe(`two servers on one database (${dialectUnderTest})`, () => {
     const { h, another } = await boot()
     await grant(h)
     const b = await another()
-    const { db } = h.server
-    await new ExtensionSettingRepository(db).set('live', 'region', 'eu', null)
-    for (let i = 0; i < 3; i++)
-      await appendCacheInstruction(db, { kind: 'extensions', payload: { id: 'another' } })
-    const last = await latestCacheInstructionId(db)
-    await db.q.deleteFrom('cache_instruction').where('id', '<', last).execute()
+    // At once: the other server is woken by each it can read, and would have missed none.
+    await h.server.db.transaction(async (tx) => {
+      await new ExtensionSettingRepository(tx).set('live', 'region', 'eu', null)
+      for (let i = 0; i < 3; i++)
+        await appendCacheInstruction(tx, { kind: 'extensions', payload: { id: 'another' } })
+      const last = await latestCacheInstructionId(tx)
+      await tx.q.deleteFrom('cache_instruction').where('id', '<', last).execute()
+    })
     await b.poll()
     const there = await eventually(
       () => stateOf(b),
