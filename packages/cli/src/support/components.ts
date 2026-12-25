@@ -1,6 +1,7 @@
 /** The content types and forms a site declares, which say which components are templates. */
 import { existsSync } from 'node:fs'
 import {
+  type AlteredField,
   type ComponentGap,
   type CromboloConfig,
   type PublicClash,
@@ -24,6 +25,10 @@ export const publicClashLine = (clash: PublicClash) => `  ${PUBLIC_CLASHES[clash
 /** One gap, as a line of output. */
 export const gapLine = (gap: ComponentGap) =>
   `  [gap]    ${gap.file}:${gap.line}  ${gap.reason ?? '(set in code)'}${gap.was ? ` (was: ${gap.was})` : ''}`
+
+/** One field a template writes altered, as a line of output. */
+export const alteredLine = ({ file, line, field }: AlteredField) =>
+  `  [note]   ${file}:${line}  "${field}" is altered as it is written, so a click on it in the preview opens its block or page, not its field`
 
 /**
  * Each page type's template that is there (story 498), by the alias it is

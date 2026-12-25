@@ -24,6 +24,7 @@ import {
   listComponents,
   loadConfig,
 } from '@crombolo/server'
+import { alteredIn } from '../packages/server/src/altered-values.ts'
 import { SCHEMA_TS } from './support/schema-files.ts'
 
 const GOOD = `import type { PageProps } from '@crombolo/crombolo'
@@ -209,6 +210,45 @@ describe('checking the components', () => {
     expect(report.types.checked).toBe(false)
     expect(report.types.note).toBe('types were not checked: no tsconfig.json here')
     expect(report.types.problems).toEqual([])
+  })
+})
+
+describe('what a click in the preview cannot find (story 582)', () => {
+  const altered = (body: string) => alteredIn(`export default ({ model }) => ${body}`)
+
+  test('a value altered, or put among other words, as it is written', () => {
+    expect(
+      altered(`(
+  <main>
+    <h1>{model.text('title').toUpperCase()}</h1>
+    <p>Since {model.text('year').slice(0, 4)}</p>
+    <p>{\`£\${model.text('price')}\`}</p>
+    <p>{'by ' + model.text('author')}</p>
+    {model.text('note') ? <i>{model.text('note').replace('a', 'b').slice(1)}</i> : null}
+  </main>
+)`),
+    ).toEqual([
+      { line: 3, field: 'title' },
+      { line: 4, field: 'year' },
+      { line: 5, field: 'price' },
+      { line: 6, field: 'author' },
+      { line: 7, field: 'note' },
+    ])
+  })
+
+  test('and nothing of one written as it is, tested, in an attribute or in a comment', () => {
+    expect(
+      altered(`{
+  const first = model.text('title').slice(0, 1)
+  return <main id={\`a-\${model.text('id')}\`} class={model.text('kind').toLowerCase()}>
+    {model.text('title')}
+    {dictionary(\`kind.\${model.text('kind')}\`)}
+    {model.text('kind').toLowerCase() === 'x' && <b>{model.text('kind')}</b>}
+    {/* {model.text('title').toUpperCase()} */}
+    {model.value('rows').map((row) => <p>{row.text('title')}</p>)}
+  </main>
+}`),
+    ).toEqual([])
   })
 })
 

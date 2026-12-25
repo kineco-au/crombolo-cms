@@ -8,7 +8,13 @@ import {
   templatesIn,
 } from '@crombolo/server'
 import { BaseCommand } from '../../base.ts'
-import { declaredTypes, gapLine, publicClashLine, typeTemplates } from '../../support/components.ts'
+import {
+  alteredLine,
+  declaredTypes,
+  gapLine,
+  publicClashLine,
+  typeTemplates,
+} from '../../support/components.ts'
 import { here } from '../../support/describe.ts'
 import { siteConfig } from '../../support/site.ts'
 
@@ -44,6 +50,13 @@ export default class ComponentsCheck extends BaseCommand {
         type: 'array',
         items: { type: 'object' },
         description: 'the gaps marked in templates, which are never a problem',
+      },
+      {
+        name: 'altered',
+        type: 'array',
+        items: { type: 'object' },
+        description:
+          'the fields a template alters as it writes them, which a click in the preview cannot find; never a problem',
       },
       {
         name: 'actionWarnings',
@@ -137,6 +150,7 @@ export default class ComponentsCheck extends BaseCommand {
     for (const why of report.middlewareNotRun) this.say(`  [warn]   ${why}`)
     for (const warning of report.interceptOnLive.warnings) this.say(`  [warn]   ${warning}`)
     for (const gap of report.gaps) this.say(gapLine(gap))
+    for (const one of report.altered) this.say(alteredLine(one))
     const clashes = publicClashes({
       publicDir: config.publicDir,
       backOfficePath: config.backOfficePath,
@@ -156,6 +170,7 @@ export default class ComponentsCheck extends BaseCommand {
       typesNote: report.types.note ?? null,
       strayTemplates,
       gaps: report.gaps,
+      altered: report.altered,
       actionWarnings: report.actionWarnings,
       middlewareNotRun: report.middlewareNotRun,
       interceptOnLive: {

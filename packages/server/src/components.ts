@@ -18,6 +18,7 @@ import {
   MEDIA_TYPES_DIR,
   WORKFLOWS_DIR,
 } from '@crombolo/schema'
+import { type AlteredValue, alteredIn } from './altered-values.ts'
 import { decisionProblems } from './entry-decisions.ts'
 import { isServerOnly, serverImportRefusal } from './islands.ts'
 import { type LiveInterceptions, liveInterceptions } from './live-interceptions.ts'
@@ -123,6 +124,8 @@ export interface ComponentCheckReport {
   types: { checked: boolean; problems: string[]; note?: string }
   /** The gaps marked in the templates: work left, never a problem. */
   gaps: ComponentGap[]
+  /** The fields a template writes altered (story 582), which a click in the preview does not find. */
+  altered: AlteredField[]
   /** Something a server action, route or middleware module starts as it loads (story 644): warned of, never refused. */
   actionWarnings: string[]
   /** The site's own routes, as its files have them (story 767). */
@@ -308,6 +311,7 @@ export async function checkComponents(options: {
     problems,
     types: await checkTypes(options.siteDir),
     gaps: findGaps(options.componentsDir, options.siteDir),
+    altered: findAltered(options.componentsDir, options.siteDir),
     actionWarnings: [...actions.warnings, ...routes.warnings, ...middleware.warnings],
     routes: routes.routes,
     middleware: middleware.middleware,
@@ -430,6 +434,21 @@ export function findGaps(componentsDir: string, siteDir: string): ComponentGap[]
     gapsIn(readFileSync(component.path, 'utf8')).map((gap) => ({
       file: relative(siteDir, component.path),
       ...gap,
+    })),
+  )
+}
+
+/** A field a component's file writes altered. */
+export interface AlteredField extends AlteredValue {
+  file: string
+}
+
+/** The fields written altered across `components/` (story 582), without compiling anything. */
+export function findAltered(componentsDir: string, siteDir: string): AlteredField[] {
+  return listComponents(componentsDir).flatMap((component) =>
+    alteredIn(readFileSync(component.path, 'utf8')).map((one) => ({
+      file: relative(siteDir, component.path),
+      ...one,
     })),
   )
 }

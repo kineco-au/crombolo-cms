@@ -711,6 +711,7 @@ export default () => (
   </main>
 )
 const why = () => 'later'
+export const Title = ({ model }) => <h1>{model.text('title').toUpperCase()}</h1>
 `,
     )
     const text = gaps('gaps')
@@ -730,7 +731,11 @@ const why = () => 'later'
     symlinkSync(join(ROOT, 'node_modules'), join(dir, 'node_modules'))
     const checked = gaps('check', '-o', 'json')
     expect(checked.code, checked.err).toBe(0)
-    expect((JSON.parse(checked.out) as { gaps: unknown[] }).gaps).toEqual(listed.items)
+    expect(JSON.parse(checked.out)).toMatchObject({
+      gaps: listed.items,
+      // Story 582: what a click in the preview does not find.
+      altered: [{ file: 'components/home.tsx', line: 9, field: 'title' }],
+    })
   }, 60_000)
 })
 
