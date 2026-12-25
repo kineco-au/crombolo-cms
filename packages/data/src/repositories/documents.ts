@@ -76,6 +76,7 @@ import { queueForSearch } from '../search.ts'
 import { recordSearchRemovals, searchesOutsideDatabase } from '../search-providers.ts'
 import type { CoreTables } from '../tables.gen.ts'
 import { TREE_GROUP_FOLDER, TREE_GROUP_ITEM } from '../tree-groups.ts'
+import { AccessPageError, inTheWay } from './access-pages.ts'
 import { recordFiles, recordNodeFiles } from './media-access.ts'
 import { NodeRepository, type NodeRow } from './nodes.ts'
 import { type PageAccess, PublicAccessRepository, storedAccess } from './public-access.ts'
@@ -219,8 +220,16 @@ export interface SaveDocumentInput {
   keepNames?: boolean
 }
 
+/** How a removal or a restore is made. */
+export interface RemovalOptions {
+  /** Story 816: `assertAccess` was asked of all that goes or comes back with it. */
+  accessChecked?: boolean
+}
+
 /** How a page moved or restored is named where it goes (story 739). */
-export interface PlacedOptions extends Pick<SaveDocumentInput, 'keepNames' | 'userId'> {
+export interface PlacedOptions
+  extends Pick<SaveDocumentInput, 'keepNames' | 'userId'>,
+    RemovalOptions {
   /** Whether a name it takes there is published with it, where it is live as it stands. */
   publishName?: boolean
 }
@@ -4804,16 +4813,17 @@ export class DocumentRepository {
    * later restore of an ancestor cannot reach into it. The branch root
    * remembers where it came from for the restore.
    */
-  async moveToRecycleBin(key: string): Promise<boolean> {
+  async moveToRecycleBin(key: string, options: RemovalOptions = {}): Promise<boolean> {
     const bin = this.#recycleBin
     if (bin === undefined) return false
-    if (this.#workspace !== undefined) return this.#removeInWorkspace(key, 'trash')
+    if (this.#workspace !== undefined) return this.#removeInWorkspace(key, 'trash', options)
     return this.#withTree(() =>
       this.#db.transaction(async (tx) => {
         const repo = this.#child(tx)
         const node = await repo.nodes.byKey(key)
         if (!node) return false
         if (node.parentId === bin) return true
+        if (!options.accessChecked) await repo.#assertAccess('trash', [node])
         // Read before the move, while the branch's paths are still under the node's own.
         const branch = (
           await tx.q
@@ -4863,21 +4873,47 @@ export class DocumentRepository {
     )
   }
 
-  async delete(key: string): Promise<boolean> {
-    if (this.#workspace !== undefined) return this.#removeInWorkspace(key, 'delete')
-    return this.#withTree(() => this.#delete(key))
+  async delete(key: string, options: RemovalOptions = {}): Promise<boolean> {
+    if (this.#workspace !== undefined) return this.#removeInWorkspace(key, 'delete', options)
+    return this.#withTree(() => this.#delete(key, options))
+  }
+
+  /**
+   * Story 816: refuses removing pages that others here use as a sign-in or no-access page, or
+   * restoring pages whose own are in the recycle bin, all of `keys` going or coming as one.
+   * Asked inside `atomically`, no rule can be set between it and the write.
+   */
+  async assertAccess(act: 'trash' | 'delete' | 'restore', keys: readonly string[]): Promise<void> {
+    const nodes: NodeRow[] = []
+    for (const some of inChunks(new Set(keys.map(normaliseUuid))))
+      nodes.push(...(await this.#nodes.byKeys(some)))
+    await this.#assertAccess(act, nodes)
+  }
+
+  async #assertAccess(
+    act: 'trash' | 'delete' | 'restore',
+    nodes: readonly NodeRow[],
+  ): Promise<void> {
+    if (this.kind !== 'document') return
+    const pages = await inTheWay(this.#db, act, nodes, this.#workspace)
+    if (pages.length > 0) throw new AccessPageError(act === 'restore' ? act : 'remove', pages)
   }
 
   /**
    * A delete in a workspace: a page made there goes, with its branch; a Main
    * page is recorded as going, and goes at merge (story 375).
    */
-  async #removeInWorkspace(key: string, kind: 'trash' | 'delete'): Promise<boolean> {
+  async #removeInWorkspace(
+    key: string,
+    kind: 'trash' | 'delete',
+    options: RemovalOptions,
+  ): Promise<boolean> {
     return this.#withTree(() =>
       this.#db.transaction(async (tx) => {
         const repo = this.#child(tx)
         const node = await repo.nodes.byKey(key)
         if (!node || !repo.sees(node)) return false
+        if (!options.accessChecked) await repo.#assertAccess(kind, [node])
         if (node.workspaceId === this.#workspace) {
           // A Main page waiting to move in beneath it stays where Main has it (story 606).
           await tx.q
@@ -4903,7 +4939,7 @@ export class DocumentRepository {
    * One made in the workspace goes unpublished with all beneath it, as the bin leaves a branch.
    */
   async binAtMerge(key: string): Promise<boolean> {
-    if (this.#recycleBin === undefined) return this.delete(key)
+    if (this.#recycleBin === undefined) return this.delete(key, { accessChecked: true })
     return this.#withTree(() =>
       this.#db.transaction(async (tx) => {
         const repo = this.#child(tx)
@@ -4983,11 +5019,18 @@ export class DocumentRepository {
     return this.#headEvent(nodeId)
   }
 
-  async #delete(key: string): Promise<boolean> {
+  async #delete(key: string, options: RemovalOptions): Promise<boolean> {
     return this.#db.transaction(async (tx) => {
       const node = await new NodeRepository(tx).byKey(key)
       if (!node) return false
-      await deleteNodeRows(tx, { branch: node })
+      if (!options.accessChecked) await this.#child(tx).#assertAccess('delete', [node])
+      const { rules } = await deleteNodeRows(tx, { branch: node })
+      if (rules)
+        await appendCacheInstruction(tx, {
+          kind: 'content',
+          payload: { publicAccess: true },
+          by: this.#nodeId,
+        })
       // A page deleted from the bin was never served, but an item deleted
       // directly may have been: every node is told (story 174).
       await this.#child(tx).#instructContent(node.key)
@@ -5076,6 +5119,7 @@ export class DocumentRepository {
         const parentId = target?.id ?? SystemNodes.Root
         // Out of the bin is a restore, as Umbraco's Move treats it.
         if (node.trashed) {
+          if (!options.accessChecked) await repo.#assertAccess('restore', [node])
           await tx.q
             .updateTable('node')
             .set({ trashed: tx.dialect.boolValue(false) as boolean })
@@ -5277,6 +5321,7 @@ export class DocumentRepository {
         else parentKey = (await repo.originalParent(key)) ?? null
         const parent = parentKey ? await repo.nodes.byKey(parentKey) : undefined
         if (parentKey && (!parent || parent.trashed)) return 'invalid'
+        if (!options.accessChecked) await repo.#assertAccess('restore', [node])
         await this.#assertMayWrite(tx)
         const parentId = parent?.id ?? SystemNodes.Root
         await tx.q
@@ -8484,12 +8529,13 @@ async function keepWorkspacePages(tx: Db, branch: Pick<NodeRow, 'id' | 'path'>):
 /**
  * Every row a node owns, then the node, for a branch (`branch`: the node and all
  * below it, by path) or a set of nodes (`ids`), a statement per table over the
- * whole set rather than one per node (story 246).
+ * whole set rather than one per node (story 246). Answers whether a public access rule
+ * went with them, which the other nodes are to be told.
  */
 export async function deleteNodeRows(
   tx: Db,
   among: { branch: Pick<NodeRow, 'id' | 'path' | 'workspaceId'> } | { ids: readonly number[] },
-): Promise<void> {
+): Promise<{ rules: boolean }> {
   const nodes = () =>
     tx.q
       .selectFrom('node')
@@ -8564,6 +8610,13 @@ export async function deleteNodeRows(
     )
     .execute()
   await tx.q.deleteFrom('domain').where('node_id', 'in', nodes()).execute()
+  const rules = (
+    await tx.q.selectFrom('public_access').select('id').where('node_id', 'in', nodes()).execute()
+  ).map((row) => Number(row.id))
+  for (const some of inChunks(rules)) {
+    await tx.q.deleteFrom('public_access_rule').where('public_access_id', 'in', some).execute()
+    await tx.q.deleteFrom('public_access').where('id', 'in', some).execute()
+  }
   await tx.q
     .deleteFrom('media_access_rule')
     .where('media_access_id', 'in', (eb) =>
@@ -8609,6 +8662,7 @@ export async function deleteNodeRows(
           ),
       )
       .execute()
+  return { rules: rules.length > 0 }
 }
 
 /** A page's schedule per language, as a change carries it (story 414). */
