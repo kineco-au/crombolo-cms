@@ -205,6 +205,49 @@ describe('the status the back office reads', () => {
     expect(front.asked.length).toBeGreaterThan(0)
   }, 30_000)
 
+  test('the site’s own code saying this site needs attention is read with the rest (830)', async () => {
+    let asked = 0
+    const { state, check } = await sites({
+      backoffice: {
+        liveSite: {
+          between: () => ({ label: '3 waiting', href: 'section/changes' }),
+          attention: () => {
+            asked += 1
+            return { label: `Storage ${asked}0% full`, href: 'https://host.example/storage' }
+          },
+        },
+      },
+    })
+    expect(await state()).toMatchObject({
+      between: { label: '3 waiting', href: 'section/changes' },
+      attention: { label: 'Storage 10% full', href: 'https://host.example/storage' },
+    })
+    expect((await check()).attention).toEqual({
+      label: 'Storage 20% full',
+      href: 'https://host.example/storage',
+    })
+  }, 30_000)
+
+  test('attention that fails, is late or has a refused link says nothing, and between stays (830)', async () => {
+    for (const attention of [
+      () => {
+        throw new Error('it broke')
+      },
+      () => new Promise(() => {}),
+      () => ({ label: 'Pay now', href: 'javascript:alert(1)' }),
+      () => ({ label: '<b>Full</b>', href: '//evil.example' }),
+    ]) {
+      const { state } = await sites({
+        backoffice: {
+          liveSite: { between: () => ({ label: '3 waiting', href: 'section/changes' }), attention },
+        },
+      })
+      const read = await state()
+      expect(read).not.toHaveProperty('attention')
+      expect(read.between).toEqual({ label: '3 waiting', href: 'section/changes' })
+    }
+  }, 60_000)
+
   test('is for someone signed in, and is not there without a live site', async () => {
     const { copy } = await sites()
     const anonymous = await copy.server.fetch(new Request(`${ORIGIN}${PLUGIN}/live-site`))
@@ -356,6 +399,43 @@ describe('what an extension answers, cleaned', () => {
       { label: 'A' },
     ])
       expect(liveSiteLink(nothing)).toBeUndefined()
+  })
+
+  test('attention is a label and link as between is: text, cut at 60, only where a link may go (830)', () => {
+    expect(
+      liveSiteStatus(
+        NAMES,
+        { state: 'answering', at: 0 },
+        { attention: { label: 'Storage nearly full', href: '/a' } },
+      ),
+    ).toMatchObject({ attention: { label: 'Storage nearly full', href: '/a' } })
+    expect(
+      liveSiteStatus(NAMES, { state: 'answering', at: 0 }, { state: { reason: 'Asleep' } }),
+    ).not.toHaveProperty('attention')
+    expect(
+      liveSiteStatus(
+        NAMES,
+        { state: 'unknown' },
+        {
+          state: { reason: 'Asleep' },
+          attention: { label: 'Card declined', href: 'https://host.example/billing' },
+        },
+      ).attention,
+    ).toEqual({ label: 'Card declined', href: 'https://host.example/billing' })
+  })
+
+  test('the first attention is shown, the site’s own before any extension’s (830)', () => {
+    expect(
+      firstAnswers([
+        { between: { label: 'A', href: '/a' } },
+        { attention: { label: 'Full', href: '/full' } },
+        { attention: { label: 'Later', href: '/later' } },
+      ]),
+    ).toEqual({
+      between: { label: 'A', href: '/a' },
+      attention: { label: 'Full', href: '/full' },
+    })
+    expect(firstAnswers([{}, {}])).toEqual({})
   })
 
   test('the first of each kind is shown, in install order', () => {

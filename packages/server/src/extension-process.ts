@@ -45,7 +45,7 @@ import {
 import type { BundleCaller, BundleLog, ServerBundle } from './bundles.ts'
 import { type ActivityRecorder, personOf, timed } from './extension-activity.ts'
 import { extensionSqlProblem } from './extension-sql.ts'
-import { LIVE_SITE_HANDLER_MS } from './live-site.ts'
+import { LIVE_SITE_HANDLER_MS, LIVE_SITE_HANDLERS } from './live-site.ts'
 import { processEndings } from './process-endings.ts'
 
 /** The Deno binary the `deno` package installed for this platform, or `CROMBOLO_DENO`. */
@@ -1019,7 +1019,7 @@ export function isolatedBundle(process: ExtensionProcess): ServerBundle {
       ? {
           liveSite: Object.fromEntries(
             (d.liveSite ?? [])
-              .filter((name) => name === 'state' || name === 'between')
+              .filter((name) => (LIVE_SITE_HANDLERS as readonly string[]).includes(name))
               .map((name) => [
                 name,
                 async (context: Record<string, unknown>) =>

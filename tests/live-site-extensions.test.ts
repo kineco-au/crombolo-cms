@@ -86,6 +86,33 @@ describe('an extension’s liveSite handlers', () => {
     expect(seen).toEqual(['Admin'])
   })
 
+  test('attention is asked beside the others, and the first is the one shown (830)', async () => {
+    const bundles = mount([
+      bundle('host', {
+        liveSite: {
+          between: () => ({ label: '2 waiting', href: 'section/changes' }),
+          attention: () => ({ label: '  Storage\n90% full ', href: 'https://host.example/storage' }),
+        },
+      }),
+      bundle('refused', {
+        liveSite: { attention: () => ({ label: 'Pay', href: 'javascript:x' }) },
+      }),
+      bundle('slow', { liveSite: { attention: () => new Promise(() => {}) } }),
+      bundle('older', { liveSite: { between: () => ({ label: 'Older', href: '/older' }) } }),
+    ])
+    const started = Date.now()
+    expect(await bundles.liveSiteAnswers(admin, request())).toEqual([
+      {
+        between: { label: '2 waiting', href: 'section/changes' },
+        attention: { label: 'Storage 90% full', href: 'https://host.example/storage' },
+      },
+      {},
+      {},
+      { between: { label: 'Older', href: '/older' } },
+    ])
+    expect(Date.now() - started).toBeLessThan(4000)
+  }, 10_000)
+
   test('one that throws, hangs or is off answers nothing', async () => {
     const bundles = mount(
       [
@@ -130,16 +157,17 @@ describe('an extension’s liveSite handlers', () => {
     }
   })
 
-  test('must be functions named state or between', () => {
+  test('must be functions named state, between or attention', () => {
     expect(liveSiteProblems(undefined)).toEqual([])
     expect(liveSiteProblems({ state: () => undefined })).toEqual([])
+    expect(liveSiteProblems({ attention: () => undefined })).toEqual([])
     expect(liveSiteProblems({ state: 'asleep', other: () => 1 } as never)).toEqual([
       'state is not a function',
-      '"other" is neither state nor between',
+      '"other" is not state, between or attention',
     ])
     const wrong = bundle('wrong', { liveSite: [] as never })
     expect(validateServerBundles([wrong], packagesFor([wrong]), VERSION).join('\n')).toContain(
-      'Bundle "wrong" liveSite: "liveSite" is an object of state and between',
+      'Bundle "wrong" liveSite: "liveSite" is an object of state, between and attention',
     )
   })
 })
@@ -185,6 +213,7 @@ export function host() {
     liveSite: {
       state: ({ principal }) => ({ reason: 'Asleep, ' + principal.name, action: { label: 'Wake it', href: 'https://host.example/wake' } }),
       between: () => ({ label: '2 waiting', href: 'section/changes' }),
+      attention: () => ({ label: 'Storage nearly full', href: 'https://host.example/storage' }),
     },
     screens: {
       main: { view: ({ side }) => screen('On ' + side, [notice(side)]) },
@@ -231,6 +260,7 @@ describe('through an extension’s own process', () => {
       reason: 'Asleep, Administrator',
       action: { label: 'Wake it', href: 'https://host.example/wake' },
       between: { label: '2 waiting', href: 'section/changes' },
+      attention: { label: 'Storage nearly full', href: 'https://host.example/storage' },
     })
     const screen = await h.call(`${BACKOFFICE}/crombolo/api/bundle/host/_screen/main`, {
       method: 'POST',

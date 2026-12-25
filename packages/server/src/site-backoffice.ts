@@ -10,6 +10,7 @@ import type { Principal } from '@crombolo/api-management'
 import type { RouteMethod, SiteRoute } from '@crombolo/common'
 import { CORE_SECTION_ALIASES } from '@crombolo/core'
 import type { RequestMember, SiteServices } from '@crombolo/render'
+import { LIVE_SITE_HANDLERS } from './live-site.ts'
 
 /** One screen in a place's menu: a module of the site's whose default export is a custom element. */
 export interface SiteScreen {
@@ -76,7 +77,8 @@ export interface SiteBackOfficeConfig {
   entryPoints?: readonly string[]
   /**
    * Story 545: the site's own word on the live site, asked before any extension's: why it
-   * isn't answering, and a label and link between the two sides. docs/extensions.md, "The live site".
+   * isn't answering, a label and link between the two sides, and (story 830) that this site
+   * needs attention. docs/extensions.md, "The live site".
    */
   liveSite?: SiteLiveSite
 }
@@ -102,6 +104,10 @@ export interface SiteLiveSite {
     | undefined
     | Promise<unknown>
   between?: (
+    context: SiteLiveSiteContext,
+  ) => { label: string; href: string } | null | undefined | Promise<unknown>
+  /** Story 830: that this site needs attention, a short message and where to see to it. */
+  attention?: (
     context: SiteLiveSiteContext,
   ) => { label: string; href: string } | null | undefined | Promise<unknown>
 }
@@ -183,8 +189,13 @@ export function siteBackOfficeProblems(
   const sections = new Set<string>()
   const core = new Set(CORE_SECTION_ALIASES.map((alias) => alias.toLowerCase()))
   for (const [name, handler] of Object.entries(config.liveSite ?? {}))
-    if ((name !== 'state' && name !== 'between') || typeof handler !== 'function')
-      problems.push(`The back office's liveSite.${name} is not a state or between function.`)
+    if (
+      !(LIVE_SITE_HANDLERS as readonly string[]).includes(name) ||
+      typeof handler !== 'function'
+    )
+      problems.push(
+        `The back office's liveSite.${name} is not a state, between or attention function.`,
+      )
   for (const module of config.entryPoints ?? []) {
     const resolved = resolveModule(siteDir, module)
     if ('problem' in resolved) problems.push(`The back-office entry point: ${resolved.problem}.`)

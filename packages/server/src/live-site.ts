@@ -92,6 +92,8 @@ export interface LiveSiteStateAnswer {
 export interface LiveSiteAnswers {
   state?: LiveSiteStateAnswer
   between?: LiveSiteLink
+  /** Story 830: that this site needs attention, shown beside its name. */
+  attention?: LiveSiteLink
 }
 
 /** What `<plugin>/api/live-site` answers. */
@@ -101,12 +103,14 @@ export interface LiveSiteStatus {
   reason?: string
   action?: LiveSiteLink
   between?: LiveSiteLink
+  /** Story 830: that this site needs attention, and where to see to it. */
+  attention?: LiveSiteLink
   checkedAt?: string
   /** Story 547: entries waiting there for this site's account, as last learned. */
   toReview?: number
 }
 
-/** How long an extension's `state` or `between` may take before it counts as no answer. */
+/** How long an extension's `state`, `between` or `attention` may take before it counts as no answer. */
 export const LIVE_SITE_HANDLER_MS = 2000
 
 const LIMIT = { label: 60, reason: 300 }
@@ -174,18 +178,23 @@ export async function askInTime<T>(
 export interface LiveSiteHandlers<C> {
   state?: (context: C) => unknown
   between?: (context: C) => unknown
+  attention?: (context: C) => unknown
 }
 
+/** The handlers a `liveSite` may have. */
+export const LIVE_SITE_HANDLERS = ['state', 'between', 'attention'] as const
+export type LiveSiteHandlerName = (typeof LIVE_SITE_HANDLERS)[number]
+
 /**
- * What one set of handlers says, both asked at once, each under its time limit, each given
+ * What one set of handlers says, all asked at once, each under its time limit, each given
  * the context `contextOf` makes with its signal. A failure is reported, and is no answer.
  */
 export async function liveSiteAnswersOf<C>(
   handlers: LiveSiteHandlers<C>,
   contextOf: (signal: AbortSignal) => C,
-  failed?: (name: 'state' | 'between', error: unknown) => void,
+  failed?: (name: LiveSiteHandlerName, error: unknown) => void,
 ): Promise<LiveSiteAnswers> {
-  const ask = (name: 'state' | 'between') => (signal: AbortSignal) => {
+  const ask = (name: LiveSiteHandlerName) => (signal: AbortSignal) => {
     const handler = handlers[name]
     if (typeof handler !== 'function') return undefined
     return Promise.resolve()
@@ -195,18 +204,26 @@ export async function liveSiteAnswersOf<C>(
         return undefined
       })
   }
-  const [state, between] = await Promise.all([
+  const [state, between, attention] = await Promise.all([
     askInTime(ask('state'), liveSiteStateAnswer),
     askInTime(ask('between'), liveSiteLink),
+    askInTime(ask('attention'), liveSiteLink),
   ])
-  return { ...(state ? { state } : {}), ...(between ? { between } : {}) }
+  return present({ state, between, attention })
 }
+
+const present = (answers: LiveSiteAnswers): LiveSiteAnswers =>
+  Object.fromEntries(Object.entries(answers).filter(([, value]) => value)) as LiveSiteAnswers
 
 /** The first answer of each kind, in the order the answers are given. Pure. */
 export function firstAnswers(answers: readonly LiveSiteAnswers[]): LiveSiteAnswers {
-  const state = answers.find((answer) => answer.state)?.state
-  const between = answers.find((answer) => answer.between)?.between
-  return { ...(state ? { state } : {}), ...(between ? { between } : {}) }
+  const first = <K extends keyof LiveSiteAnswers>(name: K) =>
+    answers.find((answer) => answer[name])?.[name]
+  return present({
+    state: first('state'),
+    between: first('between'),
+    attention: first('attention'),
+  })
 }
 
 /**
@@ -219,14 +236,17 @@ export function liveSiteStatus(
   answers: LiveSiteAnswers,
   now = Date.now(),
 ): LiveSiteStatus {
-  const between = answers.between ? { between: answers.between } : {}
+  const links = {
+    ...(answers.between ? { between: answers.between } : {}),
+    ...(answers.attention ? { attention: answers.attention } : {}),
+  }
   if (answers.state)
     return {
       names,
       state: 'not-answering',
       reason: answers.state.reason,
       ...(answers.state.action ? { action: answers.state.action } : {}),
-      ...between,
+      ...links,
       checkedAt: new Date(now).toISOString(),
     }
   return {
@@ -236,7 +256,7 @@ export function liveSiteStatus(
     ...(outcome.state === 'answering' && outcome.toReview !== undefined
       ? { toReview: outcome.toReview }
       : {}),
-    ...between,
+    ...links,
     ...(outcome.at !== undefined ? { checkedAt: new Date(outcome.at).toISOString() } : {}),
   }
 }

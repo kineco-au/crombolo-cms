@@ -113,7 +113,12 @@ import { type ActivityRecorder, personOf } from './extension-activity.ts'
 import { normaliseScreenResult } from './extension-screens.ts'
 import type { BundleIdentityProviders } from './identity-provider-overrides.ts'
 import { type KeyedItem, readKeyedLines, writeKeyedLines } from './keyed-lines.ts'
-import { type LiveSiteAnswers, type LiveSiteHandlers, liveSiteAnswersOf } from './live-site.ts'
+import {
+  LIVE_SITE_HANDLERS,
+  type LiveSiteAnswers,
+  type LiveSiteHandlers,
+  liveSiteAnswersOf,
+} from './live-site.ts'
 import { type JobInfo, type JobSchedule, jobProblems, type OwnerJobs } from './owner-jobs.ts'
 import { any, type Gate, type RouteTable, routeTable } from './route-table.ts'
 import type { DeclaredRoute } from './routes.ts'
@@ -395,7 +400,8 @@ export interface ServerBundle<
   screens?: Readonly<Record<string, BundleScreen<C, T>>>
   /**
    * Story 545: what it says of the live site in the back office's switcher: why it isn't
-   * answering, and a label and link between the two sides. docs/extensions.md, "The live site".
+   * answering, a label and link between the two sides, and (story 830) that this site needs
+   * attention. docs/extensions.md, "The live site".
    */
   liveSite?: BundleLiveSite<C, T>
 }
@@ -437,6 +443,10 @@ export interface BundleLiveSite<
     | Promise<{ reason: string; action?: BundleLiveSiteLink } | null | undefined>
   /** A label and link shown between the two sides, such as what is waiting to go live. */
   between?: (
+    context: BundleLiveSiteContext<C, T>,
+  ) => BundleLiveSiteLink | null | undefined | Promise<BundleLiveSiteLink | null | undefined>
+  /** Story 830: that this site needs attention, a short message and where to see to it, shown beside its name. */
+  attention?: (
     context: BundleLiveSiteContext<C, T>,
   ) => BundleLiveSiteLink | null | undefined | Promise<BundleLiveSiteLink | null | undefined>
 }
@@ -1493,11 +1503,11 @@ export const SIDE_HEADER = 'Crombolo-Side'
 export function liveSiteProblems(liveSite: ServerBundle['liveSite']): string[] {
   if (liveSite === undefined) return []
   if (!liveSite || typeof liveSite !== 'object' || Array.isArray(liveSite))
-    return ['"liveSite" is an object of state and between']
+    return ['"liveSite" is an object of state, between and attention']
   const problems: string[] = []
   for (const [name, handler] of Object.entries(liveSite))
-    if (name !== 'state' && name !== 'between')
-      problems.push(`"${name}" is neither state nor between`)
+    if (!(LIVE_SITE_HANDLERS as readonly string[]).includes(name))
+      problems.push(`"${name}" is not state, between or attention`)
     else if (handler !== undefined && typeof handler !== 'function')
       problems.push(`${name} is not a function`)
   return problems
