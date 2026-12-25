@@ -102,6 +102,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `808` | The sunrise sign-in | should | M | done | — |
 | `823` | The new logo | should | S | done | — |
 | `810` | The approval pages match the sign-in | could | S | done | 808 |
+| `809` | Sign in again without a pop-up | should | M | done | 808 |
 
 ### Epic D — Members and identity
 
