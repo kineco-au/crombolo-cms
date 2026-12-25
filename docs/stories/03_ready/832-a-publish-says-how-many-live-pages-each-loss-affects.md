@@ -40,6 +40,6 @@ Asked for by people who host Crombolo, 2026-12-25. Checked in the code at 0.112.
 - [ ] They are numbers in the plan's JSON, and in the words the back office and the command line show.
 - [ ] The classes stay as they are: a retirement gains a count and stays `additive`.
 - [ ] They are counted in a few queries for the whole plan, not one for each item or page.
-- [ ] `crombolo workspace publish --dry-run` and `crombolo changes check` say them, with `-o json` and with `--profile`,
-      and a test runs each.
+- [ ] `crombolo workspace status` and `crombolo workspace publish --dry-run` say them, in a site's own folder and with
+      `--profile`, with `-o json`, and a test runs each.
 - [ ] They are in the supported API and `docs/changes.md`, with tests on SQLite and Postgres and release notes.
