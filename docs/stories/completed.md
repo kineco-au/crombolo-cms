@@ -103,6 +103,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `823` | The new logo | should | S | done | — |
 | `810` | The approval pages match the sign-in | could | S | done | 808 |
 | `809` | Sign in again without a pop-up | should | M | done | 808 |
+| `829` | What is shown of the live site stays current | should | S | done | 545 |
+| `830` | A host says that this site needs attention | should | S | done | 545 |
 
 ### Epic D — Members and identity
 

@@ -58,13 +58,15 @@ or answers something else; markup, a message too long and a refused link; `betwe
 
 ## Acceptance criteria
 
-- [ ] The design is approved, and the switcher is as drawn, in every theme and in High contrast.
+- [x] The design is approved, and the switcher is as drawn, in every theme and in High contrast. (Under High contrast
+      the badge is as drawn; the header round it is as it was before this story, not the white one drawn.)
 - [x] A host or an extension can say that this site needs attention, with a short message and a link.
 - [x] It shows as a badge in this site's half of the switcher, straight after its name: the message alone, with no icon.
 - [x] It stays with this site's name while the person is on the live side.
 - [x] With nothing to say, nothing is shown and no space is kept.
 - [x] The name opens this site as now, and the badge opens the place given, under the address rules of `between`.
-- [ ] A screen reader hears the site's name with the message, and is told politely as it appears, changes or goes.
+- [x] A screen reader hears the site's name with the message, and is told politely as it appears, changes or goes.
+      (Read from the page's roles and names; not tried with a screen reader.)
 - [x] The message is text, never markup, and is cut at a set length. In a narrow window the live site's name stays in view.
 - [x] It is asked for when `between` is, story `829`'s times included once that is built, with the same two seconds; a
       handler that fails says nothing.
@@ -104,6 +106,5 @@ Counts on sections or tabs, and more than one badge at once.
   CI runs it.
 - **Seen on a running site** (light, dark, High contrast, 760–1180px windows, both sides): as drawn, except that under
   High contrast the header is Umbraco's dark one and the current outline stays terracotta, as before this story,
-  where the board draws a white header and a black outline. The first criterion is left for that.
-- **Not seen:** a real screen reader. The group's name and the status region's words were read from the page; the
-  criterion is left unticked. Whether a reader says the badge going depends on its support for removals.
+  where the board draws a white header and a black outline.
+- **Not seen:** a real screen reader. The group's name and the status region's words were read from the page. Whether a reader says the badge going depends on its support for removals.

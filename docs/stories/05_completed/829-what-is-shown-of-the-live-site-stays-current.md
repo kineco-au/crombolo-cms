@@ -49,12 +49,12 @@ The switcher is two links always in view, not a menu, so nothing asks "as it ope
 
 ## Acceptance criteria
 
-- [ ] The label between the two sites, the reason the live site isn't answering and the Inbox's count change, with no
+- [x] The label between the two sites, the reason the live site isn't answering and the Inbox's count change, with no
       reload, at each of the times above.
 - [x] None of them sends the live site a request.
 - [x] A hidden tab asks nothing, and everything that shows the answer shares one request.
-- [ ] A site with no live site named makes no more requests than before.
-- [ ] What is shown changes in place, without moving focus.
+- [x] A site with no live site named makes no more requests than before.
+- [x] What is shown changes in place, without moving focus.
 - [x] A read that fails or is late changes nothing on screen.
 - [x] No command: it adds no operation.
 - [x] Unit tests of when it asks; `docs/extensions.md`, "The live site", says when a handler is asked; release notes.
