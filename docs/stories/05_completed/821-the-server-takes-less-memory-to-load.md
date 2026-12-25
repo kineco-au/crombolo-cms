@@ -54,7 +54,7 @@ Planned 2026-12-25. Built just before `819`, as both lower the same test's budge
 ## Acceptance criteria
 
 - [ ] In the 512 MB container, a quiet site that uses none of the three holds at least 15 MB less, and the test's budgets
-      are lowered to match.
+      are lowered to match. (Closed at about 12 MB less, all there is to gain from the three; budgets lowered.)
 - [x] A server that has started has loaded neither the assistant's tools nor signature checks, nor Tailwind where it is
       off, held by a test.
 - [x] The assistant, a Tailwind site's styles and signature checks work as they did, the first use included, and two first
