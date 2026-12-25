@@ -81,7 +81,7 @@ An empty field has nothing to click. A click on a part of another page asks befo
 - [x] An editor without Code is sent none of the developer tools' information, by the panel or by asking the server, and no
       value of a page or settings they may not open.
 - [x] The panel is *Page tools* in the back office and the docs.
-- [ ] It is as the approved design shows, a narrow window included.
+- [x] It is as the approved design shows, a narrow window included.
 - [x] No `crombolo` command: it adds no operation, only a way to reach the editor. `components check` reports a template
       whose output cannot be matched.
 - [ ] Unit tests for the marks and what a click resolves to; a browser test of the whole journey.
@@ -89,7 +89,7 @@ An empty field has nothing to click. A click on a part of another page asks befo
 
 ## Implementation
 
-- **The editor needed no change to the fork.** It is the back office in a frame inside the panel, at a section of its own that
+- **The page's editor needed no change to the fork.** It is the back office in a frame inside the panel, at a section of its own that
   only that frame has, showing Umbraco's editor without its header. A block opens in the page's place. `docs/backoffice-hosting.md`,
   "The page's editor in the preview".
 - **Marks** are `<!--f:3-->` round a text, rich text, a picture's element or a block, written by the renderer when it draws for
@@ -110,6 +110,8 @@ An empty field has nothing to click. A click on a part of another page asks befo
   the matching. With 8,100 values, 52 ms and 130 ms, 13 ms of it the matching.
 - **Not matched:** names of pages, menus, dictionary words, the shop's products, captions, parts that arrive later and rich
   text a template takes apart.
-- **Differs from the drawing:** on a phone the preview's bar has no "…" button: the bar is the fork's, and its buttons run past the
-  edge there as they did.
+- **On a phone** the bar keeps *Page tools* and a "…" button that opens the others, wherever they do not fit, not at one width.
+  This needed the fork: the bar and its *Preview Mode* are in the preview element's own shadow root, which the plugin may not reach into.
+  The fork gives the bar's place to `crombolo-preview-apps` and the plugin does the rest (`preview-bar.js`). The previewed page is now as
+  wide as the window, where it was never under 920 pixels.
 - The browser test, `tests/browser/page-tools-edit.browser.ts`, is written and has not run.
