@@ -41,6 +41,37 @@ type DrawnRound = () => readonly DrawnEntry[]
 /** How much one value may say: a value of thousands of parts is no field a person clicks. */
 const MOST_PARTS = 500
 
+/** The fields that said the same, found by field, by block and by the drawing that read them. */
+class SaidBy {
+  readonly all: Said[] = []
+  readonly #known = new Map<string, Said>()
+  readonly #blocks = new Map<string, Said[]>()
+  readonly #readers = new Map<number | undefined, Said[]>()
+
+  add(text: string, holder: FieldHolder, alias: string, reader: number | undefined): void {
+    const id = `${holderId(holder)}|${alias}`
+    let said = this.#known.get(id)
+    if (!said) {
+      said = { text, holder, alias, readBy: new Set() }
+      this.#known.set(id, said)
+      this.all.push(said)
+      if (holder.kind === 'block') listed(this.#blocks, keyOf(holder.key)).push(said)
+    }
+    if (said.readBy.has(reader)) return
+    said.readBy.add(reader)
+    listed(this.#readers, reader).push(said)
+  }
+
+  inBlock = (key: string): readonly Said[] => this.#blocks.get(keyOf(key)) ?? []
+  by = (reader: number | undefined): readonly Said[] => this.#readers.get(reader) ?? []
+}
+
+function listed<K>(lists: Map<K, Said[]>, key: K): Said[] {
+  const known = lists.get(key) ?? []
+  if (known.length === 0) lists.set(key, known)
+  return known
+}
+
 const holderId = ({ kind, key, settings }: FieldHolder) =>
   `${kind}|${key.toLowerCase()}|${settings ? 's' : ''}`
 
@@ -57,13 +88,27 @@ const isBlock = (value: object): value is BlockItem => 'contentKey' in value && 
 const PICTURE = /\.(?:avif|bmp|gif|jpe?g|png|svg|webp)$/i
 const URL_IN_CSS = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)"']*))\s*\)/g
 
+/** Of several fields, the one the innermost drawing round this read; none where it read more. */
+function nearest(
+  all: readonly Said[],
+  by: (reader: number | undefined) => readonly Said[],
+  at: DrawnRound,
+): Said | undefined {
+  if (all.length < 2) return all[0]
+  for (const id of [...at().map((entry) => entry.id), undefined]) {
+    const near = by(id)
+    if (near.length > 0) return near.length === 1 ? near[0] : undefined
+  }
+  return undefined
+}
+
 export class DrawnFields {
   /** What each text, markup and picture address was said by. */
-  readonly #texts = new Map<string, Said[]>()
-  readonly #markup = new Map<string, Said[]>()
+  readonly #texts = new Map<string, SaidBy>()
+  readonly #markup = new Map<string, SaidBy>()
   /** The lengths of the markup known, so that other markup is not looked up. */
   readonly #lengths = new Set<number>()
-  readonly #pictures = new Map<string, Said[]>()
+  readonly #pictures = new Map<string, SaidBy>()
   readonly #places = new Map<string, Place>()
   readonly #settings = new Map<string, string>()
   readonly #targets = new Map<string, number>()
@@ -100,14 +145,11 @@ export class DrawnFields {
       return
     }
     let left = MOST_PARTS
-    const say = (all: Map<string, Said[]>, text: string) => {
+    const say = (all: Map<string, SaidBy>, text: string) => {
       if (text === '') return
-      const known = all.get(text) ?? []
-      if (known.length === 0) all.set(text, known)
-      const id = holderId(holder)
-      const same = known.find((one) => one.alias === alias && holderId(one.holder) === id)
-      if (same) same.readBy.add(readBy)
-      else known.push({ text, holder, alias, readBy: new Set([readBy]) })
+      const known = all.get(text) ?? new SaidBy()
+      all.set(text, known)
+      known.add(text, holder, alias, readBy)
     }
     const markup = (html: string) => {
       say(this.#markup, html)
@@ -204,16 +246,12 @@ export class DrawnFields {
       [...this.#texts]
         .filter(([one]) => one.length > 3 && text.startsWith(`${one} `))
         .sort(([a], [b]) => b.length - a.length)[0]?.[1]
-    const found =
-      from &&
-      this.#nearest(
-        from.filter(({ holder }) => holder.kind !== 'block'),
-        at,
-      )
+    const own = from?.all.filter(({ holder }) => holder.kind !== 'block') ?? []
+    const found = nearest(own, (id) => own.filter(({ readBy }) => readBy.has(id)), at)
     if (found) this.#head.set(text, this.#targetOf(found))
   }
 
-  #pictureIn(address: string): Said[] | undefined {
+  #pictureIn(address: string): SaidBy | undefined {
     const at = pictureAt(address)
     return this.#pictures.get(at) ?? this.#pictures.get(at.replace(/^https?:\/\/[^/]+/i, ''))
   }
@@ -222,31 +260,19 @@ export class DrawnFields {
    * Of the fields that said something, the one it came from: that of the innermost block round it,
    * else what the nearest drawing round it read. More than one there leaves it to the block.
    */
-  #mark(said: readonly Said[] | undefined, at: DrawnRound): number | undefined {
+  #mark(said: SaidBy | undefined, at: DrawnRound): number | undefined {
     if (!said) return undefined
     const found = this.#from(said, at)
     return found && this.#markOf(found)
   }
 
-  #from(said: readonly Said[], at: DrawnRound): Said | undefined {
-    if (said.length === 1) return said[0]
+  #from(said: SaidBy, at: DrawnRound): Said | undefined {
+    if (said.all.length === 1) return said.all[0]
     for (const { block } of at()) {
-      if (!block) continue
-      const own = said.filter(
-        ({ holder }) => holder.kind === 'block' && keyOf(holder.key) === keyOf(block.contentKey),
-      )
+      const own = block ? said.inBlock(block.contentKey) : []
       if (own.length > 0) return own.length === 1 ? own[0] : undefined
     }
-    return this.#nearest(said, at)
-  }
-
-  #nearest(said: readonly Said[], at: DrawnRound): Said | undefined {
-    if (said.length < 2) return said[0]
-    for (const id of [...at().map((entry) => entry.id), undefined]) {
-      const near = said.filter(({ readBy }) => readBy.has(id))
-      if (near.length > 0) return near.length === 1 ? near[0] : undefined
-    }
-    return undefined
+    return nearest(said.all, said.by, at)
   }
 
   #markOf(what: Marked): number {
