@@ -72,6 +72,12 @@ const treeRow = ({ node, depth, open }, state, first) => {
   </div>`
 }
 
+/** A link to a file's editor, or nothing for one with none. */
+export const openLink = (href) =>
+  href
+    ? html`<a href=${new URL(href, document.baseURI).href} target="_blank" rel="opener">Open</a>`
+    : nothing
+
 function details(state) {
   const node = state.selected
   if (!node) return nothing
@@ -86,11 +92,7 @@ function details(state) {
               file
                 ? html`<dt>File</dt>
                   <dd>
-                    <span class="mono">${file}</span> ${
-                      href
-                        ? html`<a href=${new URL(href, document.baseURI).href} target="_blank" rel="opener">Open</a>`
-                        : nothing
-                    }
+                    <span class="mono">${file}</span> ${openLink(href)}
                   </dd>`
                 : nothing
             }
