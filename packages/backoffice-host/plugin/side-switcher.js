@@ -157,13 +157,11 @@ export default class CromboloSideSwitcherElement extends UmbLitElement {
   static styles = css`
     :host {
       display: block;
-      flex: 0 1 auto;
-      min-width: 0;
+      flex: none;
       margin: 0 var(--uui-size-space-5);
     }
     nav {
       display: flex;
-      min-width: 0;
       align-items: center;
       gap: var(--uui-size-space-1);
       padding: 3px;
@@ -180,7 +178,6 @@ export default class CromboloSideSwitcherElement extends UmbLitElement {
       font-size: var(--uui-type-small-size);
       text-decoration: none;
       white-space: nowrap;
-      flex: none;
     }
     a:hover {
       color: var(--uui-color-header-contrast-emphasis);
@@ -193,8 +190,6 @@ export default class CromboloSideSwitcherElement extends UmbLitElement {
     .here {
       display: inline-flex;
       align-items: center;
-      flex: 0 1 auto;
-      min-width: 0;
       border-radius: var(--uui-border-radius);
     }
     .here[data-current] {
@@ -209,8 +204,8 @@ export default class CromboloSideSwitcherElement extends UmbLitElement {
     .attention,
     .attention:hover {
       display: block;
-      flex: 0 1 auto;
-      min-width: 0;
+      /* Cut first as the window narrows, so the live site's name and state stay in view. */
+      max-width: clamp(4em, 100vw - 610px, 30em);
       margin-right: 8px;
       padding: 2px 10px;
       border-radius: 999px;
