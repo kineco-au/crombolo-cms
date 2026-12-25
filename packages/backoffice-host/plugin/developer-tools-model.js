@@ -199,7 +199,8 @@ export const outlinesOf = (node) =>
 
 export const timeWords = (ms) => (ms === undefined ? '' : `${Math.round(ms)} ms`)
 
-const typeOf = (of) => of.typeName ?? of.type
+/** What the type of a page or block is called. */
+export const typeOf = (of) => of.typeName ?? of.type
 
 function drewWords(node, report) {
   if (node.drawings.every(({ empty, threw }) => empty && threw === undefined)) return 'Nothing'
@@ -270,9 +271,12 @@ export function valueText(value) {
       return value.text
     case 'more':
       return `…${value.count} more`
+    case 'blocks':
+      return `${value.count} ${value.count === 1 ? 'block' : 'blocks'}`
     case 'page':
     case 'block':
     case 'media':
+      if (value.url) return value.url
       return `(${value.$}${value.name ? ` ${JSON.stringify(value.name)}` : value.type ? ` ${value.type}` : ''})`
     case 'function':
     case 'object':
