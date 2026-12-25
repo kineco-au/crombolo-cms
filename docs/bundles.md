@@ -2439,7 +2439,9 @@ root).
   warning naming them: "Its root, Shop (/shop), and the 12 pages under it, go to the
   recycle bin." (Installed's remove dialog, and `extension uninstall` before it asks). This
   replaces story 328's "content is kept by default" for the root. Its types are recorded as
-  removed and stay while anything is of them, the bin included, so a restore still works;
+  removed and stay while anything is of them, the bin included, so a restore still works.
+  It is refused, with nothing removed, while a page outside it uses one of its pages as a
+  sign-in or no-access page (story `816`);
   once nothing is (on emptying the bin, deleting from it, or at the next start) their files
   leave `schema/` and the schema is synced. A data type goes once the extension's other
   removed types have.

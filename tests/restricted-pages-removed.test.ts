@@ -273,6 +273,33 @@ describe(`in a workspace (${dialectUnderTest}, story 816)`, () => {
     await done(await publish(s, work))
   }, 60_000)
 
+  test('whoever may not open the page using it is not told its name as they publish', async () => {
+    const s = await site()
+    const area = await s.page('Area')
+    const page = await s.page('Spare', area)
+    const editor = await s.editorOf(area)
+    const made = await editor.post(WORKSPACES, { name: 'Theirs' })
+    expect(made.status, await made.clone().text()).toBe(201)
+    const { key: work } = (await made.json()) as { key: string }
+    const binned = await editor.call(`${V1}/document/${page}/move-to-recycle-bin`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', 'crombolo-workspace': work },
+      body: '{}',
+    })
+    await done(binned)
+    await done(await s.put(`${V1}/document/${s.members}/public-access`, s.rule({ login: page })))
+    const says =
+      'Used as the sign-in or no-access page of another page. Give that page another first.'
+    const shown = await editor.call(`${WORKSPACES}/${work}/publish`)
+    const stopped = await publish(s, work, editor)
+    expect(stopped.status).toBe(409)
+    for (const text of [await shown.text(), await stopped.text()]) {
+      expect(text).toContain(says)
+      expect(text).not.toContain('Members')
+      expect(text).not.toContain(s.members)
+    }
+  }, 60_000)
+
   test('its rule naming a page Main has since removed is said before it is published', async () => {
     const s = await site()
     const page = await s.page('Spare')

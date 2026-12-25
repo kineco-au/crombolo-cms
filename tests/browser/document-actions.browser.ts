@@ -301,6 +301,44 @@ test('the page action menu: sort, publish, unpublish, rollback, public access, a
     .toBe(0)
 })
 
+test('a page others use to sign in is not trashed, and says which use it (story 816)', async ({
+  page,
+  diagnostics,
+}) => {
+  await signIn(page)
+  const [LOGIN, MEMBERS] = [unique('Sign in'), unique('Members')]
+  const login = await createPage(page, LOGIN)
+  const members = await createPage(page, MEMBERS)
+  const group = unique('Subscribers')
+  expect((await page.request.post(`${API}/member-group`, { data: { name: group } })).status()).toBe(
+    201,
+  )
+  const set = await page.request.post(`${API}/document/${members}/public-access`, {
+    data: {
+      memberUserNames: [],
+      memberGroupNames: [group],
+      loginDocument: { id: login },
+      errorDocument: { id: login },
+    },
+  })
+  expect(set.ok(), await set.text()).toBe(true)
+  await showContent(page)
+
+  // Refused on purpose, which the browser logs.
+  diagnostics.allowed.push('409')
+  await openAction(page, LOGIN, 'RecycleBin.Trash')
+  await page.locator('uui-modal-dialog').last().getByRole('button', { name: /Trash/ }).click()
+  await expect(
+    page.locator('uui-toast-notification').filter({
+      hasText: `Used as the sign-in or no-access page of "${MEMBERS}". Give that page another first.`,
+    }),
+  ).toBeVisible()
+  expect((await api<{ isTrashed: boolean }>(page, `/document/${login}`)).isTrashed).toBe(false)
+
+  await page.request.delete(`${API}/document/${members}`)
+  expect((await page.request.delete(`${API}/document/${login}`)).status()).toBe(200)
+})
+
 test('save and preview opens the preview app, framing the draft', async ({ page }) => {
   const HOME = unique('Home')
   await signIn(page)

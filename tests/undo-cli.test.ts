@@ -514,6 +514,33 @@ describe('on a hosted site, with --profile', () => {
     expect(Boolean(summer[0]?.trashed)).toBe(false)
   }, 180_000)
 
+  test('a restricted page waits in the bin for its sign-in page, and says so (story 816)', async () => {
+    const { site, run } = await hosted()
+    const ops = treeOps(site)
+    const login = await createPage(site, 'Login')
+    const members = await createPage(site, 'Members')
+    expect((await site.h.post(`${V1}/member-group`, { name: 'Subscribers' })).status).toBe(201)
+    const set = await site.h.post(`${V1}/document/${members}/public-access`, {
+      memberUserNames: [],
+      memberGroupNames: ['Subscribers'],
+      loginDocument: { id: login },
+      errorDocument: { id: login },
+    })
+    expect(set.status).toBeLessThan(300)
+    await ops.trash(members)
+    await ops.trash(login)
+    const says =
+      'The sign-in or no-access page of "Members" is in the recycle bin. Restore it first.'
+    const refused = await run('recycle-bin', 'restore', 'Members')
+    expect(refused.code).toBe(ERROR_KINDS.conflict.exitCode)
+    expect(refused.err.replace(/\s+/g, ' ')).toContain(says)
+    const asJson = await run('recycle-bin', 'restore', 'Members', '-o', 'json')
+    expect(asJson.code).toBe(ERROR_KINDS.conflict.exitCode)
+    expect(`${asJson.out}${asJson.err}`).toContain(JSON.stringify(says).slice(1, -1))
+    expect((await run('recycle-bin', 'restore', 'Login')).code).toBe(0)
+    expect((await run('recycle-bin', 'restore', 'Members')).code).toBe(0)
+  }, 180_000)
+
   test('CI is refused on each route, as these act for a person', async () => {
     const { site } = await hosted()
     const home = await createPage(site, 'Home')

@@ -27,7 +27,7 @@ export function mayOpenPage(
   workspace?: number,
 ): (key: string) => Promise<boolean> {
   return async (key) => {
-    if (actor.kind !== 'user') return (actor as { kind: string }).kind !== 'member'
+    if (actor.kind !== 'user') return true
     const nodes = new NodeRepository(db, { workspace })
     const node = await nodes.byKey(key)
     if (!node) return false
@@ -93,7 +93,7 @@ export async function accessFindings(
         ...(using.get(going.nodeId) ?? []),
         { key: page.key, name: page.name, trashed: page.trashed, of },
       ])
-    } else if (replaced.has(page.key) || pageBy !== undefined)
+    } else if (replaced.has(page.key) || (page.trashed && pageBy !== undefined))
       out.push({
         id: `${ACCESS_PAGE_GONE}${page.key}|${key}`,
         key: page.key,

@@ -667,7 +667,8 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
           return out
         },
       })
-      if (!outcome.ok || outcome.rehearsed) return outcome
+      if (!outcome.ok) return { ...outcome, plan: await saidTo(outcome.plan, principal) }
+      if (outcome.rehearsed) return outcome
       // Story 676: who let its staged changes through where they were made, unless approved here.
       const carried = list.flatMap((w) => w.stagedChanges ?? []).flatMap((c) => c.approvals ?? [])
       if (carried.length > 0 && outcome.changeId && !run.approved) {

@@ -106,7 +106,8 @@ wrote it.
   name), `null` for one it removed, empty for one it never touched. `base_access` keeps
   Main's rule when the workspace first set one, its publish base. Main enforces only
   `public_access`, which a publish writes; a workspace's address reads its own rules over
-  Main's (`PublicAccessRepository.entryFor` and `allRules` given the workspace).
+  Main's (`PublicAccessRepository.entryFor` and `allRules` given the workspace). A page used as a
+  sign-in or no-access page, by the workspace's rules over Main's, is not removed there (story `816`).
 - **Per-language state** is `workspace_document_culture`, a copy of the page's
   `document_culture_variation` rows taken when the workspace first writes it.
 - **Pending moves, reorders and deletes** are `workspace_pending` rows, with where the
@@ -1195,7 +1196,9 @@ tree's lock:
   removed since is a finding too (`value-on-removed-property`): accepted, the value is
   kept on the retired property, and comes back if the property is restored. A workspace
   that changed that property's own definition meets a conflict on the type's file
-  instead. A pending change Main moved past (a move of a page moved since, a delete
+  instead. A page the workspace removes that Main came to use as a sign-in or no-access page
+  since, and a rule of its own naming a page Main has since removed, are findings that cannot be
+  accepted (`access-page-used`, `access-page-gone`; story `816`). A pending change Main moved past (a move of a page moved since, a delete
   of one changed since, a page left `orphaned`) cannot go as it is; move it again in
   the workspace or drop it.
 - **What Main's definitions no longer allow is named, and nothing publishes.** A page

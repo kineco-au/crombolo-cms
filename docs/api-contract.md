@@ -295,7 +295,8 @@ Versions (`/document-version`, mirrored by `/element-version`):
 
 Recycle bin: `GET recycle-bin/document/{root,children,siblings,referenced-by}`,
 `GET …/{id}/original-parent`, `PUT …/{id}/restore`, `DELETE …/{id}`,
-`DELETE recycle-bin/document` (empty).
+`DELETE recycle-bin/document` (empty). Removing a page another uses as its sign-in or no-access
+page, or restoring one whose own is in the bin, is a 409 whose `detail` names the pages (story `816`).
 
 ## Endpoints outside the spec
 

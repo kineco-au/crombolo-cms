@@ -1097,6 +1097,10 @@ The check before a replace counts them (`summary.restoring`, by kind), and `crom
 import` prints them. The run records each as `unrecycle`, so `site revert` puts it back
 in the bin, and reverting that revert takes it out again.
 
+**A page the file keeps is never left without its sign-in or no-access page** (story `816`). It is
+asked once the file's pages and their rules are in, so the file may give a page another; otherwise
+the replace is refused, naming the page, and nothing is changed.
+
 **All or nothing.** Every import — a replace or an ordinary `site apply` — now
 runs in three phases (`installBundleContent`):
 
@@ -1235,7 +1239,8 @@ the published state restored (a page that was live goes live again with the old
 values; one that was a draft stays a draft), and nodes the run created
 unpublished and moved to the recycle bin rather than deleted. It refuses to
 discard an edit somebody made since, or to undo a run a later one built on,
-until told to. The revert is itself a run, so it can be reverted in turn.
+until told to; and to leave a page without its sign-in or no-access page (`access-page-used`,
+story `816`), whatever it is told. The revert is itself a run, so it can be reverted in turn.
 
 ```bash
 bunx crombolo site runs

@@ -6,6 +6,17 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **Deleting a page restricted to members (816).** A page with Public Access can be deleted, and its restriction goes with it; it
+  failed with a server error. A page that another uses as its sign-in or no-access page is neither deleted nor moved to the
+  recycle bin until that page is given another, and the refusal names the pages that use it: in the back office, the API and the
+  command line, in a workspace, and as one is published. The recycle bin is not emptied while it holds one that a page outside it
+  uses, and a restricted page is not restored before its sign-in and no-access pages. Undoing an import, replacing the site's
+  content and removing an extension follow the same rule. `crombolo recycle-bin empty` deletes all the pages it chose or, refused,
+  nothing at all. No migration.
+
+  *Upgrading:* a sign-in page that is in the recycle bin already, with a page outside the bin using it, stops the bin being
+  emptied: restore it, or give the page another.
+
 - **A restart leaves no finished process behind (818).** Each restart with a workspace open left one finished process on the
   container's list, which grew for as long as the container ran. A server now waits for its workspaces' and extensions'
   processes to end before it leaves, and kills any that has not within two seconds. `docs/operations.md`, "Restarting".

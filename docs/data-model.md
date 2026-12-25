@@ -868,7 +868,15 @@ stored. What pages hold did not change.
   as Umbraco stores them, because a rule is evaluated against what a signed-in
   member carries. Renaming the group is therefore what breaks the rule, not
   deleting a row — which is the behaviour Umbraco has, and the reason not to
-  "improve" it into a foreign key.
+  "improve" it into a foreign key. The three pages are foreign keys (story `816`):
+  a page's rule is deleted with it (`deleteNodeRows`), and a page that another uses as
+  its sign-in or no-access page is not removed. `repositories/access-pages.ts` asks it, for
+  every removal and restore, inside the content tree's lock: a page in the tree needs both of
+  its pages in the tree, one in the recycle bin needs both not deleted. `AccessPageError`
+  holds the pages in the way; its own message names none, and `said` names those the reader may open.
+  A caller that removes several pages as one asks `assertAccess` of all of them, then passes
+  `accessChecked`; one that deletes them for good calls `dropAccess` first, as a page's sign-in
+  page may go before it does.
 - **Migration 015, story `042`:** `redirect_url` — Umbraco's `umbracoRedirectUrl`,
   widened for redirects a site declares in code rather than earns by being
   renamed. Umbraco's row is always an exact route pointing at a document; ours
