@@ -119,6 +119,8 @@ export interface RenderOptions {
   }
   /** The stylesheet every page links in its head (story 452): the server's Tailwind, hashed. */
   stylesheet?: () => string | undefined
+  /** What a developer's report calls `componentsDir`, where that is a copy of the site's: `components`. */
+  shownAs?: string
   /** What the forms under a folder of components say (story 741): read there, and not run. */
   siteForms?: (componentsDir: string) => SiteForms
   /** What draws and checks the fields of a form an extension makes (story 750). */
@@ -308,6 +310,7 @@ export class Renderer {
   #extensionComponents: RenderOptions['extensionComponents']
   #stylesheet: RenderOptions['stylesheet']
   #siteForms: RenderOptions['siteForms']
+  #shownAs: string
   #extensionFields: ExtensionFieldsPort
 
   constructor(options: RenderOptions) {
@@ -320,6 +323,7 @@ export class Renderer {
     this.#extensionComponents = options.extensionComponents
     this.#stylesheet = options.stylesheet
     this.#siteForms = options.siteForms
+    this.#shownAs = options.shownAs ?? basename(this.#componentsDir)
     this.#extensionFields = options.extensionFields ?? NO_EXTENSION_FIELDS
     this.#islandsManifest =
       options.islandsManifest ??
@@ -551,7 +555,7 @@ export class Renderer {
     const drawn: DrawnReport = { ms, components }
     if (result.status === 'error') {
       const { message, location } = this.describeError(result.error)
-      drawn.error = { message, ...(location ? { location } : {}) }
+      drawn.error = { message, ...(location ? { location: this.#onSite(location) } : {}) }
     }
     return { ...result, ...(html === undefined ? {} : { html }), drawn } as DeveloperRenderResult
   }
@@ -812,6 +816,9 @@ export class Renderer {
     }
   }
 
+  /** A shown path by the site's own folder, which a workspace's views are a copy of. */
+  #onSite = (shown: string) => shown.replace(/^[^/]+/, () => this.#shownAs)
+
   /** A view of this generation, with what it exports and imports: read once, for a report. */
   async #viewFile(file: string): Promise<ViewFile | undefined> {
     const known = this.#viewFiles.get(file)
@@ -906,14 +913,15 @@ export class Renderer {
         ? moduleFile(entry.module)
         : (exported.get(entry.type) ?? (name ? declaredIn(entry, name) : undefined))
       if (file) at.set(entry.id, file)
-      const shown = file && this.#shownPath(file.replace(/\.deferred-source(\.[jt]sx?)$/, '$1'))
+      const shown =
+        file && this.#onSite(this.#shownPath(file.replace(/\.deferred-source(\.[jt]sx?)$/, '$1')))
       found.set(entry.id, {
         name:
           entry.name ??
           (entry.kind === 'template' ? entry.alias?.split('/').at(-1) : undefined) ??
           name ??
           (shown ? nameOfFile(shown) : 'Anonymous'),
-        file: shown ?? (entry.module ? `${basename(this.#componentsDir)}/${entry.module}` : null),
+        file: shown ?? (entry.module ? `${this.#shownAs}/${entry.module}` : null),
         ...(file && isDeferredModule(files.get(file)?.source ?? '') ? { part: true } : {}),
       })
     }

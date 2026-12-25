@@ -26,6 +26,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import {
   type CookieOptions,
+  type DrawnReport,
   type InterceptedOperation,
   type InterceptPlace,
   isOutcome,
@@ -148,6 +149,7 @@ export type PlainRequest = Pick<
   | 'url'
   | 'seo'
   | 'preview'
+  | 'developer'
   | 'antiforgery'
   | 'part'
   | 'product'
@@ -302,6 +304,8 @@ export type ChildAnswer =
       revalidate?: number | false
       memberFiles?: string[]
       outcome?: { status: number; message?: string; location?: string }
+      /** Story 799: what drew it, where that was asked for. */
+      drawn?: DrawnReport
       /** Story 725: what its templates did not perform, for the node to log and list. */
       intercepted?: InterceptedOperation[]
       /** Story 748: what the forms of its views say, where only they were asked for. */
@@ -468,6 +472,7 @@ async function render(message: ChildRender) {
       if (result.memberFiles) answer.memberFiles = result.memberFiles
     }
     if (result.status === 'ok') answer.html = result.html
+    if (result.drawn) answer.drawn = result.drawn
     if (intercepted.length > 0) answer.intercepted = intercepted
     if (result.status === 'error') answer.error = result.error.message
     if (result.status === 'redirect') answer.location = result.location

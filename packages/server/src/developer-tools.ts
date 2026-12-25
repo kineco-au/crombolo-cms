@@ -1,0 +1,172 @@
+/**
+ * The developer tools (story 799): who may ask what drew a page, the report of a developer
+ * render as it is kept for them, and the routes the command line and the back office read it by.
+ * docs/rendering.md, "What drew a page".
+ */
+import { hasSection, type Principal } from '@crombolo/api-management/domain'
+import {
+  DEVELOPER_REPORT_VERSION,
+  type DeveloperReport,
+  type ReportComponent,
+} from '@crombolo/common'
+import { ObjectTypes } from '@crombolo/core'
+import {
+  type Db,
+  describeRefFailure,
+  developerReport,
+  keepDeveloperReport,
+  resolveNodeRef,
+  type Workspace,
+  WorkspaceFileRepository,
+  WorkspaceRepository,
+} from '@crombolo/data'
+import type { DeveloperRenderResult } from '@crombolo/render'
+import type { CromboloConfig } from './config.ts'
+import type { RemoteContext } from './remote-context.ts'
+import { routeTable, write } from './route-table.ts'
+import { workspaceHeaderOf } from './workspace-header.ts'
+
+/** The capability a site answers `crombolo content inspect` under. */
+export const CONTENT_INSPECT = 'content-inspect'
+
+export const DEVELOPER_TOOLS_OFF =
+  'The developer tools are turned off on this site: CROMBOLO_DEVELOPER_TOOLS=true turns them on.'
+
+/** Why someone may ask for no report here; undefined where they may, of a page they may read. */
+export function developerToolsRefusal(
+  config: Pick<CromboloConfig, 'developerTools'>,
+  principal: Principal,
+): { code: string; title: string } | undefined {
+  if (!config.developerTools) return { code: 'turned-off', title: DEVELOPER_TOOLS_OFF }
+  if (!hasSection(principal, 'code'))
+    return { code: 'forbidden', title: 'Looking into what drew a page needs the Code permission.' }
+  return undefined
+}
+
+/** Marks each component whose file the workspace changed. */
+const withChanged = (
+  components: readonly ReportComponent[],
+  changed: ReadonlySet<string>,
+): ReportComponent[] =>
+  components.map((one) => ({
+    ...one,
+    ...(one.file && changed.has(one.file.replace(/^[^/]+/, 'components')) ? { changed: true as const } : {}),
+    children: withChanged(one.children, changed),
+  }))
+
+export interface DeveloperRenderAsked {
+  principal: Principal
+  page: { key: string; name: string; type: string; culture: string | null; url: string | null }
+  workspace?: Pick<Workspace, 'id' | 'key' | 'name'>
+}
+
+/**
+ * The report of a developer render, kept for whoever asked for it; undefined for a render that
+ * was not one. Its page carries `result.html`, and nothing of the report but its numbers.
+ */
+export async function keepReport(
+  db: Db,
+  result: DeveloperRenderResult,
+  { principal, page, workspace }: DeveloperRenderAsked,
+): Promise<DeveloperReport | undefined> {
+  const { drawn } = result
+  if (!drawn && result.status !== 'noTemplate') return undefined
+  const changed = workspace
+    ? new Set(
+        (await new WorkspaceFileRepository(db).changes(workspace.id, 'components/')).map(
+          ({ path }) => path,
+        ),
+      )
+    : undefined
+  const components = drawn?.components ?? []
+  const report: DeveloperReport = {
+    version: DEVELOPER_REPORT_VERSION,
+    id: crypto.randomUUID(),
+    made: new Date().toISOString(),
+    page,
+    workspace: workspace ? { key: workspace.key, name: workspace.name } : null,
+    status:
+      result.status === 'ok'
+        ? 'drawn'
+        : result.status === 'outcome' || result.status === 'noTemplate'
+          ? result.status
+          : 'failed',
+    ...(result.status === 'outcome'
+      ? {
+          outcome: {
+            status: result.outcome.status,
+            ...(result.outcome.location ? { location: result.outcome.location } : {}),
+          },
+        }
+      : {}),
+    ...(drawn?.error ? { error: drawn.error } : {}),
+    ms: Math.round((drawn?.ms ?? 0) * 100) / 100,
+    components: changed ? withChanged(components, changed) : components,
+  }
+  await keepDeveloperReport(db, principal.id, report)
+  return report
+}
+
+export interface DeveloperToolsOptions {
+  db: Db
+  config: CromboloConfig
+  /** Whether a person may see a workspace's preview. */
+  mayPreviewIn(workspace: Workspace, principal: Principal): Promise<boolean>
+  /** Draws a page's draft as a developer render; undefined where they may not read it. */
+  draw(
+    request: Request,
+    key: string,
+    asked: { principal: Principal; culture: string | null; workspace?: Workspace },
+  ): Promise<DeveloperReport | undefined>
+}
+
+export type DeveloperTools = ReturnType<typeof createDeveloperTools>
+
+export function createDeveloperTools(options: DeveloperToolsOptions) {
+  const { db, config } = options
+  const problem = (status: number, body: { code: string; title: string }) =>
+    Response.json({ status, ...body }, { status, headers: { 'cache-control': 'no-store' } })
+  const answer = (report: DeveloperReport) =>
+    Response.json(report, { headers: { 'cache-control': 'private, no-store' } })
+
+  return {
+    /** `POST …/environments/<env>/inspect/<page>`, for `crombolo content inspect`. */
+    routes: routeTable<RemoteContext>([
+      write('POST', 'inspect/:page', 'allowed', async ({ request, url, principal }, params) => {
+        const refusal = developerToolsRefusal(config, principal)
+        if (refusal) return problem(403, refusal)
+        const ref = params.page as string
+        const named = workspaceHeaderOf(request)
+        const workspace = named ? await new WorkspaceRepository(db).byKey(named) : undefined
+        if (
+          named &&
+          (!config.workspaces ||
+            workspace?.state !== 'open' ||
+            !(await options.mayPreviewIn(workspace, principal)))
+        )
+          return problem(404, { code: 'no-such-workspace', title: 'There is no such workspace' })
+        const resolved = await resolveNodeRef(db, [ObjectTypes.Document], ref, workspace?.id)
+        if (!resolved.ok)
+          return problem(404, { code: 'not-found', title: describeRefFailure(ref, resolved) })
+        const report = await options.draw(request, resolved.node.key, {
+          principal,
+          culture: url.searchParams.get('culture'),
+          ...(workspace ? { workspace } : {}),
+        })
+        return report
+          ? answer(report)
+          : problem(403, { code: 'forbidden', title: `You may not see "${ref}".` })
+      }),
+    ]),
+
+    /** `GET <backoffice>/crombolo/api/preview/report/<id>`: their own, while it is kept. */
+    async report(principal: Principal, id: string): Promise<Response> {
+      const refusal = developerToolsRefusal(config, principal)
+      if (refusal) return problem(403, refusal)
+      const report = await developerReport<DeveloperReport>(db, principal.id, id)
+      return report
+        ? answer(report)
+        : problem(404, { code: 'not-found', title: 'There is no such report' })
+    },
+  }
+}
