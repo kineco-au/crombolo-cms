@@ -553,7 +553,7 @@ are set once, in Settings, Analytics (story `626`; [`analytics.md`](analytics.md
   without it, the site's tool, counting for every website not left out. A website left out, a
   site with no tool counting, and a workspace's site answer every field `null`. A `Start-Item`
   that names no root is a `404`.
-- **What it holds:** the tool, its first ID (the site in Plausible), the script's absolute address
+- **What it holds:** the tool, its first ID (the site in Plausible, the measurement ID in Google Analytics), the script's absolute address
   on the CMS (`/crombolo/analytics/<hash>.js`, the script Crombolo's own pages load) and `banner`
   or `always`. Never a key, nor whether one is set.
 - **Who may read it:** as content, `enabled` and either `publicAccess` or the `Api-Key`; a refusal
