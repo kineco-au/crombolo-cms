@@ -3623,6 +3623,8 @@ export async function createServer(
     nodeState: core.schema.nodeState,
     onReverted: () => core.cache.invalidate(),
     check: () => sharedCheck,
+    workspaceOnly: () => config.mainWorkspaceOnly === true,
+    locked: () => contentLocked(config),
     gate: pluginGate,
   })
   const previewLinkPath = `${paths.pluginPath}/api/preview-link`

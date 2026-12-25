@@ -143,8 +143,8 @@ function coveringKind(
 }
 
 /** Where a workspace's pages stand, as coverage reads them: each one's chain, and its type. */
-function placesIn(db: Db, nodes: NodeRepository) {
-  const chainCache = new Map<number, string[]>()
+function placesIn(db: Db, nodes: NodeRepository, known?: ReadonlyMap<number, string[]>) {
+  const chainCache = new Map<number, string[]>(known)
 
   const chainOfNode = async (id: number): Promise<string[]> => {
     const known = chainCache.get(id)
@@ -219,15 +219,36 @@ export async function workspaceCoverage(
   plan: MergePlan,
   workflows?: readonly StoredWorkflow[],
 ): Promise<WorkspaceCoverage> {
-  const stored = workflows ?? (await readWorkflows(db))
-  const nodes = new NodeRepository(db, { workspace: workspace.id })
+  return coverageOf(db, plan, {
+    workspace: workspace.id,
+    scheduled: await new WorkspaceRepository(db).scheduled(workspace.id),
+    files: await new WorkspaceFileRepository(db).changes(workspace.id),
+    workflows,
+  })
+}
+
+/** The same of any plan and files: a workspace's, or a change being undone (story 833). */
+export async function coverageOf(
+  db: Db,
+  plan: Pick<MergePlan, 'pages' | 'pending'>,
+  held: {
+    workspace?: number
+    scheduled?: ReadonlyArray<{ key: string; name: string; nodeId: number }>
+    files: ReadonlyArray<{ path: string; base: string | null; now: string | null }>
+    workflows?: readonly StoredWorkflow[] | undefined
+    /** Where a node counts as standing, as one in the bin does where it came from. */
+    chains?: ReadonlyMap<number, string[]>
+  },
+): Promise<WorkspaceCoverage> {
+  const stored = held.workflows ?? (await readWorkflows(db))
+  const nodes = new NodeRepository(db, { workspace: held.workspace })
   const items = new Map<string, CoveredItem>()
   /** What the workspace holds of each item, read into its version. */
   const facts = new Map<string, unknown[]>()
   const fact = (key: string, value: unknown) => facts.set(key, [...(facts.get(key) ?? []), value])
   /** Each page's chains (where it stands, and where a move takes it) and its type. */
   const where = new Map<string, { chains: string[][]; typeAlias: string | undefined }>()
-  const { chainOfNode, aliasOfType, aliasOfNode } = placesIn(db, nodes)
+  const { chainOfNode, aliasOfType, aliasOfNode } = placesIn(db, nodes, held.chains)
   const note = (item: Omit<CoveredItem, 'does' | 'version'>, doing: CoveredDoing) => {
     const held = items.get(item.key) ?? { ...item, does: [], version: '' }
     if (!held.does.includes(doing)) held.does.push(doing)
@@ -251,7 +272,9 @@ export async function workspaceCoverage(
     if (kind !== 'page') continue
     const parent = page.parentKey ? (await nodes.byKey(page.parentKey))?.id : undefined
     where.set(key, {
-      chains: [[...(parent ? await chainOfNode(parent) : []), key]],
+      chains: [
+        held.chains?.get(page.nodeId) ?? [...(parent ? await chainOfNode(parent) : []), key],
+      ],
       typeAlias: await aliasOfType(page.contentTypeKey),
     })
   }
@@ -284,7 +307,7 @@ export async function workspaceCoverage(
   }
 
   // Story 665: a schedule set in it publishes or takes down later, so it counts as publishing.
-  for (const row of await new WorkspaceRepository(db).scheduled(workspace.id)) {
+  for (const row of held.scheduled ?? []) {
     fact(row.key, row)
     note({ kind: 'page', key: row.key, name: row.name }, 'publish')
     if (!where.has(row.key))
@@ -295,7 +318,7 @@ export async function workspaceCoverage(
   }
 
   // Story 673: its files of types and code, and of settings; an action module among them (story 722).
-  for (const change of await new WorkspaceFileRepository(db).changes(workspace.id)) {
+  for (const change of held.files) {
     const kind = workflowKindOfFile(change.path)
     if (!kind || isWorkflowKey(change.path)) continue
     const key = shownPath(change.path)

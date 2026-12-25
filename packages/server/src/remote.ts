@@ -1754,6 +1754,13 @@ export function createRemote(options: RemoteOptions): Remote {
         title: "That run brought an extension's content",
         detail: `It is put back by uninstalling ${run.packageName ?? 'the extension'}, with its content reverted.`,
       })
+    // Story 833: a change asks its own rights and workflows, which this route does not.
+    if (run && !['bundle', 'replace'].includes(run.changeKind ?? 'bundle') && !principal.isAdmin)
+      return problem(409, {
+        code: 'change-run',
+        title: 'That run is a change made here',
+        detail: 'It is undone with `crombolo revert`.',
+      })
     // A run that installed code or changed templates changes code back, which needs what it did.
     if (
       (installedCode(config, runId) || swappedSections(config, runId).includes('components')) &&

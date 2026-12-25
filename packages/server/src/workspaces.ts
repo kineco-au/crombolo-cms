@@ -603,11 +603,11 @@ const publishedAs = ({ merged, ...outcome }: Extract<WorkspaceMergeOutcome, { ok
 const endedAs = (how: LinkEnd) => (how === 'merged' ? 'published' : how)
 
 /** Story 642: the site's own workspace is Main, so no other may be called so. */
-const MAIN_NAME_TAKEN = "Main is the site's own workspace: choose another name."
+export const MAIN_NAME_TAKEN = "Main is the site's own workspace: choose another name."
 /** Story 729: a name another open workspace has. */
 const nameTaken = (name: string) =>
   `Another open workspace is called "${name}": choose another name.`
-const isMainName = (name: string) => name.trim().toLowerCase() === 'main'
+export const isMainName = (name: string) => name.trim().toLowerCase() === 'main'
 
 /** Story 678: a change goes between workspaces by a copy, and into Main only from a workspace. */
 const COPY_MAIN = 'A change is copied between workspaces, never to or from Main.'
@@ -959,7 +959,7 @@ function readsOf(db: Db, principal: Principal) {
 }
 
 /** Pages' places as permissions read them, by node: each one's ancestors' keys, then its own. */
-async function chainsOf(db: Db, nodeIds: Iterable<number>): Promise<Map<number, string[]>> {
+export async function chainsOf(db: Db, nodeIds: Iterable<number>): Promise<Map<number, string[]>> {
   const idsOf = (path: unknown) =>
     String(path ?? '')
       .split(',')
@@ -1040,7 +1040,11 @@ export async function mergeRefusals(
   principal: Principal,
   plan: MergePlan,
   workspace?: Pick<Workspace, 'id' | 'stagedChanges'>,
-  asked: { approved?: ApprovedActs } = {},
+  asked: {
+    approved?: ApprovedActs
+    /** Story 833: where a node counts as standing, as one in the bin does where it came from. */
+    chains?: ReadonlyMap<number, string[]>
+  } = {},
 ): Promise<string[]> {
   const out: string[] = []
   const approves = (key: string, act: 'publish' | 'unpublish') =>
@@ -1071,7 +1075,7 @@ export async function mergeRefusals(
     ...scheduled.map((row) => row.nodeId),
     ...[...byKey.values()].map((n) => n.id),
   ])
-  const chainOf = (nodeId: number) => chains.get(nodeId) ?? []
+  const chainOf = (nodeId: number) => asked.chains?.get(nodeId) ?? chains.get(nodeId) ?? []
   const may = (kind: ChangeKind, nodeId: number, acts: readonly ChangeAct[]) =>
     mayChangeAt(principal, kind, chainOf(nodeId), acts)
 
@@ -1212,7 +1216,12 @@ function filePlace(key: string): string {
 }
 
 /** The areas whose files are code, which a lock on the site's code keeps as they are (story 653). */
-const CODE_FILE_AREAS = new Set<ReturnType<typeof areaOfFile>>(['code', 'type', 'form', 'workflow'])
+export const CODE_FILE_AREAS = new Set<ReturnType<typeof areaOfFile>>([
+  'code',
+  'type',
+  'form',
+  'workflow',
+])
 
 const AREA_REFUSALS: Record<ReturnType<typeof areaOfFile>, string> = {
   type: 'You may not change the site’s types.',

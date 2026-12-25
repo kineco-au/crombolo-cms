@@ -308,6 +308,27 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
       title: 'Workspaces are not turned on for this site',
     })
   const noRoute = () => problem(404, { code: 'not-found', title: 'There is no such route' })
+  /** Story 833: an undo's answer, its refusal said with what is lacking or in the way. */
+  const undoAnswered = async (answered: Response) => {
+    if (answered.ok) return answered
+    const body = (await answered.json().catch(() => ({}))) as {
+      message?: string
+      refusals?: string[]
+      findings?: string[]
+      inTheWay?: Array<{ name: string; by: string | null }>
+    }
+    const items =
+      body.refusals ??
+      body.inTheWay?.map(({ name, by }) => (by ? `${name}: ${by}` : name)) ??
+      body.findings
+    const title = body.message ?? 'It cannot be reverted'
+    return problem(answered.status, {
+      code:
+        answered.status === 409 ? 'conflict' : answered.status === 404 ? 'not-found' : 'refused',
+      title: items?.length ? title.replace(/\.$/, '') : title,
+      ...(items?.length ? { detail: items.join(body.refusals ? ' ' : ', '), items } : {}),
+    })
+  }
   const isId = (value: string | undefined) => /^[0-9a-f-]{36}$/i.test(value ?? '')
 
   type Answer = (
@@ -433,6 +454,16 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
         }
       }),
     ),
+    // Story 833: what undoing it would do.
+    read(
+      'changes/:id/revert',
+      moving(async (_, { request, principal }, { id }) => {
+        if (!options.atLeast('content')) return options.notAtLevel('content', 'changes')
+        const routes = options.changeRoutes?.()
+        if (!isId(id) || !routes) return noRoute()
+        return undoAnswered(await routes.handle(request, principal, `/${id}/revert`))
+      }),
+    ),
     read(
       'changes/*rest',
       taking(() => noRoute()),
@@ -469,17 +500,7 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
         if (!options.atLeast('content')) return options.notAtLevel('content', 'changes')
         const routes = options.changeRoutes?.()
         if (!routes) return noRoute()
-        const answered = await routes.handle(request, principal, `/${id}/revert`)
-        if (answered.ok) return answered
-        const body = (await answered.json().catch(() => ({}))) as {
-          message?: string
-          blockers?: string[]
-        }
-        return problem(answered.status, {
-          code: answered.status === 409 ? 'conflict' : 'refused',
-          title: body.message ?? 'It cannot be reverted',
-          ...(body.blockers ? { items: body.blockers } : {}),
-        })
+        return undoAnswered(await routes.handle(request, principal, `/${id}/revert`))
       }),
     ),
     // Staging a site as a change is how one arrives, so a locked site takes it.

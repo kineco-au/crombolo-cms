@@ -367,7 +367,7 @@ describe(`changes (${dialectUnderTest})`, () => {
     expect(existsSync(left)).toBe(true)
   })
 
-  test('only an administrator reverts a change', async () => {
+  test('someone who may not change code does not revert a change to it', async () => {
     const { h, saveView } = await site()
     await saveView('/parts/heading.tsx', 'export default () => <h1>Hello</h1>\n')
     const edit = (await list(h))[0]?.id as string
