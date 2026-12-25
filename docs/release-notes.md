@@ -17,6 +17,19 @@ point at `docs/stories/`.
   *Upgrading:* a sign-in page that is in the recycle bin already, with a page outside the bin using it, stops the bin being
   emptied: restore it, or give the page another.
 
+- **A draft in Main no longer stops a scheduled workspace unsaid (817).** Saving a page in Main that a scheduled
+  workspace publishes asks first, in the words publishing over one does: *Save anyway* or *Cancel*. Saved anyway, the
+  workspace can't be published until someone settles it, and whoever scheduled it is told. You are asked once for a page,
+  and again after a new time or a publish. A draft in a language the workspace does not publish no longer stops it.
+  Agreeing, as you schedule, to publish a page's draft in Main covers that draft as it is: edited after, it stops the
+  workspace. `crombolo content update` says the same, with `--accept scheduled` to go ahead. No migration.
+  `docs/workspaces.md`, "In the way".
+- **Breaking: a program saving a draft in Main can now be refused with a `409` (817).** While a workspace is scheduled,
+  saving a draft of a page it publishes, in a language it publishes, is refused with `409` `ScheduledChange` in the
+  Management API, the remote protocol and the command line, as a change in its way is since 789. Send
+  `Crombolo-Accept: scheduled`, or give `--accept scheduled`, to go ahead. Saving and publishing in one request is not
+  refused for it. An agreement to publish a draft made as a workspace was scheduled before this release stands until that
+  draft is next edited.
 - **A restart leaves no finished process behind (818).** Each restart with a workspace open left one finished process on the
   container's list, which grew for as long as the container ran. A server now waits for its workspaces' and extensions'
   processes to end before it leaves, and kills any that has not within two seconds. `docs/operations.md`, "Restarting".

@@ -1282,7 +1282,8 @@ remote protocol, several workspaces together, a request's last approval and a he
 - **A page only touched** (saved with nothing changed, moved, reordered) is as Main has it. One in the
   recycle bin, or going there, is not made live; one put back (story `677`) is no part of the publish.
 - **A draft of Main's own** in a page the workspace changed is still asked about
-  (`publishes-shared-draft`). In a language the workspace did not change it is left as Main's.
+  (`publishes-shared-draft`), in the languages the publish makes live (story `817`). In a language the
+  workspace does not publish it is left as Main's, and asks nothing.
 - **A page beneath one that is not live** is published all the same, and is seen once the one above is.
 - **Publish is needed for each page that goes live,** and Unpublish for each that comes down, of
   whoever the publish is made as: the person publishing, or for an approval its sender, whose covered
@@ -1362,8 +1363,9 @@ what a scheduled one changes is warned of, then allowed.
 
 **What clashes** (`packages/content/src/scheduled-clash.ts`): the same field in the same language, a name,
 a place, who may see a page, live or not, an address both make, or a page one deletes that the other
-changes. The same value from both is in nobody's way, and neither is a draft in Main until it is
-published. Files (types, code, the dictionary, settings) clash where merging both would conflict.
+changes. The same value from both is in nobody's way. A draft in Main is in the way of a page the
+workspace publishes, in a language it publishes, in any field, as publishing the workspace publishes it
+too (story `817`). Files (types, code, the dictionary, settings) clash where merging both would conflict.
 
 - **Scheduled after one it clashes with,** it is refused with 409 and `conflicts`: each has an `id`, both
   values and whose the other is. The same request with `answers: { <id>: 'mine' | 'theirs' }` settles
@@ -1377,6 +1379,20 @@ published. Files (types, code, the dictionary, settings) clash where merging bot
 - **A change in Main in its way** is refused with 409 `ScheduledChange` before anything is written, naming in
   `scheduled` what and when, until told to go ahead. It is then made, and the scheduler told at once.
   Publishing another workspace, its dry run, the last approval of one and *Publish to Main* are the same.
+- **A draft in Main** (story `817`) that the scheduled one would publish is refused the same as it is
+  saved, naming the page and no field: a restored version, an import and a collected translation too.
+  A save published in the same request leaves no draft and is not asked, nor is one whose second step
+  publishes it (`askBeforeServing`). Saved anyway, the workspace can't be published until someone
+  settles it, and its scheduler is told. Whoever saved a draft of the page since the time was set, and
+  since it was last published, is not asked again, only the scheduler told: a new time, or a new
+  draft after a publish, asks again. The command line on the box is asked each time.
+- **An agreement to a draft** (`publishes-shared-draft`, accepted as it is scheduled) covers that draft
+  as it was. `go_live_accepted` holds it as `publishes-shared-draft:<page>@<event>`, the page's latest
+  event in Main then; edited since, it stops the workspace. Scheduling again, accepting it again,
+  agrees to the draft as it is. One kept before 0.113.0, by kind or by page without an event, and one
+  an approval or a release holds, stands for the draft as it is until the next edit, when the
+  checkpoint writes the event it was at. A scheduled one published before it that leaves the draft
+  moves its agreement on with it. No migration.
 - **Told to go ahead** by the header `Crombolo-Accept: scheduled`, `accept: ['scheduled']` where a body takes
   `accept`, or `--accept scheduled` at the command line. An administrator and a service account are asked as anyone is.
 - **To someone who may not open the scheduled one,** only who scheduled it and when is said, in every
