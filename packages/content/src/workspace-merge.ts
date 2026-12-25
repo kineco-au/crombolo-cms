@@ -447,6 +447,91 @@ export function fieldWords(field: string): string {
 /** Main's unpublished changes to a page that publishing a workspace publishes too. */
 export const SHARED_DRAFT = 'publishes-shared-draft'
 
+/** Story 817: an agreement to publish Main's draft of a page as it was, at its latest event. Pure. */
+export const draftAgreement = (key: string, event: number | null): string =>
+  `${SHARED_DRAFT}:${normaliseUuid(key)}@${event ?? ''}`
+
+const agreementsTo = (key: string, accepted: readonly string[]) => {
+  const named = `${SHARED_DRAFT}:${normaliseUuid(key)}@`
+  return accepted.filter((a) => a.startsWith(named))
+}
+
+/** Story 817: whether an agreement names the draft it was for. Pure. */
+export const namesDraft = (accepted: string): boolean =>
+  accepted.startsWith(`${SHARED_DRAFT}:`) && accepted.includes('@')
+
+/** Whether a finding was accepted, by its id or its kind; a draft of Main's only as it was agreed to. */
+function acceptedIn(plan: MergePlan, f: MergeFinding, accepted: readonly string[]): boolean {
+  if (f.key !== null && f.id.startsWith(`${SHARED_DRAFT}:`)) {
+    const named = agreementsTo(f.key, accepted)
+    const page = plan.pages.find((p) => normaliseUuid(p.page.key) === normaliseUuid(f.key ?? ''))
+    if (named.length > 0)
+      return named.includes(draftAgreement(f.key, page?.page.sharedHead ?? null))
+  }
+  return accepted.includes(f.id) || accepted.includes(f.id.split(':')[0] as string)
+}
+
+/**
+ * Story 817: what is accepted, as a time keeps it: each draft of Main's agreed to by the draft
+ * it is now, so an edit to it after is not. Pure.
+ */
+export function draftsNamed(plan: MergePlan, accepted: readonly string[]): string[] {
+  const named = plan.findings.flatMap((f) => {
+    if (f.key === null || !f.id.startsWith(`${SHARED_DRAFT}:`) || !acceptedIn(plan, f, accepted))
+      return []
+    const page = plan.pages.find((p) => normaliseUuid(p.page.key) === normaliseUuid(f.key ?? ''))
+    return [draftAgreement(f.key, page?.page.sharedHead ?? null)]
+  })
+  return [
+    ...new Set([
+      ...accepted.filter((a) => a !== SHARED_DRAFT && !a.startsWith(`${SHARED_DRAFT}:`)),
+      ...named,
+    ]),
+  ]
+}
+
+/** Story 817: what was accepted, with what is accepted now: a draft agreed to again is agreed to as it is. Pure. */
+export const acceptedAgain = (kept: readonly string[], asked: readonly string[]): string[] => [
+  ...new Set([
+    ...kept.filter(
+      (a) => !namesDraft(a) || !asked.some((b) => b === SHARED_DRAFT || a.startsWith(`${b}@`)),
+    ),
+    ...asked,
+  ]),
+]
+
+/**
+ * Story 817: agreements with the draft of a page as it was at `event` where none names one yet,
+ * one made before they did included; undefined where nothing changes. Pure.
+ */
+export function draftPinned(
+  accepted: readonly string[],
+  key: string,
+  event: number | null,
+): string[] | undefined {
+  if (agreementsTo(key, accepted).length > 0) return undefined
+  return [...accepted, draftAgreement(key, event)]
+}
+
+/** Story 817: an agreement to a draft moved on to `now`, where it was to the draft at `was`. Pure. */
+export function draftMoved(
+  accepted: readonly string[],
+  key: string,
+  was: number | null,
+  now: number | null,
+): string[] | undefined {
+  const named = agreementsTo(key, accepted)
+  if (named.length === 0) {
+    const plain = `${SHARED_DRAFT}:${normaliseUuid(key)}`
+    const agreed = accepted.some(
+      (a) => a === SHARED_DRAFT || (!namesDraft(a) && normaliseUuid(a) === plain),
+    )
+    return agreed ? draftPinned(accepted, key, now) : undefined
+  }
+  if (!named.includes(draftAgreement(key, was))) return undefined
+  return [...accepted.filter((a) => !named.includes(a)), draftAgreement(key, now)]
+}
+
 /** Whether a plan can go: no conflict, nothing pending that cannot, no blocking finding, and every other accepted. */
 export function mergeBlockers(plan: MergePlan, accepted: readonly string[]): string[] {
   const reasons = [
@@ -459,13 +544,7 @@ export function mergeBlockers(plan: MergePlan, accepted: readonly string[]): str
         : `"${c.name}": ${fieldWords(c.field)} was changed in both the workspace and its copy on ${c.site}.`,
     ),
     ...plan.pending.flatMap((p) => (p.conflict ? [p.conflict] : [])),
-    ...plan.findings
-      .filter(
-        (f) =>
-          f.blocking ||
-          (!accepted.includes(f.id) && !accepted.includes(f.id.split(':')[0] as string)),
-      )
-      .map((f) => f.says),
+    ...plan.findings.filter((f) => f.blocking || !acceptedIn(plan, f, accepted)).map((f) => f.says),
   ]
   return reasons
 }

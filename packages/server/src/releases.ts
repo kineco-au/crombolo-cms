@@ -6,7 +6,9 @@
  */
 import type { Principal } from '@crombolo/api-management/domain'
 import {
+  acceptedAgain,
   inReleaseWords,
+  namesDraft,
   type ScheduledConflict,
   valueHash,
   type WorkspaceMergeOutcome,
@@ -819,12 +821,12 @@ export function createReleases(options: ReleasesOptions) {
     return out
   }
 
-  const acceptedOf = (ready: readonly Ready[], more: readonly string[]) => [
-    ...new Set([
-      ...ready.flatMap((r) => r.approval?.accepted ?? r.workspace.goLive?.accepted ?? []),
-      ...more,
-    ]),
-  ]
+  // Story 817: a draft agreed to again is agreed to as it is now.
+  const acceptedOf = (ready: readonly Ready[], more: readonly string[]) =>
+    acceptedAgain(
+      ready.flatMap((r) => r.approval?.accepted ?? r.workspace.goLive?.accepted ?? []),
+      more,
+    )
 
   const answersOf = async (members: readonly Workspace[]) =>
     new Map(
@@ -1846,7 +1848,7 @@ export function createReleases(options: ReleasesOptions) {
           await times(tx).set(workspace.id, {
             ...time,
             holds: holds.get(workspace.id) as string,
-            accepted: approval ? approval.accepted : accepted,
+            accepted: (approval ? approval.accepted : accepted).filter((a) => !namesDraft(a)),
             main: main.get(workspace.id) as Awaited<ReturnType<typeof mainThen>>,
           })
           await times(tx).answer(workspace.id, clashes.answers.get(workspace.id) ?? [])

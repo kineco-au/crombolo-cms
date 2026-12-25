@@ -390,6 +390,16 @@ export class WorkspaceGoLiveRepository {
       .execute()
   }
 
+  /** Story 817: what this time accepts, as an agreement to a draft of Main's is named by it. */
+  async agreed(id: number, token: string, accepted: readonly string[]): Promise<void> {
+    await this.#db.q
+      .updateTable('workspace')
+      .set({ go_live_accepted: accepted.length > 0 ? JSON.stringify(accepted) : null })
+      .where('id', '=', id)
+      .where('go_live_token', '=', token)
+      .execute()
+  }
+
   /** Story 789: looked at on the next run, however lately it was: something came in its way. */
   async checkSoon(ids: readonly number[]): Promise<void> {
     if (ids.length === 0) return

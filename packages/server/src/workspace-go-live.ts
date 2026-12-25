@@ -8,7 +8,9 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { Principal } from '@crombolo/api-management/domain'
 import {
+  acceptedAgain,
   inReleaseWords,
+  namesDraft,
   type ScheduledConflict,
   type Touches,
   valueHash,
@@ -198,6 +200,8 @@ export interface GoLiveOptions {
   changedInMain(workspace: Workspace): Promise<string[]>
   /** What else stands in its way without trying it: a finding nobody accepted, a file that breaks. */
   inItsWay(workspace: Workspace, accepted: readonly string[]): Promise<string[]>
+  /** Story 817: what is accepted, as its time keeps it: each draft of Main's agreed to as it is now. */
+  named(workspace: Workspace, accepted: readonly string[]): Promise<string[]>
   /** Tries all of it out, and writes nothing. */
   rehearse(
     workspace: Workspace,
@@ -860,9 +864,10 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
         throw new RequestRefused(GO_LIVE_SAID.cannot, 409, [
           'It was changed after it was approved: open it to change, and send it again.',
         ])
+      // Story 817: a draft agreed to again is agreed to as it is now.
       const accepted = approval
-        ? approval.accepted
-        : [...new Set([...(workspace.goLive?.accepted ?? []), ...(asked.accept ?? [])])]
+        ? approval.accepted.filter((a) => !namesDraft(a))
+        : acceptedAgain(workspace.goLive?.accepted ?? [], asked.accept ?? [])
       for (const person of [principal, setter]) {
         const refused = await options.refusals(workspace, person, approval)
         if (refused.length > 0) throw new RequestRefused(GO_LIVE_SAID.notEvery, 403, refused)
@@ -908,6 +913,7 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
       const together = await triedAfter([{ workspace, answers }], before, setter, accepted)
       if (together) throw new RequestRefused(GO_LIVE_SAID.cannot, 409, [together])
       if (asked.rehearse) return { outcome: met.outcome }
+      const agreed = await options.named(workspace, accepted)
       // Settled, it is not what was approved.
       if (approval && given.length > 0) {
         await options.reopen(principal, workspace)
@@ -934,7 +940,7 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
           at: asked.at,
           by: principal.id,
           holds,
-          accepted,
+          accepted: agreed,
           tried: asked.at.getTime() - now.getTime() <= TRIED_BEFORE_MS,
           main,
         })

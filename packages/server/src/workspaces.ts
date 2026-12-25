@@ -24,6 +24,7 @@ import {
 import {
   type CoveredWrite,
   type DocumentOperations,
+  draftsNamed,
   type ElementOperations,
   fieldWords,
   inReleaseWords,
@@ -1822,6 +1823,7 @@ export function createWorkspacesApi(
         ...((await merging.waiting?.(one)) ?? []),
       ]
     },
+    named: async (one, accepted) => draftsNamed(await mergingHere().preview(one), accepted),
     // Story 789: only tried out here: what it is in the way of is looked at by its time.
     rehearse: (one, principal, accepted, approval) =>
       goingAhead(() =>
