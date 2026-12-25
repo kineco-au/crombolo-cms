@@ -10,6 +10,7 @@ import {
   type AfterPort,
   type AfterRun,
   afterScope,
+  linesHere,
   onceAnswered,
   unlistedInterception,
 } from '@crombolo/render'
@@ -39,6 +40,8 @@ interface Asked {
   sends: HeldSends | undefined
   asker: AfterAsker | undefined
   dropped: (() => void) | undefined
+  /** What that code writes, where it is looked into (story 803). */
+  lines: ReturnType<typeof linesHere>
 }
 
 export interface AftersOptions {
@@ -128,7 +131,8 @@ class RequestAfters {
 
   portFor(asker: AfterAsker | undefined): AfterPort {
     return {
-      ask: (run, dropped) =>
+      ask: (run, dropped) => {
+        const lines = linesHere()
         this.afters.ask({
           of: this,
           run,
@@ -136,7 +140,10 @@ class RequestAfters {
           sends: heldSends(),
           asker,
           dropped,
-        }),
+          lines,
+        })
+        lines?.recorder.asked()
+      },
     }
   }
 
@@ -275,6 +282,13 @@ export class Afters {
   /** Runs one to its end, or to its time's. Never rejects. */
   async run(asked: Asked): Promise<void> {
     this.#waiting.delete(asked)
+    const { lines } = asked
+    if (!lines) return this.#run(asked)
+    const { recorder, ...here } = lines
+    await recorder.after(() => this.#run(asked), here)
+  }
+
+  async #run(asked: Asked): Promise<void> {
     const { of, sends } = asked
     const { timeoutMs, letGo } = this.options
     const stop = new AbortController()
@@ -364,6 +378,7 @@ export class Afters {
       if (of.waiting.length === 0 && !of.running) this.settled(of)
       references.add(of.reference)
       dropped?.()
+      asked.lines?.recorder.dropped()
     }
     if (why === 'limit') {
       this.#droppedCount += all.length

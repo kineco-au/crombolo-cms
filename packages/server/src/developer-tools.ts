@@ -10,12 +10,14 @@ import {
   type ReportComponent,
   type ReportData,
   type ReportDrawing,
+  type ReportLogs,
   type ReportProperty,
   type ReportRoute,
 } from '@crombolo/common'
 import { normaliseUuid, ObjectTypes } from '@crombolo/core'
 import {
   ContentTypeRepository,
+  changeDeveloperReport,
   type Db,
   describeRefFailure,
   developerReport,
@@ -25,7 +27,12 @@ import {
   WorkspaceFileRepository,
   WorkspaceRepository,
 } from '@crombolo/data'
-import type { DeveloperRenderResult, LanguageVersion } from '@crombolo/render'
+import {
+  type DeveloperRenderResult,
+  type LanguageVersion,
+  type LineRecorder,
+  lineText,
+} from '@crombolo/render'
 import type { CromboloConfig } from './config.ts'
 import { postsOf } from './post-activity.ts'
 import type { RemoteContext } from './remote-context.ts'
@@ -65,6 +72,45 @@ const withChanged = (
 
 const drawingsIn = (components: readonly ReportComponent[]): ReportDrawing[] =>
   components.flatMap((one) => [...one.drawings, ...drawingsIn(one.children)])
+
+/** What a page logged, each line by the innermost component of it that the report lists. */
+function pageLogs(lines: LineRecorder, components: readonly ReportComponent[]): ReportLogs {
+  const listed = new Set(drawingsIn(components).map(({ id }) => id))
+  const logs = lines.logs(lineText)
+  return {
+    ...logs,
+    lines: logs.lines.map(({ drawings = [], ...line }) => {
+      const drawing = drawings.find((id) => listed.has(id))
+      return { ...line, ...(drawing === undefined ? {} : { drawing }) }
+    }),
+  }
+}
+
+/** A report as it is kept, with what its page writes. */
+export interface ReportedPage {
+  person: string
+  report: DeveloperReport
+  lines: LineRecorder
+  /** What `lines.changes` was as it was last kept. */
+  kept: number
+}
+
+/** Keeps a page's report again, with `more` and what has been logged since; nothing where neither is. */
+export async function keepReported(
+  db: Db,
+  page: ReportedPage,
+  more?: Partial<DeveloperReport>,
+): Promise<void> {
+  const { changes } = page.lines
+  if (!more && changes === page.kept) return
+  page.kept = changes
+  page.report = {
+    ...page.report,
+    ...more,
+    logs: pageLogs(page.lines, page.report.components),
+  }
+  await changeDeveloperReport(db, page.person, page.report)
+}
 
 /** Says what the type of each page and block drawn is called. */
 async function nameTypes(
@@ -136,6 +182,8 @@ export interface DeveloperRenderAsked {
   workspace?: Pick<Workspace, 'id' | 'key' | 'name'>
   /** The page's languages and their addresses, which its head should link to. */
   versions?: readonly LanguageVersion[]
+  /** What its code and Crombolo wrote as it was drawn. */
+  lines: LineRecorder
   route?: ReportRoute
 }
 
@@ -146,8 +194,8 @@ export interface DeveloperRenderAsked {
 export async function keepReport(
   db: Db,
   result: DeveloperRenderResult,
-  { principal, page, workspace, versions = [], route }: DeveloperRenderAsked,
-): Promise<DeveloperReport | undefined> {
+  { principal, page, workspace, versions = [], lines, route }: DeveloperRenderAsked,
+): Promise<ReportedPage | undefined> {
   const { drawn } = result
   if (!drawn && result.status !== 'noTemplate') return undefined
   const changed = workspace
@@ -159,6 +207,7 @@ export async function keepReport(
     : undefined
   const components = drawn?.components ?? []
   await nameTypes(db, components, workspace)
+  const kept = lines.changes
   const report: DeveloperReport = {
     version: DEVELOPER_REPORT_VERSION,
     id: crypto.randomUUID(),
@@ -184,11 +233,14 @@ export async function keepReport(
     ms: Math.round((drawn?.ms ?? 0) * 100) / 100,
     components: changed ? withChanged(components, changed) : components,
     ...(drawn?.data ? { data: await withEveryProperty(db, drawn.data, page, workspace) } : {}),
+    logs: pageLogs(lines, components),
     ...(result.status === 'ok' ? { head: await reportHead(db, result.html, versions) } : {}),
     ...(route ? { route } : {}),
   }
   await keepDeveloperReport(db, principal.id, report)
-  return report
+  const reported = { person: principal.id, report, lines, kept }
+  lines.keep = () => keepReported(db, reported)
+  return reported
 }
 
 export interface DeveloperToolsOptions {
