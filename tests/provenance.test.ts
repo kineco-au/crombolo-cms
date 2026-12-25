@@ -22,13 +22,13 @@ import {
   repositoryVisibility,
   signPathWithKey,
   sourceAllowed,
-  sourceOf,
   verifyPackage,
   verifyProvenance,
   verifyProvenanceWith,
   writeNpmTarball,
 } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
+import { sourceOf } from '../packages/server/src/sigstore.ts'
 import { command } from './support/command.ts'
 
 const FIXTURES = join(import.meta.dir, 'fixtures', 'sigstore')

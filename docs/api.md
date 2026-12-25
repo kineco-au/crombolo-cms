@@ -236,7 +236,8 @@ offered here: that is a CI job's, with `crombolo bundle sign`.
 
 A result's `state` is `signed`, `unsigned`, `invalid` (the signature does not
 check out), `local`, `vouched` (the host applied it, story 319), or **`unchecked`**: Sigstore's public trusted root, fetched
-through TUF at most hourly and cached, could not be had and none was cached.
+through TUF at most hourly and cached, could not be had and none was cached, or the code that
+checks a Sigstore signature, loaded at the first one (story `821`), could not be loaded.
 `provenanceProblem` refuses `invalid` and `unchecked` under every policy; an
 `unchecked` bundle is worth trying again, an `invalid` one is not. Nothing
 throws. `VerifyProvenanceOptions.trustedRoot` takes a trusted root of the

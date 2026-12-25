@@ -1176,7 +1176,8 @@ says what an install would. A signature that does not check out (the digest, the
 signature, the certificate, the log entry, or a claim that disagrees with the
 certificate) is always refused, never treated as unsigned. One whose signature
 could not be checked at all, because Sigstore's trusted root could not be
-fetched and none was cached, is `unchecked` (story 244): refused too, under
+fetched and none was cached, or its checks could not be loaded (story 821),
+is `unchecked` (story 244): refused too, under
 every policy, and shown as *Couldn't be checked right now*, since trying again
 later may succeed.
 

@@ -7,12 +7,10 @@
  * "Signing a bundle".
  */
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { join, relative, sep } from 'node:path'
-import { bundleFromJSON, type SerializedBundle } from '@sigstore/bundle'
-import { X509Certificate } from '@sigstore/core'
-import { TrustedRoot } from '@sigstore/protobuf-specs'
-import { toSignedEntity, toTrustMaterial, Verifier } from '@sigstore/verify'
+import type { SerializedBundle } from '@sigstore/bundle'
+import type { TrustedRoot } from '@sigstore/protobuf-specs'
+import { laterPart } from './later-part.ts'
 import {
   type KeyPair,
   type PublicKey,
@@ -28,23 +26,21 @@ export const PROVENANCE_FILE = 'provenance.json'
 /** What the signed statement says it is about. */
 export const PROVENANCE_PREDICATE = 'https://crombolo.dev/bundle-provenance/v1'
 
-const GITHUB_ISSUER = 'https://token.actions.githubusercontent.com'
+type Sigstore = typeof import('./sigstore.ts')
+/** Only a bundle signed in CI needs it (story 821). */
+const sigstorePart = laterPart('The signature checks', () => import('./sigstore.ts'))
 
 /**
- * Loaded by name: their type declarations need packages a site does not
+ * Loaded by name: its type declarations need packages a site does not
  * install, so a site that type-checks its own components would fail on them.
  */
 const SIGSTORE = 'sigstore'
-const SIGSTORE_TUF = '@sigstore/tuf'
 interface SigstoreModule {
   attest(
     payload: Buffer,
     payloadType: string,
     options?: { timeout?: number },
   ): Promise<SerializedBundle>
-}
-interface TufModule {
-  getTrustedRoot(options: { cachePath: string; forceCache?: boolean }): Promise<TrustedRoot>
 }
 const IN_TOTO = 'application/vnd.in-toto+json'
 /**
@@ -53,16 +49,6 @@ const IN_TOTO = 'application/vnd.in-toto+json'
  * refused as a duplicate entry (0.58.0's release).
  */
 const SIGSTORE_TIMEOUT_MS = 60_000
-
-/** Fulcio's certificate extensions: what GitHub said about the job that signed. */
-const OID = {
-  issuer: '1.3.6.1.4.1.57264.1.8',
-  workflow: '1.3.6.1.4.1.57264.1.9',
-  repository: '1.3.6.1.4.1.57264.1.12',
-  commit: '1.3.6.1.4.1.57264.1.13',
-  ref: '1.3.6.1.4.1.57264.1.14',
-  run: '1.3.6.1.4.1.57264.1.21',
-} as const
 
 /** Where a signed bundle was built, as its certificate says. */
 export interface ProvenanceSource {
@@ -104,8 +90,8 @@ export interface ProvenanceFile {
 }
 
 /**
- * `unchecked`: Sigstore's trusted root could not be had, so the signature was not
- * checked either way (story 244). Refused like `invalid`, and worth trying again.
+ * `unchecked`: Sigstore's trusted root or its checks could not be had, so the signature
+ * was not checked either way (stories 244, 821). Refused like `invalid`, and worth trying again.
  * `vouched`: the host applied it, having authenticated it itself (story 319).
  */
 export type ProvenanceState = 'signed' | 'unsigned' | 'invalid' | 'unchecked' | 'local' | 'vouched'
@@ -241,38 +227,6 @@ function statement(digest: string): Buffer {
   )
 }
 
-function extensionText(cert: X509Certificate, oid: string): string | undefined {
-  const extension = cert.extension(oid)
-  return extension?.valueObj.subs?.[0]?.value.toString('utf8')
-}
-
-const leafOf = (bundle: SerializedBundle): X509Certificate | undefined => {
-  const material = bundle.verificationMaterial as Record<string, unknown>
-  const raw =
-    (material.certificate as { rawBytes?: string } | undefined)?.rawBytes ??
-    (material.x509CertificateChain as { certificates?: Array<{ rawBytes: string }> } | undefined)
-      ?.certificates?.[0]?.rawBytes
-  return raw ? X509Certificate.parse(Buffer.from(raw, 'base64')) : undefined
-}
-
-/** What the certificate says about the job that signed; undefined when it is not one. */
-export function sourceOf(bundle: SerializedBundle): ProvenanceSource | undefined {
-  const cert = leafOf(bundle)
-  if (!cert) return undefined
-  const repositoryUri = extensionText(cert, OID.repository)
-  const commit = extensionText(cert, OID.commit)
-  const ref = extensionText(cert, OID.ref)
-  if (!repositoryUri || !commit || !ref) return undefined
-  return {
-    issuer: extensionText(cert, OID.issuer) ?? '',
-    repository: repositoryUri.replace(/^https:\/\/github\.com\//, ''),
-    ref,
-    commit,
-    workflow: extensionText(cert, OID.workflow) ?? '',
-    run: extensionText(cert, OID.run) ?? null,
-  }
-}
-
 function linksFor(source: ProvenanceSource, bundle: SerializedBundle): ProvenanceLinks {
   const repo = `https://github.com/${source.repository}`
   const tag = source.ref.startsWith('refs/tags/') ? source.ref.slice('refs/tags/'.length) : null
@@ -377,6 +331,8 @@ export async function signPackage(
     throw new Error(
       `${visibility === undefined ? 'GitHub Actions did not say whether this repository is public' : `This repository is ${visibility}`}: signing records its name, the workflow, the tag or branch and the commit in Sigstore's public log, for good. Pass --public-log to sign anyway.`,
     )
+  // Before anything is signed, since the public log keeps what is.
+  const { sourceOf } = await sigstorePart()
   const { attest } = (await import(SIGSTORE)) as SigstoreModule
   const digest = packageDigest(dir)
   const signature = await attest(statement(digest), IN_TOTO, { timeout: SIGSTORE_TIMEOUT_MS })
@@ -413,28 +369,8 @@ export interface ProvenanceSeams {
   verifySignature?: SignatureCheck
   /** Stands in for fetching Sigstore's public trusted root. */
   publicRoot?: () => Promise<TrustedRoot>
-}
-
-let publicRoot: { at: number; root: Promise<TrustedRoot> } | undefined
-const ROOT_FOR_MS = 60 * 60_000
-
-/** Sigstore's public trusted root, fetched through TUF at most hourly, falling back to its cache. */
-function publicTrustedRoot(): Promise<TrustedRoot> {
-  if (!publicRoot || Date.now() - publicRoot.at > ROOT_FOR_MS) {
-    const cachePath = join(
-      Bun.env.XDG_CACHE_HOME ?? join(homedir(), '.cache'),
-      'crombolo',
-      'sigstore',
-    )
-    const root = (import(SIGSTORE_TUF) as Promise<TufModule>).then(({ getTrustedRoot }) =>
-      getTrustedRoot({ cachePath }).catch(() => getTrustedRoot({ cachePath, forceCache: true })),
-    )
-    publicRoot = { at: Date.now(), root }
-    root.catch(() => {
-      publicRoot = undefined
-    })
-  }
-  return publicRoot.root
+  /** Stands in for loading Sigstore's checks. */
+  sigstore?: () => Promise<Sigstore>
 }
 
 const invalid = (reason: string, digest?: string): ProvenanceResult => ({
@@ -448,7 +384,8 @@ const invalid = (reason: string, digest?: string): ProvenanceResult => ({
  * certificate against the trusted root, that GitHub Actions signed it, and that
  * `provenance.json` claims what the certificate says. Unsigned when there is no
  * `provenance.json`; invalid, with the reason, when anything disagrees;
- * unchecked when the trusted root could not be fetched and none is cached.
+ * unchecked when the trusted root could not be fetched and none is cached, or
+ * Sigstore's checks could not be loaded.
  */
 export function verifyProvenance(
   dir: string,
@@ -499,14 +436,24 @@ export async function verifyProvenanceWith(
   if (!provenance.signature)
     return { state: 'signed', digest, key, ...(pkg ? { package: pkg } : {}) }
 
+  let sigstore: Sigstore
+  try {
+    sigstore = await (seams.sigstore ?? sigstorePart)()
+  } catch (error) {
+    return {
+      state: 'unchecked',
+      reason: error instanceof Error ? error.message : String(error),
+      digest,
+    }
+  }
   let check = seams.verifySignature
   if (!check) {
     let root: TrustedRoot
     try {
       root =
         options.trustedRoot !== undefined
-          ? TrustedRoot.fromJSON(options.trustedRoot)
-          : await (seams.publicRoot ?? publicTrustedRoot)()
+          ? sigstore.trustedRootFrom(options.trustedRoot)
+          : await (seams.publicRoot ?? sigstore.publicTrustedRoot)()
     } catch (error) {
       return {
         state: 'unchecked',
@@ -514,11 +461,7 @@ export async function verifyProvenanceWith(
         digest,
       }
     }
-    check = (signature) => {
-      new Verifier(toTrustMaterial(root)).verify(toSignedEntity(bundleFromJSON(signature)), {
-        extensions: { issuer: GITHUB_ISSUER },
-      })
-    }
+    check = (signature) => sigstore.checkSignature(signature, root)
   }
   let signed: Buffer
   try {
@@ -549,7 +492,7 @@ export async function verifyProvenanceWith(
   if (subject?.digest?.sha256 !== hexOf(digest))
     return invalid('the signature is for a different bundle', digest)
 
-  const source = sourceOf(provenance.signature)
+  const source = sigstore.sourceOf(provenance.signature)
   if (!source) return invalid('the certificate names no GitHub repository', digest)
   const claimed = provenance.source
   for (const key of ['repository', 'ref', 'commit'] as const)
