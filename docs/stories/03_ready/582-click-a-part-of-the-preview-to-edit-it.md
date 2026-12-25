@@ -43,11 +43,22 @@ Taken as defaults, not asked:
 - **What an editor may not open** is left out by the server, not hidden.
 - ***Head*** links to the fields that set it.
 
+## Design
+
+Drawn and approved by the maintainer, 2026-12-25, with its words: <https://claude.ai/artifact/18jWhBsXGk16iUtA15iVZz>.
+
+- The *Page tools* switch is to the left of *Fit browser* in the preview's bar.
+- *Pick from page* is on when *Edit* opens. Off, the page's links and buttons work.
+- A block's fields show under its path, as Home / Products / Sourdough.
+- A part from another page is named above the editor, with a button that opens that page in the panel.
+- Someone who may only read the page sees its fields read-only, with no *Save*.
+- On a phone the panel is at the bottom.
+
 ## Plan
 
 1. **Prove the hardest part first:** the page's editor inside the panel, opened at a given field, tab and nested block. If
    it needs changes to the fork, tell the maintainer before going on.
-2. **A design board,** approved before the rest is built.
+2. **The design** is approved, above. Bring any change to it back to the maintainer.
 3. **Mark the fields,** in Main and in a workspace.
 4. **The *Edit* tab and click to open,** by mouse and keyboard, following the language, the workspace and links clicked.
 5. ***Data* and *Head* for editors,** and the new name.
