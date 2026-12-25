@@ -3636,7 +3636,7 @@ crombolo content history show /Home 1042 --diff
 What drew a page: its components, their files, props and times. Changes nothing.
 
 ```
-crombolo content inspect <page> [--profile <profile>] [--env <env>] [--workspace <workspace>] [--culture <culture>] [--components]
+crombolo content inspect <page> [--profile <profile>] [--env <env>] [--workspace <workspace>] [--culture <culture>] [--components] [--head]
 ```
 
 | Argument | Type | What it is |
@@ -3647,6 +3647,7 @@ crombolo content inspect <page> [--profile <profile>] [--env <env>] [--workspace
 | `--workspace` | string | As this workspace has it, by its name or key. |
 | `--culture` | string | In this language. |
 | `--components` | boolean | The components that drew it, which is the default. |
+| `--head` | boolean | What its head says, and what is missing from it. |
 
 For example:
 
@@ -3654,6 +3655,7 @@ For example:
 crombolo content inspect /Home
 crombolo content inspect /Home --workspace "Spring sale"
 crombolo content inspect /Home --profile production -o json
+crombolo content inspect /Home --head
 ```
 
 **Output** (single, with `-o json`):
@@ -3688,6 +3690,19 @@ crombolo content inspect /Home --profile production -o json
   - `changed` (boolean)
   - `drawings` (array of string)
   - `children` (array of string)
+- `head` (object)
+  - `missing` (array of object)
+    - `kind` (string)
+    - `culture` (string)
+    - `name` (string)
+    - `line` (integer)
+    - `column` (integer)
+    - `by` (integer)
+  - `entries` (array of object)
+    - `kind` (string)
+    - `name` (string)
+    - `value` (string)
+    - `by` (integer)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
 

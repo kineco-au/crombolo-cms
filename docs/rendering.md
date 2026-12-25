@@ -1905,6 +1905,26 @@ one: Main's preview and a workspace's.
 - **The outline** is round everything between a component's markers, which may be text or several elements, in a closed shadow
   root at the end of `<html>`. A part that arrives later is found as it arrives.
 
+### What a page's head says
+
+A page's title, description and sharing tags are in its head, where a preview does not show them. A report has them as
+`head` (story 807), in *Head*, a tab of the panel, and in `crombolo content inspect <page> --head`:
+
+- **What it holds:** the title, the description, the canonical address, the addresses of the page's other languages
+  (`hreflang`), sharing tags (`og:`, `twitter:` and Open Graph's other names) and structured data (`application/ld+json`) by
+  its types. Each has the component that wrote it, a link to its file in the panel.
+- **What is missing** comes first: no title, no description, no canonical address, a language of the page with no link to
+  it, and structured data that does not parse, with the line it stops at, counted from the first line with something on it.
+  One that is empty is missing. Nothing is judged for its length or its words.
+- **A page's languages** are those it is published in with an address, as [`<SeoHead>`](seo.md) offers them, and only where
+  there are two or more. A link counts by its `hreflang`, by a broader one (`en` for `en-US`) where no other of the page's
+  languages could be meant, or by its address. `x-default` names no language.
+- **Read from the page as it was drawn** (`packages/server/src/report-head.ts`), by Bun's HTML parser and not from what a
+  component was given: what is in a comment, a script, a `<template>` or the body is not in the head, and an element no head
+  may hold, such as a `<div>`, ends it, as it does in a browser. What the site's middleware changes afterwards is not seen.
+- **Who wrote it** is the nearest component round the tag. A tag a page hands to its layout as plain markup is the layout's, one
+  `<SeoHead>` writes is that of the component that uses it, and one a function wrote that is no component is its caller's.
+
 `packages/server/src/developer-page.ts` has the page's side; `packages/backoffice-host/plugin/developer-tools*.js` the panel's,
 a tool of it being one entry of `TOOLS`.
 

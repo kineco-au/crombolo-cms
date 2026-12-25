@@ -1431,7 +1431,7 @@ permissions are checked, and each is audited as theirs.
 | `crombolo media folder new <path>` | makes the folders along the path that are missing, and nothing when they are all there |
 | `crombolo media access show\|set <item>` | who can see and change it, as its Permissions dialog does ([`rendering.md`](rendering.md#protected-media)) |
 | `crombolo content show <page> --references` | what uses a page |
-| `crombolo content inspect <page> [--workspace <name>] [--culture <code>]` | what drew its draft: components, files, props and times. Needs Code, and the developer tools on ([`rendering.md`](rendering.md#what-drew-a-page)) |
+| `crombolo content inspect <page> [--head] [--workspace <name>] [--culture <code>]` | what drew its draft: components, files, props and times; with `--head`, what its head says and what is missing from it. Needs Code, and the developer tools on ([`rendering.md`](rendering.md#what-drew-a-page)) |
 
 - **An item** is named by its path (`/Gallery/hero.jpg`) or its key, on a hosted site
   too: the routes resolve the path there.
