@@ -306,6 +306,7 @@ it.
 | `832` | A publish says how many live pages each loss affects (queued for 0.113.0) | should | M | in progress | — |
 | `833` | Whoever may publish a change may undo it (queued for 0.113.0) | should | L | in progress | — |
 | `834` | A site bundle staged again keeps edits made in its workspace (queued for 0.113.0) | should | L | in progress | — |
+| `835` | The code a workspace needs goes in as it is published | should | XL | ready | — |
 
 ### Epic T — Types and templates
 
