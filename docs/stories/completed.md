@@ -451,6 +451,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `805` | How an address was answered | could | S | done | 799, 800 |
 | `802` | What a preview's posts did | should | M | done | 800 |
 | `804` | What a page cost to draw | could | M | done | 799, 800 |
+| `806` | A page's problems in one list | could | M | done | 799, 800 |
 
 ### Epic P — The command line
 
