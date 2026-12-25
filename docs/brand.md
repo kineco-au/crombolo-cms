@@ -15,8 +15,7 @@ chosen so text on them clears WCAG AA (`tests/brand-exports.test.ts`).
 | --- | --- |
 | `favicon.svg` | The back office tab icon, and `faviconSvg` in `crombolo/branding` |
 | `logo-header.svg` | The back office header, and `logoSvg` in `crombolo/branding` |
-| `logo-header-dark.svg` | The same with cream lettering: the header in the dark, the sign-in page and dialog, and `logoDarkSvg` |
-| `cromboloni.svg` | The pastry that rises on the sign-in page |
+| `logo-header-dark.svg` | The same with cream lettering: the header in the dark, the sign-in page, and `logoDarkSvg` |
 | `logo-surface.svg` | The same logo where Umbraco shows its alternative logo |
 | `icon-mark.js` | The mark in one colour, served in place of the Umbraco icon in the icon registry |
 | `backdrop.svg` | The backdrop of the client's own sign-in and error screens, with the mark as a watermark |
@@ -82,16 +81,24 @@ High contrast stays Umbraco's own.
 
 ### The sign-in
 
-The sign-in page (story 808) is a dark sky in bands with a cromboloni rising in it, and the dialog
-shown when a session ends is a card of the same dark, with the logo and no pastry. Both are the same
-in the light, dark and system themes; High contrast has plain colours and no picture. They share
-`plugin/sign-in/sunrise.js`. The bands are CSS, so the page is readable before the pastry has loaded,
-or without it. The tokens are in `theme.css`.
+The sign-in page (story 808) is a dark sky with concentric circles rising from the bottom edge and the
+form a little above the middle, and the dialog shown when a session ends is a card of the same dark,
+with no circles. Both are the same in the light, dark and system themes; High contrast and forced
+colours have plain colours and no circles. They share `plugin/sign-in/sunrise.js`, whose tokens are in
+`theme.css`.
+
+The circles are CSS and hidden from screen readers: `circles()` and `circlesStyles`, for any element
+that fills a page. One rule places them at every size:
+
+- the innermost rises 31% of the window's height, or its shorter side less 424px where that is more,
+  and never over 53%;
+- its radius is 135px, 14% of the width and 65% of that rise together;
+- the others' radii are 1.233, 1.55 and 1.917 times it.
 
 | Token | Value | Role |
 | --- | --- | --- |
 | `--crombolo-sunrise-sky` | `#28120a` | The page's ground, and the dialog's card |
-| `--crombolo-sunrise-band-one` to `-band-four` | `#36190c`, `#46210f`, `#5c2c14`, `#7d3d1c` | The bands, lighter towards the pastry |
+| `--crombolo-sunrise-band-one` to `-band-four` | `#36190c`, `#46210f`, `#5c2c14`, `#7d3d1c` | The circles, lighter towards the innermost |
 | `--crombolo-sunrise-ink` | `#fff3e2` | Text, links and the focus ring |
 | `--crombolo-sunrise-field` | `#3a2216` | A field |
 | `--crombolo-sunrise-line` | `#c39a80` | A field's edge, and an identity provider's button's |

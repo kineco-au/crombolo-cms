@@ -14,12 +14,6 @@ The sign-in page (`packages/backoffice-host/assets/login.js`) is a card on a pla
 shown when a session ends (`plugin/sign-in/sign-in-dialog.js`, story 291) is a white box laid out like
 it. Four alternatives were drawn on 2026-12-24, and the maintainer chose the fourth.
 
-## State
-
-Taken out of 0.111.0 on 2026-12-24 until the picture was settled, which it was on 2026-12-25. The page, the
-dialog, their tests and docs are on the local branch `story-808`, with a pastry that now goes. Its browser
-tests have not been run.
-
 ## Design
 
 Approved by the maintainer, 2026-12-25, with its words: <https://claude.ai/artifact/WRDWdgrFxBtYEHpCdyYrLF>, artboards 71 to 74. They replace every
@@ -72,14 +66,30 @@ The pages for approving a command-line sign-in, an agent or a push are story `81
 - [ ] The dialog has the new card and logo, with today's words and its one *Sign in* button, waiting
       and not completed included. Signing in from it leaves the page underneath as it was.
 - [ ] A person with two-factor, and one who signs in with an identity provider, sign in as before.
-- [ ] At a phone's width, in a short window and at 200% zoom, every field and button can be reached and
+- [x] At a phone's width, in a short window and at 200% zoom, every field and button can be reached and
       nothing covers them.
-- [ ] Text and controls meet WCAG AA on every band of the sky they stand on. High contrast
+- [x] Text and controls meet WCAG AA on every band of the sky they stand on. High contrast
       has no circles.
-- [ ] The page is dark and readable before its script has loaded. No pastry is left in the code.
+- [x] The page is dark and readable before its script has loaded. No pastry is left in the code.
 - [ ] Password managers fill the page as before.
 - [ ] Nothing on either names Umbraco (`tests/branding.test.ts`, `sign-in-dialog.browser.ts`).
 - [ ] Browser tests for the page and the dialog, `docs/brand.md`, release notes.
+
+## Implementation
+
+- **Shared, in `plugin/sign-in/sunrise.js`:** `circles()` with `circlesStyles`, `logo()`, `markContrast()` and
+  `sunriseStyles` (fields, buttons, words). The tokens are `--crombolo-sunrise-*` in `theme.css`.
+- **The circles** are one CSS disc and its shadows, placed by one rule at every size (`docs/brand.md`, "The
+  sign-in"), which is within a few per cent of the drawings. They stay with the window when a long form scrolls.
+- **The page** (`assets/login.js`): the form stands a little above the middle, as drawn, and scrolls when a window
+  is too short for it. The labels lose their required asterisk, which the drawings do not have; the fields are
+  still required.
+- **Before its script, or without scripts,** the page is dark with light words and the light-lettered logo.
+- **The dialog** (`sign-in-dialog.js`): the card and the logo. How it signs in is untouched.
+- **High contrast and forced colours** have no circles. A light forced palette gets the dark-lettered logo.
+- **The focus ring** is the text's cream: the terracotta drawn is 2.3:1 on the lightest band.
+- **Gap:** an identity provider's button has no logo of the provider's, as drawn for Microsoft: a provider is
+  given to the page as a name and an address only.
 
 ## Notes
 
