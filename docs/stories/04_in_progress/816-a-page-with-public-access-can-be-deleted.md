@@ -61,17 +61,41 @@ Not covered: unpublishing a sign-in page, which leaves visitors no way in too.
 
 ## Acceptance criteria
 
-- [ ] A page with a public access rule is deleted, with its rule: from the tree, from the recycle bin, by
+- [x] A page with a public access rule is deleted, with its rule: from the tree, from the recycle bin, by
       emptying it, within a branch, by publishing a workspace, and through the API.
-- [ ] A page used as another's sign-in or no-access page can be neither deleted nor moved to the recycle bin, and the
+- [x] A page used as another's sign-in or no-access page can be neither deleted nor moved to the recycle bin, and the
       refusal names the pages that use it, in the back office, the API and the command line.
-- [ ] A restricted page is not restored while its sign-in or no-access page is in the bin, and the refusal says so.
-- [ ] A bin holding a page that one outside it uses is not emptied, and nothing in it is removed.
-- [ ] A workspace whose rule names a page Main has since removed says so before it is published.
-- [ ] Removing an extension, undoing an import and replacing the site's content leave no page without its sign-in page.
+- [x] A restricted page is not restored while its sign-in or no-access page is in the bin, and the refusal says so.
+- [x] A bin holding a page that one outside it uses is not emptied, and nothing in it is removed.
+- [x] A workspace whose rule names a page Main has since removed says so before it is published.
+- [x] Removing an extension, undoing an import and replacing the site's content leave no page without its sign-in page.
 - [ ] `crombolo recycle-bin empty` and `restore`, here and with `--profile`, give the same reasons.
-- [ ] No page becomes public because another was removed.
-- [ ] Other servers stop applying a deleted rule at once.
+- [x] No page becomes public because another was removed.
+- [x] Other servers stop applying a deleted rule at once.
 - [ ] `crombolo content delete`, which moves a page to the recycle bin, here and with `--profile`, does the same and gives the same reason.
 - [ ] Tests on SQLite and Postgres for each way of deleting.
-- [ ] Release notes.
+- [x] Release notes.
+
+## Implementation
+
+- **The check** is `packages/data/src/repositories/access-pages.ts`: a page in the tree needs its sign-in and no-access pages in
+  the tree, one in the recycle bin needs them not deleted. `DocumentRepository` asks it by default in every removal, restore
+  and move out of the bin, inside the tree lock. `docs/data-model.md` describes it.
+- **The rule goes with its page** in `deleteNodeRows`, with an instruction to the other servers. Pages deleted together have their
+  rules taken first, as a sign-in page may go before the page that uses it.
+- **Refusals** are a 409 with the pages named. Someone who may not open one reads "another page".
+- **Workspaces:** two findings that cannot be accepted, `access-page-used` and `access-page-gone`, in the preview and at the merge.
+- **Undoing an import** is refused by its check, before anything is put back, `--force` or not.
+- **Replacing the content** asks once the file's pages and rules are in, so the file may give a page another sign-in page.
+- **Removing an extension** asks before anything of it goes. If a page comes to use one of its pages while it is being removed, its
+  pages stay and the message says so.
+- **Setting a rule** that names a page in the recycle bin is refused as one that is not there: it would leave no way in.
+- **`crombolo recycle-bin empty`** deletes its pages as one, before the media: refused, it deletes neither.
+
+Gaps:
+
+- **`crombolo content delete` and `recycle-bin empty` have no `--profile`,** and no remote route, so those parts of two criteria are
+  not built. Here, both give the reasons; `recycle-bin restore --profile` does too, with the exit code of a conflict.
+- **Two binned pages that are each other's sign-in page** cannot be restored one at a time, only as a selection.
+- **An ordinary import** may still bring a rule naming a page in the recycle bin.
+- **Not run:** Postgres, and the new test in `tests/browser/document-actions.browser.ts`.
