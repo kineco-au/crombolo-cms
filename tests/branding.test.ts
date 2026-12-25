@@ -110,12 +110,33 @@ describe('the colour scheme', () => {
 })
 
 describe('the logos', () => {
-  /** The disc and the arcs set into it, as every file draws them. */
   const DISC = '<circle cx="200" cy="388.5" r="116.75"'
-  const ARCS = /<path transform="matrix\(0\.025 0 0 -0\.025 75 516\)" d="([^"]+)"/
+  /** The layers, drawn round 0,0 and placed on the disc. */
+  const LAYERS =
+    /<g transform="translate\(200 388\.5\) scale\(1\.1675\)" fill="none">((?:<path [^>]*\/>)+)<\/g>/g
+  const LOGOS = [
+    'logo-header.svg',
+    'logo-surface.svg',
+    'logo-header-dark.svg',
+    'logo-surface-dark.svg',
+  ]
+  const [CREAM, GOLD] = ['#fdebd4', '#f7b765']
+
+  /** The one mark a file draws: each layer as its shape, thickness and colour. */
+  const layersOf = async (file: string) => {
+    const svg = await Bun.file(file).text()
+    expect([file, svg.includes(DISC)]).toEqual([file, true])
+    const marks = [...svg.matchAll(LAYERS)]
+    expect([file, marks.length]).toEqual([file, 1])
+    return [
+      ...(marks[0]?.[1] ?? '').matchAll(/ d="([^"]+)" stroke="([^"]+)" stroke-width="(\d+)"/g),
+    ].map(([, d, colour, width]) => ({ d, colour, width }))
+  }
+  const shapes = (layers: { d?: string; width?: string }[]) =>
+    layers.map(({ d, width }) => ({ d, width }))
 
   test('carry the brand colours and no trace of the Umbraco-era blue', async () => {
-    for (const file of ['logo-header.svg', 'logo-surface.svg', 'favicon.svg']) {
+    for (const file of [...LOGOS, 'favicon.svg']) {
       const svg = await Bun.file(`${BRANDING_DIR}/${file}`).text()
       expect([file, svg.includes(`${DISC} fill="#cb6f48"/>`)]).toEqual([file, true])
       // The two blues the marks used before.
@@ -125,34 +146,63 @@ describe('the logos', () => {
 
   test('draw the wordmark as shapes, so no font decides what it looks like', async () => {
     // A favicon and a currentColor icon cannot rely on a webfont being there.
-    for (const file of ['logo-header.svg', 'logo-surface.svg', 'favicon.svg', 'backdrop.svg']) {
+    for (const file of [...LOGOS, 'favicon.svg', 'backdrop.svg']) {
       const svg = await Bun.file(`${BRANDING_DIR}/${file}`).text()
       expect([file, svg.includes('<text')]).toEqual([file, false])
     }
   })
 
-  test('draw the same disc and arcs, the backdrop, icon and site template included', async () => {
+  test('draw one three-layer mark, wherever the full one is drawn', async () => {
     // Several files draw this mark and nothing generates them, so the only thing
     // stopping the shape drifting in one of them is this comparison.
-    const files = [
-      'logo-header.svg',
-      'logo-surface.svg',
-      'favicon.svg',
-      'backdrop.svg',
-      // The registry icon, served in place of Umbraco's roundel.
-      'icon-mark.js',
-    ].map((file) => `${BRANDING_DIR}/${file}`)
-    files.push('sites/crombolo-demo/components/shared/logo.tsx')
-    const marks = await Promise.all(
-      files.map(async (file) => {
-        const svg = await Bun.file(file).text()
-        return [file, svg.includes(DISC), ARCS.exec(svg)?.[1]] as const
-      }),
-    )
-    const arcs = marks[0]?.[2]
-    expect(arcs).toBeTruthy()
-    for (const [file, disc, d] of marks) expect([file, disc, d]).toEqual([file, true, arcs])
+    const full = await layersOf(`${BRANDING_DIR}/logo-header.svg`)
+    expect(full.map((layer) => layer.colour)).toEqual([CREAM, GOLD, CREAM])
+    for (const file of [
+      ...LOGOS.map((logo) => `${BRANDING_DIR}/${logo}`),
+      'sites/crombolo-demo/components/shared/logo.tsx',
+      'packages/server/src/holding-page-built-in.ts',
+    ])
+      expect([file, await layersOf(file)]).toEqual([file, full])
+    // One colour: every layer is cut out of the disc.
+    for (const name of ['backdrop.svg', 'icon-mark.js']) {
+      const layers = await layersOf(`${BRANDING_DIR}/${name}`)
+      expect([name, shapes(layers)]).toEqual([name, shapes(full)])
+      expect([name, layers.map((layer) => layer.colour)]).toEqual([name, ['#000', '#000', '#000']])
+    }
   })
+
+  test('draw two thicker layers in the tab icon, where three blur together', async () => {
+    expect(await layersOf(`${BRANDING_DIR}/favicon.svg`)).toEqual([
+      { d: 'M50.53 45.50A68 68 0 1 1 50.53 -45.50', colour: CREAM, width: '24' },
+      { d: 'M25.27 22.75A34 34 0 1 1 25.27 -22.75', colour: GOLD, width: '22' },
+    ])
+  })
+
+  test('stand alone: no address, and no id another drawing on the page could have', async () => {
+    for (const name of [...LOGOS, 'favicon.svg', 'backdrop.svg', 'icon-mark.js']) {
+      const svg = await Bun.file(`${BRANDING_DIR}/${name}`).text()
+      expect([name, /\b(?:href|src)\s*=|font-family/.test(svg)]).toEqual([name, false])
+      const ids = [...svg.matchAll(/<\w+ id="([^"]+)"/g)].map(([, id]) => id as string)
+      expect([name, ids.filter((id) => !id.startsWith('crombolo-'))]).toEqual([name, []])
+    }
+  })
+
+  test('leave the old arcs drawn nowhere in the repository', () => {
+    const OLD_ARCS = ['M4285', '8205'].join(' ')
+    const skipped = new Set(['node_modules', 'dist', 'docs/stories'])
+    const drawn: string[] = []
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = join(dir, entry.name)
+        if (entry.name.startsWith('.') || skipped.has(entry.name) || skipped.has(path)) continue
+        if (entry.isDirectory()) walk(path)
+        else if (/\.(?:svg|[jt]sx?|css|html|md|json)$/.test(entry.name))
+          if (readFileSync(path, 'utf8').includes(OLD_ARCS)) drawn.push(path)
+      }
+    }
+    for (const dir of ['packages', 'sites', 'docs', 'scripts', 'tests']) walk(dir)
+    expect(drawn).toEqual([])
+  }, 30_000)
 })
 
 describe('the section Umbraco calls Packages', () => {
