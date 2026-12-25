@@ -62,7 +62,7 @@ import {
   loadDraftNode,
 } from './adapters/documents.ts'
 import { refuseHeadersAfter } from './after.ts'
-import { type ActionPost, runPosted } from './form-posts.ts'
+import { type ActionPost, type PostAsks, postAsks, runPosted } from './form-posts.ts'
 import { requestCookies } from './middleware.ts'
 import { revivedNode } from './scratch-pages.ts'
 import { formSigningSecret } from './signing.ts'
@@ -175,6 +175,8 @@ export interface ChildAct {
   /** The workspace's name, as the action is told it. */
   workspace: string
   revision: string
+  /** Story 802: whether the post is watched, and so told what its form asks. */
+  watched?: true
 }
 
 /** What an action answered, as plain values. */
@@ -197,6 +199,8 @@ export interface ChildActed {
   cookies?: Array<[string, string, CookieOptions]>
   /** Story 725: what the action did not perform, for the node to log and list. */
   intercepted?: InterceptedOperation[]
+  /** What the form of a watched post asks. */
+  asks?: PostAsks
 }
 
 export interface ChildRender {
@@ -648,6 +652,7 @@ const drawEmail: DrawEmail = async (alias, props) =>
 /** Story 724: one of the workspace's own actions, run for a post its site took. */
 async function act(message: ChildAct) {
   const intercepted: InterceptedOperation[] = []
+  let asks: PostAsks | undefined
   const answer = (said: Omit<ChildActed, 'type' | 'id'>) => {
     try {
       send({
@@ -655,11 +660,13 @@ async function act(message: ChildAct) {
         id: message.id,
         ...said,
         ...(intercepted.length > 0 ? { intercepted } : {}),
+        ...(asks ? { asks } : {}),
       })
     } catch {
       send({
         type: 'acted',
         id: message.id,
+        ...(asks ? { asks } : {}),
         status: 'error',
         error: `The action ${message.action} answered something other than plain values, which a workspace that changed its views cannot send back.`,
       })
@@ -675,6 +682,7 @@ async function act(message: ChildAct) {
     if (!action && message.action !== KEEP_ENTRIES_ACTION) return answer({ status: 'missing' })
     // Story 742: checked against its own forms, and its entry kept by the node that took the post.
     const said = (message.post && (await views.formsFor(workspace, cache))) ?? NO_FORMS
+    if (message.watched) asks = postAsks(said, message.post)
     const posts = {
       said,
       cache,

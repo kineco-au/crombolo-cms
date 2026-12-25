@@ -3,6 +3,7 @@
  * developer render makes, and how a value a component was given is written in it.
  * docs/rendering.md, "What drew a page".
  */
+import type { ReportPost } from './developer-activity.ts'
 import type { MiddlewareStage } from './middleware.ts'
 import type { ReportHead } from './report-head.ts'
 import { namesASecret } from './secret-names.ts'
@@ -200,6 +201,8 @@ export interface DeveloperReport {
   ms: number
   components: ReportComponent[]
   data?: ReportData
+  /** What the posts of the page's newest preview did, newest first: added as it is read, never kept. */
+  activity?: ReportPost[]
   route?: ReportRoute
   /** What its head says (story 807); absent where no page was drawn. */
   head?: ReportHead

@@ -1925,6 +1925,7 @@ one: Main's preview and a workspace's.
 - **Data** (story 801) is what the page was given, with where each value came from, the language, the visitor, the settings read
   and the dictionary items, those with no words in the page's language marked. With a block selected in the tree it is that
   block's values and its settings; with a list of blocks, each one's.
+- **Activity** is what the preview's posts did ([`actions.md`](actions.md), "What a preview's posts did").
 - **Route** is how the page's address was answered, and what a visitor there is sent (story 805).
 - ***Pick from page*** selects the component under a click, and the page's own links and buttons do nothing. ***Select on
   hover*** selects the one under the pointer and leaves them working. Each turns the other off.
@@ -1937,7 +1938,7 @@ one: Main's preview and a workspace's.
 - **On, the page carries** its markers and one script, `/crombolo/developer-tools.js`, with its report's id and the back
   office's origin: a file, so a strict `script-src 'self'` holds. It and the panel talk by `postMessage`, each checking the
   other's exact origin and window, so the preview may be on another origin. The page sends its report's id and, for a
-  component pointed at or picked, its number and rectangle, and nothing of its content.
+  component pointed at or picked, its number and rectangle, that an island posted to an action, and nothing of its content.
 - **The outline** is round everything between a component's markers, which may be text or several elements, in a closed shadow
   root at the end of `<html>`. A part that arrives later is found as it arrives.
 

@@ -13,7 +13,7 @@ import {
   type ReportProperty,
   type ReportRoute,
 } from '@crombolo/common'
-import { ObjectTypes } from '@crombolo/core'
+import { normaliseUuid, ObjectTypes } from '@crombolo/core'
 import {
   ContentTypeRepository,
   type Db,
@@ -27,6 +27,7 @@ import {
 } from '@crombolo/data'
 import type { DeveloperRenderResult, LanguageVersion } from '@crombolo/render'
 import type { CromboloConfig } from './config.ts'
+import { postsOf } from './post-activity.ts'
 import type { RemoteContext } from './remote-context.ts'
 import { reportHead } from './report-head.ts'
 import { routeTable, write } from './route-table.ts'
@@ -236,9 +237,12 @@ export function createDeveloperTools(options: DeveloperToolsOptions) {
           culture: url.searchParams.get('culture'),
           ...(workspace ? { workspace } : {}),
         })
-        return report
-          ? answer(report)
-          : problem(403, { code: 'forbidden', title: `You may not see "${ref}".` })
+        if (!report) return problem(403, { code: 'forbidden', title: `You may not see "${ref}".` })
+        const activity = await postsOf(db, principal, {
+          workspace: workspace?.key ?? '',
+          page: normaliseUuid(resolved.node.key),
+        })
+        return answer({ ...report, activity })
       }),
     ]),
 
@@ -250,6 +254,18 @@ export function createDeveloperTools(options: DeveloperToolsOptions) {
       return report
         ? answer(report)
         : problem(404, { code: 'not-found', title: 'There is no such report' })
+    },
+
+    /** `GET <backoffice>/crombolo/api/preview/activity`: what their own preview's posts did. */
+    async activity(
+      principal: Principal,
+      at: { workspace: string; visit: string | undefined },
+    ): Promise<Response> {
+      const refusal = developerToolsRefusal(config, principal)
+      if (refusal) return problem(403, refusal)
+      const { workspace, visit } = at
+      const posts = await postsOf(db, principal, { workspace, ...(visit ? { visit } : {}) })
+      return Response.json({ posts }, { headers: { 'cache-control': 'private, no-store' } })
     },
   }
 }

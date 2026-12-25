@@ -35,6 +35,11 @@ point at `docs/stories/`.
   it came from: its language, a fallback or a default. Below are the language, the visitor, the settings read and each dictionary
   item, marking those with no words in the page's language. A block selected in the tree shows its own values. `crombolo content
   inspect <page> --data` prints the same. `docs/rendering.md`, "What drew a page".
+- **What a preview's posts did (802).** *Activity*, in the developer tools, lists each form and action you posted from the preview:
+  what it was sent, what it answered and which fields it refused, what was not performed, and the temporary records and jobs it
+  made. `crombolo content inspect <page> --activity` prints the same. Only your own, only while the tools are on, and gone with
+  the preview's temporary records. A password is never kept, and a sensitive answer reads *Withheld* to someone who may not
+  see one. No migration. `docs/actions.md`, "What a preview's posts did".
 - **What a page's head says (807).** *Head*, a tab of the developer tools, lists a page's title, description, canonical address,
   the addresses of its other languages, sharing tags and structured data, each with the component that wrote it, and first what is
   missing: any of the first three, a language with no link to it, and structured data that does not parse, with the line it stops

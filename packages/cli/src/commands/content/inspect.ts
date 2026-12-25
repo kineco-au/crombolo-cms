@@ -11,12 +11,14 @@ export default class ContentInspect extends BaseCommand {
     'what drew a page: its components, their files, props and times, and its data'
   static override description = [
     'Draws the page’s draft as preview does, for a visitor who is not signed in, and lists the components that drew it, nested as they sit on the page. One drawn many times in a list is one line with its count, and the first’s props. A prop or a property whose name reads as a password, token, secret or credential is withheld.',
+    '--activity lists what you posted from your newest preview of it with the developer tools on, newest first: what each form or action was sent, what it answered, what was not performed, and the temporary records and jobs it made. A sensitive answer is withheld from someone who may not see one.',
     'It needs Code, and a site with the developer tools on: in development they are, and elsewhere CROMBOLO_DEVELOPER_TOOLS=true turns them on.',
   ].join('\n\n')
   static override examples = [
     '<%= config.bin %> content inspect /Home',
     '<%= config.bin %> content inspect /Home --data',
     '<%= config.bin %> content inspect /Home --workspace "Spring sale"',
+    '<%= config.bin %> content inspect /Home --activity',
     '<%= config.bin %> content inspect /Home --profile production -o json',
     '<%= config.bin %> content inspect /Home --head',
     '<%= config.bin %> content inspect /Home --route',
@@ -36,6 +38,7 @@ export default class ContentInspect extends BaseCommand {
       summary:
         'the values it and its blocks were given, where each came from, and what else it read',
     }),
+    activity: Flags.boolean({ summary: 'what the posts of your newest preview of it did' }),
     head: Flags.boolean({ summary: 'what its head says, and what is missing from it' }),
     route: Flags.boolean({
       summary: 'how its address was answered, and what a visitor there is sent',
@@ -149,6 +152,41 @@ export default class ContentInspect extends BaseCommand {
             description: 'culture is the language the words are in, null for none',
           },
         ],
+      },
+      {
+        name: 'activity',
+        type: 'array',
+        optional: true,
+        description: 'what the posts of your newest preview of it did, newest first',
+        items: {
+          type: 'object',
+          fields: [
+            { name: 'id', type: 'string' },
+            { name: 'at', type: 'string' },
+            { name: 'name', type: 'string', description: 'the form, or the action' },
+            { name: 'action', type: 'string' },
+            { name: 'page', type: 'string', nullable: true },
+            { name: 'answer', type: 'string', description: 'accepted, refused or threw' },
+            { name: 'status', type: 'integer' },
+            {
+              name: 'location',
+              type: 'string',
+              optional: true,
+              description: 'an object where withheld or cut',
+            },
+            {
+              name: 'message',
+              type: 'string',
+              optional: true,
+              description: 'an object where withheld or cut',
+            },
+            { name: 'errors', type: 'array' },
+            { name: 'sent', type: 'array' },
+            { name: 'intercepted', type: 'array', description: 'what was not performed' },
+            { name: 'made', type: 'array', description: 'its temporary records' },
+            { name: 'queued', type: 'array', description: 'its jobs, by name' },
+          ],
+        },
       },
       {
         name: 'head',
