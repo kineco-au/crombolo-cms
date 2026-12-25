@@ -203,10 +203,11 @@ At `<backoffice>/crombolo/api/changes`, for people with Content:
 | | |
 | --- | --- |
 | `GET /` `?skip&take` | the changes, newest first: kind (`publish`, `edit`, `bundle`, `replace`, `revert`, `outside`), name, who, when, how many files and pages |
-| `GET /{id}` | one: each file with its text before and after, each page and what it did, and a direct edit's page saves counted |
+| `GET /{id}` | one: each file with its text before and after, each page and what it did, and a direct edit's page saves counted; reverted, `undone` `{ id, by, at }`. `?undo=true` adds `mayUndo`, for the person asking |
 | `GET /versions?path=` | a file's versions: each change that touched it |
 | `GET /{id}/compare?path=` | that change's version of the file against the file now |
-| `POST /{id}/revert` `{ toWorkspace? }` | puts it back, as a change of its own (an administrator) |
+| `GET /{id}/revert` | what undoing it would do, for the person asking, changing nothing: `items` (each with what it `becomes`: `back`, `bin` or `removed`), `covered`, `inWorkspace`, `mayChoose`, `inTheWay`, `says`, `notBack` ([below](#who-may-revert-story-833)) |
+| `POST /{id}/revert` `{ toWorkspace?, name?, inWorkspace? }` | puts it back, as a change of its own, or in a workspace: `{ revertId, workspace?, notBack }`, or `{ revertId: null, undoWorkspace: { key, name }, notBack }` |
 | `POST /check` `{ since?, all? }` | checks what the site shares as a whole (below) |
 
 ### Main checked since a change (story 406)
@@ -335,7 +336,7 @@ files go back to their text before the change, synced and written as a publish's
 is refused where a later change, still applied, touched the same file or page, naming
 them; a later change since reverted no longer stands in the way. With `toWorkspace`, the
 work is reopened as a workspace holding the change's files and pages as it left them,
-to carry on with and publish again. An applied bundle is reverted with `crombolo content
+to carry on with and publish again; it belongs to whoever reverted it, and `name` names it. An applied bundle is reverted with `crombolo content
 revert`.
 
 A revert is whole or not at all (story 608): its pages, its files and its record are one
@@ -349,6 +350,45 @@ page had when the change came is put back on top, unpublished, and none of it go
 Every step is a new version, so what the change wrote stays in the page's history. A
 change from before migration 123 says only whether the page was live: its revert
 publishes or unpublishes every language, with the content the change found.
+
+It also puts back where a page was, the order of the pages beside it, and a page the change moved
+to the recycle bin that has since been deleted for good, made again under its own key (story 833).
+A page it moved or deleted goes back to its own place among those beside it; one changed
+before 0.113.0, or deleted straight in Main, goes last, as its place was not kept.
+It is refused, 409, where one of its pages was moved, deleted or restored since, the page it goes
+back under is gone, or the pages beside it were sorted since.
+
+### Who may revert (story 833)
+
+Whoever may publish everything in the change may revert it, on the rights they hold now. There is
+no setting. `change-undo.ts` describes the revert as the plan a publish reads, what the change did
+and what putting it back does, and asks publishing's own checks of it: `mergeRefusals` for each page
+(start nodes, languages, folder and per-user limits), `fileRefusals` for each file and definition.
+A page in the recycle bin counts as where it goes back to. Lacking one, the answer is 403
+`{ message, refusals }`, in the words a publish refuses with, before anything else about it is said.
+The rights and what is in the way are asked again under the locks, before anything is written.
+
+- An agent or a command-line token needs its own grants as well as its person's, as for a publish.
+- A change that replaced the site's content, or that holds something other than pages, media,
+  Library items, blueprints and files, is reverted by an administrator only.
+- On a site whose code is locked, only an administrator reverts a change to code.
+- `POST runs/{id}/revert`, which undoes an import, refuses a change made here to anyone but an
+  administrator: it is reverted here instead.
+
+### Reverted in a workspace (story 833)
+
+Where a workflow covers anything in it, or Main takes changes only from a workspace
+(`mainWorkspaceOnly`), the revert of anyone but an administrator is put in a new workspace of theirs,
+*Undo <name>*, and nothing in Main changes until that is published. An administrator reverts at once
+unless they send `inWorkspace: true`, which anyone may. It holds each page at its earlier values, what
+the change made as moved to the recycle bin, what it moved there as brought back, the earlier place
+and order, and each file and definition as it was. If any of it is refused, the workspace is discarded.
+
+- **Not held, and named in `notBack`:** a draft a page had on top of its live version (it stays in
+  the page's history), and a schedule the change set, whose earlier times no change records.
+- **A file no workspace holds** (a workflow, a member type) refuses it, 409, naming the file.
+- `toWorkspace` is refused, 409, where the revert is put in a workspace.
+- Publishing that workspace is a change of its own: the first one stays *Published* in the list.
 
 ## Between sites
 

@@ -205,6 +205,18 @@ them (story `619`).
   button and the publish preview follow it, and the preview lists the same refusals a
   publish would (`refusals`).
 
+### Undoing a change (story 833)
+
+- **Whoever may publish everything in a change may undo it,** on the rights they hold now: each page,
+  file and definition is asked as the table below says. Lacking one, they are refused and told which.
+- **What undoing does is asked too:** a page the change made goes to the recycle bin, which needs Delete, and
+  one it moved needs Move at both places.
+- **Where a workflow covers any of it, or Main takes changes only from a workspace,** the undo is put in a
+  workspace, to send or publish. An administrator may undo it at once.
+- **An agent** needs its own grants as well as its person's.
+
+[Changes](changes.md#who-may-revert-story-833) has the rest.
+
 ### A release (story 790)
 
 - **Made, renamed and deleted** by anyone with *Site*. The *Releases* area only shows the tab.

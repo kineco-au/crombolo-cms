@@ -2105,7 +2105,8 @@ published is checked together by `changes check --since <change>` (story `406`,
 - **A plugin's verb** acts under an environment with `onSite` and `siteFlags` from
   `@crombolo/cli/plugin`.
 - **The routes** are the remote protocol's `workspaces` (`workspaces`, `workspaces/{key}/…`,
-  the back office's workspace routes for the person), `changes/{id}` and `changes/{id}/revert`,
+  the back office's workspace routes for the person), `changes/{id}` and `changes/{id}/revert`
+  (`GET` says what it would do, story 833),
   and `PUT changes?check=true`, which says what applying a change would do and changes nothing.
 
 ## In the back office (story 384)

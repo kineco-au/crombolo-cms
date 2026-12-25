@@ -56,19 +56,43 @@ Drawn and approved by the maintainer, 2026-12-25, with its words: <https://claud
 
 ## Acceptance criteria
 
-- [ ] Someone who holds every right that publishing the change would need, for each page, file and definition in it, may
+- [x] Someone who holds every right that publishing the change would need, for each page, file and definition in it, may
       undo it, with or without `toWorkspace`. An administrator still may.
-- [ ] Someone lacking one is refused, and told what they lack.
-- [ ] Everything else about an undo stands: whole or not at all, and refused where something later touched the same
+- [x] Someone lacking one is refused, and told what they lack.
+- [x] Everything else about an undo stands: whole or not at all, and refused where something later touched the same
       things.
-- [ ] With `toWorkspace`, the reopened workspace belongs to whoever undid it.
-- [ ] The history names the person who did it. An agent acting for someone is held to that person's rights and to its
+- [x] With `toWorkspace`, the reopened workspace belongs to whoever undid it.
+- [x] The history names the person who did it. An agent acting for someone is held to that person's rights and to its
       own grants, and is named as one.
-- [ ] Where a workflow covers anything in it, or Main takes changes only from a workspace, the undo opens a workspace
+- [x] Where a workflow covers anything in it, or Main takes changes only from a workspace, the undo opens a workspace
       holding everything as it was before the change, and nothing in Main changes until that is published.
-- [ ] An administrator may undo at once in either case, or choose the workspace, in the back office, the API and
+- [x] An administrator may undo at once in either case, or choose the workspace, in the back office, the API and
       `crombolo revert`.
-- [ ] The *Undo* button is as the approved design, offered only to those who may.
-- [ ] `crombolo revert`, in a site's own folder and with `--profile`, follows the same rule and gives the same refusal,
+- [x] The *Undo* button is as the approved design, offered only to those who may.
+- [x] `crombolo revert`, in a site's own folder and with `--profile`, follows the same rule and gives the same refusal,
       with `-o json`, and a test runs it as someone who may and someone who may not.
 - [ ] `docs/changes.md` and `docs/permissions.md` say who may, with tests on SQLite and Postgres and release notes.
+
+The last waits for Postgres, which runs in CI. The browser test (`tests/browser/change-undo.browser.ts`) has not run.
+
+## Implementation
+
+- **`packages/server/src/change-undo.ts`** reads a change as what undoing it writes, and describes that, with what
+  publishing it did, as the plan a publish reads. `mergeRefusals`, `fileRefusals` and `coverageOf` (taken out of
+  `workspaceCoverage`) are asked of it, so there is no second set of rules. A page in the recycle bin is asked about where
+  it goes back to.
+- **`GET changes/{id}/revert`** says what an undo would do, held to the same rights; `GET changes/{id}?undo=true` says
+  `mayUndo`, for the button. `POST` asks the rights, the workflows and what is in the way again under the locks.
+- **`inWorkspace: true`**, `--in-workspace` on the command line, puts the undo in a workspace, *Undo <name>*, of whoever asks.
+  It is so without asking for anyone but an administrator where a workflow covers any of it or `mainWorkspaceOnly` is on.
+  `toWorkspace` is refused there: nothing was undone for its work to be reopened over.
+- **An undo in Main now also puts back** where pages were, their order, their place among the pages beside them, and pages since
+  deleted for good. A publish and a move keep each page's place from 0.113.0 (`sortOrder` in `places/`); no migration.
+- **An undone delete is recorded as `unrecycle`,** so undoing the undo puts the page in the recycle bin again.
+- **`runs/{id}/revert`** refuses a change made on the site to anyone but an administrator, as it asked other rights.
+- **What undoing does is asked as well as what publishing did:** someone who may publish a new page but not delete one is
+  refused the undo of it.
+- **Not held in a workspace,** and said in `notBack`: a draft on top of a live version, and a schedule the change set. A
+  workflow or a member type is refused there by name.
+- **Undoing a later change first** does not clear the way for the earlier one: the later one's undo touched the same page.
+  That is as it was.

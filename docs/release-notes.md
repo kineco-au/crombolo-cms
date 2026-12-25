@@ -47,6 +47,19 @@ point at `docs/stories/`.
   moving to another section, and every five minutes; never while the tab is hidden, and at most once in 30 seconds. Each is the read the
   back office loads with, which sends the live site nothing, so a live site that sleeps is not woken. An extension's
   `liveSite` handlers are asked each time (`docs/extensions.md`, "The live site"). No migration.
+- **Whoever may publish a change may undo it (833).** Undoing a change was an administrator's alone. Now anyone who holds the
+  rights to publish everything in it may, and a published workspace's page has *Undo*, which says first what goes back, what goes
+  to the recycle bin and what was changed again since. Where a workflow covers any of it, or Main takes changes only from a
+  workspace, the undo is put in a workspace to send or publish; an administrator chooses. `crombolo revert` follows the same rule,
+  shows what it would do without `--yes`, and has `--in-workspace`; `--to-workspace <name>` now gives the workspace that name.
+  Undoing a change also puts back where pages were, their order, and pages since deleted for good, which it left as they were
+  without saying so; it is refused where one was moved, deleted, restored or sorted since. No migration.
+  `docs/changes.md`, "Reverting".
+
+  *Upgrading:* **editors gain this as you upgrade,** with no setting to turn it off: an editor who may publish a page, a
+  stylesheet or a content type may undo a change to it. Check who holds Publish, Delete and the Code permissions if that
+  matters on your site. An import's own undo (`runs/{id}/revert`) no longer undoes a change made on the site, except for an
+  administrator.
 
 - **A host can say that this site needs attention (830).** Where a site names its live site, a `liveSite.attention`
   handler, in the site's own `backoffice.liveSite` or an extension's, answers a short message and a link. The switcher
