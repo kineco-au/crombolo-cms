@@ -55,21 +55,21 @@ Taken as defaults, not asked:
 
 - [ ] A developer render of each template of Harbourstone and the demo site is the page without it once
       the markers are taken out, byte for byte, and a browser lays both out the same.
-- [ ] A render that was not asked for one writes no marker, keeps no report and costs what it did: a
+- [x] A render that was not asked for one writes no marker, keeps no report and costs what it did: a
       test holds its markup and that the tracker did not run.
-- [ ] The report names each component with its file, props, what it drew and its time, nested as it
+- [x] The report names each component with its file, props, what it drew and its time, nested as it
       rendered, with a list's repeats counted, a deferred part joined in and an island as one entry.
-- [ ] No marker is inside an island, a `<title>`, a `<textarea>`, a `<script>`, a `<style>` or an
+- [x] No marker is inside an island, a `<title>`, a `<textarea>`, a `<script>`, a `<style>` or an
       attribute, and a component there is in the report with no place on the page.
-- [ ] A template that throws gives the tree as far as it got and marks what threw.
-- [ ] Withheld values are withheld in the report as it is stored, and in the command's output.
-- [ ] In production with nothing set, or with `CROMBOLO_DEVELOPER_TOOLS=false` anywhere, no report can be asked for and the
+- [x] A template that throws gives the tree as far as it got and marks what threw.
+- [x] Withheld values are withheld in the report as it is stored, and in the command's output.
+- [x] In production with nothing set, or with `CROMBOLO_DEVELOPER_TOOLS=false` anywhere, no report can be asked for and the
       command names the setting. With `true` in production it works as in development.
-- [ ] A report is read only by whoever asked for it, with the permission, on any server of the site,
+- [x] A report is read only by whoever asked for it, with the permission, on any server of the site,
       and is gone after its time. Someone else, or no permission, is refused.
-- [ ] What a developer render adds to a page's time is measured on the demo site and written here.
-- [ ] In a workspace it is the workspace's render, with its changed files marked.
-- [ ] **The command line:** `crombolo content inspect <page>` with `--components`, `--workspace`,
+- [x] What a developer render adds to a page's time is measured on the demo site and written here: 0.2 to 0.6 ms.
+- [x] In a workspace it is the workspace's render, with its changed files marked.
+- [x] **The command line:** `crombolo content inspect <page>` with `--components`, `--workspace`,
       `--profile` and `-o json`. `cli:spec` updated.
 - [ ] Tests on SQLite and Postgres, `docs/rendering.md` (Preview), `docs/permissions.md`,
       `docs/configuration.md`, release notes.
@@ -95,7 +95,9 @@ Taken as defaults, not asked:
   mostly under 0.3. A page has 18 to 33 marked drawings; its report is 8 to 16 KB. Keeping it is not in these times.
 - **Choices:** Crombolo's own components are not listed. Only repeats side by side are one entry. The two older lists of
   secret names (`upgrade-forms/extensions.ts`, `actions.ts`) are left: one is for refilling forms, the other for command lines.
-- **Gaps:** the browser comparison (`tests/browser/developer-render.browser.ts`) is written and has not run. Postgres runs in CI.
+- **Unticked:** the pages are the same byte for byte (`tests/developer-render-sites.test.ts`); their layout, and Postgres,
+  only CI can show.
+- **Gaps:** the browser comparison (`tests/browser/developer-render.browser.ts`) is written and has not run.
   `tests/migrations.test.ts` refuses release 0.112.0 until `release:version` sets it.
 
 ### For 801 to 807

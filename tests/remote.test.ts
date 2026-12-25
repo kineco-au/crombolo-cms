@@ -230,6 +230,7 @@ describe(`discovery (${dialectUnderTest})`, () => {
         // Story 596: the words that mean the same, and the search indexes.
         'synonyms',
         'webhooks',
+        'content-inspect',
         'search-indexes',
         'content-history',
         'recycle-bin',
