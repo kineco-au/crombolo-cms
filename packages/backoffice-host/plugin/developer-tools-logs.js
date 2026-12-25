@@ -1,4 +1,4 @@
-/** The developer tools' Logs (story 803): what the page and its actions wrote. */
+/** Page tools' Logs (story 803): what the page and its actions wrote. */
 import { html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { FILTERS, LEVELS, logsOf } from './developer-tools-logs-model.js'
 

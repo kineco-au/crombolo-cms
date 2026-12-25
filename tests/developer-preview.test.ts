@@ -1,5 +1,5 @@
 /**
- * Story 800: the developer tools' switch, and the preview it changes. Kept signed for one person
+ * Story 800: the Page tools switch, and the preview it changes. Kept signed for one person
  * and honoured for them alone, in the preview's own frame: a preview link, a
  * workspace's site, a tab of its own and the live site are drawn as ever, as is a preview with the
  * switch off. On, the page carries numbers, a report's id and one script; the report says the rest.

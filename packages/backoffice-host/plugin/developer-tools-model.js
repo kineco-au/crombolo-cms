@@ -1,5 +1,5 @@
 /**
- * What the developer tools' panel shows (story 800), from a page's report: the tree of what drew
+ * What the Page tools panel shows (story 800), from a page's report: the tree of what drew
  * it, what a component's details say, and where the panel is kept. Pure.
  */
 import { codeHref } from './actions-model.js'

@@ -1,6 +1,6 @@
 /**
  * What a preview's posts did (story 802): one watched while it is answered, for the person whose
- * developer tools are on, kept in the visit's scratch store and read by them alone. What nobody
+ * Page tools are on, kept in the visit's scratch store and read by them alone. What nobody
  * may see is never kept; what is sensitive is marked as it is kept, and withheld as it is read.
  * docs/actions.md, "What a preview's posts did".
  */

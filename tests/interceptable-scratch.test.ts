@@ -426,7 +426,7 @@ describe(`an action wrapped whole, off the live site (story 726, ${dialectUnderT
     expect(answer.intercepted).toEqual([{ does: 'Change a page', shows: 'Cottage' }])
     expect(await s.livePrice(s.cottage)).toBe('100')
     expect(await priceIn(await s.h.call(`/${s.cottage}`))).toBe('80')
-    // Story 800: with the developer tools on, what drew it is said of the page as the visit has it.
+    // Story 800: with Page tools on, what drew it is said of the page as the visit has it.
     s.h.server.config.developerTools = true
     const tools = `${BACKOFFICE}/crombolo/api/preview/developer-tools`
     expect((await s.h.put(tools, { on: true })).status).toBe(200)

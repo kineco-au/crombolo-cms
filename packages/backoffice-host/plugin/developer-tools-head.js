@@ -1,4 +1,4 @@
-/** The developer tools' Head (story 807): what the page tells search engines and sharing sites. */
+/** Page tools' Head (story 807): what the page tells search engines and sharing sites. */
 import { html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { headRows } from './developer-tools-head-model.js'
 import { threwWords } from './developer-tools-model.js'

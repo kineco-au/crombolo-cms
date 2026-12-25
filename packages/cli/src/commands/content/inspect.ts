@@ -50,9 +50,9 @@ export default class ContentInspect extends BaseCommand {
     'what drew a page: its components, their files, props and times, and its data'
   static override description = [
     'Draws the page’s draft as preview does, for a visitor who is not signed in, and lists the components that drew it, nested as they sit on the page. One drawn many times in a list is one line with its count, and the first’s props. A prop or a property whose name reads as a password, token, secret or credential is withheld.',
-    '--activity lists what you posted from your newest preview of it with the developer tools on, newest first: what each form or action was sent, what it answered, what was not performed, and the temporary records and jobs it made. A sensitive answer is withheld from someone who may not see one.',
+    '--activity lists what you posted from your newest preview of it with Page tools on, newest first: what each form or action was sent, what it answered, what was not performed, and the temporary records and jobs it made. A sensitive answer is withheld from someone who may not see one.',
     '--logs lists what the page’s code wrote with console as it was drawn, and what those posts wrote, newest first, with Crombolo’s warnings and errors of them, each with the component or the post that wrote it. --everything adds Crombolo’s information lines. The newest two hundred of each are kept.',
-    'It needs Code, and a site with the developer tools on: in development they are, and elsewhere CROMBOLO_DEVELOPER_TOOLS=true turns them on.',
+    'It needs Code, and a site that tells what drew a page: in development it does, and elsewhere CROMBOLO_DEVELOPER_TOOLS=true turns it on.',
     '--problems is a check for CI: it exits 20 where the page’s code has any. It waits for the type check, which runs in development, and says when types were not checked, as on any other site and in a workspace that changed the code.',
   ].join('\n\n')
   static override examples = [

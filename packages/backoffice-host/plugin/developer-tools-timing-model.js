@@ -1,5 +1,5 @@
 /**
- * What the developer tools' Timing shows (story 804), from a page's report: each component with
+ * What Page tools' Timing shows (story 804), from a page's report: each component with
  * its time over every place it was drawn, slowest first, and the lookups it made. Pure.
  */
 import { byKey, drawingName, treeOf, valueText } from './developer-tools-model.js'

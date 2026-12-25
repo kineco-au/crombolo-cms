@@ -1,4 +1,4 @@
-/** The developer tools' Activity (story 802): what each post made from the preview did. */
+/** Page tools' Activity (story 802): what each post made from the preview did. */
 import { html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import {
   ANSWERS,

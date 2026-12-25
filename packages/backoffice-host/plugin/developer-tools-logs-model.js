@@ -1,5 +1,5 @@
 /**
- * What the developer tools' Logs lists (story 803), from the page's lines and its posts'
+ * What Page tools' Logs lists (story 803), from the page's lines and its posts'
  * (`ReportLogs`, `developer-logs.ts`). Pure.
  */
 import { clockOf, saidText } from './developer-tools-activity-model.js'

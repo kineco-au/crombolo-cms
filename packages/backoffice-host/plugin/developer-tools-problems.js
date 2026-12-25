@@ -1,4 +1,4 @@
-/** The developer tools' Problems (story 806): what is wrong with the page's code, in one list. */
+/** Page tools' Problems (story 806): what is wrong with the page's code, in one list. */
 import { html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { problemCount, problemsOf } from './developer-tools-problems-model.js'
 

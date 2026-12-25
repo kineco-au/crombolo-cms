@@ -1,5 +1,5 @@
 /**
- * The developer tools' Route (story 805): how the page's address was matched, and what a visitor
+ * Page tools' Route (story 805): how the page's address was matched, and what a visitor
  * there is sent.
  */
 import { html, nothing } from '@umbraco-cms/backoffice/external/lit'

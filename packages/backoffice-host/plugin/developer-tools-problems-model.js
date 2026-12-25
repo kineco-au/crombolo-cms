@@ -1,5 +1,5 @@
 /**
- * What the developer tools' Problems shows (story 806), from a page's report: what is wrong with its
+ * What Page tools' Problems shows (story 806), from a page's report: what is wrong with its
  * code, each by the component it is about. Pure.
  */
 import { byDrawing, fileHref, threwWords } from './developer-tools-model.js'

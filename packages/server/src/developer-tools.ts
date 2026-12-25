@@ -60,7 +60,7 @@ export const waitsForTypes = (url: URL): boolean => url.searchParams.get('types'
 export const TYPE_CHECK_IDLE_SECONDS = 120
 
 export const DEVELOPER_TOOLS_OFF =
-  'The developer tools are turned off on this site: CROMBOLO_DEVELOPER_TOOLS=true turns them on.'
+  'What drew a page is not told on this site: CROMBOLO_DEVELOPER_TOOLS=true turns it on.'
 
 /** Why someone may ask for no report here; undefined where they may, of a page they may read. */
 export function developerToolsRefusal(

@@ -1,5 +1,5 @@
 /**
- * Story 802: Activity in the developer tools. A form posted in a workspace's preview is listed with
+ * Story 802: Activity in Page tools. A form posted in a workspace's preview is listed with
  * what it was sent and answered, one refused with its message, an e-mail held back is opened from
  * there, and a password is not among them.
  */
@@ -69,8 +69,8 @@ export const keepNote = interceptable(async (form, { site }) => {
   const frame = page.frameLocator('umb-preview iframe')
   await expect(frame.getByLabel('Note')).toBeVisible({ timeout: 30_000 })
 
-  await page.getByRole('switch', { name: 'Developer tools' }).click()
-  const panel = page.getByRole('region', { name: 'Developer tools' })
+  await page.getByRole('switch', { name: 'Page tools' }).click()
+  const panel = page.getByRole('region', { name: 'Page tools' })
   await panel.getByRole('tab', { name: 'Activity' }).click()
   const posts = panel.getByRole('button', { name: /keepNote/ })
   await expect(posts).toHaveCount(0)

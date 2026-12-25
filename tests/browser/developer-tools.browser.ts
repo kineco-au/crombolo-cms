@@ -1,5 +1,5 @@
 /**
- * Story 800: the developer tools in preview. The switch in the toolbar, the panel's tree of what
+ * Story 800: Page tools in preview. The switch in the toolbar, the panel's tree of what
  * drew the page, the outline drawn over it, and picking a component from the page.
  */
 import { expect, signIn, test } from './fixtures.ts'
@@ -9,9 +9,7 @@ const TEMPLATE = `${API}/partial-view/${encodeURIComponent('/content-types/homeP
 
 const unique = (name: string) => `${name} ${Math.random().toString(36).slice(2, 7)}`
 
-test('the developer tools show what drew a page, outline it, and pick from it', async ({
-  page,
-}) => {
+test('Page tools show what drew a page, outline it, and pick from it', async ({ page }) => {
   await signIn(page)
   const types = (await (
     await page.request.get(`${API}/document-type/allowed-at-root?skip=0&take=10`)
@@ -65,7 +63,7 @@ test('the developer tools show what drew a page, outline it, and pick from it', 
   const frame = page.frameLocator('umb-preview iframe')
   await expect(frame.getByText('Rye is on offer')).toBeVisible({ timeout: 30_000 })
 
-  const tools = page.getByRole('switch', { name: 'Developer tools' })
+  const tools = page.getByRole('switch', { name: 'Page tools' })
   await expect(tools).toHaveAttribute('aria-checked', 'false', { timeout: 20_000 })
   const across = async () => (await page.locator('umb-preview iframe').boundingBox())?.width ?? 0
   const whole = await across()
@@ -73,7 +71,8 @@ test('the developer tools show what drew a page, outline it, and pick from it', 
   await expect(tools).toHaveAttribute('aria-checked', 'true')
 
   // The panel is beside the page, with what drew it: the two offers one entry.
-  const panel = page.getByRole('region', { name: 'Developer tools' })
+  const panel = page.getByRole('region', { name: 'Page tools' })
+  await panel.getByRole('tab', { name: 'Components' }).click()
   const row = (text: string | RegExp) => panel.getByRole('treeitem').filter({ hasText: text })
   await expect(row('ToolOffer × 2')).toBeVisible({ timeout: 20_000 })
   await expect.poll(across).toBeLessThan(whole)
@@ -122,6 +121,7 @@ test('the developer tools show what drew a page, outline it, and pick from it', 
     'true',
     { timeout: 30_000 },
   )
+  await panel.getByRole('tab', { name: 'Components' }).click()
   await expect(row('ToolOffer × 2')).toBeVisible({ timeout: 20_000 })
 
   // Closed: the switch is off, and the page is as it was.

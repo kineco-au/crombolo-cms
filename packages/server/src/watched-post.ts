@@ -1,6 +1,6 @@
 /**
  * A preview's post while it is answered (story 802): what the code answering it tells of what it
- * does, where the person posting has the developer tools on. `post-activity.ts` keeps it.
+ * does, where the person posting has Page tools on. `post-activity.ts` keeps it.
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { type InterceptedOperation, isOutcome, type ReportPost } from '@crombolo/common'

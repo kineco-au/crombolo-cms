@@ -1,5 +1,5 @@
 /**
- * Story 803: Logs in the developer tools. What a workspace's page and a form posted in its preview
+ * Story 803: Logs in Page tools. What a workspace's page and a form posted in its preview
  * wrote is listed; a line selects its component, a post's opens it in Activity, and *Show
  * everything* is remembered.
  */
@@ -72,8 +72,8 @@ export async function logNote(form) {
   const frame = page.frameLocator('umb-preview iframe')
   await expect(frame.getByLabel('Note')).toBeVisible({ timeout: 30_000 })
 
-  await page.getByRole('switch', { name: 'Developer tools' }).click()
-  const panel = page.getByRole('region', { name: 'Developer tools' })
+  await page.getByRole('switch', { name: 'Page tools' }).click()
+  const panel = page.getByRole('region', { name: 'Page tools' })
   await panel.getByRole('tab', { name: 'Logs' }).click()
   const lines = panel.getByRole('listitem')
   const price = lines.filter({ hasText: 'No price for Rye' })

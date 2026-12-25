@@ -1,5 +1,5 @@
 /**
- * The developer tools' Data (story 801): the values the page was given and where each came from,
+ * Page tools' Data (story 801): the values the page was given and where each came from,
  * or those of the block selected in the tree, and what else the page read.
  */
 import { html, nothing } from '@umbraco-cms/backoffice/external/lit'

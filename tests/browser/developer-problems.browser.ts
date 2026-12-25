@@ -1,5 +1,5 @@
 /**
- * Story 806: a page's problems in the developer tools: a block with no component and a dictionary
+ * Story 806: a page's problems in Page tools: a block with no component and a dictionary
  * item with no words, in a workspace of the test's own; each by its component, and outlined.
  */
 import { expect, signIn, test } from './fixtures.ts'
@@ -7,7 +7,7 @@ import { expect, signIn, test } from './fixtures.ts'
 const API = '/crombolo/management/api/v1'
 const TEMPLATE = `${API}/partial-view/${encodeURIComponent('/content-types/homePage.tsx')}`
 
-test('the developer tools list a page’s problems, and outline each', async ({ page }) => {
+test('Page tools list a page’s problems, and outline each', async ({ page }) => {
   await signIn(page)
   const types = (await (
     await page.request.get(`${API}/document-type/allowed-at-root?skip=0&take=10`)
@@ -47,11 +47,11 @@ const Legal = () => <small>Legal: {useThis().dictionary('legal.not-there')}</sma
   await page.goto(`/crombolo/preview?id=${key}`)
   const frame = page.frameLocator('umb-preview iframe')
   await expect(frame.getByText('Legal:')).toBeVisible({ timeout: 30_000 })
-  const tools = page.getByRole('switch', { name: 'Developer tools' })
+  const tools = page.getByRole('switch', { name: 'Page tools' })
   await expect(tools).toBeVisible({ timeout: 20_000 })
   await tools.click()
 
-  const panel = page.getByRole('region', { name: 'Developer tools' })
+  const panel = page.getByRole('region', { name: 'Page tools' })
   const tab = panel.getByRole('tab', { name: /^Problems/ })
   await expect(tab).toContainText('2', { timeout: 20_000 })
   await tab.click()

@@ -1,5 +1,5 @@
 /**
- * The developer tools' Timing (story 804): what the page's time went on, by component, and the
+ * Page tools' Timing (story 804): what the page's time went on, by component, and the
  * lookups each made.
  */
 import { html, nothing } from '@umbraco-cms/backoffice/external/lit'

@@ -1,4 +1,4 @@
-/** What the developer tools' Data shows (story 801), from a page's report. Pure. */
+/** What Page tools' Data shows (story 801), from a page's report. Pure. */
 import { isWithheld, typeOf, valueText } from './developer-tools-model.js'
 
 const languageName = (culture, type) => {

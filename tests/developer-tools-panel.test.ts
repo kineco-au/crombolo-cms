@@ -1,5 +1,5 @@
 /**
- * Stories 800 to 803: what the developer tools' panel shows of a report and of a preview's posts,
+ * Stories 800 to 803: what the Page tools panel shows of a report and of a preview's posts,
  * what it has selected as the page is pointed at and drawn again, and who it and the page's script
  * listen to. No browser: the page's script runs here against the few parts of a document it reads.
  */

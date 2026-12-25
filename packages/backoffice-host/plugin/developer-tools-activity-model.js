@@ -1,5 +1,5 @@
 /**
- * What the developer tools' Activity says (story 802) of each post a preview made, from
+ * What Page tools' Activity says (story 802) of each post a preview made, from
  * `ReportPost` (`developer-activity.ts`). Pure.
  */
 import { valueText } from './developer-tools-model.js'

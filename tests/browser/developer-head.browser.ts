@@ -1,12 +1,12 @@
 /**
- * Story 807: what a page's head says, in the developer tools: what is missing from it first, then
+ * Story 807: what a page's head says, in Page tools: what is missing from it first, then
  * what is there with the component that wrote it.
  */
 import { expect, signIn, test } from './fixtures.ts'
 
 const API = '/crombolo/management/api/v1'
 
-test('the developer tools say what a page’s head holds and what is missing', async ({ page }) => {
+test('Page tools say what a page’s head holds and what is missing', async ({ page }) => {
   await signIn(page)
   const types = (await (
     await page.request.get(`${API}/document-type/allowed-at-root?skip=0&take=10`)
@@ -26,16 +26,16 @@ test('the developer tools say what a page’s head holds and what is missing', a
   expect((await page.request.get(`${API}/document/${key}/preview-url`)).status()).toBe(200)
   await page.goto(`/crombolo/preview?id=${key}`)
 
-  const tools = page.getByRole('switch', { name: 'Developer tools' })
+  const tools = page.getByRole('switch', { name: 'Page tools' })
   await expect(tools).toBeVisible({ timeout: 30_000 })
   await tools.click()
-  const panel = page.getByRole('region', { name: 'Developer tools' })
+  const panel = page.getByRole('region', { name: 'Page tools' })
   await panel.getByRole('tab', { name: 'Head' }).click()
 
   await expect(panel.getByRole('heading')).toHaveText(['Missing', 'In the head'], {
     timeout: 20_000,
   })
-  await expect(panel.getByRole('listitem').filter({ hasText: /^\s*Description\s*$/ })).toBeVisible()
+  await expect(panel.getByRole('listitem').filter({ hasText: /^\s*Description/ })).toBeVisible()
   await expect(panel.getByRole('listitem').filter({ hasText: /^\s*Canonical/ })).toContainText(key)
   const title = panel.getByRole('listitem').filter({ hasText: /^\s*Title/ })
   await expect(title).toContainText('homePage')

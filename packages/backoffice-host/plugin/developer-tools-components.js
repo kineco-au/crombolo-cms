@@ -1,5 +1,5 @@
 /**
- * The developer tools' Components (story 800): the tree of what drew the page, picking one from
+ * Page tools' Components (story 800): the tree of what drew the page, picking one from
  * the page, and what the selected one is.
  */
 import { html, nothing } from '@umbraco-cms/backoffice/external/lit'

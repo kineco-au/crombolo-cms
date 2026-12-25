@@ -1,5 +1,5 @@
 /**
- * Story 801: the developer tools' Data. The page's values with where each came from, what else its
+ * Story 801: Page tools' Data. The page's values with where each came from, what else its
  * render read, and a component selected in the tree that is no block leaving them shown.
  */
 import { expect, signIn, test } from './fixtures.ts'
@@ -9,7 +9,7 @@ const TEMPLATE = `${API}/partial-view/${encodeURIComponent('/content-types/homeP
 
 const unique = (name: string) => `${name} ${Math.random().toString(36).slice(2, 7)}`
 
-test('the developer tools show the values a page was given and what it read', async ({ page }) => {
+test('Page tools show the values a page was given and what it read', async ({ page }) => {
   await signIn(page)
   const types = (await (
     await page.request.get(`${API}/document-type/allowed-at-root?skip=0&take=10`)
@@ -60,11 +60,12 @@ test('the developer tools show the values a page was given and what it read', as
   await expect(page.frameLocator('umb-preview iframe').getByText('Legal:')).toBeVisible({
     timeout: 30_000,
   })
-  const tools = page.getByRole('switch', { name: 'Developer tools' })
+  const tools = page.getByRole('switch', { name: 'Page tools' })
   await expect(tools).toHaveAttribute('aria-checked', 'false', { timeout: 20_000 })
   await tools.click()
 
-  const panel = page.getByRole('region', { name: 'Developer tools' })
+  const panel = page.getByRole('region', { name: 'Page tools' })
+  await panel.getByRole('tab', { name: 'Components' }).click()
   const row = (text: string) => panel.getByRole('treeitem').filter({ hasText: text })
   await expect(row('ToolWords')).toBeVisible({ timeout: 20_000 })
   await panel.getByRole('tab', { name: 'Data' }).click()

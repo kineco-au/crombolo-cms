@@ -141,7 +141,7 @@
     {
       "type": "backofficeEntryPoint",
       "alias": "Crombolo.EntryPoint.DeveloperTools",
-      "name": "Crombolo Developer Tools",
+      "name": "Crombolo Page Tools",
       "js": "/crombolo-plugin/developer-tools.js"
     },
     {

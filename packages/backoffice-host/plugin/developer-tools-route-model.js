@@ -1,4 +1,4 @@
-/** What the developer tools' Route (story 805) says of a page's report. Pure. */
+/** What Page tools' Route (story 805) says of a page's report. Pure. */
 import { byDrawing, fileHref, treeOf } from './developer-tools-model.js'
 import { describeSharing, duration } from './page-sharing.js'
 

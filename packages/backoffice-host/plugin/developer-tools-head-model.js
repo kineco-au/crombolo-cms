@@ -1,5 +1,5 @@
 /**
- * What the developer tools' Head shows (story 807), from a page's report: what is missing from its
+ * What Page tools' Head shows (story 807), from a page's report: what is missing from its
  * head, and what is there with the component that wrote it. Pure.
  */
 import { fileHref, valueText } from './developer-tools-model.js'

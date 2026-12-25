@@ -4322,7 +4322,7 @@ export async function createServer(
   }
 
   /**
-   * Story 802: what answers a preview's post while its person has the developer tools on, and
+   * Story 802: what answers a preview's post while its person has Page tools on, and
    * keeps what it did with their visit; any other's is answered as it is, with nothing read.
    */
   async function postWatcher(
@@ -5294,7 +5294,7 @@ export async function createServer(
     /** Story 805: which ran, in an editor's preview alone, and the report made of its page. */
     ran?: Set<AnyMiddleware>
     reported?: ReportedPage
-    /** Story 803: what they write, where the page is drawn for its editor's developer tools. */
+    /** Story 803: what they write, where the page is drawn for its editor's Page tools. */
     lines?: LineRecorder
   }
 
@@ -6114,7 +6114,7 @@ export async function createServer(
     return undefined
   }
   const apiDeveloperSwitch: PluginApiHandler = async ({ request, pathname }) => {
-    // Non-contract, signed in: the developer tools' switch in preview (story 800).
+    // Non-contract, signed in: the Page tools switch in preview (story 800).
     if (pathname !== developerSwitchPath) return undefined
     const principal = await authenticate(request)
     if (!principal) return new Response('Unauthorized', { status: 401 })
@@ -9055,7 +9055,7 @@ export async function createServer(
 
   /**
    * Story 800: a draft drawn for an editor's preview, as a developer render with its report kept
-   * where they turned the developer tools on and the preview's own frame asks for it.
+   * where they turned Page tools on and the preview's own frame asks for it.
    */
   async function asDeveloper(
     request: Request,
@@ -9139,7 +9139,7 @@ export async function createServer(
       return (await cache.valueContext(culture))?.element?.(key)?.name ?? undefined
     }
 
-  /** The back office whose developer tools a preview's page is drawn for; undefined for none. */
+  /** The back office whose Page tools a preview's page is drawn for; undefined for none. */
   const drawnForTools = (request: Request, editor: Principal): string | undefined =>
     readCookie(request, PREVIEW_COOKIE) && mayBeFramed(request)
       ? developerOffice(request, editor)
@@ -9168,7 +9168,7 @@ export async function createServer(
         sharing: (key, culture) =>
           interceptIn(
             place,
-            'the developer tools, for what a visitor is sent',
+            'Page tools, for what a visitor is sent',
             () => sharingOf(request, key, culture),
             [],
             core.interception,
@@ -9426,7 +9426,7 @@ export async function createServer(
         const result = await lines.run(() =>
           interceptIn(
             place,
-            `the developer tools, for the page ${address.pathname}`,
+            `Page tools, for the page ${address.pathname}`,
             async () =>
               renderer.renderModel(content, draft.culture, {
                 ...(await pageRequest(new Request(address))),
