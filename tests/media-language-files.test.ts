@@ -4,6 +4,12 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { createMediaOperations, type MediaOperationsOptions, systemActor } from '@crombolo/content'
+import type { Db } from '@crombolo/data'
+import { fileSystemMediaStore } from '@crombolo/server'
+import { createMediaEventSink } from '../packages/server/src/content-events.ts'
+import { createFileIntake } from '../packages/server/src/file-intake.ts'
+import { MediaFileStore } from '../packages/server/src/media-files.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { V1 } from './support/harness.ts'
 import {
@@ -114,6 +120,84 @@ describe(`a file for each language (${dialectUnderTest})`, () => {
     ])
     expect(made.map((response) => response.status)).toEqual([201, 400, 201])
     expect(placed(s)).toEqual([...kept, 'a.png', 'c.png'].sort())
+  })
+
+  test('a failed save takes its file back only where nothing was saved', async () => {
+    const s = await site()
+    const key = await s.create(NAMES, [await s.file(EN, 'en.png'), await s.file(DE, 'de.png')])
+    const files = new MediaFileStore(fileSystemMediaStore(join(s.root, 'media')))
+    const operations = (more: Partial<MediaOperationsOptions>) =>
+      createMediaOperations({
+        db: s.db,
+        repository: {
+          nodeState: s.h.server.schema.nodeState,
+          valueIntake: createFileIntake(files),
+        },
+        events: createMediaEventSink({}),
+        files,
+        ...more,
+      })
+    const fails = () => {
+      throw new Error('it failed')
+    }
+    const save = async (more: Partial<MediaOperationsOptions>, name: string) =>
+      operations(more)
+        .save(systemActor('test'), key, {
+          contentTypeKey: await s.typeKey('brochure', 'media'),
+          parentKey: null,
+          variants: [{ culture: DE, segment: null, name: 'Zeiten' }],
+          values: [await s.file(DE, name)],
+        })
+        .then(
+          (result) => JSON.stringify(result),
+          (error: Error) => error.message,
+        )
+
+    // In the transaction: nothing was saved, so nothing is left.
+    const inside = { ...createMediaEventSink({}), record: async () => fails() }
+    expect(await save({ events: inside }, 'inside.png')).toBe('it failed')
+    expect(placed(s)).toEqual(['de.png', 'en.png'])
+
+    // Once it is saved, whatever fails after leaves the item its file.
+    for (const [name, more] of [
+      ['told.png', { onChange: fails }],
+      ['after.png', { events: { ...createMediaEventSink({}), afterCommit: fails } }],
+    ] as const) {
+      expect(await save(more, name)).toBe('it failed')
+      const src = await s.src(key, DE)
+      expect(src).toEndWith(name)
+      expect(await s.served(src)).toBe(200)
+    }
+
+    // The connection lost as it committed: said to have failed, though it was saved.
+    const lost: Db = new Proxy(s.db, {
+      get: (db, name) => {
+        const held = Reflect.get(db, name, db)
+        if (name === 'transaction')
+          return async (fn: Parameters<Db['transaction']>[0]) => {
+            await db.transaction(fn)
+            fails()
+          }
+        return typeof held === 'function' ? held.bind(db) : held
+      },
+    })
+    expect(await save({ db: lost }, 'lost.png')).toBe('it failed')
+    expect(await s.src(key, DE)).toEndWith('lost.png')
+    expect(await s.served(await s.src(key, DE))).toBe(200)
+
+    // Where that cannot be asked, the file is left.
+    const kept = placed(s)
+    const upload = await s.upload('unasked.png')
+    await files
+      .whole(
+        async () => {
+          await files.place(upload)
+          throw new Error('it failed')
+        },
+        async () => fails(),
+      )
+      .catch(() => {})
+    expect(placed(s)).toEqual([...kept, 'unasked.png'].sort())
   })
 
   test('two saves at once leave one file for each language', async () => {

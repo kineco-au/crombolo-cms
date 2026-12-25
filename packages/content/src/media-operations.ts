@@ -167,8 +167,11 @@ export interface MediaOperationsOptions {
   /** Where an item's file goes when the item is deleted for good. */
   files?: {
     remove(path: string): Promise<void>
-    /** Runs a write, taking back the files it placed where it fails. */
-    whole?<T>(write: () => Promise<T>): Promise<T>
+    /** Runs a transaction; where it fails, takes back the files it placed that `unneeded` answers. */
+    whole?<T>(
+      write: () => Promise<T>,
+      unneeded: (placed: readonly string[]) => Promise<readonly string[]>,
+    ): Promise<T>
   }
   /**
    * Told after every committed change, with the items it touched and the old
@@ -372,6 +375,17 @@ export function createMediaOperations(options: MediaOperationsOptions) {
   const types = new ContentTypeRepository(db, { kind: 'media' })
   const nodeId = options.repository?.nodeId
 
+  const whole = <T>(write: () => Promise<T>): Promise<T> =>
+    options.files?.whole ? options.files.whole(write, unsaved) : write()
+  /** The placed files nothing saved names: a write may be in though its connection was lost. */
+  const unsaved = async (placed: readonly string[]): Promise<string[]> => {
+    const access = new MediaAccessRepository(db)
+    const out: string[] = []
+    for (const src of await filesNotNeeded(db, placed))
+      if (!(await access.inAnyValue(src))) out.push(src)
+    return out
+  }
+
   /**
    * The change, its events and the cache instruction in one transaction
    * (stories 171, 174). The instruction names the items touched, and the old
@@ -388,23 +402,26 @@ export function createMediaOperations(options: MediaOperationsOptions) {
   ): Promise<T> => {
     const recorded: MediaEvent[] = []
     let change: MediaChange | undefined
-    const result = await repo.atomically(async (tx, txDb) => {
-      const written = await write(tx, txDb)
-      const said = announce(written)
-      if (said.length > 0) {
-        change = touched(written, said)
-        await appendCacheInstruction(txDb, {
-          kind: 'content',
-          payload: mediaChangePayload(change),
-          by: nodeId,
-        })
-      }
-      for (const event of said) {
-        await events.record(txDb, event, actor)
-        recorded.push(event)
-      }
-      return written
-    })
+    // Only the transaction: what is told of it after runs once the files are an item's.
+    const result = await whole(() =>
+      repo.atomically(async (tx, txDb) => {
+        const written = await write(tx, txDb)
+        const said = announce(written)
+        if (said.length > 0) {
+          change = touched(written, said)
+          await appendCacheInstruction(txDb, {
+            kind: 'content',
+            payload: mediaChangePayload(change),
+            by: nodeId,
+          })
+        }
+        for (const event of said) {
+          await events.record(txDb, event, actor)
+          recorded.push(event)
+        }
+        return written
+      }),
+    )
     for (const event of recorded) events.afterCommit?.(event, actor)
     if (change) await options.onChange?.(change)
     return result
@@ -553,9 +570,6 @@ export function createMediaOperations(options: MediaOperationsOptions) {
     for (const path of gone) await options.files.remove(path)
     await forgetFiles(db, gone)
   }
-  const whole = <T>(write: () => Promise<T>): Promise<T> =>
-    options.files?.whole ? options.files.whole(write) : write()
-
   /** A save as an item's languages take it, or thrown as a refusal; undefined where it does not vary. */
   const inLanguages = async (
     tx: DocumentRepository,
@@ -727,9 +741,7 @@ export function createMediaOperations(options: MediaOperationsOptions) {
           else await access.stampNew(doc.key, creator)
           return doc
         }
-        const created = await whole(() =>
-          commit(actor, write, (doc) => [{ type: 'created', key: doc.key }]),
-        )
+        const created = await commit(actor, write, (doc) => [{ type: 'created', key: doc.key }])
         return { ok: true, key: created.key }
       } catch (error) {
         return refusalFrom(error, options.refusalReason)
@@ -749,26 +761,24 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       try {
         const userId = await userIdOf(actor)
         let was: string[] = []
-        const updated = await whole(() =>
-          commit(
-            actor,
-            async (tx) => {
-              const now = await tx.byKey(key)
-              if (!now) return undefined
-              const saved = await inLanguages(tx, actor, { key }, input, now)
-              was = mediaFiles(now.values).map((file) => file.src)
-              return tx.update({
-                ...input,
-                ...saved,
-                key,
-                contentTypeKey: before.contentTypeKey,
-                parentKey: before.parentKey,
-                componentKey: null,
-                userId,
-              })
-            },
-            (doc) => (doc ? [{ type: 'saved', key }] : []),
-          ),
+        const updated = await commit(
+          actor,
+          async (tx) => {
+            const now = await tx.byKey(key)
+            if (!now) return undefined
+            const saved = await inLanguages(tx, actor, { key }, input, now)
+            was = mediaFiles(now.values).map((file) => file.src)
+            return tx.update({
+              ...input,
+              ...saved,
+              key,
+              contentTypeKey: before.contentTypeKey,
+              parentKey: before.parentKey,
+              componentKey: null,
+              userId,
+            })
+          },
+          (doc) => (doc ? [{ type: 'saved', key }] : []),
         )
         if (!updated) return refuse('notFound', 404, NOT_FOUND)
         // A replaced file is no longer anyone's: Umbraco deletes it too.

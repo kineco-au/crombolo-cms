@@ -143,13 +143,22 @@ export class MediaFileStore {
     return true
   }
 
-  /** Runs a write, taking back every file it placed where it fails (story 581). */
-  async whole<T>(write: () => Promise<T>): Promise<T> {
+  /**
+   * Runs a write's transaction, taking back the files it placed where it fails (story 581):
+   * those `unneeded` answers, since one said to have failed may have been saved. Where that
+   * can't be asked, they stay.
+   */
+  async whole<T>(
+    write: () => Promise<T>,
+    unneeded: (placed: readonly string[]) => Promise<readonly string[]>,
+  ): Promise<T> {
     const placed: string[] = []
     try {
       return await placing.run(placed, write)
     } catch (error) {
-      for (const src of placed) await this.remove(src).catch(() => {})
+      if (placed.length > 0)
+        for (const src of await (async () => unneeded(placed))().catch(() => []))
+          await this.remove(src).catch(() => {})
       throw error
     }
   }

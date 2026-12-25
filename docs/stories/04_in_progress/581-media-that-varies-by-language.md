@@ -142,7 +142,8 @@ code first.
       Pickers in content answers follow the request's language.
 - [ ] A user whose groups cannot edit a language cannot change its name, file or values,
       and what is stored for it is kept.
-- [ ] Back-office search and site search find media by each language's name and text.
+- [ ] The back office's search and the Management API's find media by each language's name and text. (Site
+      search is pages only and always has been, so it finds no media in any language.)
 - [ ] Protected media protects every language's file alike.
 - [ ] Content transfer, `site export|import`, `pull`, `pull --lazy-media` with `media
       fetch`, and the remote protocol carry every language's file.
@@ -220,6 +221,8 @@ U is a unit test, I an integration test, B a browser test in CI.
       *`media-language-stores` (S3, Azure); every other test is on disk*
 - [x] U: found on the way: a workspace that replaces a file leaves the one Main shows, which a save
       there deleted until now. *`media-language-files`*
+- [x] U: found on the way: a save that fails once it is saved, in what it tells others or by a lost
+      connection, keeps its file. *`media-language-files`*
 - [x] U: found on the way: a file held twice by one save, for two languages, is placed once.
       *`media-language-files`*
 
@@ -344,8 +347,9 @@ and the guides.
   every file an item answers for, so any of them finds the item and its protection.
 - **Files:** a replaced, cleared or deleted file goes only when `filesNotNeeded`
   (`media-access.ts`) finds nothing holding it: another item or page, another language, a language
-  kept while its type does not vary, or an open workspace. A write that fails takes back what it
-  placed (`MediaFileStore.whole`).
+  kept while its type does not vary, or an open workspace. A transaction that fails takes back what it
+  placed (`MediaFileStore.whole`), unless something saved names it: a write may be in though its connection
+  was lost. Once it has committed, nothing that fails after touches the file.
 - **Rendering:** `MediaCache` keeps an item once and a view of it for each language. Pickers, rich
   text, URLs, blocks and `site()` ask it with the page's language; a page that does not vary, with
   the language of the address asked for.
@@ -361,7 +365,9 @@ and the guides.
 **Deliberately unchanged**
 
 - Media that does not vary, in storage, on pages, in answers and at its addresses.
-- Replacing a file deletes it even where an earlier version names it, as before.
+- Replacing a file deletes it even where an earlier version names it, as before: rolled back that far, an
+  item has its words and no file. (Decided 2026-12-25; the list of files kept is what an item, a workspace or
+  another language still holds.)
 - The bin and deleting ask nothing about languages, as for pages.
 - A workspace's own site shows Main's media until the workspace is merged.
 - Site search indexes pages, and no media.
