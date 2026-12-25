@@ -6,6 +6,10 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A restart leaves no finished process behind (818).** Each restart with a workspace open left one finished process on the
+  container's list, which grew for as long as the container ran. A server now waits for its workspaces' and extensions'
+  processes to end before it leaves, and kills any that has not within two seconds. `docs/operations.md`, "Restarting".
+
 ## v0.112.0 — 2026-12-25
 
 Tried beside 0.111.1.

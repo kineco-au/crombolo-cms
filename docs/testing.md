@@ -313,6 +313,11 @@ calls the functions directly.
 - `no-interceptions.integration.ts` — the negative case (story 735): a site that wraps nothing
   and gives no rule. Its members, pages, form entries and e-mail are real from the live site and
   from Main's preview, with no card, cookie, warning, log line, temporary record or scratch store.
+- `restart-processes.integration.ts` — story `818`: a site restarted several times with a workspace
+  open has as many processes after each restart, none of them finished, on a small instance too; a
+  workspace's process that ignores being asked to end holds up neither a restart nor a stop; and
+  a server killed outright leaves none running. The test takes in what a server leaves, as a
+  container's first process does. Linux only.
 - `forms.integration.ts` — a form from making it to its entry (story 753), posted by visitors with no
   script: one made with commands, refused with its answers kept and then sent; three steps, each
   checked as the page's script asks, one skipped by a condition; one over a member type, with fields

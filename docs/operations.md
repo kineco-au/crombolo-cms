@@ -1476,6 +1476,13 @@ container's limit, else `CROMBOLO_MEMORY_LIMIT_MB`. There:
    code and whatever runs the site starts it again. `crombolo restart` says that the site is
    stopped, and why.
 
+**What a stop waits for** (story 818). A server that stops, for a restart or for good, also ends the
+processes it started: its workspaces', the builds of their islands and its extensions'. Each is asked
+to end, killed if it has not within two seconds, and waited for, so nothing finished stays on a
+container's list of processes. All of it falls within the ten seconds a server has to stop. A server
+that is killed outright, or runs out those ten seconds, can still leave a finished process on the
+list. It holds no memory, and `docker run --init` (`init: true` in Compose) clears it.
+
 What starts a restart:
 - `crombolo restart`, in the site's directory, or `crombolo restart --profile
   <name>` for another site ([`remote-protocol.md`](remote-protocol.md),
