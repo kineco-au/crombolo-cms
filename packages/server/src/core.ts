@@ -245,6 +245,8 @@ export interface CoreHooks {
   onInboxChanged?: () => void
   /** A release, or what is scheduled, changed, on any node (story 791). */
   onReleasesChanged?: () => void
+  /** Something went live or came down, by a write on this node (story 829). */
+  onPublished?: () => void
   /** Story 636: this server steps aside for an upgrade its release cannot follow, or stops doing so. */
   holding?: CachePollerOptions['holding']
   /** An extension was started, stopped or unmounted on this node while it runs (story 346). */
@@ -857,6 +859,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       wake('search')
     },
     nudge: () => wake('events'),
+    published: () => hooks.onPublished?.(),
     changes: true,
     // Story 672: the approvers an administrator's publish without approval passed over.
     tell: (tx, told) => tellApprovers(tx, { email, backOfficeUrl: backOfficeUrl(config) }, told),

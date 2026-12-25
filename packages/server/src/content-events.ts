@@ -58,6 +58,8 @@ export interface ContentEventSinkOptions {
   live?(event: ReturnType<typeof liveEventsFor>[number]): void
   /** Called after a commit that left work in the outbox. */
   nudge?(): void
+  /** Story 829: told once after the writes of one commit that put something live or took it down. */
+  published?(): void
   /**
    * Story 388: a person's own saves join their change, and a publish closes it and
    * raises `Crombolo.ChangePublished` naming it, for a host to pass on.
@@ -74,6 +76,22 @@ const PUBLISHES = new Set([
   'savedAndPublished',
   'branchPublished',
 ])
+
+/**
+ * Story 829: what an open back office hears as something goes live or comes down, naming nothing,
+ * so it reads again what it shows of the live site.
+ */
+export const PUBLISHED_EVENT = {
+  eventSource: 'Crombolo:Published',
+  eventType: 'Changed',
+  key: '00000000-0000-0000-0000-000000000000',
+} as const
+
+/** Whether a write put something live or took it down: a save alone does not. */
+export const changesWhatIsLive = (event: DocumentEvent): boolean =>
+  event.type === 'branchPublished'
+    ? event.published.length > 0
+    : PUBLISHES.has(event.type) || event.type === 'unpublished'
 
 /** The page an event is about, for the outbox row. */
 const subjectOf = (event: DocumentEvent): string | null =>
@@ -242,6 +260,7 @@ async function placeInChange(
 export function createContentEventSink(options: ContentEventSinkOptions): EventSink {
   /** A person's own write in the back office or the API, not a merge's nor the site's code. */
   const ownEdit = (actor: Actor) => actor.kind === 'user' && !actor.origin.via
+  let publishedSoon = false
 
   /** Story 388: the page in its writer's change, and on a publish the change closed and announced. */
   async function recordInChange(tx: Db, event: DocumentEvent, actor: Actor) {
@@ -565,6 +584,14 @@ export function createContentEventSink(options: ContentEventSinkOptions): EventS
     },
     afterCommit(event) {
       for (const live of liveEventsFor(event)) options.live?.(live)
+      if (changesWhatIsLive(event) && options.published && !publishedSoon) {
+        // The events of one commit are told one after another: they make one announcement.
+        publishedSoon = true
+        queueMicrotask(() => {
+          publishedSoon = false
+          options.published?.()
+        })
+      }
       if (webhookFor(event) || notificationFor(event)) options.nudge?.()
     },
   }

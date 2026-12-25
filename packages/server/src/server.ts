@@ -266,6 +266,7 @@ import type { CommerceCache } from './commerce-cache.ts'
 import type { ShopCustomerSessions } from './commerce-customers.ts'
 import type { CommerceHandleIndex } from './commerce-handles.ts'
 import { cartCookieName } from './commerce-site.ts'
+import { PUBLISHED_EVENT } from './content-events.ts'
 import {
   DEVELOPER_SCRIPT,
   DEVELOPER_SCRIPT_PATH,
@@ -1019,6 +1020,11 @@ export async function createServer(
     onReleasesChanged: () => {
       try {
         events.broadcast('notify', [RELEASES_CHANGED_EVENT])
+      } catch {}
+    },
+    onPublished: () => {
+      try {
+        events.broadcast('notify', [PUBLISHED_EVENT])
       } catch {}
     },
     onExtensionsChanged: () => {

@@ -17,10 +17,12 @@ import {
 } from '@crombolo/data'
 import {
   BACKLOG_AFTER_MS,
+  changesWhatIsLive,
   createContentDispatcher,
   createContentEventSink,
   createWebhookService,
   outgoingResults,
+  PUBLISHED_EVENT,
 } from '@crombolo/server'
 import { createPage, type TreeSite, treeOps, treeSite } from './support/content-tree.ts'
 import { V1 } from './support/harness.ts'
@@ -120,6 +122,93 @@ describe('a change and what it announces commit together', () => {
     })
     expect(created.status).toBe(201)
     expect((await events(s)).some((event) => event.kind === 'mediaSaved')).toBe(true)
+  })
+})
+
+describe('an open back office told something went live or came down (story 829)', () => {
+  const told = () => {
+    let count = 0
+    const sink = createContentEventSink({
+      published: () => {
+        count += 1
+      },
+    })
+    return { sink, count: () => count }
+  }
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+  test('a publish of each kind and an unpublish tell it; a save and the rest do not', () => {
+    const live = [
+      { type: 'published', key: 'a', cultures: null },
+      { type: 'published', key: 'a', cultures: null, scheduled: true },
+      { type: 'createdAndPublished', key: 'a', cultures: null },
+      { type: 'savedAndPublished', key: 'a', cultures: ['en-US'] },
+      { type: 'branchPublished', key: 'a', published: ['a', 'b'] },
+      { type: 'unpublished', key: 'a', cultures: null },
+    ] as const
+    const not = [
+      { type: 'created', key: 'a' },
+      { type: 'saved', key: 'a' },
+      { type: 'scheduled', key: 'a' },
+      { type: 'branchPublished', key: 'a', published: [] },
+      { type: 'broughtBack', key: 'a', cultures: null },
+      { type: 'moved', key: 'a' },
+      { type: 'sorted', parentKey: null },
+      { type: 'rolledBack', key: 'a', versionId: 'v' },
+    ] as const
+    for (const event of live) expect([event, changesWhatIsLive(event)]).toEqual([event, true])
+    for (const event of not) expect([event, changesWhatIsLive(event)]).toEqual([event, false])
+    expect(PUBLISHED_EVENT).toEqual({
+      eventSource: 'Crombolo:Published',
+      eventType: 'Changed',
+      key: '00000000-0000-0000-0000-000000000000',
+    })
+  })
+
+  test('the writes of one commit tell it once', async () => {
+    const { sink, count } = told()
+    sink.afterCommit?.({ type: 'published', key: 'a', cultures: null }, systemActor('test'))
+    sink.afterCommit?.({ type: 'published', key: 'b', cultures: null }, systemActor('test'))
+    sink.afterCommit?.({ type: 'unpublished', key: 'c', cultures: null }, systemActor('test'))
+    await settle()
+    expect(count()).toBe(1)
+    sink.afterCommit?.({ type: 'saved', key: 'a' }, systemActor('test'))
+    await settle()
+    expect(count()).toBe(1)
+    sink.afterCommit?.({ type: 'unpublished', key: 'a', cultures: null }, systemActor('test'))
+    await settle()
+    expect(count()).toBe(2)
+  })
+
+  test('as the operations write: a save does not tell it, a publish and an unpublish do', async () => {
+    const { s, db } = await site()
+    const page = await createPage(s, 'Home')
+    const { sink, count } = told()
+    const ops = createDocumentOperations({
+      db,
+      repository: { nodeState: s.h.server.schema.nodeState },
+      events: sink,
+    })
+    const actor = systemActor('test')
+    const input = {
+      key: page,
+      contentTypeKey: s.typeKey,
+      parentKey: null,
+      values: [],
+      variants: [{ culture: null, segment: null, name: 'Home again' }],
+    }
+    expect((await ops.save(actor, page, input)).ok).toBe(true)
+    await settle()
+    expect(count()).toBe(0)
+    expect((await ops.publish(actor, page, { cultures: null })).ok).toBe(true)
+    await settle()
+    expect(count()).toBe(1)
+    expect((await ops.unpublish(actor, page, null)).ok).toBe(true)
+    await settle()
+    expect(count()).toBe(2)
+    expect((await ops.publishBranch(actor, page, null, true)).ok).toBe(true)
+    await settle()
+    expect(count()).toBe(3)
   })
 })
 
