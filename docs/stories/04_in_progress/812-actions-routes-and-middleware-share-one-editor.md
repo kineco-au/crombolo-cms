@@ -73,16 +73,38 @@ Tests: the models' tests as they are; the six browser files named below, run in 
 
 ## Acceptance criteria
 
-- [ ] Loading, following the address, renaming, checking, saving and what is said of each are written
+- [x] Loading, following the address, renaming, checking, saving and what is said of each are written
       once, and the three editors hold only what differs.
-- [ ] The three overviews choose between the list, a module and a new one through one function.
-- [ ] `action-module.js`, `middleware-module.js` and `route-module.js` together are under half their
+- [x] The three overviews choose between the list, a module and a new one through one function.
+- [x] `action-module.js`, `middleware-module.js` and `route-module.js` together are under half their
       962 lines.
 - [ ] Each screen looks and behaves as before: its words, its address, its requests and its events.
 - [ ] The browser tests of Actions, Routes and Middleware, in Main and in a workspace, pass unchanged.
-- [ ] The models' tests pass unchanged, and what is shared has tests of its own where it is pure.
+- [x] The models' tests pass unchanged, and what is shared has tests of its own where it is pure.
 
 It adds no operation, so no command.
+
+## Implementation
+
+- **`module-editor.js`** (280 lines): `CromboloModuleEditorElement`, with everything the three did alike. A `row`
+  gives what differs: `making`, `heading`, `folder`, `changed`, `at`, `files`, `readOnlyWords`, `items`, `count`,
+  `item` and, for routes, `before`, asked before a save. The panel's list is the editor's own, so a row gives
+  `items` and `item` rather than the plan's one `below(module)`.
+- **The three editors** are 97, 68 and 47 lines: 212 in place of 959.
+- **An action needs no form of its own:** making one was the same as making a route, so `#create` is gone and only
+  what it lists stays.
+- **Pure, in `module-model.js`:** `editorAfter`, what the editor does as the address changes, and `newModulePath`;
+  tested in `tests/module-editor.test.ts`.
+- **`module-overview.js`** (130 lines): `CromboloModuleOverviewElement` reads the list, chooses between it, a module
+  and a new one, and draws the header. Each overview keeps its `rows`: 109, 89 and 261 lines, 459 in place of 702.
+  The two with a table share its styles.
+- **Kept, by `staysSaving`:** after a save that got no answer at all, an action's *Save* stays off until the
+  screen is left for the list, where a route's and a middleware's comes back. It looks like a fault; removing the option mends it.
+- **Compared:** the old and new files run beside each other with a stand-in page and server, 147 scenes over the
+  three rows (loading, answers in either order and after the address moved, renames, refusals, no answer, a
+  workspace chosen, a locked site): the same requests, events, addresses and markup in the same order. The
+  styles were compared rule by rule.
+- **Left to CI:** the browser tests, so the two criteria about them and the screens as a whole are not ticked.
 
 ## Notes
 

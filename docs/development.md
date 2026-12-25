@@ -217,6 +217,12 @@ from `managementUrl`. The page's `<base>` is read there alone, by `base()`.
 
 `tests/backoffice-api.test.ts` lists the few files that use `fetch` themselves, each with why, and fails for any other.
 
+### Actions, Routes and Middleware
+
+The three rows of Components whose modules are server code share their screens (story 812): the tree in
+`module-tree.js`, the editor in `module-editor.js` and the list's frame in `module-overview.js`, each a class the
+row's own file extends with a `row` saying what differs. A fix to all three goes in the shared file.
+
 ### Generated files
 
 After a change to a command, a setting, a guide, a template, the supported API or the vendored
