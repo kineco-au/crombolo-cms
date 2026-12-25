@@ -56,23 +56,43 @@ Taken on planning, 2026-12-24:
 
 ## Acceptance criteria
 
-- [ ] A session that ends asks for the password in the dialog. The right one closes it, opens no pop-up,
+- [x] A session that ends asks for the password in the dialog. The right one closes it, opens no pop-up,
       and leaves the page as it was, unsaved changes and waiting requests included.
-- [ ] Two-factor is asked for in the same card. A wrong code can be tried again, and a challenge that
+- [x] Two-factor is asked for in the same card. A wrong code can be tried again, and a challenge that
       took too long goes back to the password, saying so.
-- [ ] A wrong password, a locked account and too many attempts are refused, counted and audited exactly
+- [x] A wrong password, a locked account and too many attempts are refused, counted and audited exactly
       as on the page.
-- [ ] A person who signed in with a provider gets its button, and is signed in by the pop-up.
-- [ ] With local sign-in off, no password is asked for.
-- [ ] *Not you?* goes to the sign-in page, and asks first only when something is unsaved. *Cancel* goes
+- [x] A person who signed in with a provider gets its button, and is signed in by the pop-up.
+- [x] With local sign-in off, no password is asked for.
+- [x] *Not you?* goes to the sign-in page, and asks first only when something is unsaved. *Cancel* goes
       back to the password.
-- [ ] Signing in from another tab still closes the dialog.
-- [ ] The password is in no log, address or stored value, and leaves the field when the dialog closes or
+- [x] Signing in from another tab still closes the dialog.
+- [x] The password is in no log, address or stored value, and leaves the field when the dialog closes or
       the sign-in is refused.
 - [ ] Focus starts in the password, stays in the dialog and returns to where it was. A refusal is read
       out. A password manager fills it.
-- [ ] The dialog is as drawn, on a phone and in high contrast too.
+- [x] The dialog is as drawn, on a phone and in high contrast too.
 - [ ] Tests for what the dialog shows and when, browser tests for each way in, release notes.
+
+## Implementation
+
+- **No change to the client.** The dialog posts, then calls `keepAlive()`, which reads the session back, checks the person,
+  tells other tabs and closes it. Tried first on a real site.
+- **`plugin/sign-in/`:** `requests.js` (the calls and each refusal's words) and `form.js` (the code step and the fields' look)
+  are shared with `assets/login.js`; `signed-in-with.js` and `session.js` learn how the person signed in; `leaving.js` is for *Not you?*.
+- **How they signed in** is on the session: `user_login_session.signed_in_with`, migration 170. `signed-in-with` says it to a live
+  session only. One from before the upgrade is not known, and gets the button that opens the sign-in page.
+- **A provider's pop-up** goes through `external-login`, Umbraco's own address for it, which Crombolo did not have. The client
+  tracks and closes the pop-up itself.
+- **The name** is the user name the page had loaded, as that is what signs in.
+- **The field is emptied after every answer,** so also when signing in did not complete, where the drawing keeps the dots.
+- **Waiting** shows the button's own spinner, as on the page, not the three dots drawn.
+- **Unsaved** is what the client's editors answer to `beforeunload`. *Gap:* a block's open panel does not answer it.
+- **Gap:** with local sign-in off and one provider, *Not you?* goes straight to that provider, as the sign-in page does (446), which
+  may sign the same person in again.
+- **Gap:** no provider's logo on its button, as on the page (808).
+- **Tried in a browser,** 2026-12-25: every criterion above that is ticked. Not tried: a password manager and a screen reader.
+  The browser tests are written and have not run.
 
 ## Notes
 
