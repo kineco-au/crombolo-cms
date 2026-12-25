@@ -159,7 +159,7 @@ import {
   siteJobHandlers,
   siteJobProblems,
 } from './owner-jobs.ts'
-import { recoverPublishes } from './publish-journal.ts'
+import { ensureDatabaseId, recoverPublishes } from './publish-journal.ts'
 import { createRedirectTracker } from './redirects.ts'
 import { withRemoteMedia } from './remote-media.ts'
 import { lockGate } from './route-table.ts'
@@ -551,7 +551,10 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   // becomes the schema directory for this boot. Everything after here — loading,
   // validation, hashing, sync, the writer — works on files exactly as it always has.
   // Story 788: the files of a publish a server stopped in, before anything reads them.
-  if (owns) await recoverPublishes(db, config, config.nodeId)
+  if (owns) {
+    await ensureDatabaseId(db)
+    await recoverPublishes(db, config, config.nodeId)
+  }
   const copied = await useSchemaStore(config)
   if (config.schemaStore)
     schemaLog.info('Schema read from {store}: {count} files in {dir}', {

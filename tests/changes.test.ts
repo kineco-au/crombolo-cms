@@ -7,7 +7,7 @@
  * touched the same file, and able to reopen the work as a workspace.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   ChangeRepository,
@@ -350,6 +350,21 @@ describe(`changes (${dialectUnderTest})`, () => {
       expect(await recoverPublishes(h.server.db, site_, 'test')).toBe(1)
       expect(readFileSync(target, 'utf8')).toBe(end)
     }
+
+    // One noted for another database on this folder may still be running there: left to it.
+    const left = join(folder, 'left.json')
+    writeFileSync(target, after)
+    writeFileSync(
+      left,
+      JSON.stringify({
+        database: crypto.randomUUID(),
+        workspaces: [1],
+        files: [{ target, before, after }],
+      }),
+    )
+    expect(await recoverPublishes(h.server.db, site_, 'test')).toBe(0)
+    expect(readFileSync(target, 'utf8')).toBe(after)
+    expect(existsSync(left)).toBe(true)
   })
 
   test('only an administrator reverts a change', async () => {

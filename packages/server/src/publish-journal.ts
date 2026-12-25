@@ -18,7 +18,13 @@ import {
   writeSync,
 } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
-import { appendCacheInstruction, type Db, Locks } from '@crombolo/data'
+import {
+  appendCacheInstruction,
+  type Db,
+  ensureKeyValue,
+  Locks,
+  readKeyValue,
+} from '@crombolo/data'
 import { logger } from './logging.ts'
 import type { SchemaStore } from './schema-store.ts'
 
@@ -31,6 +37,8 @@ interface JournalFile {
 }
 
 interface Journal {
+  /** The database it is published in, where that has an id: another's on the same folder is not ours. */
+  database?: string
   /** The workspaces published together, by id: all of them are published, or none. */
   workspaces: number[]
   /** The change it makes, where it publishes no workspace: made once the database has it. */
@@ -44,6 +52,14 @@ export interface JournalSite {
   schemaCacheDir?: string
   schemaStore?: SchemaStore | undefined
 }
+
+const DATABASE_ID = 'Crombolo.DatabaseId'
+
+/** Gives the database its id, as a server starts: before a publish, whose own rows can be lost. */
+export const ensureDatabaseId = (db: Db): Promise<string> =>
+  ensureKeyValue(db, DATABASE_ID, () => crypto.randomUUID())
+
+export const databaseId = (db: Db): Promise<string | undefined> => readKeyValue(db, DATABASE_ID)
 
 const folderOf = (siteDir: string) => join(siteDir, '.crombolo', 'publishing')
 
@@ -74,6 +90,7 @@ const leftAt = (now: string | null, from: string | null, to: string | null): boo
 export function openJournal(
   siteDir: string,
   made: { workspaces: readonly number[]; change?: string },
+  database?: string,
 ): {
   add(entries: ReadonlyArray<readonly [target: string, text: string | null]>): void
   over(): void
@@ -94,6 +111,7 @@ export function openJournal(
         })
       }
       const journal: Journal = {
+        ...(database ? { database } : {}),
         workspaces: [...made.workspaces],
         ...(made.change ? { change: made.change } : {}),
         files: [...files.values()],
@@ -155,14 +173,17 @@ async function wasMade(db: Db, { workspaces, change }: Journal): Promise<boolean
 
 /**
  * Finishes, or puts back, the files of each publish a server was stopped in. Under the schema
- * lock, which a publish still running holds: one is never taken from under it.
+ * lock, which a publish still running holds: one is never taken from under it. That lock is one
+ * database's, so what is noted for another database on the same folder is left to it.
  */
 export async function recoverPublishes(db: Db, site: JournalSite, by: string): Promise<number> {
   if (journalsIn(site.siteDir).length === 0) return 0
   return db.locks.withLock(Locks.Schema, async () => {
     let recovered = 0
+    const database = await databaseId(db)
     for (const file of journalsIn(site.siteDir)) {
       const journal = JSON.parse(readFileSync(file, 'utf8')) as Journal
+      if (journal.database && journal.database !== database) continue
       const made = await wasMade(db, journal)
       for (const { target, before, after, between = [] } of journal.files) {
         const now = textAt(target)

@@ -101,7 +101,7 @@ import {
 } from './definition-tree.ts'
 import { logger } from './logging.ts'
 import { type MiddlewareChange, middlewareChanges } from './middleware-changes.ts'
-import { openJournal, recoverPublishes } from './publish-journal.ts'
+import { databaseId, openJournal, recoverPublishes } from './publish-journal.ts'
 import { markRestartPending } from './restart-pending.ts'
 import {
   addressesLost,
@@ -1166,10 +1166,11 @@ export function createWorkspaceSchema(
         `${JSON.stringify(misplaced)} is not written as one place inside the site, so nothing is published.`,
       )
     // Story 788: noted before the first is written, for a server stopped before the commit.
+    const database = await databaseId(tx)
     const write = (entries: ReadonlyArray<[string, string | null]>) => {
       if (undo.rehearsing || entries.length === 0) return
       if (!undo.journal) {
-        const journal = openJournal(config.siteDir, undo)
+        const journal = openJournal(config.siteDir, undo, database)
         undo.journal = journal
         undo.whenOver(journal.over)
       }
