@@ -11,8 +11,11 @@ import {
   DEFAULT_UPLOAD_SETTINGS,
   type DocumentAggregate,
   type DocumentTreeItem,
+  fileAddress,
   hasPathAccess,
   mediaFileOf,
+  mediaFiles,
+  mediaViewOf,
   normaliseUuid,
   ObjectTypes,
   type StartNodes,
@@ -434,12 +437,12 @@ export function createPublishedRoutes(options: PublishedRouteOptions) {
     return typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : undefined
   }
 
-  /** A media item's file, from its values; null for a folder or an item without one. */
-  const fileOf = (doc: DocumentAggregate, origin: string) => {
-    const src = mediaFileOf(doc)
-    if (!src) return null
+  /** A media item's file, from its values in one language; null for a folder or an item without one. */
+  const fileOf = (values: DocumentAggregate['values'], origin: string) => {
     const value = (alias: string) =>
-      doc.values.find((v) => v.alias === alias && v.segment === null)?.value
+      values.find((v) => v.alias === alias && v.segment === null)?.value
+    const src = fileAddress(value('umbracoFile'))
+    if (!src) return null
     const name = decodeURIComponent(src.split('/').pop() ?? '')
     const width = numberOf(value('umbracoWidth'))
     const height = numberOf(value('umbracoHeight'))
@@ -492,7 +495,16 @@ export function createPublishedRoutes(options: PublishedRouteOptions) {
       },
       chain,
       madeThere: made.has(node.id),
-      file: fileOf(doc, url.origin),
+      file: fileOf(mediaViewOf({ ...doc, name: '' }).values, url.origin),
+      // Story 581: each language it is in, with its name and file there; none where it does not vary.
+      languages: Object.entries(doc.languages?.names ?? {}).map(([culture, name]) => ({
+        culture,
+        name,
+        file: fileOf(
+          doc.values.filter((v) => v.culture === culture),
+          url.origin,
+        ),
+      })),
       values,
       change: changeOf(applied.get(node.key)),
       history: await history('media', node.key),
@@ -508,7 +520,11 @@ export function createPublishedRoutes(options: PublishedRouteOptions) {
     if (!hasPathAccess(principal.startNodes.media, [...chain, node.key], false))
       return notFound('media')
     const doc = await (await repo('media')).byKey(node.key)
-    const src = doc ? mediaFileOf(doc) : null
+    const culture = url.searchParams.get('culture')
+    const named = doc?.languages && culture
+    const src = named
+      ? mediaFiles(doc.values).find((f) => f.culture?.toLowerCase() === culture.toLowerCase())?.src
+      : doc && mediaFileOf(doc)
     const store = await options.store()
     const storeKey = src ? new MediaFileStore(store).key(src) : undefined
     const source = storeKey ? await store.get(storeKey) : undefined

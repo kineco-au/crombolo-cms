@@ -980,8 +980,8 @@ header naming the person may come with each read; reads are not audited.
 | `GET <api>/environments/{id}/published/content/{key}` | `{ key, name, type: { alias, name, icon }, chain, published, variants: [{ culture, name, publishedAt }], values: [{ alias, label, culture, text }], change, history: [{ at, by, change, live }] }` |
 | `GET <api>/environments/{id}/published/media[?parent&name&made=there&skip&take]` | `{ total, chain, items }`: the items in `parent`, or at the top; with `name`, those whose names hold it anywhere below; with `made=there`, those a member made here |
 | `GET <api>/environments/{id}/published/media/items?keys=k1,k2` | `{ items }`, as for pages |
-| `GET <api>/environments/{id}/published/media/{key}` | `{ key, name, type, chain, madeThere, file: { name, url, bytes, mime, width?, height? } \| null, values, change, history }` |
-| `GET <api>/environments/{id}/published/media/{key}/file[?width]` | the file's bytes; an image resized to `width` as `/media/` resizes it; never cached |
+| `GET <api>/environments/{id}/published/media/{key}` | `{ key, name, type, chain, madeThere, file: { name, url, bytes, mime, width?, height? } \| null, languages: [{ culture, name, file }], values, change, history }`; `file` is the default language's, and `languages` is empty where the item is the same in every one (story 581) |
+| `GET <api>/environments/{id}/published/media/{key}/file[?width&culture]` | the file's bytes, `culture`'s own where the item has one there, the default's when not given; an image resized to `width` as `/media/` resizes it; never cached |
 
 An item in a list is `{ key, name, type: { alias, icon }, hasChildren, published, cultures,
 updatedAt, change, chain, madeThere? }`:
@@ -1373,10 +1373,10 @@ confused with `media/{key}`, a push's or a pull's file.
 
 | | |
 | --- | --- |
-| `GET <api>/environments/{id}/media-items[?under&type&name&skip&take]` | `{ total, items }`: with `name`, the items whose names hold it anywhere below `under`; without, the items in `under`, or at the top |
-| `GET <api>/environments/{id}/media-items/{item}[?references=true&skip&take]` | one item: type, folder, file and its address, size, width, height, alternative text, focal point, and `access`, the dialog's summary; with `references`, what uses it |
-| `PATCH <api>/environments/{id}/media-items/{item}` | `{ name?, alt?, focal?: "x,y", dryRun? }`; answers `{ key, name, path, changed }` |
-| `PUT <api>/environments/{id}/media-items/{item}/file[?dryRun=true]` | a new file, streamed as a push's media is, its name in `Crombolo-File-Name` (URI-encoded); the key is kept and the old file removed. Answers as `PATCH` does, with `references` |
+| `GET <api>/environments/{id}/media-items[?under&type&name&culture&skip&take]` | `{ total, items }`, each with the `languages` it is in, and its name and size in `culture` where given (story 581): with `name`, the items whose names hold it anywhere below `under`; without, the items in `under`, or at the top |
+| `GET <api>/environments/{id}/media-items/{item}[?culture&references=true&skip&take]` | one item, in `culture` or the default language, with `languages: [{ culture, name, file }]`: type, folder, file and its address, size, width, height, alternative text, focal point, and `access`, the dialog's summary; with `references`, what uses it |
+| `PATCH <api>/environments/{id}/media-items/{item}` | `{ culture?, name?, alt?, focal?: "x,y", set?: { property: value }, remove?: true, dryRun? }`; answers `{ key, name, path, culture, changed }`. `culture` is the language changed, added where the item is not in it; `remove` takes that language away. A site without the capability `media-languages` knows neither, nor `set`: the command line does not send them there |
+| `PUT <api>/environments/{id}/media-items/{item}/file[?culture&dryRun=true]` | a new file, for `culture` where given, streamed as a push's media is, its name in `Crombolo-File-Name` (URI-encoded); the key is kept and the old file removed. Answers as `PATCH` does, with `references` |
 | `POST <api>/environments/{id}/media-items/folders` | `{ path }`: makes the folders along it that are missing; `{ key, path, made }` |
 | `GET <api>/environments/{id}/media-items/{item}/access` | `{ key, name, path, summary, form, state }`: the dialog's summary and form, and everything it reads |
 | `PUT <api>/environments/{id}/media-items/{item}/access` | `{ see?: "anyone" \| "back-office", groups?: [name], level?: "read" \| "change" \| "none", inherit?: boolean }`; answers as `GET` does |

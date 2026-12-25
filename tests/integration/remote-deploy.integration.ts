@@ -169,6 +169,26 @@ function git(site: string, ...args: string[]) {
   expect(run.exitCode, `git ${args.join(' ')}\n${run.stderr.toString()}`).toBe(0)
 }
 
+const GUIDE_FILE = `import { dataType } from '@crombolo/crombolo/schema'
+
+export const guideFile = dataType({
+  name: 'Guide file',
+  editor: 'Umbraco.UploadField',
+  editorUi: 'Umb.PropertyEditorUi.UploadField',
+  config: { fileExtensions: ['guide'] },
+})
+`
+const GUIDE = `import { mediaType } from '@crombolo/crombolo/schema'
+import { guideFile } from '../data-types/guideFile.type.ts'
+
+export const guide = mediaType({
+  name: 'Guide',
+  allowAtRoot: true,
+  variesByCulture: true,
+  properties: { umbracoFile: { type: guideFile, name: 'File', variesByCulture: true } },
+})
+`
+
 /** A new site with a page type and a published home page, made with the command line. */
 async function newSite(name: string) {
   mkdirSync(siteDir(name))
@@ -605,5 +625,38 @@ describe('a site pulled without its media files', () => {
     const again = await ok('laptop-lazy', ['media', 'fetch'], administrator)
     expect(again.out).toContain('0 fetched')
     expect(again.out).toContain('1 already here')
+  }, 600_000)
+
+  test('a media item in two languages: each file is fetched once, and shown in its language', async () => {
+    const uploads = join(dir, 'lazy-languages')
+    mkdirSync(uploads, { recursive: true })
+    writeFileSync(join(uploads, 'hours.guide'), 'open')
+    writeFileSync(join(uploads, 'hours.de-DE.guide'), 'offen')
+    for (const site of ['live-languages', 'laptop-languages']) {
+      await newSite(site)
+      const at = (path: string) => join(siteDir(site), path)
+      for (const folder of ['components/data-types', 'components/media-types'])
+        mkdirSync(at(folder), { recursive: true })
+      writeFileSync(at('components/data-types/guideFile.type.ts'), GUIDE_FILE)
+      writeFileSync(at('components/media-types/guide.type.ts'), GUIDE)
+    }
+    await ok('live-languages', ['languages', 'add', 'de-DE'])
+    await ok('live-languages', ['media', 'import', uploads])
+    const live = await serve('live-languages', remoteSettings(false))
+    const administrator = await administratorOf(live, 'laptop-languages')
+    await ok(
+      'laptop-languages',
+      ['pull', '--yes', '--backup-taken', '--lazy-media'],
+      administrator,
+    )
+    expect(filesNamed('laptop-languages', 'hours.guide')).toEqual([])
+    const fetched = await ok('laptop-languages', ['media', 'fetch'], administrator)
+    expect(fetched.out).toContain('2 fetched')
+    const out = join(dir, 'lazy-languages-out')
+    await ok('laptop-languages', ['media', 'export', '--out', out], administrator)
+    expect(readFileSync(join(out, 'hours.guide'), 'utf8')).toBe('open')
+    expect(readFileSync(join(out, 'hours.de-DE.guide'), 'utf8')).toBe('offen')
+    const again = await ok('laptop-languages', ['media', 'fetch'], administrator)
+    expect(again.out).toContain('2 already here')
   }, 600_000)
 })
