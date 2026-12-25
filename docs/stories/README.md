@@ -111,7 +111,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 |---|---|---|---|---|---|
 | `590` | SAML sign-in and SCIM provisioning | could | L | ready | 031 |
 | `754` | An action signs a member in | should | M | ready | 733 |
-| `816` | A page with public access can be deleted (queued for 0.113.0) | must | S | ready | — |
+| `816` | A page with public access can be deleted (queued for 0.113.0) | must | S | in progress | — |
 
 ### Epic E — Cross-cutting
 
@@ -188,7 +188,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 |---|---|---|---|---|---|
 | `121` | Reads from a Postgres replica | could | M | ready | 174 |
 | `185` | Several API nodes behind one load balancer | should | L | ready | 187 |
-| `818` | A restart leaves no finished process behind (queued for 0.113.0) | could | S | ready | 814 |
+| `818` | A restart leaves no finished process behind (queued for 0.113.0) | could | S | in progress | 814 |
 | `819` | A first start and an import hold less at once (queued for 0.113.0) | should | M | ready | 698 |
 | `820` | A small site stops workspace processes sooner | should | S | backlog | 818 |
 | `821` | The server takes less memory to load (queued for 0.113.0) | should | S | ready | 698 |
