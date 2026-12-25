@@ -14,11 +14,11 @@ From the proposal [`developer-tools-in-preview.md`](../../proposals/developer-to
 The page's Info tab says what makes it each member's own (story 264), and a redirect made by the
 page's code gives a notice (story 206). Nothing puts the whole answer in one place.
 
-## Decisions
+## Decided
 
-Open, with what is recommended, to be put to the maintainer when this is planned:
+Nothing was left for the maintainer to choose, 2026-12-25. Taken as defaults, not asked:
 
-1. **None open.** What is listed is what the server already knows.
+- **What is listed is what the server already knows,** and only of the page previewed. An address typed to be tried is left out.
 
 ## Proposed
 

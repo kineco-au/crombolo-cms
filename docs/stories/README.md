@@ -218,7 +218,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `800` | Developer tools in preview, with the component tree | should | L | backlog | 799 |
 | `801` | The data a page was given | should | M | backlog | 799, 800 |
 | `802` | What a preview's posts did | should | M | backlog | 800 |
-| `803` | What a page and its actions logged | should | M | backlog | 799, 800 |
+| `803` | What a page and its actions logged | should | M | backlog | 799, 800, 802 |
 | `804` | What a page cost to draw | could | M | backlog | 799, 800 |
 | `805` | How an address was answered | could | S | backlog | 799, 800 |
 | `806` | A page's problems in one list | could | M | backlog | 799, 800 |
