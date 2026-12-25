@@ -1,10 +1,17 @@
 # Brand
 
-The mark (the terracotta disc and its cream arcs) and the full logo live in
-`packages/backoffice-host/plugin/branding/` as SVG: `favicon.svg` is the mark,
-`logo-header.svg` and `logo-surface.svg` the full logo. They are the one source;
-`crombolo/branding` exports the same bytes, and `docs/brand/` holds PNG renders
-of both. The palette is declared once, as the `--crombolo-*` tokens in
+The mark is a terracotta disc with three even layers, cream, gold and cream, cut
+straight on the right: the pastry Crombolo is named after, and a *C*. The full
+logo is the mark and the wordmark. At a browser tab's size three layers blur
+together, so the tab icon has two, thicker.
+
+They live in `packages/backoffice-host/plugin/branding/` as SVG:
+`logo-header.svg` and `logo-surface.svg` are the full logo, each with a `-dark`
+pair whose wordmark is cream, and `favicon.svg` is the tab icon. They are the one
+source; `crombolo/branding` exports the same bytes, and `docs/brand/` holds PNG
+renders of the full logo and the three-layer mark. The gold, `#f7b765`, is a
+colour of the logo only: no part of the interface uses it, so it is not a token.
+The palette is declared once, as the `--crombolo-*` tokens in
 `theme.css`, and taken from the logo: the disc's terracotta is `orange-deep`, the
 wordmark's cocoa is `cocoa`, and the lighter roles are tints of the same hue
 chosen so text on them clears WCAG AA (`tests/brand-exports.test.ts`).
@@ -13,16 +20,21 @@ chosen so text on them clears WCAG AA (`tests/brand-exports.test.ts`).
 
 | File | Used for |
 | --- | --- |
-| `favicon.svg` | The back office tab icon, and `faviconSvg` in `crombolo/branding` |
+| `favicon.svg` | The two-layer mark: the back office tab icon, and `faviconSvg` in `crombolo/branding` |
 | `logo-header.svg` | The back office header and sign-in card, and `logoSvg` in `crombolo/branding` |
 | `logo-surface.svg` | The same logo where Umbraco shows its alternative logo |
 | `icon-mark.js` | The mark in one colour, served in place of the Umbraco icon in the icon registry |
 | `backdrop.svg` | The sign-in backdrop, with the mark as a watermark |
 | `sites/crombolo-demo/components/shared/logo.tsx` | The Crombolo demo's mark |
+| `packages/server/src/holding-page-built-in.ts` | The full logo on the built-in holding page |
+| `crombolo-logo.png`, in the starter's and the demo's `content/media` | The full logo as a picture: plain in the starter, on the hero's green in the demo |
 
-The marks were traced from the master artwork, so the arcs and the wordmark are
-paths: no font is needed to draw them. `tests/branding.test.ts` holds every file
-to the same disc and arcs, so a new mark has to land in all of them at once.
+The layers are strokes drawn round 0,0 on a disc of radius 100, and each file
+places them on its own disc. The wordmark was traced from the master artwork, so
+it is paths: no font is needed to draw it. Where the mark has one colour, in the
+icon and the backdrop, a mask cuts every layer out of the disc.
+`tests/branding.test.ts` holds every file to the same drawing, so a new mark has
+to land in all of them at once. The PNGs are rendered from the SVGs by hand.
 
 ## The palette
 

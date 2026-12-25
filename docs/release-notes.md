@@ -6,6 +6,9 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A new logo (823).** The mark is now three layers, cream, gold and cream, that read as a *C*. It is in the back office, the
+  browser tab, the getting-started page, the built-in holding page and a new site from the starter. A site's own images do not
+  change.
 - **A workspace someone looks at takes less memory (822).** The process that draws a workspace's changed templates no longer
   loads sign-in, the database's migrations, the back office's API or the rest of the server, none of which it used. As many
   workspaces are shown at once as before.

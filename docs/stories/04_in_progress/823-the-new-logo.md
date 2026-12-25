@@ -57,14 +57,29 @@ Taken by the maintainer, 2026-12-25:
 
 - [ ] The new mark is in the back office's header in the light and dark themes, the browser tab, the
       getting-started page, the holding page, a new site from the starter, and the demo.
-- [ ] No file in the repository still draws the old arcs, and a test holds that.
-- [ ] A test holds every file with the full mark to one drawing, and `favicon.svg` to the two-layer one.
-- [ ] The icon in one colour takes the colour of the text around it.
-- [ ] Each SVG stands alone: no font, no address, no id that could clash when two are on one page.
-- [ ] `docs/brand.md` describes the mark, the tab icon and where each file is used. Release notes, which say
+- [x] No file in the repository still draws the old arcs, and a test holds that.
+- [x] A test holds every file with the full mark to one drawing, and `favicon.svg` to the two-layer one.
+- [x] The icon in one colour takes the colour of the text around it.
+- [x] Each SVG stands alone: no font, no address, no id that could clash when two are on one page.
+- [x] `docs/brand.md` describes the mark, the tab icon and where each file is used. Release notes, which say
       that a site's own images do not change.
 
 ## Notes
 
 - **No command:** nothing here is an operation.
 - No unit tests for the look itself.
+
+## Implementation
+
+- Every drawing keeps its viewBox, disc and wordmark. The layers are the approved strokes, placed on the disc by
+  `translate(200 388.5) scale(1.1675)`.
+- `icon-mark.js` and `backdrop.svg` cut the three layers out of the disc with a mask. The backdrop's two ids are now
+  namespaced, as the icon's was.
+- The built-in holding page is written by hand, not generated. Its dark style coloured `.logo path:last-of-type`, which would
+  have filled the inner layer too, so it is now `.logo>path`, the wordmark alone.
+- The PNGs were rendered from the SVGs in headless Chrome at their old sizes. In the demo's, only the pixels inside the disc
+  changed. `docs/brand/crombolo-mark.png` is the three-layer mark, not the tab icon.
+- `tests/branding.test.ts` holds the full mark to one drawing in eight files, the tab icon to the two-layer one, and looks for the old arcs
+  through `packages`, `sites`, `docs`, `scripts` and `tests`, leaving out `docs/stories` and built files.
+- **Gap:** the demo's screenshots of the back office and of itself (`sites/crombolo-demo/content/media/*.jpg`) still show
+  the old logo.
