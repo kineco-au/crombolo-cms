@@ -8,6 +8,7 @@ import { normaliseUuid, sameValue, threeWay } from '@crombolo/core'
 import {
   type MergeField,
   mergeBlockLanguages,
+  type PageUsing,
   type ScheduledAnswer,
   type WorkspacePageMerge,
   type WorkspacePending,
@@ -49,6 +50,8 @@ export interface MergeFinding {
   says: string
   /** Named, but not accepted: it stands in the way until the workspace settles it. */
   blocking?: boolean
+  /** Story 816: the pages `says` does not name, for whoever may open them (`findingsFor`). */
+  using?: readonly PageUsing[]
 }
 
 /** One page's part of the merge. */

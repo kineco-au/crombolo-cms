@@ -865,7 +865,7 @@ export interface WorkspaceRequestsOptions {
    */
   mayStage?(principal: Principal, workspace: Workspace): Promise<string | undefined>
   /** The merge's plan as it stands. */
-  preview(workspace: Workspace): Promise<MergePlan>
+  preview(workspace: Workspace, principal?: Principal): Promise<MergePlan>
   /**
    * What stands in the way of this person merging it now, in a merge's words: what they may
    * not change, then what a rehearsal of the merge meets.

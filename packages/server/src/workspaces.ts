@@ -1566,7 +1566,7 @@ export function createWorkspacesApi(
     ).catch(async (error: unknown) => {
       // Main's definitions refused the merged ones as it ran: nothing was written.
       if (!(error instanceof FileMergeRefused)) throw error
-      const plan = await merging.preview(chosen[0] as Workspace)
+      const plan = await merging.preview(chosen[0] as Workspace, principal)
       return { ok: false as const, blockers: [error.message], plan }
     })
     if (!outcome.ok)
@@ -1611,7 +1611,7 @@ export function createWorkspacesApi(
       const refused = await options.mayStage(principal, one)
       return refused ? [refused] : []
     }
-    const plan = await merging.preview(one)
+    const plan = await merging.preview(one, principal)
     const approved = approvedActs(
       await workspaceCoverage(db, one, plan, run.approvedBy),
       run.skipped,
@@ -4402,7 +4402,7 @@ export function createWorkspacesApi(
         if (member) return undefined
         if (request.method === 'GET') {
           const schema = options.schema?.()
-          const plan = await merging.preview(found)
+          const plan = await merging.preview(found, principal)
           // Story 787: one approved and waiting is merged on its approvals.
           const covered = !found.approvedAt && (await coveredByWorkflow(found, undefined, plan))
           const files = schema ? await schema.plan(found.id) : undefined
@@ -4557,7 +4557,7 @@ export function createWorkspacesApi(
             : undefined
           return (
             notTaken(outcome, 'That page has no conflict to answer.') ??
-            json(planView(await merging.preview(found)))
+            json(planView(await merging.preview(found, principal)))
           )
         }
         const docs = new DocumentRepository(db, { nodeState: options.nodeState }).inWorkspace(
@@ -4571,7 +4571,7 @@ export function createWorkspacesApi(
           throw error
         }
         await workspaces.settled(found.id, { key: page })
-        return json(planView(await merging.preview(found)))
+        return json(planView(await merging.preview(found, principal)))
       }),
     ),
     // Story 606: how many pages go with one made here when it is deleted; null for any other.

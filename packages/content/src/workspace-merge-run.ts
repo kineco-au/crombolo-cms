@@ -46,6 +46,13 @@ import {
   WorkspaceReleaseRepository,
   WorkspaceRepository,
 } from '@crombolo/data'
+import {
+  accessFindings,
+  accessPageGone,
+  findingsFor,
+  mayOpenPage,
+  ofAccessPages,
+} from './access-pages.ts'
 import type { Actor } from './actor.ts'
 import type { DocumentEvent, EventSink } from './events.ts'
 import { mergedPages, type PageOutcome, scheduledOutcomes } from './merged-pages.ts'
@@ -447,6 +454,7 @@ async function planFor(
   )
   plan.findings.push(...(await sharedNoLongerFits(reader, db, plan)))
   plan.findings.push(...(await stillBeside(shared, workspace, plan)))
+  plan.findings.push(...(await accessFindings(db, workspace.id, plan)))
   const linked = await linkedConflicts(shared, db, workspace, plan)
   if (linked.length > 0) plan.linked = linked
   return plan
@@ -802,26 +810,21 @@ export async function runWorkspaceMerge(
           }
           schedules.push(planned)
         }
-        // Story 460: a rule a page takes names its sign-in and error pages, which Main must have.
-        const accessBlockers: string[] = []
+        // Story 816: those of a workspace merged after another are asked once that one is in Main.
         const madeHere = new Set(
           first.flatMap(({ plan }) =>
             plan.pages.filter((p) => p.page.made).map((p) => normaliseUuid(p.page.key)),
           ),
         )
-        for (const { plan } of first)
-          for (const page of plan.pages) {
-            const rule = takenAccess(page)
-            if (!rule) continue
-            for (const [key, what] of [
-              [rule.loginNode, 'sign-in'],
-              [rule.errorNode, 'error'],
-            ] as const)
-              if (!madeHere.has(normaliseUuid(key)) && !(await shared.nodes.byKey(key)))
-                accessBlockers.push(
-                  `"${page.name}": who may see it names its ${what} page (${key}), which Main does not have.`,
-                )
-          }
+        const mayOpen = mayOpenPage(tx, options.actor)
+        const accessBlockers = async (findings: readonly MergeFinding[]) =>
+          (
+            await findingsFor(
+              findings.filter((f) => ofAccessPages(f) && !madeHere.has(accessPageGone(f) ?? '')),
+              mayOpen,
+            )
+          ).map((f) => f.says)
+        const accessNow = await accessBlockers(first[0]?.plan.findings ?? [])
         // Story 705: two merges of one workspace at once, the second finds it merged.
         const mergedAlready: string[] = []
         for (const workspace of list)
@@ -836,14 +839,15 @@ export async function runWorkspaceMerge(
           ...mergedAlready,
           ...(stopped ? [stopped] : []),
           ...(options.rehearse ? [] : await inAnotherRelease(tx, list, options.release?.id)),
-          ...accessBlockers,
+          ...accessNow,
           ...scheduleBlockers,
           ...fileBlockers,
           ...betweenThem(first, (w) => settledBy(options.answers?.get(w.id) ?? [])),
           ...first.flatMap(({ workspace, plan }) =>
-            mergeBlockers(plan, options.accepted ?? []).map((b) =>
-              list.length > 1 ? `In "${workspace.name}": ${b}` : b,
-            ),
+            mergeBlockers(
+              { ...plan, findings: plan.findings.filter((f) => !ofAccessPages(f)) },
+              options.accepted ?? [],
+            ).map((b) => (list.length > 1 ? `In "${workspace.name}": ${b}` : b)),
           ),
         ]
         if (blockers.length > 0) {
@@ -965,6 +969,11 @@ export async function runWorkspaceMerge(
             n === 0
               ? (first[0] as { plan: MergePlan }).plan
               : await planFor(shared, workspaces, workspace, tx, options.answers?.get(workspace.id))
+          if (n > 0)
+            refusals.push(
+              ...(await accessBlockers(plan.findings)).map((b) => `In "${workspace.name}": ${b}`),
+            )
+          if (refusals.length > 0) break
           const writer = shared.reading({
             settled: new ReadAhead(),
             transaction: new PagesInHand(),
@@ -1274,7 +1283,10 @@ async function apply(
     if (!node?.trashed) continue
     const from = { parentKey: await keyOf(node.parentId ?? null), trashed: true }
     const before = await shared.eventMarkers(pending.key)
-    await shared.move(pending.key, await keyOf(pending.targetParentId), { keepNames: true })
+    await shared.move(pending.key, await keyOf(pending.targetParentId), {
+      keepNames: true,
+      accessChecked: true,
+    })
     await nameWhere(pending.key)
     await record({ type: 'moved', key: pending.key, from })
     outOfBin.set(pending.nodeId, { from, before })
@@ -1440,8 +1452,10 @@ async function apply(
     const key = pagePlan.page.key
     const before = await rules.ruleOf(key)
     if (JSON.stringify(before) === JSON.stringify(after)) continue
-    if (!(await rules.put(key, after)))
-      throw new Error(`"${pagePlan.name}": who may see it names a page Main does not have.`)
+    if (!(await rules.put(key, after))) {
+      out.refuse(`"${pagePlan.name}": who may see it names a page Main does not have.`)
+      continue
+    }
     rulesChanged = true
     await record({
       type: 'publicAccessChanged',
@@ -1542,12 +1556,13 @@ async function apply(
     // Story 411: so does one moved to the bin, which the bin may empty before the change is taken.
     if (pending.kind === 'delete' || pending.kind === 'trash') {
       const doc = await shared.byKey(key)
+      const rule = (pending.objectKind ?? 'document') === 'document' && (await rules.ruleOf(key))
       if (doc)
         out.removed.push({
           path: `${REMOVED_PAGE_PREFIX}${key}`,
           kind: 'page',
           class: 'none',
-          before: JSON.stringify(doc),
+          before: JSON.stringify(rule ? { ...doc, access: rule } : doc),
           after: null,
         })
     }
@@ -1579,10 +1594,11 @@ async function apply(
     } else if (pending.kind === 'trash') {
       // One that went with its branch stays in it.
       // By key: a page made in the workspace may have gone into Main's copy of it.
-      if (!(await shared.nodes.byKey(key))?.trashed) await shared.moveToRecycleBin(key)
+      if (!(await shared.nodes.byKey(key))?.trashed)
+        await shared.moveToRecycleBin(key, { accessChecked: true })
       await record({ type: 'trashed', key })
     } else if (pending.kind === 'delete') {
-      await shared.delete(key)
+      await shared.delete(key, { accessChecked: true })
       await record({ type: 'deleted', key, name: pending.name })
     }
     out.done.push({ key, name: pending.name, kind: pending.kind })

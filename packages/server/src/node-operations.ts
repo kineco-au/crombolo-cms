@@ -18,11 +18,13 @@ import {
   type DocumentOperationsOptions,
   type ElementOperations,
   type EventSink,
+  findingsFor,
   type ItemCheck,
   type MediaOperations,
   type MergeFinding,
   type MergePlan,
   MISPLACED_PAGES,
+  mayOpenPage,
   type ProtectedAction,
   previewWorkspaceMerge,
   runWorkspaceMerge,
@@ -123,7 +125,7 @@ export interface NodeOperations {
 
 /** A workspace's merge: what it would do, and doing it, as the person merging. */
 export interface WorkspaceMerging {
-  preview(workspace: Workspace): Promise<MergePlan>
+  preview(workspace: Workspace, principal?: Principal): Promise<MergePlan>
   /** Story 462: why a staged workspace waits: the extension versions its changes name, not run here. */
   waiting?(workspace: Workspace): Promise<string[]>
   /** One workspace, or several as one. */
@@ -552,6 +554,14 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     snapshot: async (id) => workspaceSchema?.snapshot(id),
     ...(options.translationService ? { service: options.translationService } : {}),
   })
+  /** Story 816: a plan's findings name the pages this person may open, and no others. */
+  const saidTo = async (plan: MergePlan, principal?: Principal): Promise<MergePlan> => ({
+    ...plan,
+    findings: await findingsFor(
+      plan.findings,
+      principal ? mayOpenPage(db, userActor(principal)) : async () => false,
+    ),
+  })
   const merge: WorkspaceMerging = {
     async stateRefusals(workspaces, _plan, principal) {
       const list: readonly Workspace[] = Array.isArray(workspaces)
@@ -563,9 +573,9 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         )
       ).flat()
     },
-    async preview(workspace) {
+    async preview(workspace, principal) {
       const { plan, found } = await planned(workspace)
-      return found.length > 0 ? { ...plan, findings: [...plan.findings, ...found] } : plan
+      return saidTo({ ...plan, findings: [...plan.findings, ...found] }, principal)
     },
     async waiting(workspace) {
       const staged = workspace.stagedChanges ?? []
@@ -587,7 +597,10 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         return {
           ok: false,
           blockers: [...new Set(waiting)],
-          plan: await previewWorkspaceMerge(db, repository, list[0] as Workspace),
+          plan: await saidTo(
+            await previewWorkspaceMerge(db, repository, list[0] as Workspace),
+            principal,
+          ),
         }
       const findings = new Map<number, MergeFinding[]>()
       for (const workspace of list) {
@@ -608,7 +621,10 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         return {
           ok: false,
           blockers: kept,
-          plan: await previewWorkspaceMerge(db, repository, list[0] as Workspace),
+          plan: await saidTo(
+            await previewWorkspaceMerge(db, repository, list[0] as Workspace),
+            principal,
+          ),
         }
       // Story 493: a save made on disk while the site ran is a change of its own, not this merge's.
       await workspaceSchema?.reconcile()
