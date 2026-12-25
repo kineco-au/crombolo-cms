@@ -45,6 +45,6 @@ Taken as defaults, not asked:
       refusal names the pages that use it, in the back office, the API and the command line.
 - [ ] No page becomes public because another was removed.
 - [ ] Other servers stop applying a deleted rule at once.
-- [ ] `crombolo content delete` and `content trash`, here and with `--profile`, do the same and gives the same reason.
+- [ ] `crombolo content delete`, which moves a page to the recycle bin, here and with `--profile`, does the same and gives the same reason.
 - [ ] Tests on SQLite and Postgres for each way of deleting.
 - [ ] Release notes.

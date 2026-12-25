@@ -41,6 +41,6 @@ Taken as defaults, not asked:
 - [ ] Whoever saves a draft in Main that would stop a scheduled workspace knows it before leaving the page.
 - [ ] It is told once for a page, not at every save.
 - [ ] A language or a page the workspace does not publish is not warned of.
-- [ ] `crombolo content save`, here and with `--profile`, says the same, with `--accept scheduled` to go ahead.
+- [ ] `crombolo content update`, here and with `--profile`, says the same, with `--accept scheduled` to go ahead.
 - [ ] A draft saved before the workspace was scheduled is still asked about as it is scheduled.
 - [ ] Tests on SQLite and Postgres; `docs/workspaces.md`, "In the way"; release notes.
