@@ -55,7 +55,7 @@ Taken by the maintainer, 2026-12-25:
 
 ## Acceptance criteria
 
-- [ ] The new mark is in the back office's header in the light and dark themes, the browser tab, the
+- [x] The new mark is in the back office's header in the light and dark themes, the browser tab, the
       getting-started page, the holding page, a new site from the starter, and the demo.
 - [x] No file in the repository still draws the old arcs, and a test holds that.
 - [x] A test holds every file with the full mark to one drawing, and `favicon.svg` to the two-layer one.
@@ -83,3 +83,4 @@ Taken by the maintainer, 2026-12-25:
   through `packages`, `sites`, `docs`, `scripts` and `tests`, leaving out `docs/stories` and built files.
 - **Gap:** the demo's screenshots of the back office and of itself (`sites/crombolo-demo/content/media/*.jpg`) still show
   the old logo.
+- **Seen in place,** 2026-12-25, on a real site: the back office's header, the tab icon and the sign-in page and dialog.

@@ -57,7 +57,7 @@ Drawn and approved by the maintainer, 2026-12-24, with its words: <https://claud
       workspace's. Its choice is kept for that person, and honoured for them alone, signed in, in a
       back-office preview.
 - [x] Off, the preview's markup and what it loads are what they were before this story.
-- [ ] The panel opens at the side, the bottom and in a window of its own, keeps its place and size,
+- [x] The panel opens at the side, the bottom and in a window of its own, keeps its place and size,
       and its window closes with the preview.
 - [ ] Pointing at an entry outlines its place and scrolls to it. The picker selects the component
       under a click, and the page's own links and buttons do nothing while it is on.
@@ -70,7 +70,7 @@ Drawn and approved by the maintainer, 2026-12-24, with its words: <https://claud
       office's, and sends nothing of the page's content.
 - [ ] A preview on another origin than the back office works as one on the same.
 - [ ] A template that throws shows the tree as far as it got.
-- [ ] The back office is as drawn, with its words.
+- [x] The back office is as drawn, with its words.
 - [ ] A browser test of the switch, the tree, the outline and the picker, `docs/rendering.md`,
       `docs/writing-components.md` (The development loop), release notes.
 
@@ -100,8 +100,9 @@ Drawn and approved by the maintainer, 2026-12-24, with its words: <https://claud
   island and what threw have no time.
 - **Over plain `http`** a browser sends no `Sec-Fetch-Dest`, so there a preview's page opened in a tab of its own is a developer
   render too, for that same person alone. Its script does nothing outside a frame.
-- **Not seen yet:** `tests/browser/developer-tools.browser.ts` has not run, so what only a browser shows is unticked above. No
-  test covers the panel's own window, nor a preview really on another origin: unit tests cover both sides' origin checks.
+- **Seen in a browser,** 2026-12-25, on a real site: the switch, the panel in its three places, its window closing with the
+  preview, the picker, a component's details, and the page at a tablet's size beside the panel. *Select on hover*, a preview on
+  another origin and a template that throws have unit tests alone, and `tests/browser/developer-tools.browser.ts` runs in CI.
 
 ### For 801 to 807
 

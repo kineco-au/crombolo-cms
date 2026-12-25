@@ -99,6 +99,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `600` | Translation through a service, DeepL first | should | M | done | 585 |
 | `275` | Crombolo's own back-office screens are accessible | should | L | done | 235 |
 | `652` | Leaving a list before it loads raises no error | must | S | done | — |
+| `808` | The sunrise sign-in | should | M | done | — |
+| `823` | The new logo | should | S | done | — |
 
 ### Epic D — Members and identity
 
@@ -441,6 +443,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `770` | A site's middleware is kept with its components | should | L | done | 767 |
 | `773` | Routes and middleware are followed end to end, documented and walked through | should | M | done | 767, 768, 769, 770, 771, 772 |
 | `799` | A page says what drew it | should | L | done | — |
+| `800` | Developer tools in preview, with the component tree | should | L | done | 799 |
 
 ### Epic P — The command line
 

@@ -101,10 +101,8 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `274` | Who else is editing a page | could | L | ready | 172 |
 | `581` | Media that varies by language | should | XL | ready | 277 |
 | `582` | Click a part of the preview to edit it | should | L | ready | 466 |
-| `808` | The sunrise sign-in | should | M | in progress | — |
 | `809` | Sign in again without a pop-up | should | M | backlog | 808 |
 | `810` | The approval pages match the sign-in | could | S | backlog | 808 |
-| `823` | The new logo | should | S | in progress | — |
 
 ### Epic D — Members and identity
 
@@ -214,7 +212,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `371` | Pages served as Markdown | could | M | abandoned | superseded by 450 |
 | `449` | A site's public files edited in the back office | could | M | abandoned | superseded by 450 |
 | `617` | The site about Crombolo goes live | must | M | ready | 614 |
-| `800` | Developer tools in preview, with the component tree | should | L | in progress | 799 |
 | `801` | The data a page was given | should | M | backlog | 799, 800 |
 | `802` | What a preview's posts did | should | M | backlog | 800 |
 | `803` | What a page and its actions logged | should | M | backlog | 799, 800, 802 |

@@ -63,7 +63,7 @@ The pages for approving a command-line sign-in, an agent or a push are story `81
 ## Acceptance criteria
 
 - [ ] The sign-in page is as drawn, on a wide window and on a phone, in each of its states.
-- [ ] The dialog has the new card and logo, with today's words and its one *Sign in* button, waiting
+- [x] The dialog has the new card and logo, with today's words and its one *Sign in* button, waiting
       and not completed included. Signing in from it leaves the page underneath as it was.
 - [ ] A person with two-factor, and one who signs in with an identity provider, sign in as before.
 - [x] At a phone's width, in a short window and at 200% zoom, every field and button can be reached and
@@ -90,6 +90,8 @@ The pages for approving a command-line sign-in, an agent or a push are story `81
 - **The focus ring** is the text's cream: the terracotta drawn is 2.3:1 on the lightest band.
 - **Gap:** an identity provider's button has no logo of the provider's, as drawn for Microsoft: a provider is
   given to the page as a name and an address only.
+- **Seen on a real site,** 2026-12-25: a sign-in, a wrong password, a session that ended and the sign-in from its dialog, which
+  left the page as it was. Two-factor, a provider and a password manager have not been tried by hand; the browser tests run in CI.
 
 ## Notes
 
