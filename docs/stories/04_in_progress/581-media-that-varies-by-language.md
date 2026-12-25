@@ -239,6 +239,8 @@ U is a unit test, I an integration test, B a browser test in CI.
       *`media-language-changes`*
 - [x] U: varying by segment, and a member type varying, refused, naming why.
       *`media-language-definition`*
+- [x] U: found on the way: `crombolo languages remove` is refused while media is in the language, and
+      deletes the files kept in it otherwise. *`site-definitions-edit`*
 - [x] U: found on the way: an item deleted while its type no longer varies takes the files kept for
       its languages; the shared file replaced meanwhile is not brought back. *`media-language-changes`*
 

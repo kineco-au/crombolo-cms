@@ -6,7 +6,14 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { connect, UserGroupRepository, UserRepository } from '@crombolo/data'
+import {
+  ContentTypeRepository,
+  connect,
+  type Db,
+  DocumentRepository,
+  UserGroupRepository,
+  UserRepository,
+} from '@crombolo/data'
 import {
   removeLanguage,
   type SchemaLanguage,
@@ -184,6 +191,15 @@ export const contentPage = pageType({
   properties: { title: { type: textstring, name: 'Title', variesByCulture: true } },
 })
 `,
+      'components/media-types/brochure.type.ts': `import { mediaType, textstring } from '@crombolo/crombolo/schema'
+
+export const brochure = mediaType({
+  name: 'Brochure',
+  allowAtRoot: true,
+  variesByCulture: true,
+  properties: { altText: { type: textstring, name: 'Alternative text', variesByCulture: true } },
+})
+`,
       'components/content-types/contentPage.tsx': 'export default () => <main />\n',
       'schema/user-groups/editors.ts': group('editors', 'Editors', ['content']),
       'schema/user-groups/reviewers.ts': group('reviewers', 'Reviewers', ['content'], 'enUS'),
@@ -244,6 +260,32 @@ export default page(contentPage, {
     expect(varied.code).toBe(ERROR_KINDS.refused.exitCode)
     expect(varied.out).toContain('1 page')
     expect(read('languages.ts')).toContain('fr-FR')
+  })
+
+  const mediaOn = (db: Db) =>
+    new DocumentRepository(db, { kind: 'media', nodeState: { version: '1.0.0', revision: '0' } })
+
+  test('a language refused while media is in it, and gone once none is (story 581)', async () => {
+    const key = await withDb(async (db) => {
+      const type = await new ContentTypeRepository(db, { kind: 'media' }).byAlias('brochure')
+      const made = crypto.randomUUID()
+      await mediaOn(db).create({
+        key: made,
+        contentTypeKey: type?.key as string,
+        parentKey: null,
+        values: [],
+        variants: [
+          { culture: 'en-US', segment: null, name: 'Hours' },
+          { culture: 'de-DE', segment: null, name: 'Zeiten' },
+        ],
+      })
+      return made
+    })
+    const refused = run('languages', 'remove', 'de-DE')
+    expect(refused.code).toBe(ERROR_KINDS.refused.exitCode)
+    expect(refused.out).toContain('1 media item')
+    expect(read('languages.ts')).toContain('de-DE')
+    await withDb((db) => mediaOn(db).delete(key))
   })
 
   test('a language nothing is in removed from the site and its database', async () => {

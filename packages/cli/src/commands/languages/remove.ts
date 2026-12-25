@@ -1,5 +1,6 @@
 import { LanguageRepository } from '@crombolo/data'
 import { removeLanguage } from '@crombolo/schema'
+import { MediaFileStore, mediaStoreFor } from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
@@ -18,7 +19,7 @@ import { commitDefinitionEdit, editSpec } from '../../support/type-edit.ts'
 export default class LanguagesRemove extends BaseCommand {
   static override summary = 'remove a language no content is written in'
   static override description =
-    'Refused while any page has a version in it, saying how many: removing a language deletes its translations, so there is no forcing it. Refused too for the default language, and one another falls back to.'
+    'Refused while any page has a version in it, or any media item is in it, saying how many: removing a language deletes its translations, so there is no forcing it. Refused too for the default language, and one another falls back to.'
   static override examples = ['<%= config.bin %> languages remove de-DE']
   static override args = {
     iso: Args.string({ required: true, description: 'the language code, such as fr-FR' }),
@@ -68,7 +69,12 @@ export default class LanguagesRemove extends BaseCommand {
     )
     // A sync adds and updates languages and never deletes one, so this does.
     if (outcome.applied)
-      await withDatabase(config, (db) => new LanguageRepository(db).delete(args.iso))
+      await withDatabase(config, async (db) =>
+        new LanguageRepository(db).delete(
+          args.iso,
+          new MediaFileStore(await mediaStoreFor(config)),
+        ),
+      )
     return outcome
   }
 }
