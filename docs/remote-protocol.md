@@ -52,7 +52,10 @@ down notices (story 365).
   anything, the CLI checks that the remote reads the format it writes. Before
   `pull`, it checks that it reads what the remote writes. Either way it says
   which side to upgrade. A remote that names none is a release from before site
-  packages, and is refused the same way.
+  packages, and is refused the same way. The newest is 11 only where a media type
+  varies by language (story 581), as only that site can write it; a site that
+  reads it says so with the capability `media-languages` either way. A package
+  holding media in languages is not sent to a remote with neither.
 - **What each endpoint takes:** the apply endpoint (`environments/<env>/bundles`)
   and a push take only site packages. `bundle-manage` installs and removes only
   extensions. Each refuses the other kind, naming the command to use.

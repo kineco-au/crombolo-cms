@@ -26,7 +26,7 @@ import {
   PublicAccessRepository,
   RedirectRepository,
 } from '@crombolo/data'
-import { blobKeysNamed } from './blob-keys.ts'
+import { blobsNamed } from './blob-keys.ts'
 import {
   BUNDLE_FOLDERS,
   BUNDLE_FORMAT_VERSION,
@@ -87,8 +87,8 @@ export interface ExportResult {
   blobKeys: string[]
 }
 
-const blobKeysOf = (values: readonly DocumentValue[]) =>
-  blobKeysNamed(values.map((v) => ({ editor: v.editorAlias, value: v.value })))
+const blobsOf = (values: readonly DocumentValue[]) =>
+  blobsNamed(values.map((v) => ({ editor: v.editorAlias, culture: v.culture, value: v.value })))
 
 function toBundleValue(value: DocumentValue, references: readonly string[]): BundleValue {
   return {
@@ -331,14 +331,21 @@ export async function exportBundle(db: Db, options: ExportOptions): Promise<Expo
     contentTypes.set(aggregate.contentTypeAlias, aggregate.contentTypeKey)
     for (const variant of aggregate.variants) if (variant.culture) languages.add(variant.culture)
     if (kind === 'media' || kind === 'document')
-      for (const key of blobKeysOf(
+      for (const { key, culture } of blobsOf(
         kind === 'media'
           ? aggregate.values
           : [...aggregate.values, ...(live?.values ?? [])].filter(
               (v) => v.editorAlias === FILE_BODY_EDITOR_ALIAS,
             ),
       ))
-        blobs.push({ key, node: node.key, etag: null, size: null, included: false })
+        blobs.push({
+          key,
+          node: node.key,
+          ...(culture && kind === 'media' ? { culture } : {}),
+          etag: null,
+          size: null,
+          included: false,
+        })
   }
 
   // The rules each page carries: who may see it, what is scheduled, and the

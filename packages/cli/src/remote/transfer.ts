@@ -24,7 +24,14 @@ import {
 import { type BundleBlob, loadBundle } from '@crombolo/transfer'
 import { CliError, type ErrorKind } from '../errors.ts'
 import { isUnder, mediaLinkProblem, type Resolve } from './addresses.ts'
-import { type Job, problemOf, type RemoteClient, RemoteError, sha256File } from './client.ts'
+import {
+  bundleFormatProblem,
+  type Job,
+  problemOf,
+  type RemoteClient,
+  RemoteError,
+  sha256File,
+} from './client.ts'
 
 export type MediaMode = 'included' | 'omitted' | 'referenced'
 
@@ -333,6 +340,8 @@ async function sendPush(
     const loaded = loadBundle(unpacked)
     const manifest = loaded.set?.manifest
     if (!manifest) throw new Error('The export could not be read back.')
+    const formats = bundleFormatProblem(client.discovery, 'send', manifest.formatVersion)
+    if (formats) throw new RefusedBeforeSending('refused', formats)
     const sending = {
       counts: { ...manifest.counts } as Record<string, number>,
       files: loaded.files.size,

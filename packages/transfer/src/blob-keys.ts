@@ -13,16 +13,26 @@ function storeKey(src: unknown): string | undefined {
   return match?.[1]
 }
 
+interface NamingValue {
+  editor: string | null | undefined
+  culture?: string | null
+  value: unknown
+}
+
 /** The store keys these values name: an upload's, a cropper's, or a File's body. */
-export function blobKeysNamed(
-  values: ReadonlyArray<{ editor: string | null | undefined; value: unknown }>,
-): string[] {
-  const found: string[] = []
-  for (const { editor, value } of values) {
+export const blobKeysNamed = (values: readonly NamingValue[]): string[] =>
+  blobsNamed(values).map(({ key }) => key)
+
+/** The store keys these values name, each with the language its value is for. */
+export function blobsNamed(
+  values: readonly NamingValue[],
+): Array<{ key: string; culture: string | null }> {
+  const found: Array<{ key: string; culture: string | null }> = []
+  for (const { editor, culture = null, value } of values) {
     // Story 450: a File's upload, under `files/`, travels as a media file does.
     if (editor === FILE_BODY_EDITOR_ALIAS) {
       const upload = fileUploadOf(value)
-      if (upload) found.push(upload.src)
+      if (upload) found.push({ key: upload.src, culture })
       continue
     }
     if (!editor || !FILE_EDITORS.has(editor)) continue
@@ -33,7 +43,7 @@ export function blobKeysNamed(
           ? (value as Record<string, unknown>).src
           : undefined
     const key = storeKey(src)
-    if (key) found.push(key)
+    if (key) found.push({ key, culture })
   }
   return found
 }

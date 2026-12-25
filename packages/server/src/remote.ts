@@ -32,6 +32,7 @@ import {
   auditRecord,
   type Db,
   InTheWayError,
+  mediaVaries,
   type RemoteJob,
   RemoteJobRepository,
   RemoteTrustRepository,
@@ -48,8 +49,10 @@ import {
   BUNDLE_FORMAT_VERSION,
   type ContentSet,
   isResolution,
+  MEDIA_LANGUAGES,
   type NodeResolutions,
   OLDEST_BUNDLE_FORMAT_VERSION,
+  PLAIN_BUNDLE_FORMAT_VERSION,
   type Resolution,
   revertRun,
 } from '@crombolo/transfer'
@@ -401,7 +404,11 @@ export function createRemote(options: RemoteOptions): Remote {
     protocol: 'crombolo-remote',
     versions: [REMOTE_PROTOCOL_VERSION],
     // The bundle formats this site reads, oldest and newest (story 306).
-    bundleFormats: [OLDEST_BUNDLE_FORMAT_VERSION, BUNDLE_FORMAT_VERSION],
+    // Story 581: a release before 0.113.0 pulls from a site that writes nothing newer than it reads.
+    bundleFormats: [
+      OLDEST_BUNDLE_FORMAT_VERSION,
+      (await mediaVaries(db)) ? BUNDLE_FORMAT_VERSION : PLAIN_BUNDLE_FORMAT_VERSION,
+    ],
     name: config.siteName,
     api: `${origin}${REMOTE_API_PATH}`,
     auth: {
@@ -422,6 +429,7 @@ export function createRemote(options: RemoteOptions): Remote {
       'ci-sign-in',
       LIVE_SITE_CAPABILITY,
       'media-fetch',
+      MEDIA_LANGUAGES,
       'push-check',
       'audit',
       'content-query',

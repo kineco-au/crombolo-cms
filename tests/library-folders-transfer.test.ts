@@ -12,7 +12,6 @@ import { ObjectTypes } from '@crombolo/core'
 import { ContentTypeRepository, type Db, NodeRepository, type NodeRow } from '@crombolo/data'
 import { exportSite } from '@crombolo/server'
 import {
-  BUNDLE_FORMAT_VERSION,
   type BundleFile,
   checkBundle,
   checkRevert,
@@ -23,6 +22,7 @@ import {
   newSeal,
   OLD_LAYOUT,
   openBundle,
+  PLAIN_BUNDLE_FORMAT_VERSION,
   revertRun,
   writeBundle,
 } from '@crombolo/transfer'
@@ -180,7 +180,7 @@ describe('the format', () => {
     const { dir, folder } = await written()
     const loaded = loadBundle(dir)
     expect(loaded.problems).toEqual([])
-    expect(loaded.set?.manifest.formatVersion).toBe(BUNDLE_FORMAT_VERSION)
+    expect(loaded.set?.manifest.formatVersion).toBe(PLAIN_BUNDLE_FORMAT_VERSION)
     expect(loaded.set?.nodes.find((n) => n.key === folder)).toMatchObject({
       kind: 'element-folder',
       contentType: ELEMENT_FOLDER_TYPE,

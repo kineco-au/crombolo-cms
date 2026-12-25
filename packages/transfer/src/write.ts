@@ -24,6 +24,8 @@ import {
   type BundleValue,
   type BundleVariant,
   type ContentSet,
+  isInLanguages,
+  PLAIN_BUNDLE_FORMAT_VERSION,
 } from './model.ts'
 import { type BundlePeople, sealPeople } from './people.ts'
 import { hashFileInto, PUBLIC_MANIFEST, type PublicSource, writePublicManifest } from './public.ts'
@@ -327,10 +329,13 @@ export function mediaUri(bundleId: string, key: string): string {
 export function writeMediaManifest(bundleId: string, blobs: readonly BundleBlob[]): string {
   return json({
     files: [...blobs]
-      .sort((a, b) => a.key.localeCompare(b.key))
+      .sort(
+        (a, b) => a.key.localeCompare(b.key) || (a.culture ?? '').localeCompare(b.culture ?? ''),
+      )
       .map((b) => ({
         key: b.key,
         node: b.node,
+        ...(b.culture ? { culture: b.culture } : {}),
         etag: b.etag,
         size: b.size,
         ...(b.included ? { uri: mediaUri(bundleId, b.key) } : {}),
@@ -563,7 +568,9 @@ function planBundle(
   const manifest: BundleManifest = {
     ...set.manifest,
     bundleType,
-    formatVersion: BUNDLE_FORMAT_VERSION,
+    formatVersion: set.nodes.some(isInLanguages)
+      ? BUNDLE_FORMAT_VERSION
+      : PLAIN_BUNDLE_FORMAT_VERSION,
     // Without values nothing names a media file, so none is expected either.
     publicManifest: publicFiles.length > 0 ? PUBLIC_MANIFEST : undefined,
     blobs: (content === 'omitted' ? [] : set.manifest.blobs).map((blob) => {

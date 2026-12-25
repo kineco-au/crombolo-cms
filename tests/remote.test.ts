@@ -202,6 +202,7 @@ describe(`discovery (${dialectUnderTest})`, () => {
     expect(discovery).toMatchObject({
       protocol: 'crombolo-remote',
       versions: ['1'],
+      bundleFormats: [10, 10],
       api: `${ORIGIN}${REMOTE_API_PATH}`,
       auth: {
         deviceAuthorization: `${ORIGIN}${SECURITY}/device`,
@@ -215,6 +216,8 @@ describe(`discovery (${dialectUnderTest})`, () => {
         // Story 545: whether this site answers, for a working copy's live side.
         'live-site',
         'media-fetch',
+        // Story 581: a bundle with media in languages is read here.
+        'media-languages',
         'push-check',
         'audit',
         'content-query',

@@ -11,8 +11,18 @@
 
 import type { Principal } from '@crombolo/api-management/domain'
 import { planWorkspaceMerge, previewWorkspaceMerge, REMOVED_PAGE_PREFIX } from '@crombolo/content'
-import type { DocumentAggregate } from '@crombolo/core'
-import { isFileObjectKey, normaliseUuid, ObjectTypes, validationPath } from '@crombolo/core'
+import {
+  type DocumentAggregate,
+  fitMedia,
+  isFileObjectKey,
+  type MediaTypeHere,
+  type MediaVariant,
+  mediaLanguagesOf,
+  mediaViewOf,
+  normaliseUuid,
+  ObjectTypes,
+  validationPath,
+} from '@crombolo/core'
 import {
   ACCESS_PREFIX,
   type Arrival,
@@ -32,6 +42,8 @@ import {
   isDatabaseFile,
   isWorkspaceMember,
   LEFT_OUT_PREFIX,
+  type MediaTypesHere,
+  mediaTypesHere,
   type Named,
   NamesThere,
   type NodeRow,
@@ -766,6 +778,76 @@ const variantsOf = (state: ChangePageState) =>
   state.names && Object.keys(state.names).length > 0
     ? Object.entries(state.names).map(([culture, name]) => ({ culture, segment: null, name }))
     : [{ culture: null, segment: null, name: state.name }]
+
+/** A media item's state as a type here holds it, or what would be lost. Pure. */
+function fitState(
+  type: MediaTypeHere,
+  state: ChangePageState,
+): ChangePageState | { refused: string } {
+  const fitted = fitMedia(
+    type,
+    { variants: variantsOf(state) as MediaVariant[], values: state.values },
+    (v) => v.alias,
+  )
+  if ('refused' in fitted) return fitted
+  const { names: _, live: __, ...rest } = state
+  const named = fitted.variants.flatMap((v) => (v.culture ? [[v.culture, v.name] as const] : []))
+  return {
+    ...rest,
+    name:
+      fitted.variants.find((v) => v.culture === type.default)?.name ??
+      fitted.variants[0]?.name ??
+      state.name,
+    values: fitted.values,
+    ...(named.length > 0 ? { names: Object.fromEntries(named) } : {}),
+  }
+}
+
+/** What a change found, where its type held more there than it can here: the default language's. Pure. */
+function fitFound(type: MediaTypeHere, state: ChangePageState): ChangePageState {
+  const fitted = fitState(type, state)
+  if (!('refused' in fitted)) return fitted
+  const shown = mediaViewOf({
+    name: state.name,
+    values: state.values,
+    languages: mediaLanguagesOf(
+      { name: state.name, names: Object.entries(state.names ?? {}), values: state.values },
+      { default: type.default, leftOut: false },
+    ),
+  })
+  const one = {
+    ...state,
+    name: shown.name,
+    names: undefined,
+    values: shown.values.map((v) => ({ ...v, culture: null })),
+  }
+  const again = fitState(type, one)
+  return 'refused' in again ? one : again
+}
+
+/** Story 581: a change's media as the types here hold it, and each item that would lose a language. */
+async function fitPages(pages: readonly ChangeBundlePage[], typeOf: MediaTypesHere) {
+  const refused: Array<{ item: string; says: string }> = []
+  const out: ChangeBundlePage[] = []
+  for (const page of pages) {
+    const type =
+      page.kind === 'media'
+        ? await typeOf({ key: page.contentTypeKey, alias: page.contentTypeAlias })
+        : undefined
+    if (!type) {
+      out.push(page)
+      continue
+    }
+    const after = page.after && fitState(type, page.after)
+    if (after && 'refused' in after) {
+      const label = `"${page.after?.name ?? page.key}"`
+      refused.push({ item: label, says: `${label} ${after.refused}.` })
+      continue
+    }
+    out.push({ ...page, before: page.before && fitFound(type, page.before), after })
+  }
+  return { pages: out, refused }
+}
 
 /** Story 460: who may see a page, as a field of its state. */
 export const ACCESS_FIELD = '@access'
@@ -1526,7 +1608,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       ? new Set<string>()
       : new Set([...(await changes.held(keys)), ...stagedHere])
     const skipped = keys.filter((k) => held.has(normaliseUuid(k)))
-    const todo = bundles.filter((b) => !held.has(normaliseUuid(b.change.key)))
+    const todo = bundles
+      .filter((b) => !held.has(normaliseUuid(b.change.key)))
+      .map((b) => ({ ...b }))
     const conflicts: ChangeConflict[] = []
     const accept: string[] = []
     if (todo.length === 0) return { workspace: into, skipped, conflicts }
@@ -1693,7 +1777,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const madeHere = new Set<string>()
     const liveNotes: ChangeConflict[] = []
     const filedOf = new Map<string, Filed[]>()
-    for (const { change, media } of todo) {
+    for (const each of todo) {
+      const { media } = each
+      let { change } = each
       const bases: Record<string, Record<string, unknown>> = {}
       basesOf.set(change.key, bases)
       const filing = filingOf(change)
@@ -1774,6 +1860,23 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
             })),
           }
         }
+      // Story 581: media as this site's types hold it, those the change brings among them.
+      const fitted = await fitPages(change.pages, mediaTypesHere(db, workspace))
+      if (fitted.refused.length > 0) {
+        await undo()
+        return {
+          workspace: undefined,
+          skipped,
+          refused: true,
+          conflicts: fitted.refused.map(({ item, says }) => ({
+            change: change.key,
+            item,
+            says: `"${named}": ${says}`,
+          })),
+        }
+      }
+      change = { ...change, pages: fitted.pages }
+      each.change = change
       // Story 659: held under the workspace's own key; nothing live changes until the merge,
       // and a change staged only to see what it would do holds none.
       await sweepStaged(db, options.media.store)
@@ -2585,6 +2688,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       nowFields.set(ACCESS_FIELD, await accessHere(here, page.key))
     const beforeFields = fieldsOf(page.before)
     const afterFields = fieldsOf(after)
+    // An item in languages is named in each: which comes first is each site's own.
+    if (page.kind === 'media' && after.names)
+      for (const fields of [nowFields, beforeFields, afterFields]) fields.delete('@name')
     const taken = new Map<string, unknown>()
     const live = liveOn(page, now)
     if (page.newerDraft) job.leave(page, NEWER_DRAFT_LEFT)
@@ -2626,9 +2732,13 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         name: String(
           taken.get(v.culture ? `@name:${v.culture}` : '@name') ??
             (v.culture === null ? taken.get('@name') : undefined) ??
-            v.name,
+            // Story 581: a language of media taken away there goes here too.
+            (page.kind === 'media' && taken.has(`@name:${v.culture}`) ? '' : v.name),
         ),
       }))
+      for (const [culture, name] of Object.entries(after.names ?? {}))
+        if (taken.has(`@name:${culture}`) && !variants.some((v) => v.culture === culture))
+          variants.push({ culture, segment: null, name })
       step.at = 'change'
       await to.update(
         {
@@ -3543,6 +3653,21 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         else leftOut.push(path)
       } else leftOut.push(path)
     }
+    // Story 581: measured as the media types here hold it, where the bundle brings no type of it.
+    const mediaTypes = mediaTypesHere(db)
+    const bringsType = new Set(
+      Object.keys(after.files).flatMap((path) =>
+        path.startsWith('components/media-types/') ? (TYPE_FILE.exec(path)?.[1] ?? []) : [],
+      ),
+    )
+    const stateHere = async (node: BundleNode): Promise<ChangePageState> => {
+      const state = siteStateOf(node)
+      if (node.kind !== 'media' || bringsType.has(node.contentType.alias)) return state
+      const type = await mediaTypes(node.contentType)
+      const fitted = type && fitState(type, state)
+      // One that would lose a language is refused as it is staged.
+      return fitted && !('refused' in fitted) ? fitted : state
+    }
     const folders = new Map<string, ChangeFolder>()
     const placing: Array<{ key: string; parent: string; sortOrder: number }> = []
     for (const node of set.nodes) {
@@ -3575,7 +3700,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         parentKey: node.parent ? normaliseUuid(node.parent) : under,
         contentTypeKey: node.contentType.key,
         contentTypeAlias: node.contentType.alias,
-        state: siteStateOf(node),
+        state: await stateHere(node),
       }
     }
 

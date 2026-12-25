@@ -5685,9 +5685,35 @@ export class DocumentRepository {
       document: {
         ...current,
         values,
-        variants: current.variants.map((v) => (v.culture === null ? { ...v, name } : v)),
+        variants:
+          (await this.#mediaNamesAt(current, id)) ??
+          current.variants.map((v) => (v.culture === null ? { ...v, name } : v)),
       },
     }
+  }
+
+  /** Story 581: the languages media was in at a version, by its names there; none where it did not vary. */
+  async #mediaNamesAt(
+    current: Pick<DocumentAggregate, 'variants'>,
+    versionId: number,
+  ): Promise<DocumentVariant[] | undefined> {
+    const first = current.variants[0]
+    if (this.kind !== 'media' || !first?.culture) return undefined
+    const names = await this.#db.q
+      .selectFrom('content_version_culture_variation as v')
+      .innerJoin('language as l', 'l.id', 'v.language_id')
+      .select(['l.iso_code', 'v.name'])
+      .where('v.version_id', '=', versionId)
+      .orderBy('l.id')
+      .execute()
+    const named = names.filter((row) => isNamed(row.name))
+    if (named.length === 0) return undefined
+    return named.map((row) => ({
+      ...first,
+      ...current.variants.find((v) => v.culture === row.iso_code),
+      culture: String(row.iso_code),
+      name: String(row.name),
+    }))
   }
 
   /**
@@ -8397,6 +8423,18 @@ export class DocumentRepository {
         .set({ name: row.name, edited: t })
         .where('node_id', '=', nodeId)
         .where('language_id', '=', row.language_id)
+        .execute()
+    // Story 581: media is in a language by its name there, so one added since goes.
+    if (this.kind === 'media' && names.length > 0)
+      await this.#db.q
+        .updateTable('document_culture_variation')
+        .set({ name: null, edited: t })
+        .where('node_id', '=', nodeId)
+        .where(
+          'language_id',
+          'not in',
+          names.map((row) => row.language_id),
+        )
         .execute()
   }
 

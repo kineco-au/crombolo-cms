@@ -29,11 +29,19 @@ import type { SiteDataBlock, SiteDataTable } from './site-data.ts'
  * 9: only a members or users file carries `people/` (stories 477-479); a site
  * package or extension of 8 that carries people is refused, one without is read.
  * 10: a node carries no template: a page is drawn by its type's (stories 498, 505).
+ * 11: media in languages (story 581); one carrying none is still written as 10, so a site on
+ * an earlier release reads it.
  *
  * An older version is refused rather than read (no older layout is kept up),
  * with a message saying to rebuild it.
  */
-export const BUNDLE_FORMAT_VERSION = 10
+export const BUNDLE_FORMAT_VERSION = 11
+
+/** What a bundle is written as where it carries no media in languages. */
+export const PLAIN_BUNDLE_FORMAT_VERSION = 10
+
+/** What a remote reading media in languages lists among its capabilities (story 581). */
+export const MEDIA_LANGUAGES = 'media-languages'
 
 /** The oldest version this reader reads: the first whose nodes carry no template (story 505). */
 export const OLDEST_BUNDLE_FORMAT_VERSION = 10
@@ -250,6 +258,8 @@ export interface BundleBlob {
   included: boolean
   /** The media node that names it. */
   node: string
+  /** The language it is the file for (story 581); absent, the item's only file. */
+  culture?: string
 }
 
 export interface BundleDependencies {
@@ -408,3 +418,7 @@ export interface BundleProblem {
   file: string
   message: string
 }
+
+/** Whether an item has a name in any language of its own. */
+export const isInLanguages = (node: Pick<BundleNode, 'kind' | 'variants'>): boolean =>
+  node.kind === 'media' && node.variants.some((variant) => variant.culture !== null)

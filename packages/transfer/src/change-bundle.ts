@@ -23,7 +23,9 @@ import {
 
 export const CHANGE_FILE = 'change.json'
 /** 2: a page carries no template (story 505); a change of 1 is refused. */
-const CHANGE_FORMAT = 2
+const PLAIN_CHANGE_FORMAT = 2
+/** 3: media in languages (story 581); a change of none is still written as 2. */
+const CHANGE_FORMAT = 3
 const MEDIA_DIR = 'media'
 
 /** A value as a page holds it: one property, language and segment. */
@@ -225,7 +227,11 @@ export function writeChangeBundle(
     return bytes ? [{ path: mediaPath(url), bytes }] : []
   })
   const manifest = {
-    formatVersion: CHANGE_FORMAT,
+    formatVersion: change.pages.some(
+      (page) => page.kind === 'media' && (page.before?.names || page.after?.names),
+    )
+      ? CHANGE_FORMAT
+      : PLAIN_CHANGE_FORMAT,
     id: change.key,
     bundleType: 'change',
     label: change.name ?? 'A change',
@@ -280,7 +286,7 @@ export function readChangeBundle(dir: string): {
   }
   if (manifest.bundleType !== 'change')
     throw new ChangeBundleError(`It is a ${manifest.bundleType ?? 'untyped'} bundle, not a change.`)
-  if (typeof manifest.formatVersion !== 'number' || manifest.formatVersion < CHANGE_FORMAT)
+  if (typeof manifest.formatVersion !== 'number' || manifest.formatVersion < PLAIN_CHANGE_FORMAT)
     throw new ChangeBundleError(
       'It was made by crombolo 0.92 or earlier, whose pages carry a template: apply it on a site running 0.92, or make it again.',
     )

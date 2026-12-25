@@ -41,6 +41,7 @@ import {
   SYSTEM_CONTENT_TYPES,
   systemContentTypeAggregate,
 } from '@crombolo/data'
+import { fitSetMedia } from './media-fit.ts'
 import {
   BUNDLE_FOLDERS,
   type BundleFolderKind,
@@ -222,7 +223,13 @@ export interface CheckOptions {
   /** Story 651: the media types likewise, for where a media item may go. */
   mediaTypesAfter?: ReadonlyMap<
     string,
-    { name: string; allowAtRoot: boolean; allowChildren: string[] }
+    {
+      name: string
+      allowAtRoot: boolean
+      allowChildren: string[]
+      /** Story 581: its properties that vary by language; absent for a type that does not. */
+      varying?: ReadonlySet<string>
+    }
   >
   /** Re-root the bundle here instead of at the parents it names. */
   under?: NodeRow | undefined
@@ -342,10 +349,10 @@ type BuiltInShopType = (typeof SYSTEM_CONTENT_TYPES)[number]
 
 export async function checkBundle(
   db: Db,
-  set: ContentSet,
+  given: ContentSet,
   options: CheckOptions = {},
 ): Promise<TransferCheck> {
-  const findings: Finding[] = []
+  const { set, findings } = await fitSetMedia(db, given, options.mediaTypesAfter)
   const plan: NodePlan[] = []
   const resolutions = options.resolutions ?? {}
   const link = (key: string) => documentLink(options.backOfficePath, key)

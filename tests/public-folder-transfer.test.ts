@@ -28,6 +28,7 @@ import {
   BUNDLE_FORMAT_VERSION,
   loadBundle,
   OLDEST_BUNDLE_FORMAT_VERSION,
+  PLAIN_BUNDLE_FORMAT_VERSION,
   PUBLIC_MANIFEST,
   selectCodeFiles,
 } from '@crombolo/transfer'
@@ -116,7 +117,7 @@ describe('a bundle built from a site', () => {
     const { out, result } = await built(root)
     const loaded = loadBundle(out)
     expect(loaded.problems).toEqual([])
-    expect(loaded.set?.manifest.formatVersion).toBe(BUNDLE_FORMAT_VERSION)
+    expect(loaded.set?.manifest.formatVersion).toBe(PLAIN_BUNDLE_FORMAT_VERSION)
     expect(loaded.set?.manifest.carries?.public).toEqual([
       'public/.gitkeep',
       'public/.well-known/security.txt',

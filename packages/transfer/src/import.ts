@@ -74,6 +74,7 @@ import {
   type TransferCheck,
   underOf,
 } from './check.ts'
+import { fitSetMedia } from './media-fit.ts'
 import {
   BUNDLE_FOLDERS,
   type BundleFolderKind,
@@ -231,12 +232,17 @@ export async function rehearsePublish(
   return undefined
 }
 
-async function applyBundle(tx: Db, set: ContentSet, options: ImportOptions): Promise<ImportResult> {
+async function applyBundle(
+  tx: Db,
+  given: ContentSet,
+  options: ImportOptions,
+): Promise<ImportResult> {
   {
+    const { set } = await fitSetMedia(tx, given, options.mediaTypesAfter)
     // The check runs again inside the lock, over the tree as it is now, so a
     // decision made against a stale read cannot slip through. Same discipline
     // `upgrade` uses before it cuts over.
-    const check = await checkBundle(tx, set, options)
+    const check = await checkBundle(tx, given, options)
     if (check.outstanding.length > 0)
       return {
         runId: undefined,
@@ -476,14 +482,27 @@ async function applyBundle(tx: Db, set: ContentSet, options: ImportOptions): Pro
               segment: v.segment,
               name: v.name,
             }))
-          : namedAs(node).map((v) => ({
-              culture: v.culture,
-              segment: v.segment,
-              name: keptCultures.has(v.culture ?? '')
-                ? (current.variants.find((c) => (c.culture ?? '') === (v.culture ?? ''))?.name ??
-                  v.name)
-                : v.name,
-            })),
+          : [
+              ...namedAs(node).map((v) => ({
+                culture: v.culture,
+                segment: v.segment,
+                name: keptCultures.has(v.culture ?? '')
+                  ? (current.variants.find((c) => (c.culture ?? '') === (v.culture ?? ''))?.name ??
+                    v.name)
+                  : v.name,
+              })),
+              // Media is in a language by its name there: a replace takes away what it lacks,
+              // and the version written otherwise names each it keeps.
+              ...(node.kind === 'media'
+                ? current.variants
+                    .filter((c) => c.culture && !node.variants.some((v) => v.culture === c.culture))
+                    .map((c) => ({
+                      culture: c.culture,
+                      segment: c.segment,
+                      name: options.replace ? '' : c.name,
+                    }))
+                : []),
+            ],
         keepNames: true,
       })
       if (plan) applied.push(plan)

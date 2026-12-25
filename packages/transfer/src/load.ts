@@ -552,6 +552,7 @@ function readMediaManifest(
     blobs.push({
       key: entry.key,
       node: str(entry.node) ?? '',
+      ...(str(entry.culture) ? { culture: str(entry.culture) as string } : {}),
       etag: nullableStr(entry.etag) ?? null,
       size: typeof entry.size === 'number' ? entry.size : null,
       included: uri !== undefined,

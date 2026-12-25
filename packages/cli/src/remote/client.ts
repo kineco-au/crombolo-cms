@@ -13,7 +13,12 @@ import {
   readSignIn,
   saveSignIn,
 } from '@crombolo/server/remote-credentials'
-import { BUNDLE_FORMAT_VERSION, OLDEST_BUNDLE_FORMAT_VERSION } from '@crombolo/transfer'
+import {
+  BUNDLE_FORMAT_VERSION,
+  MEDIA_LANGUAGES,
+  OLDEST_BUNDLE_FORMAT_VERSION,
+  PLAIN_BUNDLE_FORMAT_VERSION,
+} from '@crombolo/transfer'
 import { acceptHeaders } from '../support/accept.ts'
 
 export const PROTOCOL_VERSION = '1'
@@ -47,18 +52,23 @@ export interface Discovery {
 
 /**
  * Why this CLI and a remote cannot exchange site packages, or undefined when they
- * can (story 306): what this side writes the other must read. Pure.
+ * can (story 306): what one side writes the other must read. `writes` is the format of a
+ * package already made; before that, the least there can be (story 581). Pure.
  */
 export function bundleFormatProblem(
-  discovery: Pick<Discovery, 'bundleFormats' | 'name'>,
+  discovery: Pick<Discovery, 'bundleFormats' | 'name'> & { capabilities?: readonly string[] },
   direction: 'send' | 'receive',
+  writes = PLAIN_BUNDLE_FORMAT_VERSION,
 ): string | undefined {
   const [oldest, newest] = discovery.bundleFormats ?? [0, 0]
   const remote = discovery.bundleFormats
     ? `${discovery.name} reads bundle formats ${oldest} to ${newest}`
     : `${discovery.name} is a release from before site packages`
-  if (direction === 'send' && !(oldest <= BUNDLE_FORMAT_VERSION && BUNDLE_FORMAT_VERSION <= newest))
-    return `${remote}, and this crombolo writes format ${BUNDLE_FORMAT_VERSION}: upgrade ${newest < BUNDLE_FORMAT_VERSION ? 'the remote' : 'this crombolo'} first.`
+  const reads = discovery.capabilities?.includes(MEDIA_LANGUAGES)
+    ? Math.max(newest, BUNDLE_FORMAT_VERSION)
+    : newest
+  if (direction === 'send' && !(oldest <= writes && writes <= reads))
+    return `${remote}, and this crombolo writes format ${writes}: upgrade ${reads < writes ? 'the remote' : 'this crombolo'} first.`
   if (
     direction === 'receive' &&
     !(OLDEST_BUNDLE_FORMAT_VERSION <= newest && newest <= BUNDLE_FORMAT_VERSION)

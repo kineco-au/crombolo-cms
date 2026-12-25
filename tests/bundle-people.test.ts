@@ -16,6 +16,7 @@ import {
   MANIFEST_FILE,
   newSeal,
   openBundle,
+  PLAIN_BUNDLE_FORMAT_VERSION,
   type WriteOptions,
   WrongPassphraseError,
   writeBundle,
@@ -147,7 +148,7 @@ describe('a bundle with people', () => {
     const dir = written()
     const manifest = readFileSync(join(dir, MANIFEST_FILE), 'utf8')
     expect(JSON.parse(manifest)).toMatchObject({
-      formatVersion: BUNDLE_FORMAT_VERSION,
+      formatVersion: PLAIN_BUNDLE_FORMAT_VERSION,
       bundleType: 'members',
       people: { counts: { members: 1, memberGroups: 1, users: 0, userGroups: 0 } },
     })
@@ -195,7 +196,7 @@ describe('a bundle with people', () => {
     const dir = mkdtempSync(join(process.cwd(), 'output', 'bundle-people-'))
     dirs.push(dir)
     const manifest = JSON.parse(writeBundle(emptySet)[0]?.text as string)
-    expect(manifest.formatVersion).toBe(BUNDLE_FORMAT_VERSION)
+    expect(manifest.formatVersion).toBe(PLAIN_BUNDLE_FORMAT_VERSION)
     expect(manifest.people).toBeUndefined()
   })
 })
@@ -220,7 +221,7 @@ describe('sealed content', () => {
     for (const secret of ['born in 1815', '"ada"', 'a photograph'])
       expect(all).not.toContain(secret)
     expect(JSON.parse(readFileSync(join(dir, MANIFEST_FILE), 'utf8'))).toMatchObject({
-      formatVersion: BUNDLE_FORMAT_VERSION,
+      formatVersion: PLAIN_BUNDLE_FORMAT_VERSION,
       bundleType: 'site',
       content: 'sealed',
       seal: { kdf: 'scrypt' },
@@ -265,7 +266,7 @@ describe('sealed content', () => {
 
   test('open content is readable as it always was, rules on a node and all', () => {
     const loaded = loadBundle(write(pageSet, {}))
-    expect(loaded.set?.manifest.formatVersion).toBe(BUNDLE_FORMAT_VERSION)
+    expect(loaded.set?.manifest.formatVersion).toBe(PLAIN_BUNDLE_FORMAT_VERSION)
     expect(openBundle(loaded, undefined).set.nodes).toEqual([PAGE])
   })
 })

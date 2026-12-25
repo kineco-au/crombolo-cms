@@ -259,7 +259,11 @@ export function pageTaking(
       if (take.value) parentKey = (take.value.value as string | null) ?? null
     } else {
       setField(after, field, take.value ? take.value.value : beganWith.get(field))
-      if (take.first) setField(before, field, take.first.was)
+      if (!take.first) continue
+      // A language it was not in has no name there, which is not an empty one.
+      if (field.startsWith('@name:') && take.first.was == null)
+        delete before.names?.[field.slice(6)]
+      else setField(before, field, take.first.was)
     }
   }
   return {

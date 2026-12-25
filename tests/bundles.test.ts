@@ -13,7 +13,7 @@ import { packageFileName } from '@crombolo/api-management'
 import { type ContentTypeAggregate, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import { ContentTypeRepository } from '@crombolo/data'
 import { readBundle, VERSION } from '@crombolo/server'
-import { BUNDLE_FORMAT_VERSION, loadBundle } from '@crombolo/transfer'
+import { loadBundle, PLAIN_BUNDLE_FORMAT_VERSION } from '@crombolo/transfer'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 import { untar } from './support/tar.ts'
@@ -273,7 +273,7 @@ describe('the download', () => {
       integrity: string
     }
     expect(manifest.label).toBe('Nothing picked')
-    expect(manifest.formatVersion).toBe(BUNDLE_FORMAT_VERSION)
+    expect(manifest.formatVersion).toBe(PLAIN_BUNDLE_FORMAT_VERSION)
     expect(manifest.integrity).toMatch(/^sha256-/)
   })
 
@@ -286,7 +286,7 @@ describe('the download', () => {
       carries: Record<string, string[]>
     }
     expect(manifest.label).toBe('Declared')
-    expect(manifest.formatVersion).toBe(BUNDLE_FORMAT_VERSION)
+    expect(manifest.formatVersion).toBe(PLAIN_BUNDLE_FORMAT_VERSION)
     expect(manifest.carries.schema).toContain('schema/languages.ts')
   })
 

@@ -182,8 +182,10 @@ export async function mediaLanguageSite(
     config?: Partial<CromboloConfig>
     /** Extra schema files, by their path. */
     files?: Record<string, string>
-    /** English alone where false. */
-    languages?: boolean
+    /** English alone where false; those named, where not German and French both. */
+    languages?: boolean | ReadonlyArray<typeof DE | typeof FR>
+    /** A site to move content to and from: its folder its own, and a remote (stage 2). */
+    whole?: boolean
   } = { type: { varies: false } },
 ) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
@@ -204,6 +206,24 @@ export async function mediaLanguageSite(
       mediaDir: join(root, 'media'),
       deliveryApi: { enabled: true, media: { enabled: true } },
       workspaces: true,
+      ...(options.whole
+        ? {
+            siteDir: root,
+            stylesheetsDir: join(root, 'css'),
+            scriptsDir: join(root, 'scripts'),
+            publicDir: join(root, 'public'),
+            componentsCacheDir: join(root, '.cache', 'components'),
+            schemaWritable: true,
+            remote: {
+              enabled: true,
+              environment: 'production',
+              protected: false,
+              approvals: false,
+              maxUploadBytes: 16 * 1024 ** 2,
+              access: 'all' as const,
+            },
+          }
+        : {}),
       ...options.config,
     },
   })
@@ -223,10 +243,12 @@ export async function mediaLanguageSite(
       }),
       201,
     )
-  if (options.languages !== false) {
-    await language(DE, 'German')
-    await language(FR, 'French')
-  }
+  const languages = Array.isArray(options.languages)
+    ? options.languages
+    : options.languages === false
+      ? []
+      : [DE, FR]
+  for (const iso of languages) await language(iso, iso === DE ? 'German' : 'French')
   const typeKey = async (alias: string, kind: 'document' | 'media' = 'document') =>
     (await new ContentTypeRepository(db, { kind }).byAlias(alias))?.key as string
 

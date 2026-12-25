@@ -10,6 +10,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { join } from 'node:path'
 import {
   BUNDLE_FORMAT_VERSION,
+  PLAIN_BUNDLE_FORMAT_VERSION,
   BUNDLE_SECTIONS,
   type BundleFile,
   type BundleNode,
@@ -420,7 +421,7 @@ describe('the sections a bundle can carry', () => {
     const manifest = JSON.parse(
       files.find((f) => f.path === MANIFEST_FILE)?.text as string,
     ) as Record<string, unknown>
-    expect(manifest.formatVersion).toBe(BUNDLE_FORMAT_VERSION)
+    expect(manifest.formatVersion).toBe(PLAIN_BUNDLE_FORMAT_VERSION)
     expect(manifest.carries).toBeUndefined()
   })
 
@@ -430,7 +431,7 @@ describe('the sections a bundle can carry', () => {
       formatVersion: number
       carries: Record<string, string[]>
     }
-    expect(manifest.formatVersion).toBe(BUNDLE_FORMAT_VERSION)
+    expect(manifest.formatVersion).toBe(PLAIN_BUNDLE_FORMAT_VERSION)
     expect(manifest.carries).toEqual({ schema: [SCHEMA], components: [VIEW] })
     expect(files.map((f) => f.path)).toContain(SCHEMA)
   })

@@ -69,6 +69,19 @@ const blankToNull = (eb: Eb, column: 'own.name' | 'main.name') =>
 
 const VARYING = Array.from({ length: 16 }, (_, flags) => flags).filter(variesByCulture)
 
+/** Whether some media type of a site varies by language. */
+export async function mediaVaries(db: Db): Promise<boolean> {
+  const varying = await db.q
+    .selectFrom('content_type as ct')
+    .innerJoin('node as t', 't.id', 'ct.node_id')
+    .select('ct.node_id')
+    .where('t.node_object_type', '=', ObjectTypes.MediaType)
+    .where('ct.variations', 'in', VARYING)
+    .limit(1)
+    .executeTakeFirst()
+  return varying !== undefined
+}
+
 /**
  * An item's name as `mediaInCulture` has it, or null where it is left out: its own language's,
  * or the default's where it falls back for want of a name or a file.
@@ -185,15 +198,7 @@ export class MediaListingRepository {
   /** The languages to read names in, or undefined on a site whose media does not vary. */
   async #languages(culture: string | null): Promise<NameLanguages | undefined> {
     const yes = this.#db.dialect.boolValue(true) as boolean
-    const varying = await this.#db.q
-      .selectFrom('content_type as ct')
-      .innerJoin('node as t', 't.id', 'ct.node_id')
-      .select('ct.node_id')
-      .where('t.node_object_type', '=', ObjectTypes.MediaType)
-      .where('ct.variations', 'in', VARYING)
-      .limit(1)
-      .executeTakeFirst()
-    if (!varying) return undefined
+    if (!(await mediaVaries(this.#db))) return undefined
     const languages = await this.#db.q
       .selectFrom('language')
       .select(['id', 'iso_code', 'is_default'])

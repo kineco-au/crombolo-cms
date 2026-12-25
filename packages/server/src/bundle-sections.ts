@@ -31,7 +31,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { isMemberTypeBefore, MEMBER_TYPES_BEFORE, MEMBER_TYPES_NOW } from '@crombolo/core'
 import { appendCacheInstruction, type Db, isListedSiteFile } from '@crombolo/data'
-import { loadSchemaDirectory, WORKFLOWS_DIR } from '@crombolo/schema'
+import { effectiveProperties, loadSchemaDirectory, WORKFLOWS_DIR } from '@crombolo/schema'
 import type { BundleSection, CheckOptions, LoadedBundle } from '@crombolo/transfer'
 import { BUNDLE_SECTIONS } from '@crombolo/transfer'
 import { moduleFilesOf, namesModule, stylesheetModules, stylesheetsIn } from './change-code.ts'
@@ -1033,7 +1033,20 @@ export function typesAfter(
           { name: type.name, allowAtRoot: type.allowAtRoot, allowChildren: type.allowChildren },
         ]),
       )
-    return { typesAfter: placing(set.contentTypes), mediaTypesAfter: placing(set.mediaTypes ?? []) }
+    const varying = (type: (typeof set.contentTypes)[number]) =>
+      new Set(effectiveProperties(set, type).flatMap((p) => (p.variesByCulture ? p.alias : [])))
+    const placed = placing(set.mediaTypes ?? [])
+    return {
+      typesAfter: placing(set.contentTypes),
+      mediaTypesAfter: new Map(
+        (set.mediaTypes ?? []).flatMap((type) => {
+          const at = placed.get(type.alias)
+          return at
+            ? [[type.alias, type.variesByCulture ? { ...at, varying: varying(type) } : at] as const]
+            : []
+        }),
+      ),
+    }
   } catch {
     // Definitions that do not read are the import's to refuse; placement is asked of the site's.
     return {}
