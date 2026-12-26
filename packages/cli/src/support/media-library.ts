@@ -98,9 +98,9 @@ const CAPABILITIES = {
   'media-history': 'show and roll back the history of its media',
 } as const
 
-const refusal = (error: MediaLibraryError): CliError =>
+export const refusal = (error: MediaLibraryError): CliError =>
   new CliError(
-    error.kind === 'forbidden' ? 'refused' : error.kind,
+    error.kind === 'forbidden' || error.kind === 'covered' ? 'refused' : error.kind,
     error.message,
     error.hint ? { hint: error.hint } : undefined,
   )

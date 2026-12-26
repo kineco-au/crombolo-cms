@@ -247,7 +247,7 @@ async function hostedMembers(
 const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 /** The open workspace on a hosted site a name or key names, opened under that name if none is. */
-async function hostedWorkspace(
+export async function hostedWorkspace(
   send: <R>(path: string, method: string, body?: unknown) => Promise<R>,
   named: string,
 ): Promise<{ key: string; name: string }> {
