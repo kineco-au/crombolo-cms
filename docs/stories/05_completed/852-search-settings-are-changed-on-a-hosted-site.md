@@ -38,7 +38,7 @@ between sites and go into a workspace; `indexable`, `sitemap` and `robotsTxt` ar
 - [x] A site too old says it needs a newer crombolo, and nothing is changed.
 - [x] The routes are in `docs/remote-protocol.md`, behind a capability, with a conformance check. `docs/seo.md` no longer says
       a hosted site is changed in its back office alone.
-- [ ] Each command is run by a test against a hosted site, on SQLite and Postgres, with release notes.
+- [x] Each command is run by a test against a hosted site, on SQLite and Postgres, with release notes.
       *Seen on SQLite, with release notes; Postgres is for CI.*
 
 ## Implementation

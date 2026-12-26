@@ -111,6 +111,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `846` | Media can be rolled back to an earlier file (0.114.0) | should | L | done | 581 |
 | `827` | Click to edit on a separate front end (0.114.0) | should | L | done | 582 |
 | `847` | The header reads well in High contrast (0.114.0) | should | S | done | — |
+| `858` | A notice's link is one to follow (0.115.0) | should | S | done | — |
 
 ### Epic D — Members and identity
 
@@ -220,6 +221,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `372` | The host token names the host's own sign-in | should | S | done | 178, 305, 364 |
 | `825` | Every server hears of an extension's changed settings | should | S | done | 310, 346 |
 | `824` | The Marketplace installs through the host | should | L | done | 181, 332, 346 |
+| `859` | An extension says its site no longer needs attention (0.115.0) | could | S | done | 830 |
 
 ### Epic H — Importing a site
 
@@ -317,6 +319,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `854` | Types and forms, and Approvals, stop being permissions (0.114.0) | should | L | done | — |
 | `856` | Releases says who creates and schedules a release (0.114.0) | should | S | done | — |
 | `853` | A user group says which permissions are for trusted people only (0.114.0) | should | S | done | 854, 855, 856, 857 |
+| `850` | A renamed member group keeps the pages it opens (0.115.0) | must | S | done | — |
+| `860` | A server behind its database refuses a staging, rather than making a conflict of it (0.115.0) | should | S | done | — |
 
 ### Epic J — Forms
 
@@ -556,6 +560,10 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `536` | Every demo template walked through from packed packages | must | M | done | 533, 534, 535 |
 | `537` | A new site starts with its content | must | S | done | — |
 | `538` | Shared components without folders | should | S | done | — |
+| `166` | People and access from the command line, without gaps (0.115.0) | should | M | done | 850 |
+| `845` | Media is imported to and exported from a remote site (0.115.0) | could | M | done | 581 |
+| `852` | Search settings are changed on a hosted site (0.115.0) | should | S | done | — |
+| `831` | Content is changed on a hosted site from the command line (0.115.0) | must | XL | done | — |
 
 ### Epic R — Architecture and reliability
 

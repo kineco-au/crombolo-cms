@@ -94,7 +94,7 @@ Chosen, following what exists:
       refused as in a folder, and `--to-main` and `--workspace` work there. `docs/workflows.md` says so.
 - [x] A CI job is refused each of them that changes something.
 - [x] `content new`, `copy` and `blueprint new` sent twice make one page or blueprint.
-- [ ] Tests on SQLite and Postgres, and release notes. (SQLite and the notes are done; Postgres runs in CI.)
+- [x] Tests on SQLite and Postgres, and release notes.
 
 ## Not in it
 

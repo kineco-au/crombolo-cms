@@ -29,7 +29,7 @@ old name opens it all.
 - [x] `crombolo health`, or the like, names a page or media item whose access names a group that isn't there, which is what
       an earlier rename left.
 - [x] No new command: `crombolo members groups rename` is story `166`'s.
-- [ ] Tests on SQLite and Postgres, and release notes that say how to find what an earlier rename left.
+- [x] Tests on SQLite and Postgres, and release notes that say how to find what an earlier rename left.
 
 ## Implementation
 

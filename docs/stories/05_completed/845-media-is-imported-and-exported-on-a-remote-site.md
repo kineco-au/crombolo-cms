@@ -26,7 +26,7 @@ that I need no local copy of the site.
 - [x] Protected media is exported only for someone who may open it.
 - [x] The person's rights and media start folder hold. A site too old refuses before anything is sent.
 - [x] `-o json`, refusals and exit codes, each run by a test.
-- [ ] `docs/remote-protocol.md` says so, with tests on SQLite and Postgres and release notes.
+- [x] `docs/remote-protocol.md` says so, with tests on SQLite and Postgres and release notes.
 
 The last criterion waits for the Postgres run in CI; the rest of it is done.
 

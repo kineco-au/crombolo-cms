@@ -100,7 +100,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `272` | Shared Library elements inside block editors | should | L | ready | 027, 277, 345 |
 | `274` | Who else is editing a page | could | L | ready | 172 |
 | `826` | The preview follows as you type | should | L | ready | 582 |
-| `858` | A notice's link is one to follow (0.115.0) | should | S | in progress | — |
 
 ### Epic D — Members and identity
 
@@ -139,7 +138,6 @@ requests, only server-side and build-time front ends can call it.
 | `188` | File storage for server bundles | should | M | ready | 063, 246 |
 | `586` | An assistant for editors, as an extension | could | L | ready | 178, 179 |
 | `828` | A host says a line about each extension | could | M | abandoned | dropped: the host shows it in a list of its own |
-| `859` | An extension says its site no longer needs attention (0.115.0) | could | S | in progress | 830 |
 
 ### Epic H — Importing a site
 
@@ -161,7 +159,6 @@ requests, only server-side and build-time front ends can call it.
 | `331` | An extension intercepts the paths it names | could | L | ready | 311, 327 |
 | `622` | Security tested before 1.0 | must | L | ready | 277, 581, 596, 600, 602, 621, 625, 626, 643 |
 | `779` | Servers sharing a components cache leave each other's copies alone | should | S | backlog | — |
-| `850` | A renamed member group keeps the pages it opens (0.115.0) | must | S | in progress | — |
 
 ### Epic J — Forms
 
@@ -240,12 +237,8 @@ files kept as the committed record nobody has to open.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `162` | User and member groups as files | should | M | abandoned | dropped: user groups are files since 228, the rest is set by command |
-| `166` | People and access from the command line, without gaps (0.115.0) | should | M | in progress | 850 |
 | `261` | Crombolo on Windows | could | L | on hold | — |
 | `369` | A person lets a tool skip a workflow, through their provider | could | S | on hold | 367 |
-| `831` | Content is changed on a hosted site from the command line (0.115.0) | must | XL | ready | — |
-| `852` | Search settings are changed on a hosted site (0.115.0) | should | S | ready | — |
-| `845` | Media is imported to and exported from a remote site (0.115.0) | could | M | in progress | 581 |
 
 ### Epic R — Architecture and reliability
 

@@ -36,12 +36,13 @@ Taken as defaults, not asked:
 - [x] One that falls behind, or is paused, part way is refused the same, and leaves no workspace, page or file behind. A workspace
       that was there before is as it was.
 - [x] No conflict is made of either, and nobody is told in their Inbox of a workspace to settle.
-- [ ] `crombolo push`, `changes stage` and `workspace push` say it in a sentence and exit as `unavailable`, with the code in
-      `-o json`. An older command line still ends as `unavailable`.
+- [x] `crombolo push`, `changes stage` and `workspace push` say it in a sentence and exit as `unavailable`, with the code in
+      `-o json`. An older command line's `push` still ends as `unavailable`. Its `changes stage` and `workspace push` end as
+      `refused`, with the same sentence: they take every refusal so, and what is already installed can't be changed.
 - [x] Any other error that isn't one of the CMS's own refusals still becomes a conflict, and is logged as an error with the change,
       the page and the step it failed at, and none of the page's content.
 - [x] No new command: it is how the ones there are answer.
-- [ ] `docs/remote-protocol.md` lists the two codes, and `docs/changes.md` says so, with tests on SQLite and Postgres and release
+- [x] `docs/remote-protocol.md` lists the two codes, and `docs/changes.md` says so, with tests on SQLite and Postgres and release
       notes.
 
 ## Implementation

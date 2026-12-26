@@ -46,7 +46,7 @@ files (story `162`, abandoned). What is left is what only the back office can do
 - [x] Each needs the rights the back office asks for, and can't give anyone more than the person running it may give.
 - [x] A CI job is refused on a live site, as for users now, and an older live site says it needs a newer crombolo.
 - [x] The last administrator can't lose the rights by any of them, as now.
-- [ ] Each is run by a test, on SQLite and Postgres. `docs/permissions.md` and the release notes say so.
+- [x] Each is run by a test, on SQLite and Postgres. `docs/permissions.md` and the release notes say so.
 
 ## Implementation
 
