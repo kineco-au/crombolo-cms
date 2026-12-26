@@ -802,6 +802,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `901` | A definition is saved while another workspace is published (0.116.0) | must | S | done | 376 |
 | `895` | Undoing one dictionary change takes no other away (0.116.0) | must | M | done | 864 |
 | `906` | Every change has a place that takes it (0.116.0) | must | M | done | 703, 684 |
+| `913` | A publish says what is in the bin and what goes with a folder (0.116.0) | must | M | done | 895 |
 
 
 ### Epic T — Types and templates
