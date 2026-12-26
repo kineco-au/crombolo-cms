@@ -2531,6 +2531,17 @@ export class DocumentRepository {
     return out
   }
 
+  async #typeOfAlias(alias: string): Promise<{ id: number } | undefined> {
+    const row = await this.#db.q
+      .selectFrom('content_type')
+      .select('node_id as id')
+      .where('alias', '=', alias)
+      .where('workspace_id', 'is', null)
+      .where('retired_at', 'is', null)
+      .executeTakeFirst()
+    return row && { id: Number(row.id) }
+  }
+
   async adoptWorkspacePages(nodeIds: readonly number[]): Promise<void> {
     for (const ids of inChunks(nodeIds)) await this.#adopt(ids)
   }
@@ -2541,13 +2552,16 @@ export class DocumentRepository {
     const types = await this.#db.q
       .selectFrom('content as c')
       .innerJoin('content_type as ct', 'ct.node_id', 'c.content_type_id')
-      .select(['ct.node_id', 'ct.origin_key'])
+      .select(['ct.node_id', 'ct.origin_key', 'ct.alias'])
       .distinct()
       .where('c.node_id', 'in', nodeIds)
       .where('ct.workspace_id', 'is not', null)
       .execute()
     for (const type of types) {
-      const shared = type.origin_key ? await this.#nodes.byKey(String(type.origin_key)) : undefined
+      // Or of its alias: one made again is the type Main had, which keeps its key (story 903).
+      const shared =
+        (type.origin_key ? await this.#nodes.byKey(String(type.origin_key)) : undefined) ??
+        (await this.#typeOfAlias(String(type.alias)))
       if (shared)
         await this.#db.q
           .updateTable('content')

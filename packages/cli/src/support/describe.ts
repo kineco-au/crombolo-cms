@@ -68,6 +68,9 @@ export function describeSync(report: SyncReport): string {
       const extra = [
         report.retired.length > 0 ? `retired ${report.retired.join(', ')}` : '',
         report.retiredTypes.length > 0 ? `retired types ${report.retiredTypes.join(', ')}` : '',
+        report.removedDataTypes.length > 0
+          ? `removed data types ${report.removedDataTypes.join(', ')}`
+          : '',
         report.revived.length > 0 ? `revived ${report.revived.join(', ')}` : '',
         report.assignedKeys.length > 0 ? `${report.assignedKeys.length} key(s) assigned` : '',
       ].filter(Boolean)

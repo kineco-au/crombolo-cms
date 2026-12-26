@@ -33,7 +33,6 @@ import {
   ContentTypeRepository,
   compareStates,
   currentSchemaState,
-  DataTypeRepository,
   type Db,
   extensionOfSettingsFile,
   fileHash,
@@ -1439,9 +1438,6 @@ export function createWorkspaceSchema(
       const names = await itemsOfType(tx, type, leaving)
       if (names.length > 0) throw new FileMergeRefused(typeKept(type, names))
     }
-    const dataTypesGone = [...described.values()]
-      .flat()
-      .flatMap((item) => (item.kind === 'data-type-removed' ? [item.subject] : []))
     const definitions = definitionWrites(plan.writes)
     // Story 900: the languages it adds, which undoing it takes out again.
     if (plan.writes[WORKSPACE_LANGUAGES]) {
@@ -1471,12 +1467,6 @@ export function createWorkspaceSchema(
         throw new FileMergeRefused(
           `Main's definitions would not take the workspace's: ${refusalWords(report).join(' ')}`,
         )
-      // A sync leaves a data type without a file as it is.
-      const dataTypes = new DataTypeRepository(tx)
-      for (const alias of dataTypesGone) {
-        const gone = await dataTypes.byAlias(alias)
-        if (gone) await dataTypes.removeUnnamed(gone.key)
-      }
       // This node runs the new state from here, or its own page writes are refused;
       // an undone merge puts it back.
       undo.keep(() => {

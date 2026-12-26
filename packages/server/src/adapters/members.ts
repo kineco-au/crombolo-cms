@@ -255,6 +255,8 @@ export function createMemberPort(db: Db, options: MemberPortOptions = {}): Membe
       const type = await memberTypes.byKey(input.memberTypeKey)
       if (!type)
         return { ok: false as const, reason: 'The member type could not be found.', status: 404 }
+      const deleted = await memberTypes.deletedRefusal(type.key)
+      if (deleted) return { ok: false as const, reason: deleted, status: 400 }
       const clash = (await duplicate(input)) ?? (await unknownGroups(input.groupKeys))
       if (clash) return clash
       try {

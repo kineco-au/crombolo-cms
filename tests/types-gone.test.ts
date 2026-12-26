@@ -5,7 +5,12 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ContentTypeRepository, DbDate, NodeRepository } from '@crombolo/data'
+import {
+  ContentTypeRepository,
+  DbDate,
+  ensureBuiltInDataTypes,
+  NodeRepository,
+} from '@crombolo/data'
 import { syncSchemaDirectory } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE } from './support/harness.ts'
@@ -36,7 +41,7 @@ const FOLDER: Record<Definition, string> = {
   page: 'components/content-types',
   element: 'components/content-types',
   media: 'components/media-types',
-  member: 'components/member-types',
+  member: 'schema/member-types',
   data: 'components/data-types',
 }
 /** Member types are made in Main alone. */
@@ -105,6 +110,9 @@ const nothingIsMade = async (what: Kind, key: string, workspace?: string) => {
       ? /^40[04] .*(has been deleted|could not be found)/s
       : /^400 .*has been deleted/s,
   )
+  if (workspace || (what !== 'page' && what !== 'element')) return
+  const live = { ...itemBody(what, key), cultures: [] }
+  await s.refused('has been deleted', 'POST', `/${ITEM[what]}/create-and-publish`, live)
 }
 const makeOne = (what: Definition, name: string, workspace?: string) =>
   what === 'data'
@@ -131,11 +139,17 @@ const later = () =>
     .where('closed_at', 'is', null)
     .execute()
 const undoLast = async (workspace?: string) => {
+  const last = await s.db.q
+    .selectFrom('content_transfer_run')
+    .select('id')
+    .where('change_kind', '=', 'edit')
+    .where('closed_at', 'is', null)
+    .executeTakeFirst()
   const { items } = await s.read<{ items: Array<{ id: string; workspaceKey?: string }> }>(
     `${BACKOFFICE}/crombolo/api/changes?${PAGED}`,
   )
-  const change = workspace ? items.find((c) => c.workspaceKey === workspace) : items[0]
-  await s.ok('POST', `${BACKOFFICE}/crombolo/api/changes/${change?.id}/revert`, {})
+  const id = workspace ? items.find((c) => c.workspaceKey === workspace)?.id : last?.id
+  await s.ok('POST', `${BACKOFFICE}/crombolo/api/changes/${id}/revert`, {})
 }
 
 /** What `crombolo types sync` does with the files as they are, at the next version. */
@@ -255,10 +269,12 @@ describe(`deleted in Main (${dialectUnderTest})`, () => {
 
   test('one a type uses is refused, in Main and in a workspace', async () => {
     const key = await makeData(s, undefined, s.fresh('Shade'))
-    await makeType(s, PAGE, undefined, { properties: [property('words', 'Words', key)] })
+    const name = s.fresh('Uses it')
+    const properties = [property('words', 'Words', key)]
+    await makeType(s, PAGE, undefined, { name, properties })
     const here = await s.opened()
     for (const workspace of [undefined, here]) {
-      await s.refused('in use', 'DELETE', `/data-type/${key}`, undefined, workspace)
+      await s.refused(name, 'DELETE', `/data-type/${key}`, undefined, workspace)
       expect(await s.status(`/data-type/${key}`, workspace)).toBe(200)
     }
   })
@@ -366,5 +382,47 @@ describe(`its file gone at a sync (${dialectUnderTest})`, () => {
     expect(await makeOne('page', name)).toBe(key)
     await back('page', key, name)
     expect(await wordsOf(item)).toEqual(['Kept'])
+  })
+
+  test('a purge takes a deleted type nothing is made of, and keeps one with items', async () => {
+    const [spare, used] = [s.fresh('Spare'), s.fresh('Kept')]
+    const keys = [await makeOne('page', spare), await makeOne('page', used)] as const
+    await itemOf('page', keys[1])
+    await without('page', spare)
+    await without('page', used)
+    const purged = await new ContentTypeRepository(s.db).purgeRetired(new Date(Date.now() + 60_000))
+    const types = purged.filter((p) => p.alias === '').map((p) => p.type)
+    expect(types).toContain(aliasOf(spare))
+    expect(types).not.toContain(aliasOf(used))
+    expect([await kept(keys[0]), await kept(keys[1])]).toEqual([false, true])
+  })
+
+  test('a folder holding only what was deleted is empty, and is deleted', async () => {
+    const folder = crypto.randomUUID()
+    await s.ok('POST', '/document-type/folder', { id: folder, name: s.fresh('Box'), parent: null })
+    const name = s.fresh('Kept')
+    const key = await makeOne('page', name)
+    await itemOf('page', key)
+    await s.ok('PUT', `/document-type/${key}/move`, { target: { id: folder } })
+    await without('page', name)
+    await s.ok('DELETE', `/document-type/folder/${folder}`)
+    expect(await nameOf('page', key)).toBe(name)
+  })
+
+  test('a built-in data type deleted while kept values need it is back when the site starts', async () => {
+    const { items } = await s.read<{ items: Array<{ id: string; name: string }> }>(
+      `/filter/data-type?${PAGED}`,
+    )
+    const picker = items.find((d) => d.name === 'Date Picker') ?? items.at(-1)
+    const { id, name } = picker as { id: string; name: string }
+    const type = await makeType(s, PAGE, undefined, {
+      properties: [property('words', 'Words', id)],
+    })
+    const whole = await s.read<object>(`/document-type/${type}`)
+    await s.ok('PUT', `/document-type/${type}`, { ...whole, properties: [] })
+    await s.ok('DELETE', `/data-type/${id}`)
+    await gone('data', id, name)
+    await ensureBuiltInDataTypes(s.db)
+    await back('data', id, name)
   })
 })

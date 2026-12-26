@@ -804,6 +804,11 @@ export function createMediaOperations(options: MediaOperationsOptions) {
     input: NewMedia,
   ): Promise<Refusal | undefined> => {
     if (!(await permits(actor, input.parentKey ?? 'root'))) return forbidden()
+    const deleted =
+      actor.kind === 'system'
+        ? undefined
+        : await (await types()).deletedRefusal(input.contentTypeKey, options.repository?.workspace)
+    if (deleted) return refuse('invalid', 400, deleted)
     const misplaced = input.anyPlace
       ? undefined
       : await placement(actor, input.contentTypeKey, input.parentKey)

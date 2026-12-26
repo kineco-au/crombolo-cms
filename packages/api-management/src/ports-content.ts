@@ -238,7 +238,8 @@ export interface ContentTypePort extends TreePort {
     aggregate: ContentTypeAggregate,
     principal: Principal,
     place?: NewTypePlace,
-  ): Promise<{ ok: true } | PortFailure>
+    /** `key`: the one it has, a deleted type's where it is made again by that one's alias. */
+  ): Promise<{ ok: true; key?: string } | PortFailure>
   update(
     key: string,
     aggregate: ContentTypeAggregate,
@@ -313,6 +314,8 @@ export interface DataTypePort extends TreePort {
   ): Promise<{ valueTypeName: string; jsonSchema: Record<string, unknown> } | undefined>
   byKey(key: string): Promise<DataTypeModel | undefined>
   byKeys(keys: readonly string[]): Promise<DataTypeModel[]>
+  /** The key a new one takes: a deleted one's of that name, where kept values need it. */
+  keyFor?(key: string, name: string): Promise<string>
   /** A failure when the save would leave the schema files invalid (story 344). */
   save(
     model: DataTypeModel,

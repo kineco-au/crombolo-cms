@@ -77,6 +77,31 @@ export interface CreateNodeInit {
   workspaceId?: number
 }
 
+const DEFINITIONS: readonly string[] = [
+  ObjectTypes.DocumentType,
+  ObjectTypes.MediaType,
+  ObjectTypes.MemberType,
+  ObjectTypes.DataType,
+]
+
+/** Story 903: of a list with types or data types in it, those not deleted: a retired one is kept, and not listed. */
+const listed = (objectTypes: readonly string[]) => (eb: ExpressionBuilder<CoreTables, 'node'>) =>
+  objectTypes.some((type) => DEFINITIONS.includes(type))
+    ? eb.not(
+        eb.or(
+          (['content_type', 'data_type'] as const).map((table) =>
+            eb.exists(
+              eb
+                .selectFrom(table)
+                .select(`${table}.node_id`)
+                .whereRef(`${table}.node_id`, '=', 'node.id')
+                .where(`${table}.retired_at`, 'is not', null),
+            ),
+          ),
+        ),
+      )
+    : eb.lit(true)
+
 /** What an item of each kind made in a workspace is. */
 export const WORKSPACE_OBJECT_TYPES: Record<string, string> = {
   [ObjectTypes.Document]: ObjectTypes.WorkspaceDocument,
@@ -317,6 +342,7 @@ export class NodeRepository {
             ]),
       )
       .where('trashed', '=', this.#db.dialect.boolValue(trashed))
+      .where(listed([objectType]))
       .$if(excludeKeys.length > 0, (q) =>
         q.where('unique_id', 'not in', excludeKeys.map(normaliseUuid)),
       )
@@ -348,6 +374,7 @@ export class NodeRepository {
       .selectFrom('node')
       .where('parent_id', '=', parentId)
       .where(ofTypes(objectTypes, workspace?.id))
+      .where(listed(objectTypes))
       .where('trashed', '=', this.#db.dialect.boolValue(false))
       .$if((workspace?.hidden.length ?? 0) > 0, (q) =>
         q.where('unique_id', 'not in', (workspace?.hidden ?? []).map(normaliseUuid)),
@@ -415,6 +442,7 @@ export class NodeRepository {
       .select(NODE_COLUMNS)
       .where('parent_id', '=', target.parentId)
       .where(ofTypes(types, this.#workspace))
+      .where(listed(types))
       .where('trashed', '=', this.#db.dialect.boolValue(target.trashed))
       .$if(hidden.length > 0, (q) => q.where('unique_id', 'not in', hidden.map(normaliseUuid)))
       .$if(types.length > 1, (q) =>
@@ -455,6 +483,7 @@ export class NodeRepository {
       .selectFrom('node')
       .where('parent_id', '=', target.parentId)
       .where(ofTypes([objectType], this.#workspace))
+      .where(listed([objectType]))
       .where('trashed', '=', this.#db.dialect.boolValue(target.trashed))
     const earlier = siblings.where((eb) =>
       eb.or([
@@ -546,6 +575,7 @@ export class NodeRepository {
           ) as unknown as typeof q,
       )
       .where('node_object_type', '=', objectType)
+      .where(listed([objectType]))
       .where('trashed', '=', dialect.boolValue(options.trashed ?? false))
       .where((eb) => {
         const named = eb(eb.fn('lower', ['text']), 'like', like)
@@ -818,6 +848,7 @@ export class NodeRepository {
       .select((eb) => ['parent_id', eb.fn.countAll().as('n')])
       .where('parent_id', 'in', [...ids])
       .where(ofTypes([objectType], this.#workspace))
+      .where(listed([objectType]))
       .groupBy('parent_id')
       .execute()
     return new Map(rows.map((row) => [Number(row.parent_id), Number(row.n)]))

@@ -628,8 +628,15 @@ export async function ensureBuiltInDataTypes(db: Db): Promise<string[]> {
   )
   let sortOrder = Number(count[0]?.n ?? 0)
   for (const dataType of ALL_SEEDED_DATA_TYPES) {
-    const found = await db.query('SELECT id FROM node WHERE unique_id = ?', [dataType.key])
-    if (found.length > 0) continue
+    const found = await db.query<{ id: number }>('SELECT id FROM node WHERE unique_id = ?', [
+      dataType.key,
+    ])
+    if (found.length > 0) {
+      await db.exec('UPDATE data_type SET retired_at = NULL WHERE node_id = ?', [
+        Number(found[0]?.id),
+      ])
+      continue
+    }
     const own = await db.query(
       'SELECT node_id FROM data_type WHERE alias = ? AND workspace_id IS NULL',
       [dataType.alias],

@@ -11,6 +11,7 @@ import {
   type StoredFormField,
 } from '@crombolo/core'
 import {
+  AliasOfDeletedType,
   appendCacheInstruction,
   appendSchemaState,
   BUILT_IN_MEDIA_TYPES,
@@ -119,6 +120,8 @@ export interface SyncReport {
   updated: { types: number; dataTypes: number; languages: number }
   retired: string[]
   retiredTypes: string[]
+  /** Data types whose file is gone (story 903): deleted, or kept from every list while values need them. */
+  removedDataTypes: string[]
   revived: string[]
   assignedKeys: AssignedKey[]
   deferred: string[]
@@ -151,6 +154,7 @@ export const emptySyncReport = (
   updated: { types: 0, dataTypes: 0, languages: 0 },
   retired: [],
   retiredTypes: [],
+  removedDataTypes: [],
   revived: [],
   assignedKeys: [],
   deferred: [],
@@ -367,7 +371,7 @@ export async function syncSchema(
 
           // ---- data types: built-ins are seeded; files add or override by alias
           for (const d of set.dataTypes) {
-            const found = await dataTypes.byAlias(d.alias)
+            const found = await dataTypes.byAlias(d.alias, { includeRetired: true })
             // A site's own `email`, by the key it had before one shipped (story 740), is
             // made in place of the built-in one while nothing uses that.
             const gives =
@@ -386,7 +390,7 @@ export async function syncSchema(
               d.key !== undefined &&
               existing !== undefined &&
               existing.key.toLowerCase() !== d.key.toLowerCase() &&
-              !(await dataTypes.byKey(d.key))
+              !(await dataTypes.byKey(d.key, { includeRetired: true }))
             const expected = dataTypeKeyFor(d.alias)
             const key = (rekeyed ? existing?.key : d.key) ?? existing?.key ?? expected
             // Written back only when the file needs it: a key no file without one would get.
@@ -794,6 +798,22 @@ export async function syncSchema(
             }
           }
 
+          // Story 903: a data type goes with its file, as a type does; what ships has none.
+          if (!workspace) {
+            const inFiles = new Set(set.dataTypes.map((d) => d.alias))
+            for (const { key, alias } of await dataTypes.all()) {
+              if (!alias || inFiles.has(alias)) continue
+              if (BUILTIN_DATA_TYPES.some((b) => b.alias === alias)) continue
+              if ((await dataTypes.referencedBy(key)).length > 0) continue
+              if (status === 'prepared') {
+                report.deferred.push(`${alias} (remove data type)`)
+                continue
+              }
+              await dataTypes.delete(key)
+              report.removedDataTypes.push(alias)
+            }
+          }
+
           // Folder holds whichever built-in media types the site now has (story 180),
           // in this transaction so no node sees the new state before Folder does.
           // A file that defines Folder says itself what it allows.
@@ -824,6 +844,8 @@ export async function syncSchema(
           ...(error.inUse ? { inUse: error.inUse } : {}),
         })
       if (error instanceof DryRun) return { ...error.report, action: 'would-apply' as const }
+      if (error instanceof AliasOfDeletedType)
+        return emptySyncReport('refused', { reason: error.message })
       if (error instanceof SensitiveFieldKept)
         return emptySyncReport('refused', { reason: error.message, sensitive: error })
       throw error

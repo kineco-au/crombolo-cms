@@ -35,6 +35,7 @@ import {
   variesByEnvironment,
   variesBySegment,
 } from '@crombolo/core'
+import type { ExpressionBuilder } from 'kysely'
 import { appendCacheInstruction } from '../cluster.ts'
 import type { Db } from '../database.ts'
 import { DbDate, fromDbBool } from '../dialect.ts'
@@ -47,9 +48,11 @@ import {
   SensitiveFieldKept,
   sameSensitiveField,
 } from '../sensitive-fields.ts'
+import type { CoreTables } from '../tables.gen.ts'
 import { type WorkspaceScope, workspaceRowKey } from '../workspace-keys.ts'
 import { carryLanguageSetting, carryTypeLanguage, holdingItems } from './language-setting.ts'
 import { NodeRepository } from './nodes.ts'
+import { dropUnneededDataTypes } from './retired.ts'
 
 const SHOP_PAGE_TYPES = new Set<string>([COMMERCE_CART_TYPE_KEY, PRODUCT_CATALOGUE_TYPE_KEY])
 
@@ -186,6 +189,31 @@ interface ListedType {
   siteSettings: boolean
   seo: unknown
 }
+
+/** A type's name is another's that was deleted, and items are still made of that one. */
+export class AliasOfDeletedType extends Error {
+  constructor(alias: string) {
+    super(`The alias '${alias}' is already in use.`)
+  }
+}
+
+/** Whether items are made of a type, or of one composed of it. */
+const usedType = (eb: ExpressionBuilder<{ ct: CoreTables['content_type'] } & CoreTables, 'ct'>) =>
+  eb.or([
+    eb.exists(
+      eb
+        .selectFrom('content as c')
+        .select('c.node_id')
+        .whereRef('c.content_type_id', '=', 'ct.node_id'),
+    ),
+    eb.exists(
+      eb
+        .selectFrom('content_type_composition as cc')
+        .innerJoin('content as c', 'c.content_type_id', 'cc.child_content_type_id')
+        .select('c.node_id')
+        .whereRef('cc.parent_content_type_id', '=', 'ct.node_id'),
+    ),
+  ])
 
 export class ContentTypeRepository {
   #db: Db
@@ -921,6 +949,7 @@ export class ContentTypeRepository {
       const bool = (value: boolean) => tx.dialect.boolValue(value)
       const now = DbDate.toDb(new Date())
       const existing = await repo.nodes.byKey(aggregate.key)
+      if (!this.#copiesOf) await repo.#freeAlias(aggregate.alias, aggregate.key)
       if (existing) await repo.#keepSensitive(aggregate.key, aggregate)
       const parentId = aggregate.parentKey
         ? ((await repo.nodes.byKey(aggregate.parentKey))?.id ?? SystemNodes.Root)
@@ -1345,8 +1374,62 @@ export class ContentTypeRepository {
         await tx.q.deleteFrom('property_type').where('id', '=', id).execute()
         purged.push({ type: String(row.type_alias), alias: String(row.alias) })
       }
+      for (const type of await new ContentTypeRepository(tx).#unneededTypes(olderThan)) {
+        await new ContentTypeRepository(tx, { kind: type.kind }).delete(type.key)
+        purged.push({ type: type.alias, alias: '' })
+      }
+      await dropUnneededDataTypes(tx)
     })
     return purged
+  }
+
+  /** Deleted types retired before a time that no item, workspace or kept value needs, of every kind. */
+  async #unneededTypes(
+    olderThan: Date,
+  ): Promise<Array<{ key: string; alias: string; kind: ContentTypeKind }>> {
+    const rows = await this.#db.q
+      .selectFrom('content_type as ct')
+      .innerJoin('node as n', 'n.id', 'ct.node_id')
+      .select(['ct.alias', 'n.unique_id'])
+      .where('ct.workspace_id', 'is', null)
+      .where('ct.retired_at', 'is not', null)
+      .where('ct.retired_at', '<', DbDate.toDb(olderThan))
+      .where((eb) => eb.not(usedType(eb)))
+      .where((eb) =>
+        eb.not(
+          eb.or([
+            eb.exists(
+              eb
+                .selectFrom('content_type as copy')
+                .select('copy.node_id')
+                .whereRef('copy.origin_key', '=', 'n.unique_id')
+                .where('copy.retired_at', 'is', null),
+            ),
+            eb.exists(
+              eb
+                .selectFrom('property_type as p')
+                .innerJoin('property_value as v', 'v.property_type_id', 'p.id')
+                .select('v.id')
+                .whereRef('p.content_type_id', '=', 'ct.node_id'),
+            ),
+          ]),
+        ),
+      )
+      .execute()
+    const out: Array<{ key: string; alias: string; kind: ContentTypeKind }> = []
+    for (const row of rows) {
+      const key = normaliseUuid(String(row.unique_id))
+      // Blocks hold a type's key in their own value.
+      const block = await this.#db.q
+        .selectFrom('property_value')
+        .select('id')
+        .where((eb) => eb(eb.fn<string>('lower', ['text_value']), 'like', `%${key}%`))
+        .limit(1)
+        .execute()
+      const type = block.length > 0 ? undefined : await this.retiredByAlias(String(row.alias))
+      if (type) out.push({ key, alias: String(row.alias), kind: type.kind })
+    }
+    return out
   }
 
   /** Several aggregates at once, for the batch endpoint and pickers. */
@@ -1590,6 +1673,90 @@ export class ContentTypeRepository {
       .execute()
   }
 
+  /** Why nothing new is made of a type: it is deleted, in Main or in this workspace (story 903). */
+  async deletedRefusal(
+    key: string,
+    workspaceId = this.#workspace?.id,
+  ): Promise<string | undefined> {
+    const wanted = normaliseUuid(key)
+    const rows = await this.#db.q
+      .selectFrom('content_type as ct')
+      .innerJoin('node as n', 'n.id', 'ct.node_id')
+      .select(['ct.workspace_id', 'ct.retired_at', 'n.text'])
+      .where((eb) => eb.or([eb('n.unique_id', '=', wanted), eb('ct.origin_key', '=', wanted)]))
+      .execute()
+    if (rows.length === 0) return 'Its type has been deleted.'
+    const here =
+      rows.find((row) => row.workspace_id !== null && Number(row.workspace_id) === workspaceId) ??
+      rows.find((row) => row.workspace_id === null)
+    return here && here.retired_at !== null
+      ? `"${here.text}" has been deleted, so nothing new can be made of it.`
+      : undefined
+  }
+
+  /** Of these, Main's deleted types with nothing made of them, which answer as if never there. */
+  async deletedAmong(keys: readonly string[]): Promise<Set<string>> {
+    const out = new Set<string>()
+    for (const some of inChunks(keys.map(normaliseUuid))) {
+      const rows = await this.#db.q
+        .selectFrom('content_type as ct')
+        .innerJoin('node as n', 'n.id', 'ct.node_id')
+        .select(['n.unique_id'])
+        .where('n.unique_id', 'in', some)
+        .where('ct.workspace_id', 'is', null)
+        .where('ct.retired_at', 'is not', null)
+        .where((eb) => eb.not(usedType(eb)))
+        .execute()
+      for (const row of rows) {
+        const key = normaliseUuid(String(row.unique_id))
+        const copy = this.#workspace ? await this.#copyOf(key) : undefined
+        if (!copy || copy.retired) out.add(key)
+      }
+    }
+    return out
+  }
+
+  /** The deleted type of Main's an alias was, of any kind, which one made again by it is. */
+  async retiredByAlias(
+    alias: string,
+  ): Promise<
+    { key: string; kind: ContentTypeKind; isElement: boolean; used: boolean } | undefined
+  > {
+    const rows = await this.#db.q
+      .selectFrom('content_type as ct')
+      .innerJoin('node as n', 'n.id', 'ct.node_id')
+      .select((eb) => [
+        'n.unique_id',
+        'n.node_object_type',
+        'ct.is_element',
+        usedType(eb).as('used'),
+      ])
+      .where('ct.alias', '=', alias)
+      .where('ct.workspace_id', 'is', null)
+      .where('ct.retired_at', 'is not', null)
+      .execute()
+    const row = rows[0]
+    const kind = (Object.keys(CONTENT_TYPE_OBJECT_TYPES) as ContentTypeKind[]).find(
+      (k) => CONTENT_TYPE_OBJECT_TYPES[k].item === normaliseUuid(String(row?.node_object_type)),
+    )
+    return row && kind
+      ? {
+          key: normaliseUuid(String(row.unique_id)),
+          kind,
+          isElement: fromDbBool(row.is_element),
+          used: fromDbBool(row.used),
+        }
+      : undefined
+  }
+
+  /** Lets go of an alias a deleted type has, for another to take; refused while items are made of it. */
+  async #freeAlias(alias: string, forKey: string): Promise<void> {
+    const held = await this.retiredByAlias(alias)
+    if (!held || held.key === normaliseUuid(forKey)) return
+    if (held.used) throw new AliasOfDeletedType(alias)
+    await new ContentTypeRepository(this.#db, { kind: held.kind }).delete(held.key)
+  }
+
   async contentCount(typeKey: string): Promise<number> {
     const node = await this.#nodes.byKey(typeKey)
     if (!node) return 0
@@ -1747,6 +1914,7 @@ export class ContentTypeRepository {
         .execute()
       await tx.q.deleteFrom('content_type').where('node_id', '=', node.id).execute()
       await tx.q.deleteFrom('node').where('id', '=', node.id).execute()
+      await dropUnneededDataTypes(tx)
       return true
     })
   }

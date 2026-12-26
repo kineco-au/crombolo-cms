@@ -96,7 +96,8 @@ export function registerDataTypeHandlers(router: ManagementApiRouter, port: Data
 
   router.handle('PostDataType', async (ctx) => {
     const body = (await ctx.request.json()) as Record<string, unknown>
-    const key = typeof body.id === 'string' && body.id ? body.id : crypto.randomUUID()
+    const asked = typeof body.id === 'string' && body.id ? body.id : crypto.randomUUID()
+    const key = (await port.keyFor?.(asked, String(body.name ?? ''))) ?? asked
     const refused = await port.save(
       fromRequest(key, body),
       ctx.principal as NonNullable<typeof ctx.principal>,
@@ -143,15 +144,23 @@ export function registerDataTypeHandlers(router: ManagementApiRouter, port: Data
           operationStatus: 'InWorkspace',
         }),
       )
-    if (removed === 'in-use')
+    if (removed === 'in-use') {
+      const using = [
+        ...new Set(
+          (await port.referencedBy(ctx.params.id as string)).map(
+            (use) => `"${use.contentType.name}"`,
+          ),
+        ),
+      ]
       return problemResponse(
         problemDetails({
           title: 'The data type is in use',
           status: 400,
-          detail: 'Remove it from every content type that uses it first.',
+          detail: `Remove it from every content type that uses it first${using.length > 0 ? `: ${using.join(', ')}` : ''}.`,
           operationStatus: 'InUse',
         }),
       )
+    }
     if (!removed) return problemResponse(notFound('The data type could not be found'))
     return new Response(null, { status: 200 })
   })

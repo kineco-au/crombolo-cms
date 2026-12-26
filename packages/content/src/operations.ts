@@ -1078,6 +1078,13 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     }
   }
   const isRefusal = (value: unknown): value is Refusal => (value as { ok?: unknown }).ok === false
+  /** Story 903: a new item of a deleted type is refused; the system acts on what was decided. */
+  const typeDeleted = async (actor: Actor, typeKey: string): Promise<Refusal | undefined> => {
+    const why =
+      actor.kind === 'system' ? undefined : await (await types()).deletedRefusal(typeKey, workspace)
+    return why ? refuse('invalid', 400, why) : undefined
+  }
+
   /** Story 558: a value for a property the type has not, as the request sees it, is refused. */
   const unknownRefusal = async (
     of: { key: string } | { typeKey: string },
@@ -1099,6 +1106,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       if (!languagesAllowed(actor, culturesSaved(input))) return forbidden()
       const covered = await draftOrCovered(actor, made(input))
       if (covered) return covered
+      const deleted = await typeDeleted(actor, input.contentTypeKey)
+      if (deleted) return deleted
       const unknown = await unknownRefusal({ typeKey: input.contentTypeKey }, input.values)
       if (unknown) return unknown
       const denied = await propertyRefusal(
@@ -1204,6 +1213,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       if (lacking) return lacking
       const covered = await coveredRefusal(actor, made(input))
       if (covered) return covered
+      const deleted = await typeDeleted(actor, input.contentTypeKey)
+      if (deleted) return deleted
       const unknown = await unknownRefusal({ typeKey: input.contentTypeKey }, input.values)
       if (unknown) return unknown
       const denied = await propertyRefusal(

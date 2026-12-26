@@ -514,9 +514,9 @@ export function registerContentTypeHandlers(
 
   handle(`Post${T}`, async (ctx) => {
     const body = (await ctx.request.json()) as Record<string, unknown>
-    const key = typeof body.id === 'string' && body.id ? body.id : crypto.randomUUID()
+    const asked = typeof body.id === 'string' && body.id ? body.id : crypto.randomUUID()
     const result = await port.create(
-      fromContentTypeRequest(key, body, kind),
+      fromContentTypeRequest(asked, body, kind),
       ctx.principal as NonNullable<typeof ctx.principal>,
       newTypePlace(body),
     )
@@ -534,6 +534,7 @@ export function registerContentTypeHandlers(
       category: title,
       type: 'Success',
     })
+    const key = result.key ?? asked
     return created(`${ctx.url.origin}/umbraco/management/api/v1/${segment}/${key}`, key)
   })
 

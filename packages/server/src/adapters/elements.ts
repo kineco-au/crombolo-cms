@@ -25,6 +25,7 @@ import {
 } from '@crombolo/core'
 import {
   appendCacheInstruction,
+  ContentTypeRepository,
   type Db,
   DocumentRepository,
   FolderRepository,
@@ -97,6 +98,7 @@ export function createElementPort(
   const repo = new DocumentRepository(db, { ...options, kind: 'element' })
   // Story 436: a key the workspace holds its own of answers its own.
   const nodes = new NodeRepository(db, { workspace: options.workspace })
+  const types = new ContentTypeRepository(db)
   // One of Main's deleted in a workspace is shown until the publish, as a page is.
   const inWorkspace =
     options.workspace === undefined ? undefined : { id: options.workspace, hidden: [] }
@@ -202,6 +204,12 @@ export function createElementPort(
       : undefined
   }
 
+  /** Story 903: a person makes nothing new of a deleted type. */
+  const deletedType = async (typeKey: string, author: ElementAuthor) => {
+    const reason = author ? await types.deletedRefusal(typeKey, options.workspace) : undefined
+    return reason ? { ok: false as const, reason, status: 400 } : undefined
+  }
+
   return {
     folders: createFolderPort(folders, tree, changed),
 
@@ -248,6 +256,8 @@ export function createElementPort(
     validate: (input, cultures) => repo.validate(input, cultures),
 
     async create(sent, author) {
+      const deleted = await deletedType(sent.contentTypeKey, author)
+      if (deleted) return deleted
       const input = await withMenuAlias(sent)
       if (refused(input)) return input
       const blocked = await blockRefusal(input)
@@ -277,6 +287,8 @@ export function createElementPort(
     },
 
     async createAndPublish(sent, cultures, author) {
+      const deleted = await deletedType(sent.contentTypeKey, author)
+      if (deleted) return deleted
       const input = await withMenuAlias(sent)
       if (refused(input)) return input
       try {

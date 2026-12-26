@@ -15,6 +15,7 @@ import type { CoreTables } from '../tables.gen.ts'
 import { type WorkspaceScope, workspaceRowKey } from '../workspace-keys.ts'
 import { ContentTypeRepository } from './content-types.ts'
 import { NodeRepository } from './nodes.ts'
+import { dropUnneededDataTypes } from './retired.ts'
 
 function parseValues(config: unknown): Array<{ alias: string; value: unknown }> {
   if (typeof config !== 'string' || config.length === 0) return []
@@ -92,6 +93,7 @@ export class DataTypeRepository {
       .innerJoin('node as n', 'n.id', 'd.node_id')
       .select(['n.unique_id', 'n.text'])
       .where('d.workspace_id', 'is', null)
+      .where('d.retired_at', 'is', null)
       .execute()
     return [
       ...copies
@@ -115,11 +117,15 @@ export class DataTypeRepository {
     return this.#nodes
   }
 
-  async byKey(key: string): Promise<DataTypeModel | undefined> {
+  /** A deleted one answers only while the items of a type with a field of it open (story 903). */
+  async byKey(
+    key: string,
+    options: { includeRetired?: boolean } = {},
+  ): Promise<DataTypeModel | undefined> {
     if (this.#workspace) {
       const copy = await this.#copyOf(this.#db, key)
       if (copy?.retired) return undefined
-      const found = await this.inWorkspace(undefined).byKey(copy ? this.#stored(key) : key)
+      const found = await this.inWorkspace(undefined).byKey(copy ? this.#stored(key) : key, options)
       return found && copy ? { ...found, key: normaliseUuid(key) } : found
     }
     const rows = await this.#db.q
@@ -134,11 +140,15 @@ export class DataTypeRepository {
         'd.editor_ui_alias',
         'd.db_type',
         'd.config',
+        'd.node_id',
+        'd.retired_at',
       ])
       .where('n.unique_id', '=', normaliseUuid(key))
       .execute()
     const row = rows[0]
     if (!row) return undefined
+    if (row.retired_at !== null && !options.includeRetired)
+      if (!(await this.#neededByItems(Number(row.node_id)))) return undefined
     const parent =
       Number(row.parent_id) > 0 ? await this.#nodes.byId(Number(row.parent_id)) : undefined
     return {
@@ -153,7 +163,41 @@ export class DataTypeRepository {
     }
   }
 
-  async byAlias(alias: string): Promise<DataTypeModel | undefined> {
+  /** Whether a type that is in use, or is a part of one that is, has a field of it. */
+  async #neededByItems(nodeId: number): Promise<boolean> {
+    const rows = await this.#db.q
+      .selectFrom('property_type as p')
+      .innerJoin('content_type as ct', 'ct.node_id', 'p.content_type_id')
+      .select('p.id')
+      .where('p.data_type_id', '=', nodeId)
+      .where('p.retired_at', 'is', null)
+      .where((eb) =>
+        eb.or([
+          eb('ct.retired_at', 'is', null),
+          eb.exists(
+            eb
+              .selectFrom('content as c')
+              .select('c.node_id')
+              .whereRef('c.content_type_id', '=', 'ct.node_id'),
+          ),
+          eb.exists(
+            eb
+              .selectFrom('content_type_composition as cc')
+              .innerJoin('content as c', 'c.content_type_id', 'cc.child_content_type_id')
+              .select('c.node_id')
+              .whereRef('cc.parent_content_type_id', '=', 'ct.node_id'),
+          ),
+        ]),
+      )
+      .limit(1)
+      .execute()
+    return rows.length > 0
+  }
+
+  async byAlias(
+    alias: string,
+    options: { includeRetired?: boolean } = {},
+  ): Promise<DataTypeModel | undefined> {
     if (this.#workspace) {
       const copies = await this.#db.q
         .selectFrom('data_type')
@@ -169,10 +213,12 @@ export class DataTypeRepository {
       .select('n.unique_id')
       .where('d.alias', '=', alias)
       .where('d.workspace_id', 'is', null)
+      .$if(!options.includeRetired, (q) => q.where('d.retired_at', 'is', null))
+      .orderBy((eb) => eb.case().when('d.retired_at', 'is', null).then(0).else(1).end())
       .execute()
     if (this.#workspace && rows[0] && (await this.#copyOf(this.#db, String(rows[0].unique_id))))
       return undefined
-    return rows[0] ? this.byKey(String(rows[0].unique_id)) : undefined
+    return rows[0] ? this.byKey(String(rows[0].unique_id), options) : undefined
   }
 
   async byKeys(keys: readonly string[]): Promise<DataTypeModel[]> {
@@ -212,6 +258,7 @@ export class DataTypeRepository {
       .innerJoin('node as n', 'n.id', 'd.node_id')
       .select('n.unique_id')
       .where('d.workspace_id', 'is', null)
+      .where('d.retired_at', 'is', null)
       .orderBy('n.text')
       .execute()
     return this.byKeys(rows.map((r) => String(r.unique_id)))
@@ -490,12 +537,6 @@ export class DataTypeRepository {
           userId,
           existing ? undefined : { workspaceId: workspace.id, originKey: normaliseUuid(model.key) },
         )
-        if (existing?.retired)
-          await tx.q
-            .updateTable('data_type')
-            .set({ retired_at: null })
-            .where('node_id', '=', existing.nodeId)
-            .execute()
         return (await this.#within(tx).byKey(model.key)) as DataTypeModel
       })
     }
@@ -530,6 +571,7 @@ export class DataTypeRepository {
             editor_ui_alias: held.editorUi,
             db_type: model.dbType,
             config,
+            retired_at: null,
           })
           .where('node_id', '=', existing.id)
           .execute()
@@ -585,25 +627,27 @@ export class DataTypeRepository {
         .execute()
       return true
     }
-    const node = await this.#nodes.byKey(key)
-    if (!node || node.objectType !== ObjectTypes.DataType) return false
-    return this.#remove(node.id)
+    return this.#retire(key)
   }
 
   /**
-   * Main's, taken away as a publish removes its file: false where a property still names it,
-   * a removed one too, as its kept values are read by it.
+   * Main's, gone from every list and picker; for good unless a property names it, a removed
+   * one too, as its kept values are read by it.
    */
-  async removeUnnamed(key: string): Promise<boolean> {
+  async #retire(key: string): Promise<boolean> {
     const node = await this.#nodes.byKey(key)
     if (!node || node.objectType !== ObjectTypes.DataType) return false
-    const named = await this.#db.q
-      .selectFrom('property_type')
-      .select('id')
-      .where('data_type_id', '=', node.id)
-      .limit(1)
-      .execute()
-    return named.length > 0 ? false : this.#remove(node.id)
+    return this.#db.transaction(async (tx) => {
+      const done = await tx.q
+        .updateTable('data_type')
+        .set({ retired_at: DbDate.toDb(new Date()) })
+        .where('node_id', '=', node.id)
+        .where('retired_at', 'is', null)
+        .returning('node_id')
+        .execute()
+      await dropUnneededDataTypes(tx)
+      return done.length > 0
+    })
   }
 
   async #remove(nodeId: number): Promise<boolean> {

@@ -387,7 +387,10 @@ export function createContentTypePort(
       ),
     )
     for (const { contentTypeKey } of aggregate.allowedContentTypes)
-      if (!known.has(normaliseUuid(contentTypeKey)) && !(await repo.byKey(contentTypeKey)))
+      if (
+        !known.has(normaliseUuid(contentTypeKey)) &&
+        (!(await repo.byKey(contentTypeKey)) || (await repo.deletedRefusal(contentTypeKey)))
+      )
         return {
           ok: false,
           reason: `There is no type "${contentTypeKey}" to allow under this one.`,
@@ -395,12 +398,39 @@ export function createContentTypePort(
     return undefined
   }
 
+  /** Whether an alias is another's: a deleted type with nothing made of it lets its own go. */
+  const aliasTaken = async (alias: string, exceptKey?: string) => {
+    if (!(await repo.aliasExists(alias, exceptKey))) return false
+    const held = workspace ? undefined : await repo.retiredByAlias(alias)
+    return !held || held.used
+  }
+  /** Story 903: one made again by a deleted type's alias is that type, its items with it. */
+  const madeAgain = async (aggregate: ContentTypeAggregate): Promise<ContentTypeAggregate> => {
+    const held = await repo.retiredByAlias(aggregate.alias)
+    if (!held || held.kind !== kind) return aggregate
+    if (held.used && held.isElement !== aggregate.isElement) return aggregate
+    if (workspace && (await repo.aliasExists(aggregate.alias))) return aggregate
+    const was = normaliseUuid(aggregate.key)
+    const named = <T extends { contentTypeKey: string }>(one: T): T =>
+      normaliseUuid(one.contentTypeKey) === was ? { ...one, contentTypeKey: held.key } : one
+    return {
+      ...aggregate,
+      key: held.key,
+      allowedContentTypes: aggregate.allowedContentTypes.map(named),
+    }
+  }
+  const notDeleted = async (keys: readonly string[]) => {
+    const deleted = await repo.deletedAmong(keys)
+    return keys.filter((key) => !deleted.has(normaliseUuid(key)))
+  }
+
   const create = async (
-    aggregate: ContentTypeAggregate,
+    given: ContentTypeAggregate,
     principal: Principal,
     place?: NewTypePlace,
-  ): Promise<{ ok: true } | PortFailure> => {
-    if (await repo.aliasExists(aggregate.alias)) {
+  ): Promise<{ ok: true; key: string } | PortFailure> => {
+    const aggregate = await madeAgain(given)
+    if (await aliasTaken(aggregate.alias, aggregate.key)) {
       return { ok: false as const, reason: `The alias '${aggregate.alias}' is already in use.` }
     }
     const refused = refusal(aggregate)
@@ -422,7 +452,7 @@ export function createContentTypePort(
       const after = files?.fileOf(kind, aggregate.alias)
       if (after) await recordEdit(db, principal.id, after.path, null, after.text)
     }
-    return { ok: true as const }
+    return { ok: true as const, key: aggregate.key }
   }
 
   const update = async (
@@ -430,7 +460,7 @@ export function createContentTypePort(
     aggregate: ContentTypeAggregate,
     principal: Principal,
   ): Promise<{ ok: true } | PortFailure> => {
-    if (await repo.aliasExists(aggregate.alias, key)) {
+    if (await aliasTaken(aggregate.alias, key)) {
       return { ok: false as const, reason: `The alias '${aggregate.alias}' is already in use.` }
     }
     const refused = refusal(aggregate)
@@ -473,8 +503,8 @@ export function createContentTypePort(
   return underSchemaLock(
     db,
     {
-      byKey: (key) => repo.byKey(key),
-      byKeys: (keys) => repo.byKeys(keys),
+      byKey: async (key) => ((await notDeleted([key])).length > 0 ? repo.byKey(key) : undefined),
+      byKeys: async (keys) => repo.byKeys(await notDeleted(keys)),
 
       async create(aggregate, principal, place) {
         return (await unknownBeneath(aggregate)) ?? create(aggregate, principal, place)
@@ -550,7 +580,7 @@ export function createContentTypePort(
         const copy = await repo.copyOf(key, parentKey)
         if (!copy) return undefined
         const made = await create(copy, principal, await placeIn(folders, parentKey))
-        return made.ok ? copy : made
+        return made.ok ? { ...copy, key: made.key } : made
       },
 
       hasTemplate: options.hasTemplate,
@@ -770,7 +800,7 @@ export function createContentTypePort(
       },
 
       ancestors: tree.ancestors,
-      items: tree.items,
+      items: async (keys: readonly string[]) => tree.items(await notDeleted(keys)),
     },
     ['create', 'update', 'remove', 'move', 'copy', 'createTemplate', 'importUdt'],
   )
@@ -812,13 +842,20 @@ export function createDataTypePort(
 
   /** A data type saved in the backoffice gets a file alias from its name, once. */
   const withAlias = async (model: DataTypeModel): Promise<DataTypeModel> => {
-    const existing = await repo.byKey(model.key)
+    const existing = await repo.byKey(model.key, { includeRetired: true })
     if (existing?.alias) return { ...model, alias: existing.alias }
     if (model.alias) return model
     const base = aliasFromName(model.name)
     let alias = base
-    for (let i = 2; await repo.byAlias(alias); i++) alias = `${base}${i}`
+    for (let i = 2; await repo.byAlias(alias, { includeRetired: true }); i++) alias = `${base}${i}`
     return { ...model, alias }
+  }
+  /** Story 903: one made again by a deleted one's name is that one, where kept values need it. */
+  const keyFor = async (key: string, name: string) => {
+    if (await repo.byKey(key, { includeRetired: true })) return key
+    const alias = aliasFromName(name)
+    if (await repo.byAlias(alias)) return key
+    return (await repo.byAlias(alias, { includeRetired: true }))?.key ?? key
   }
 
   const save = async (
@@ -867,6 +904,7 @@ export function createDataTypePort(
     db,
     {
       byKey: (key) => repo.byKey(key),
+      keyFor,
       byKeys: (keys) => repo.byKeys(keys),
       async valueSchema(key) {
         const model = await repo.byKey(key)
@@ -946,7 +984,13 @@ export function createDataTypePort(
         return { total: page.total, items: await shape(page.items) }
       },
       ancestors: tree.ancestors,
-      items: tree.items,
+      async items(keys: readonly string[]) {
+        const kept: string[] = []
+        for (const key of keys)
+          if ((await repo.byKey(key)) || !(await repo.byKey(key, { includeRetired: true })))
+            kept.push(key)
+        return tree.items(kept)
+      },
     },
     ['save', 'remove', 'move', 'copy'],
   )

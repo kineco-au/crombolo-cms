@@ -87,6 +87,15 @@ export class FolderRepository {
     if (!node || node.objectType !== this.#objectType) return 'not-found'
     const inside = await this.#nodes.childrenOf(node.id, [this.#objectType, this.#itemType], 0, 1)
     if (inside.total > 0) return 'not-empty'
+    // A deleted type still kept in it (story 903) is in no list: it goes to the top level.
+    const kept = await this.#db.q
+      .selectFrom('node')
+      .select('id')
+      .where('parent_id', '=', node.id)
+      .where('node_object_type', '=', this.#itemType)
+      .where('trashed', '=', this.#db.dialect.boolValue(false))
+      .execute()
+    for (const { id } of kept) await this.#nodes.move(Number(id), SystemNodes.Root)
     await this.#nodes.delete(node.id)
     return 'deleted'
   }
