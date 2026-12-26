@@ -37,8 +37,10 @@ request that neither their Inbox nor its count ever shows. And someone with it c
   groups that lose something.
 - *Approvals* goes. A request is shown to whoever it involves: who is asked to decide it, decided it, sent it or works in its
   workspace, and administrators. *Form entries* stays.
-- *Form entries* is a switch like the others, in place of None, Read and Review: on is to read them, with *Approve, reject and
-  delete* and *See sensitive answers* to tick below. The *Inbox* heading goes, with one card left under it.
+- *Form entries* is a switch like the others, in place of None, Read and Review: on is to read them, with *See sensitive
+  answers* to tick below, and *Approve, reject and delete* below that. The *Inbox* heading goes, with one card left under it.
+- **Approving, rejecting and deleting entries needs *See sensitive answers*,** so nobody decides on what they can't see. A group
+  that reviews without it, the built-in *Editors* among them, keeps reading only. None is given sensitive answers for it.
 
 ## What becomes of each group
 
@@ -78,9 +80,14 @@ request that neither their Inbox nor its count ever shows. And someone with it c
 - [ ] A request is listed, in the back office and by `crombolo inbox` and `approvals list`, only to whoever it involves and to
       administrators. Who may approve is unchanged.
 - [ ] The Inbox is shown to whoever has *Site*, may read form entries, or has a request that involves them.
-- [ ] *Form entries* is a switch on the *Access* tab, with *Approve, reject and delete* and *See sensitive answers* below it when
-      on, the second marked *Trusted people only*. Every group holds what it did: the verbs are unchanged, and switching it off
-      takes all three away.
+- [ ] *Form entries* is a switch on the *Access* tab, with *See sensitive answers* below it when on, and *Approve, reject and
+      delete* below that, which can't be ticked without it. Switching it off takes all three away.
+- [ ] Approving, rejecting, deleting and adding entries is refused to someone who may not see sensitive answers, saying so: in the
+      back office, from the command line, and on a live site looked at from another copy. Someone in *Editors* and in the
+      *Sensitive data* group has both, and may.
+- [ ] The upgrade takes reviewing from each group without sensitive answers and names it. A new site's *Editors* read only.
+- [ ] `users groups new` and `update` refuse `form-entries:manage` without `form-entries:sensitive`, naming what is missing. A
+      group file from before with one alone is read as reading only, and it is said.
 - [ ] The upgrade gives no group a permission it did not hold, and `crombolo upgrade` and the release notes name what a group
       may lose. The groups that did are listed by name.
 - [ ] A server on the release before, still running beside an upgraded one, gives nobody more than it did.
