@@ -15,6 +15,7 @@ import {
   currentSchemaState,
   type Db,
   DocumentRepository,
+  isOfType,
   NodeRepository,
   type PageHistory,
 } from '@crombolo/data'
@@ -22,7 +23,7 @@ import { inMerge, mergesOf, type PageMerge } from './page-merges.ts'
 import { schemaLookup } from './seed/values.ts'
 import { pageReader, userNames, type Who } from './undo.ts'
 
-export type HistoryKind = 'document' | 'element'
+export type HistoryKind = 'document' | 'element' | 'media'
 
 /** What a list shows: every language, what all languages share, or one language by code. */
 export type HistoryShow = 'all' | 'shared' | string
@@ -136,6 +137,8 @@ export interface HistoryPage {
   take?: number
   /** Story 691: read in this workspace, by its id: Main's versions and its own. */
   workspace?: number
+  /** Story 846: media is asked for as such, for who may see media; a page or Library item otherwise. */
+  kind?: 'media'
 }
 
 /** Audit actions that mark something done to a page without a version of its own. */
@@ -189,7 +192,8 @@ async function eventsOf(
   })
 }
 
-async function repoFor(db: Db, kind: HistoryKind, workspace?: number) {
+/** The items of a kind, as Main or a workspace has them. */
+export async function historyRepository(db: Db, kind: HistoryKind, workspace?: number) {
   const state = await currentSchemaState(db)
   const repo = new DocumentRepository(db, {
     nodeState: { version: state.version, revision: state.revision },
@@ -202,7 +206,7 @@ export async function historyKindOf(
   db: Db,
   key: string,
   workspace?: number,
-): Promise<HistoryKind | undefined> {
+): Promise<'document' | 'element' | undefined> {
   const node = await new NodeRepository(db, { workspace }).byKey(normaliseUuid(key))
   const own = workspace !== undefined && node?.workspaceId === workspace
   if (node?.objectType === ObjectTypes.Document) return 'document'
@@ -211,6 +215,20 @@ export async function historyKindOf(
   if (own && node?.objectType === ObjectTypes.WorkspaceElement) return 'element'
   return undefined
 }
+
+async function kindAsked(
+  db: Db,
+  key: string,
+  workspace: number | undefined,
+  kind: 'media' | undefined,
+): Promise<HistoryKind | undefined> {
+  if (kind !== 'media') return historyKindOf(db, key, workspace)
+  const node = await new NodeRepository(db, { workspace }).byKey(normaliseUuid(key))
+  return node && isOfType(node, ObjectTypes.Media, workspace) ? 'media' : undefined
+}
+
+/** Which schema its types are in. */
+const typesOf = (kind: HistoryKind) => (kind === 'media' ? 'media' : 'document')
 
 const named =
   (names: Map<string, string>) =>
@@ -231,19 +249,19 @@ export async function itemHistory(
     skip = 0,
     take,
     workspace,
+    kind: wanted,
   } = typeof asked === 'string' ? ({ show: asked } as HistoryPage) : asked
-  const kind = await historyKindOf(db, key, workspace)
+  const kind = await kindAsked(db, key, workspace, wanted)
   if (!kind) return undefined
-  const repo = await repoFor(db, kind, workspace)
+  const repo = await historyRepository(db, kind, workspace)
   const history = await repo.history(key)
   if (!history) return undefined
   const doc = await repo.byKey(key)
   const properties = doc
     ? new Map(
-        (await schemaLookup(db).repos.document.resolveProperties(doc.contentTypeKey)).map((p) => [
-          p.alias,
-          p.name || p.alias,
-        ]),
+        (await schemaLookup(db).repos[typesOf(kind)].resolveProperties(doc.contentTypeKey)).map(
+          (p) => [p.alias, p.name || p.alias],
+        ),
       )
     : new Map<string, string>()
   const name = named(properties)
@@ -459,10 +477,11 @@ export async function compareVersions(
   to: string | undefined,
   show: HistoryShow = 'all',
   workspace?: number,
+  of?: 'media',
 ): Promise<Compared | undefined> {
-  const kind = await historyKindOf(db, key, workspace)
+  const kind = await kindAsked(db, key, workspace, of)
   if (!kind) return undefined
-  const repo = await repoFor(db, kind, workspace)
+  const repo = await historyRepository(db, kind, workspace)
   const draft = await repo.byKey(key)
   const nothing = draft && {
     versionId: '',
@@ -479,10 +498,12 @@ export async function compareVersions(
     return undefined
   const lookup = schemaLookup(db)
   const reader = pageReader(db, lookup)
-  const type = await lookup.typeByKey('document', a.document.contentTypeKey)
-  const editors = type ? await lookup.editorsOf('document', type) : new Map()
+  const type = await lookup.typeByKey(typesOf(kind), a.document.contentTypeKey)
+  const editors = type ? await lookup.editorsOf(typesOf(kind), type) : new Map()
   const properties = type
-    ? new Map((await lookup.repos.document.resolveProperties(type.key)).map((p) => [p.alias, p]))
+    ? new Map(
+        (await lookup.repos[typesOf(kind)].resolveProperties(type.key)).map((p) => [p.alias, p]),
+      )
     : new Map()
   const shown = async (alias: string, value: unknown, culture: string | null) => {
     const seen = culture === null && show !== 'shared' ? blocksAsSeen(value, show) : value
@@ -597,7 +618,7 @@ export async function rollsBack(
   const since =
     workspace === undefined
       ? []
-      : await (await repoFor(db, kind, workspace)).changedInMainSince(versionId)
+      : await (await historyRepository(db, kind, workspace)).changedInMainSince(versionId)
   const lower = (culture: string | null) => culture?.toLowerCase() ?? null
   const rows = compared.rows
     .filter((row) => !row.same && !row.removed)
@@ -633,7 +654,7 @@ export async function compareWithLive(
 > {
   const kind = await historyKindOf(db, key)
   if (!kind) return undefined
-  const repo = await repoFor(db, kind)
+  const repo = await historyRepository(db, kind)
   const [history, draft] = [await repo.history(key), await repo.byKey(key)]
   if (!history || !draft) return undefined
   const asked = history.varies

@@ -272,6 +272,28 @@ export async function checkRevert(
     const unrecycled = change.action === 'unrecycle'
     const repo = repoFor(db, nodeState, change.kind)
 
+    // One earlier version of a media item can be deleted for good (story 846).
+    const before =
+      !created && change.beforeEventId !== null
+        ? await db.q
+            .selectFrom('content_version')
+            .select('id')
+            .where('id', '=', change.beforeEventId)
+            .executeTakeFirst()
+        : undefined
+    if (!created && change.beforeEventId !== null && !before)
+      findings.push({
+        kind: 'blocking',
+        code: 'version-gone',
+        subjectType: change.kind === 'media' ? 'media' : 'document',
+        subjectKey: change.nodeKey,
+        subjectName: name,
+        propertyAlias: null,
+        culture: null,
+        message: `the version of "${name}" from before this was deleted`,
+        link: link(options.backOfficePath, change.nodeKey),
+      })
+
     // Somebody saved after the import: reverting discards their work, so it is
     // a decision rather than something to do quietly.
     const markers = await repo.eventMarkers(change.nodeKey)

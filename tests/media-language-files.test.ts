@@ -78,27 +78,28 @@ describe(`a file for each language (${dialectUnderTest})`, () => {
     const [en, de, fr] = [await s.src(key, EN), await s.src(key, DE), await s.src(key, FR)]
     await s.save(key, { [DE]: 'Zeiten' }, [await s.file(DE, 'neu.png')])
     const neu = await s.src(key, DE)
-    expect([en, de, fr, neu].map(s.stored)).toEqual([true, false, true, true])
+    expect([await s.served(de), await s.served(neu)]).toEqual([404, 200])
     await s.save(key, { [DE]: 'Zeiten' }, [])
-    expect([en, fr, neu].map(s.stored)).toEqual([true, true, false])
+    expect([await s.served(fr), await s.served(neu)]).toEqual([200, 404])
     await s.save(key, { [FR]: '' }, [])
-    expect([en, fr].map(s.stored)).toEqual([true, false])
+    // Story 846: each stays for the versions that had it.
+    expect([en, de, fr, neu].map(s.stored)).toEqual([true, true, true, true])
     expect((await s.held(key)).values[`umbracoFile@${EN}`]).toMatchObject({ src: en })
     expect(await s.served(en)).toBe(200)
     expect(await s.served(fr)).toBe(404)
   })
 
-  test('one upload given to two languages is one file, kept until neither has it', async () => {
+  test('one upload given to two languages is one file, shown until neither has it', async () => {
     const s = await site()
     const upload = await s.file(EN, 'hours.png')
     const key = await s.create(NAMES, [upload, { ...upload, culture: DE }])
     const src = await s.src(key, EN)
     expect(await s.src(key, DE)).toBe(src)
     await s.save(key, { [EN]: 'Hours' }, [await s.file(EN, 'new.png')])
-    expect(s.stored(src)).toBe(true)
+    expect(await s.served(src)).toBe(200)
     await s.save(key, { [DE]: 'Zeiten' }, [])
-    expect(s.stored(src)).toBe(false)
-    expect(placed(s)).toEqual(['new.png'])
+    expect(await s.served(src)).toBe(404)
+    expect(placed(s)).toEqual(['hours.png', 'new.png'])
   })
 
   test('a refused or failed save deletes nothing and leaves nothing behind', async () => {
@@ -200,7 +201,7 @@ describe(`a file for each language (${dialectUnderTest})`, () => {
     expect(placed(s)).toEqual([...kept, 'unasked.png'].sort())
   })
 
-  test('two saves at once leave one file for each language', async () => {
+  test('two saves at once leave one file shown for each language', async () => {
     const s = await site()
     const key = await s.create(NAMES, [await s.file(EN, 'en.png'), await s.file(DE, 'de.png')])
     const [a, b, c] = [
@@ -213,8 +214,9 @@ describe(`a file for each language (${dialectUnderTest})`, () => {
       s.save(key, { [DE]: 'Zeiten' }, [b]),
       s.save(key, { [EN]: 'Hours' }, [c]),
     ])
-    const last = (await s.src(key, EN)).endsWith('a.png') ? 'a.png' : 'c.png'
-    expect(placed(s)).toEqual([last, 'b.png'].sort())
+    expect(await s.src(key, EN)).toMatch(/[ac]\.png$/)
+    expect(await s.src(key, DE)).toEndWith('b.png')
+    expect(placed(s)).toEqual(['a.png', 'b.png', 'c.png', 'de.png', 'en.png'])
   })
 
   test('the bin keeps every file, and deleting or emptying it takes them all', async () => {
@@ -242,8 +244,10 @@ describe(`a file for each language (${dialectUnderTest})`, () => {
     ])
     await s.save(key, { [DE]: 'Zeiten' }, [])
     expect(s.stored(de)).toBe(true)
+    expect(await s.served(de)).toBe(200)
     await s.done(await s.h.del(`${V1}/media/${copy}`))
-    expect([en, de].map(s.stored)).toEqual([true, false])
+    expect([en, de].map(s.stored)).toEqual([true, true])
+    expect(await s.served(de)).toBe(404)
 
     const spring = await s.workspace()
     await s.save(key, { [DE]: 'Frühling' }, [await s.file(DE, 'spring.png')], { workspace: spring })
@@ -258,7 +262,7 @@ describe(`a file for each language (${dialectUnderTest})`, () => {
     const second = await s.src(key, DE, { workspace: spring })
     await s.done(await s.send('DELETE', `${WORKSPACES}/${spring}`), 204)
     for (let n = 0; n < 50 && s.stored(second); n++) await Bun.sleep(20)
-    expect(placed(s)).toEqual(['en2.png'])
+    expect(placed(s)).toEqual(['de.png', 'en.png', 'en2.png'])
   })
 
   test('a workspace that replaces the file leaves the one the site shows', async () => {

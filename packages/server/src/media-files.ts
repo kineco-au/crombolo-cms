@@ -236,6 +236,11 @@ export class MediaFileStore {
     return key ? this.store.get(key) : undefined
   }
 
+  /** Whether the store has the file a `/media/…` path names. */
+  async holds(urlPath: string): Promise<boolean> {
+    return (await this.open(urlPath)) !== undefined
+  }
+
   /** Where the browser should go for a `/media/…` path, when the store serves it itself. */
   publicUrl(urlPath: string): string | undefined {
     const key = this.key(urlPath)

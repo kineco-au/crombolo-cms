@@ -88,6 +88,7 @@ import {
   localReturnUrl,
   MANAGEMENT_API_PREFIX,
   managementApiPrefix,
+  mediaFiles as mediaFilesOf,
   normaliseUuid,
   ObjectTypes,
   PREVIEW_HUB_PATH,
@@ -113,6 +114,7 @@ import {
   fixWorkflowsSwitch,
   type HoldingAnnouncement,
   inRequest,
+  isOfType,
   isWorkspaceMember,
   JobRepository,
   keepScratchRecord,
@@ -121,6 +123,7 @@ import {
   MAIN_WORKSPACE_KEY,
   MediaAccessRepository,
   memoryStandings,
+  NodeRepository,
   PublicAccessRepository,
   RedirectRepository,
   readAllWorkflows,
@@ -390,10 +393,13 @@ import { configureLogging, logger } from './logging.ts'
 import { type ContentOutcome, createMarketplace } from './marketplace.ts'
 import { createMcpEndpoint, type McpRunner } from './mcp-endpoint.ts'
 import { createMediaAccess } from './media-access.ts'
+import { createMediaHistoryAnswers } from './media-history-routes.ts'
+import { maySeeMedia } from './media-library.ts'
 import { createMemberAuth, MEMBER_ROUTE_PREFIX } from './member-auth.ts'
 import { noNodesPage } from './no-nodes.ts'
 import { NotImplementedLog } from './not-implemented.ts'
 import { overview, readOverviewQuery } from './overview.ts'
+import { historyRepository } from './page-history.ts'
 import { createPersonalDetails } from './personal-details.ts'
 import { createDeps, PREVIEW_COOKIE, resolveUserLinkSender } from './ports.ts'
 import { watchPost } from './post-activity.ts'
@@ -5029,6 +5035,16 @@ export async function createServer(
     return false
   }
 
+  /** Whether a workspace shows one of these files on a media item, its own or as it started from Main. */
+  async function shownInWorkspace(
+    workspaceId: number,
+    key: string,
+    urls: readonly string[],
+  ): Promise<boolean> {
+    const item = await (await historyRepository(db, 'media', workspaceId)).byKey(key)
+    return item ? mediaFilesOf(item.values).some((file) => urls.includes(file.src)) : false
+  }
+
   /** Story 368: a preview link for a page its person may read, audited as them. */
   async function askForPreviewLink(request: Request): Promise<Response> {
     if (request.method !== 'POST') return new Response(null, { status: 405 })
@@ -7384,8 +7400,17 @@ export async function createServer(
     if (!HISTORY_ROUTE.test(rest)) return undefined
     const principal = await authenticate(request)
     if (!principal) return new Response('Unauthorized', { status: 401 })
-    const answer = () =>
-      historyRoutes.handle(request, new URL(request.url), principal, rest.slice(1))
+    return inWorkspaceNamed(request, principal, rest.endsWith('/plan'), () =>
+      historyRoutes.handle(request, new URL(request.url), principal, rest.slice(1)),
+    )
+  }
+  /** Answers in the workspace a request names, or in Main; refused where it can't be read or changed. */
+  const inWorkspaceNamed = async (
+    request: Request,
+    principal: Principal,
+    reading: boolean,
+    answer: () => Promise<Response | undefined>,
+  ): Promise<Response | undefined> => {
     const named = workspaceHeaderOf(request)
     if (!named) return answer()
     const said = (status: number, message: string) => Response.json({ message }, { status })
@@ -7395,10 +7420,57 @@ export async function createServer(
       : undefined
     if (!found || !mayUse(found, principal)) return said(404, 'There is no such workspace.')
     if (found.state === 'merged') return said(409, 'This workspace was published.')
-    const writes = request.method !== 'GET' && !rest.endsWith('/plan')
+    const writes = request.method !== 'GET' && !reading
     if (writes && found.sent) return said(409, sentReadOnly(found))
     if (writes && found.stagedReadOnly) return said(409, STAGED_WHOLE)
     return runInWorkspace(found, answer)
+  }
+  // Story 846: a media item's History tab, by the item's key.
+  const mediaHistoryPath = `${paths.pluginPath}/api/media-history`
+  const mediaVersions = createMediaHistoryAnswers({
+    db,
+    media: inWorkspaces(core.operations.media, core.operations.mediaIn),
+    files: async () => mediaFiles,
+    workspace: () => currentWorkspace()?.id,
+    problem: (status, problem) => Response.json({ message: problem.title }, { status }),
+  })
+  const ofMediaItem =
+    (answer: (typeof mediaVersions)['history']) =>
+    async (
+      call: { request: Request; url: URL; principal: Principal },
+      params: Record<string, string>,
+    ): Promise<Response> => {
+      const node = /^[0-9a-f-]{36}$/i.test(params.key ?? '')
+        ? await new NodeRepository(db, { workspace: currentWorkspace()?.id }).byKey(
+            normaliseUuid(params.key as string),
+          )
+        : undefined
+      if (
+        !node ||
+        !isOfType(node, ObjectTypes.Media, currentWorkspace()?.id) ||
+        !(await maySeeMedia(db, call.principal, node))
+      )
+        return Response.json({ message: 'There is no such media item' }, { status: 404 })
+      return answer(call, requestActorOf(call.request, call.principal), node, params)
+    }
+  const mediaHistoryRoutes = routeTable<{ request: Request; url: URL; principal: Principal }>([
+    any(':key/history', 'content', ofMediaItem(mediaVersions.history)),
+    any(':key/compare', 'content', ofMediaItem(mediaVersions.compare)),
+    any(':key/versions/:id', 'content', ofMediaItem(mediaVersions.version)),
+    any(':key/versions/:id/plan', 'content', ofMediaItem(mediaVersions.plan)),
+    any(':key/versions/:id/rollback', 'content', ofMediaItem(mediaVersions.rollback)),
+  ])
+  const apiMediaHistory: PluginApiHandler = async ({ request, pathname }) => {
+    const principal = await authenticate(request)
+    if (!principal) return new Response('Unauthorized', { status: 401 })
+    return inWorkspaceNamed(request, principal, false, () =>
+      mediaHistoryRoutes.handle(
+        request,
+        pathname.slice(mediaHistoryPath.length + 1),
+        { request, url: new URL(request.url), principal },
+        pluginGate,
+      ),
+    )
   }
   const apiEnvironmentValues: PluginApiHandler = async ({ request, pathname }) => {
     // Story 387: a property's value per environment, edited beside its field.
@@ -8569,6 +8641,7 @@ export async function createServer(
     any('changes/*rest', 'allowed', apiChanges),
     // classified inside remote-undo
     any('history/*rest', 'allowed', apiHistory),
+    any('media-history/*rest', 'allowed', apiMediaHistory),
     // classified inside environment-values-api
     any('environment-values/*rest', 'allowed', apiEnvironmentValues),
     any('preview-link', 'allowed', apiPreviewLink),
@@ -8941,8 +9014,21 @@ export async function createServer(
       !(site?.workspace && (await heldByWorkspace(site.workspace.id, urls)))
     )
       return new Response('Not Found', { status: 404 })
-    const isProtected = owner ? mediaAccess.isProtected(owner) : false
-    if (owner && isProtected && !(await mediaAccess.mayRead(request, owner)))
+    // Story 846: an earlier version's file is for who may open the item, unless something else
+    // shows it: a page's upload, or the workspace whose site this is.
+    const earlier =
+      owner !== undefined &&
+      !owner.current &&
+      !(await owners.ownedElsewhere(urls)) &&
+      !(site?.workspace && (await shownInWorkspace(site.workspace.id, owner.key, urls)))
+    const isProtected = owner ? earlier || mediaAccess.isProtected(owner) : false
+    if (
+      owner &&
+      isProtected &&
+      !(earlier
+        ? await mediaAccess.mayOpen(request, owner)
+        : await mediaAccess.mayRead(request, owner))
+    )
       return new Response('Not Found', { status: 404 })
     // Story 659: on a workspace's site, a file its staged change carries, held apart until merged.
     const staged = site?.workspace

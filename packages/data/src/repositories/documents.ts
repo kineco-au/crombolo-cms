@@ -19,10 +19,12 @@ import {
   type DocumentVariant,
   type DocumentVersionSummary,
   dateFromText,
+  fileAddress,
   fileIconFor,
   variesByCulture as flagVariesByCulture,
   isFileType,
   isNamed,
+  MEDIA_FILE_PROPERTIES,
   type MediaItemAccess,
   type MediaLanguages,
   type MediaSaved,
@@ -191,7 +193,17 @@ export interface RollbackScope {
    * emptied, and one removed since has its value back.
    */
   exact?: boolean
+  /** Files the site no longer holds: a value naming one is not brought back (story 846). */
+  gone?: readonly string[]
 }
+
+/** What deleting one version for good came to. */
+export type VersionDeleted =
+  | { status: 'deleted'; key: string }
+  | { status: 'notFound' }
+  | { status: 'current' }
+  /** Open workspaces started from it, by name. */
+  | { status: 'held'; workspaces: string[] }
 
 interface ValueRow {
   eventId: number
@@ -202,6 +214,18 @@ interface ValueRow {
   /** The environment it overrides the shared value for, or null for the shared value (story 387). */
   environment: string | null
   raw: unknown
+}
+
+interface MainVersion {
+  id: number
+  kind: string | null
+  userId: number | null
+  versionDate: unknown
+  date: number
+  /** The draft, or what is published. */
+  shown: boolean
+  /** Left by cleanup, whatever its age. */
+  pinned: boolean
 }
 
 /** `answer: false` for a write whose result is not used: the item is not read back. */
@@ -4517,8 +4541,28 @@ export class DocumentRepository {
     const left = new Set<string>()
     const keyOfRow = (r: ValueRow) =>
       keyOf(r.propertyTypeId, r.languageId, r.segment, r.environment)
+    const aliasOf = (row: ValueRow) => properties.get(row.propertyTypeId)?.alias ?? ''
+    const fileGoneIn = new Set(
+      (scope.gone?.length ? read.rows : [])
+        .filter((row) => {
+          const raw = row.raw as { varchar_value?: unknown; text_value?: unknown }
+          const src =
+            aliasOf(row) === 'umbracoFile' && fileAddress(raw.varchar_value ?? raw.text_value)
+          return src && scope.gone?.includes(src)
+        })
+        .map((row) => row.languageId),
+    )
+    const ofGoneFile = (row: ValueRow) =>
+      fileGoneIn.has(row.languageId) && MEDIA_FILE_PROPERTIES.has(aliasOf(row))
+    for (const row of allCurrent) if (ofGoneFile(row)) left.add(keyOfRow(row))
     const allTarget: ValueRow[] = []
     for (const row of read.rows) {
+      if (ofGoneFile(row)) {
+        left.add(keyOfRow(row))
+        if (inScope(row) && plain(row) && aliasOf(row) === 'umbracoFile')
+          notes.notRestored.push({ ...note(row), reason: 'file-gone' })
+        continue
+      }
       const storage = properties.get(row.propertyTypeId)?.storage
       const held = storage && (row.raw as Record<string, unknown>)[STORAGE_COLUMN[storage]]
       if (!holdsValue(row) || (held !== null && held !== undefined)) {
@@ -4642,6 +4686,14 @@ export class DocumentRepository {
         touched.add(id)
       }
     }
+    // Story 581: media is in a language by its name there, so one added since goes.
+    const dropped = new Set<number>()
+    if (this.kind === 'media' && !picked && !cultures && thenNames.size > 0)
+      for (const [id, name] of nowNames)
+        if (isNamed(name) && !isNamed(thenNames.get(id))) {
+          dropped.add(id)
+          touched.add(id)
+        }
     const thenName = String(
       (
         await this.#db.q
@@ -4654,7 +4706,7 @@ export class DocumentRepository {
     const invariantName =
       (picked ? picked.has('@name\u0000') : !cultures) && thenName !== (head?.name ?? '')
     if (invariantName) touched.add(null)
-    return { target, current, names, invariantName, thenName, touched, notes }
+    return { target, current, names, dropped, invariantName, thenName, touched, notes }
   }
 
   /** Whether a row was written while its property varied by language otherwise. */
@@ -4870,6 +4922,7 @@ export class DocumentRepository {
       target: readonly ValueRow[]
       current: readonly ValueRow[]
       names: ReadonlySet<number>
+      dropped: ReadonlySet<number>
       invariantName: boolean
       thenName: string
       touched: ReadonlySet<number | null>
@@ -4901,6 +4954,7 @@ export class DocumentRepository {
         .executeTakeFirst()
       names.set(languageId, String(was?.name ?? ''))
     }
+    for (const languageId of plan.dropped) names.set(languageId, '')
     const languages = await this.#languages()
     await this.#writeWorkspaceCultures(
       node.id,
@@ -5925,11 +5979,24 @@ export class DocumentRepository {
       ])
       .where('n.node_object_type', '=', this.objectType)
       .execute()
+    const several = new Set(
+      (
+        await this.#db.q
+          .selectFrom('content_version as v')
+          .innerJoin('node as n', 'n.id', 'v.node_id')
+          .select('v.node_id')
+          .where('n.node_object_type', '=', this.objectType)
+          .where('v.workspace_id', 'is', null)
+          .groupBy('v.node_id')
+          .having((eb) => eb.fn.countAll(), '>', 1)
+          .execute()
+      ).map((row) => Number(row.node_id)),
+    )
     const day = 24 * 60 * 60 * 1000
     let nodes = 0
     let versionsDeleted = 0
     for (const type of types) {
-      if (fromDbBool(type.prevent_cleanup)) continue
+      if (fromDbBool(type.prevent_cleanup) || !several.has(Number(type.node_id))) continue
       const keepAll =
         type.keep_all === null ? global.keepAllVersionsNewerThanDays : Number(type.keep_all)
       const keepLatest =
@@ -5951,12 +6018,9 @@ export class DocumentRepository {
     return { nodes, versionsDeleted }
   }
 
-  async #cleanupNode(
-    nodeId: number,
-    keepAllAfter: number,
-    keepLatestAfter: number,
-  ): Promise<number> {
-    const events = (
+  /** Main's versions of an item, oldest first, with whether cleanup leaves each. */
+  async #mainVersions(nodeId: number): Promise<MainVersion[]> {
+    return (
       await this.#db.q
         .selectFrom('content_version as cv')
         .innerJoin('document_version as dv', 'dv.id', 'cv.id')
@@ -5979,6 +6043,7 @@ export class DocumentRepository {
       userId: row.user_id === null ? null : Number(row.user_id),
       versionDate: row.version_date,
       date: (DbDate.fromDb(row.version_date) ?? new Date(0)).getTime(),
+      shown: fromDbBool(row.current) || fromDbBool(row.published),
       // Story 592: every version that was ever live, in any language, stays.
       pinned:
         fromDbBool(row.current) ||
@@ -5986,6 +6051,14 @@ export class DocumentRepository {
         fromDbBool(row.prevent_cleanup) ||
         row.kind === 'publish',
     }))
+  }
+
+  async #cleanupNode(
+    nodeId: number,
+    keepAllAfter: number,
+    keepLatestAfter: number,
+  ): Promise<number> {
+    const events = await this.#mainVersions(nodeId)
     // A workspace reads Main as of the event it started from, so that event stays (story 375).
     const bases = new Set(
       (
@@ -6042,10 +6115,19 @@ export class DocumentRepository {
       }
     }
     for (const id of latestPerDay.values()) kept.add(id)
-    const pruned = events.filter((e) => !kept.has(e.id)).map((e) => e.id)
-    if (pruned.length === 0) return 0
-    const keptAscending = [...kept].sort((a, b) => a - b)
-    const prunedSet = new Set(pruned)
+    const prunedSet = new Set(events.filter((e) => !kept.has(e.id)).map((e) => e.id))
+    if (prunedSet.size > 0) await this.#pruneVersions(nodeId, events, prunedSet)
+    return prunedSet.size
+  }
+
+  /** Removes these versions of an item, every other one reading exactly what it did. */
+  async #pruneVersions(
+    nodeId: number,
+    events: readonly MainVersion[],
+    prunedSet: ReadonlySet<number>,
+  ): Promise<void> {
+    const pruned = [...prunedSet]
+    const keptAscending = events.map((e) => e.id).filter((id) => !prunedSet.has(id))
 
     const rows = await this.#db.q
       .selectFrom('property_value')
@@ -6135,7 +6217,71 @@ export class DocumentRepository {
       .execute()
     await this.#db.q.deleteFrom('document_version').where('id', 'in', pruned).execute()
     await this.#db.q.deleteFrom('content_version').where('id', 'in', pruned).execute()
-    return pruned.length
+  }
+
+  /** One of Main's earlier versions deleted for good; every other reads as it did (story 846). */
+  async deleteVersion(versionId: string): Promise<VersionDeleted> {
+    const id = Number(versionId)
+    return this.#withTree(() =>
+      this.#db.transaction(async (tx) => {
+        const repo = this.#child(tx)
+        const row = await tx.q
+          .selectFrom('content_version')
+          .select('node_id')
+          .where('id', '=', id)
+          .where('workspace_id', 'is', null)
+          .executeTakeFirst()
+        const node = row && (await repo.nodes.byId(Number(row.node_id)))
+        if (!node || node.objectType !== this.objectType) return { status: 'notFound' as const }
+        const events = await repo.#mainVersions(node.id)
+        if (events.find((e) => e.id === id)?.shown) return { status: 'current' as const }
+        // A workspace reads Main as of the version it started from.
+        const held = await tx.q
+          .selectFrom('workspace_document as d')
+          .innerJoin('workspace as w', 'w.id', 'd.workspace_id')
+          .select('w.name')
+          .where('d.node_id', '=', node.id)
+          .where('d.base_event_id', '=', id)
+          .where('w.state', '=', 'open')
+          .orderBy('w.name')
+          .execute()
+        if (held.length > 0)
+          return { status: 'held' as const, workspaces: held.map((w) => String(w.name)) }
+        await repo.#pruneVersions(node.id, events, new Set([id]))
+        return { status: 'deleted' as const, key: node.key }
+      }),
+    )
+  }
+
+  /** The ids of the values that go with a version: those no other version reads. */
+  async valuesOnlyIn(versionId: string): Promise<Set<number>> {
+    const id = Number(versionId)
+    const row = await this.#db.q
+      .selectFrom('content_version')
+      .select('node_id')
+      .where('id', '=', id)
+      .executeTakeFirst()
+    if (!row) return new Set()
+    const events = await this.#mainVersions(Number(row.node_id))
+    const reader = events.find((e) => e.id > id)?.id ?? Number.POSITIVE_INFINITY
+    const rows = await this.#db.q
+      .selectFrom('property_value')
+      .select(['id', 'property_type_id', 'language_id', 'segment', 'environment', 'event_id'])
+      .where('node_id', '=', Number(row.node_id))
+      .where('workspace_id', 'is', null)
+      .where('event_id', '>=', id)
+      .execute()
+    const at = (r: (typeof rows)[number]) =>
+      keyOf(
+        Number(r.property_type_id),
+        r.language_id === null ? null : Number(r.language_id),
+        r.segment,
+        r.environment,
+      )
+    const replaced = new Set(rows.filter((r) => Number(r.event_id) === reader).map(at))
+    return new Set(
+      rows.filter((r) => Number(r.event_id) === id && replaced.has(at(r))).map((r) => Number(r.id)),
+    )
   }
 
   /** Every top-level item in this kind's recycle bin, for emptying it. */

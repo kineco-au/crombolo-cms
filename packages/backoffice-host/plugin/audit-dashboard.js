@@ -41,6 +41,7 @@ const ACTIONS = {
   Rollback: 'Rolled back',
   Revert: 'Reverted',
   PreventCleanup: 'Kept a version',
+  DeleteVersion: 'Deleted a version',
   AssignDomains: 'Changed domains',
   SetPublicAccess: 'Restricted access',
   AddPublicAccess: 'Restricted access',

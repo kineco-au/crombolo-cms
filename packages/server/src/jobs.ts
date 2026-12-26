@@ -35,6 +35,7 @@ import type {
 import { removeUnnamedFileObjects } from './file-items.ts'
 import { logger } from './logging.ts'
 import type { MediaFileStore } from './media-files.ts'
+import { removeUnneededMedia } from './media-history.ts'
 import type { RunReport } from './queue-retry.ts'
 import { tracedJob } from './telemetry.ts'
 import type { WebhookService } from './webhooks.ts'
@@ -265,6 +266,10 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
 
   async function runVersionCleanupUntraced(now = new Date()) {
     const done = await documents.cleanupVersions(now, options.versionCleanup)
+    const media = await documents.ofKind('media').cleanupVersions(now, options.versionCleanup)
+    done.nodes += media.nodes
+    done.versionsDeleted += media.versionsDeleted
+    if (options.mediaFiles) await removeUnneededMedia(options.db, options.mediaFiles)
     // Story 450: a File's upload goes with the last version naming it.
     if (options.mediaFiles) await removeUnnamedFileObjects(options.db, options.mediaFiles.store)
     return done

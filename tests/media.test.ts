@@ -131,7 +131,7 @@ describe('media items', () => {
     ])
   })
 
-  test("replacing an item's file removes the old one", async () => {
+  test("replacing an item's file keeps the old one for the version that had it", async () => {
     const { h, mediaDir, upload, image } = await site()
     const key = await image('Hero')
     const before = valuesOf(await h.json<Media>(`${V1}/media/${key}`)).umbracoFile as {
@@ -154,7 +154,9 @@ describe('media items', () => {
     const after = valuesOf(await h.json<Media>(`${V1}/media/${key}`))
     expect((after.umbracoFile as { src: string }).src).toMatch(/hero-wide\.png$/)
     expect(after).toMatchObject({ umbracoWidth: 8, umbracoHeight: 6 })
-    expect(existsSync(oldFile)).toBe(false)
+    expect(existsSync(oldFile)).toBe(true)
+    const visitor = await h.server.fetch(new Request(`http://localhost${before.src}`))
+    expect(visitor.status).toBe(404)
   })
 
   test('validation: a media item without its required file is refused', async () => {

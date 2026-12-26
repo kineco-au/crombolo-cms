@@ -137,6 +137,15 @@ export function mediaEdit(
 
 const FILE = 'umbracoFile'
 
+/** A media item's file and what is read from it: they are replaced, and put back, together. */
+export const MEDIA_FILE_PROPERTIES: ReadonlySet<string> = new Set([
+  FILE,
+  'umbracoWidth',
+  'umbracoHeight',
+  'umbracoBytes',
+  'umbracoExtension',
+])
+
 /** The address an upload or image cropper value names. Pure. */
 export function fileAddress(value: unknown): string | null {
   let held = value

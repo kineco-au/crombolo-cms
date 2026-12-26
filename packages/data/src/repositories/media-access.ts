@@ -72,6 +72,8 @@ export interface MediaByUrl {
   trashed: boolean
   access: MediaItemAccess
   rule: MediaRule | undefined
+  /** False for a file an earlier version had, and the item no longer shows (story 846). */
+  current: boolean
 }
 
 /** A rule in the shape `memberMay` reads. Pure. */
@@ -147,17 +149,19 @@ export async function recordFiles(
   if (kind === 'media') {
     const files = mediaFiles(aggregate.values)
     const byLanguage = files.some((file) => file.culture !== null)
-    await db.q
-      .updateTable('content')
-      .set({ file_url: byLanguage ? await firstFile(db, files) : mediaFileOf(aggregate) })
+    const was = await db.q
+      .selectFrom('content')
+      .select('file_url')
       .where('node_id', '=', nodeId)
-      .execute()
-    if (byLanguage)
-      await answerForFiles(
-        db,
-        nodeId,
-        files.map((file) => file.src),
-      )
+      .executeTakeFirst()
+    const now = byLanguage ? await firstFile(db, files) : mediaFileOf(aggregate)
+    await db.q.updateTable('content').set({ file_url: now }).where('node_id', '=', nodeId).execute()
+    // A file replaced is its versions' still (story 846).
+    const kept = was?.file_url && was.file_url !== now ? [was.file_url] : []
+    await answerForFiles(db, nodeId, [
+      ...kept,
+      ...(byLanguage ? files.map((file) => file.src) : []),
+    ])
     return
   }
   await recordNodeFiles(db, [{ nodeId, values: aggregate.values }])
@@ -177,14 +181,15 @@ async function firstFile(db: Db, files: ReturnType<typeof mediaFiles>): Promise<
 }
 
 /**
- * Story 581: an item with a file for a language answers for each until it leaves the store:
- * one it no longer shows, as when its type stopped varying, still goes with the item.
+ * An item answers for each file any language or version of it has until it leaves the store,
+ * so one it no longer shows still goes with the item (stories 581, 846).
  */
 export async function answerForFiles(
   db: Db,
   nodeId: number,
   urls: readonly string[],
 ): Promise<void> {
+  if (urls.length === 0) return
   const held = await db.q
     .selectFrom('media_file')
     .select('url')
@@ -278,12 +283,14 @@ export async function filesOfNodes(
 
 /**
  * Which of these files nothing holds any more, once `nodeIds` were written or are gone: not an
- * item or a page, a language of one, one its type stopped varying from, or an open workspace.
+ * item or a page, any version of one in any language (story 846), or an open workspace.
+ * `without` leaves out values about to go.
  */
 export async function filesNotNeeded(
   db: Db,
   urls: readonly string[],
   nodeIds: readonly number[] = [],
+  without: ReadonlySet<number> = new Set(),
 ): Promise<string[]> {
   const asked = [...new Set(urls)].filter(Boolean)
   if (asked.length === 0) return []
@@ -309,55 +316,144 @@ export async function filesNotNeeded(
       .execute())
       owners.add(Number(row.node_id))
   }
-  const rows = (eb: 'nodes' | 'workspaces', ids: readonly number[]) =>
-    db.q
-      .selectFrom('property_value as v')
-      .innerJoin('property_type as p', 'p.id', 'v.property_type_id')
-      .innerJoin('data_type as d', 'd.node_id', 'p.data_type_id')
-      .select([
-        'v.node_id',
-        'v.workspace_id',
-        'v.property_type_id',
-        'v.language_id',
-        'v.segment',
-        'v.environment',
-        'v.is_current',
-        'v.varchar_value',
-        'v.text_value',
-      ])
-      .where('d.editor_alias', 'in', [...FILE_VALUE_EDITORS])
-      .where(eb === 'nodes' ? 'v.node_id' : 'v.workspace_id', 'in', ids)
-      .$if(eb === 'nodes', (q) => q.where('v.workspace_id', 'is', null))
-      .orderBy('v.id')
-      .execute()
-  const main = await db.q
-    .selectFrom('language')
-    .select('id')
-    .where('is_default', '=', db.dialect.boolValue(true) as boolean)
-    .executeTakeFirst()
-  const held = (found: Awaited<ReturnType<typeof rows>>, retired: boolean) => {
-    const groups = new Map<string, Map<number | null, (typeof found)[number]>>()
-    for (const row of found) {
-      const at = [row.workspace_id, row.node_id, row.property_type_id, row.segment, row.environment]
-      const group = groups.get(at.join('|')) ?? new Map<number | null, (typeof found)[number]>()
-      groups.set(at.join('|'), group.set(row.language_id, row))
+  for (const ids of inChunks([...owners]))
+    for (const row of await fileRows(db)
+      .where('v.node_id', 'in', ids)
+      .where('v.workspace_id', 'is', null)
+      .execute()) {
+      const src = without.has(Number(row.id))
+        ? null
+        : fileAddress(row.varchar_value ?? row.text_value)
+      if (src) needed.add(src)
     }
-    for (const group of groups.values()) {
-      const shared = group.get(null)
-      // Shared now: what each language but the default held is kept, for the type varying again.
-      const sharedNow = shared !== undefined && fromDbBool(shared.is_current)
-      for (const [language, row] of group) {
-        const src = fileAddress(row.varchar_value ?? row.text_value)
-        const kept = sharedNow && Number(language) !== Number(main?.id)
-        if (src && (retired || kept || fromDbBool(row.is_current))) needed.add(src)
-      }
-    }
-  }
-  for (const ids of inChunks([...owners])) held(await rows('nodes', ids), false)
   const open = await db.q.selectFrom('workspace').select('id').where('state', '=', 'open').execute()
   for (const ids of inChunks(open.map((row) => Number(row.id))))
-    held(await rows('workspaces', ids), true)
+    for (const src of await filesInWorkspaces(db, ids)) needed.add(src)
   return asked.filter((url) => !needed.has(url))
+}
+
+/** The files these workspaces' items have there now: a workspace keeps no earlier ones. */
+async function filesInWorkspaces(db: Db, ids: readonly number[]): Promise<Set<string>> {
+  const latest = new Map<string, string | null>()
+  for (const row of await fileRows(db)
+    .select([
+      'v.node_id',
+      'v.workspace_id',
+      'v.property_type_id',
+      'v.language_id',
+      'v.segment',
+      'v.environment',
+    ])
+    .where('v.workspace_id', 'in', ids)
+    .orderBy('v.id')
+    .execute())
+    latest.set(
+      [
+        row.workspace_id,
+        row.node_id,
+        row.property_type_id,
+        row.language_id,
+        row.segment,
+        row.environment,
+      ].join('|'),
+      fileAddress(row.varchar_value ?? row.text_value) ?? null,
+    )
+  return new Set([...latest.values()].filter((src) => src !== null))
+}
+
+/** Every value naming a file, in any version, language or workspace. */
+const fileRows = (db: Db) =>
+  db.q
+    .selectFrom('property_value as v')
+    .innerJoin('property_type as p', 'p.id', 'v.property_type_id')
+    .innerJoin('data_type as d', 'd.node_id', 'p.data_type_id')
+    .select(['v.id', 'v.varchar_value', 'v.text_value'])
+    .where('d.editor_alias', 'in', [...FILE_VALUE_EDITORS])
+
+/** The files items answer for beside the one each shows, by address, a batch at a time. */
+export async function keptFiles(
+  db: Db,
+  after: string,
+  limit: number,
+): Promise<Array<{ url: string; nodeId: number }>> {
+  const urls = await db.q
+    .selectFrom('media_file')
+    .select('url')
+    .distinct()
+    .where('url', '>', after)
+    .orderBy('url')
+    .limit(limit)
+    .execute()
+  if (urls.length === 0) return []
+  const rows = await db.q
+    .selectFrom('media_file')
+    .select(['url', 'node_id'])
+    .where(
+      'url',
+      'in',
+      urls.map((row) => row.url),
+    )
+    .orderBy('url')
+    .execute()
+  return rows.map((row) => ({ url: row.url, nodeId: Number(row.node_id) }))
+}
+
+/**
+ * Which of these files an item, or one in the workspace read, still answers for: any other
+ * left the store when it was replaced.
+ */
+export async function filesAnswered(
+  db: Db,
+  urls: readonly string[],
+  workspace?: number,
+): Promise<Set<string>> {
+  const out = new Set<string>()
+  if (workspace !== undefined)
+    for (const src of await filesInWorkspaces(db, [workspace])) if (urls.includes(src)) out.add(src)
+  for (const some of inChunks(new Set(urls))) {
+    for (const row of await db.q
+      .selectFrom('content')
+      .select('file_url as url')
+      .where('file_url', 'in', some)
+      .execute())
+      out.add(String(row.url))
+    for (const row of await db.q
+      .selectFrom('media_file')
+      .select('url')
+      .where('url', 'in', some)
+      .execute())
+      out.add(row.url)
+  }
+  return out
+}
+
+/** Which of these files Main's items show now, in some language. */
+export async function filesShown(db: Db, urls: readonly string[]): Promise<Set<string>> {
+  const out = new Set<string>()
+  for (const some of inChunks(urls)) {
+    for (const row of await db.q
+      .selectFrom('content')
+      .select('file_url as url')
+      .where('file_url', 'in', some)
+      .execute())
+      out.add(String(row.url))
+    const owners = await db.q
+      .selectFrom('media_file')
+      .select('node_id')
+      .distinct()
+      .where('url', 'in', some)
+      .execute()
+    for (const ids of inChunks(owners.map((row) => Number(row.node_id))))
+      for (const row of await fileRows(db)
+        .where('v.node_id', 'in', ids)
+        .where('v.workspace_id', 'is', null)
+        .where('v.is_current', '=', db.dialect.boolValue(true) as boolean)
+        .execute()) {
+        const src = fileAddress(row.varchar_value ?? row.text_value)
+        if (src) out.add(src)
+      }
+  }
+  return out
 }
 
 /** Items no longer answer for files gone from the store. */
@@ -729,14 +825,22 @@ export class MediaAccessRepository {
       ])
       .where('n.node_object_type', '=', ObjectTypes.Media)
       .orderBy('n.id')
-      .limit(1)
-    const row =
-      (await items.where('c.file_url', 'in', wanted).executeTakeFirst()) ??
-      // Another language's file (story 581).
-      (await items
+    let row = await items.where('c.file_url', 'in', wanted).limit(1).executeTakeFirst()
+    let current = row !== undefined
+    if (!row) {
+      // Another language's file (story 581), or an earlier version's (story 846).
+      const answering = await items
         .innerJoin('media_file as f', 'f.node_id', 'n.id')
         .where('f.url', 'in', wanted)
-        .executeTakeFirst())
+        .execute()
+      if (answering.length === 0) return undefined
+      const showing = await this.#showing(
+        answering.map((each) => Number(each.id)),
+        wanted,
+      )
+      current = showing !== undefined
+      row = answering.find((each) => Number(each.id) === showing) ?? answering[0]
+    }
     if (!row) return undefined
     // The nearest rule above it, by the ancestor ids its path already holds: a
     // lookup per ancestor rather than a match against every node (story 246).
@@ -766,7 +870,22 @@ export class MediaAccessRepository {
       trashed: fromDbBool(row.trashed),
       access: itemAccessOf(row),
       rule: entry ? ruleOf(entry) : undefined,
+      current,
     }
+  }
+
+  /** Which of these items shows one of the files now, in some language. */
+  async #showing(nodeIds: readonly number[], urls: readonly string[]): Promise<number | undefined> {
+    const rows = await fileRows(this.#db)
+      .select('v.node_id')
+      .where('v.node_id', 'in', [...nodeIds])
+      .where('v.workspace_id', 'is', null)
+      .where('v.is_current', '=', this.#db.dialect.boolValue(true) as boolean)
+      .execute()
+    const found = rows.find((row) =>
+      urls.includes(fileAddress(row.varchar_value ?? row.text_value) ?? ''),
+    )
+    return found && Number(found.node_id)
   }
 
   /**

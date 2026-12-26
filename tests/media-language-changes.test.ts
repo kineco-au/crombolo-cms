@@ -82,16 +82,17 @@ describe(`media types and languages that change (${dialectUnderTest})`, () => {
     await s.retype({ varies: false })
     expect((await s.held(key)).names).toEqual({ all: 'Hours' })
     expect(await s.src(key)).toBe(en)
-    expect(await s.served(de)).toBe(200)
-    // The shared file replaced goes; German's is still held for it.
+    // Nothing shows German's while the type does not vary; it is still held for it.
+    expect(await s.served(de)).toBe(404)
     await s.save(key, 'Hours', [await s.file(null, 'both.png')])
     const both = await s.src(key)
-    expect([en, de, both].map(s.stored)).toEqual([false, true, true])
+    expect([en, de, both].map(s.stored)).toEqual([true, true, true])
     await s.retype({ varies: true })
     expect((await s.held(key)).names).toEqual({ [EN]: 'Hours', [DE]: 'Zeiten' })
     expect([await s.src(key, EN), await s.src(key, DE)]).toEqual([both, de])
+    expect(await s.served(de)).toBe(200)
     await s.done(await s.h.del(`${V1}/media/${key}`))
-    expect([both, de].map(s.stored)).toEqual([false, false])
+    expect([en, both, de].map(s.stored)).toEqual([false, false, false])
   })
 
   test('deleted while its type does not vary, every language’s file goes', async () => {

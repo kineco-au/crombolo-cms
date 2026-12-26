@@ -9,12 +9,15 @@
 import {
   type DocumentAggregate,
   type DocumentValue,
+  isNamed,
   type MediaSaved,
+  maySharedFields,
   mediaFiles,
   memberMay,
   normaliseUuid,
   ObjectTypes,
   planMediaSave,
+  type RollbackPlan,
   SYSTEM_MEDIA_TYPE_KEYS,
   SystemNodes,
   valuesAfter,
@@ -26,6 +29,7 @@ import {
   type Db,
   DocumentRepository,
   type DocumentRepositoryOptions,
+  filesAnswered,
   filesNotNeeded,
   filesOfNodes,
   forgetFiles,
@@ -33,6 +37,7 @@ import {
   MediaAccessRepository,
   NodeRepository,
   type NodeRow,
+  type RollbackScope,
   ruleOf,
   UnknownPropertyError,
   WriteRejectedError,
@@ -41,7 +46,14 @@ import { actorName, actorUserKey, type MediaActor } from './actor.ts'
 import { branchKeys } from './bin-keys.ts'
 import { guardedByKind, type KindGate, type KindWriteTable } from './kind-gate.ts'
 import type { Refusal, Result, SelectionResult } from './operations.ts'
-import { canonical, deniedSharedWrite, mayChangeMedia, mayUseCultures } from './policy.ts'
+import {
+  canonical,
+  deniedSharedWrite,
+  mayChangeMedia,
+  mayUseCultures,
+  rollbackRefusal,
+  SHARED_REFUSAL,
+} from './policy.ts'
 
 /** A media item as a save sends it. */
 export interface MediaInput {
@@ -69,6 +81,8 @@ export type MediaEvent =
   /** Story 440: every item the emptying deleted, by key. */
   | { type: 'binEmptied'; keys: string[] }
   | { type: 'moved'; key: string }
+  | { type: 'rolledBack'; key: string; versionId: string }
+  | { type: 'versionDeleted'; key: string }
   /** `parentKey` null: the top level. */
   | { type: 'sorted'; parentKey: string | null }
 
@@ -106,6 +120,10 @@ export function mediaAuditFor(event: MediaEvent): {
       return entry('EmptyRecycleBin', null)
     case 'moved':
       return entry('Move', event.key)
+    case 'rolledBack':
+      return entry('Rollback', event.key)
+    case 'versionDeleted':
+      return entry('DeleteVersion', event.key)
     case 'sorted':
       return entry('Sort', event.parentKey)
   }
@@ -118,7 +136,10 @@ export function mediaWebhookFor(
   switch (event.type) {
     case 'created':
     case 'saved':
+    case 'rolledBack':
       return { alias: 'Crombolo.MediaSave', key: event.key }
+    case 'versionDeleted':
+      return undefined
     case 'deleted':
       // Emptying the bin says so once, for every item it took (story 440).
       return event.fromBin ? undefined : { alias: 'Crombolo.MediaDelete', key: event.key }
@@ -164,9 +185,11 @@ export interface MediaOperationsOptions {
   db: Db
   repository?: Omit<DocumentRepositoryOptions, 'kind'>
   events: MediaEventSink
-  /** Where an item's file goes when the item is deleted for good. */
+  /** Where a file goes once nothing holds it: an item, a version of one, or a workspace. */
   files?: {
     remove(path: string): Promise<void>
+    /** Whether the store has it. */
+    holds?(path: string): Promise<boolean>
     /** Runs a transaction; where it fails, takes back the files it placed that `unneeded` answers. */
     whole?<T>(
       write: () => Promise<T>,
@@ -272,6 +295,7 @@ export interface MediaChange {
   moved: string[]
 }
 
+const IN_BIN = 'It is in the recycle bin.'
 const NOT_FOUND = 'The media item could not be found.'
 
 const refuse = (kind: Refusal['kind'], status: number, reason: string): Refusal => ({
@@ -363,6 +387,8 @@ const MEDIA_WRITES: KindWriteTable = {
     deleting?.fromBin ? undefined : { key, does: 'delete' },
   move: (key: string) => ({ key, does: 'move' }),
   moveMany: (keys: readonly string[]) => ({ key: keys[0] ?? null, does: 'move' }),
+  rollback: (key: string) => ({ key, does: 'change' }),
+  deleteVersion: (key: string) => ({ key, does: 'delete' }),
   sort: (parentKey: string | null) => ({ key: parentKey, does: 'move' }),
   sortChildrenBy: (parentKey: string | null) => ({ key: parentKey, does: 'move' }),
 }
@@ -564,12 +590,80 @@ export function createMediaOperations(options: MediaOperationsOptions) {
   /** The files a branch's items are served from, in every language, read before its rows go (story 246). */
   const filesIn = (root: NodeRow): Promise<string[]> => filesOfNodes(db, { branch: root })
   /** Removes those nothing holds any more: a copy, a workspace or another language may (story 581). */
-  const removeFiles = async (paths: readonly string[], nodeIds: readonly number[] = []) => {
-    if (!options.files || paths.length === 0) return
+  const removeFiles = async (
+    paths: readonly string[],
+    nodeIds: readonly number[] = [],
+  ): Promise<string[]> => {
+    if (!options.files || paths.length === 0) return []
     const gone = await filesNotNeeded(db, paths, nodeIds)
     for (const path of gone) await options.files.remove(path)
     await forgetFiles(db, gone)
+    return gone
   }
+  /** A workspace keeps the current file alone; in Main a replaced one is its versions' (story 846). */
+  const dropReplaced = async (was: readonly DocumentValue[], now: DocumentAggregate) => {
+    if (options.repository?.workspace === undefined) return
+    const kept = new Set(mediaFiles(now.values).map((file) => file.src))
+    const node = await nodes.byKey(now.key)
+    await removeFiles(
+      mediaFiles(was).flatMap((file) => (kept.has(file.src) ? [] : [file.src])),
+      node ? [node.id] : [],
+    )
+  }
+
+  /** Those of these files the site has no more: replaced before its versions kept them (story 846). */
+  const goneFiles = async (paths: readonly string[]): Promise<string[]> => {
+    const answered = await filesAnswered(db, paths, options.repository?.workspace)
+    const out: string[] = []
+    for (const src of new Set(paths))
+      if (!answered.has(src) || (await options.files?.holds?.(src)) === false) out.push(src)
+    return out
+  }
+
+  /** An earlier version of an item, and what bringing it back writes; or why it is refused. */
+  const restoring = async (
+    actor: MediaActor,
+    key: string,
+    versionId: string,
+    asked: Pick<RollbackScope, 'cultures'>,
+  ): Promise<Result<{ plan: RollbackPlan; scope: RollbackScope }>> => {
+    const before = await repo.byKey(key)
+    if (!before) return refuse('notFound', 404, NOT_FOUND)
+    if (!(await permits(actor, key))) return forbidden()
+    if ((await nodes.byKey(key))?.trashed) return refuse('conflict', 409, IN_BIN)
+    const version = await repo.atVersion(versionId)
+    if (!version || version.document.key !== before.key)
+      return refuse('notFound', 404, 'The version could not be found.')
+    const { cultures } = asked
+    const then = new Map(
+      version.document.variants.map((v) => [v.culture?.toLowerCase() ?? null, v.name]),
+    )
+    const type = await repo.mediaTypeLanguages({ key })
+    const absent = cultures?.filter((iso) => !type || !isNamed(then.get(iso.toLowerCase())))
+    if (absent?.length) return refuse('invalid', 400, `It was not in ${absent.join(', ')} then.`)
+    if (type && !cultures && ![...then.keys()].includes(null)) {
+      const names = before.variants.map((v) => ({
+        ...v,
+        name: then.get(v.culture?.toLowerCase() ?? null) ?? '',
+      }))
+      const planned = planMediaSave(type, { variants: names, values: [] }, before)
+      if ('refused' in planned) return refuse('invalid', 400, planned.refused)
+    }
+    const scope: RollbackScope = {
+      ...(cultures ? { cultures } : {}),
+      gone: await goneFiles(mediaFiles(version.document.values).map((file) => file.src)),
+    }
+    const plan = await repo.rollbackPlan(versionId, scope)
+    if (!plan) return refuse('notFound', 404, 'The version could not be found.')
+    if (actor.kind === 'user') {
+      const barred = plan.cultures.filter((iso) => !mayUseCultures(actor.principal, [iso]))
+      if (barred.length > 0) return refuse('forbidden', 403, rollbackRefusal(barred, asked))
+      if (plan.shared && type && !maySharedFields(actor.principal.groups))
+        return refuse('forbidden', 403, SHARED_REFUSAL)
+    }
+    return { ok: true, plan, scope }
+  }
+
   /** A save as an item's languages take it, or thrown as a refusal; undefined where it does not vary. */
   const inLanguages = async (
     tx: DocumentRepository,
@@ -760,14 +854,14 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       if (unknown) return refuse('invalid', 400, unknown.message)
       try {
         const userId = await userIdOf(actor)
-        let was: string[] = []
+        let was: readonly DocumentValue[] = []
         const updated = await commit(
           actor,
           async (tx) => {
             const now = await tx.byKey(key)
             if (!now) return undefined
+            was = now.values
             const saved = await inLanguages(tx, actor, { key }, input, now)
-            was = mediaFiles(now.values).map((file) => file.src)
             return tx.update({
               ...input,
               ...saved,
@@ -781,17 +875,122 @@ export function createMediaOperations(options: MediaOperationsOptions) {
           (doc) => (doc ? [{ type: 'saved', key }] : []),
         )
         if (!updated) return refuse('notFound', 404, NOT_FOUND)
-        // A replaced file is no longer anyone's: Umbraco deletes it too.
-        const now = new Set(mediaFiles(updated.values).map((file) => file.src))
-        const node = await nodes.byKey(key)
-        await removeFiles(
-          was.filter((src) => !now.has(src)),
-          node ? [node.id] : [],
-        )
+        await dropReplaced(was, updated)
         return { ok: true }
       } catch (error) {
         return refusalFrom(error, options.refusalReason)
       }
+    },
+
+    /** What bringing an earlier version back would do, writing nothing (story 846). */
+    async rollbackPlan(
+      actor: MediaActor,
+      key: string,
+      versionId: string,
+      scope: Pick<RollbackScope, 'cultures'> = {},
+    ): Promise<Result<{ plan: RollbackPlan }>> {
+      const planned = await restoring(actor, key, versionId, scope)
+      return planned.ok ? { ok: true, plan: planned.plan } : planned
+    },
+
+    /**
+     * An earlier version of an item brought back, whole or in some languages (story 846): its
+     * file with its crops and focal point, its names and its words. A file no longer held
+     * leaves the one the item has.
+     */
+    async rollback(
+      actor: MediaActor,
+      key: string,
+      versionId: string,
+      scope: Pick<RollbackScope, 'cultures'> = {},
+    ): Promise<Result<{ plan: RollbackPlan }>> {
+      const planned = await restoring(actor, key, versionId, scope)
+      if (!planned.ok) return planned
+      try {
+        const userId = await userIdOf(actor)
+        let was: readonly DocumentValue[] = []
+        const done = await commit(
+          actor,
+          async (tx) => {
+            was = (await tx.byKey(key))?.values ?? []
+            return tx.rollback(versionId, { scope: planned.scope, userId })
+          },
+          (doc) => (doc ? [{ type: 'rolledBack', key, versionId }] : []),
+        )
+        if (!done) return refuse('notFound', 404, 'The version could not be found.')
+        await dropReplaced(was, done)
+        return { ok: true, plan: planned.plan }
+      } catch (error) {
+        return refusalFrom(error, options.refusalReason)
+      }
+    },
+
+    /** What someone may do with an item's versions. */
+    async may(actor: MediaActor, key: string): Promise<{ restore: boolean; delete: boolean }> {
+      if ((await nodes.byKey(key))?.trashed) return { restore: false, delete: false }
+      return {
+        restore: await permits(actor, key),
+        delete:
+          options.repository?.workspace === undefined &&
+          (await permits(actor, key, { branch: true })),
+      }
+    },
+
+    /**
+     * The files an earlier version shows that the site still has, and whether each goes with it;
+     * undefined when it is no version of the item.
+     */
+    async versionFiles(
+      key: string,
+      versionId: string,
+    ): Promise<Array<{ src: string; goes: boolean }> | undefined> {
+      const version = await repo.atVersion(versionId)
+      if (version?.document.key !== normaliseUuid(key)) return undefined
+      const files = [...new Set(mediaFiles(version.document.values).map((file) => file.src))]
+      const gone = await goneFiles(files)
+      const held = files.filter((src) => !gone.includes(src))
+      const node = await nodes.byKey(version.document.key)
+      const going = await filesNotNeeded(
+        db,
+        held,
+        node ? [node.id] : [],
+        await repo.valuesOnlyIn(versionId),
+      )
+      return held.map((src) => ({ src, goes: going.includes(src) }))
+    },
+
+    /** One earlier version deleted for good, with each file only it held (story 846). */
+    async deleteVersion(
+      actor: MediaActor,
+      key: string,
+      versionId: string,
+    ): Promise<Result<{ removed: string[] }>> {
+      const node = await nodes.byKey(key)
+      if (!node || node.objectType !== ObjectTypes.Media) return refuse('notFound', 404, NOT_FOUND)
+      if (!(await permits(actor, key, { branch: true }))) return forbidden()
+      if (options.repository?.workspace !== undefined)
+        return refuse('invalid', 400, 'An earlier version is deleted in Main.')
+      if (node.trashed) return refuse('conflict', 409, IN_BIN)
+      const version = await repo.atVersion(versionId)
+      if (version?.document.key !== node.key)
+        return refuse('notFound', 404, 'The version could not be found.')
+      const files = mediaFiles(version.document.values).map((file) => file.src)
+      const done = await commit(
+        actor,
+        (tx) => tx.deleteVersion(versionId),
+        (result) => (result.status === 'deleted' ? [{ type: 'versionDeleted', key }] : []),
+      )
+      if (done.status === 'current')
+        return refuse('conflict', 409, 'This is the current version, so it stays.')
+      if (done.status === 'held')
+        return refuse(
+          'conflict',
+          409,
+          `${done.workspaces.join(', ')} started from this version. Publish or discard it first.`,
+        )
+      if (done.status !== 'deleted')
+        return refuse('notFound', 404, 'The version could not be found.')
+      return { ok: true, removed: await removeFiles(files, [node.id]) }
     },
 
     async trash(actor: MediaActor, key: string): Promise<Result<{ queued?: string }>> {

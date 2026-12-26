@@ -21,6 +21,7 @@ import {
   findingsFor,
   type ItemCheck,
   type LossCounts,
+  type MediaEventSink,
   type MediaOperations,
   type MergeFinding,
   type MergePlan,
@@ -401,7 +402,8 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     createMediaOperations({
       db,
       repository: { ...repository, workspace: workspace.id },
-      events: workspaceAuditSink(workspace.name),
+      // An earlier version is deleted in Main alone.
+      events: workspaceAuditSink(workspace.name) as MediaEventSink,
       files: options.mediaFiles,
       refusalReason,
     })

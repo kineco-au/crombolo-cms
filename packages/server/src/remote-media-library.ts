@@ -15,12 +15,15 @@ import { hasPathAccess, ObjectTypes } from '@crombolo/core'
 import { type Db, describeRefFailure, NodeRepository, resolveNodeRef } from '@crombolo/data'
 import { recordAudit } from './adapters/audit.ts'
 import type { MediaFileStore } from './media-files.ts'
+import { mediaStorage } from './media-history.ts'
+import { createMediaHistoryAnswers } from './media-history-routes.ts'
 import {
   findMedia,
   listMedia,
   MediaLibraryError,
   makeFolders,
   mediaAccess,
+  mediaNode,
   parseFocalPoint,
   readAccessChange,
   referencesTo,
@@ -117,12 +120,24 @@ export function createMediaLibraryRoutes(options: MediaLibraryRouteOptions) {
 
   /** A media route: its refusals first, then `answer`, the library's errors said. */
   const media =
-    (answer: (context: RemoteContext, actor: Actor, ref: string) => Response | Promise<Response>) =>
+    (
+      answer: (
+        context: RemoteContext,
+        actor: Actor,
+        ref: string,
+        params: Params,
+      ) => Response | Promise<Response>,
+    ) =>
     async (context: RemoteContext, params: Params): Promise<Response> => {
       try {
         const refusal = mediaRefusal(context.request, context.principal)
         if (refusal) return refusal
-        return await answer(context, actorOf(context.principal, context.request), params.ref ?? '')
+        return await answer(
+          context,
+          actorOf(context.principal, context.request),
+          params.ref ?? '',
+          params,
+        )
       } catch (error) {
         return refused(error)
       }
@@ -271,6 +286,17 @@ export function createMediaLibraryRoutes(options: MediaLibraryRouteOptions) {
     return Response.json(set)
   }
 
+  const versions = createMediaHistoryAnswers({
+    db,
+    media: options.media,
+    files: options.files,
+    problem,
+  })
+  const ofItem = (answer: (typeof versions)['history']) =>
+    media(async (context, actor, ref, params) =>
+      answer(context, actor, await mediaNode(db, actor, ref), params),
+    )
+
   async function contentRoute(
     request: Request,
     url: URL,
@@ -318,6 +344,20 @@ export function createMediaLibraryRoutes(options: MediaLibraryRouteOptions) {
     any('media-items/:ref/file', 'content', media(file)),
     // Every write sets the item's rule, which a change carries.
     any('media-items/:ref/access', 'content', media(access)),
+    any('media-items/:ref/history', 'content', ofItem(versions.history)),
+    any('media-items/:ref/compare', 'content', ofItem(versions.compare)),
+    any('media-items/:ref/versions/:id', 'content', ofItem(versions.version)),
+    any('media-items/:ref/versions/:id/plan', 'content', ofItem(versions.plan)),
+    any('media-items/:ref/versions/:id/rollback', 'content', ofItem(versions.rollback)),
+    any(
+      'media-storage',
+      'content',
+      media(async ({ request }) =>
+        request.method === 'GET'
+          ? Response.json(await mediaStorage(db, await options.files()))
+          : notAllowed(),
+      ),
+    ),
     any(
       'media-items/:ref/*rest',
       'allowed',
@@ -334,7 +374,7 @@ export function createMediaLibraryRoutes(options: MediaLibraryRouteOptions) {
 
   return {
     /** The capabilities these routes add to discovery. */
-    capabilities: ['media-library', 'media-access', 'content-show'],
+    capabilities: ['media-library', 'media-access', 'media-history', 'content-show'],
 
     /** Whether a principal may use the media routes: a person with the Media section. */
     mayMedia: (principal: Principal) => !principal.ci && hasSection(principal, 'media'),

@@ -161,6 +161,11 @@ export function createMediaAccess(deps: MediaAccessDeps) {
       const member = await memberOf(request)
       if (member && memberMay('read', item.access, item.rule, member)) return true
     }
+    return mayOpen(request, item)
+  }
+
+  /** Whether this request is a back-office user's who may open the item. */
+  async function mayOpen(request: Request, item: MediaByUrl): Promise<boolean> {
     const principal = await deps.principal(request)
     return principal
       ? hasSection(principal, 'media') &&
@@ -267,7 +272,7 @@ export function createMediaAccess(deps: MediaAccessDeps) {
     return Response.json(await describe(normaliseUuid(key)))
   }
 
-  return { mayRead, isProtected, handle, describe, routes }
+  return { mayRead, mayOpen, isProtected, handle, describe, routes }
 }
 
 export type MediaAccess = ReturnType<typeof createMediaAccess>

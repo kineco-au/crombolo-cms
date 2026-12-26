@@ -99,9 +99,10 @@ export interface RestoreNotes {
   replaced: RestoreNote[]
   /**
    * Held by the version and not brought back: `stored-differently`, its editor having
-   * changed; `shared-now`, one language's text where all share one.
+   * changed; `shared-now`, one language's text where all share one; `file-gone`, a file the
+   * site no longer holds.
    */
-  notRestored: Array<RestoreNote & { reason: 'stored-differently' | 'shared-now' }>
+  notRestored: Array<RestoreNote & { reason: 'stored-differently' | 'shared-now' | 'file-gone' }>
   /** Blocks the types as they are would refuse at the next save, with what they say. */
   refused: Array<RestoreNote & { problems: string[] }>
 }
