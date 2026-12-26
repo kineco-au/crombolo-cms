@@ -37,7 +37,7 @@ Taken as defaults, not asked:
 - [x] A click opens the field, by the rules of story `582`, in each language and in a workspace.
 - [x] Only the site's own back office can talk to the script, which does nothing on the live site.
 - [x] Saving redraws the app's page.
-- [ ] Both example sites do it, with a browser test on the Next.js one.
+- [x] Both example sites do it, with a browser test on the Next.js one.
 - [x] No command: it adds no operation.
 - [x] `delivery-api.md`, `next-integration.md` and release notes.
 

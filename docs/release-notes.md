@@ -6,6 +6,10 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+## v0.114.0 — 2026-12-26
+
+Tried beside 0.113.1.
+
 - **The language screens can be read (844).** In the list of languages beside the name of a page, a media item or a Library
   item, the names were white on white in the light theme and as hard to read in the dark one. They take the text colour now,
   and *Open in split view* is always there, after the language's name instead of over it. The button that opens the list says
@@ -156,6 +160,26 @@ point at `docs/stories/`.
     previewing as the app is upgraded should leave the preview, or close the browser, once: the old cookie shows drafts in their other tabs.
   - Safari needs 26.2 and Firefox 141. In an older one the app opens in the window itself.
 
+- **A user group says what is for trusted people only (853).** On a group's *Access* tab, *Settings*, *Code*, *Form entries*,
+  *Members*, *Custom tables*, *Releases* and *Users* are marked *Trusted people only*, on or off, each with a line saying what
+  someone with it can do. *Insights* now says it is the site's analytics, not only its searches. `crombolo users groups sections` and
+  `users groups permissions` say the same, with `trustedOnly` in `-o json`, and `remote trust add` and `remote trust groups` say
+  when a CI job's group holds one of the seven. Who may do what is unchanged. No migration. `docs/permissions.md`, "For trusted
+  people only" and "What Settings reaches".
+
+- **Releases says who makes and schedules a release (856).** The permission only showed the tab. Anyone with *Site* could
+  make, rename or delete a release, and whoever could publish every workspace in one could publish or schedule it, from the
+  command line without the tab. Each of these now needs *Releases*, in the back office, from `crombolo release` and on a live
+  site looked at from another copy. It gives no right to publish: publishing and scheduling a release still need the right to
+  publish every workspace in it. Without it, a workspace is still added to a release and taken out by whoever may publish it.
+  An administrator may do all of it. A release already scheduled goes live at its time, whoever scheduled it. On a new site
+  *Writers* and *Translators* start without *Releases*. No migration, and the upgrade changes no group.
+  `docs/permissions.md`, "A release".
+
+  *Upgrading:* a group *Releases* was taken from can no longer make, publish or schedule one: give it back where its people do.
+  A CI job that makes or publishes one needs a group with *Releases*: `crombolo remote trust groups`. A server still on 0.113
+  beside this one goes by the old rule.
+
 ### Security
 
 - **A sensitive field of a member type is the Sensitive data group's to change (854).** Someone who could change member types
@@ -197,25 +221,6 @@ point at `docs/stories/`.
   personal details has a rule under `database.anonymise`: one with none shows them to anyone with *Custom tables*. What was seen
   before was not recorded. A server still on 0.113 beside this one goes on showing every column. `crombolo upgrade check --fix`
   rewrites the names in the site's group files.
-- **A user group says what is for trusted people only (853).** On a group's *Access* tab, *Settings*, *Code*, *Form entries*,
-  *Members*, *Custom tables*, *Releases* and *Users* are marked *Trusted people only*, on or off, each with a line saying what
-  someone with it can do. *Insights* now says it is the site's analytics, not only its searches. `crombolo users groups sections` and
-  `users groups permissions` say the same, with `trustedOnly` in `-o json`, and `remote trust add` and `remote trust groups` say
-  when a CI job's group holds one of the seven. Who may do what is unchanged. No migration. `docs/permissions.md`, "For trusted
-  people only" and "What Settings reaches".
-
-- **Releases says who makes and schedules a release (856).** The permission only showed the tab. Anyone with *Site* could
-  make, rename or delete a release, and whoever could publish every workspace in one could publish or schedule it, from the
-  command line without the tab. Each of these now needs *Releases*, in the back office, from `crombolo release` and on a live
-  site looked at from another copy. It gives no right to publish: publishing and scheduling a release still need the right to
-  publish every workspace in it. Without it, a workspace is still added to a release and taken out by whoever may publish it.
-  An administrator may do all of it. A release already scheduled goes live at its time, whoever scheduled it. On a new site
-  *Writers* and *Translators* start without *Releases*. No migration, and the upgrade changes no group.
-  `docs/permissions.md`, "A release".
-
-  *Upgrading:* a group *Releases* was taken from can no longer make, publish or schedule one: give it back where its people do.
-  A CI job that makes or publishes one needs a group with *Releases*: `crombolo remote trust groups`. A server still on 0.113
-  beside this one goes by the old rule.
 
 ## v0.113.1 — 2026-12-26
 

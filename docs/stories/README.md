@@ -100,8 +100,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `272` | Shared Library elements inside block editors | should | L | ready | 027, 277, 345 |
 | `274` | Who else is editing a page | could | L | ready | 172 |
 | `826` | The preview follows as you type | should | L | ready | 582 |
-| `827` | Click to edit on a separate front end (0.114.0) | should | L | in progress | 582 |
-| `847` | The header reads well in High contrast (0.114.0) | should | S | in progress | — |
 | `858` | A notice's link is one to follow (0.115.0) | should | S | ready | — |
 
 ### Epic D — Members and identity

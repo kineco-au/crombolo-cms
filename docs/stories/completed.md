@@ -109,6 +109,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `581` | Media that varies by language | should | XL | done | 277 |
 | `844` | The language screens are as they were drawn (0.114.0) | should | S | done | 581 |
 | `846` | Media can be rolled back to an earlier file (0.114.0) | should | L | done | 581 |
+| `827` | Click to edit on a separate front end (0.114.0) | should | L | done | 582 |
+| `847` | The header reads well in High contrast (0.114.0) | should | S | done | — |
 
 ### Epic D — Members and identity
 

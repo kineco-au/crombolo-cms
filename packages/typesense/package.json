@@ -1,6 +1,6 @@
 {
   "name": "@crombolo/typesense",
-  "version": "0.113.1",
+  "version": "0.114.0",
   "description": "Typesense for Crombolo: site search with typos, word forms, synonyms and counts, from a Typesense server the site runs.",
   "license": "Apache-2.0",
   "author": "Crombolo",
