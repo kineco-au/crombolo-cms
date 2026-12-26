@@ -217,6 +217,8 @@ export interface NodeOperationsOptions {
   background?: (queuedBy: string) => { enqueue(name: string, payload: unknown): Promise<string> }
   /** Takes this server's views as they are on disk now, and answers their hash (story 609). */
   takeViews?: () => Promise<string | undefined>
+  /** Told once settings were published, for what this server keeps of them. */
+  settingsPublished?: () => void
   /** The site's translation service (story 600), bounded, and where its tries are queued. */
   translationService?: TranslationServiceOptions
 }
@@ -475,6 +477,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         nodeId: options.nodeId ?? 'node',
         nodeState: options.nodeState,
         takeViews: options.takeViews,
+        settingsPublished: options.settingsPublished,
       })
     : undefined
   // Story 789: every write to Main is held to what is scheduled.

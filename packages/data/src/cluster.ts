@@ -201,6 +201,14 @@ export async function publishedChanged(db: Db, by: string): Promise<void> {
 }
 
 /**
+ * Tells every node that the search and sharing settings changed (story 892), so each reads them
+ * again. An `inbox` instruction, as `releasesChanged` is.
+ */
+export async function searchSettingsChanged(db: Db): Promise<void> {
+  await appendCacheInstruction(db, { kind: 'inbox', payload: { searchSettings: true } })
+}
+
+/**
  * Tells every node that someone's picture changed (story 868), so open back offices show the new
  * one. An `inbox` instruction, as `releasesChanged` is.
  */

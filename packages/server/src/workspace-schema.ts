@@ -368,6 +368,8 @@ export function createWorkspaceSchema(
     /** Takes this server's views as they are on disk now, and answers their hash (story 609). */
     takeViews?: () => Promise<string | undefined>
   },
+    /** Told once settings were published, for what this server keeps of them. */
+    settingsPublished?: () => void
 ) {
   const areas = fileAreasOf(config)
   const areaOf = (key: string) => areas.find((a) => key.startsWith(a.prefix))
@@ -1480,6 +1482,7 @@ export function createWorkspaceSchema(
             by: `${boot.nodeId}:merge`,
           })
         }
+        if (settings.length > 0) boot.settingsPublished?.()
       },
     }
   }

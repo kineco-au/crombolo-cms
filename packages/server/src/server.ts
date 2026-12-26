@@ -1075,6 +1075,12 @@ export async function createServer(
         events.broadcast('notify', [RELEASES_CHANGED_EVENT])
       } catch {}
     },
+    onSearchSettingsChanged: () => {
+      // As above: heard before the settings are kept anywhere.
+      try {
+        seo.changed()
+      } catch {}
+    },
     onPictureChanged: (key) => {
       try {
         events.broadcast('notify', [
@@ -3403,6 +3409,7 @@ export async function createServer(
     nodeId: core.schema.nodeId,
     nodeState: core.schema.nodeState,
     takeViews: () => snapshots.refresh(),
+    settingsPublished: () => seo.changed(),
   })
   // Story 493: the list of the site's files, brought to the disk as it is. A server on
   // older files than the database, or one that leaves the sync to a deploy step, records nothing.
@@ -3843,7 +3850,10 @@ export async function createServer(
     personal,
     schema: () => workspaceSchema,
     nodeState: core.schema.nodeState,
-    onReverted: () => core.cache.invalidate(),
+    onReverted: () => {
+      core.cache.invalidate()
+      seo.changed()
+    },
     check: () => sharedCheck,
     workspaceOnly: () => config.mainWorkspaceOnly === true,
     locked: () => contentLocked(config),

@@ -22,6 +22,7 @@ import {
   SETTINGS_SYNONYMS_FILE,
   SearchSynonymRepository,
   SITE_REDIRECTS_FILE,
+  searchSettingsChanged,
   synonymWord,
   tableOfRowsFile,
   writeKeyValue,
@@ -81,6 +82,7 @@ export const seoFile: DatabaseFileKind = {
     for (const item of gone) if (carried.has(item.key)) delete saved[item.key]
     for (const item of put) if (carried.has(item.key)) saved[item.key] = item.value
     await writeKeyValue(tx, SEO_KEY, JSON.stringify(saved))
+    await searchSettingsChanged(tx)
   },
   merge: mergeKeyedLines,
 }
