@@ -315,6 +315,24 @@ Story `854` took two areas away in 0.114. They are read wherever a name arrives,
 - **An extension** whose screen or section asks for *Types and forms* is shown to those with *Code*, and one asking for
   *Approvals* to those who see the Inbox.
 
+## The languages someone works in
+
+A group may allow only some languages. Someone in it is held to them on pages and Library items
+alike, in the back office, the Management API, the command line, the site's own code acting for them and
+the publish of a workspace (story `887`, `packages/content/src/own-languages.ts`).
+
+- **Publishing, taking down, bringing back and scheduling** reach every language the item has where
+  none is named, so they are refused for someone without all of those, saying to name one. With
+  several pages, or those below one, each is asked before any is changed.
+- **A mandatory language taken down takes the others with it,** so that is refused too where one of
+  the others is live and not theirs; at a set time, where the item has one that is not theirs.
+- **A save** may send every language: those they may not edit have to be as they were, and are kept
+  as they are. Blocks are compared as the editor is given them, however they are stored.
+- **A field every language shares** is shared whatever language a save gives it, and one that varies,
+  sent with no language, is a write to each language the save does not name.
+- **An item the same in every language** has none to name, and is as for anyone.
+- **Moving, copying, sorting, deleting and restoring** act on the whole item and ask no language.
+
 ## Who may publish a workspace
 
 - **Whoever may work in it:** its owner, a person it is shared with, or someone in a
@@ -368,8 +386,8 @@ function per kind, used both ways (`mayChangeAt` and `mayChangeArea`,
 | --- | --- | --- |
 | Pages | Pages, the page permission at its place, start place, languages | The same |
 | Who may see a page | `pages:public-access` | The same |
-| Media | Media, `media:update`, media start place | The same |
-| Library items | Library, `library:*`, Library start folder | The same |
+| Media | Media, `media:update`, media start place, languages | The same |
+| Library items | Library, `library:*`, Library start folder, languages | The same |
 | Library and blueprint folders a staged change makes | Library, `library:create`, start folder | The same, where the folder is made |
 | Blueprints | Code or Library, blueprint start place | The same |
 | Types and data types | Code | The same |

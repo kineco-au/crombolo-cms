@@ -1333,6 +1333,9 @@ and `update` with `--culture` change that language and leave the others as they 
   language is refused, and so is a publish of every one. A value every language shares is refused
   where their groups leave those alone, and another language's words in a shared block always.
 - **A mandatory language** not yet published has to be published first, as in the back office.
+- **`content publish`, `unpublish`, `unschedule` and `bring-back`** without `--culture` act on every
+  language too, so someone limited to some has to name one (story 887). `content rollback --publish`
+  publishes the languages they name, and every one for anyone else.
 
 **Changing a hosted site's content** (story 831): every command that makes, changes, publishes or
 removes content takes `--profile` and `--env`: `content new`, `update`, `publish`, `unpublish`,

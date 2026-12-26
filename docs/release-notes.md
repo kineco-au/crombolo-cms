@@ -93,6 +93,24 @@ point at `docs/stories/`.
   and so did *Save*, *Save and preview* and *Publish without approval* on a page in Main that a workflow covers. They come back on
   leaving the tab, and what was typed is kept. No migration.
 
+### Security
+
+- **Someone limited to some languages is held to them when they name none (887).** Their groups' languages were checked only
+  where a request named one, and one that names none is for every language. So someone who may publish could publish, schedule, take
+  down or bring back a page in languages that are not theirs. It is now refused, saying to name a language, and nothing is changed:
+  one page, several, or a page with those below it, in the back office, the command line, the Management API and a site's own code.
+  Library items had no check of languages except when restoring a version, and are now held as pages are, a save included. So are
+  Library items and media in a workspace they publish, and a time set there for every language. Taking down a mandatory language takes
+  a page's others down too, so that needs all of those that are live. A field every language shares can no longer be changed, by
+  someone whose groups leave those alone, by sending it as one language's. In the back office they can now save a page or Library item
+  whose blocks hold another language, where it was refused though they had changed none of it. A page the same in every language
+  is as it was. No migration. `docs/permissions.md`, "The languages someone works in".
+
+  *Upgrading:* a script that signs in as someone limited to some languages has to name one: `--culture` on `crombolo content
+  publish`, `unpublish`, `unschedule` and `bring-back`. `crombolo content rollback --culture <language> --publish` publishes that
+  language alone for them. A workspace holding a Library item or media changed in a language they do not work in is published by
+  someone who does.
+
 ## v0.115.0 — 2026-12-26
 
 Tried beside 0.114.0.
