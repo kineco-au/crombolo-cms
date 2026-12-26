@@ -1,11 +1,18 @@
 /**
  * What a change to the definitions costs, which only the site's data says. Story 392: a language
  * with values and a workflow with open requests become a change that loses something, accepted by
- * name first. Story 832: each item that takes something from pages says how many, and how many
- * are live.
+ * name first. Stories 832 and 842: each item that takes something from pages says how many, what
+ * they lose, and what else the workspace does to them.
  */
 import { CHANGE_CLASSES, type ChangeKind, needsAcceptance } from '@crombolo/core'
-import { type AffectedItems, countAffected, type Db, type TakenAway } from '@crombolo/data'
+import {
+  type AffectedItem,
+  type AffectedItems,
+  countAffected,
+  type Db,
+  type TakenAway,
+  type WorkspaceDoing,
+} from '@crombolo/data'
 
 interface Item {
   id: string
@@ -16,7 +23,13 @@ interface Item {
   property?: string
   accept: boolean
   says: string
+  title?: string
+  lost?: string | undefined
+  pageType?: true
 }
+
+/** What an item costs here; `loses` in words, "12 pages lose their subtitle, 2 edited". */
+export type Costed<T> = T & Partial<AffectedItems> & { loses?: string }
 
 const OPEN_REQUESTS = ['waiting', 'scheduled']
 
@@ -33,7 +46,7 @@ const raised = <T extends Item>(found: T, kind: ChangeKind, says: string): T => 
  * What an item takes away, by the names Main has now: a type or property renamed in the same
  * change is named by its new one in the others.
  */
-function takenAway(items: readonly Item[]): Array<TakenAway | undefined> {
+export function takenAway(items: readonly Item[]): Array<TakenAway | undefined> {
   const types = new Map<string, string>()
   const properties = new Map<string, string>()
   for (const { kind, subject, type, property } of items) {
@@ -75,23 +88,74 @@ function takenAway(items: readonly Item[]): Array<TakenAway | undefined> {
   })
 }
 
-const some = (n: number, one: string, live?: number) => {
-  if (n === 0) return []
-  const counted = `${n} ${one}${n === 1 ? '' : 's'}`
-  if (live === undefined) return [`${counted}.`]
-  if (n === 1) return [`${counted}, ${live === 1 ? 'live' : 'not live'}.`]
-  return [`${counted}, ${live === 0 ? 'none' : live} live.`]
+/** What the workspace does to those it counts, in the order they are said and listed. */
+export const DOING: ReadonlyArray<[WorkspaceDoing, string]> = [
+  ['new', 'new'],
+  ['edited', 'edited'],
+  ['deleted', 'deleted'],
+  ['moved', 'moved'],
+  ['taken-down', 'taken down'],
+]
+
+const NOUNS: Record<AffectedItem['counts'], [string, string]> = {
+  pages: ['page', 'pages'],
+  media: ['media item', 'media items'],
+  members: ['member', 'members'],
+  libraryItems: ['Library item', 'Library items'],
 }
 
-/** "12 pages, 9 live. 140 media items." */
-export function affectedWords(n: AffectedItems): string {
-  const said = [
-    ...some(n.pages, 'page', n.livePages),
-    ...some(n.media, 'media item'),
-    ...some(n.members, 'member'),
-    ...some(n.libraryItems, 'Library item', n.liveLibraryItems),
-  ]
-  return said.length > 0 ? said.join(' ') : 'No pages.'
+/** A name as it is said mid-sentence, one of capitals ("SEO title") left as it is. */
+const within = (name: string) =>
+  /^\p{Lu}(\p{Ll}|$)/u.test(name) ? name.charAt(0).toLowerCase() + name.slice(1) : name
+
+/** What an item takes, said of one item or of several. */
+function lossOf({ kind, lost }: Item, one: boolean): string {
+  const its = one ? 'its' : 'their'
+  const loses = one ? 'loses' : 'lose'
+  if (lost === undefined) return `${loses} ${its} ${kind === 'type-retired' ? 'type' : 'values'}`
+  switch (kind) {
+    case 'language-removed':
+    case 'language-values-dropped':
+      return `${loses} ${lost}`
+    case 'property-editor-changed':
+      return `may lose ${its} ${within(lost)}`
+    case 'property-made-invariant':
+      return `${loses} ${its} ${within(lost)} in other languages`
+    case 'property-environments-dropped':
+      return `${loses} ${its} ${within(lost)} for each environment`
+    default:
+      return `${loses} ${its} ${within(lost)}`
+  }
+}
+
+/** "12 pages lose their subtitle, 2 edited, 2 deleted. 140 media items lose their subtitle". */
+export function losesWords(item: Item, n: AffectedItems): string {
+  const said = (Object.keys(NOUNS) as Array<AffectedItem['counts']>).flatMap((counts) => {
+    const many = n[counts]
+    if (many === 0) return []
+    const does = DOING.flatMap(([doing, word]) => {
+      const some = n.does?.[counts]?.[doing] ?? 0
+      return some > 0 ? [`, ${some} ${word}`] : []
+    })
+    const [one, several] = NOUNS[counts]
+    return [`${many} ${many === 1 ? one : several} ${lossOf(item, many === 1)}${does.join('')}`]
+  })
+  return said.length > 0 ? said.join('. ') : 'No pages'
+}
+
+/** The types removed that others are composed of: what goes is their fields, not a page's type. */
+async function composing(db: Db, items: readonly Item[]): Promise<Set<string>> {
+  const types = items.flatMap((i) => (i.kind === 'type-retired' ? [i.subject] : []))
+  if (types.length === 0) return new Set()
+  const rows = await db.q
+    .selectFrom('content_type as ct')
+    .innerJoin('content_type_composition as c', 'c.parent_content_type_id', 'ct.node_id')
+    .select('ct.alias')
+    .distinct()
+    .where('ct.alias', 'in', types)
+    .where('ct.workspace_id', 'is', null)
+    .execute()
+  return new Set(rows.map((r) => String(r.alias)))
 }
 
 /** The languages removed that hold values. */
@@ -114,16 +178,18 @@ async function languagesHeld(db: Db, items: readonly Item[]): Promise<Set<string
   return new Set(rows.map((r) => String(r.iso_code)))
 }
 
-/** Each item as it costs on this site. */
+/** Each item as it costs on this site; `workspaceId`, whose change it is. */
 export async function withLosses<T extends Item>(
   db: Db,
   items: readonly T[],
-): Promise<Array<T & Partial<AffectedItems>>> {
+  workspaceId?: number,
+): Promise<Array<Costed<T>>> {
   const taken = takenAway(items)
   const asked = taken.filter((one) => one !== undefined)
-  const counts = await countAffected(db, asked)
+  const counts = await countAffected(db, asked, workspaceId)
+  const composed = await composing(db, items)
   const held = await languagesHeld(db, items)
-  const out: Array<T & Partial<AffectedItems>> = []
+  const out: Array<Costed<T>> = []
   for (const [at, found] of items.entries()) {
     const one = taken[at]
     if (one) {
@@ -131,7 +197,17 @@ export async function withLosses<T extends Item>(
       const item = held.has(found.subject)
         ? raised(found, 'language-values-dropped', `${found.says} Its values go with it.`)
         : found
-      out.push(n ? { ...item, ...n, says: `${item.says} ${affectedWords(n)}` } : item)
+      if (!n) {
+        out.push(item)
+        continue
+      }
+      const loses = losesWords(
+        item.kind === 'type-retired' && item.pageType
+          ? { ...item, lost: composed.has(item.subject) ? `${item.lost} fields` : undefined }
+          : item,
+        n,
+      )
+      out.push({ ...item, ...n, loses, says: `${item.says} ${loses}.` })
     } else if (found.kind === 'workflow-removed') {
       // Each request holds the workflow it was made under, whole.
       const open = await db.q

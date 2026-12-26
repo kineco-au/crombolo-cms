@@ -48,13 +48,19 @@ export interface ChangeItem {
   /** Whether a person must accept it by name or kind before it merges or applies. */
   accept: boolean
   says: string
+  /** Story 842: the change in a few words, by the names people know: "Subtitle removed from Article". */
+  title?: string
+  /** What goes, by its name: "Subtitle", "Italian". */
+  lost?: string
+  /** Whether a type removed is of pages, media or members, not of blocks. */
+  pageType?: true
 }
 
 const item = (
   kind: ChangeKind,
   subject: string,
   says: string,
-  at: { type?: string; property?: string } = {},
+  at: { type?: string; property?: string; title?: string; lost?: string; pageType?: true } = {},
 ): ChangeItem => ({
   id: `${kind}:${subject}`,
   kind,
@@ -141,7 +147,12 @@ function typeItems(
         before.formType
           ? `The form's type "${before.name}" is removed; the entries sent with it are kept, and it can be brought back.`
           : `The type "${before.name}" is removed; its pages keep their values, and it can be brought back.`,
-        { type: before.alias },
+        {
+          type: before.alias,
+          title: `The type ${before.name} removed`,
+          lost: before.name,
+          ...(before.isElement || before.formType ? {} : { pageType: true }),
+        },
       ),
     ]
   const out: ChangeItem[] = []
@@ -152,9 +163,7 @@ function typeItems(
         'type-renamed',
         before.alias,
         `The type "${before.alias}" is renamed "${after.alias}".`,
-        {
-          type,
-        },
+        { type, title: `The type ${before.alias} renamed ${after.alias}` },
       ),
     )
   if (
@@ -185,7 +194,7 @@ function typeItems(
           'property-renamed',
           `${type}.${old.alias}`,
           `"${old.alias}" on "${after.name}" is renamed "${p.alias}".`,
-          at,
+          { ...at, title: `${old.alias} on ${after.name} renamed ${p.alias}` },
         ),
       )
     if (old.type !== p.type)
@@ -194,7 +203,11 @@ function typeItems(
           'property-editor-changed',
           subject,
           `"${p.name}" on "${after.name}" changes from ${old.type} to ${p.type}; values that cannot convert are lost.`,
-          at,
+          {
+            ...at,
+            title: `${p.name} on ${after.name} changed from ${old.type} to ${p.type}`,
+            lost: p.name,
+          },
         ),
       )
     if (!old.mandatory && p.mandatory)
@@ -211,7 +224,11 @@ function typeItems(
           'property-made-invariant',
           subject,
           `"${p.name}" no longer varies by language; only one language's value is kept.`,
-          at,
+          {
+            ...at,
+            title: `${p.name} on ${after.name} no longer varies by language`,
+            lost: p.name,
+          },
         ),
       )
     if (!old.variesByCulture && p.variesByCulture)
@@ -222,7 +239,11 @@ function typeItems(
           'property-environments-dropped',
           subject,
           `"${p.name}" no longer varies by environment; its shared value is kept and each environment's own value is dropped.`,
-          at,
+          {
+            ...at,
+            title: `${p.name} on ${after.name} no longer varies by environment`,
+            lost: p.name,
+          },
         ),
       )
     if (!old.variesByEnvironment && p.variesByEnvironment)
@@ -246,7 +267,12 @@ function typeItems(
           'property-retired',
           `${type}.${old.alias}`,
           `"${old.name}" is removed from "${after.name}"; its values are kept, and it can be brought back.`,
-          { type, property: old.alias },
+          {
+            type,
+            property: old.alias,
+            title: `${old.name} removed from ${after.name}`,
+            lost: old.name,
+          },
         ),
       )
   return out
@@ -274,7 +300,8 @@ export function describeFileChange(
 
 const fileItems = (path: string, before: unknown, after: unknown): ChangeItem[] => {
   if (before === null) return [item('file-added', path, `${path} is added.`)]
-  if (after === null) return [item('file-removed', path, `${path} is removed.`)]
+  if (after === null)
+    return [item('file-removed', path, `${path} is removed.`, { title: `${path} removed` })]
   return [item('file-changed', path, `${path} changes.`)]
 }
 
@@ -298,7 +325,12 @@ export function describeDefinitionChange(
       if (!was && now)
         return [item('data-type-added', now.alias, `The data type "${now.name}" is added.`)]
       if (was && !now)
-        return [item('data-type-removed', was.alias, `The data type "${was.name}" is removed.`)]
+        return [
+          item('data-type-removed', was.alias, `The data type "${was.name}" is removed.`, {
+            title: `The data type ${was.name} removed`,
+            lost: was.name,
+          }),
+        ]
       return now
         ? [item('data-type-changed', now.alias, `The data type "${now.name}" changes.`)]
         : []
@@ -311,7 +343,11 @@ export function describeDefinitionChange(
     case 'workflow': {
       const was = value<SchemaWorkflow>(before)
       if (was && !after)
-        return [item('workflow-removed', was.alias, `The workflow "${was.name}" is removed.`)]
+        return [
+          item('workflow-removed', was.alias, `The workflow "${was.name}" is removed.`, {
+            title: `The workflow ${was.name} removed`,
+          }),
+        ]
       return fileItems(path, before, after)
     }
     default:
@@ -340,7 +376,9 @@ function dictionaryItems(path: string, before: string, after: string): ChangeIte
   return [
     item('file-changed', path, `${path} changes.`),
     ...removed.map(([, name]) =>
-      item('dictionary-item-removed', name, `The dictionary item "${name}" is removed.`),
+      item('dictionary-item-removed', name, `The dictionary item "${name}" is removed.`, {
+        title: `The dictionary item ${name} removed`,
+      }),
     ),
   ]
 }
@@ -361,7 +399,12 @@ function languageItems(
       out.push(item('language-changed', l.iso, `The language "${l.name}" changes.`))
   for (const [iso, l] of was)
     if (!now.has(iso))
-      out.push(item('language-removed', l.iso, `The language "${l.name}" is removed.`))
+      out.push(
+        item('language-removed', l.iso, `The language "${l.name}" is removed.`, {
+          title: `The language ${l.name} removed`,
+          lost: l.name,
+        }),
+      )
   return out
 }
 

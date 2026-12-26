@@ -1,7 +1,8 @@
 /**
- * Story 832: how many items a change to the definitions takes something from, by kind, and how
- * many are live: a page once whatever languages or blocks hold the value, one in the recycle
- * bin among them, and nothing where it cannot be counted.
+ * Stories 832 and 842: how many items a change to the definitions takes something from, by kind,
+ * and what the workspace does to them: a page once whatever languages or blocks hold the value,
+ * in its latest version or its live one, one in the recycle bin among them, and nothing where it
+ * cannot be counted.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
@@ -11,10 +12,11 @@ import {
   ContentTypeRepository,
   countAffected,
   type TakenAway,
+  WorkspaceRepository,
 } from '@crombolo/data'
-import { affectedWords, withLosses } from '../packages/server/src/workspace-losses.ts'
+import { losesWords, withLosses } from '../packages/server/src/workspace-losses.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { countingQueries } from './support/query-count.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
@@ -138,7 +140,11 @@ async function site() {
   dirs.push(root)
   writeFiles(root, FILES)
   const h = await signedInServer({
-    config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
+    config: {
+      schemaDir: join(root, 'schema'),
+      componentsDir: join(root, 'components'),
+      workspaces: true,
+    },
   })
   open.push(h)
   const db = h.server.db
@@ -301,6 +307,94 @@ describe(`what a change takes from the site's items (${dialectUnderTest})`, () =
     ])
   }, 30_000)
 
+  test('a page counts for its live version too, whatever its draft holds (story 842)', async () => {
+    const { db, h, keys, list, quote, page } = await site()
+    const save = async (key: string, name: string, values: Value[], cultures = [EN]) =>
+      expect(
+        (
+          await h.put(`${V1}/document/${key}`, {
+            values,
+            variants: cultures.map((culture) => ({ culture, segment: null, name })),
+            template: null,
+          })
+        ).status,
+      ).toBe(200)
+    const live = { live: true, cultures: [EN, DA] }
+    const cleared = await page('Cleared', [value('summary', 'Hello'), value('title', 'A', EN)], {
+      live: true,
+    })
+    await save(cleared, 'Cleared', [value('title', 'A', EN)])
+    const blocks = await page('Blocks', [value('body', list(quote(value('source', 'Hamlet'))))], {
+      live: true,
+    })
+    await save(blocks, 'Blocks', [value('body', list({ type: keys.panel, values: [] }))])
+    const tongues = await page(
+      'Tongues',
+      [value('title', 'One', EN), value('title', 'En', DA)],
+      live,
+    )
+    await save(
+      tongues,
+      'Tongues',
+      [value('title', 'Same', EN), value('title', 'Same', DA)],
+      [EN, DA],
+    )
+    // Cleared, then published: neither holds it now.
+    const gone = await page('Gone', [value('summary', 'Hello')], { live: true })
+    await save(gone, 'Gone', [])
+    await h.put(`${V1}/document/${gone}/publish`, { publishSchedules: [{ culture: EN }] })
+    // Down, and cleared since.
+    const down = await page('Down', [value('summary', 'Hello')], { live: true })
+    expect((await h.put(`${V1}/document/${down}/unpublish`, { cultures: [EN] })).status).toBe(200)
+    await save(down, 'Down', [])
+    // Never live with it.
+    const draft = await page('Draft', [], { live: true })
+    await save(draft, 'Draft', [value('summary', 'Not yet')])
+
+    expect(
+      await countAffected(db, [
+        property('contentPage', 'summary'),
+        property('quote', 'source'),
+        property('contentPage', 'title', 'languages'),
+      ]),
+    ).toEqual([
+      { ...NONE, pages: 2, livePages: 2 },
+      { ...NONE, pages: 1, livePages: 1 },
+      { ...NONE, pages: 1, livePages: 1 },
+    ])
+  }, 30_000)
+
+  test('what a workspace does to them is counted beside them (story 842)', async () => {
+    const { db, h, page } = await site()
+    const made = new Map<string, string>()
+    for (const name of ['Edited', 'Deleted', 'Down', 'Left'])
+      made.set(name, await page(name, [value('summary', name)], { live: true }))
+    const response = await h.post(`${BACKOFFICE}/crombolo/api/workspaces`, { name: 'Spring' })
+    const { key } = (await response.json()) as { key: string }
+    const within = (name: string, path: string, body: unknown) =>
+      h.call(`${V1}/document/${made.get(name)}${path}`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json', 'crombolo-workspace': key },
+        body: JSON.stringify(body),
+      })
+    const variants = [{ culture: EN, segment: null, name: 'Edited' }]
+    for (const written of [
+      await within('Edited', '', { values: [], variants, template: null }),
+      await within('Deleted', '/move-to-recycle-bin', {}),
+      await within('Down', '/unpublish', { cultures: [EN] }),
+    ])
+      expect(written.status).toBe(200)
+    const { id } = (await new WorkspaceRepository(db).byKey(key)) as { id: number }
+    expect(await countAffected(db, [property('contentPage', 'summary')], id)).toEqual([
+      {
+        ...NONE,
+        pages: 4,
+        livePages: 4,
+        does: { pages: { edited: 1, deleted: 1, 'taken-down': 1 } },
+      },
+    ])
+  }, 30_000)
+
   test('media, members and Library items each have a number of their own', async () => {
     const { db, keys, made } = await site()
     const variants = [{ culture: null, segment: null, name: 'One' }]
@@ -380,6 +474,7 @@ describe(`what a change takes from the site's items (${dialectUnderTest})`, () =
         kind: 'property-retired',
         subject: 'article.summary',
         property: 'summary',
+        lost: 'Summary',
         says: 'Removed.',
       },
       {
@@ -396,6 +491,7 @@ describe(`what a change takes from the site's items (${dialectUnderTest})`, () =
         kind: 'property-editor-changed',
         subject: 'article.heading',
         property: 'heading',
+        lost: 'Title',
         says: 'Changed.',
       },
       {
@@ -404,15 +500,16 @@ describe(`what a change takes from the site's items (${dialectUnderTest})`, () =
         kind: 'property-purged',
         subject: 'article.summary',
         property: 'summary',
+        lost: 'Summary',
         says: 'Purged.',
       },
     ])
     expect(costed.map((i) => [i.says, i.pages])).toEqual([
       ['Renamed.', undefined],
-      ['Removed. 1 page, not live.', 1],
+      ['Removed. 1 page loses its summary.', 1],
       ['Renamed.', undefined],
-      ['Changed. 1 page, not live.', 1],
-      ['Purged. 1 page, not live.', 1],
+      ['Changed. 1 page may lose its title.', 1],
+      ['Purged. 1 page loses its summary.', 1],
     ])
   }, 30_000)
 
@@ -439,15 +536,38 @@ describe(`what a change takes from the site's items (${dialectUnderTest})`, () =
   }, 30_000)
 })
 
-test('the words name each kind there is some of, and how many are live', () => {
-  const said = (some: Partial<AffectedItems>) => affectedWords({ ...NONE, ...some })
-  expect(said({})).toBe('No pages.')
-  expect(said({ pages: 12, livePages: 9, media: 140 })).toBe('12 pages, 9 live. 140 media items.')
-  expect(said({ pages: 1, livePages: 1 })).toBe('1 page, live.')
-  expect(said({ pages: 1 })).toBe('1 page, not live.')
-  expect(said({ pages: 3 })).toBe('3 pages, none live.')
-  expect(said({ media: 1 })).toBe('1 media item.')
-  expect(said({ members: 2, libraryItems: 2, liveLibraryItems: 1 })).toBe(
-    '2 members. 2 Library items, 1 live.',
+test('the words say what they lose, and what else the workspace does to them', () => {
+  const said = (
+    some: Partial<AffectedItems>,
+    item: { kind?: string; lost?: string | undefined } = {},
+  ) =>
+    losesWords(
+      {
+        id: '',
+        kind: 'property-retired',
+        class: '',
+        subject: '',
+        accept: true,
+        says: '',
+        lost: 'Subtitle',
+        ...item,
+      } as Parameters<typeof losesWords>[0],
+      { ...NONE, ...some },
+    )
+  expect(said({})).toBe('No pages')
+  const does = { pages: { deleted: 2, edited: 2 } }
+  expect(said({ pages: 12, does })).toBe('12 pages lose their subtitle, 2 edited, 2 deleted')
+  expect(said({ pages: 31, does }, { kind: 'language-values-dropped', lost: 'Italian' })).toBe(
+    '31 pages lose Italian, 2 edited, 2 deleted',
+  )
+  expect(
+    said({ pages: 6, does: { pages: { deleted: 1 } } }, { kind: 'type-retired', lost: undefined }),
+  ).toBe('6 pages lose their type, 1 deleted')
+  expect(said({ pages: 1 }, { lost: 'SEO title' })).toBe('1 page loses its SEO title')
+  expect(said({ pages: 2, media: 1, does: { media: { 'taken-down': 1 } } })).toBe(
+    '2 pages lose their subtitle. 1 media item loses its subtitle, 1 taken down',
+  )
+  expect(said({ members: 2, libraryItems: 1 }, { kind: 'property-editor-changed' })).toBe(
+    '2 members may lose their subtitle. 1 Library item may lose its subtitle',
   )
 })

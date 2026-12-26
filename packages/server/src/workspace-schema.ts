@@ -27,7 +27,6 @@ import { ACTIONS_DIR, MIDDLEWARE_DIR, ROUTES_DIR } from '@crombolo/common'
 import { type MergeUndo, valueHash } from '@crombolo/content'
 import { CHANGE_CLASSES, costlier, isMemberTypeBefore, oldLayoutFolder } from '@crombolo/core'
 import {
-  type AffectedItems,
   appendCacheInstruction,
   type ChangeItemInput,
   ContentTypeRepository,
@@ -120,7 +119,7 @@ import { reconcileSiteFiles } from './site-files.ts'
 import { readTurnedOff, siteMiddlewareNow } from './site-middleware.ts'
 import { routesBeside, siteRoutesNow } from './site-routes.ts'
 import { tableRowsLeftOut, tableRowsRefusal } from './table-rows-files.ts'
-import { withLosses } from './workspace-losses.ts'
+import { type Costed, withLosses } from './workspace-losses.ts'
 import { mergeTurnedOff, readWorkspaceTurned, workspaceOff } from './workspace-middleware-switch.ts'
 import {
   fileAnswered,
@@ -159,7 +158,7 @@ export interface FileMergePlan {
   /** The greatest class of the workspace's changes to definitions, which the version moves by. */
   change: ChangeClass
   /** Each item of the change against Main now, with how many it takes something from (stories 382, 832). */
-  items: Array<ChangeItem & Partial<AffectedItems>>
+  items: Array<Costed<ChangeItem>>
   /** Main's text of each written file before the merge, for the change it records (story 381). */
   befores: Record<string, string | null>
   /** Story 604: the pages the merge deletes, by key. */
@@ -1045,6 +1044,7 @@ export function createWorkspaceSchema(
     const costed: FileMergePlan['items'] = await withLosses(
       handle,
       [...(await describeWrites(handle, writes, nowOf)).values()].flat(),
+      workspaceId,
     )
     for (const { path, count } of overwritten)
       costed.push({

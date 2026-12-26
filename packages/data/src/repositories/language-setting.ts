@@ -746,25 +746,84 @@ export async function holdingItems<T>(
   return media ? db.locks.withLock(Locks.MediaTree, items) : items()
 }
 
-/** Main's items holding different values of these properties in two languages or more, a row for each environment's. */
-export function losingLanguages(db: Db, propertyTypeIds: readonly number[]) {
-  const value = sql<string>`COALESCE(text_value, varchar_value, CAST(int_value AS TEXT), CAST(decimal_value AS TEXT), CAST(date_value AS TEXT))`
+/** What Main's items hold as last saved. */
+export const currentValues = (db: Db) =>
+  db.q
+    .selectFrom('property_value as pv')
+    .where('pv.is_current', '=', db.dialect.boolValue(true) as boolean)
+    .where('pv.workspace_id', 'is', null)
+
+/**
+ * What Main's live pages and Library items show visitors: the latest row of each value up to what
+ * is published, shared or in its language (`publishedValueRows`).
+ */
+export function liveValues(db: Db) {
+  const yes = db.dialect.boolValue(true) as boolean
+  const no = db.dialect.boolValue(false) as boolean
+  const published = sql<number>`CASE WHEN pv.language_id IS NULL THEN cv.id ELSE dcv.published_event_id END`
   return db.q
-    .selectFrom('property_value')
-    .select(['node_id', 'property_type_id'])
-    .where('property_type_id', 'in', propertyTypeIds)
-    .where('is_current', '=', db.dialect.boolValue(true) as boolean)
-    .where('workspace_id', 'is', null)
-    .where('language_id', 'is not', null)
+    .selectFrom('property_value as pv')
+    .innerJoin('node as pn', 'pn.id', 'pv.node_id')
+    .innerJoin('document as pd', 'pd.node_id', 'pv.node_id')
+    .innerJoin('content_version as cv', 'cv.node_id', 'pv.node_id')
+    .innerJoin('document_version as dv', 'dv.id', 'cv.id')
+    .leftJoin('document_culture_variation as dcv', (join) =>
+      join
+        .onRef('dcv.node_id', '=', 'pv.node_id')
+        .onRef('dcv.language_id', '=', 'pv.language_id')
+        .on('dcv.published', '=', yes),
+    )
+    .where('pn.trashed', '=', no)
+    .where('pd.published', '=', yes)
+    .where('dv.published', '=', yes)
+    .where('pv.workspace_id', 'is', null)
+    .whereRef('pv.event_id', '<=', published)
+    .where((eb) =>
+      eb.not(
+        eb.exists(
+          eb
+            .selectFrom('property_value as later')
+            .select('later.id')
+            .whereRef('later.node_id', '=', 'pv.node_id')
+            .whereRef('later.property_type_id', '=', 'pv.property_type_id')
+            .where('later.workspace_id', 'is', null)
+            .where(sql<boolean>`COALESCE(later.language_id, 0) = COALESCE(pv.language_id, 0)`)
+            .where(sql<boolean>`COALESCE(later.segment, '') = COALESCE(pv.segment, '')`)
+            .where(sql<boolean>`COALESCE(later.environment, '') = COALESCE(pv.environment, '')`)
+            .whereRef('later.event_id', '<=', published)
+            .where((or) =>
+              or.or([
+                or('later.event_id', '>', or.ref('pv.event_id')),
+                or.and([
+                  or('later.event_id', '=', or.ref('pv.event_id')),
+                  or('later.id', '>', or.ref('pv.id')),
+                ]),
+              ]),
+            ),
+        ),
+      ),
+    ) as unknown as ReturnType<typeof currentValues>
+}
+
+/** Main's items holding different values of these properties in two languages or more, a row for each environment's. */
+export function losingLanguages(
+  values: ReturnType<typeof currentValues>,
+  propertyTypeIds: readonly number[],
+) {
+  const value = sql<string>`COALESCE(pv.text_value, pv.varchar_value, CAST(pv.int_value AS TEXT), CAST(pv.decimal_value AS TEXT), CAST(pv.date_value AS TEXT))`
+  return values
+    .select(['pv.node_id', 'pv.property_type_id'])
+    .where('pv.property_type_id', 'in', propertyTypeIds)
+    .where('pv.language_id', 'is not', null)
     .where(value, 'is not', null)
-    .groupBy(['node_id', 'property_type_id', 'segment', 'environment'])
+    .groupBy(['pv.node_id', 'pv.property_type_id', 'pv.segment', 'pv.environment'])
     .having(sql<number>`COUNT(DISTINCT ${value})`, '>', 1)
 }
 
 /** How many items hold different values of a property in two languages or more: each keeps one. */
 export async function itemsLosingLanguages(db: Db, propertyTypeId: number): Promise<number> {
   const row = await db.q
-    .selectFrom(losingLanguages(db, [propertyTypeId]).as('items'))
+    .selectFrom(losingLanguages(currentValues(db), [propertyTypeId]).as('items'))
     .select(({ fn }) => fn.count<number>('node_id').distinct().as('n'))
     .executeTakeFirst()
   return Number(row?.n ?? 0)

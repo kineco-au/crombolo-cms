@@ -1,13 +1,13 @@
 /**
- * Story 832: how many of Main's items a change to its definitions takes something from, by kind,
- * and how many of those are live. Counted once for every change asked about: the items are read a
- * window of ids at a time, and the values holding blocks a few at a time. docs/schema-as-code.md,
- * "What a change costs".
+ * Story 832: which of Main's items a change to its definitions takes something from, and whether
+ * each is live. An item counts for its latest saved version or its live one (story 842). Read once
+ * for every change asked about: the items a window of ids at a time, and the values holding blocks
+ * a few at a time. docs/schema-as-code.md, "What a change costs".
  */
 import { BLOCK_EDITORS, blockValueOf, everyBlock, normaliseUuid, ObjectTypes } from '@crombolo/core'
 import type { Db } from '../database.ts'
 import { fromDbBool } from '../dialect.ts'
-import { losingLanguages } from './language-setting.ts'
+import { currentValues, liveValues, losingLanguages } from './language-setting.ts'
 
 /** What a change takes away; `losing`, only a language's or an environment's own value. */
 export type TakenAway =
@@ -23,6 +23,8 @@ export type TakenAway =
 
 /** Items in the recycle bin count, and are never live. */
 export interface AffectedItems {
+  /** What the workspace asked about does to them, by the kind of item. */
+  does?: Partial<Record<AffectedItem['counts'], Partial<Record<WorkspaceDoing, number>>>>
   pages: number
   livePages: number
   media: number
@@ -31,12 +33,64 @@ export interface AffectedItems {
   liveLibraryItems: number
 }
 
+/** One item a change takes something from; `path` is the ids from the root down to it. */
+export interface AffectedItem {
+  nodeId: number
+  counts: 'pages' | 'media' | 'members' | 'libraryItems'
+  live: boolean
+  path: string
+}
+
+/** What a workspace does to an item, the most telling of it where it does several. */
+export type WorkspaceDoing = 'new' | 'edited' | 'deleted' | 'moved' | 'taken-down'
+
+/**
+ * Story 842: what a workspace does to an item of Main's, by its place, those below a page it
+ * deletes included; undefined for one it leaves alone.
+ */
+export async function doingIn(
+  db: Db,
+  workspaceId: number,
+): Promise<(item: Pick<AffectedItem, 'nodeId' | 'path'>) => WorkspaceDoing | undefined> {
+  const done = new Map<number, WorkspaceDoing>()
+  const pending = await db.q
+    .selectFrom('workspace_pending')
+    .select(['node_id', 'kind'])
+    .where('workspace_id', '=', workspaceId)
+    .orderBy('id')
+    .execute()
+  const of = (...kinds: string[]) =>
+    pending.filter((p) => kinds.includes(String(p.kind))).map((p) => Number(p.node_id))
+  for (const id of of('move', 'sort')) done.set(id, 'moved')
+  for (const row of await db.q
+    .selectFrom('workspace_document')
+    .select(['node_id', 'created', 'published', 'base_published'])
+    .where('workspace_id', '=', workspaceId)
+    .execute()) {
+    const down =
+      row.base_published !== null && fromDbBool(row.base_published) && !fromDbBool(row.published)
+    done.set(Number(row.node_id), fromDbBool(row.created) ? 'new' : down ? 'taken-down' : 'edited')
+  }
+  const moved = new Set(of('move'))
+  const deleted = new Set(of('trash', 'delete'))
+  return ({ nodeId, path }) => {
+    if (deleted.has(nodeId)) return 'deleted'
+    if (
+      deleted.size > 0 &&
+      !moved.has(nodeId) &&
+      path.split(',').some((id) => deleted.has(Number(id)))
+    )
+      return 'deleted'
+    return done.get(nodeId)
+  }
+}
+
 const WINDOW = 10_000
 const BLOCK_VALUES = 200
 /** More things to look for than this, and every value holding blocks is read. */
 const MOST_SOUGHT = 50
 
-const KIND: Readonly<Record<string, 'pages' | 'media' | 'members' | 'libraryItems'>> = {
+const KIND: Readonly<Record<string, AffectedItem['counts']>> = {
   [ObjectTypes.Document]: 'pages',
   [ObjectTypes.Media]: 'media',
   [ObjectTypes.Member]: 'members',
@@ -109,11 +163,49 @@ async function definitionsOf(db: Db) {
   return { types, properties, dataTypes, carrying }
 }
 
-/** Each change's items; undefined where Main has nothing by that name, so it cannot be counted. */
+/** How many items each change affects; undefined where it cannot be counted. */
 export async function countAffected(
   db: Db,
   asked: readonly TakenAway[],
+  workspaceId?: number,
 ): Promise<Array<AffectedItems | undefined>> {
+  const counts = asked.map(
+    (): AffectedItems => ({
+      pages: 0,
+      livePages: 0,
+      media: 0,
+      members: 0,
+      libraryItems: 0,
+      liveLibraryItems: 0,
+    }),
+  )
+  const doingOf =
+    workspaceId === undefined || asked.length === 0 ? undefined : await doingIn(db, workspaceId)
+  const counted = await eachAffected(db, asked, (ask, item) => {
+    const count = counts[ask] as AffectedItems
+    count[item.counts]++
+    const doing = doingOf?.(item)
+    if (doing) {
+      count.does ??= {}
+      count.does[item.counts] ??= {}
+      const does = count.does[item.counts] as Partial<Record<WorkspaceDoing, number>>
+      does[doing] = (does[doing] ?? 0) + 1
+    }
+    if (item.live && item.counts === 'pages') count.livePages++
+    if (item.live && item.counts === 'libraryItems') count.liveLibraryItems++
+  })
+  return counts.map((count, ask) => (counted[ask] ? count : undefined))
+}
+
+/**
+ * Calls `found` for each item each change affects, once and in the order of their ids. False for a
+ * change naming what Main does not have, so it cannot be counted.
+ */
+export async function eachAffected(
+  db: Db,
+  asked: readonly TakenAway[],
+  found: (ask: number, item: AffectedItem) => void,
+): Promise<boolean[]> {
   if (asked.length === 0) return []
   const { types, properties, dataTypes, carrying } = await definitionsOf(db)
   const languages = asked.some((a) => a.what === 'language')
@@ -128,18 +220,18 @@ export async function countAffected(
   const inBlockLanguage: Asks<string> = new Map()
   const inBlocks = new Map<string, InBlock[]>()
 
-  const counts = asked.map((one, ask): AffectedItems | undefined => {
+  const counted = asked.map((one, ask): boolean => {
     const inBlocksOf = (typeId: number, aliases: string[], losing?: 'languages') => {
       for (const { key } of carrying(typeId))
         add(inBlocks, key, { ask, aliases: new Set(aliases), losing })
     }
     if (one.what === 'language') {
       const language = languages.find((l) => same(l.iso_code, one.language))
-      if (!language) return undefined
+      if (!language) return false
       add(inLanguage, Number(language.id), ask)
       add(inBlockLanguage, one.language.toLowerCase(), ask)
     } else if (one.what === 'data-type') {
-      if (!dataTypes.some((alias) => same(alias, one.dataType))) return undefined
+      if (!dataTypes.some((alias) => same(alias, one.dataType))) return false
       for (const p of properties) {
         if (p.retired || !same(p.dataType, one.dataType)) continue
         add(values, p.id, ask)
@@ -147,7 +239,7 @@ export async function countAffected(
       }
     } else {
       const type = types.find((t) => same(t.alias, one.type))
-      if (!type) return undefined
+      if (!type) return false
       const own = properties.filter((p) => p.typeId === type.id)
       if (one.what === 'type') {
         add(ofType, type.id, ask)
@@ -159,7 +251,7 @@ export async function countAffected(
         add(inBlocks, type.key, { ask, aliases: 'whole', losing: undefined })
       } else {
         const property = own.find((p) => same(p.alias, one.property))
-        if (!property) return undefined
+        if (!property) return false
         if (one.losing === 'environments') add(ownByEnvironment, property.id, ask)
         else if (one.losing === 'languages') {
           add(ownByLanguage, property.id, ask)
@@ -170,11 +262,11 @@ export async function countAffected(
         }
       }
     }
-    return { pages: 0, livePages: 0, media: 0, members: 0, libraryItems: 0, liveLibraryItems: 0 }
+    return true
   })
-  if (counts.every((c) => c === undefined)) return counts
+  if (!counted.includes(true)) return counted
 
-  const yes = db.dialect.boolValue(true) as boolean
+  const no = db.dialect.boolValue(false) as boolean
   const editors = new Map(
     properties.filter((p) => BLOCK_EDITORS.has(p.editor)).map((p) => [p.id, p.editor]),
   )
@@ -191,22 +283,18 @@ export async function countAffected(
   for (let from = 0; from <= last; from += WINDOW) {
     const to = from + WINDOW
     /** Each item found, and the changes that take something from it. */
-    const found = new Map<number, Set<number>>()
+    const taken = new Map<number, Set<number>>()
     const hit = (nodeId: unknown, asks: readonly number[] | undefined) => {
       if (!asks) return
       const id = Number(nodeId)
-      const held = found.get(id) ?? new Set<number>()
+      const held = taken.get(id) ?? new Set<number>()
       for (const ask of asks) held.add(ask)
-      found.set(id, held)
+      taken.set(id, held)
     }
-    /** Main's current values of these items; those that hold something. */
-    const current = () =>
-      db.q
-        .selectFrom('property_value as pv')
+    const holding = (q: ReturnType<typeof currentValues>) =>
+      q
         .where('pv.node_id', '>=', from)
         .where('pv.node_id', '<', to)
-        .where('pv.is_current', '=', yes)
-        .where('pv.workspace_id', 'is', null)
         .where((eb) =>
           eb.or([
             eb('pv.int_value', 'is not', null),
@@ -216,25 +304,32 @@ export async function countAffected(
             eb('pv.text_value', '<>', ''),
           ]),
         )
+    /** What these items hold now, and what the live ones still show that their drafts do not. */
+    const held = [
+      () => holding(currentValues(db)),
+      () => holding(liveValues(db)).where('pv.is_current', '=', no),
+    ]
 
     for (const [asks, own] of [
       [values, false],
       [ownByEnvironment, true],
     ] as const)
       if (asks.size > 0)
-        for (const row of await current()
-          .select(['pv.node_id', 'pv.property_type_id'])
-          .distinct()
-          .where('pv.property_type_id', 'in', [...asks.keys()])
-          .$if(own, (q) => q.where('pv.environment', 'is not', null))
-          .execute())
-          hit(row.node_id, asks.get(Number(row.property_type_id)))
+        for (const values of held)
+          for (const row of await values()
+            .select(['pv.node_id', 'pv.property_type_id'])
+            .distinct()
+            .where('pv.property_type_id', 'in', [...asks.keys()])
+            .$if(own, (q) => q.where('pv.environment', 'is not', null))
+            .execute())
+            hit(row.node_id, asks.get(Number(row.property_type_id)))
     if (ownByLanguage.size > 0)
-      for (const row of await losingLanguages(db, [...ownByLanguage.keys()])
-        .where('node_id', '>=', from)
-        .where('node_id', '<', to)
-        .execute())
-        hit(row.node_id, ownByLanguage.get(Number(row.property_type_id)))
+      for (const values of [currentValues(db), liveValues(db)])
+        for (const row of await losingLanguages(values, [...ownByLanguage.keys()])
+          .where('pv.node_id', '>=', from)
+          .where('pv.node_id', '<', to)
+          .execute())
+          hit(row.node_id, ownByLanguage.get(Number(row.property_type_id)))
     if (ofType.size > 0)
       for (const row of await db.q
         .selectFrom('content')
@@ -246,12 +341,13 @@ export async function countAffected(
         hit(row.node_id, ofType.get(Number(row.content_type_id)))
     if (inLanguage.size > 0) {
       const ids = [...inLanguage.keys()]
-      for (const row of await current()
-        .select(['pv.node_id', 'pv.language_id'])
-        .distinct()
-        .where('pv.language_id', 'in', ids)
-        .execute())
-        hit(row.node_id, inLanguage.get(Number(row.language_id)))
+      for (const values of held)
+        for (const row of await values()
+          .select(['pv.node_id', 'pv.language_id'])
+          .distinct()
+          .where('pv.language_id', 'in', ids)
+          .execute())
+          hit(row.node_id, inLanguage.get(Number(row.language_id)))
       for (const row of await db.q
         .selectFrom('document_culture_variation')
         .select(['node_id', 'language_id'])
@@ -262,18 +358,24 @@ export async function countAffected(
         hit(row.node_id, inLanguage.get(Number(row.language_id)))
     }
     if (sought.length > 0 && editors.size > 0) {
-      const rows = await current()
-        .select('pv.id')
-        .where('pv.property_type_id', 'in', [...editors.keys()])
-        .where('pv.text_value', 'is not', null)
-        .$if(sought.length <= MOST_SOUGHT, (q) =>
-          q.where((eb) =>
-            eb.or(
-              sought.map((s) => eb(eb.fn<string>('lower', ['pv.text_value']), 'like', `%${s}%`)),
-            ),
-          ),
+      const rows: Array<{ id: unknown }> = []
+      for (const values of held)
+        rows.push(
+          ...(await values()
+            .select('pv.id')
+            .where('pv.property_type_id', 'in', [...editors.keys()])
+            .where('pv.text_value', 'is not', null)
+            .$if(sought.length <= MOST_SOUGHT, (q) =>
+              q.where((eb) =>
+                eb.or(
+                  sought.map((s) =>
+                    eb(eb.fn<string>('lower', ['pv.text_value']), 'like', `%${s}%`),
+                  ),
+                ),
+              ),
+            )
+            .execute()),
         )
-        .execute()
       for (let i = 0; i < rows.length; i += BLOCK_VALUES) {
         for (const row of await db.q
           .selectFrom('property_value')
@@ -296,30 +398,27 @@ export async function countAffected(
         await giveWay()
       }
     }
-    if (found.size === 0) continue
+    if (taken.size === 0) continue
 
     for (const row of await db.q
       .selectFrom('node as n')
       .leftJoin('document as d', 'd.node_id', 'n.id')
-      .select(['n.id', 'n.node_object_type', 'n.trashed', 'd.published'])
+      .select(['n.id', 'n.node_object_type', 'n.trashed', 'n.path', 'd.published'])
       .where('n.id', '>=', from)
       .where('n.id', '<', to)
       .where('n.node_object_type', 'in', Object.keys(KIND))
+      .orderBy('n.id')
       .execute()) {
       const kind = KIND[normaliseUuid(String(row.node_object_type))]
       if (!kind) continue
       const live = !fromDbBool(row.trashed) && row.published !== null && fromDbBool(row.published)
-      for (const ask of found.get(Number(row.id)) ?? []) {
-        const count = counts[ask]
-        if (!count) continue
-        count[kind]++
-        if (live && kind === 'pages') count.livePages++
-        if (live && kind === 'libraryItems') count.liveLibraryItems++
-      }
+      const nodeId = Number(row.id)
+      for (const ask of taken.get(nodeId) ?? [])
+        if (counted[ask]) found(ask, { nodeId, counts: kind, live, path: String(row.path) })
     }
     await giveWay()
   }
-  return counts
+  return counted
 }
 
 /** The changes that take something from the blocks of one stored value. */
