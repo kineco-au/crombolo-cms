@@ -18,10 +18,7 @@ Accepted by the maintainer, 2026-12-26, from [the proposal](../../proposals/slac
 - **It comes ready to create:** *Connect* opens Slack with everything filled in, and what is left is to approve it, install it and paste its keys back.
   Written steps were thought too technical. The maintainer accepted what Slack's terms say of templates.
 - **The first version is notifications and approvals:** this story, `879` to `882` and `885`. Releases made in Slack, and comments answered there, are not in it.
-
-## To decide
-
-1. What a channel is shown unless someone changes it: names only, or names and notes.
+- **A channel is shown names only,** never a note, a reason or a comment, until whoever sets it up chooses otherwise.
 
 ## Plan
 
