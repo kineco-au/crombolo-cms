@@ -316,6 +316,7 @@ it.
 | `882` | A guide to Slack (0.117.0) | should | S | backlog | 881, 885 |
 | `885` | Slack tells of pages, form entries and problems (0.117.0) | should | M | backlog | 880, 883, 884 |
 | `891` | A picture added in a workspace can be moved and deleted there (0.116.0) | should | S | backlog | 890 |
+| `892` | Everything a workspace is meant to do is tried, for every type (0.116.0) | must | L | in progress | 375 |
 | `888` | A language a workspace removes is gone once it is published | should | M | ready | — |
 
 ### Epic T — Types and templates
