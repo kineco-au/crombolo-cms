@@ -1,6 +1,6 @@
-import { checkContent } from '@crombolo/server/content-commands'
 import { BaseCommand } from '../../base.ts'
-import { askedHere } from '../../support/asked.ts'
+import { contentSite } from '../../support/content-site.ts'
+import { profileFlags } from '../../support/remote.ts'
 
 /** Story 456: the stored pages whose blocks their next save would refuse, and where. */
 export default class ContentCheck extends BaseCommand {
@@ -13,6 +13,7 @@ export default class ContentCheck extends BaseCommand {
     '<%= config.bin %> content check',
     '<%= config.bin %> content check -o json',
   ]
+  static override flags = profileFlags
   static override access = 'site' as const
   static override section = ['site', 'library'] as const
   static override spec = {
@@ -50,8 +51,8 @@ export default class ContentCheck extends BaseCommand {
   } as const
 
   async run() {
-    await this.parse(ContentCheck)
-    const { items } = await checkContent(askedHere())
+    const { flags } = await this.parse(ContentCheck)
+    const { items } = await (await contentSite(this, flags)).checkContent({})
     if (items.length === 0) this.say('Every page’s blocks would be accepted on its next save.')
     for (const item of items) {
       this.say(`${item.kind === 'element' ? 'Library item' : 'Page'} "${item.name}" (${item.key})`)

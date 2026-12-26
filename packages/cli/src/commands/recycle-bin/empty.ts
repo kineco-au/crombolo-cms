@@ -1,16 +1,12 @@
-import {
-  type BinEmptied,
-  type BinPlan,
-  emptyBin,
-  planEmptyBin,
-} from '@crombolo/server/content-commands'
+import type { BinEmptied, BinPlan } from '@crombolo/server/content-commands'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { acceptFlag } from '../../support/accept.ts'
-import { askedHere } from '../../support/asked.ts'
+import { contentSite } from '../../support/content-site.ts'
 import { dryRun } from '../../support/flags.ts'
 import { confirm } from '../../support/prompt.ts'
 import { saying } from '../../support/refusals.ts'
+import { profileFlags } from '../../support/remote.ts'
 
 /** Deletes for good what is in the recycle bin: pages, media and their files. */
 export default class RecycleBinEmpty extends BaseCommand {
@@ -29,6 +25,7 @@ export default class RecycleBinEmpty extends BaseCommand {
     }),
     yes: Flags.boolean({ summary: "don't ask" }),
     'dry-run': dryRun,
+    ...profileFlags,
   }
   static override audit = {
     category: 'content',
@@ -66,7 +63,8 @@ export default class RecycleBinEmpty extends BaseCommand {
     const kinds = (['content', 'media'] as const).filter(
       (kind) => (!flags.content && !flags.media) || flags[kind],
     )
-    const asked = askedHere()
+    const site = await contentSite(this, flags)
+    this.auditedElsewhere = site.hosted !== undefined
     const list = ({ items, kept }: BinPlan) => {
       for (const item of items)
         this.say(
@@ -77,7 +75,7 @@ export default class RecycleBinEmpty extends BaseCommand {
     }
     const deleted = (gone: BinEmptied) => this.say(`  deleted  ${gone.deleted.length} item(s)`)
     const { items, kept } = await saying(
-      planEmptyBin(asked, { kinds, olderThan: flags['older-than'] }),
+      site.planEmptyBin({ kinds, olderThan: flags['older-than'] }),
       list,
       list,
     )
@@ -90,7 +88,11 @@ export default class RecycleBinEmpty extends BaseCommand {
       await confirm(`  Delete ${items.length} item(s) and everything below them, for good? [y/N]`, {
         bypass: '--yes',
       })
-    await saying(emptyBin(asked, { items }), deleted, deleted)
+    await saying(
+      site.emptyBin({ items: items.map(({ key, kind }) => ({ key, kind })) }),
+      deleted,
+      deleted,
+    )
     return { items, kept, changed: true }
   }
 }
