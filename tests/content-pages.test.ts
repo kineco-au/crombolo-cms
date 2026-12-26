@@ -528,15 +528,16 @@ export const pageBlocks = dataType({
       expect((await hosted('content', 'show', 'library:/Menus/Footer')).code).toBe(
         ERROR_KINDS.refused.exitCode,
       )
-      // Story 591: the schedule as here; clearing it is the hosted site's back office's.
+      // Story 591: the schedule as here, and cleared there (story 831).
       const offers = await hosted('content', 'show', '/Home/Offers', '-o', 'json')
       expect(offers.code, offers.err).toBe(0)
       expect(JSON.parse(offers.out).schedule).toEqual([
         { culture: null, publishAt: '2030-01-01T09:00:00.000Z', unpublishAt: null },
       ])
       const clear = await hosted('content', 'unschedule', '/Home/Offers')
-      expect(clear.code).toBe(ERROR_KINDS.refused.exitCode)
-      expect(clear.err).toContain('changed in its back office')
+      expect(clear.code, clear.err).toBe(0)
+      const cleared = await hosted('content', 'show', '/Home/Offers', '-o', 'json')
+      expect(JSON.parse(cleared.out).schedule).toEqual([])
     } finally {
       await listening.stop(true)
       await server.close()

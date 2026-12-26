@@ -178,8 +178,9 @@ describe('crombolo mcp --profile, on a hosted site', () => {
       const names = (await client.listTools()).tools.map((tool) => tool.name)
       expect(names).toContain('audit_list')
       expect(names).toContain('content_publish')
-      // Made in the folder it runs in, never on a hosted site.
-      expect(names).not.toContain('content_new')
+      expect(names).toContain('content_new')
+      // It writes this folder's content files, never a hosted site's.
+      expect(names).not.toContain('content_export')
       const audit = await client.callTool({ name: 'audit_list', arguments: { limit: 5 } })
       expect(audit.isError, JSON.stringify(audit.content)).toBeFalsy()
       expect(audit.structuredContent).toHaveProperty('items')

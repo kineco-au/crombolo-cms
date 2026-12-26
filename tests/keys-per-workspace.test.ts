@@ -31,6 +31,10 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
     count: 2,
     why: 'the File type and its body: every copy, which ships with the same wording',
   },
+  'packages/server/src/content-commands/made.ts': {
+    count: 1,
+    why: 'whether a key is taken anywhere: refused where more than one row has it, and the one is read again in its own workspace',
+  },
   'packages/server/src/media-history.ts': {
     count: 1,
     why: "a media item's files over time: Main's values, and those of the workspace asking",
