@@ -42,7 +42,7 @@ export const LOCAL_LOGIN_OPERATIONS: ReadonlySet<string> = new Set([
  * Aliases arrive either bare or as manifest aliases depending on where they were
  * read, so every check goes through this rather than comparing what it was given.
  */
-export const sectionsOf = (principal: Principal): Set<string> =>
+export const sectionsOf = (principal: Pick<Principal, 'allowedSections'>): Set<string> =>
   new Set(principal.allowedSections.map(sectionKey))
 
 /**

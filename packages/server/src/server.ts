@@ -7066,6 +7066,16 @@ export async function createServer(
       const managed = usersManaged(config)
       const template = managed ? config.users.managedAt : undefined
       const key = new URL(request.url).searchParams.get('user')
+      // Story 857: which of these people the caller may change the sign-in of.
+      const asked = new URL(request.url).searchParams.getAll('signIn').slice(0, 200)
+      if (asked.length > 0) {
+        const users = managementDeps.userManagement
+        const signIn: string[] = []
+        if (hasSection(principal, 'users'))
+          for (const one of asked)
+            if (await users?.mayChangeSignIn?.(principal, one).catch(() => false)) signIn.push(one)
+        return Response.json({ signIn })
+      }
       // Story 405: whether User Groups is the directory's, where each group is defined, and
       // which of its start nodes wait for their items.
       const groupsAreManaged = groupsManaged(config)

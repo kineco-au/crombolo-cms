@@ -117,6 +117,7 @@ export async function openPeople(config: CromboloConfig): Promise<People> {
   const rights = handoverFor(db, config)
   const { users, groups } = createUserPorts(db, {
     handover: rights.handover,
+    auditSource: 'cli',
     config: {
       ...config,
       // Captured, not sent: the command prints it, for a site with no e-mail.

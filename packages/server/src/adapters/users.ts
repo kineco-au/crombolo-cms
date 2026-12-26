@@ -41,6 +41,8 @@ import {
   sectionName,
 } from '@crombolo/core'
 import {
+  type AuditEntryInput,
+  type AuditSource,
   type Db,
   DbDate,
   ExternalLoginRepository,
@@ -56,11 +58,13 @@ import {
 } from '@crombolo/data'
 import type { SchemaUserGroup } from '@crombolo/schema'
 import { loadAccess } from '../access.ts'
+import { hasAllThatUserHas } from '../access-compared.ts'
 import { type CromboloConfig, groupsManaged, type UsersSetting } from '../config.ts'
 import { managedUserPorts } from '../managed-users.ts'
 import type { MediaFileStore } from '../media-files.ts'
 import { accountUses, serviceAccountUses } from '../service-accounts.ts'
 import type { WorkspaceHandover } from '../workspace-handover.ts'
+import { recordAudit } from './audit.ts'
 
 const INVITE_HOURS = 72
 const RESET_HOURS = 24
@@ -139,6 +143,8 @@ export interface UserPortOptions {
   onPagePermissionsChanged?: (principal: Principal, nodeKeys: string[]) => void | Promise<void>
   /** Story 682: hands open workspaces over as a change takes their owner's rights away. */
   handover?: () => WorkspaceHandover | undefined
+  /** Where a refusal's audit entry says it came from; `request` unless given. */
+  auditSource?: AuditSource
 }
 
 type UserPorts = { users: UserPort; groups: UserGroupPort; userData: UserDataPort }
@@ -149,7 +155,7 @@ type UserPorts = { users: UserPort; groups: UserGroupPort; userData: UserDataPor
  * database (ending sessions, notifying, writing a group's file) only once it has been kept.
  */
 export function createUserPorts(db: Db, options: UserPortOptions): UserPorts {
-  const ports = buildUserPorts(db, options)
+  const ports = buildUserPorts(db, options, (entry) => recordAudit(db, entry))
   const { handover } = options
   if (!handover) return ports
   const directories = new Set([
@@ -172,6 +178,7 @@ export function createUserPorts(db: Db, options: UserPortOptions): UserPorts {
     // A directory keeping people's groups has nobody to ask: the last approval checks (story 665).
     if (!handing || (principal.viaClient && directories.has(principal.viaClient))) return run(ports)
     const later: Array<() => void | Promise<void>> = []
+    const refusals: AuditEntryInput[] = []
     const declared = options.declaredGroups
     const deferred: UserPortOptions = {
       ...options,
@@ -200,10 +207,17 @@ export function createUserPorts(db: Db, options: UserPortOptions): UserPorts {
       by: principal,
       people: await people(),
       newOwner: asked?.newOwner,
-      apply: (tx) => run(buildUserPorts(tx, deferred)),
+      apply: (tx) =>
+        run(
+          buildUserPorts(tx, deferred, async (entry) => {
+            refusals.push(entry)
+          }),
+        ),
       made: (status) => status === 'Success',
     })
     if (result === 'Success') for (const effect of later) await effect()
+    // Its transaction was undone, so a refusal is written once that is over.
+    if (refusals.length > 0) await recordAudit(db, refusals)
     return result
   }
   const { users, groups } = ports
@@ -262,7 +276,11 @@ export function createUserPorts(db: Db, options: UserPortOptions): UserPorts {
   }
 }
 
-function buildUserPorts(db: Db, options: UserPortOptions): UserPorts {
+function buildUserPorts(
+  db: Db,
+  options: UserPortOptions,
+  audit: (entry: AuditEntryInput) => Promise<void>,
+): UserPorts {
   const users = new UserRepository(db)
   const groups = new UserGroupRepository(db)
   const { config, nodes } = options
@@ -278,6 +296,39 @@ function buildUserPorts(db: Db, options: UserPortOptions): UserPorts {
     if (principal.isAdmin) return true
     const admin = await adminKey()
     return !targets.some((t) => isAdmin(t, admin) || t.kind === 'Api')
+  }
+
+  /** Story 857: whether the caller has everything this user has, or keeps the site's users. */
+  const mayChangeSignIn = async (principal: Principal, user: UserRecord) =>
+    principal.isAdmin ||
+    (principal.viaClient !== undefined &&
+      (config.users?.managedBy ?? []).includes(principal.viaClient)) ||
+    (await hasAllThatUserHas(db, nodes, principal, user.id))
+
+  /** The status a change to how a user signs in is refused with, once the audit log has it. */
+  const signInRefusal = async (
+    principal: Principal,
+    user: UserRecord,
+    tried: string,
+  ): Promise<'Forbidden' | 'HasMoreAccess' | undefined> => {
+    const refused = !(await mayActOn(principal, [user]))
+      ? 'Forbidden'
+      : (await mayChangeSignIn(principal, user))
+        ? undefined
+        : 'HasMoreAccess'
+    if (refused)
+      await audit({
+        category: 'user',
+        action: 'SignInChangeRefused',
+        source: options.auditSource ?? 'request',
+        userKey: principal.id,
+        userName: principal.name,
+        entityType: 'User',
+        entityKey: user.key,
+        entityName: user.name,
+        detail: tried,
+      })
+    return refused
   }
 
   /** Story 433: what the accounts' client ids are used for, from the config. */
@@ -546,7 +597,8 @@ function buildUserPorts(db: Db, options: UserPortOptions): UserPorts {
     async resendInvite(principal, key, message) {
       const user = await users.byKey(key)
       if (!user) return 'UserNotFound'
-      if (!(await mayActOn(principal, [user]))) return 'Forbidden'
+      const refused = await signInRefusal(principal, user, 'Send the invitation again')
+      if (refused) return refused
       if (userState(user) !== 'Invited') return 'NotInInviteState'
       return (await sendLink(user, 'invite', message)) ? 'Success' : 'CannotInvite'
     },
@@ -575,7 +627,14 @@ function buildUserPorts(db: Db, options: UserPortOptions): UserPorts {
     async update(principal, key, input) {
       const user = await users.byKey(key)
       if (!user) return 'UserNotFound'
-      if (!(await mayActOn(principal, [user]))) return 'Forbidden'
+      const identity = [
+        ...(input.email !== user.email ? ['e-mail address'] : []),
+        ...(input.userName !== user.userName ? ['user name'] : []),
+      ]
+      if (identity.length > 0) {
+        const refused = await signInRefusal(principal, user, `Change the ${identity.join(' and ')}`)
+        if (refused) return refused
+      } else if (!(await mayActOn(principal, [user]))) return 'Forbidden'
       const valid = await validateIdentity(input, user)
       if (valid !== 'Success') return valid
       if (input.languageIsoCode && !ISO_CODE.test(input.languageIsoCode)) return 'InvalidIsoCode'
@@ -651,8 +710,11 @@ function buildUserPorts(db: Db, options: UserPortOptions): UserPorts {
     async changePassword(principal, key, newPassword, oldPassword) {
       const user = await users.byKey(key)
       if (!user) return 'UserNotFound'
-      if (!(await mayActOn(principal, [user]))) return 'Forbidden'
       const self = user.key === normaliseUuid(principal.id)
+      const refused = self
+        ? !(await mayActOn(principal, [user])) && ('Forbidden' as const)
+        : await signInRefusal(principal, user, 'Set the password')
+      if (refused) return refused
       if (self) {
         if (!oldPassword) return 'SelfOldPasswordRequired'
         if (!(await verifyPassword(oldPassword, await users.passwordHash(user.key))))
@@ -667,11 +729,24 @@ function buildUserPorts(db: Db, options: UserPortOptions): UserPorts {
     async resetPassword(principal, key) {
       const user = await users.byKey(key)
       if (!user) return { status: 'UserNotFound' }
-      if (!(await mayActOn(principal, [user]))) return { status: 'Forbidden' }
+      const refused = await signInRefusal(principal, user, 'Reset the password')
+      if (refused) return { status: refused }
       const password = generateUserPassword()
       await setPassword(user, password)
       if (user.key !== normaliseUuid(principal.id)) await options.endSessions(user.id)
       return { status: 'Success', value: password }
+    },
+
+    async mayManage(principal, key) {
+      const user = await users.byKey(key)
+      if (!user) return 'UserNotFound'
+      return (await signInRefusal(principal, user, 'Reset two-factor sign-in')) ?? 'Success'
+    },
+
+    async mayChangeSignIn(principal, key) {
+      const user = await users.byKey(key)
+      if (!user || !(await mayActOn(principal, [user]))) return false
+      return mayChangeSignIn(principal, user)
     },
 
     async setAvatar(principal, key, temporaryFileId) {

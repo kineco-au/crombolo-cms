@@ -50,6 +50,8 @@ export type UserStatus =
   | 'ManagedOutside'
   /** Crombolo: the config names the service account, so taking it away stops something (story 433). */
   | 'ServiceAccountInUse'
+  /** Crombolo: how they sign in, asked by someone without everything they have (story 857). */
+  | 'HasMoreAccess'
 
 export type UserOrder =
   | 'UserName'
@@ -193,6 +195,8 @@ export interface UserPort {
   ): Promise<UserStatus>
   /** Whether the caller may manage this user's sign-in, such as resetting their two-factor (story 389). */
   mayManage?(principal: Principal, key: string): Promise<UserStatus>
+  /** Whether the caller could change how this user signs in; only asking, so nothing is audited (story 857). */
+  mayChangeSignIn?(principal: Principal, key: string): Promise<boolean>
   /** A generated password, which the backoffice shows once. */
   resetPassword(principal: Principal, key: string): Promise<Result<string>>
   setAvatar(principal: Principal, key: string, temporaryFileId: string): Promise<UserStatus>

@@ -110,6 +110,11 @@ const USER_PROBLEMS: Partial<Record<UserStatus, [number, string, string]>> = {
     'Only an administrator can do this',
     'Only an administrator can give an API user a secret.',
   ],
+  HasMoreAccess: [
+    403,
+    'Only an administrator can do this',
+    "They have access you don't, so only an administrator can change how they sign in.",
+  ],
   ServiceAccountInUse: [
     409,
     'The service account is in use',
@@ -624,12 +629,13 @@ function registerUsers(router: ManagementApiRouter, users: UserPort): void {
   router.handle('DeleteUserById2faByProviderName', async (ctx) => {
     const provider = provided(ctx)
     if (!provider) return noProvider()
-    // Who may manage this user, by the same rule every user operation follows.
-    const found = await users.get(me(ctx), ctx.params.id as string)
-    if (found.status !== 'Success') return status(found.status)
-    const may = (await users.mayManage?.(me(ctx), ctx.params.id as string)) ?? 'Success'
+    // By the rule every change to how someone signs in follows (story 857).
+    const key = ctx.params.id as string
+    const may = users.mayManage
+      ? await users.mayManage(me(ctx), key)
+      : (await users.get(me(ctx), key)).status
     if (may !== 'Success') return status(may)
-    await provider.reset(ctx.params.id as string)
+    await provider.reset(key)
     return ok()
   })
   router.handle('GetUserCurrentLoginProviders', async (ctx) =>

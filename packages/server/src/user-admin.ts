@@ -104,6 +104,10 @@ const REFUSALS: Partial<Record<UserStatus | UserGroupStatus, [UserAdminKind, str
     'Your own password is changed in your profile in the back office, which asks for the old one.',
   ],
   Forbidden: ['refused', "Only an administrator can change an administrator's account."],
+  HasMoreAccess: [
+    'refused',
+    "They have access you don't, so only an administrator can change how they sign in.",
+  ],
   NotGroupOwner: ['refused', 'You can only add people to, or take them out of, groups you own.'],
   AdminGroupCannotBeEmpty: ['refused', 'That would leave the site with no administrator.'],
   CannotDeleteSelf: ['refused', "You can't remove yourself."],
@@ -310,8 +314,6 @@ export async function changeUser(
   const users = new UserRepository(ports.db)
   const user = await users.byKey(key)
   if (!user) throw new UserAdminError('not_found', 'There is no such user.')
-  const seen = await ports.users.get(principal, user.key)
-  check(seen.status)
   const adding = await Promise.all((change.addGroups ?? []).map((a) => groupKeyOf(ports.db, a)))
   const removing = new Set(
     await Promise.all((change.removeGroups ?? []).map((a) => groupKeyOf(ports.db, a))),
@@ -344,7 +346,10 @@ export async function changeUser(
       : []),
   ]
   const aliases = await groupAliases(ports.db)
-  if (changed.length === 0) return { user: summaryOf(user, aliases), changed }
+  if (changed.length === 0) {
+    check((await ports.users.get(principal, user.key)).status)
+    return { user: summaryOf(user, aliases), changed }
+  }
   check(
     await ports.users.update(
       principal,

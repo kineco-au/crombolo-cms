@@ -1067,7 +1067,11 @@ describe('who may do what', () => {
     expect((await giving(other.key, [GROUPS.editor, GROUPS.writer])).status).toBe(200)
     expect((await giving(other.key, [GROUPS.writer])).status).toBe(403)
     expect((await giving(other.key, [GROUPS.editor])).status).toBe(200)
+    // Story 857: an editor has Media, which the manager does not
     expect((await manager.client.post(`${V1}/user/${other.key}/reset-password`, {})).status).toBe(
+      403,
+    )
+    expect((await manager.client.post(`${V1}/user/${writer.key}/reset-password`, {})).status).toBe(
       200,
     )
 

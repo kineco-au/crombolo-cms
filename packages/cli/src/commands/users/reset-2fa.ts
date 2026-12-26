@@ -41,9 +41,13 @@ export default class UsersReset2fa extends BaseCommand {
     try {
       const user = await userNamed(people, args.user)
       this.auditKey = user.key
-      // As the person signed in: only an administrator may reset an administrator's.
-      checkStatus((await people.users.get(actingPrincipal(), user.key)).status)
-      checkStatus((await people.users.mayManage?.(actingPrincipal(), user.key)) ?? 'Success')
+      // As the person signed in: someone who has everything they have, or an administrator.
+      const by = actingPrincipal()
+      checkStatus(
+        people.users.mayManage
+          ? await people.users.mayManage(by, user.key)
+          : (await people.users.get(by, user.key)).status,
+      )
       const removed = await people.twoFactor.providers(user.key)
       await people.twoFactor.reset(user.key)
       this.say(
