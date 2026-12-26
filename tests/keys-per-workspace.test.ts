@@ -97,7 +97,10 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
     count: 2,
     why: "Main's first (byNodeKey); Main's media type (itemAccess)",
   },
-  'packages/data/src/repositories/media-listing.ts': { count: 1, why: "Main's media type" },
+  'packages/data/src/repositories/media-listing.ts': {
+    count: 2,
+    why: "Main's media type; the workspace's own, and Main's it has no copy of",
+  },
   'packages/data/src/repositories/members.ts': {
     count: 2,
     why: 'members are never workspace-made',
@@ -131,10 +134,6 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
   'packages/data/src/search.ts': { count: 1, why: 'checks a hit still exists; either row will do' },
   'packages/schema/src/check.ts': { count: 2, why: 'types' },
   'packages/schema/src/sync.ts': { count: 1, why: 'types' },
-  'packages/server/src/access.ts': {
-    count: 3,
-    why: "Main's object types (byKeys); Main's first (descendants); the workspace's own (workspaceDocumentChain)",
-  },
   'packages/server/src/adapters/search-index.ts': { count: 1, why: "Main's first" },
   'packages/server/src/adapters/blueprints.ts': { count: 1, why: 'a content type' },
   'packages/server/src/adapters/content.ts': { count: 1, why: 'a type folder' },
