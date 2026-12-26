@@ -475,7 +475,7 @@ export function createMediaSource(
 
 /**
  * A workspace's site, which holds each page as last saved there, with those it saved and does not
- * publish: what an app previewing in the workspace reads (story 827).
+ * publish and any above them: what an app previewing in the workspace reads (story 827).
  */
 export function createWorkspaceDraftSource(
   db: Db,
@@ -484,14 +484,30 @@ export function createWorkspaceDraftSource(
   const site = createPublishedContentSource(db, options)
   return {
     ...site,
+    withSnapshot: (fn) =>
+      db.readSnapshot(async (reader) => {
+        const checkpoint = await latestCheckpoint(reader)
+        const { withSnapshot: _, ...within } = createWorkspaceDraftSource(reader, options)
+        return fn(within, checkpoint)
+      }),
     async loadPublished() {
       const nodes = await site.loadPublished()
-      const there = new Set(nodes.map(({ key }) => key.toLowerCase()))
+      const there = new Set(nodes.map(({ id }) => id))
       const saved = await db.q
         .selectFrom('workspace_document as wd')
         .innerJoin('node as n', 'n.id', 'wd.node_id')
-        .select('n.unique_id')
+        .select('n.path')
         .where('wd.workspace_id', '=', options.workspace)
+        .execute()
+      // With those above each, which it has no address without.
+      const missing = [
+        ...new Set(saved.flatMap(({ path }) => String(path).split(',').map(Number))),
+      ].filter((id) => id > 0 && !there.has(id))
+      if (missing.length === 0) return nodes
+      const drafts = await db.q
+        .selectFrom('node as n')
+        .select('n.unique_id')
+        .where('n.id', 'in', missing)
         .where('n.trashed', '=', db.dialect.boolValue(false) as boolean)
         .where((eb) =>
           eb.not(
@@ -506,8 +522,7 @@ export function createWorkspaceDraftSource(
           ),
         )
         .execute()
-      for (const row of saved) {
-        if (there.has(String(row.unique_id).toLowerCase())) continue
+      for (const row of drafts) {
         const draft = await loadDraftNode(db, String(row.unique_id), options)
         if (draft) nodes.push(draft)
       }
