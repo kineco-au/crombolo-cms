@@ -28,7 +28,7 @@ A group's areas are the places of the back office its people open. Each has one 
 | Data | `data` | `Crombolo.Section.Data` | The site's own tables and its extensions', to read |
 | Releases | `releases` | `Crombolo.Section.Releases` | Workspaces that go live together, where workspaces are on |
 | Settings | `settings` | `Umb.Section.Settings` | Redirects, logs, webhooks, extensions and the site's other tools |
-| Users | `users` | `Umb.Section.Users` | The people who use the back office, and their groups |
+| Users | `users` | `Umb.Section.Users` | The people who use the back office, and their groups; see "Changing how someone signs in" |
 
 `Umb.*` aliases are Umbraco's, and stay as its client knows them. The back office's own
 Components tab is opened by Types and forms and by Code, each showing its part.
@@ -134,6 +134,32 @@ administrator's alone, whatever a group holds: a site's own code (`site/`), its
 `schema/schema.ts`, user groups declared in `schema/user-groups/`, and the rows of the
 site's own tables outside a staged change. A CI job is never an administrator: its trust
 rule may not name Administrators (story `655`).
+
+### Changing how someone signs in
+
+*Users* alone lets a person see the people who use the back office, change their name, photo and
+language, and disable, enable, unlock and remove them. Changing how someone signs in would let them
+sign in as that person, so it needs everything that person has (story `857`):
+
+- **What it covers:** setting or resetting their password, changing their e-mail address or user name,
+  resetting their two-factor, and sending their invitation again.
+- **What is compared:** what their groups give them, against what yours give you: areas, permissions,
+  languages, start nodes, page exceptions and protected fields, and also the groups they may add people
+  to, the workflow stages they approve and whether they see sensitive data. What can't be compared
+  counts as something you lack.
+- **Who else may:** an administrator, and a client named in `users.managedBy`. Only an administrator
+  changes another administrator.
+- **Asking with less:** a token, or *View as*, is held to what it has, not to what the person behind it
+  has. A CI job may do none of it.
+
+It is the same in the back office, which does not offer what would be refused, in the Management API,
+from the command line and on a live site changed from another copy. Importing a users file, and undoing
+an import, are an administrator's alone. A refused attempt is in the audit log as `SignInChangeRefused`.
+
+A person who has forgotten their password uses *Forgot password*, and only they get the link. On a site
+that sends no e-mail, an administrator resets it.
+
+The comparison is `coversAccess` in `packages/server/src/access-compared.ts`.
 
 ### A CI job's
 

@@ -13,6 +13,23 @@ point at `docs/stories/`.
   *All languages*, not only under the pointer. In a type's design, each property that varies says *Varies by language*. An
   item with no name in the language ends its breadcrumb with its default language's name, in brackets. No migration.
 
+### Security
+
+- **Looking after users no longer lets someone sign in as them (857).** Someone with *Users* who was not an administrator could
+  set or reset the password of anyone but an administrator or a service account, change their e-mail address or user name, reset
+  their two-factor or send their invitation again, and so sign in as a person with more access than they have: with *Code*, for
+  one, which runs on the server. Each now needs everything that person has, or an administrator. It is refused in the back
+  office, which no longer offers it, in the Management API (`403`, `HasMoreAccess`), by `crombolo users reset-password`,
+  `reset-2fa` and `update`, and on a live site changed from another copy. A refused attempt is in the audit log, naming who
+  tried and whose account. A client in `users.managedBy` goes on as before. No migration. `docs/permissions.md`, "Changing how
+  someone signs in".
+
+  *Upgrading:* a help desk group, with *Users* and little else, can no longer reset the password or two-factor of anyone with
+  more than it has, change their e-mail address, or send their invitation again. It still sees them, changes their name and
+  language, and disables, enables, unlocks and removes them. People reset their own password with *Forgot password*; where the
+  site sends no e-mail, and for a lost authenticator, an administrator does it. To see whether *Users* was used this way, look
+  in the audit log for *Reset password* and *Changed password* by people who are not administrators.
+
 ## v0.113.1 — 2026-12-26
 
 Tried beside 0.113.0 and 0.112.0.

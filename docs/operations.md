@@ -1230,6 +1230,9 @@ own, and is refused `users groups new|update|remove`, which are an administrator
 
 `<who>` is an e-mail address, a username or a key, in any case.
 
+`reset-password`, `reset-2fa`, and `update` with a new e-mail address are refused to someone without
+everything that person has (story 857, `docs/permissions.md`, "Changing how someone signs in").
+
 **Nobody leaves the site without an administrator** (story 356). The user ports refuse a
 change, a group change or a removal that would leave the admin group empty, so the back
 office refuses it too, as it already refused taking the last person out of the group from

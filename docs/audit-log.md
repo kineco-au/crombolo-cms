@@ -91,6 +91,10 @@ previews, temporary uploads, a user's own UI state.
 - **Anonymous writes record their user.** A password reset by e-mailed link,
   or an accepted invitation, names the user it was for as the one who acted.
 
+**A refused change to how someone signs in** (story 857) is `SignInChangeRefused` on a `User`, in
+`user`: who tried, whose account, and what was tried in `detail`. The user ports write it, so the
+back office, the command line and another copy of the site are recorded alike.
+
 **Crombolo's own endpoints.** These are the schema import, source control,
 search and sharing settings, bundles and forms, which the contract does not
 cover. A successful write to any `<backoffice>/crombolo/api/…` path writes an
