@@ -428,6 +428,20 @@ export const card = blockType({
     expect(moved).not.toContain('lose their template')
   }, 30_000)
 
+  test('published at once it is not, until what it takes away is accepted', async () => {
+    const s = await site({ config: { mainWorkspaceOnly: true } })
+    const staged = await s.apply(await deployment(s.h, without(OLD_ROUTE)), {
+      toMain: true,
+      deleteFiles: [sent(OLD_ROUTE)],
+    })
+    expect(staged.status, JSON.stringify(staged.body)).toBe(200)
+    expect(JSON.stringify(staged.body.notSent)).toContain('/api/old')
+    expect(existsSync(join(s.root, OLD_ROUTE))).toBe(true)
+    const done = await s.publish(staged.body.workspace?.key as string, ['route-removed'])
+    expect(done.status, done.says).toBe(200)
+    expect(existsSync(join(s.root, OLD_ROUTE))).toBe(false)
+  }, 30_000)
+
   test('it needs what an import of code needs, and never goes past the workflows', async () => {
     const s = await site()
     const bytes = await deployment(s.h, (files) => files.clear())

@@ -679,7 +679,8 @@ sender sends the workspace without accepting it; a conflict or a refusal still s
 
 - **What is listed.** Each has an `id` (`property-retired:page.subtitle`), a `title` ("Subtitle removed from Article")
   and what goes with it, `loses` ("12 pages lose their subtitle, 2 edited, 2 deleted", or "No pages"). A page the workspace
-  deletes is decided with its own row where a workflow asked covers it, and is listed here where none does.
+  deletes is decided with its own row where a workflow asked covers it, and is listed here where none does. A type's
+  template deleted, with nothing left to draw the type, says "12 pages lose their template, 9 live" (story `837`).
 - **Approve waits** until each is accepted: *N still to accept* (`409`), from the Inbox, the command line and the remote
   protocol. Any approver the request waits on may accept or reject any of them, whichever workflow covers it, or none.
 - **Accepted once.** Later stages and the other workflows see who accepted it and when, and are not asked again. It

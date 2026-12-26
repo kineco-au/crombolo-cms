@@ -500,6 +500,48 @@ before. The command's text and `-o json` name the workspace and request (`worksp
 `request`), and say whether it was published (`publishedToMain: { changeId }`) or left (`notSent`). Code
 stages with `importStager` from `@crombolo/cli`, passed as `contentImport`'s `stage`; a host with a server passes it to both, as `contentImport`'s `server` and the stager's, so the import holds one database pool (story 707). The rules are in [workflows](workflows.md#imports-go-through-the-workflows-story-695).
 
+### Files an import deletes (story 837)
+
+An import deletes no file it lacks, unless it replaces the site. One into a workspace can be given a list of files to
+delete, so that a route taken out of the repository goes with the deployment:
+
+```sh
+crombolo site apply site.tgz --profile live --workspace "Deploy 42" \
+  --delete-file components/routes/old.ts=<sha256> --delete-file components/shared/card.tsx=<sha256>
+```
+
+The caller gives the list. Crombolo never works one out from an earlier import, as an import of part of a site would then
+delete files by mistake. Each file is named with the SHA-256 of its text as the caller last sent it. Code gives
+`deleteFiles: [{ path, text }]` or `{ path, hash }` to `contentImport`, and a remote takes the same in `Crombolo-Options`
+([remote protocol](remote-protocol.md#applying-a-bundle-bundle-apply-optional)).
+`packages/server/src/import-deletes.ts` weighs them.
+
+- **Deleted** in the workspace as any file deleted there is: in its diff, checked for what it would break, put back by
+  *Undo change*, and asked about as `file-removed` or `route-removed`. Main keeps the file until the workspace is
+  published. The import does not accept the loss for anyone: with `--to-main` the workspace is left for its owner,
+  saying what to accept.
+- **Kept, and listed,** with the rest of the import staged:
+  - one changed here since it was sent, in Main or in the workspace;
+  - one named with neither text nor hash, unless its last change here was an import's own: written by an import to Main,
+    or published from an import's workspace that nobody opened to work in. Any other may hold someone's work, and a file
+    that was only ever on the disk has no change to go by, so it is kept too;
+  - a template that pages or Library items use, with how many pages and how many are live: Main's, the workspace's and the
+    import's own. One whose type is drawn by another file afterwards, as when it moved folder, is deleted.
+- **Passed over** where it has gone already.
+- **Refused, the whole import with it,** where a name is no file an import deletes: outside `components/`, a page's, data or
+  other type's definition, a workflow or a member type, a file the import also brings, a link or a file reached through one,
+  or another spelling of a file here (`..`, `//`, a backslash, other letter case). So is one that another file imports,
+  naming that file. The files are read as they would be after the import, so one importer deleted, or changed to import it
+  no longer, does not count; one that is kept does. The site's own code outside `components/` counts too. A file named only
+  in a string, such as an island by its name, is not seen.
+- **The rights** are those of an import of code: "Install code on this site", and runtime installs on.
+- **The answer** has `deletes`: `{ deleted, kept, gone }`, each of `kept` as `{ path, why, says, pages, livePages }`, `why`
+  being `changed`, `unknown` or `pages`. A dry run answers the same.
+- **`crombolo site import`** with `--workspace` and `--delete-file` stages the file into the workspace and replaces nothing,
+  here or with `--profile`. A replace deletes everything its file lacks and takes no list. An agent's `site_apply` and
+  `site_import` take `delete_file`.
+- **An older site** is told apart by `import-deletes-files` in its discovery, and is sent nothing.
+
 ### Three ways: what the last import applied
 
 Each run records, per node, what it applied (story 163): the bundle's values by

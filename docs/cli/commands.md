@@ -7468,7 +7468,7 @@ Move a site as a site package, install extensions, name the sites you reach with
 Apply a site package here or to another site: checked, backed up, one transaction. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo site apply [<bundle>] [--accept <accept>] [--under <under>] [--resolve <resolve>] [--resolve-all <resolve-all>] [--allow-missing-blobs] [--publish] [--no-schema] [--no-files] [--replace-files] [--allow-downgrade] [--label <label>] [--backup-taken] [--dry-run] [--skip-workflows] [--workspace <workspace>] [--editable] [--to-main] [--save] [--profile <profile>] [--env <env>] [--structure]
+crombolo site apply [<bundle>] [--accept <accept>] [--under <under>] [--resolve <resolve>] [--resolve-all <resolve-all>] [--allow-missing-blobs] [--publish] [--no-schema] [--no-files] [--replace-files] [--allow-downgrade] [--label <label>] [--backup-taken] [--dry-run] [--skip-workflows] [--workspace <workspace>] [--editable] [--delete-file <delete-file>] [--to-main] [--save] [--profile <profile>] [--env <env>] [--structure]
 ```
 
 | Argument | Type | What it is |
@@ -7490,6 +7490,7 @@ crombolo site apply [<bundle>] [--accept <accept>] [--under <under>] [--resolve 
 | `--skip-workflows` | boolean | Write everything to Main without approval, rather than a workspace; administrators only. |
 | `--workspace` | string | The workspace the import goes into when a workflow covers it: a new one by this name, or one of yours still staged. |
 | `--editable` | boolean | Open the workspace the import goes into to work in, rather than locked. |
+| `--delete-file` | string[] | With --workspace: delete this file under components/ too, unless it was changed there since; =<sha256> says what you last sent; repeatable. |
 | `--to-main` | boolean | When Main takes changes only from a workspace and no workflow covers the import, publish it at once. |
 | `--save` | boolean | With --dry-run: write the answers into the package. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
@@ -7527,6 +7528,10 @@ crombolo site apply --profile production --publish
 - `publishedToMain` (object)
   - `changeId` (string)
 - `notes` (array of string)
+- `deletes` (object)
+  - `deleted` (array of string)
+  - `kept` (array of object)
+  - `gone` (array of string)
 
 **Fails with:** `usage`, `internal`, `refused`, `auth`, `not_found`, `unavailable`.
 
@@ -7586,7 +7591,7 @@ crombolo site build --template demo/harbourstone --out ./harbourstone-bundle
 What applying a site package would do, here or on another site, changing nothing. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo site check [<bundle>] [--accept <accept>] [--under <under>] [--resolve <resolve>] [--resolve-all <resolve-all>] [--allow-missing-blobs] [--publish] [--no-schema] [--no-files] [--replace-files] [--allow-downgrade] [--label <label>] [--backup-taken] [--dry-run] [--skip-workflows] [--workspace <workspace>] [--editable] [--to-main] [--save] [--profile <profile>] [--env <env>] [--structure]
+crombolo site check [<bundle>] [--accept <accept>] [--under <under>] [--resolve <resolve>] [--resolve-all <resolve-all>] [--allow-missing-blobs] [--publish] [--no-schema] [--no-files] [--replace-files] [--allow-downgrade] [--label <label>] [--backup-taken] [--dry-run] [--skip-workflows] [--workspace <workspace>] [--editable] [--delete-file <delete-file>] [--to-main] [--save] [--profile <profile>] [--env <env>] [--structure]
 ```
 
 | Argument | Type | What it is |
@@ -7608,6 +7613,7 @@ crombolo site check [<bundle>] [--accept <accept>] [--under <under>] [--resolve 
 | `--skip-workflows` | boolean | Write everything to Main without approval, rather than a workspace; administrators only. |
 | `--workspace` | string | The workspace the import goes into when a workflow covers it: a new one by this name, or one of yours still staged. |
 | `--editable` | boolean | Open the workspace the import goes into to work in, rather than locked. |
+| `--delete-file` | string[] | With --workspace: delete this file under components/ too, unless it was changed there since; =<sha256> says what you last sent; repeatable. |
 | `--to-main` | boolean | When Main takes changes only from a workspace and no workflow covers the import, publish it at once. |
 | `--save` | boolean | With --dry-run: write the answers into the package. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
@@ -7644,6 +7650,10 @@ crombolo site check ./acme-site --profile production
 - `publishedToMain` (object)
   - `changeId` (string)
 - `notes` (array of string)
+- `deletes` (object)
+  - `deleted` (array of string)
+  - `kept` (array of object)
+  - `gone` (array of string)
 
 **Fails with:** `usage`, `internal`, `refused`, `auth`, `not_found`, `unavailable`.
 
@@ -7768,7 +7778,7 @@ crombolo site export --subtree /blog --out ./packages/blog
 Replace this site with a whole-site package; says what first. Each run acts again.
 
 ```
-crombolo site import <file> [--accept <accept>] [--replace] [--replace-all] [--yes] [--allow-missing-media] [--backup-taken] [--skip-workflows] [--workspace <workspace>] [--editable] [--to-main]
+crombolo site import <file> [--accept <accept>] [--replace] [--replace-all] [--yes] [--allow-missing-media] [--backup-taken] [--skip-workflows] [--workspace <workspace>] [--editable] [--to-main] [--delete-file <delete-file>] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -7784,12 +7794,16 @@ crombolo site import <file> [--accept <accept>] [--replace] [--replace-all] [--y
 | `--workspace` | string | The workspace the import goes into when a workflow covers it: a new one by this name, or one of yours still staged. |
 | `--editable` | boolean | Open the workspace the import goes into to work in, rather than locked. |
 | `--to-main` | boolean | When Main takes changes only from a workspace and no workflow covers the import, publish it at once. |
+| `--delete-file` | string[] | With --workspace: delete this file under components/ too, unless it was changed there since; =<sha256> says what you last sent; repeatable. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
 
 For example:
 
 ```
 crombolo site import site.tgz
 crombolo site import site.tgz --replace
+crombolo site import site.tgz --workspace "Deploy" --delete-file components/routes/old.ts
 ```
 
 **Output** (single, with `-o json`):
@@ -7814,6 +7828,10 @@ crombolo site import site.tgz --replace
 - `publishedToMain` (object)
   - `changeId` (string)
 - `notes` (array of string)
+- `deletes` (object)
+  - `deleted` (array of string)
+  - `kept` (array of object)
+  - `gone` (array of string)
 
 **Fails with:** `usage`, `internal`, `confirmation_required`, `refused`, `auth`, `not_found`.
 

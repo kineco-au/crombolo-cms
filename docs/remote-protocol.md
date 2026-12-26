@@ -130,7 +130,8 @@ down notices (story 365).
     lands it open to work in (story 729). A client that needs the name kept says so before
     sending anything to a site without it; `workspace-links` that a workspace's change updates
     the workspace it is linked to (story 730); `staging-keeps-edits` that a site staged again can
-    keep the edits made in its workspace (story 834).
+    keep the edits made in its workspace (story 834); `import-deletes-files` that a bundle applied into a workspace
+    can delete files it names (story 837).
   - `workspace-holds` means a workspace can be held once approved, and published or opened
     afterwards (story 787, see below).
   - `workspace-schedules` means a workspace can be given a time to go live at (story 788, see
@@ -470,7 +471,8 @@ it is sending.
   `label`, `resolutions`, `resolveAll` and `replaceFiles` (allow replacing
   files the remote has; `site deploy` sends it); story 695's `skipWorkflows`
   (an administrator's, or a CI deploy's), `workspace` and `editable`;
-  story 700's `toMain`.
+  story 700's `toMain`; story 837's `deleteFiles`, `[{ path, text?, hash? }]`, the files to
+  delete with it, where `import-deletes-files` is offered.
 
 A bundle of content alone needs the `content` level and the push permission. One
 that carries content types, views, styles or code needs the `all` level (403
@@ -498,7 +500,12 @@ sending was refused, or the publish `toMain` asked for was: why it is left) and 
 change carries). With `toMain: true` under Main workspace-only, a workspace nothing in which is covered
 is published at once as the caller, on the import's rights, and `publishedToMain` is `{ changeId }` (null
 otherwise; story 700). A staging refused is
-`not-staged`. `leftOut` is gone.
+`not-staged`, its reasons in `items`. `leftOut` is gone.
+
+A bundle with `deleteFiles` is always staged into a workspace, needs what one that carries code needs, and
+answers `deletes` (`{ deleted, kept, gone }`), as its dry run does. `workspace` and `request` are null where every
+file was kept or gone and the bundle changes nothing. A list that can't be read is a 400
+([content transfer](content-transfer.md#files-an-import-deletes-story-837)).
 
 `GET <api>/environments/{id}/runs?limit=&offset=` lists the applies, newest
 first. `POST <api>/environments/{id}/runs/{run}/revert` with `{ "force": true }`

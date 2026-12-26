@@ -1194,6 +1194,9 @@ item has the numbers: `pages`, `livePages`, `media`, `members`, `libraryItems` a
   the recycle bin, which are never live. Blueprints and other workspaces' pages do not count.
 - An item counts for its latest saved value or its live one: a page published with a value that its draft has since
   cleared counts (story `842`).
+- A type's template deleted counts the type's pages and Library items, or for a block's template what holds the block,
+  with those the workspace itself makes (story `837`). It says how many are live, and "none live". Where another file
+  draws the type afterwards, nothing is lost and nothing is counted.
 - A property no longer varying counts the items that lose text: those whose languages differ, or which hold an
   environment's own value. A language counts the items with a name or a value in it. A type counts its own
   items, those holding a block of it, and those with a value of its properties through a composition.

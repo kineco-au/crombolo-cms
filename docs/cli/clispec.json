@@ -18937,6 +18937,35 @@
           "items": {
             "type": "string"
           }
+        },
+        {
+          "name": "deletes",
+          "type": "object",
+          "nullable": true,
+          "description": "with --delete-file: the files deleted, kept (each with why: changed, unknown or pages, and how many pages) and already gone",
+          "fields": [
+            {
+              "name": "deleted",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "kept",
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            },
+            {
+              "name": "gone",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
         }
       ],
       "args": [
@@ -19026,6 +19055,11 @@
           "name": "--editable",
           "type": "boolean",
           "description": "open the workspace the import goes into to work in, rather than locked"
+        },
+        {
+          "name": "--delete-file",
+          "type": "string[]",
+          "description": "with --workspace: delete this file under components/ too, unless it was changed there since; =<sha256> says what you last sent; repeatable"
         },
         {
           "name": "--to-main",
@@ -19299,6 +19333,35 @@
           "items": {
             "type": "string"
           }
+        },
+        {
+          "name": "deletes",
+          "type": "object",
+          "nullable": true,
+          "description": "with --delete-file: the files deleted, kept (each with why: changed, unknown or pages, and how many pages) and already gone",
+          "fields": [
+            {
+              "name": "deleted",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "kept",
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            },
+            {
+              "name": "gone",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
         }
       ],
       "args": [
@@ -19388,6 +19451,11 @@
           "name": "--editable",
           "type": "boolean",
           "description": "open the workspace the import goes into to work in, rather than locked"
+        },
+        {
+          "name": "--delete-file",
+          "type": "string[]",
+          "description": "with --workspace: delete this file under components/ too, unless it was changed there since; =<sha256> says what you last sent; repeatable"
         },
         {
           "name": "--to-main",
@@ -19798,6 +19866,35 @@
           "items": {
             "type": "string"
           }
+        },
+        {
+          "name": "deletes",
+          "type": "object",
+          "nullable": true,
+          "description": "with --delete-file: the files deleted, kept (each with why: changed, unknown or pages, and how many pages) and already gone",
+          "fields": [
+            {
+              "name": "deleted",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "kept",
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            },
+            {
+              "name": "gone",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
         }
       ],
       "confirmation_bypass_arg": "--yes",
@@ -19858,6 +19955,21 @@
           "name": "--to-main",
           "type": "boolean",
           "description": "when Main takes changes only from a workspace and no workflow covers the import, publish it at once"
+        },
+        {
+          "name": "--delete-file",
+          "type": "string[]",
+          "description": "with --workspace: delete this file under components/ too, unless it was changed there since; =<sha256> says what you last sent; repeatable"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
       "errors": ["usage", "internal", "confirmation_required", "refused", "auth", "not_found"]

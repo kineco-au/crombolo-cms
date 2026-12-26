@@ -3,7 +3,7 @@
  * the number of pages it is of as they are then; by its sender where nobody else is asked.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { ContentTypeRepository } from '@crombolo/data'
+import { ContentTypeRepository, WorkspaceFileRepository, WorkspaceRepository } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, V1 } from './support/harness.ts'
 import { make, releaseCall } from './support/releases.ts'
@@ -142,6 +142,41 @@ describe(`what a workspace takes away (${dialectUnderTest}, story 842)`, () => {
     ])
     expect((await s.approve(s.people.brand, key)).state).toBe('published')
     expect((await s.inMain(terms)).body).toBeUndefined()
+  })
+
+  test('an approver sees how many pages a deleted template drew, and how many are live (story 837)', async () => {
+    const s = await site()
+    const terms = await s.page('policy', 'Terms')
+    await s.page('policy', 'Privacy')
+    const made = await s.ok(await s.call(s.admin, 'POST', WORKSPACES, { name: 'Tidy' }), 201)
+    const { key } = (await made.json()) as { key: string }
+    await s.ok(await s.edit(terms, 'Terms new', key, s.admin))
+    const workspace = await new WorkspaceRepository(s.db).byKey(key)
+    const path = 'components/content-types/policy.tsx'
+    await new WorkspaceFileRepository(s.db).write(workspace?.id as number, path, null)
+    await s.ok(await post(s, s.admin, `${key}/send`), 201)
+    const asked = await full(s, s.people.legal, key)
+    expect(asked).toMatchObject({
+      stillToAccept: 1,
+      toAccept: [
+        { id: `file-removed:${path}`, loses: '2 pages lose their template, 2 live, 1 edited' },
+      ],
+    })
+    const own = await s.people.legal.json<{ toAccept: Loss[] }>(
+      `${API}/approvals/workspace/${asked.key}`,
+    )
+    expect(own.toAccept[0]?.loses).toBe('2 pages lose their template, 2 live, 1 edited')
+    // One more page drawn by it is asked about again.
+    await s.ok(
+      await decide(s, s.people.legal, key, 'mark', {
+        item: `file-removed:${path}`,
+        mark: 'accepted',
+      }),
+    )
+    await s.page('policy', 'Returns')
+    expect((await full(s, s.people.legal, key)).toAccept).toMatchObject([
+      { accepted: null, was: '2 pages' },
+    ])
   })
 
   test('the pages it is of are listed, those the workspace changes first', async () => {

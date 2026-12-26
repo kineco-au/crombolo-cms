@@ -94,6 +94,18 @@ point at `docs/stories/`.
   `crombolo upgrade check --fix` takes them out of the group files. An extension's screen for *Types and forms* is shown to those
   with *Code*, and one for *Approvals* to those who see the Inbox. A server still on 0.113 beside this one goes on as it was.
   It gives a group saved here only what it holds now.
+- **An import can delete files the repository no longer has (837).** `crombolo site apply` and `crombolo site import` take
+  `--delete-file <path>=<sha256>` with a workspace, here and with `--profile`, once for each file, and so does the import an
+  AI agent asks for. Only files under `components/` can be named, and not a type's definition. Each is deleted in the workspace
+  like any other: it is in its changes, can be undone, and publishing asks about it. One changed on the site since it was sent
+  is kept and listed, as is a template that pages use; one another file imports refuses the import, naming that file. Without the
+  list an import deletes nothing, as before. Publishing any workspace that deletes a type's template now says who uses it, "12
+  pages lose their template, 9 live", on the publish screen, to an approver, and in `crombolo workspace status` and `workspace publish --dry-run`.
+  A site too old for it is told apart before anything is sent. `site apply --profile` no longer ends with an internal error
+  where the site could not stage the import; it says why. No migration. `docs/content-transfer.md`, "Files an import deletes".
+
+  *Upgrading:* `crombolo site import` now refuses to run where `CROMBOLO_PROFILE` or `--profile` names a hosted site and there is
+  no `--delete-file`; it used to ignore the variable and import into the site in the folder. Unset it, or use `site apply --profile`.
 
 ### Security
 
