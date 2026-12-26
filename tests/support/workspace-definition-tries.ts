@@ -20,11 +20,11 @@ type Property = { alias: string; name: string }
 
 export interface TypeKind {
   /** Its address: `document-type`, `media-type`. */
-  path: 'document-type' | 'media-type'
+  path: 'document-type' | 'media-type' | 'member-type'
   /** Its name in an operation. */
   T: 'DocumentType' | 'MediaType'
-  ref: 'documentType' | 'mediaType'
-  allowed: 'allowedDocumentTypes' | 'allowedMediaTypes'
+  ref: 'documentType' | 'mediaType' | 'memberType'
+  allowed: 'allowedDocumentTypes' | 'allowedMediaTypes' | 'allowedMemberTypes'
   element: boolean
 }
 
