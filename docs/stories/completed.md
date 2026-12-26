@@ -482,6 +482,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `804` | What a page cost to draw | could | M | done | 799, 800 |
 | `806` | A page's problems in one list | could | M | done | 799, 800 |
 | `803` | What a page and its actions logged | should | M | done | 799, 800, 802 |
+| `877` | An import staged again keeps what people changed | should | M | done | — |
 
 ### Epic P — The command line
 
