@@ -167,7 +167,8 @@ async function sync() {
     { forceRetireTypes: true },
   )
   expect(report.problems).toEqual([])
-  expect(report.action).toBe('applied')
+  // The site watches its files, and may have taken them first.
+  expect(['applied', 'skipped-same']).toContain(report.action)
   if (report.state?.version) schema.nodeState.version = report.state.version
 }
 /** Takes a definition's file away and syncs; what puts it back is given. */
@@ -501,8 +502,8 @@ describe(`a data type something uses stays (${dialectUnderTest})`, () => {
     const shade = s.fresh('Shade')
     const key = await makeData(s, undefined, shade)
     const name = s.fresh('Lists by it')
-    const type = await makeType(s, PAGE, undefined, { name, collection: { id: key } })
-    await itemOf('page', type)
+    const more = { name, alias: aliasOf(name), collection: { id: key } }
+    await itemOf('page', await makeType(s, PAGE, undefined, more))
     await without('page', name)
     await s.ok('DELETE', `/data-type/${key}`)
     await purge(1)
@@ -516,7 +517,9 @@ describe(`a data type something uses stays (${dialectUnderTest})`, () => {
     const type = await makeType(s, PAGE, here, { properties: [property('words', 'Words', key)] })
     await without('data', name)
     const usable = async () => {
-      expect(await listedIn('data', name, here)).toEqual(lists('data', name))
+      // The tree and its search are Main's in every workspace (story 376).
+      const own = lists('data', name).filter((path) => !/^\/(tree|item)\//.test(path))
+      expect(await listedIn('data', name, here)).toEqual(own)
       expect(await nameOf('data', key, here)).toBe(name)
       const item = await itemOf('page', type, here)
       const { values } = await s.read<{ values: Array<{ value: unknown }> }>(

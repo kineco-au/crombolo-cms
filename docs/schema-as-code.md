@@ -1249,7 +1249,7 @@ at a workspace's publish, or with its file at a sync.
   A built-in one deleted is back when the site starts.
 - **What uses a data type** is a type's field, a form's included, or its collection (`typesUsing`); each keeps it from being
   deleted, and a sync without its file is refused. A workspace has its own copy of each data type: one retired in
-  Main stays listed and usable there, and a type there that names it has to let it go before it is saved or published.
+  Main can still be picked and used there, and a type there that names it has to let it go before it is saved or published.
 - A type a sync or a publish removes is retired, items or none. `types purge` deletes it once nothing is made
   of it and no value, block or workspace needs it.
 - **One made again is the one there was.** A type made with a retired one's alias, or a data type with its
