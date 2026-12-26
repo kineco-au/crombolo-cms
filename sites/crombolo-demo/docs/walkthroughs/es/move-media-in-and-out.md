@@ -77,4 +77,4 @@ bunx crombolo media export /Bakery --out ./copy
 
 ### Y ahora qué
 
-[Los comandos de medios](/docs/reference/command-line/media/) también dan a una imagen una versión para cada idioma.
+[Los comandos de medios](/docs/reference/command-line/content/#media-update) también dan a una imagen una versión para cada idioma.

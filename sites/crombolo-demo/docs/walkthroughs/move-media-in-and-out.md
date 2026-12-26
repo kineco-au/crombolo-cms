@@ -81,4 +81,4 @@ bunx crombolo media export /Bakery --out ./copy
 
 ### Where next
 
-[The media commands](/docs/reference/command-line/media/) also give a picture a version for each language.
+[The media commands](/docs/reference/command-line/content/#media-update) also give a picture a version for each language.
