@@ -80,6 +80,8 @@ interface Following {
   fails?: string[]
   /** Code the reader wrote that a "You'll see" line names, by the file it must be in: nothing prints it. */
   names?: Record<string, string>
+  /** A flag a "You'll see" line suggests for another command than the step's last: that command. */
+  flags?: Record<string, string[]>
   /** The reader's choice, where it is not the run's database. */
   option?: 'SQLite' | 'Postgres'
 }
@@ -221,11 +223,12 @@ describe('a site built from the command line, and shipped as a bundle', () => {
     out: string,
     ran: string[][] = [],
     names: Record<string, string> = {},
+    flags: Record<string, string[]> = {},
   ) {
     for (const [, html] of see.matchAll(/<code>(.*?)<\/code>/gs)) {
       const quoted = unescapeHtml(html as string)
       // A command the step ran, named by what follows `crombolo`: its output is the step's
-      if (ran.some((args) => args.join(' ') === quoted)) continue
+      if (ran.some((args) => args.join(' ') === quoted || args[1] === quoted)) continue
       const file = names[quoted]
       if (file) {
         expect(readFileSync(join(siteDir(at), file), 'utf8'), `${slug}, ${title}`).toContain(quoted)
@@ -239,7 +242,7 @@ describe('a site built from the command line, and shipped as a bundle', () => {
       // A flag: one the step gave, or one it suggests for its last command, which takes it
       if (quoted.startsWith('--')) {
         if (!ran.some((args) => args.includes(quoted)))
-          await ok(at, ...(ran.at(-1) as string[]), ...words(quoted))
+          await ok(at, ...(flags[quoted] ?? (ran.at(-1) as string[])), ...words(quoted))
         continue
       }
       const env = join(siteDir(at), '.env')
@@ -269,6 +272,7 @@ describe('a site built from the command line, and shipped as a bundle', () => {
       given = {},
       fails = [],
       names = {},
+      flags = {},
       option = onPostgres ? 'Postgres' : 'SQLite',
     }: Following = {},
   ) {
@@ -295,6 +299,12 @@ describe('a site built from the command line, and shipped as a bundle', () => {
     const filled = new Map<string, string>(Object.entries(given))
     const fill = (text: string) =>
       [...filled].reduce((done, [name, value]) => done.replaceAll(name, value), text)
+    const learn = (out: string) => {
+      for (const [name, pattern] of Object.entries(vars)) {
+        const found = filled.has(name) ? undefined : pattern.exec(out)?.[1]
+        if (found) filled.set(name, found)
+      }
+    }
     // A database the reader starts is for the folder they make next, or the one a command
     // names by its address: that address is the run's own database instead.
     let database: SiteDatabase | undefined
@@ -322,10 +332,8 @@ describe('a site built from the command line, and shipped as a bundle', () => {
           continue
         }
         if (code.lang !== 'sh') continue
-        for (const line of fill(code.text)
-          .replaceAll(/\\\n\s*/g, ' ')
-          .split('\n'))
-          for (const segment of line.split('&&')) {
+        for (const line of code.text.replaceAll(/\\\n\s*/g, ' ').split('\n'))
+          for (const segment of fill(line).split('&&')) {
             const [first, ...rest] = words(segment)
             // Checks of the reader's own machine change nothing here
             if (first === 'uname' || (first === 'bun' && rest[0] === '--version')) continue
@@ -357,18 +365,16 @@ describe('a site built from the command line, and shipped as a bundle', () => {
                 expect(run.code, `crombolo ${args.join(' ')}\n${run.out}`).not.toBe(0)
                 out += run.out
               } else out += (await ok(at, ...args)).out
+              learn(out)
             } else if (!(first === 'bun' && rest[0] === 'install') && first !== undefined)
               throw new Error(`${slug}, ${step.title}: no way to run "${segment.trim()}"`)
           }
       }
-      for (const [name, pattern] of Object.entries(vars))
-        if (!filled.has(name)) {
-          const found = pattern.exec(out)?.[1]
-          if (found) filled.set(name, found)
-        }
+      learn(out)
       // Story 876: a step that gives a command something it leaves out is out of date.
       expect(LEFT_OUT.exec(out)?.[0], `${slug}, ${step.title}`).toBeUndefined()
-      if (out && step.see) await expectSeen(slug, step.title, fill(step.see), at, out, ran, names)
+      if (out && step.see)
+        await expectSeen(slug, step.title, fill(step.see), at, out, ran, names, flags)
     }
     expect([...filled.keys()].sort(), `${slug}: placeholders filled`).toEqual(
       [...Object.keys(vars), ...Object.keys(given)].sort(),
@@ -574,6 +580,49 @@ describe('a site built from the command line, and shipped as a bundle', () => {
     await published.stop()
   }, 300_000)
 
+  test('Work on pages from the command line: moved, put back, and up again (story 873)', async () => {
+    const site = await bakery('pages')
+    await follow('work-on-pages-from-the-command-line', site, [], {
+      vars: { "<the version's number>": /\(the draft, live\)[\s\S]*?\n\s+(\d+)\s+Published/ },
+    })
+    const server = await serve(site)
+    expect(await page(server, '/visit-us')).toContain('<h1>Open again</h1>')
+    expect(await page(server, '/visit-us/parking')).toContain('<h1>Where to park</h1>')
+    const old = await fetch(new URL('/parking', server.url), { redirect: 'manual' })
+    expect(old.headers.get('location')).toContain('/visit-us/parking')
+    await server.stop()
+  }, 300_000)
+
+  test('Move media in and out: imported, replaced and put back, and a copy written (story 873)', async () => {
+    const site = await bakery('media')
+    const photos = join(ROOT, 'sites/crombolo-demo/content/media')
+    const picture = (name: string, from: string) =>
+      cpSync(join(photos, from), join(siteDir(site), 'photos', name))
+    await follow('move-media-in-and-out', site, [], {
+      by: {
+        'Import your pictures': async () => {
+          picture('shopfront.jpg', 'shop-cart.jpg')
+          picture('bread/rye.jpg', 'cli-events.jpg')
+        },
+        'Replace the file': async () => picture('new-shopfront.jpg', 'cli-events.jpg'),
+      },
+    })
+    const copy = join(siteDir(site), 'copy', 'bakery')
+    const old = readFileSync(join(photos, 'shop-cart.jpg'))
+    expect(readFileSync(join(copy, 'shopfront.jpg')).equals(old)).toBe(true)
+    expect(existsSync(join(copy, 'bread', 'rye.jpg'))).toBe(true)
+  }, 300_000)
+
+  test('Undo a published workspace: the page reads as it did before (story 873)', async () => {
+    const site = await bakery('undo')
+    await follow('undo-a-published-workspace', site, [], {
+      vars: { '<the id>': /published-workspace\s+Winter hours\s+([0-9a-f-]{36})/ },
+    })
+    const server = await serve(site)
+    expect(await page(server, '/')).toContain('<h1>Home</h1>')
+    await server.stop()
+  }, 300_000)
+
   /** Story 688: the approvals walkthroughs, each from a copy of the site the one before left. */
   const MAYA = { username: 'maya@example.com', password: 'Maya-walkthrough-1!' }
   const ADMIN_LOGIN = 'admin@crombolo.local'
@@ -636,6 +685,11 @@ describe('a site built from the command line, and shipped as a bundle', () => {
 
   test('Review and approve: approved by the second person, the change is live', async () => {
     const site = await copyOf(await sentSite(), 'review')
+    await ok(site, 'types', 'property', 'add', 'contentPage', 'subtitle', '--type', 'textstring')
+    const shorter = ['--workspace', 'Shorter pages']
+    await ok(site, 'content', 'update', '/Home', ...shorter, '--set', 'title=Shorter')
+    await ok(site, 'types', 'property', 'remove', 'contentPage', 'subtitle', ...shorter)
+    await ok(site, 'workspace', 'send', 'Shorter pages')
     let server: Serving | undefined
     await follow('review-and-approve', site, [], {
       instead: {
@@ -644,12 +698,22 @@ describe('a site built from the command line, and shipped as a bundle', () => {
           server = await serve(at)
           return await loginAs(at, server, MAYA.username, MAYA.password)
         },
+        // "Spring update" takes nothing away: the same command on a workspace that does.
+        'Accept what it takes away': async (at) =>
+          (
+            await ok(
+              at,
+              ...['approvals', 'mark', 'Shorter pages', 'Subtitle removed from Page'],
+              '--accept',
+            )
+          ).out,
       },
+      flags: { '--accept': ['approvals', 'mark', 'Spring update', 'Home'] },
     })
     if (!server) throw new Error('the site was not started')
     expect(await page(server, '/')).toContain('<h1>Spring at the bakery</h1>')
     await server.stop()
-    expect(await waiting(site)).toEqual([])
+    expect(await waiting(site)).toEqual(['Shorter pages'])
   }, 300_000)
 
   test('When the usual way won’t do: merged and skipped without approval, an import, a hand-over, a workflow off', async () => {
@@ -1381,6 +1445,9 @@ describe('a site built from the command line, and shipped as a bundle', () => {
       'change-an-action-in-a-workspace',
       'try-it-without-sending-anything',
       'an-application-form',
+      'work-on-pages-from-the-command-line',
+      'move-media-in-and-out',
+      'undo-a-published-workspace',
     ])
   })
 

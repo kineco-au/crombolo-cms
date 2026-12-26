@@ -120,6 +120,12 @@ point at `docs/stories/`.
   refused to someone who may not open every page, Library item and media item: name the pages with `--root`, or run it as someone who
   may. A hosted site on an older release still names all that uses an item.
 
+- **Walkthroughs for what the guides left out (873).** New ones on the site about Crombolo, in English and Spanish: *Work on pages from
+  the command line* (finding, copying and moving a page, a menu, an earlier version, a page taken down and brought back), *Move media
+  in and out*, and *Undo a published workspace*, from the command line and in the back office. *Review and approve* now shows accepting
+  what a workspace takes away and, from the command line, rejecting a change and answering a comment. *A site in several languages*
+  shows the dictionary. No migration.
+
 ### Security
 
 - **Someone limited to some languages is held to them when they name none (887).** Their groups' languages were checked only

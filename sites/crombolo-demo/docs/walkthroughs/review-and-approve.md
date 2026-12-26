@@ -33,6 +33,33 @@ bunx crombolo approvals show "Spring update"
 
 > You'll see *Spring update* waiting for *Sign off*, who sent it, their note, and each change it makes.
 
+### Accept what it takes away
+
+Some workspaces remove something from pages: a field, a language, a kind of page. `approvals show` lists these under *To accept*, with how many pages lose something. Accept each by the name it is listed with.
+
+```sh
+bunx crombolo approvals mark "Spring update" "<the name it is listed with>" --accept
+```
+
+> You'll see `Accepted by Maya Ortiz`. The workspace can't be approved while anything is still to accept. *Spring update* takes nothing away, so you have nothing to accept here.
+
+### Reject a change, and say why
+
+```sh
+bunx crombolo approvals mark "Spring update" Home --reject --note "Can we mention the opening hours?"
+```
+
+> You'll see the change marked rejected, with your note. The note starts a conversation its owner can answer.
+
+### Read the conversation, and answer
+
+```sh
+bunx crombolo workspace comments "Spring update"
+bunx crombolo workspace comment "Spring update" Home --text "The first line would do"
+```
+
+> You'll see each comment with who wrote it and when, then yours added below. Mark Home `--accept` once you are happy with it.
+
 ### Mark each change
 
 Accept the home page. A rejection takes `--reject --note` with why.

@@ -274,6 +274,10 @@ describe('a walkthrough', () => {
       ['change-an-action-in-a-workspace', 'your-first-server-action'],
       ['try-it-without-sending-anything', 'change-an-action-in-a-workspace'],
       ['an-application-form', 'members-only-pages'],
+      ['work-on-pages-from-the-command-line', 'your-first-site'],
+      ['move-media-in-and-out', 'your-first-site'],
+      ['undo-a-published-workspace-in-the-back-office', 'work-in-a-workspace-in-the-back-office'],
+      ['undo-a-published-workspace', 'your-first-site'],
     ])
     for (const page of children)
       for (const step of page.walkthrough?.stages.flatMap((s) => s.steps) ?? [])

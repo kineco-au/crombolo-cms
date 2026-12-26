@@ -22,6 +22,12 @@ Open the **Inbox**. *Spring update* is waiting for **Sign off**.
 
 > You'll see who sent it, their note, and each change it makes.
 
+### Accept what it takes away
+
+A workspace that removes something from pages, such as a field or a language, shows it under **To accept**. The line says how many pages lose something: choose it to see which. Then choose **Accept** or **Reject**.
+
+> You'll see how many are *still to accept* beside **Approve**, which waits until there are none. *Spring update* takes nothing away, so it has no **To accept**.
+
 ### Look at each change
 
 **Compare** shows a change beside Main's. **Look round its site** shows the workspace as it will be, read only. Mark each change **Accept** or **Reject**; **Reject** opens the comments, to say why.

@@ -913,7 +913,7 @@ until that run has passed.
   copy of the site it made, so none can come to need another; one that starts from
   another walkthrough (story 688) runs on a copy of the site that one left.
 - Everything in `code` in a "You'll see" line must be printed by that step, or be a
-  command the step ran (named by what follows `crombolo`). A command that is meant
+  command the step ran (named by what follows `crombolo`, or by its own name, as `bring-back`). A command that is meant
   to say something is wrong, as `workflows check` does in "Set up approvals", is
   named in the test and must exit so. Code the reader wrote, which nothing prints, is named in the
   test with the file it must be in.
@@ -921,7 +921,9 @@ until that run has passed.
   password read from what the site prints.
 - Otherwise it must be a file or setting the step made. A `bunx crombolo` command
   there is run, and what it prints counts as the step's. A flag the step did not give is
-  tried on its last command.
+  tried on its last command, or on the one the test names for it.
+- A placeholder, as `<the id>`, is filled from what a command before it printed, in the same step or an earlier one.
+- A step the reader has nothing to do in is run on a workspace made for it: "Accept what it takes away", as *Spring update* takes nothing away.
 - Of those done in the back office (story 737), the stage of code some begin with is run,
   and the site started. Their steps on screen are not: check them against the built back
   office when a screen they name changes.

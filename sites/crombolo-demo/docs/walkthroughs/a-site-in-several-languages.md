@@ -62,6 +62,44 @@ bunx crombolo content update /Home --culture fr-FR --name Accueil --set title=Ac
 
 > You'll see `saved  /Home`, `named "Accueil"`, then `published`. The English page is left as it was.
 
+## Translate the words around the pages
+
+### Add a word
+
+Labels that templates use, such as a button's, are kept in the dictionary.
+
+```sh
+bunx crombolo dictionary set Nav.Visit --culture en-US "Visit us"
+```
+
+> You'll see `created  Nav.Visit`.
+
+### Find what isn't translated
+
+```sh
+bunx crombolo dictionary list --missing fr-FR
+```
+
+> You'll see `Nav.Visit`, which has no French yet.
+
+### Translate it
+
+```sh
+bunx crombolo dictionary set Nav.Visit --culture fr-FR "Nous trouver"
+```
+
+> You'll see `updated  Nav.Visit`. Run the list again and it has gone.
+
+### Rename it
+
+Renaming keeps the translations. Change the name in any template that uses it too.
+
+```sh
+bunx crombolo dictionary rename Nav.Visit Nav.FindUs
+```
+
+> You'll see `renamed Nav.Visit to Nav.FindUs`.
+
 ## Send the German to a translator
 
 ### See what is behind

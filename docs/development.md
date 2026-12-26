@@ -274,8 +274,8 @@ writes them, and a page for each template, as content below the demo's Documenta
 Walkthroughs pages. Edit the Markdown, never the generated pages; a new guide is added to
 `GUIDE_STAGES` in `scripts/docs-site.ts`, which says where it is listed.
 
-A walkthrough is one file in `docs/walkthroughs`: each `##` is a stage, each `###` a step, and the
-quoted line beginning "You'll see" is what to expect. `start` names the walkthrough that sets up the
+A walkthrough is one file in `docs/walkthroughs`: each `##` is a stage, each `###` a step, with a
+sentence, its commands or both, and the quoted line beginning "You'll see" is what to expect. `start` names the walkthrough that sets up the
 site it needs, or one that builds on that site (story 688), and the build refuses one whose chain
 sets up none. `way` says how it is done, `command-line` or `back-office`, and the Walkthroughs page
 has a group for each, *For developers* and *In the back office*, listing under the site its chain

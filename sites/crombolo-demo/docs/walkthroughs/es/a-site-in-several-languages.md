@@ -57,6 +57,44 @@ bunx crombolo content update /Home --culture fr-FR --name Accueil --set title=Ac
 
 > Verás `saved  /Home`, `named "Accueil"` y después `published`. La página en inglés queda como estaba.
 
+## Traduce las palabras que rodean a las páginas
+
+### Añade una palabra
+
+Los textos que usan las plantillas, como el de un botón, se guardan en el diccionario.
+
+```sh
+bunx crombolo dictionary set Nav.Visit --culture en-US "Visit us"
+```
+
+> Verás `created  Nav.Visit`.
+
+### Encuentra lo que falta por traducir
+
+```sh
+bunx crombolo dictionary list --missing fr-FR
+```
+
+> Verás `Nav.Visit`, que aún no tiene francés.
+
+### Tradúcela
+
+```sh
+bunx crombolo dictionary set Nav.Visit --culture fr-FR "Nous trouver"
+```
+
+> Verás `updated  Nav.Visit`. Vuelve a mostrar la lista y ya no estará.
+
+### Cámbiale el nombre
+
+Al cambiar el nombre se conservan las traducciones. Cámbialo también en las plantillas que lo usen.
+
+```sh
+bunx crombolo dictionary rename Nav.Visit Nav.FindUs
+```
+
+> Verás `renamed Nav.Visit to Nav.FindUs`.
+
 ## Envía el alemán a traducir
 
 ### Mira qué falta por traducir

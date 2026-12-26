@@ -17,6 +17,12 @@ Abre el **Inbox**. *Spring update* está a la espera de **Sign off**.
 
 > Verás quién lo envió, su nota y cada cambio que hace.
 
+### Acepta lo que quita
+
+Un espacio de trabajo que quita algo de las páginas, como un campo o un idioma, lo muestra en **To accept**. La línea dice cuántas páginas pierden algo: elígela para ver cuáles son. Después elige **Accept** o **Reject**.
+
+> Verás cuántos quedan (*still to accept*) junto a **Approve**, que espera hasta que no quede ninguno. *Spring update* no quita nada, así que no tiene **To accept**.
+
 ### Mira cada cambio
 
 **Compare** muestra un cambio junto al de Main. **Look round its site** muestra el espacio de trabajo tal como quedará, en solo lectura. Marca cada cambio con **Accept** o **Reject**; un rechazo pide el motivo.
