@@ -156,7 +156,7 @@ The review's times and conditions are from its [guidelines](https://docs.slack.d
 
 ## Open decisions
 
-1. **Where it lives.** a. In the CMS, off until connected (recommended). b. An extension, once extensions may do what it needs.
+1. **Where it lives.** Decided: in the CMS, off until connected.
 2. **How far the first release goes.** Decided: told, and approvals.
 3. **Approving in Slack.** a. On for every workflow once connected, with a switch on each to turn it off (recommended). b. Off until a workflow
    allows it. c. Told in Slack, decided only in the back office.

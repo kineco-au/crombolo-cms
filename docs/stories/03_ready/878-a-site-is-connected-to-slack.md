@@ -14,14 +14,14 @@ Accepted by the maintainer, 2026-12-26, from [the proposal](../../proposals/slac
 **Decided** (2026-12-26):
 
 - **The app is the company's own,** private to its Slack workspace. No Marketplace listing, and no service of ours in between.
+- **It is part of the CMS,** off until a site connects it. An extension would need the right to approve for someone who isn't there.
 - **The first version is notifications and approvals:** this story, `879` to `882` and `885`. Releases made in Slack, and comments answered there, are not in it.
 
 ## To decide
 
-1. Whether it is part of the CMS or an extension.
-2. Whether the app is described for the administrator, ready to create, or in written steps they follow. Slack's terms are about
+1. Whether the app is described for the administrator, ready to create, or in written steps they follow. Slack's terms are about
    giving out a template (the proposal, "The Marketplace, or an app of each company's own").
-3. What a channel is shown unless someone changes it: names only, or names and notes.
+2. What a channel is shown unless someone changes it: names only, or names and notes.
 
 ## Plan
 
