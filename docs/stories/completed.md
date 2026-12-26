@@ -488,6 +488,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `803` | What a page and its actions logged | should | M | done | 799, 800, 802 |
 | `877` | An import staged again keeps what people changed | should | M | done | — |
 | `876` | Five faults found while writing the walkthroughs | should | M | done | — |
+| `873` | Walkthroughs for what the guides leave out | should | L | done | — |
 
 ### Epic P — The command line
 
