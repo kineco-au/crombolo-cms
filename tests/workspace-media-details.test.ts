@@ -179,6 +179,39 @@ describe(`a picture only in a workspace (${dialectUnderTest})`, () => {
     expect(await s.served(main)).toBe(200)
   })
 
+  test('the media list there holds what the workspace made, and Main’s and another’s do not', async () => {
+    const s = await site()
+    await s.create('Logo', [await s.file(null, 'logo.png')])
+    const workspace = await s.workspace()
+    const other = await s.workspace('Other')
+    const folder = await s.create('Photos', [], {
+      workspace,
+      type: SYSTEM_MEDIA_TYPE_KEYS.Folder,
+    })
+    await s.create('Banner', [await s.file(null, 'banner.png')], { workspace })
+    await s.create('Within', [await s.file(null, 'within.png')], {
+      workspace,
+      parent: folder,
+      type: SYSTEM_MEDIA_TYPE_KEYS.Image,
+    })
+    const listed = async (query: string, where = {}) => {
+      const read = await s.done(
+        await s.send('GET', `${V1}/collection/media?take=100${query}`, undefined, where),
+      )
+      const { total, items } = (await read.json()) as {
+        total: number
+        items: Array<{ variants: Array<{ name: string }> }>
+      }
+      expect(total).toBe(items.length)
+      return items.map((item) => item.variants[0]?.name).sort()
+    }
+    expect(await listed('', { workspace })).toEqual(['Banner', 'Logo', 'Photos'])
+    expect(await listed('&filter=bann', { workspace })).toEqual(['Banner'])
+    expect(await listed(`&id=${folder}`, { workspace })).toEqual(['Within'])
+    expect(await listed('')).toEqual(['Logo'])
+    expect(await listed('', { workspace: other })).toEqual(['Logo'])
+  })
+
   test('each language’s file is', async () => {
     const s = await site({ varies: true, languages: true })
     const key = await s.create({ [EN]: 'Hours', [DE]: 'Zeiten' }, [

@@ -48,6 +48,7 @@ export function createMediaPort(
     workspace?: number
   } = {},
 ): MediaPort {
+  const { workspace } = options
   const repo = new DocumentRepository(db, { ...options, kind: 'media' })
   const tree = async (rows: readonly NodeRow[]) => repo.treeItems(rows)
   const mediaTypes = new ContentTypeRepository(db, { kind: 'media' })
@@ -151,7 +152,7 @@ export function createMediaPort(
      */
     async collection(parentKey, options) {
       const listing = new MediaListingRepository(db)
-      const parent = parentKey ? await listing.byKey(parentKey) : { id: -1, path: '-1' }
+      const parent = parentKey ? await listing.byKey(parentKey, workspace) : { id: -1, path: '-1' }
       if (!parent) return { total: 0, items: [] }
       const filter = options.filter?.trim()
       const page = await listing.children({
@@ -165,6 +166,7 @@ export function createMediaPort(
         },
         skip: options.skip,
         take: options.take,
+        ...(workspace === undefined ? {} : { workspace }),
       })
       const [loaded, creators, rows] = await Promise.all([
         Promise.all(page.keys.map((key) => repo.byKey(key))),

@@ -39,6 +39,8 @@ export interface MediaListingQuery {
   language?: { culture: string | null; missing: 'leaveOut' | 'list' }
   /** Leaves out what this caller may not read; everything when absent. */
   readable?: { rules: ReadonlyMap<number, MediaRule>; member: MediaMember | undefined }
+  /** Lists what this workspace made beside Main's (story 866). */
+  workspace?: number
 }
 
 type Listed = {
@@ -51,6 +53,24 @@ type Listed = {
 }
 type Aliases = keyof Listed
 type Eb = ExpressionBuilder<CoreTables & Listed, Aliases>
+
+/** Main's media, or with a workspace its own and Main's it has no copy of. */
+const mediaIn = (workspace: number | undefined) => (eb: Eb) => {
+  const main = eb('n.node_object_type', '=', ObjectTypes.Media)
+  if (workspace === undefined) return main
+  const copy = eb
+    .selectFrom('node as copy')
+    .select('copy.id')
+    .whereRef('copy.unique_id', '=', 'n.unique_id')
+    .where('copy.workspace_id', '=', workspace)
+  return eb.or([
+    eb.and([main, eb.not(eb.exists(copy))]),
+    eb.and([
+      eb('n.node_object_type', '=', ObjectTypes.WorkspaceMedia),
+      eb('n.workspace_id', '=', workspace),
+    ]),
+  ])
+}
 
 const nameOf = (eb: Eb) => eb.fn.coalesce('head.text', 'n.text')
 
@@ -284,7 +304,7 @@ export class MediaListingRepository {
         .$call((q) => this.#named(q, languages))
         .$if(leavesOut, (q) => q.where((eb) => eb(shown(eb), 'is not', null)))
         .where('n.parent_id', '=', query.parentId)
-        .where('n.node_object_type', '=', ObjectTypes.Media)
+        .where(mediaIn(query.workspace))
         .where('n.trashed', '=', db.dialect.boolValue(false))
         .$call((q) => mediaTypes.reduce((acc, alias) => acc.where('ct.alias', '=', alias), q))
         .$call((q) =>
@@ -361,13 +381,21 @@ export class MediaListingRepository {
   }
 
   /** A node's id and path, by key; undefined for anything not media or in the bin. */
-  async byKey(key: string): Promise<{ id: number; key: string; path: string } | undefined> {
-    const row = await this.#db.q
-      .selectFrom('node')
-      .select(['id', 'unique_id', 'path'])
-      .where('unique_id', '=', normaliseUuid(key))
-      .where('node_object_type', '=', ObjectTypes.Media)
-      .where('trashed', '=', this.#db.dialect.boolValue(false))
+  async byKey(
+    key: string,
+    workspace?: number,
+  ): Promise<{ id: number; key: string; path: string } | undefined> {
+    const row = await (
+      this.#db.q.selectFrom('node as n') as unknown as SelectQueryBuilder<
+        CoreTables & Listed,
+        Aliases,
+        object
+      >
+    )
+      .select(['n.id', 'n.unique_id', 'n.path'])
+      .where('n.unique_id', '=', normaliseUuid(key))
+      .where(mediaIn(workspace))
+      .where('n.trashed', '=', this.#db.dialect.boolValue(false))
       .executeTakeFirst()
     return row
       ? { id: Number(row.id), key: normaliseUuid(String(row.unique_id)), path: String(row.path) }
