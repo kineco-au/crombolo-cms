@@ -100,6 +100,11 @@ export async function streamBody(
   const hasher = createHash('sha256')
   let size = 0
   const sink = createWriteStream(path)
+  // Unheard, a disk that is full would end the process rather than the request.
+  let failed: Error | undefined
+  sink.on('error', (error) => {
+    failed = error
+  })
   const reader = request.body.getReader()
   try {
     for (;;) {
@@ -107,12 +112,18 @@ export async function streamBody(
       if (done) break
       size += value.length
       if (size > maxBytes) throw new Error('too large')
+      if (failed) throw failed
       hasher.update(value)
-      if (!sink.write(value)) await new Promise((r) => sink.once('drain', r))
+      if (!sink.write(value) && !failed)
+        await new Promise<void>((go) => {
+          sink.once('drain', go)
+          sink.once('error', () => go())
+        })
     }
   } finally {
     await new Promise<void>((resolve) => sink.end(() => resolve()))
   }
+  if (failed) throw failed
   return { sha256: hasher.digest('hex'), size }
 }
 
