@@ -13,7 +13,7 @@ Crea un grupo para las personas que aprueban el contenido del sitio y únete a �
 
 ```sh
 bunx crombolo users groups new editors --name Editors --section site --section pages \
-  --section approvals --start-at root --permission pages:read --permission pages:publish --language all
+  --start-at root --permission pages:read --permission pages:publish --language all
 bunx crombolo users update <your username> --group editors
 ```
 
@@ -35,7 +35,7 @@ Añade una revisión legal después de los editores, en la que deben aprobar tod
 
 ```sh
 bunx crombolo users groups new legal --name Legal --section site --section pages \
-  --section approvals --start-at root --permission pages:read --language all
+  --start-at root --permission pages:read --language all
 bunx crombolo workflows stage add signOff legal --approver legal --required all
 bunx crombolo workflows check
 ```

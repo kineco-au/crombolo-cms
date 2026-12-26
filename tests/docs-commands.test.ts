@@ -6,6 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
+import { droppedArea } from '@crombolo/core'
 import { buildManifest } from '../packages/cli/src/manifest.ts'
 import { DOCS_DIR } from '../scripts/docs-site.ts'
 import { commandLines } from './support/doc-commands.ts'
@@ -40,6 +41,10 @@ describe('the command lines in the docs', () => {
         }
         checked += 1
         const flags = commands[id]?.flags ?? {}
+        // Story 876: one the command leaves out is not a section either.
+        for (const [at, word] of parts.entries())
+          if (/^--((add|remove)-)?section$/.test(word) && droppedArea(parts[at + 1] ?? ''))
+            problems.push(`${where}\n    "${parts[at + 1]}" is no longer a section`)
         for (const word of parts) {
           if (!word.startsWith('--')) continue
           const name = word.slice(2).split('=')[0] as string

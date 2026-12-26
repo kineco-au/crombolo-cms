@@ -14,7 +14,7 @@ You will make a group of editors, then a workflow that has them approve every ch
 
 ### Add an editors' group
 
-Open **Settings**, then **Users and groups**, then **User Groups**, and choose **Create**. Name it *Page editors*, as the site has an *Editors* group already. Under **Access**, switch on **Site**, **Pages** and **Approvals**, and under **Pages**, **Everywhere** and **All languages**. Under **Permissions**, choose **Edit and publish** for pages. Add yourself under **People**, and choose **Save**.
+Open **Settings**, then **Users and groups**, then **User Groups**, and choose **Create**. Name it *Page editors*, as the site has an *Editors* group already. Under **Access**, switch on **Site** and **Pages**, and under **Pages**, **Everywhere** and **All languages**. Under **Permissions**, choose **Edit and publish** for pages. Add yourself under **People**, and choose **Save**.
 
 > You'll see *Page editors* in the list of groups. Open it, and you are under **People**.
 

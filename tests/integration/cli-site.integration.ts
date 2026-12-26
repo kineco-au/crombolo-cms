@@ -59,6 +59,9 @@ interface Run {
   out: string
 }
 
+/** What a command says of a value it was given and does not use. */
+const LEFT_OUT = /"[^"]+" is left out:.*/
+
 /** How a test follows a walkthrough beyond running its commands. */
 interface Following {
   /** Done by hand before the step of that title: what it asks for outside the terminal. */
@@ -363,6 +366,8 @@ describe('a site built from the command line, and shipped as a bundle', () => {
           const found = pattern.exec(out)?.[1]
           if (found) filled.set(name, found)
         }
+      // Story 876: a step that gives a command something it leaves out is out of date.
+      expect(LEFT_OUT.exec(out)?.[0], `${slug}, ${step.title}`).toBeUndefined()
       if (out && step.see) await expectSeen(slug, step.title, fill(step.see), at, out, ran, names)
     }
     expect([...filled.keys()].sort(), `${slug}: placeholders filled`).toEqual(

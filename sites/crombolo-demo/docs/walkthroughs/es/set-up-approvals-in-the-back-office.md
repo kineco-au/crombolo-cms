@@ -9,7 +9,7 @@ Crearás un grupo de editores y después un flujo de trabajo con el que aprueban
 
 ### Añade un grupo de editores
 
-Abre **Settings**, luego **Users and groups**, luego **User Groups**, y elige **Create**. Llámalo *Page editors*, porque el sitio ya tiene un grupo *Editors*. En **Access**, activa **Site**, **Pages** y **Approvals**, y dentro de **Pages**, **Everywhere** y **All languages**. En **Permissions**, elige **Edit and publish** para las páginas. Añádete en **People** y elige **Save**.
+Abre **Settings**, luego **Users and groups**, luego **User Groups**, y elige **Create**. Llámalo *Page editors*, porque el sitio ya tiene un grupo *Editors*. En **Access**, activa **Site** y **Pages**, y dentro de **Pages**, **Everywhere** y **All languages**. En **Permissions**, elige **Edit and publish** para las páginas. Añádete en **People** y elige **Save**.
 
 > Verás *Page editors* en la lista de grupos. Ábrelo y aparecerás en **People**.
 
