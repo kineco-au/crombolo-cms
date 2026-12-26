@@ -39,6 +39,7 @@ import {
   NodeRepository,
   type NodeRow,
   nodePlaces,
+  ofTypes,
   type RollbackScope,
   ruleOf,
   UnknownLanguageError,
@@ -503,7 +504,7 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       .selectFrom('node')
       .select('unique_id')
       .where('parent_id', '=', parentId)
-      .where('node_object_type', '=', ObjectTypes.Media)
+      .where(ofTypes([ObjectTypes.Media], options.repository?.workspace))
       .execute()
     return rows.map((row) => normaliseUuid(String(row.unique_id)))
   }
@@ -790,7 +791,7 @@ export function createMediaOperations(options: MediaOperationsOptions) {
     const out: NodeRow[] = []
     for (const key of keys) {
       const node = await nodes.byKey(key)
-      if (!node || node.objectType !== ObjectTypes.Media) return refuse('notFound', 404, NOT_FOUND)
+      if (!node || !isMedia(node)) return refuse('notFound', 404, NOT_FOUND)
       if (!out.some((seen) => seen.id === node.id)) out.push(node)
     }
     return out
@@ -1065,6 +1066,9 @@ export function createMediaOperations(options: MediaOperationsOptions) {
         keys: writes.map((node) => node.key),
       })
       if (queued) return { ok: true, changed: changedKeys, unchanged, queued }
+      // One made in a workspace has no bin to go to: it is deleted, and its file with it.
+      const made = writes.filter((node) => node.objectType !== ObjectTypes.Media)
+      const paths = (await Promise.all(made.map(filesIn))).flat()
       await commit(
         actor,
         async (tx) => {
@@ -1075,6 +1079,7 @@ export function createMediaOperations(options: MediaOperationsOptions) {
         (done) => done.map((key): MediaEvent => ({ type: 'trashed', key })),
         () => branches(writes),
       )
+      await removeFiles(paths)
       return { ok: true, changed: changedKeys, unchanged }
     },
 
@@ -1085,7 +1090,7 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       deleting: { fromBin?: boolean; inline?: boolean } = {},
     ): Promise<Result<{ queued?: string }>> {
       const node = await nodes.byKey(key)
-      if (!node || node.objectType !== ObjectTypes.Media) return refuse('notFound', 404, NOT_FOUND)
+      if (!node || !isMedia(node)) return refuse('notFound', 404, NOT_FOUND)
       if (deleting.fromBin && !node.trashed)
         return refuse('invalid', 400, 'The media item is not in the recycle bin')
       if (!(await permits(actor, deleting.fromBin ? 'bin' : key, { branch: true })))
@@ -1196,7 +1201,7 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       const found = await nodesFor(keys)
       if (!Array.isArray(found)) return found
       const target = targetKey ? await nodes.byKey(targetKey) : undefined
-      if (targetKey && (!target || target.objectType !== ObjectTypes.Media))
+      if (targetKey && (!target || !isMedia(target)))
         return refuse('notFound', 404, 'The media item or target could not be found.')
       if (target?.trashed) return refuse('invalid', 400, "Media can't move into the recycle bin.")
       if (!(await permits(actor, target?.key ?? 'root'))) return forbidden()
@@ -1257,9 +1262,7 @@ export function createMediaOperations(options: MediaOperationsOptions) {
         const fits =
           parentId !== undefined &&
           children.length === sorting.length &&
-          children.every(
-            (node) => node.objectType === ObjectTypes.Media && node.parentId === parentId,
-          )
+          children.every((node) => isMedia(node) && node.parentId === parentId)
         return fits
           ? { ok: true }
           : refuse('notFound', 404, 'The parent, or one of the items, could not be found under it.')

@@ -294,6 +294,19 @@ export async function filesOfNodes(
         )
         .execute(),
     )
+    // One made in a workspace has its file in its values alone.
+    for (const row of await fileRows(db)
+      .innerJoin('node as n', 'n.id', 'v.node_id')
+      .where('n.node_object_type', '=', ObjectTypes.WorkspaceMedia)
+      .where((eb) =>
+        Array.isArray(within)
+          ? eb('n.id', 'in', within)
+          : eb.or([eb('n.id', '=', within.id), eb('n.path', 'like', `${within.path},%`)]),
+      )
+      .execute()) {
+      const url = fileAddress(row.varchar_value ?? row.text_value)
+      if (url) out.add(url)
+    }
   }
   if ('branch' in of) await read(of.branch)
   else for (const ids of inChunks(of.ids, FILES)) await read(ids)
