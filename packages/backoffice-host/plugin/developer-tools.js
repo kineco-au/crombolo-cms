@@ -11,7 +11,10 @@ const read = callerOf('preview', { strict: true })
 const choose = callerOf('preview', { otherwise: 'The choice was not kept.' })
 const enter = callerAt(managementUrl, { workspace: true })
 
-/** `{ allowed, code, on }`: whether this user may have the tools here, with those that need Code, and has them on. */
+/**
+ * `{ allowed, code, on, apps? }`: whether this user may have the tools here, with those that need Code,
+ * and has them on; and the origins of the site's own apps, which a preview may show.
+ */
 export const readDeveloperTools = async () => {
   const { ok, body } = await settled(read('/developer-tools'))
   return ok ? body : { allowed: false, code: false, on: false }
@@ -29,6 +32,12 @@ export const enterPreview = (page) =>
 /** What drew a page, by its report's id; undefined once it is gone. */
 export const readReport = async (id) => {
   const { ok, body } = await settled(read(`/report/${encodeURIComponent(id)}`))
+  return ok ? body : undefined
+}
+
+/** The report of a page the site's app draws, from what the app says of it; undefined for no page of the site's. */
+export const readAppPage = async (page) => {
+  const { ok, body } = await settled(read('/app-page', { method: 'POST', body: page }))
   return ok ? body : undefined
 }
 

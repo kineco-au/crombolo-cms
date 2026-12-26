@@ -7,6 +7,7 @@
 import { css, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { UMB_PREVIEW_CONTEXT } from '@umbraco-cms/backoffice/preview'
+import { isInApp } from './app-preview-frame.js'
 import { choiceButtonStyles, choiceButtons } from './choice-buttons.js'
 import { MARKDOWN_VIEW_COOKIE, MARKDOWN_VIEW_HEADER, MARKDOWN_VIEWS } from './file-names.js'
 
@@ -25,7 +26,8 @@ export default class CromboloMarkdownPreviewElement extends UmbLitElement {
   }
 
   async #learn(url) {
-    if (!url) return
+    // Where an app draws the page the frame's address leads to it, and it is no File's.
+    if (!url || isInApp()) return
     try {
       const response = await fetch(url, { credentials: 'include', cache: 'no-store' })
       this._view = response.headers.get(MARKDOWN_VIEW_HEADER) ?? undefined

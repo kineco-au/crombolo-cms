@@ -31,7 +31,13 @@ import {
   validationPath,
 } from '@crombolo/core'
 import { deniedChildren } from '../authorization.ts'
-import { APP_PREVIEW_PROVIDER, type PreviewPort } from '../ports.ts'
+import {
+  APP_PREVIEW_PROVIDER,
+  APP_PREVIEW_TAB_PROVIDER,
+  PREVIEW_IN,
+  PREVIEW_IN_APP,
+  type PreviewPort,
+} from '../ports.ts'
 import type { DocumentPort, PortFailure, SaveDocument } from '../ports-content.ts'
 import type { ManagementApiRouter, RequestContext } from '../router.ts'
 import { created, paging } from './content-type.ts'
@@ -998,9 +1004,14 @@ export function registerDocumentHandlers(
       const culture = ctx.url.searchParams.get('culture') || null
       const segment = ctx.url.searchParams.get('segment') || null
       const provider = ctx.url.searchParams.get('providerAlias')
+      const framed = provider === APP_PREVIEW_PROVIDER
+      const app = framed || provider === APP_PREVIEW_TAB_PROVIDER
+      const inApp =
+        app && preview.inApp && ctx.principal
+          ? await preview.inApp(key, culture, ctx.principal)
+          : undefined
       // The app's own address: no preview cookie, since nothing here renders it.
-      if (provider === APP_PREVIEW_PROVIDER && preview.inApp && ctx.principal) {
-        const inApp = await preview.inApp(key, culture, ctx.principal)
+      if (inApp && (!framed || 'message' in inApp))
         return Response.json({
           url: 'url' in inApp ? inApp.url : null,
           provider,
@@ -1008,15 +1019,16 @@ export function registerDocumentHandlers(
           culture,
           message: 'message' in inApp ? inApp.message : null,
         })
-      }
       const query = new URLSearchParams({ id: key, culture: culture ?? '', segment: segment ?? '' })
+      if (inApp) query.set(PREVIEW_IN, PREVIEW_IN_APP)
       const headers = new Headers({ 'content-type': 'application/json' })
       for (const cookie of await preview.enter(ctx.principal)) headers.append('set-cookie', cookie)
       return new Response(
         JSON.stringify({
           url: `preview?${query.toString()}`,
           provider: ctx.url.searchParams.get('providerAlias') || 'umbDocumentUrlProvider',
-          isExternal: false,
+          // Asked for again each time, as the window may since have gone to the app itself.
+          isExternal: inApp !== undefined,
           culture,
           message: null,
         }),

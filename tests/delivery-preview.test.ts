@@ -20,7 +20,14 @@ import {
   signPreviewToken,
   stampDigest,
 } from '../packages/server/src/preview-tokens.ts'
-import { type Harness, ORIGIN, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+import {
+  BACKOFFICE,
+  type Harness,
+  ORIGIN,
+  signedInServer,
+  signInAsGroup,
+  V1,
+} from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const PAGE_TYPE = `import { contentPicker, pageType, textstring } from '@crombolo/crombolo/schema'
@@ -204,7 +211,7 @@ const WITH_APP: DeliveryApiOptions = {
   preview: { url: APP },
 }
 
-async function previewUrl(h: Harness, key: string, providerAlias = 'cromboloAppPreview') {
+async function previewUrl(h: Harness, key: string, providerAlias = 'cromboloAppPreviewTab') {
   return h.json<{ url: string | null; isExternal: boolean; message: string | null }>(
     `${V1}/document/${key}/preview-url?providerAlias=${providerAlias}&culture=`,
   )
@@ -273,7 +280,7 @@ describe('Preview in app', () => {
     expect(all.items.map((i) => i.id).sort()).toEqual([news, draft].sort())
     // Outside their start node, the page cannot be previewed at all.
     expect(
-      (await desk.call(`${V1}/document/${story}/preview-url?providerAlias=cromboloAppPreview`))
+      (await desk.call(`${V1}/document/${story}/preview-url?providerAlias=cromboloAppPreviewTab`))
         .status,
     ).toBe(403)
   })
@@ -304,6 +311,70 @@ describe('Preview in app', () => {
     ).toBe(401)
   })
 
+  test('in a workspace, a token reads that workspace’s drafts, and nothing once it is gone (story 827)', async () => {
+    const { h, get, json, home, news, draft } = await site(WITH_APP)
+    const made = await h.post(`${BACKOFFICE}/crombolo/api/workspaces`, { name: 'Spring' })
+    const { key } = (await made.json()) as { key: string }
+    const inside = { 'content-type': 'application/json', 'crombolo-workspace': key }
+    const send = async (method: string, path: string, body?: unknown) => {
+      const response = await h.call(`${V1}/document${path}`, {
+        method,
+        headers: inside,
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      })
+      expect(response.status, await response.clone().text()).toBeLessThan(300)
+      return response
+    }
+    const values = (title: string) => [
+      { alias: 'title', culture: null, segment: null, value: title },
+    ]
+    const variants = (name: string) => [{ culture: null, segment: null, name }]
+    const type = (
+      (await (await send('GET', `/${home}`)).json()) as { documentType: { id: string } }
+    ).documentType
+    await send('PUT', `/${home}`, {
+      values: values('Home in spring'),
+      variants: variants('Home'),
+      template: null,
+    })
+    const added = crypto.randomUUID()
+    await send('POST', '', {
+      id: added,
+      parent: { id: home },
+      documentType: type,
+      template: null,
+      values: values('Made in spring'),
+      variants: variants('Bluebells'),
+    })
+
+    const asked = await send('GET', `/${added}/preview-url?providerAlias=cromboloAppPreviewTab`)
+    const { url } = (await asked.json()) as { url: string }
+    expect(new URL(url).searchParams.get('path')).toBe('/bluebells')
+    const there = { preview: 'true', 'preview-token': tokenIn(url) }
+    const titled = async (id: string, headers: Record<string, string>) =>
+      (await json(`/content/item/${id}`, headers)).properties.title
+    expect(await titled(home, there)).toBe('Home in spring')
+    expect(await titled(added, there)).toBe('Made in spring')
+    // What the workspace never saved is as it goes live with it: as published in Main.
+    expect(await titled(news, there)).toBe('News title')
+    expect((await get(`/content/item/${draft}`, there)).status).toBe(404)
+    expect((await get(`/content/item/${home}`, there)).headers.get('cache-control')).toBe(
+      'private, no-store',
+    )
+
+    const main = {
+      preview: 'true',
+      'preview-token': tokenIn((await previewUrl(h, home)).url ?? ''),
+    }
+    expect(await titled(home, main)).toBe('Home title')
+    expect((await get(`/content/item/${added}`, main)).status).toBe(404)
+    expect((await get(`/content/item/${home}`)).status).toBe(200)
+    expect(await titled(home, {})).toBe('Home title')
+
+    await h.server.db.exec("UPDATE workspace SET state = 'merged'")
+    expect((await get(`/content/item/${home}`, there)).status).toBe(401)
+  }, 30_000)
+
   test('says so when the page’s type has no preview address', async () => {
     const { h, draft } = await site({
       enabled: true,
@@ -326,6 +397,10 @@ describe('preview tokens and settings', () => {
     expect(readPreviewToken('secret', `${forged}.${signature}`)).toBeUndefined()
     expect(readPreviewToken('secret', `${payload}.${signature}.x`)).toBeUndefined()
     expect(readPreviewToken('secret', token, claims.expires + 1)).toBeUndefined()
+    const within = { ...claims, workspace: 'spring' }
+    expect(readPreviewToken('secret', signPreviewToken('secret', within))).toEqual(within)
+    const wrong = { ...claims, workspace: 7 } as unknown as typeof claims
+    expect(readPreviewToken('secret', signPreviewToken('secret', wrong))).toBeUndefined()
   })
 
   test('preview addresses: per type first, malformed ones said and never used, values escaped', () => {

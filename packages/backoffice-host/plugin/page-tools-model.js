@@ -27,9 +27,13 @@ const shownText = ({ from, text }) =>
       ? { text: 'Empty', muted: true }
       : { text: text ?? '' }
 
-/** The page's own fields, and what it shows of other pages and the Library. */
-export function valuesShown({ page, tools }) {
-  const { targets, values, language } = tools
+/**
+ * The page's own fields, and what it shows of other pages and the Library. Which those are, for a page
+ * an app draws, is what it said it has `drawn` (story 827).
+ */
+export function valuesShown({ page, tools, app }) {
+  const { targets, values, language, marks } = tools
+  const drawn = app && new Set((app.drawn ?? []).map((mark) => marks[mark]))
   const short = languagesOf(tools)
   const isOwn = ({ target }) =>
     target === undefined || lower(targets[target].key) === lower(page.key)
@@ -44,7 +48,7 @@ export function valuesShown({ page, tools }) {
       ...sourced(value),
     })),
     others: values
-      .filter((value) => !isOwn(value))
+      .filter((value) => !isOwn(value) && (!drawn || drawn.has(value.target)))
       .map((value) => ({
         name: value.name,
         target: value.target,

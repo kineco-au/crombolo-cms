@@ -6,17 +6,21 @@ import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { UMB_NOTIFICATION_CONTEXT } from '@umbraco-cms/backoffice/notification'
 import { UMB_PREVIEW_CONTEXT } from '@umbraco-cms/backoffice/preview'
+import { AppFrame, isInApp } from './app-preview-frame.js'
 import {
   enterPreview,
   readActivity,
+  readAppPage,
   readDeveloperTools,
   readReport,
   switchDeveloperTools,
 } from './developer-tools.js'
+import { pageIn } from './developer-tools-frame.js'
 import { CHOSEN_KEY, MAIN, writeStored } from './workspace-contract.js'
 
-/** How long a page that has loaded may take to say which report is its own. */
+/** How long a page that has loaded may take to say which report is its own; an app's, that it is there. */
 const QUIET = 1500
+const QUIET_APP = 2000
 
 export default class CromboloDeveloperToolsElement extends UmbLitElement {
   static properties = {
@@ -31,6 +35,14 @@ export default class CromboloDeveloperToolsElement extends UmbLitElement {
   #quiet
   #heard
   #code = false
+  /** The page is drawn by the site's app (story 827), whose pages are at these origins. */
+  #inApp = isInApp()
+  #apps = []
+  #appFrame
+  #appPage
+  #heardApp
+  /** What the app said of its page, by the report's id asked for with it, and in which visit. */
+  #appSaid = { id: '', key: '', page: undefined }
 
   constructor() {
     super()
@@ -40,21 +52,80 @@ export default class CromboloDeveloperToolsElement extends UmbLitElement {
 
   async connectedCallback() {
     super.connectedCallback()
-    const [{ allowed, code, on }, preview] = await Promise.all([
+    const [{ allowed, code, on, apps }] = await Promise.all([
       readDeveloperTools(),
-      this.getContext(UMB_PREVIEW_CONTEXT),
+      this.getContext(UMB_PREVIEW_CONTEXT).then((preview) => {
+        this.#preview = preview
+        if (this.#inApp && this.isConnected) this.#cover(true)
+      }),
     ])
     if (!this.isConnected) return
-    this.#preview = preview
+    this.#apps = apps ?? []
     this._allowed = allowed
-    this.#code = code
+    // What drew the app's page is the app's own.
+    this.#code = code && !this.#inApp
     this._on = on
+    if (this.#inApp) this.#watchApp()
     if (on) await this.#start()
   }
 
   disconnectedCallback() {
     super.disconnectedCallback()
     this.#stop()
+    this.#appFrame?.stop()
+    this.#appPage?.stop()
+    this.#heardApp?.removeEventListener('load', this.#onAppLoad, true)
+  }
+
+  /** Nothing of the app is seen until it says it is there: a browser's words for a refusal are not. */
+  #cover(on) {
+    const wrapper = this.#preview?.getIFrameWrapper()
+    if (wrapper) wrapper.style.visibility = on ? 'hidden' : ''
+  }
+
+  #watchApp() {
+    this.#appPage = pageIn({
+      frame: this.#frame,
+      apps: this.#apps,
+      ready: () => {},
+      over: () => {},
+      pick: () => {},
+      readyApp: () => this.#appFrame.ready(),
+    })
+    this.#appFrame = new AppFrame({
+      show: () => this.#cover(false),
+      leave: (url) => location.replace(url),
+    })
+    this.#heardApp = this.#preview.getIFrameWrapper()
+    this.#heardApp?.addEventListener('load', this.#onAppLoad, true)
+    // It may have loaded before anyone listened.
+    this.observe(this.#preview.iframeReady, (ready) => {
+      if (ready) this.#onAppLoad()
+    })
+  }
+
+  #onAppLoad = () => {
+    this.#appPage.hello()
+    this.#appFrame.loaded()
+  }
+
+  /** The app's page said what it is: asked of the server once for each time it is loaded or changes. */
+  #readyApp(page, visit) {
+    clearTimeout(this.#quiet)
+    const key = JSON.stringify([visit, page])
+    if (this.#appSaid.key !== key) this.#appSaid = { id: crypto.randomUUID(), key, page }
+    this.#state?.ready(this.#appSaid.id)
+  }
+
+  async #readApp(id) {
+    const opened = new URLSearchParams(location.search)
+    const report = await readAppPage({
+      ...this.#appSaid.page,
+      id: opened.get('id'),
+      culture: opened.get('culture'),
+    })
+    if (report && this.#appSaid.id === id) this.#page?.parts(report.app)
+    return report
   }
 
   #frame = () => this.#preview?.getIFrameWrapper()?.querySelector('iframe') ?? undefined
@@ -63,22 +134,23 @@ export default class CromboloDeveloperToolsElement extends UmbLitElement {
   #reload = () => {
     const frame = this.#frame()
     if (!frame) return
-    if (frame.contentDocument) frame.contentDocument.location.reload()
+    // It stays where the person has gone in the app.
+    if (this.#inApp && this.#page) this.#page.reload()
+    else if (frame.contentDocument) frame.contentDocument.location.reload()
     else frame.setAttribute('src', frame.src)
   }
 
   #onLoad = () => {
     this.#page?.hello()
     clearTimeout(this.#quiet)
-    this.#quiet = setTimeout(() => this.#state?.none(), QUIET)
+    this.#quiet = setTimeout(() => this.#state?.none(), this.#inApp ? QUIET_APP : QUIET)
   }
 
   async #start() {
-    const [{ DeveloperToolsPanel }, { DeveloperToolsState }, { pageIn }, model, { PageToolsEdit }] =
+    const [{ DeveloperToolsPanel }, { DeveloperToolsState }, model, { PageToolsEdit }] =
       await Promise.all([
         import('./developer-tools-panel.js'),
         import('./developer-tools-state.js'),
-        import('./developer-tools-frame.js'),
         import('./developer-tools-model.js'),
         import('./page-tools-edit.js'),
       ])
@@ -86,6 +158,9 @@ export default class CromboloDeveloperToolsElement extends UmbLitElement {
     const kept = model.storedPanel()
     this.#page = pageIn({
       frame: this.#frame,
+      ...(this.#inApp ? { apps: this.#apps } : {}),
+      readyApp: (page, visit) => this.#readyApp(page, visit),
+      drawn: (marks) => this.#state?.drawn(marks),
       ready: (id) => {
         clearTimeout(this.#quiet)
         this.#state?.ready(id)
@@ -104,7 +179,7 @@ export default class CromboloDeveloperToolsElement extends UmbLitElement {
     })
     this.#state = new DeveloperToolsState({
       page: this.#page,
-      read: readReport,
+      read: (id) => (this.#inApp ? this.#readApp(id) : readReport(id)),
       readPosts: readActivity,
       changed: () => this.#panel?.draw(),
       code: this.#code,
@@ -158,6 +233,10 @@ export default class CromboloDeveloperToolsElement extends UmbLitElement {
   #stop() {
     clearTimeout(this.#quiet)
     this.#heard?.removeEventListener('load', this.#onLoad, true)
+    if (this.#inApp) {
+      this.#page?.mode('off')
+      this.#page?.outline([])
+    }
     this.#page?.stop()
     this.#state?.stop()
     this.#panel?.close()
@@ -182,7 +261,8 @@ export default class CromboloDeveloperToolsElement extends UmbLitElement {
       return
     }
     if (this._on) await this.#start()
-    this.#reload()
+    // An app's page is the same with the tools on.
+    if (!this.#inApp) this.#reload()
   }
 
   render() {

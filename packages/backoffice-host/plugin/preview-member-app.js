@@ -5,6 +5,7 @@
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { UMB_PREVIEW_CONTEXT } from '@umbraco-cms/backoffice/preview'
+import { isInApp } from './app-preview-frame.js'
 import {
   choosePreviewMember,
   readPreviewMember,
@@ -99,6 +100,8 @@ export default class CromboloPreviewMemberElement extends UmbLitElement {
   }
 
   render() {
+    // An app signs its own members in.
+    if (isInApp()) return nothing
     return html`
       <uui-button look="primary" label=${`Visitor: ${visitorLabel(this._chosen)}`} @click=${() => this.#toggle()}>
         <div><uui-icon name="icon-user"></uui-icon><span>${visitorLabel(this._chosen)}</span></div>

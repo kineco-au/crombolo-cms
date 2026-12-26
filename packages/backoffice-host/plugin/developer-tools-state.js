@@ -164,6 +164,13 @@ export class DeveloperToolsState {
     }
   }
 
+  /** An app's page says which of the report's marks are on it. */
+  drawn(marks) {
+    if (!this.report?.app) return
+    this.report.app.drawn = marks
+    this.#changed()
+  }
+
   /** The panel is closed: nothing more is read. */
   stop() {
     this.#asked = undefined

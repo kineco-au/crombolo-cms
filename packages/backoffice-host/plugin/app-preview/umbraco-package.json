@@ -16,6 +16,18 @@
         "label": "Preview in app",
         "urlProviderAlias": "cromboloAppPreview"
       }
+    },
+    {
+      "type": "workspaceActionMenuItem",
+      "kind": "previewOption",
+      "alias": "Crombolo.Document.WorkspaceActionMenuItem.PreviewInAppTab",
+      "name": "Crombolo Preview In App In A Tab",
+      "forWorkspaceActions": "Umb.WorkspaceAction.Document.SaveAndPreview",
+      "weight": 190,
+      "meta": {
+        "label": "Preview in app in a new tab",
+        "urlProviderAlias": "cromboloAppPreviewTab"
+      }
     }
   ]
 }

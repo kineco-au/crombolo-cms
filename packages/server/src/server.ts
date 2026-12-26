@@ -15,10 +15,12 @@ import {
   createDeliveryApi,
   fillPreviewUrl,
   hasValidApiKey,
+  isAllowedContentType,
   isPreflight,
   isPreview,
   memberAuthorizationEnabled,
   preflightResponse,
+  previewOrigins,
   previewProblems,
   previewsInApp,
   previewUrlFor,
@@ -35,7 +37,13 @@ import {
   type Principal,
   type ServerEvent,
 } from '@crombolo/api-management'
-import { grantedOn, mayChangeArea, mayChangeAt } from '@crombolo/api-management/domain'
+import {
+  grantedOn,
+  mayChangeArea,
+  mayChangeAt,
+  PREVIEW_IN,
+  PREVIEW_IN_APP,
+} from '@crombolo/api-management/domain'
 import {
   AuthService,
   AuthStore,
@@ -172,6 +180,7 @@ import {
   type DeveloperRenderResult,
   FORM_SCRIPT,
   FORM_SCRIPT_PATH,
+  fieldsSaid,
   hashedAddress,
   ISLAND_LOADER_PATH,
   ISLAND_LOADER_SCRIPT,
@@ -260,6 +269,15 @@ import { createTypeTemplateFiles } from './adapters/type-templates.ts'
 import { type AfterAsker, Afters, askingAfter, requestReference } from './after.ts'
 import { ANALYTICS, ANALYTICS_SCRIPT_PATH, createAnalytics } from './analytics.ts'
 import { type AppFormsDeps, createAppForms } from './app-forms.ts'
+import { PAGE_TOOLS_SCRIPT, PAGE_TOOLS_SCRIPT_PATH } from './app-page-script.ts'
+import {
+  appPageFrom,
+  appParts,
+  headHtml,
+  headWords,
+  pageShown,
+  pagesRound,
+} from './app-page-tools.ts'
 import type { Approvals } from './approvals.ts'
 import { handleApprovalsApi } from './approvals-api.ts'
 import { BackgroundJobError, listJobs, readJobQuery, retryJob } from './background-jobs.ts'
@@ -303,8 +321,9 @@ import {
 } from './developer-tools.ts'
 import { answerInbox, createInbox, INBOX_CHANGED_EVENT } from './inbox.ts'
 import { createPageCommentRoutes } from './page-comments-routes.ts'
-import { markedFor, type PageToolsAsked } from './page-tools.ts'
+import { fieldsOfTypes, markedFor, type PageToolsAsked, pageToolsOf } from './page-tools.ts'
 import { RELEASES_CHANGED_EVENT } from './releases-list.ts'
+import { reportHead } from './report-head.ts'
 import { askFor, goesAheadOf, inTheWayResponse, watchScheduled } from './scheduled-in-main.ts'
 import { createTranslationRoutes } from './translation-routes.ts'
 
@@ -518,6 +537,7 @@ import {
   ACTION_FORM_FIELD,
   ACTION_STEP_FIELD,
   ACTIONS_PATH,
+  DEVELOPER_REPORT_VERSION,
   type InterceptedOperation,
   type InterceptPlace,
   isLivePlace,
@@ -2357,6 +2377,8 @@ export async function createServer(
           allowed: refusal === undefined,
           code: developerToolsRefusal(config, principal) === undefined,
           on,
+          // Where the apps a preview may show are: whose messages the window hears (story 827).
+          ...(appPreview ? { apps: previewOrigins(deliverySettings) } : {}),
         },
         { headers: { 'cache-control': 'no-store', ...headers } },
       )
@@ -2503,7 +2525,7 @@ export async function createServer(
       expires: Date.now() + deliverySettings.preview.tokenMinutes * 60_000,
       ...(workspace ? { workspace: workspace.key } : {}),
     })
-    const path = /^https?:\/\//i.test(page.url) ? new URL(page.url).pathname : page.url
+    const path = page.url.replace(/^(?:https?:)?\/\/[^/]*/i, '') || '/'
     return { url: fillPreviewUrl(template, { path, id: key, culture, token }) }
   }
   const appPreview =
@@ -2825,9 +2847,11 @@ export async function createServer(
           connect,
           media: publicMedia ? [publicMedia] : [],
           images: config.commerce?.imageOrigins ?? [],
-          frames: [config.seo.publicUrl, config.applicationUrl].filter(
-            (url): url is string => typeof url === 'string',
-          ),
+          frames: [
+            config.seo.publicUrl,
+            config.applicationUrl,
+            ...(deliverySettings.enabled ? previewOrigins(deliverySettings) : []),
+          ].filter((url): url is string => typeof url === 'string'),
           reportUri: `${paths.pluginPath}/api/csp-report`,
         }),
       },
@@ -3940,6 +3964,10 @@ export async function createServer(
       if (response) return response
     }
 
+    // Story 827: what an app's page loads in a preview, on a closed site too.
+    if (servesBackOffice && pathname === PAGE_TOOLS_SCRIPT_PATH)
+      return siteScript(PAGE_TOOLS_SCRIPT)
+
     // The remote protocol (story 107), where the backoffice is: it acts as a person.
     if (servesBackOffice) {
       const response = await remote.handle(request, url)
@@ -4189,8 +4217,36 @@ export async function createServer(
     })
   }
 
+  /**
+   * Story 827: the preview window's frame, for a page the app draws, sent to the app with a new
+   * token each time; undefined for anyone who may not preview the page.
+   */
+  async function previewFrameInApp(request: Request, url: URL): Promise<Response | undefined> {
+    const key = UUID_PATH.exec(url.pathname)?.[1]
+    if (!key || !appPreview || url.searchParams.get(PREVIEW_IN) !== PREVIEW_IN_APP) return undefined
+    const editor = readCookie(request, PREVIEW_COOKIE) ? await editorOf(request) : undefined
+    const workspace = servingWorkspace()
+    if (!editor || !(await mayReadDraft(editor, key, workspace))) return undefined
+    const inApp = await previewInApp(
+      key,
+      url.searchParams.get('culture') || null,
+      editor,
+      workspace,
+    )
+    const headers = { 'cache-control': PRIVATE_NO_STORE, 'referrer-policy': 'no-referrer' }
+    return 'url' in inApp
+      ? new Response(null, { status: 303, headers: { ...headers, location: inApp.url } })
+      : new Response(inApp.message, {
+          headers: { ...headers, 'content-type': 'text/plain; charset=utf-8' },
+        })
+  }
+
   async function siteRoute(request: Request, url: URL): Promise<Response> {
     const { pathname } = url
+    if (url.searchParams.has(PREVIEW_IN)) {
+      const inApp = await previewFrameInApp(request, url)
+      if (inApp) return inApp
+    }
     if (pathname.startsWith(`${MEMBER_ROUTE_PREFIX}/`)) {
       const response = await memberRoute(request, pathname)
       if (response) return response
@@ -6265,6 +6321,14 @@ export async function createServer(
       workspace: new URL(request.url).searchParams.get('workspace') ?? '',
       visit: readVisit(formSecret, readCookie(request, SCRATCH_COOKIE)),
     })
+  }
+  const apiPreviewAppPage: PluginApiHandler = async ({ request, pathname }) => {
+    // Non-contract, Content: what an app's page in a preview is made of (story 827).
+    if (pathname !== `${paths.pluginPath}/api/preview/app-page`) return undefined
+    if (request.method !== 'POST') return new Response('Method Not Allowed', { status: 405 })
+    const principal = await authenticate(request)
+    if (!principal) return new Response('Unauthorized', { status: 401 })
+    return appPageReport(request, principal)
   }
   const apiMediaAccess: PluginApiHandler = async ({ request, pathname }) => {
     // Non-contract, Media: who may read and change a media folder or item (story 196).
@@ -8611,6 +8675,8 @@ export async function createServer(
     any('preview-member', 'allowed', apiPreviewMember),
     read('preview/report/:id', apiPreviewReport),
     read('preview/activity', apiPreviewActivity),
+    // It reads: what the app says of its page is too long for an address.
+    any('preview/app-page', 'allowed', apiPreviewAppPage),
     any('preview/developer-tools', 'allowed', apiDeveloperSwitch),
     // classified inside media-access
     any('media-access/*rest', 'allowed', apiMediaAccess),
@@ -9360,8 +9426,22 @@ export async function createServer(
    * undefined where this person may not open it.
    */
   const mayOpenIn =
-    (principal: Principal, workspace: { id: number } | undefined): PageToolsAsked['mayOpen'] =>
+    (
+      principal: Principal,
+      workspace: { id: number } | undefined,
+      /** Every page's draft, for an app's preview: who may read each is told from where it is. */
+      drafts?: PublishedCache,
+    ): PageToolsAsked['mayOpen'] =>
     async ({ kind, key, culture }) => {
+      if (kind === 'page' && drafts) {
+        const page = await drafts.byKey(key, culture)
+        // What the Delivery API leaves out is not told to the app this way either.
+        if (!page || !isAllowedContentType(deliverySettings, page.contentType.alias))
+          return undefined
+        const above = await drafts.ancestorsOf(page, culture)
+        const chain = [page, ...above].reverse().map((one) => one.key)
+        return canReadDocumentAt(principal, chain) ? page.name : undefined
+      }
       if (kind === 'page') {
         if (!(await mayReadDraft(principal, key, workspace))) return undefined
         return (await cache.byKey(key, culture))?.name
@@ -9375,8 +9455,69 @@ export async function createServer(
         !grantedOn(principal, 'element', chain.chain).has(ElementPermissions.Read)
       )
         return undefined
-      return (await cache.valueContext(culture))?.element?.(key)?.name ?? undefined
+      return (await (drafts ?? cache).valueContext(culture))?.element?.(key)?.name ?? undefined
     }
+
+  /**
+   * Story 827: Page tools for a page the site's app draws in the preview window, from what the script
+   * in it said, with what that is to look for. Kept nowhere.
+   */
+  async function appPageReport(request: Request, principal: Principal): Promise<Response> {
+    const headers = { 'cache-control': PRIVATE_NO_STORE }
+    const refusal = pageToolsRefusal(principal)
+    if (refusal) return Response.json({ status: 403, ...refusal }, { status: 403, headers })
+    const asked = appPageFrom(await request.text())
+    const place = await previewPlaceOf(request)
+    const workspace = place && 'workspace' in place ? place.workspace : undefined
+    const answer = async (): Promise<Response> => {
+      const none = () => Response.json({ title: 'There is no such page' }, { status: 404, headers })
+      if (!asked || !appPreview || (place && 'gone' in place)) return none()
+      const from = await draftsHere()
+      const shown = await pageShown(from, new URL(request.url).host, asked)
+      if (!shown || !(await mayReadDraft(principal, shown.key, workspace))) return none()
+      const { key, culture } = shown
+      const content = (await from.navigation(culture)).byKey(key)
+      if (!content || !isAllowedContentType(deliverySettings, content.contentType.alias))
+        return none()
+      const context = await from.valueContext(culture)
+      const items = asked.names.flatMap(({ item }) =>
+        item ? (context.content?.(item) ?? context.element?.(item) ?? []) : [],
+      )
+      const said = await fieldsSaid(
+        content,
+        [...items, ...(await pagesRound(from, content, culture))],
+        { named: asked.names, head: headWords(asked.head) },
+      )
+      const page = reportedPage({ content, culture })
+      const tools = await pageToolsOf({
+        page,
+        data: said.data,
+        fields: said.fields,
+        head: await reportHead(db, headHtml(asked.head), await versionsOf(request, key)),
+        typeOf: fieldsOfTypes(
+          new ContentTypeRepository(
+            db,
+            workspace ? { workspace: { id: workspace.id, key: workspace.key } } : {},
+          ),
+        ),
+        mayOpen: mayOpenIn(principal, workspace, from),
+      })
+      return Response.json(
+        {
+          version: DEVELOPER_REPORT_VERSION,
+          id: crypto.randomUUID(),
+          made: new Date().toISOString(),
+          status: 'drawn',
+          page: { key, name: page.name, culture },
+          workspace: workspace ? { key: workspace.key, name: workspace.name } : null,
+          tools,
+          app: appParts(said, tools),
+        },
+        { headers },
+      )
+    }
+    return workspace ? inWorkspaceOf(workspace, '', answer, { drafts: true }) : answer()
+  }
 
   /** The back office whose Page tools a preview's page is drawn for; undefined for none. */
   const drawnForTools = (request: Request, editor: Principal): string | undefined =>

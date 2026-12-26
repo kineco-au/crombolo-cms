@@ -199,8 +199,13 @@ export interface DynamicRootPort {
 }
 
 /** Preview mode is a cookie; the server owns its name and attributes. */
-/** The provider alias the Preview in app option asks for (story 053). */
+/** The provider alias the Preview in app option asks for (stories 053 and 827): in the preview window. */
 export const APP_PREVIEW_PROVIDER = 'cromboloAppPreview'
+/** The same in a tab of the app's own. */
+export const APP_PREVIEW_TAB_PROVIDER = 'cromboloAppPreviewTab'
+/** What the preview window's address, and its frame's, say for a page the app draws: `in=app`. */
+export const PREVIEW_IN = 'in'
+export const PREVIEW_IN_APP = 'app'
 
 export interface PreviewPort {
   /**

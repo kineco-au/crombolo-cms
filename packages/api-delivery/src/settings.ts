@@ -203,6 +203,15 @@ export const previewsInApp = (settings: DeliveryApiSettings): boolean =>
     (url) => url !== undefined && isAppUrl(url),
   )
 
+/** Where the apps a page may preview in are: what their messages come from. Pure. */
+export const previewOrigins = (settings: DeliveryApiSettings): string[] => [
+  ...new Set(
+    [settings.preview.url, ...Object.values(settings.preview.urls)].flatMap((url) =>
+      url !== undefined && isAppUrl(url) && URL.canParse(url) ? [new URL(url).origin] : [],
+    ),
+  ),
+]
+
 /** The URL with its placeholders filled, each value escaped for where it sits. Pure. */
 export function fillPreviewUrl(
   template: string,
