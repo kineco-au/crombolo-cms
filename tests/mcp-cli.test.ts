@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { AuthService, AuthStore } from '@crombolo/auth'
+import { DocumentRepository, WorkspaceRepository } from '@crombolo/data'
 import { bootstrapDatabase } from '@crombolo/server'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
@@ -111,6 +112,46 @@ describe('crombolo mcp in a site folder', () => {
     const [entry] = await audited(here)
     expect(entry?.user_name).toBe('Administrator')
     expect(entry?.detail).toContain('through a test agent, over MCP')
+  }, 60_000)
+})
+
+describe('an agent in a workspace (story 906)', () => {
+  test('copies a Library item there, and Main has no copy', async () => {
+    const here = await site()
+    await keepSignIn(here, await sessionFor(here, ADMIN.username))
+    const client = new Client({ name: 'a test agent', version: '1.0.0' })
+    await client.connect(
+      new StdioClientTransport({
+        command: process.execPath,
+        args: [BIN, 'mcp'],
+        cwd: here.dir,
+        env: here.env({ CROMBOLO_CLI_ACCESS: 'sign-in', CROMBOLO_WORKSPACES: 'true' }),
+        stderr: 'ignore',
+      }),
+    )
+    const call = async (name: string, args: Record<string, unknown>) => {
+      const answer = await client.callTool({ name, arguments: args })
+      expect(answer.isError, JSON.stringify(answer.content)).toBeFalsy()
+      return answer.structuredContent as { key: string }
+    }
+    try {
+      await call('content_new', { path: 'library:/Main menu', type: 'menu' })
+      const copied = await call('content_copy', {
+        page: 'library:/Main menu',
+        to: 'library:/',
+        workspace: 'Spring sale',
+      })
+      const held = await withSiteDb(here, async (db) => {
+        const workspace = (await new WorkspaceRepository(db).all())[0]?.id
+        const at = async (scope: { workspace?: number }) =>
+          (await new DocumentRepository(db, { kind: 'element', ...scope }).byKey(copied.key)) !==
+          undefined
+        return { workspace: await at({ workspace }), main: await at({}) }
+      })
+      expect(held).toEqual({ workspace: true, main: false })
+    } finally {
+      await client.close()
+    }
   }, 60_000)
 })
 

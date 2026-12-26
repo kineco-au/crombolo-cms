@@ -51,6 +51,13 @@ export function writer() {
           return Response.json({ status: made.status, key: made.headers.get('umb-generated-resource'), body: await made.text() })
         },
       }, { audience: 'backoffice' }),
+      route('copy', {
+        POST: async (request, { bundle }) => {
+          const { key } = await request.json()
+          const made = await bundle.api.post('management/api/v1/document-type/' + key + '/copy', { target: null })
+          return Response.json({ status: made.status, key: made.headers.get('umb-generated-resource'), body: await made.text() })
+        },
+      }, { audience: 'backoffice' }),
     ],
     screens: {
       maker: {
@@ -196,7 +203,7 @@ async function site() {
     expect(response.status).toBe(201)
     return (await response.json()) as { key: string }
   }
-  return { h, make, status, opened, pageBody }
+  return { h, make, status, opened, pageBody, typeKey }
 }
 
 describe(`an extension's writes are the person's, in their workspace (${dialectUnderTest})`, () => {
@@ -212,6 +219,22 @@ describe(`an extension's writes are the person's, in their workspace (${dialectU
     const shared = await make(h, 'Main page')
     expect(shared.status, shared.body).toBe(201)
     expect(await status(shared.key as string)).toBe(200)
+  }, 90_000)
+
+  test('it copies a type there, which Main then has no copy of (story 906)', async () => {
+    const { h, opened, typeKey } = await site()
+    const sale = await opened(h, 'Spring sale')
+    const inSale = { 'content-type': 'application/json', 'crombolo-workspace': sale.key }
+    const answered = await h.call(`${BACKOFFICE}/crombolo/api/bundle/writer/copy`, {
+      method: 'POST',
+      headers: inSale,
+      body: JSON.stringify({ key: typeKey }),
+    })
+    const copied = (await answered.json()) as { status: number; key: string; body: string }
+    expect(copied.status, copied.body).toBe(201)
+    const at = `${V1}/document-type/${copied.key}`
+    expect((await h.call(at, { headers: inSale })).status).toBe(200)
+    expect((await h.call(at)).status).toBe(404)
   }, 90_000)
 
   test('a write from its screen lands there too', async () => {
