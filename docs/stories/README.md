@@ -164,7 +164,7 @@ requests, only server-side and build-time front ends can call it.
 | `331` | An extension intercepts the paths it names | could | L | ready | 311, 327 |
 | `622` | Security tested before 1.0 | must | L | ready | 277, 581, 596, 600, 602, 621, 625, 626, 643 |
 | `779` | Servers sharing a components cache leave each other's copies alone | should | S | backlog | — |
-| `839` | A language is deleted with what it holds, once someone has seen what goes (0.114.0) | should | M | ready | 838 |
+| `839` | A language is deleted with what it holds, once someone has seen what goes (0.114.0) | should | M | in progress | 838 |
 | `850` | A renamed member group keeps the pages it opens (0.114.0) | must | S | ready | — |
 | `853` | A user group says which permissions are for trusted people only (0.114.0) | should | S | backlog | 854, 855, 856, 857 |
 | `854` | Types and forms, and Approvals, stop being permissions (0.114.0) | should | L | ready | — |
