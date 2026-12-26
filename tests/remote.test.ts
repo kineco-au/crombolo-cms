@@ -270,6 +270,8 @@ describe(`discovery (${dialectUnderTest})`, () => {
         // Story 600: translation jobs back for review in the Inbox.
         'inbox-translations',
         'comments',
+        // Story 849: a workspace's threads, its rejections' too.
+        'workspace-comments',
         // Story 585: pages sent for translation.
         'translation',
         // Story 640: a job named by its page and language, and a file by the job it names.
