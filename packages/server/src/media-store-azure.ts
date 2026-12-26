@@ -112,12 +112,13 @@ export function azureMediaStore(options: AzureMediaStoreOptions): MediaStore {
   const send = async (
     method: string,
     url: URL,
-    init: { body?: Uint8Array<ArrayBuffer>; headers?: Record<string, string> } = {},
+    init: { body?: Uint8Array<ArrayBuffer> | Blob; headers?: Record<string, string> } = {},
   ): Promise<Response> => {
     const headers = new Headers(init.headers)
     headers.set('x-ms-version', VERSION)
     headers.set('x-ms-date', new Date().toUTCString())
-    const length = init.body?.byteLength ?? 0
+    const { body } = init
+    const length = body instanceof Blob ? body.size : (body?.byteLength ?? 0)
     if (options.accountKey) {
       headers.set(
         'authorization',
@@ -134,7 +135,11 @@ export function azureMediaStore(options: AzureMediaStoreOptions): MediaStore {
     const signed = new URL(url)
     if (sas)
       for (const [name, value] of new URLSearchParams(sas)) signed.searchParams.set(name, value)
-    return fetch(signed, { method, headers, body: init.body })
+    if (!(body instanceof Blob) || length === 0)
+      return fetch(signed, { method, headers, body: body instanceof Blob ? '' : body })
+    // Streamed: `fetch` reads a file given whole into memory first.
+    headers.set('content-length', String(length))
+    return fetch(signed, { method, headers, body: body.stream(), duplex: 'half' } as RequestInit)
   }
 
   return {
@@ -167,10 +172,9 @@ export function azureMediaStore(options: AzureMediaStoreOptions): MediaStore {
 
     async put(key, body, putOptions) {
       if (!isSafeMediaKey(key)) throw new Error(`"${key}" is not a usable media key.`)
-      // Copied into a plain ArrayBuffer so `fetch` and the signature agree on its length.
-      const bytes = new Uint8Array(body instanceof Blob ? await body.arrayBuffer() : body)
       const response = await send('PUT', blobUrl(key), {
-        body: bytes,
+        // Copied into a plain ArrayBuffer so `fetch` and the signature agree on its length.
+        body: body instanceof Blob ? body : new Uint8Array(body),
         headers: {
           'x-ms-blob-type': 'BlockBlob',
           'content-type': putOptions?.contentType ?? contentTypeFor(key),

@@ -12,13 +12,16 @@
  * set can place an upload that a different node received.
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { basename, extname } from 'node:path'
+import { rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { basename, extname, join } from 'node:path'
 import { isFileObjectKey } from '@crombolo/core'
 import {
   contentTypeFor,
   fileSystemMediaStore,
   type MediaStore,
   type StoredFile,
+  streamOf,
 } from './media-store.ts'
 
 export interface TemporaryFile {
@@ -61,6 +64,33 @@ const isUuid = (id: string) =>
 
 export interface MediaFileStoreOptions {
   lifetimeMs?: number
+}
+
+/** Runs `use` on a path here holding a stored file, a copy where the store keeps it elsewhere. */
+async function withLocalFile<T>(
+  file: StoredFile,
+  use: (path: string, size: number, body: File) => Promise<T>,
+): Promise<T> {
+  // A `File`, as an upload is put: a site's own store may take nothing else.
+  const bodyAt = (path: string) => new File([Bun.file(path)], basename(file.key))
+  if (file.localPath) return use(file.localPath, file.size, bodyAt(file.localPath))
+  const path = join(tmpdir(), `crombolo-media-${crypto.randomUUID()}`)
+  try {
+    const out = Bun.file(path).writer()
+    let size = 0
+    try {
+      for await (const chunk of streamOf(file)) {
+        size += chunk.byteLength
+        out.write(chunk)
+        await out.flush()
+      }
+    } finally {
+      await out.end()
+    }
+    return await use(path, size, bodyAt(path))
+  } finally {
+    await rm(path, { force: true })
+  }
 }
 
 /** The files the write under way has placed. */
@@ -169,26 +199,28 @@ export class MediaFileStore {
     if (!temporary) return undefined
     const source = await this.store.get(this.#tempKey(id, temporary.fileName))
     if (!source) return undefined
-    const bytes = await source.bytes()
     let folder: string
     do folder = crypto.randomUUID().replaceAll('-', '').slice(0, 8)
     while ((await this.store.list(`${folder}/`)).length > 0)
     const key = `${folder}/${temporary.fileName}`
-    placing.getStore()?.push(`/media/${key}`)
-    await this.store.put(key, bytes, { contentType: source.contentType })
+    const placed = await withLocalFile(source, async (path, size, body): Promise<PlacedFile> => {
+      placing.getStore()?.push(`/media/${key}`)
+      await this.store.put(key, body, { contentType: source.contentType })
+      const file: PlacedFile = {
+        src: `/media/${key}`,
+        bytes: size,
+        extension: extname(temporary.fileName).slice(1).toLowerCase(),
+      }
+      try {
+        const metadata = await new Bun.Image(path).metadata()
+        file.width = metadata.width
+        file.height = metadata.height
+      } catch {
+        // Not an image Bun can decode (a PDF, an SVG): no dimensions.
+      }
+      return file
+    })
     await this.deleteTemporary(id)
-    const placed: PlacedFile = {
-      src: `/media/${key}`,
-      bytes: bytes.byteLength,
-      extension: extname(temporary.fileName).slice(1).toLowerCase(),
-    }
-    try {
-      const metadata = await new Bun.Image(bytes).metadata()
-      placed.width = metadata.width
-      placed.height = metadata.height
-    } catch {
-      // Not an image Bun can decode (a PDF, an SVG): no dimensions.
-    }
     return placed
   }
 
@@ -204,11 +236,13 @@ export class MediaFileStore {
     if (!temporary) return undefined
     const source = await this.store.get(this.#tempKey(id, temporary.fileName))
     if (!source) return undefined
-    const bytes = await source.bytes()
     const contentType = contentTypeFor(temporary.fileName)
-    await this.store.put(key, bytes, { contentType })
+    const bytes = await withLocalFile(source, async (_, size, body) => {
+      await this.store.put(key, body, { contentType })
+      return size
+    })
     await this.deleteTemporary(id)
-    return { bytes: bytes.byteLength, contentType }
+    return { bytes, contentType }
   }
 
   /** The store key a `/media/…` URL path names; undefined when it names nothing. */
