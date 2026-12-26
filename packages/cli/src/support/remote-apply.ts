@@ -15,6 +15,7 @@ import {
   describeProvenance,
   type FilesDeleted,
   type FileToDelete,
+  type KeepingEdits,
   type ProvenanceResult,
   type SitePackageChanges,
   type TarEntry,
@@ -27,10 +28,12 @@ import { findingsOf, printMediaReplaced, printSitePackage } from './describe.ts'
 import { type TransferFlagValues, transferInput } from './flags.ts'
 import {
   type Covered,
+  keepingResult,
   type StagedAnswer,
   sayCovered,
   sayDeletes,
   sayStaged,
+  sayWouldKeep,
   stagedResult,
 } from './import-staging.ts'
 import { SAYS_PUBLISH, siteTooOld } from './names-before.ts'
@@ -48,6 +51,8 @@ type ApplyFlags = TransferFlagValues & {
   label?: string
   /** Story 837: the files it deletes there. */
   deleteFiles?: readonly FileToDelete[]
+  /** Story 877: into the workspace named, keeping what people changed there. */
+  keepEdits?: boolean
 }
 
 interface RemoteReport extends Partial<StagedAnswer> {
@@ -60,6 +65,8 @@ interface RemoteReport extends Partial<StagedAnswer> {
   structural: boolean
   /** Story 837: what became of the files named to be deleted. */
   deletes?: FilesDeleted
+  /** Story 877: with `keepEdits`, on a dry run. */
+  staging?: KeepingEdits & { into: string | null; notes: string[] }
   provenance?: ProvenanceResult
   code?:
     | Array<{ path: string; action: string }>
@@ -147,6 +154,11 @@ export async function applyToRemote(
       'refused',
       `${site.name} needs a newer crombolo for --delete-file, or has workspaces turned off, so nothing was sent.`,
     )
+  if (flags.keepEdits && !discovery.capabilities.includes('import-keeps-edits'))
+    throw new CliError(
+      'refused',
+      `${site.name} needs a newer crombolo for --keep-edits, or has workspaces turned off, so nothing was sent.`,
+    )
   const formats = bundleFormatProblem(discovery, 'send')
   if (formats) throw new CliError('refused', formats)
   const input = transferInput(source, flags)
@@ -163,6 +175,7 @@ export async function applyToRemote(
     resolutions: input.resolutions,
     resolveAll: input.resolveAll,
     ...(deleteFiles.length > 0 ? { deleteFiles } : {}),
+    ...(flags.keepEdits ? { keepEdits: true } : {}),
   })
   if (deleteFiles.length > 0 && asked.length > MOST_ASKED)
     throw new CliError(
@@ -195,9 +208,11 @@ export async function applyToRemote(
     io,
     report.dryRun || report.staged ? (report.covered ?? []) : (report.withoutApproval ?? []),
     !report.dryRun && !report.staged ? true : skip,
+    report.edits ?? report.staging,
   )
   sayDeletes(io, report.deletes)
   const c = report.counts
+  const staging = report.problems?.length ? undefined : report.staging
   if (report.staged) {
     sayStaged(io, {
       workspace: report.workspace ?? null,
@@ -206,6 +221,7 @@ export async function applyToRemote(
       notStaged: report.notStaged,
       notes: report.notes,
       publishedToMain: report.publishedToMain,
+      edits: report.edits,
     })
   } else if (report.dryRun) {
     io.say(
@@ -213,7 +229,8 @@ export async function applyToRemote(
     )
     if (Array.isArray(report.code) && report.code.length > 0)
       io.say(`  code     ${report.code.length} file(s) would change; live after a restart`)
-    if (report.outstanding > 0) {
+    if (staging) sayWouldKeep(io, staging)
+    else if (report.outstanding > 0) {
       io.say(`  ${report.outstanding} finding(s) would stop it. Resolve them, or pass --resolve.`)
     } else io.say('  Nothing outstanding: it would apply cleanly.')
   } else if (!report.runId) {
@@ -248,7 +265,13 @@ export async function applyToRemote(
     saved: null,
     remote: site.name,
     ...stagedResult(report.staged ? (report as StagedAnswer) : null),
+    ...(staging ? { notes: staging.notes } : {}),
+    ...keepingResult(report.edits ?? report.staging),
     deletes: report.deletes ?? null,
   }
-  return { result, dryRun: report.dryRun, blocked: report.dryRun && report.outstanding > 0 }
+  return {
+    result,
+    dryRun: report.dryRun,
+    blocked: report.dryRun && report.outstanding > 0 && !staging,
+  }
 }

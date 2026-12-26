@@ -23,12 +23,17 @@ import {
   deletesField,
   filesNamed,
   importWorkspaceFlags,
+  keepEditsFlag,
+  keepingFields,
+  keepingResult,
+  keepsEdits,
   localStager,
   maySkipWorkflows,
   orStagingRefused,
   sayCovered,
   sayDeletes,
   sayStaged,
+  sayWouldKeep,
   sharedServer,
   skipWorkflowsFlag,
   stagedFields,
@@ -53,6 +58,7 @@ export default class SiteApply extends BaseCommand {
     '<%= config.bin %> site apply --publish',
     '<%= config.bin %> site apply ./acme-bundle --dry-run',
     '<%= config.bin %> site apply --profile production --publish',
+    '<%= config.bin %> site apply site.tgz --workspace "Deploy" --keep-edits',
   ]
   static override args = {
     bundle: Args.string({
@@ -67,6 +73,7 @@ export default class SiteApply extends BaseCommand {
     'dry-run': dryRun,
     'skip-workflows': skipWorkflowsFlag,
     ...importWorkspaceFlags,
+    'keep-edits': keepEditsFlag,
     'delete-file': deleteFileFlag,
     'to-main': toMainFlag,
     save: Flags.boolean({ summary: 'with --dry-run: write the answers into the package' }),
@@ -93,6 +100,7 @@ export default class SiteApply extends BaseCommand {
       { name: 'saved', type: 'string', nullable: true },
       { name: 'remote', type: 'string', nullable: true },
       ...stagedFields,
+      ...keepingFields,
       deletesField,
     ],
     errors: ['refused', 'auth', 'usage', 'not_found', 'unavailable'],
@@ -102,12 +110,14 @@ export default class SiteApply extends BaseCommand {
   async run() {
     const { args, flags } = await this.parse(SiteApply)
     const deleteFiles = filesNamed(flags)
+    const keepEdits = keepsEdits(flags)
     const remote = hostedOrHere(flags)
     if (!remote) maySkipWorkflows(flags['skip-workflows'])
     if (remote) {
       const sent = await applyToRemote(this, remote, args.bundle ?? '.', {
         ...flags,
         deleteFiles,
+        keepEdits,
       })
       if (sent.dryRun) this.changedNothing = true
       if (sent.blocked) this.outcome = 'blocked'
@@ -123,6 +133,7 @@ export default class SiteApply extends BaseCommand {
         this.#apply(config, dir, {
           ...flags,
           deleteFiles,
+          keepEdits,
           local: true,
           'no-schema': true,
           'no-files': true,
@@ -131,7 +142,7 @@ export default class SiteApply extends BaseCommand {
         }),
       )
     }
-    return this.#apply(config, source, { ...flags, deleteFiles })
+    return this.#apply(config, source, { ...flags, deleteFiles, keepEdits })
   }
 
   async #apply(
@@ -147,6 +158,7 @@ export default class SiteApply extends BaseCommand {
       'to-main'?: boolean
       save?: boolean
       deleteFiles: FileToDelete[]
+      keepEdits: boolean
       /** The site's own content files, built here (story 060). */
       local?: boolean
     },
@@ -155,6 +167,7 @@ export default class SiteApply extends BaseCommand {
       ...transferInput(bundle, flags),
       passphrase: await passphraseToOpen(bundle, config),
       ...(flags.deleteFiles.length > 0 ? { deleteFiles: flags.deleteFiles } : {}),
+      ...(flags.keepEdits ? { keepEdits: true } : {}),
     }
     const stager = localStager(config, {
       workspace: flags.workspace,
@@ -165,7 +178,11 @@ export default class SiteApply extends BaseCommand {
     if (flags['dry-run']) {
       this.changedNothing = true
       const result = await orStagingRefused(() =>
-        ops.contentCheck(config, { ...input, stage: stager.stage }, vouch),
+        ops.contentCheck(
+          config,
+          { ...input, skipWorkflows: flags['skip-workflows'] === true, stage: stager.stage },
+          vouch,
+        ),
       ).finally(() => stager.close())
       for (const problem of result.problems) this.warning(`  ${problem}`)
       printSitePackage(this, result.sitePackage)
@@ -183,7 +200,7 @@ export default class SiteApply extends BaseCommand {
       for (const refusal of result.publishRefusals)
         this.say(`  would not publish  ${refusal.key}: ${refusal.reason}`)
       const skip = flags['skip-workflows'] === true
-      sayCovered(this, result.covered, skip)
+      sayCovered(this, result.covered, skip, result.staging)
       let saved: string | null = null
       if (flags.save) {
         const target = join(result.payloadDir, RESOLUTIONS_FILE)
@@ -203,7 +220,10 @@ export default class SiteApply extends BaseCommand {
       this.say(
         `\n  would    ${c.create} create, ${c.update} update, ${c.unchanged} unchanged, ${c.skip} skip`,
       )
-      if (result.clean) this.say('  Nothing outstanding: it would apply cleanly.')
+      // Story 877: staged whole, whatever the check finds, but for what stops any import.
+      const staged = result.staging !== undefined && result.problems.length === 0
+      if (result.staging && staged) sayWouldKeep(this, result.staging)
+      else if (result.clean) this.say('  Nothing outstanding: it would apply cleanly.')
       else {
         this.say(
           result.check.outstanding.length > 0
@@ -223,6 +243,8 @@ export default class SiteApply extends BaseCommand {
         saved,
         remote: null,
         ...stagedResult(null),
+        notes: result.staging?.notes ?? [],
+        ...keepingResult(result.staging),
         deletes: result.deletes ?? null,
       }
     }
@@ -246,7 +268,7 @@ export default class SiteApply extends BaseCommand {
     // Story 695: staged into a workspace and sent for approval; nothing here changed.
     if (result.staged !== undefined) {
       describeBundle(this, result.bundle)
-      sayCovered(this, result.covered ?? [], false)
+      sayCovered(this, result.covered ?? [], false, result.edits)
       sayDeletes(this, result.deletes)
       sayStaged(this, {
         workspace: result.staged?.workspace ?? null,
@@ -255,6 +277,7 @@ export default class SiteApply extends BaseCommand {
         notStaged: result.staged?.notStaged,
         notes: result.staged?.notes,
         publishedToMain: result.staged?.publishedToMain,
+        edits: result.edits,
       })
       return {
         runId: null,
@@ -267,6 +290,7 @@ export default class SiteApply extends BaseCommand {
         saved: null,
         remote: null,
         ...stagedResult(result.staged),
+        ...keepingResult(result.edits),
         deletes: result.deletes ?? null,
       }
     }
@@ -326,6 +350,7 @@ export default class SiteApply extends BaseCommand {
       saved: null,
       remote: null,
       ...stagedResult(null),
+      ...keepingResult(null),
       deletes: null,
     }
   }

@@ -19788,6 +19788,62 @@
           }
         },
         {
+          "name": "opened",
+          "type": "boolean",
+          "nullable": true,
+          "description": "with --keep-edits: it is in a new workspace; false where it updated one"
+        },
+        {
+          "name": "replaced",
+          "type": "boolean",
+          "nullable": true,
+          "description": "with --keep-edits: the new workspace replaced one nobody had opened"
+        },
+        {
+          "name": "kept",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "kind",
+                "type": "string",
+                "enum": ["page", "file"]
+              },
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              }
+            ]
+          }
+        },
+        {
+          "name": "backToMain",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "kind",
+                "type": "string",
+                "enum": ["page", "file"]
+              },
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              }
+            ]
+          }
+        },
+        {
           "name": "deletes",
           "type": "object",
           "nullable": true,
@@ -19904,6 +19960,11 @@
           "name": "--editable",
           "type": "boolean",
           "description": "open the workspace the import goes into to work in, rather than locked"
+        },
+        {
+          "name": "--keep-edits",
+          "type": "boolean",
+          "description": "with --workspace: update that workspace and keep what people changed in it, or stage nothing where they conflict; what the last import brought and this one doesn't goes back to Main's, so import everything each time"
         },
         {
           "name": "--delete-file",
@@ -20184,6 +20245,62 @@
           }
         },
         {
+          "name": "opened",
+          "type": "boolean",
+          "nullable": true,
+          "description": "with --keep-edits: it is in a new workspace; false where it updated one"
+        },
+        {
+          "name": "replaced",
+          "type": "boolean",
+          "nullable": true,
+          "description": "with --keep-edits: the new workspace replaced one nobody had opened"
+        },
+        {
+          "name": "kept",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "kind",
+                "type": "string",
+                "enum": ["page", "file"]
+              },
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              }
+            ]
+          }
+        },
+        {
+          "name": "backToMain",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "kind",
+                "type": "string",
+                "enum": ["page", "file"]
+              },
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              }
+            ]
+          }
+        },
+        {
           "name": "deletes",
           "type": "object",
           "nullable": true,
@@ -20300,6 +20417,11 @@
           "name": "--editable",
           "type": "boolean",
           "description": "open the workspace the import goes into to work in, rather than locked"
+        },
+        {
+          "name": "--keep-edits",
+          "type": "boolean",
+          "description": "with --workspace: update that workspace and keep what people changed in it, or stage nothing where they conflict; what the last import brought and this one doesn't goes back to Main's, so import everything each time"
         },
         {
           "name": "--delete-file",
@@ -20717,6 +20839,62 @@
           }
         },
         {
+          "name": "opened",
+          "type": "boolean",
+          "nullable": true,
+          "description": "with --keep-edits: it is in a new workspace; false where it updated one"
+        },
+        {
+          "name": "replaced",
+          "type": "boolean",
+          "nullable": true,
+          "description": "with --keep-edits: the new workspace replaced one nobody had opened"
+        },
+        {
+          "name": "kept",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "kind",
+                "type": "string",
+                "enum": ["page", "file"]
+              },
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              }
+            ]
+          }
+        },
+        {
+          "name": "backToMain",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "kind",
+                "type": "string",
+                "enum": ["page", "file"]
+              },
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              }
+            ]
+          }
+        },
+        {
           "name": "deletes",
           "type": "object",
           "nullable": true,
@@ -20809,6 +20987,11 @@
           "name": "--delete-file",
           "type": "string[]",
           "description": "with --workspace: delete this file under components/ too, unless it was changed there since; =<sha256> says what you last sent; repeatable"
+        },
+        {
+          "name": "--keep-edits",
+          "type": "boolean",
+          "description": "with --workspace: update that workspace and keep what people changed in it, or stage nothing where they conflict; what the last import brought and this one doesn't goes back to Main's, so import everything each time"
         },
         {
           "name": "--profile",

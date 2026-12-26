@@ -4,7 +4,13 @@
  * words, and the stager a command in the site's folder uses.
  */
 
-import type { CromboloConfig, FilesDeleted, FileToDelete, ServerHandle } from '@crombolo/server'
+import type {
+  CromboloConfig,
+  FilesDeleted,
+  FileToDelete,
+  KeepingEdits,
+  ServerHandle,
+} from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
 import { importStager } from '../operations/import-stager.ts'
@@ -40,6 +46,26 @@ export const deleteFileFlag = Flags.string({
   helpValue: '<path>[=<sha256>]',
   multiple: true,
 })
+
+/** Story 877: into the same workspace again. */
+export const keepEditsFlag = Flags.boolean({
+  summary:
+    "with --workspace: update that workspace and keep what people changed in it, or stage nothing where they conflict; what the last import brought and this one doesn't goes back to Main's, so import everything each time",
+})
+
+/** Whether edits are kept, refused without a workspace to keep them in. */
+export function keepsEdits(flags: {
+  'keep-edits'?: boolean
+  workspace?: string
+  'skip-workflows'?: boolean
+}): boolean {
+  if (!flags['keep-edits']) return false
+  if (!flags.workspace?.trim() || flags['skip-workflows'])
+    throw new CliError('usage', '--keep-edits is for an import into a workspace.', {
+      hint: 'Name one with --workspace, and leave out --skip-workflows.',
+    })
+  return true
+}
 
 /** What `--delete-file` named, refused without a workspace to delete them in. */
 export function filesNamed(flags: {
@@ -81,6 +107,69 @@ export const deletesField = {
     { name: 'gone', type: 'array', items: { type: 'string' } },
   ],
 } as const
+
+const EDITED = {
+  type: 'array',
+  items: {
+    type: 'object',
+    fields: [
+      { name: 'kind', type: 'string', enum: ['page', 'file'] },
+      { name: 'key', type: 'string' },
+      { name: 'name', type: 'string' },
+    ],
+  },
+} as const
+
+/** Story 877: what `--keep-edits` did, or with `--dry-run` would do. */
+export const keepingFields = [
+  {
+    name: 'opened',
+    type: 'boolean',
+    nullable: true,
+    description: 'with --keep-edits: it is in a new workspace; false where it updated one',
+  },
+  {
+    name: 'replaced',
+    type: 'boolean',
+    nullable: true,
+    description: 'with --keep-edits: the new workspace replaced one nobody had opened',
+  },
+  { name: 'kept', ...EDITED },
+  { name: 'backToMain', ...EDITED },
+] as const
+
+export const keepingResult = (edits: KeepingEdits | null | undefined) => ({
+  opened: edits?.opened ?? null,
+  replaced: edits?.replaced ?? null,
+  kept: edits?.kept ?? [],
+  backToMain: edits?.backToMain ?? [],
+})
+
+/** Each page and file that kept its edits, or went back to Main's, on a line. */
+function sayKept(io: Io, edits: KeepingEdits): void {
+  for (const { name } of edits.kept) io.say(`  kept     ${name}, as edited in the workspace`)
+  for (const { name } of edits.backToMain) io.say(`  as Main  ${name}`)
+}
+
+/** Story 877: what `--keep-edits` would do, in the words `changes stage` says it in. */
+export function sayWouldKeep(
+  io: Io,
+  staging: KeepingEdits & { into: string | null; notes: string[] },
+): void {
+  sayKept(io, staging)
+  for (const note of staging.notes) io.warning(`  ${note}`)
+  const { into } = staging
+  if (into === null) {
+    io.say('  Nothing to import: this site has it already.')
+    return
+  }
+  const would = staging.replaced
+    ? `it replaces ${into}, which nobody has opened`
+    : staging.opened
+      ? `it opens ${into}`
+      : `it updates ${into}, which is not sent for approval`
+  io.say(`  Nothing was staged: without --dry-run ${would}.`)
+}
 
 /** The workspace an import went into, and the request it was sent as. */
 export const stagedFields = [
@@ -136,6 +225,8 @@ export interface StagedAnswer {
   notes?: string[]
   /** Story 700: published at once. */
   publishedToMain?: { changeId: string } | null
+  /** Story 877: with `--keep-edits`. */
+  edits?: KeepingEdits | null
 }
 
 /** Refuses `--skip-workflows` to someone signed in who is not an administrator. */
@@ -148,14 +239,21 @@ export function maySkipWorkflows(skip: boolean | undefined): void {
 }
 
 /** Before an import: each item a workflow covers on a line, then where the import goes. */
-export function sayCovered(io: Io, covered: readonly Covered[], skipped: boolean): void {
+export function sayCovered(
+  io: Io,
+  covered: readonly Covered[],
+  skipped: boolean,
+  edits?: KeepingEdits | null,
+): void {
   if (covered.length === 0) return
   io.say('  Workflows cover these')
   for (const item of covered) io.say(`    ${item.name}  ${item.workflow}`)
   io.say(
     skipped
       ? '  Everything is written to Main without approval.'
-      : '  The import goes into a workspace and is sent for approval.',
+      : edits && !edits.opened
+        ? '  The import goes into a workspace.'
+        : '  The import goes into a workspace and is sent for approval.',
   )
 }
 
@@ -168,6 +266,20 @@ const listed = (names: readonly string[]) =>
 export function sayStaged(io: Io, staged: StagedAnswer): void {
   for (const path of staged.notStaged ?? []) io.warning(`  not staged  ${path}`)
   for (const note of staged.notes ?? []) io.warning(`  ${note}`)
+  const { edits } = staged
+  if (edits) {
+    sayKept(io, edits)
+    if (staged.workspace) {
+      const at = staged.workspace.name
+      io.say(
+        edits.replaced
+          ? `  replaced ${at}, which nobody had opened`
+          : edits.opened
+            ? `  opened   ${at}`
+            : `  updated  ${at}, which is not sent for approval`,
+      )
+    }
+  }
   if (!staged.workspace) {
     io.say('  Nothing to import: this site has it already.')
     return

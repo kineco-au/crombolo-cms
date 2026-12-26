@@ -21,6 +21,10 @@ import {
   deletesField,
   filesNamed,
   importWorkspaceFlags,
+  keepEditsFlag,
+  keepingFields,
+  keepingResult,
+  keepsEdits,
   localStager,
   orStagingRefused,
   sayCovered,
@@ -46,13 +50,14 @@ export default class SiteImport extends BaseCommand {
   static override summary = 'replace this site with a whole-site package; says what first'
   static override description = [
     "Changes nothing without a mode. --replace recycles the content and media the file lacks; --replace-all deletes them (typed confirmation, or --yes). Neither touches this site's members or users: they move with `members import` and `users import`.",
-    'With --workspace and --delete-file it replaces nothing: the file goes into the workspace, and only the files named are deleted there. That alone can go to another site, with --profile.',
+    'With --workspace and --delete-file or --keep-edits it replaces nothing: the file goes into the workspace, and only the files named are deleted there. That alone can go to another site, with --profile.',
     'Domains, the secret key and settings always stay. Undone with `site revert --last`.',
   ].join('\n\n')
   static override examples = [
     '<%= config.bin %> site import site.tgz',
     '<%= config.bin %> site import site.tgz --replace',
     '<%= config.bin %> site import site.tgz --workspace "Deploy" --delete-file components/routes/old.ts',
+    '<%= config.bin %> site import site.tgz --workspace "Deploy" --keep-edits',
   ]
   static override args = {
     file: Args.string({
@@ -77,6 +82,7 @@ export default class SiteImport extends BaseCommand {
     ...importWorkspaceFlags,
     'to-main': toMainFlag,
     'delete-file': deleteFileFlag,
+    'keep-edits': keepEditsFlag,
     ...profileFlags,
   }
   static override audit = { category: 'content', action: 'Import', entityType: 'Bundle' } as const
@@ -103,6 +109,7 @@ export default class SiteImport extends BaseCommand {
           "the site's own data the file carried: tables and rows written, what was skipped",
       },
       ...stagedFields,
+      ...keepingFields,
       deletesField,
     ],
     errors: ['usage', 'confirmation_required', 'refused', 'auth', 'not_found'],
@@ -117,6 +124,7 @@ export default class SiteImport extends BaseCommand {
         'Older releases keep `crombolo import umbraco`.',
       )
     const deleteFiles = filesNamed(flags)
+    const keepEdits = keepsEdits(flags)
     const hosted = hostedOrHere(flags)
     if (deleteFiles.length > 0) {
       if (flags.replace || flags['replace-all'])
@@ -125,12 +133,14 @@ export default class SiteImport extends BaseCommand {
           '--delete-file is for an import that replaces nothing.',
           'A replace deletes everything the file lacks: leave out one or the other.',
         )
-      return this.#intoWorkspace(args.file, hosted, { ...flags, deleteFiles })
+      return this.#intoWorkspace(args.file, hosted, { ...flags, deleteFiles, keepEdits })
     }
+    if (keepEdits && !flags.replace && !flags['replace-all'])
+      return this.#intoWorkspace(args.file, hosted, { ...flags, deleteFiles, keepEdits })
     if (hosted)
       this.fail(
         'usage',
-        `Only an import with --delete-file goes to ${hosted.name}.`,
+        `Only an import with --delete-file or --keep-edits goes to ${hosted.name}, and it replaces nothing.`,
         `Send a package there with \`crombolo site apply ${args.file} --profile ${hosted.name}\`.`,
       )
     const config = await siteConfig()
@@ -189,6 +199,7 @@ export default class SiteImport extends BaseCommand {
       runId: null as string | null,
       backup: null as string | null,
       ...stagedResult(null),
+      ...keepingResult(null),
       deletes: null as FilesDeleted | null,
     }
 
@@ -222,6 +233,7 @@ export default class SiteImport extends BaseCommand {
         label: `${replace} from ${basename(args.file)}`,
         backupTaken: flags['backup-taken'],
         skipWorkflows: skip,
+        ...(keepEdits ? { keepEdits } : {}),
         stage: stager.stage,
       }),
     ).finally(() => stager.close())
@@ -235,8 +247,9 @@ export default class SiteImport extends BaseCommand {
         notStaged: imported.staged?.notStaged,
         notes: imported.staged?.notes,
         publishedToMain: imported.staged?.publishedToMain,
+        edits: imported.edits,
       })
-      return { ...result, ...stagedResult(imported.staged) }
+      return { ...result, ...stagedResult(imported.staged), ...keepingResult(imported.edits) }
     }
     if (imported.backup.path) this.progress(`  backup   ${imported.backup.path}`)
     if (!imported.runId) {
@@ -289,6 +302,7 @@ export default class SiteImport extends BaseCommand {
     hosted: HostedSite | undefined,
     flags: {
       deleteFiles: FileToDelete[]
+      keepEdits: boolean
       workspace?: string
       editable?: boolean
       'to-main'?: boolean
@@ -320,6 +334,10 @@ export default class SiteImport extends BaseCommand {
       return {
         ...answer(result.bundle, result.counts),
         ...stagedResult(result),
+        opened: result.opened,
+        replaced: result.replaced,
+        kept: result.kept,
+        backToMain: result.backToMain,
         deletes: result.deletes,
       }
     }
@@ -339,6 +357,7 @@ export default class SiteImport extends BaseCommand {
         allowMissingBlobs: flags['allow-missing-media'],
         label: basename(file),
         deleteFiles: flags.deleteFiles,
+        ...(flags.keepEdits ? { keepEdits: true } : {}),
         stage: stager.stage,
       }),
     ).finally(() => stager.close())
@@ -353,12 +372,13 @@ export default class SiteImport extends BaseCommand {
       )
     }
     describeBundle(this, imported.bundle)
-    sayCovered(this, imported.covered ?? [], false)
+    sayCovered(this, imported.covered ?? [], false, imported.edits)
     sayDeletes(this, imported.deletes)
-    sayStaged(this, { workspace: null, request: null, ...imported.staged })
+    sayStaged(this, { workspace: null, request: null, ...imported.staged, edits: imported.edits })
     return {
       ...answer(imported.bundle, imported.check.counts),
       ...stagedResult(imported.staged),
+      ...keepingResult(imported.edits),
       deletes: imported.deletes ?? null,
     }
   }

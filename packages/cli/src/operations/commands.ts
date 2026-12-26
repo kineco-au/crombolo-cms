@@ -218,7 +218,7 @@ export async function unpackBundle(target: string, siteDir: string): Promise<str
 /** Read-only: what installing a bundle here would do. Its findings go to the Changes dashboard. */
 export async function contentCheck(
   config: CromboloConfig,
-  input: TransferInput,
+  input: TransferInput & { skipWorkflows?: boolean },
   vouch?: Vouch,
 ): Promise<ContentCheckResult> {
   // Against the store's schema, not whatever local directory there is (story 106).
