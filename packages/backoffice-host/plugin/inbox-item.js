@@ -8,7 +8,7 @@
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { ask } from './ask.js'
-import { partsOf, placeOf } from './comments-model.js'
+import { placeOf } from './comments-model.js'
 import { commentsApi, commentsState } from './comments-state.js'
 import {
   deleteEntry,
@@ -43,6 +43,7 @@ import {
   stateTag,
   translationAbout,
 } from './inbox-model.js'
+import { saidIn } from './mention.js'
 import { showRelease } from './releases-state.js'
 import { toldWords } from './workspace-go-live-model.js'
 import { showWorkspace } from './workspaces-state.js'
@@ -381,7 +382,7 @@ export class CromboloInboxItemElement extends UmbLitElement {
           <div>
           <strong>${comment.author.name}</strong>
           <small>${when(comment.at)}</small>
-          <p>${partsOf(comment.text, comment.mentions).map((part) => (part.mention ? html`<b>${part.text}</b>` : part.text))}</p>
+          <p>${saidIn(comment)}</p>
           </div>
         </article>`,
       )}`

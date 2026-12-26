@@ -1,7 +1,7 @@
 /**
- * The first card of *Your profile* (story 870): the person's picture, name, e-mail address and
- * language, and what extensions add to do (`currentUserAction`). A picture is kept as it is chosen
- * (story 868), the language by *Save*, and leaving before it asks first.
+ * The first card of *Your profile* (story 870): the person's picture, name, e-mail address,
+ * handle (story 869) and language, and what extensions add to do (`currentUserAction`). A picture
+ * is kept as it is chosen (story 868), the handle and language by *Save*, and leaving before it asks first.
  */
 import {
   UMB_CURRENT_USER_CONTEXT,
@@ -13,6 +13,7 @@ import '@umbraco-cms/backoffice/localization'
 import { UMB_DISCARD_CHANGES_MODAL, umbOpenModal } from '@umbraco-cms/backoffice/modal'
 import { UmbTemporaryFileConfigRepository } from '@umbraco-cms/backoffice/temporary-file'
 import { callerOf } from './api.js'
+import './handle-field.js'
 import './person.js'
 import { fitPicture } from './picture-dialog.js'
 import { isExtensionAction, leavesProfile, newLanguage } from './profile-model.js'
@@ -28,6 +29,7 @@ export default class CromboloProfileCardElement extends UmbLitElement {
     _busy: { state: true },
     _said: { state: true },
     _saving: { state: true },
+    _blocked: { state: true },
     _accept: { state: true },
   }
 
@@ -67,7 +69,12 @@ export default class CromboloProfileCardElement extends UmbLitElement {
     super.disconnectedCallback()
   }
 
-  #unsaved = () => newLanguage(this._language, this._person) !== undefined
+  get #handle() {
+    return this.renderRoot.querySelector('crombolo-handle-field')
+  }
+
+  #unsaved = () =>
+    newLanguage(this._language, this._person) !== undefined || this.#handle?.changed === true
 
   #onUnload = (event) => {
     if (this.#unsaved()) event.preventDefault()
@@ -135,8 +142,13 @@ export default class CromboloProfileCardElement extends UmbLitElement {
   async #save() {
     const language = newLanguage(this._language, this._person)
     this._saving = 'waiting'
-    const { error } = language ? await this.#repository.updateProfile(language) : {}
-    this._saving = error ? 'failed' : 'success'
+    try {
+      await this.#handle?.save()
+      const { error } = language ? await this.#repository.updateProfile(language) : {}
+      this._saving = error ? 'failed' : 'success'
+    } catch {
+      this._saving = 'failed'
+    }
   }
 
   render() {
@@ -180,6 +192,14 @@ export default class CromboloProfileCardElement extends UmbLitElement {
           <div class="field"><span class="label">Name</span><div>${person.name}</div></div>
           <div class="field"><span class="label">E-mail</span><div>${person.email}</div></div>
           <div class="field">
+            <span class="label">Handle</span>
+            <crombolo-handle-field
+              @handle=${() => {
+                this._blocked = this.#handle.problem !== ''
+              }}
+            ></crombolo-handle-field>
+          </div>
+          <div class="field">
             <span class="label">Language</span>
             <umb-ui-culture-input
               label="Language"
@@ -195,6 +215,7 @@ export default class CromboloProfileCardElement extends UmbLitElement {
               color="positive"
               label="Save"
               .state=${this._saving}
+              ?disabled=${this._blocked}
               @click=${this.#save}
             ></uui-button>
             <umb-extension-with-api-slot

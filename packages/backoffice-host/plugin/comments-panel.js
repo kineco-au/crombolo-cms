@@ -10,8 +10,9 @@ import { UmbElementMixin } from '@umbraco-cms/backoffice/element-api'
 import { css, html, LitElement, nothing, repeat } from '@umbraco-cms/backoffice/external/lit'
 import { ask } from './ask.js'
 import './comments-composer.js'
-import { itemPlaceOf, listed, partsOf, placeOf, startsThread } from './comments-model.js'
+import { itemPlaceOf, listed, placeOf, startsThread } from './comments-model.js'
 import { COMMENTS_PANEL, commentsState } from './comments-state.js'
+import { saidIn } from './mention.js'
 import { personIcon } from './person.js'
 import { SIDE_PANEL_CONTEXT } from './side-panel/layout.js'
 
@@ -137,9 +138,7 @@ export default class CromboloCommentsPanelElement extends UmbElementMixin(LitEle
             ? html`<uui-tag look="secondary">New</uui-tag>`
             : nothing
         }
-        <p>${partsOf(comment.text, comment.mentions).map((part) =>
-          part.mention ? html`<b>${part.text}</b>` : part.text,
-        )}</p>
+        <p>${saidIn(comment)}</p>
         ${
           commentsState.mayReply && (comment.mayEdit || comment.mayDelete)
             ? html`<div class="own">

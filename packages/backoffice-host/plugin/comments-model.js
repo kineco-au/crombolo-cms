@@ -1,46 +1,75 @@
 /** What the Comments panel and the marks on fields work out (story 583). Pure. */
 
 /**
- * The mention being typed before the caret: where it starts and what it says so far, or
- * undefined when there is none.
+ * The mention being typed before the caret: where it starts and what it says so far, up to three
+ * words of a name, or undefined when there is none.
  *
  * @param {string} text
  * @param {number} caret
+ * @param {Array<{ handle?: string | null }>} [picked] those mentioned already, whose handle ends one
  */
-export function mentionAt(text, caret) {
-  const found = /(?:^|\s)@([^\s@]*)$/.exec(text.slice(0, caret))
-  return found ? { from: caret - found[1].length - 1, query: found[1] } : undefined
+export function mentionAt(text, caret, picked = []) {
+  const found = /(?:^|[\s(])@([^\s@]*(?: [^\s@]+){0,2})$/.exec(text.slice(0, caret))
+  if (!found) return undefined
+  const [first, ...more] = found[1].split(' ')
+  if (more.length > 0 && picked.some((p) => p.handle === first.toLowerCase())) return undefined
+  return { from: caret - found[1].length - 1, query: found[1] }
 }
 
-/** `text` with the mention being typed finished as `name`, and where the caret goes. */
-export function withMention(text, caret, name) {
+/** `text` with the mention being typed finished as the person's handle, and where the caret goes. */
+export function withMention(text, caret, person) {
   const at = mentionAt(text, caret)
   if (!at) return { text, caret }
-  const before = `${text.slice(0, at.from)}@${name} `
+  const before = `${text.slice(0, at.from)}@${person.handle ?? person.name} `
   return { text: before + text.slice(caret).replace(/^ /, ''), caret: before.length }
 }
 
-/** The people picked whose name is still in the text. */
+const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/** How a text names each person: by their handle, or in a comment from before by their name. */
+const names = (people) =>
+  people
+    .flatMap((person) => [
+      { person, says: `@${person.name}`, as: escaped(`@${person.name}`) },
+      ...(person.handle
+        ? [
+            {
+              person,
+              says: `@${person.handle}`,
+              as: `(?<![\\p{L}\\p{N}_.+/%&=#@-])@${person.handle}(?![\\p{L}\\p{N}_])`,
+            },
+          ]
+        : []),
+    ])
+    .sort((a, b) => b.says.length - a.says.length)
+
+/** The people picked who are still in the text. */
 export const stillMentioned = (text, people) => [
-  ...new Map(people.filter((p) => text.includes(`@${p.name}`)).map((p) => [p.key, p])).values(),
+  ...new Map(
+    names(people)
+      .filter(({ as }) => new RegExp(as, 'u').test(text))
+      .map(({ person }) => [person.key, person]),
+  ).values(),
 ]
 
 /**
- * A comment's text in pieces, those naming someone it mentions marked.
+ * A comment's text in pieces, those naming someone it mentions with who it is.
  *
+ * @template {{ name: string, handle?: string | null }} T
  * @param {string} text
- * @param {Array<{ name: string }>} mentions
- * @returns {Array<{ text: string, mention: boolean }>}
+ * @param {T[]} mentions
+ * @returns {Array<{ text: string, person?: T }>}
  */
 export function partsOf(text, mentions) {
-  const names = mentions
-    .map((m) => `@${m.name}`)
-    .sort((a, b) => b.length - a.length)
-    .map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-  if (names.length === 0) return [{ text, mention: false }]
+  const known = names(mentions)
+  if (known.length === 0) return [{ text }]
   return text
-    .split(new RegExp(`(${names.join('|')})`))
-    .map((part, i) => ({ text: part, mention: i % 2 === 1 }))
+    .split(new RegExp(`(${known.map(({ as }) => as).join('|')})`, 'u'))
+    .map((part, i) =>
+      i % 2 === 1
+        ? { text: part, person: known.find(({ says }) => says === part)?.person }
+        : { text: part },
+    )
     .filter((part) => part.text !== '')
 }
 

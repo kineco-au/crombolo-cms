@@ -107,6 +107,26 @@ test('leaving with a language chosen and not saved asks first', async ({ page })
   await settle(page)
 })
 
+test('a handle is told wrong as it is typed, and kept with Save (869)', async ({ page }) => {
+  await signIn(page)
+  await page.goto(PROFILE)
+  const handle = card(page).getByRole('textbox', { name: 'Handle' })
+  const save = card(page).getByRole('button', { name: 'Save', exact: true })
+  await expect(handle).toHaveValue(/^[a-z]{2,30}$/)
+  const before = await handle.inputValue()
+  await handle.fill('not letters')
+  await expect(card(page).getByText('Use letters only')).toBeVisible()
+  await expect(save).toBeDisabled()
+  for (const next of ['anotherhandle', before]) {
+    await handle.fill(next)
+    const kept = page.waitForResponse(
+      (r) => r.request().method() === 'PUT' && r.url().endsWith('/crombolo/api/handle'),
+    )
+    await save.click()
+    expect((await kept).status()).toBe(200)
+  }
+})
+
 test('a picture is fitted with the keyboard, shows at the top at once, and is removed', async ({
   page,
 }) => {

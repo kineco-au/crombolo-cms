@@ -75,6 +75,48 @@ test('a comment on a field is counted, answered, resolved, and opened from its l
   await expect(marks.first()).toHaveAttribute('label', label.replace('Comment', '1 open comment'))
 })
 
+test('a person is offered after an @, and shown when their handle is reached (869)', async ({
+  page,
+}) => {
+  await signIn(page)
+  const key = await newPage(page)
+  const groups = (await (
+    await page.request.get('/umbraco/management/api/v1/user-group?skip=0&take=100')
+  ).json()) as { items: Array<{ id: string; alias: string }> }
+  const last = [...crypto.randomUUID().replace(/\D/g, '')]
+    .map((digit) => 'abcdefghij'[Number(digit)])
+    .join('')
+  const email = `kit.${last}@example.com`
+  const person = await page.request.post('/umbraco/management/api/v1/user', {
+    data: {
+      kind: 'Default',
+      email,
+      userName: email,
+      name: `Kit ${last}`,
+      userGroupIds: [{ id: groups.items.find((g) => g.alias === 'admin')?.id }],
+    },
+  })
+  expect(person.status(), await person.text()).toBe(201)
+
+  await page.goto(`/crombolo/section/content/workspace/document/edit/${key}`)
+  await page.locator('crombolo-comment-mark uui-button').first().click()
+  const panel = page.locator('crombolo-comments-panel')
+  const write = panel.locator('crombolo-comment-composer.new')
+  await write.locator('textarea').pressSequentially(`Ask @${last}`)
+  await expect(write.getByRole('option')).toContainText(`@kit${last}`)
+  await page.keyboard.press('Enter')
+  await expect(write.locator('textarea')).toHaveValue(`Ask @kit${last} `)
+  await write.getByRole('button', { name: 'Comment', exact: true }).click()
+
+  const mention = panel.getByRole('button', { name: `@kit${last}` })
+  const shown = panel.locator('crombolo-mention #card')
+  await mention.focus()
+  await expect(shown).toBeVisible()
+  await expect(shown.locator('crombolo-person .name')).toContainText(`Kit ${last}`)
+  await page.keyboard.press('Escape')
+  await expect(shown).toBeHidden()
+})
+
 test('a link to a comment in a workspace opens the page there, at the comment', async ({
   page,
 }) => {

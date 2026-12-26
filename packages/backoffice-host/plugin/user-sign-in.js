@@ -45,22 +45,37 @@ export const mayChangeSignIn = signInAsker()
 
 const DETAILS = 'Umb.WorkspaceView.User.Details'
 
-/** A person's details with their e-mail address and user name to read, in place of Umbraco's. */
+const details = {
+  element: () => import('./user-details.js'),
+  weight: 90,
+  meta: { label: '#general_details', pathname: 'details', icon: 'edit' },
+}
+
+const onUser = { alias: 'Umb.Condition.WorkspaceAlias', match: 'Umb.Workspace.User' }
+
+/** A person's details, Umbraco's with their handle beside them (story 869). */
+export const OWN_DETAILS = {
+  ...details,
+  type: 'workspaceView',
+  alias: 'Crombolo.WorkspaceView.User.DetailsWithHandle',
+  name: 'Crombolo User Details',
+  overwrites: DETAILS,
+  conditions: [onUser, { alias: SIGN_IN_CONDITION.alias }],
+}
+
+/** The same with their e-mail address and user name to read, in place of Umbraco's. */
 export const READ_ONLY_DETAILS = {
+  ...details,
   type: 'workspaceView',
   alias: 'Crombolo.WorkspaceView.User.Details',
   name: 'Crombolo User Details, Sign-in Read Only',
-  element: () => import('./user-details-read-only.js'),
-  weight: 90,
-  meta: { label: '#general_details', pathname: 'details', icon: 'edit' },
-  conditions: [
-    { alias: 'Umb.Condition.WorkspaceAlias', match: 'Umb.Workspace.User' },
-    { alias: SIGN_IN_CONDITION.alias, match: false },
-  ],
+  meta: { ...details.meta, readOnly: true },
+  conditions: [onUser, { alias: SIGN_IN_CONDITION.alias, match: false }],
 }
 
 export const onInit = (_host, extensionRegistry) => {
   extensionRegistry.register(SIGN_IN_CONDITION)
+  extensionRegistry.register(OWN_DETAILS)
   extensionRegistry.register(READ_ONLY_DETAILS)
   for (const alias of [...SIGN_IN_ACTIONS, DETAILS])
     extensionRegistry.appendCondition(alias, { alias: SIGN_IN_CONDITION.alias })

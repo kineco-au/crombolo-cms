@@ -15,6 +15,7 @@ import {
   stillMentioned,
   withMention,
 } from '../packages/backoffice-host/plugin/comments-model.js'
+import { handleProblem, handleTyped } from '../packages/backoffice-host/plugin/handle-model.js'
 
 const thread = (id: string, at: string, more: Record<string, unknown> = {}) => ({
   id,
@@ -30,27 +31,49 @@ describe('mentioning someone', () => {
     expect(mentionAt('Ask @sa', 7)).toEqual({ from: 4, query: 'sa' })
     expect(mentionAt('@', 1)).toEqual({ from: 0, query: '' })
     expect(mentionAt('me@example', 10)).toBeUndefined()
-    expect(mentionAt('@sam done', 9)).toBeUndefined()
-    expect(withMention('Ask @sa about it', 7, 'Sam Lee')).toEqual({
-      text: 'Ask @Sam Lee about it',
-      caret: 13,
+    expect(mentionAt('@sam ', 5)).toBeUndefined()
+    expect(mentionAt('@Sam Le', 7)).toEqual({ from: 0, query: 'Sam Le' })
+    expect(mentionAt('@one two three four', 19)).toBeUndefined()
+    expect(mentionAt('@samlee thanks', 14, [{ handle: 'samlee' }])).toBeUndefined()
+    const sam = { name: 'Sam Lee', handle: 'samlee' }
+    expect(withMention('Ask @sa about it', 7, sam)).toEqual({
+      text: 'Ask @samlee about it',
+      caret: 12,
     })
+    expect(withMention('Ask @Sam L', 10, sam).text).toBe('Ask @samlee ')
   })
 
   test('counts only those still named, each once', () => {
-    const sam = { key: 's', name: 'Sam Lee' }
-    const kit = { key: 'k', name: 'Kit' }
-    expect(stillMentioned('Over to @Sam Lee', [sam, kit, sam])).toEqual([sam])
+    const sam = { key: 's', name: 'Sam Lee', handle: 'samlee' }
+    const kit = { key: 'k', name: 'Kit', handle: 'kit' }
+    expect(stillMentioned('Over to @samlee', [sam, kit, sam])).toEqual([sam])
+    expect(stillMentioned('Over to @Sam Lee', [sam, kit])).toEqual([sam])
+    expect(stillMentioned('@kitty, me@kit', [kit])).toEqual([])
   })
 
-  test('marks their names in the text, the longest first', () => {
-    expect(partsOf('@Sam Lee and @Sam', [{ name: 'Sam' }, { name: 'Sam Lee' }])).toEqual([
-      { text: '@Sam Lee', mention: true },
-      { text: ' and ', mention: false },
-      { text: '@Sam', mention: true },
+  test('marks who is named in the text, by handle or, from before, by name', () => {
+    const sam = { name: 'Sam', handle: null }
+    const lee = { name: 'Sam Lee', handle: 'samlee' }
+    expect(partsOf('@Sam Lee and @Sam', [sam, lee])).toEqual([
+      { text: '@Sam Lee', person: lee },
+      { text: ' and ' },
+      { text: '@Sam', person: sam },
     ])
-    expect(partsOf('a (b)', [])).toEqual([{ text: 'a (b)', mention: false }])
+    expect(partsOf('(@samlee) not @samleeds', [lee])).toEqual([
+      { text: '(' },
+      { text: '@samlee', person: lee },
+      { text: ') not @samleeds' },
+    ])
+    expect(partsOf('a (b)', [])).toEqual([{ text: 'a (b)' }])
   })
+})
+
+test('a handle is letters, two at least, before the server is asked', () => {
+  expect(['kit', '@Kit', ' kit '].map(handleProblem)).toEqual(['', '', ''])
+  expect(handleProblem('kit2')).toBe('Use letters only')
+  expect(handleProblem('kít')).toBe('Use letters only')
+  expect(handleProblem('k')).toBe('Use at least 2 letters')
+  expect(handleTyped(' @Kit')).toBe('kit')
 })
 
 test('a field counts its open threads in the language shown', () => {

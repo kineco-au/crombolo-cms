@@ -114,6 +114,10 @@ export class CromboloPersonElement extends LitElement {
 export const personOf = (who, after = '', size = 24) =>
   html`<crombolo-person .key=${who.key} .name=${who.name} .size=${size}>${after}</crombolo-person>`
 
+/** A person with what they are mentioned by after their name, as `.handle` (story 869). */
+export const withHandle = (who, size) =>
+  personOf(who, who.handle ? html` <span class="handle">@${who.handle}</span>` : '', size)
+
 /** Their picture alone, beside a name the screen has in words of its own. */
 export const personIcon = (who, size = 32) =>
   html`<crombolo-person alone .key=${who.key} .name=${who.name} .size=${size}></crombolo-person>`

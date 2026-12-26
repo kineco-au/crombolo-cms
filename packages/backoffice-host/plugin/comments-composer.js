@@ -6,7 +6,7 @@ import { UmbElementMixin } from '@umbraco-cms/backoffice/element-api'
 import { css, html, LitElement, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { mentionAt, stillMentioned, withMention } from './comments-model.js'
 import { commentsApi, commentsState } from './comments-state.js'
-import { personOf } from './person.js'
+import { withHandle } from './person.js'
 
 class CromboloCommentComposerElement extends UmbElementMixin(LitElement) {
   static properties = {
@@ -46,7 +46,7 @@ class CromboloCommentComposerElement extends UmbElementMixin(LitElement) {
 
   async #typed() {
     this.text = this.#box.value
-    const at = mentionAt(this.text, this.#box.selectionStart)
+    const at = mentionAt(this.text, this.#box.selectionStart, this.#picked)
     const asked = ++this.#asked
     if (!at) {
       this._people = []
@@ -69,7 +69,7 @@ class CromboloCommentComposerElement extends UmbElementMixin(LitElement) {
   }
 
   async #mention(person) {
-    const { text, caret } = withMention(this.text, this.#box.selectionStart, person.name)
+    const { text, caret } = withMention(this.text, this.#box.selectionStart, person)
     this.#asked++
     this.#picked.push(person)
     this._people = []
@@ -117,6 +117,8 @@ class CromboloCommentComposerElement extends UmbElementMixin(LitElement) {
         rows="3"
         maxlength="4000"
         .value=${this.text}
+        aria-invalid=${this._error ? 'true' : nothing}
+        aria-describedby=${this._error ? 'error' : nothing}
         aria-controls=${this._people.length > 0 ? 'people' : nothing}
         aria-activedescendant=${this._people.length > 0 ? `person-${this._at}` : nothing}
         @input=${this.#typed}
@@ -134,13 +136,13 @@ class CromboloCommentComposerElement extends UmbElementMixin(LitElement) {
                       event.preventDefault()
                       this.#mention(person)
                     }}>
-                    ${personOf(person, '', 28)}
+                    ${withHandle(person, 28)}
                   </li>`,
               )}
             </ul>`
           : nothing
       }
-      ${this._error ? html`<p role="alert">${this._error}</p>` : nothing}
+      ${this._error ? html`<p id="error" role="alert">${this._error}</p>` : nothing}
       <div class="actions">
         ${
           this.cancellable
@@ -172,6 +174,8 @@ class CromboloCommentComposerElement extends UmbElementMixin(LitElement) {
       resize: vertical;
     }
     textarea:focus-visible { outline: 2px solid var(--uui-color-focus); }
+    textarea[aria-invalid] { border-color: var(--uui-color-danger); }
+    .handle { color: var(--uui-color-text-alt); }
     ul {
       margin: 0;
       padding: 0;

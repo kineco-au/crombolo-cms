@@ -931,6 +931,17 @@ export const SCREENS: Screen[] = [
     },
   },
   {
+    name: "A user's details",
+    covers: ['Crombolo.WorkspaceView.User.DetailsWithHandle'],
+    open: async (page, find) => {
+      await page.goto(
+        `/crombolo/section/settings/users/workspace/user/edit/${await find.user()}/view/details`,
+      )
+      await page.getByLabel('Handle', { exact: true }).waitFor()
+      return 'crombolo-user-details'
+    },
+  },
+  {
     name: "A user's details, their sign-in read only",
     covers: ['Crombolo.WorkspaceView.User.Details'],
     open: async (page, find) => {
@@ -939,7 +950,7 @@ export const SCREENS: Screen[] = [
       await page.goto(
         `/crombolo/section/settings/users/workspace/user/edit/${await find.user()}/view/details`,
       )
-      return 'crombolo-user-details-read-only'
+      return 'crombolo-user-details'
     },
     close: (page) => page.unroute(/users-managed\?signIn=/),
   },

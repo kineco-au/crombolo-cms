@@ -10,6 +10,7 @@ import type { GroupGrant, SchemaWorkflow } from '@crombolo/core'
 import { UserGroupRepository, writeWorkflows } from '@crombolo/data'
 import { createNodeLookup, createUserPorts, MediaFileStore, mediaStoreFor } from '@crombolo/server'
 import {
+  OWN_DETAILS,
   onInit,
   READ_ONLY_DETAILS,
   SIGN_IN_ACTIONS,
@@ -284,8 +285,12 @@ describe('in the back office', () => {
         conditions[alias] = condition
       },
     })
-    expect(registered).toEqual([SIGN_IN_CONDITION, READ_ONLY_DETAILS])
-    // One of the two details shows: Umbraco's where it may be changed, ours where not
+    expect(registered).toEqual([SIGN_IN_CONDITION, OWN_DETAILS, READ_ONLY_DETAILS])
+    // One of the two details shows, by whether it may be changed
+    expect(OWN_DETAILS).toMatchObject({
+      overwrites: 'Umb.WorkspaceView.User.Details',
+      conditions: [{}, { alias: SIGN_IN_CONDITION.alias }],
+    })
     const waiting = [...SIGN_IN_ACTIONS, 'Umb.WorkspaceView.User.Details']
     expect(conditions).toEqual(
       Object.fromEntries(waiting.map((alias) => [alias, { alias: SIGN_IN_CONDITION.alias }])),
