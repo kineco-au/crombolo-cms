@@ -149,6 +149,13 @@ export async function saveSettingAsked<T>(
   return { value }
 }
 
+/** Refused where a workspace to be opened may not have this name. */
+export function needWorkspaceName(name: string): void {
+  if (!name || name.length > 255)
+    throw new CommandRefusal('usage', 'A workspace needs a name of up to 255 characters.')
+  if (name.toLowerCase() === MAIN) throw new CommandRefusal('usage', MAIN_NAME_TAKEN)
+}
+
 /** A workspace opened by name for someone, its name held to the back office's rules. */
 export async function openNamed(
   db: Db,
@@ -157,8 +164,6 @@ export async function openNamed(
   owner: { key: string; name: string },
   from?: Parameters<typeof openWorkspaceFor>[4],
 ): Promise<Workspace> {
-  if (!name || name.length > 255)
-    throw new CommandRefusal('usage', 'A workspace needs a name of up to 255 characters.')
-  if (name.toLowerCase() === MAIN) throw new CommandRefusal('usage', MAIN_NAME_TAKEN)
+  needWorkspaceName(name)
   return openWorkspaceFor(db, config, name, owner, from)
 }

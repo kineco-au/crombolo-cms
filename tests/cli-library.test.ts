@@ -262,6 +262,8 @@ describe('at sign-in', () => {
       'Umb.Document.Read',
       '--language',
       'all',
+      '--start-at',
+      'root',
     ])
     ok([
       'users',
@@ -279,6 +281,8 @@ describe('at sign-in', () => {
       'Umb.Element.Read',
       '--language',
       'all',
+      '--library-start-at',
+      'root',
     ])
     const h = await serveSite(site)
     try {

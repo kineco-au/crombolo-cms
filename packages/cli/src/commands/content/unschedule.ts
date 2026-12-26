@@ -12,7 +12,7 @@ import {
   workspaceFlag,
 } from '../../support/in-workspace.ts'
 import { needSection } from '../../support/library.ts'
-import { publishArgs, unschedulePages } from '../../support/publish.ts'
+import { publishArgs, unscheduleAsked } from '../../support/publish.ts'
 import { profileFlags } from '../../support/remote.ts'
 
 /** A page's publish schedule taken away (story 591). */
@@ -85,7 +85,7 @@ export default class ContentUnschedule extends BaseCommand {
     if (chooseSite(flags, { mayDefault: false })?.kind === 'hosted')
       throw new CliError('refused', 'A hosted site’s schedule is changed in its back office.')
     needSection(false)
-    const result = await unschedulePages(this, args.page, flags)
+    const result = await unscheduleAsked(this, args.page, flags)
     if (!result.changed) this.changedNothing = true
     return result
   }

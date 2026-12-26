@@ -27,6 +27,7 @@ import {
   type Db,
   isOfType,
   looksLikeKey,
+  type NodeRefResolution,
   resolveNodeRef,
   typeShowsForm,
   type WorkspaceScope,
@@ -126,9 +127,12 @@ export function siteValueRefs(
   workspace?: number,
   /** The forms there are, where a form picker may be written. */
   forms?: () => Promise<readonly SiteForm[]>,
+  /** How a path or key is found, where not everything may be (story 831). */
+  resolve: (types: readonly string[], ref: string) => Promise<NodeRefResolution> = (types, ref) =>
+    resolveNodeRef(db, types, ref, workspace),
 ): ValueRefs {
   const keyOf = async (ref: string, kind: keyof typeof OBJECT_TYPES) => {
-    const resolved = await resolveNodeRef(db, [OBJECT_TYPES[kind]], ref, workspace)
+    const resolved = await resolve([OBJECT_TYPES[kind]], ref)
     return resolved.ok && isOfType(resolved.node, OBJECT_TYPES[kind], workspace)
       ? resolved.node.key
       : undefined

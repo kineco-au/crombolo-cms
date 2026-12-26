@@ -29,7 +29,7 @@ import { createContentNotifier } from './content-notifications.ts'
 import { emailReady } from './email.ts'
 import { siteEmail } from './email-settings.ts'
 import { MediaFileStore, mediaStoreFor } from './media-files.ts'
-import { createNodeOperations } from './node-operations.ts'
+import { createNodeOperations, type UnopenedOperations } from './node-operations.ts'
 import { createWebhookService } from './webhooks.ts'
 import { tellApprovers } from './without-approval.ts'
 import { createWorkspaceSchema } from './workspace-schema.ts'
@@ -149,6 +149,23 @@ export async function siteMediaOperations(
     ...(options.asked ? { mediaAsked: true } : {}),
   })
   return options.workspace && config.workspaces ? made.mediaIn(options.workspace) : made.media
+}
+
+/** Story 831: what a change into a workspace that is still to be opened is checked by. */
+export async function siteUnopenedOperations(
+  db: Db,
+  config: CromboloConfig,
+  name: string,
+): Promise<UnopenedOperations> {
+  const state = await currentSchemaState(db)
+  return createNodeOperations({
+    db,
+    config,
+    nodeState: { version: state.version, revision: state.revision },
+    nodeId: config.nodeId,
+    instructedBy: `cli:${config.nodeId}`,
+    mediaFiles: new MediaFileStore(await mediaStoreFor(config)),
+  }).unopened(name)
 }
 
 /**

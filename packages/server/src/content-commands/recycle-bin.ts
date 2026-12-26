@@ -1,7 +1,10 @@
 /** `recycle-bin empty`: what it would delete, for a person to be asked about, then the deleting. */
-import { currentSchemaState, DocumentRepository } from '@crombolo/data'
+import { hasSection } from '@crombolo/api-management/domain'
+import { normaliseUuid } from '@crombolo/core'
+import { currentSchemaState, DocumentRepository, NodeRepository } from '@crombolo/data'
 import { CommandRefusal } from '../command-refusal.ts'
 import type { CommandSite, ContentAsked } from './asked.ts'
+import { kindOf } from './pages.ts'
 
 export type BinKind = 'content' | 'media'
 
@@ -13,10 +16,32 @@ export interface BinItem {
   trashedAt: string | null
 }
 
+export interface BinEmptied {
+  /** The keys of what went. */
+  deleted: string[]
+}
+
 export interface BinPlan {
   items: BinItem[]
   /** How many were trashed too recently, or at an unknown time. */
   kept: number
+}
+
+/** Whether whoever asks may empty a kind's bin: theirs only who starts at the top of its tree. */
+const mayEmpty = ({ person }: ContentAsked, kind: BinKind): boolean =>
+  !person ||
+  (hasSection(person, kind === 'media' ? 'media' : 'pages') &&
+    person.startNodes[kind === 'media' ? 'media' : 'document'].root)
+
+function needBin(asked: ContentAsked, kinds: readonly BinKind[]): void {
+  const refused = kinds.find((kind) => !mayEmpty(asked, kind))
+  if (!refused) return
+  const other = kinds.find((kind) => mayEmpty(asked, kind))
+  throw new CommandRefusal(
+    'refused',
+    `You may not delete ${refused === 'media' ? 'media' : 'pages'} for good.`,
+    other && `--${other} deletes ${other === 'media' ? 'media' : 'pages'} alone.`,
+  )
 }
 
 /** The pages chosen go as one, checked or deleted together (story 816). */
@@ -27,7 +52,7 @@ async function deletePages(
   dryRun: boolean,
   done?: BinPlan,
 ): Promise<void> {
-  const keys = items.flatMap(({ key, kind }) => (kind === 'content' ? [key] : []))
+  const keys = items.flatMap(({ key, kind }) => (kind === 'content' ? [normaliseUuid(key)] : []))
   if (keys.length === 0) return
   const operations = await site.documents()
   const deleted = await operations.deleteFromBin(asked.actor(), keys, { dryRun })
@@ -41,6 +66,7 @@ export const planEmptyBin = (
   input: { kinds: readonly BinKind[]; olderThan?: number },
 ): Promise<BinPlan> =>
   asked.withSite(async (site) => {
+    needBin(asked, input.kinds)
     const { db, by } = site
     const state = await currentSchemaState(db)
     const cutoff =
@@ -74,16 +100,32 @@ export const planEmptyBin = (
 
 /**
  * The items planned, deleted for good through the operations: each is recorded and announced as a
- * delete from the back office's bin is, and a media item's files go with it.
+ * delete from the back office's bin is, and a media item's files go with it. One gone already is
+ * passed over; one refused tells what was deleted before it.
  */
 export const emptyBin = (
   asked: ContentAsked,
   input: { items: ReadonlyArray<Pick<BinItem, 'key' | 'kind'>> },
-): Promise<void> =>
+): Promise<BinEmptied> =>
   asked.withSite(async (site) => {
-    await deletePages(asked, site, input.items, false)
-    const chosen = input.items.filter(({ kind }) => kind === 'media')
-    if (chosen.length === 0) return
-    const media = await site.media()
-    for (const { key } of chosen) await media.delete(asked.actor(), key, { fromBin: true })
+    needBin(asked, [...new Set(input.items.map(({ kind }) => kind))])
+    const there = await new NodeRepository(site.db).byKeys(input.items.map(({ key }) => key))
+    const names = new Map(there.map((node) => [node.key, node.text ?? node.key]))
+    const items = input.items.filter(({ key }) => names.has(normaliseUuid(key)))
+    await deletePages(asked, site, items, false)
+    const deleted = items.filter(({ kind }) => kind === 'content').map(({ key }) => key)
+    const chosen = items.filter(({ kind }) => kind === 'media')
+    const media = chosen.length > 0 ? await site.media() : undefined
+    for (const { key } of chosen) {
+      const gone = await media?.delete(asked.actor(), key, { fromBin: true })
+      if (gone && !gone.ok && gone.kind !== 'notFound')
+        throw new CommandRefusal(
+          kindOf(gone.kind),
+          `${names.get(normaliseUuid(key))} was not deleted: ${gone.reason}`,
+          undefined,
+          { done: { deleted } satisfies BinEmptied },
+        )
+      deleted.push(key)
+    }
+    return { deleted }
   })

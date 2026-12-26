@@ -3,15 +3,17 @@
  * page above it or an empty mandatory value, so the whole selection is checked before any of it
  * is written: half a published branch is a state nobody asked for (story 170).
  */
+import type { Principal } from '@crombolo/api-management/domain'
 import { type Refusal, SCHEDULE_THE_WORKSPACE } from '@crombolo/content'
 import { ObjectTypes } from '@crombolo/core'
-import { type Db, describeRefFailure, type NodeRow, resolveNodeRef } from '@crombolo/data'
+import { type Db, describeRefFailure, type NodeRow } from '@crombolo/data'
 import { CommandRefusal } from '../command-refusal.ts'
 import { type ContentAsked, inWorkspace, placeOf } from './asked.ts'
 import { refusePublishThere } from './content.ts'
 import { libraryHint, needSection, refersToLibrary } from './library.ts'
 import { bringBackElement, publishElement } from './library-items.ts'
 import { kindOf } from './pages.ts'
+import { resolveWithin } from './reach.ts'
 
 export interface PublishContent {
   /** A page's path or key, or a Library element's. */
@@ -26,6 +28,8 @@ export interface PublishContent {
   at?: string
   /** When the opposite does. */
   until?: string
+  /** A Library element's alone: a page's is planned with its publishing request. */
+  dryRun?: boolean
 }
 
 export interface Published {
@@ -76,13 +80,18 @@ function refuseTimesThere(asked: ContentAsked, input: { at?: string; until?: str
 }
 
 /** The page named, in the workspace. */
-async function pageNamed(db: Db, ref: string, workspace?: number): Promise<NodeRow> {
-  const resolved = await resolveNodeRef(db, [ObjectTypes.Document], ref, workspace)
+async function pageNamed(
+  db: Db,
+  person: Principal | undefined,
+  ref: string,
+  workspace?: number,
+): Promise<NodeRow> {
+  const resolved = await resolveWithin(db, person, [ObjectTypes.Document], ref, workspace)
   if (!resolved.ok)
     throw new CommandRefusal(
       'not_found',
       describeRefFailure(ref, resolved),
-      await libraryHint(db, ref),
+      await libraryHint(db, person, ref),
     )
   return resolved.node
 }
@@ -110,9 +119,10 @@ export async function publishContent(
   const actor = asked.actor()
   return asked.withSite(async (site) => {
     const { db } = site
-    const workspace = await placeOf(site, asked)
-    const page = await pageNamed(db, input.ref, workspace?.id)
-    const operations = await site.documents(workspace)
+    const place = await placeOf(site, asked)
+    const { workspace } = place
+    const page = await pageNamed(db, asked.person, input.ref, workspace?.id)
+    const operations = await place.documents()
     // Parents before children, which is the order publishing has to happen in.
     const { nodes } = operations.repository
     const below = input.descendants
@@ -128,7 +138,7 @@ export async function publishContent(
       publishAt: publishTime?.toISOString() ?? null,
       unpublishAt: unpublishTime?.toISOString() ?? null,
       cultures: [...cultures],
-      workspace: workspace?.name ?? null,
+      workspace: place.name,
     }
     const refused = (result: Refusal & { blocked?: Array<{ key: string; reasons: string[] }> }) => {
       const named = (key: string) => targets.find((node) => node.key === key)?.text ?? key
@@ -194,9 +204,10 @@ export async function bringBack(
   if (await refersToLibrary(asked, input.ref)) return bringBackElement(asked, input)
   needSection(asked.person, false)
   return asked.withSite(async (site) => {
-    const workspace = await placeOf(site, asked)
-    const page = await pageNamed(site.db, input.ref, workspace?.id)
-    const operations = await site.documents(workspace)
+    const place = await placeOf(site, asked)
+    const { workspace } = place
+    const page = await pageNamed(site.db, asked.person, input.ref, workspace?.id)
+    const operations = await place.documents()
     const cultures = input.cultures.length > 0 ? [...input.cultures] : null
     const back = await operations.bringBack(asked.actor(), page.key, cultures)
     if (!back.ok) throw new CommandRefusal(kindOf(back.kind), back.reason)
@@ -206,7 +217,93 @@ export async function bringBack(
       name: nameOf(page),
       path: input.ref,
       cultures: [...input.cultures],
-      workspace: workspace?.name ?? null,
+      workspace: place.name,
     }
+  })
+}
+
+export interface UnscheduleContent {
+  ref: string
+  /** The pages below it too. */
+  descendants: boolean
+  /** Only these languages; all of them for none. */
+  cultures: readonly string[]
+  /** Only this one of the two times. */
+  only?: 'publish' | 'unpublish'
+  dryRun?: boolean
+}
+
+export interface Unscheduled {
+  /** The pages that had a time to clear. */
+  pages: Array<{
+    key: string
+    name: string
+    cleared: Array<{ culture: string | null; publishAt: string | null; unpublishAt: string | null }>
+  }>
+  changed: boolean
+  workspace: string | null
+}
+
+/**
+ * `content unschedule` (story 591): a page's times cleared, through the same gate a schedule
+ * passes. A time not asked about is left. One refused part-way tells what was cleared before.
+ */
+export async function unscheduleContent(
+  asked: ContentAsked,
+  input: UnscheduleContent,
+): Promise<Unscheduled> {
+  needSection(asked.person, false)
+  const actor = asked.actor()
+  return asked.withSite(async (site) => {
+    const place = await placeOf(site, asked)
+    const { workspace } = place
+    const page = await pageNamed(site.db, asked.person, input.ref, workspace?.id)
+    const operations = await place.documents()
+    const { nodes } = operations.repository
+    const below = input.descendants
+      ? await nodes.descendants(page, [ObjectTypes.Document], workspace?.id)
+      : []
+    const named = new Set(input.cultures.map((c) => c.toLowerCase()))
+    const clearPublish = input.only !== 'unpublish'
+    const clearUnpublish = input.only !== 'publish'
+    const answer: Unscheduled = { pages: [], changed: false, workspace: place.name }
+    for (const node of [page, ...(await nodes.namedIn(below, workspace?.id))]) {
+      const entries = (await operations.repository.scheduleEntries(node.key)).filter(
+        (entry) => named.size === 0 || named.has((entry.culture ?? '').toLowerCase()),
+      )
+      const cleared = entries
+        .map((entry) => ({
+          culture: entry.culture,
+          publishAt: clearPublish ? entry.publishTime : null,
+          unpublishAt: clearUnpublish ? entry.unpublishTime : null,
+        }))
+        .filter((entry) => entry.publishAt !== null || entry.unpublishAt !== null)
+      if (cleared.length === 0) continue
+      if (!input.dryRun) {
+        const kept = (time: string | null | undefined, clear: boolean) =>
+          !clear && time ? new Date(time) : null
+        const result = await operations.schedule(
+          actor,
+          node.key,
+          entries.map((entry) => ({
+            culture: entry.culture,
+            publishTime: kept(entry.publishTime, clearPublish),
+            unpublishTime: kept(entry.unpublishTime, clearUnpublish),
+          })),
+        )
+        if (!result.ok) {
+          const approval = result.kind === 'needsApproval'
+          throw new CommandRefusal(
+            approval ? 'approval' : kindOf(result.kind),
+            approval ? result.reason : `${nameOf(node)}: ${result.reason}`,
+            undefined,
+            { done: answer },
+          )
+        }
+        answer.changed = true
+      }
+      answer.pages.push({ key: node.key, name: nameOf(node), cleared })
+    }
+    return answer
   })
 }

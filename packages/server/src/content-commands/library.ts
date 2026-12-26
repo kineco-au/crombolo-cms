@@ -3,7 +3,7 @@
  * content files write the path after the scheme, or a key; `library:/` is the Library's top. A
  * path with no scheme is always a page, so no page name is reserved.
  */
-import { hasSection, type Principal } from '@crombolo/api-management/domain'
+import type { Principal } from '@crombolo/api-management/domain'
 import { type ElementOperations, mayInLibrary, type Refusal } from '@crombolo/content'
 import type { ElementWriteKind } from '@crombolo/content/rules'
 import {
@@ -22,12 +22,12 @@ import {
   NodeRepository,
   type NodeRow,
   pathSegments,
-  resolveNodeRef,
 } from '@crombolo/data'
 import { CommandRefusal } from '../command-refusal.ts'
 import type { PropertyEditor } from '../seed/values.ts'
 import { type ContentAsked, placeOf } from './asked.ts'
 import { type PageSite, withPages } from './pages.ts'
+import { holdsSectionOf, reachOf, resolveWithin } from './reach.ts'
 
 export const LIBRARY_SCHEME = 'library:'
 
@@ -47,11 +47,15 @@ export function libraryPath(ref: string): string | undefined {
  * Whether a reference names something in the Library: one with the scheme, or a
  * key the Library has. A key is looked up among pages and the Library alike.
  */
-export async function inLibrary(db: Db, ref: string): Promise<boolean> {
+export async function inLibrary(
+  db: Db,
+  person: Principal | undefined,
+  ref: string,
+): Promise<boolean> {
   if (libraryPath(ref) !== undefined) return true
   if (!looksLikeKey(ref.trim())) return false
   const node = await new NodeRepository(db).byKey(ref.trim())
-  return node !== undefined && isLibraryNode(node)
+  return node !== undefined && isLibraryNode(node) && (await reachOf(db, person).holds(node))
 }
 
 /** Whether a reference is the Library's top, `library:/`. */
@@ -61,34 +65,47 @@ export const isLibraryTop = (ref: string): boolean => {
 }
 
 /** A hint at the Library form, when a page path names nothing but the Library has it. */
-export async function libraryHint(db: Db, ref: string): Promise<string | undefined> {
+export async function libraryHint(
+  db: Db,
+  person: Principal | undefined,
+  ref: string,
+): Promise<string | undefined> {
+  if (!holdsSectionOf(person, true)) return undefined
   if (looksLikeKey(ref.trim()) || libraryPath(ref) !== undefined) return undefined
-  const found = await resolveNodeRef(db, LIBRARY_TYPES, ref)
+  const found = await resolveWithin(db, person, LIBRARY_TYPES, ref)
   return found.ok && isLibraryNode(found.node)
     ? `In the Library, name it library:/${pathSegments(ref).join('/')}`
     : undefined
 }
 
 /** A hint at the page form, when a Library path names nothing but a page has it. */
-async function pageHint(db: Db, ref: string): Promise<string | undefined> {
+async function pageHint(
+  db: Db,
+  person: Principal | undefined,
+  ref: string,
+): Promise<string | undefined> {
   const path = libraryPath(ref)
-  if (path === undefined) return undefined
-  const found = await resolveNodeRef(db, [ObjectTypes.Document], path)
+  if (path === undefined || !holdsSectionOf(person, false)) return undefined
+  const found = await resolveWithin(db, person, [ObjectTypes.Document], path)
   return found.ok && found.node.objectType === ObjectTypes.Document
     ? `A page is named by its path alone: /${pathSegments(path).join('/')}`
     : undefined
 }
 
 /** The Library item a reference names: an element or a folder; null for the top. */
-export async function resolveLibrary(db: Db, ref: string): Promise<NodeRow | null> {
+export async function resolveLibrary(
+  db: Db,
+  person: Principal | undefined,
+  ref: string,
+): Promise<NodeRow | null> {
   const path = libraryPath(ref)
   if (path !== undefined && pathSegments(path).length === 0) return null
-  const resolved = await resolveNodeRef(db, LIBRARY_TYPES, path ?? ref)
+  const resolved = await resolveWithin(db, person, LIBRARY_TYPES, path ?? ref)
   if (!resolved.ok)
     throw new CommandRefusal(
       'not_found',
       describeRefFailure(ref, resolved),
-      await pageHint(db, ref),
+      await pageHint(db, person, ref),
     )
   if (!isLibraryNode(resolved.node))
     throw new CommandRefusal(
@@ -131,7 +148,7 @@ export async function libraryPathOf(db: Db, node: NodeRow | null): Promise<strin
  * which is what opens pages since story 385; Content alone opens nothing (story 419).
  */
 export function needSection(person: Principal | undefined, library: boolean): void {
-  if (person && !hasSection(person, library ? 'library' : 'pages'))
+  if (!holdsSectionOf(person, library))
     throw new CommandRefusal(
       'refused',
       library
@@ -160,10 +177,10 @@ export async function withLibrary<T>(
   const { workspace: _, ...inMain } = asked
   return withPages(inMain, async (site) => {
     const state = await currentSchemaState(site.db)
-    const workspace = await placeOf(site, asked)
+    const place = await placeOf(site, asked)
     return work({
       ...site,
-      items: await site.library(workspace),
+      items: await place.library(),
       elements: new DocumentRepository(site.db, {
         kind: 'element',
         nodeState: { version: state.version, revision: state.revision },
@@ -193,7 +210,7 @@ export async function findLibraryItem(
   site: LibrarySite,
   ref: string,
 ): Promise<FoundElement | FoundFolder> {
-  const node = await resolveLibrary(site.db, ref)
+  const node = await resolveLibrary(site.db, site.person, ref)
   if (!node)
     throw new CommandRefusal('usage', 'library:/ is the top of the Library: name an item in it.')
   const path = await libraryPathOf(site.db, node)
@@ -233,12 +250,12 @@ export function refusedInLibrary(result: Refusal): CommandRefusal {
 
 /** Whether a command's reference is in the Library, opening the site only to look a key up. */
 export async function refersToLibrary(
-  asked: Pick<ContentAsked, 'withSite'>,
+  asked: Pick<ContentAsked, 'withSite' | 'person'>,
   ref: string,
 ): Promise<boolean> {
   if (libraryPath(ref) !== undefined) return true
   if (!looksLikeKey(ref.trim())) return false
-  return asked.withSite(({ db }) => inLibrary(db, ref))
+  return asked.withSite(({ db }) => inLibrary(db, asked.person, ref))
 }
 
 /** A Library path given where a page is needed, refused naming the page form. */

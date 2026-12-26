@@ -1,4 +1,9 @@
-import { type BinPlan, emptyBin, planEmptyBin } from '@crombolo/server/content-commands'
+import {
+  type BinEmptied,
+  type BinPlan,
+  emptyBin,
+  planEmptyBin,
+} from '@crombolo/server/content-commands'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { acceptFlag } from '../../support/accept.ts'
@@ -70,6 +75,7 @@ export default class RecycleBinEmpty extends BaseCommand {
       if (kept > 0)
         this.say(`  keeps    ${kept} item(s) trashed too recently, or before the date was recorded`)
     }
+    const deleted = (gone: BinEmptied) => this.say(`  deleted  ${gone.deleted.length} item(s)`)
     const { items, kept } = await saying(
       planEmptyBin(asked, { kinds, olderThan: flags['older-than'] }),
       list,
@@ -84,8 +90,7 @@ export default class RecycleBinEmpty extends BaseCommand {
       await confirm(`  Delete ${items.length} item(s) and everything below them, for good? [y/N]`, {
         bypass: '--yes',
       })
-    await emptyBin(asked, { items })
-    this.say(`  deleted  ${items.length} item(s)`)
+    await saying(emptyBin(asked, { items }), deleted, deleted)
     return { items, kept, changed: true }
   }
 }

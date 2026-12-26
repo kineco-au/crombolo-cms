@@ -1,0 +1,162 @@
+/**
+ * What of the site's trees a person may name and be told of: what their start folders hold. The
+ * rest is answered as if it were not there, the folders above a start folder aside, whose names
+ * a path to it goes through.
+ */
+import { hasSection, type Principal } from '@crombolo/api-management/domain'
+import { mayAt } from '@crombolo/content'
+import {
+  DocumentPermissions,
+  hasPathAccess,
+  ObjectTypes,
+  ROOT_ACCESS,
+  type StartNodes,
+  SystemNodes,
+} from '@crombolo/core'
+import {
+  type Db,
+  looksLikeKey,
+  type NodeRefResolution,
+  NodeRepository,
+  type NodeRow,
+  pathSegments,
+  resolveNodeRef,
+} from '@crombolo/data'
+import { CommandRefusal } from '../command-refusal.ts'
+
+const KIND: Record<string, 'document' | 'media' | 'element'> = {
+  [ObjectTypes.Document]: 'document',
+  [ObjectTypes.Media]: 'media',
+  [ObjectTypes.Element]: 'element',
+  [ObjectTypes.ElementContainer]: 'element',
+}
+
+const idsOf = (node: Pick<NodeRow, 'path'>): number[] =>
+  node.path
+    .split(',')
+    .map(Number)
+    .filter((id) => id > 0)
+
+export interface Reach {
+  /** Whether they may open a node: one in their start folders, a page also by its own permission. */
+  holds(node: NodeRow): Promise<boolean>
+  /** Whether they may be told its name: one they may open, or one above a start folder. */
+  names(node: NodeRow): Promise<boolean>
+}
+
+const EVERYTHING: Reach = { holds: async () => true, names: async () => true }
+
+/** Undefined for the command line itself, which reaches everything. */
+export function reachOf(db: Db, person: Principal | undefined, workspace?: number): Reach {
+  if (!person) return EVERYTHING
+  const nodes = new NodeRepository(db, { workspace })
+  const startOf = (node: NodeRow): StartNodes => {
+    const kind = KIND[node.objectType ?? '']
+    return (kind && person.startNodes[kind]) ?? ROOT_ACCESS
+  }
+  const holds = async (node: NodeRow) => {
+    const start = startOf(node)
+    const page = node.objectType === ObjectTypes.Document
+    if (start.root && !page) return true
+    const byId = new Map((await nodes.byIds(idsOf(node))).map((row) => [row.id, row]))
+    const chain = idsOf(node).flatMap((id) => {
+      const row = byId.get(id)
+      return row && KIND[row.objectType ?? ''] ? [row.key] : []
+    })
+    return page
+      ? mayAt(person, [DocumentPermissions.Read], chain, node.trashed)
+      : hasPathAccess(start, chain, node.trashed)
+  }
+  return {
+    holds,
+    async names(node) {
+      if (await holds(node)) return true
+      const start = startOf(node)
+      if (start.root || node.trashed) return false
+      return (await nodes.byKeys(start.keys)).some((row) => idsOf(row).includes(node.id))
+    },
+  }
+}
+
+/** `resolveNodeRef`, as this person may be answered: what they may not open is not found. */
+export async function resolveWithin(
+  db: Db,
+  person: Principal | undefined,
+  objectTypes: readonly string[],
+  ref: string,
+  workspace?: number,
+): Promise<NodeRefResolution> {
+  const found = await resolveNodeRef(db, objectTypes, ref, workspace)
+  if (!person) return found
+  const reach = reachOf(db, person, workspace)
+  const trimmed = ref.trim()
+  if (looksLikeKey(trimmed))
+    return found.ok && !(await reach.holds(found.node))
+      ? { ok: false, reason: 'not-found', at: trimmed, candidates: [] }
+      : found
+  const nodes = new NodeRepository(db, { workspace })
+  /** Not found at `segment`, with what they may be told is there instead. */
+  const nothing = async (parentId: number, segment: string): Promise<NodeRefResolution> => {
+    const there: NodeRow[] = []
+    for (const type of objectTypes) {
+      const all = Number.MAX_SAFE_INTEGER
+      const { items } = await nodes.children(parentId, type, 0, all, false, [], workspace)
+      for (const row of items) if (await reach.names(row)) there.push(row)
+    }
+    const candidates = (await nodes.namedIn(there, workspace)).flatMap((row) =>
+      row.text && row.text.toLowerCase() !== segment.toLowerCase() ? [row.text] : [],
+    )
+    return { ok: false, reason: 'not-found', at: segment, candidates }
+  }
+  let parentId: number = SystemNodes.Root
+  const segments = pathSegments(trimmed)
+  /** The first page on the way they may not be told of, which a path that fails below stops at. */
+  let hidden: { parentId: number; segment: string } | undefined
+  for (const [index, segment] of segments.entries()) {
+    const matches = await nodes.childrenCalled(parentId, objectTypes, segment, workspace)
+    const told: NodeRow[] = []
+    for (const row of matches) if (await reach.names(row)) told.push(row)
+    const [next = matches[0]] = told
+    if (told.length > 1)
+      return { ok: false, reason: 'ambiguous', at: segment, candidates: told.map((m) => m.key) }
+    if (!next || (told.length === 0 && matches.length > 1)) {
+      const stop = hidden ?? { parentId, segment }
+      return nothing(stop.parentId, stop.segment)
+    }
+    if (told.length === 0) hidden ??= { parentId, segment }
+    if (index === segments.length - 1) {
+      if (await reach.holds(next))
+        return { ok: true, node: (await nodes.namedIn([next], workspace))[0] as NodeRow }
+      const stop = hidden ?? { parentId, segment }
+      return nothing(stop.parentId, stop.segment)
+    }
+    parentId = next.id
+  }
+  return { ok: false, reason: 'not-found', at: trimmed, candidates: [] }
+}
+
+/** Whether there is something with this key that they may open. */
+export async function mayOpen(
+  db: Db,
+  person: Principal | undefined,
+  key: string,
+  /** What it answers for a key nothing has. */
+  { gone = false }: { gone?: boolean } = {},
+): Promise<boolean> {
+  if (!person) return true
+  const node = await new NodeRepository(db).byKey(key)
+  return node ? reachOf(db, person).holds(node) : gone
+}
+
+/** Refused at the top of a tree they do not start at, before what is there is read. */
+export function needTop(person: Principal | undefined, tree: 'document' | 'media' | 'element') {
+  if (!person || (person.startNodes[tree] ?? ROOT_ACCESS).root) return
+  throw new CommandRefusal(
+    'refused',
+    tree === 'element' ? 'You may not do that in the Library.' : 'You may not do that here.',
+  )
+}
+
+/** Whether they hold the section a kind of content is worked on in. */
+export const holdsSectionOf = (person: Principal | undefined, library: boolean): boolean =>
+  !person || hasSection(person, library ? 'library' : 'pages')

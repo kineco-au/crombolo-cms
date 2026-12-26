@@ -3,6 +3,7 @@
  * as the back office: the whole selection is checked before anything is written, and a refusal
  * names each item and why. Pages and Library items are told apart by how they are named.
  */
+import type { Principal } from '@crombolo/api-management/domain'
 import type { Refusal, SelectionResult } from '@crombolo/content'
 import { ObjectTypes, SystemNodes } from '@crombolo/core'
 import {
@@ -12,14 +13,13 @@ import {
   looksLikeKey,
   NodeRepository,
   type NodeRow,
-  resolveNodeRef,
-  type Workspace,
 } from '@crombolo/data'
 import { CommandRefusal } from '../command-refusal.ts'
-import { type CommandSite, type ContentAsked, placeOf } from './asked.ts'
+import { type ContentAsked, type Place, placeOf } from './asked.ts'
 import { libraryHint, needSection, notALibraryPath, oneKind, refersToLibrary } from './library.ts'
 import { copyElement, moveLibrary, trashLibrary } from './library-items.ts'
 import { kindOf } from './pages.ts'
+import { needTop, resolveWithin } from './reach.ts'
 
 export type TreeKind = 'content' | 'media'
 
@@ -35,17 +35,18 @@ const NOUN: Record<TreeKind, string> = { content: 'page', media: 'media item' }
 /** The node a path or uuid names, of this kind, a workspace's own among them. */
 export async function resolveItem(
   db: Db,
+  person: Principal | undefined,
   kind: TreeKind,
   ref: string,
   workspace?: number,
 ): Promise<NodeRow> {
   if (kind === 'content') notALibraryPath(ref)
-  const resolved = await resolveNodeRef(db, [OBJECT_TYPE[kind]], ref, workspace)
+  const resolved = await resolveWithin(db, person, [OBJECT_TYPE[kind]], ref, workspace)
   if (!resolved.ok)
     throw new CommandRefusal(
       'not_found',
       describeRefFailure(ref, resolved),
-      kind === 'content' ? await libraryHint(db, ref) : undefined,
+      kind === 'content' ? await libraryHint(db, person, ref) : undefined,
     )
   if (!isOfType(resolved.node, OBJECT_TYPE[kind], workspace))
     throw new CommandRefusal('not_found', `"${ref}" is not a ${NOUN[kind]}.`)
@@ -55,23 +56,27 @@ export async function resolveItem(
 /** The node `--to` or a parent names, or null for the top level (`/`). */
 export async function resolvePlace(
   db: Db,
+  person: Principal | undefined,
   kind: TreeKind,
   ref: string,
   workspace?: number,
 ): Promise<NodeRow | null> {
-  return ref.trim() === TOP ? null : resolveItem(db, kind, ref, workspace)
+  if (ref.trim() !== TOP) return resolveItem(db, person, kind, ref, workspace)
+  needTop(person, kind === 'media' ? 'media' : 'document')
+  return null
 }
 
 /** Each item named, once, in the order given. */
 export async function resolveItems(
   db: Db,
+  person: Principal | undefined,
   kind: TreeKind,
   refs: readonly string[],
   workspace?: number,
 ): Promise<NodeRow[]> {
   const out: NodeRow[] = []
   for (const ref of refs) {
-    const node = await resolveItem(db, kind, ref, workspace)
+    const node = await resolveItem(db, person, kind, ref, workspace)
     if (!out.some((seen) => seen.id === node.id)) out.push(node)
   }
   return out
@@ -98,9 +103,9 @@ function refusedError(
   })
 }
 
-/** The operations of a kind, in the workspace. */
-const operationsFor = (site: CommandSite, kind: TreeKind, workspace?: Workspace) =>
-  kind === 'content' ? site.documents(workspace) : site.media(workspace)
+/** The operations of a kind, in the place asked for. */
+const operationsFor = (place: Place, kind: TreeKind) =>
+  kind === 'content' ? place.documents() : place.media()
 
 export interface NodeNamed {
   key: string
@@ -128,7 +133,7 @@ function selected(
   items: readonly NodeRow[],
   result: Extract<SelectionResult, { ok: true }>,
   dryRun: boolean,
-  workspace?: Workspace,
+  place: Place,
 ): Selected {
   const changed = new Set(result.changed)
   const given = new Map((result.named ?? []).map((n) => [n.key, n.name]))
@@ -143,7 +148,7 @@ function selected(
     changed: !dryRun && out.some((item) => item.changed),
     count: result.changed.length,
     warnings: result.warnings ?? [],
-    workspace: workspace?.name ?? null,
+    workspace: place.name,
   }
 }
 
@@ -157,10 +162,11 @@ interface MoveInput {
 const moveItems = (asked: ContentAsked, kind: TreeKind, input: MoveInput): Promise<Moved> =>
   asked.withSite(async (site) => {
     const { db } = site
-    const workspace = await placeOf(site, asked)
-    const items = await resolveItems(db, kind, input.refs, workspace?.id)
-    const target = await resolvePlace(db, kind, input.to, workspace?.id)
-    const operations = await operationsFor(site, kind, workspace)
+    const place = await placeOf(site, asked)
+    const { workspace } = place
+    const items = await resolveItems(db, asked.person, kind, input.refs, workspace?.id)
+    const target = await resolvePlace(db, asked.person, kind, input.to, workspace?.id)
+    const operations = await operationsFor(place, kind)
     const result = await operations.moveMany(
       asked.actor(),
       items.map((node) => node.key),
@@ -168,7 +174,7 @@ const moveItems = (asked: ContentAsked, kind: TreeKind, input: MoveInput): Promi
       { dryRun: input.dryRun },
     )
     if (!result.ok) throw refusedError(result, items)
-    return { ...selected(items, result, input.dryRun, workspace), target: nodeNamed(target) }
+    return { ...selected(items, result, input.dryRun, place), target: nodeNamed(target) }
   })
 
 const trashItems = (
@@ -177,16 +183,17 @@ const trashItems = (
   input: { refs: readonly string[]; dryRun: boolean },
 ): Promise<Selected> =>
   asked.withSite(async (site) => {
-    const workspace = await placeOf(site, asked)
-    const items = await resolveItems(site.db, kind, input.refs, workspace?.id)
-    const operations = await operationsFor(site, kind, workspace)
+    const place = await placeOf(site, asked)
+    const { workspace } = place
+    const items = await resolveItems(site.db, asked.person, kind, input.refs, workspace?.id)
+    const operations = await operationsFor(place, kind)
     const result = await operations.trashMany(
       asked.actor(),
       items.map((node) => node.key),
       { dryRun: input.dryRun },
     )
     if (!result.ok) throw refusedError(result, items)
-    return selected(items, result, input.dryRun, workspace)
+    return selected(items, result, input.dryRun, place)
   })
 
 /** Whether they are all Library items; pages and Library items together are refused. */
@@ -243,10 +250,11 @@ export async function copyContent(
   needSection(asked.person, false)
   return asked.withSite(async (site) => {
     const { db } = site
-    const workspace = await placeOf(site, asked)
-    const page = await resolveItem(db, 'content', input.ref, workspace?.id)
-    const target = await resolvePlace(db, 'content', input.to, workspace?.id)
-    const operations = await site.documents(workspace)
+    const place = await placeOf(site, asked)
+    const { workspace } = place
+    const page = await resolveItem(db, asked.person, 'content', input.ref, workspace?.id)
+    const target = await resolvePlace(db, asked.person, 'content', input.to, workspace?.id)
+    const operations = await place.documents()
     const result = await operations.copy(asked.actor(), page.key, target?.key ?? null, {
       includeDescendants: input.descendants,
       dryRun: input.dryRun,
@@ -258,7 +266,7 @@ export async function copyContent(
       name: nameOf(page),
       target: nodeNamed(target),
       changed: !input.dryRun,
-      workspace: workspace?.name ?? null,
+      workspace: place.name,
     }
   })
 }
@@ -266,6 +274,7 @@ export async function copyContent(
 /** A child named on the command line: by its name under the parent, or as a path or uuid. */
 async function childOf(
   db: Db,
+  person: Principal | undefined,
   parent: NodeRow | null,
   ref: string,
   children: readonly NodeRow[],
@@ -284,7 +293,7 @@ async function childOf(
         `Name it by key: ${named.map((node) => node.key).join(', ')}`,
       )
   }
-  const node = await resolveItem(db, 'content', trimmed, workspace)
+  const node = await resolveItem(db, person, 'content', trimmed, workspace)
   if (!children.some((child) => child.id === node.id))
     throw new CommandRefusal(
       'usage',
@@ -320,10 +329,12 @@ export async function sortContent(
         'The Library keeps no order of its own.',
         'Its items are listed by name; a menu keeps the order of its items: `crombolo content menu move`.',
       )
+  needSection(asked.person, false)
   return asked.withSite(async (site) => {
     const { db } = site
-    const workspace = await placeOf(site, asked)
-    const parent = await resolvePlace(db, 'content', input.parent, workspace?.id)
+    const place = await placeOf(site, asked)
+    const { workspace } = place
+    const parent = await resolvePlace(db, asked.person, 'content', input.parent, workspace?.id)
     const page = await new NodeRepository(db).children(
       parent?.id ?? SystemNodes.Root,
       ObjectTypes.Document,
@@ -336,7 +347,7 @@ export async function sortContent(
     const current = await new NodeRepository(db).namedIn(page.items, workspace?.id)
     const chosen: NodeRow[] = []
     for (const ref of input.children) {
-      const child = await childOf(db, parent, ref, current, workspace?.id)
+      const child = await childOf(db, asked.person, parent, ref, current, workspace?.id)
       if (chosen.some((seen) => seen.id === child.id))
         throw new CommandRefusal('usage', `"${nameOf(child)}" is named twice.`)
       chosen.push(child)
@@ -348,10 +359,10 @@ export async function sortContent(
       order: order.map((node) => ({ key: node.key, name: nameOf(node) })),
       differs,
       changed: differs && !input.dryRun,
-      workspace: workspace?.name ?? null,
+      workspace: place.name,
     }
     if (!differs) return answer
-    const operations = await site.documents(workspace)
+    const operations = await place.documents()
     const sorted = await operations.sort(
       asked.actor(),
       parent?.key ?? null,

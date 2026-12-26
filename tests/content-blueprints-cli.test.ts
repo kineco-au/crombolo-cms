@@ -265,10 +265,14 @@ describe('at sign-in', () => {
       'Readers',
       '--section',
       'site',
+      '--section',
+      'pages',
       '--permission',
       'pages:read',
       '--language',
       'all',
+      '--start-at',
+      'root',
     ])
     const h = await serveSite(site)
     try {

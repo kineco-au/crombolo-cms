@@ -2,11 +2,12 @@
  * Blueprints from the command line (story 358): a page's values saved as a starting point for
  * new pages of its type, through the blueprint port the back office's handlers use.
  */
-import type { BlueprintPort } from '@crombolo/api-management/domain'
+import { type BlueprintPort, startOf } from '@crombolo/api-management/domain'
 import { mayAt } from '@crombolo/content'
 import {
   type ContentTypeAggregate,
   DocumentPermissions,
+  hasPathAccess,
   normaliseUuid,
   ObjectTypes,
   type TreeItem,
@@ -15,7 +16,9 @@ import { currentSchemaState, looksLikeKey, NodeRepository } from '@crombolo/data
 import { createBlueprintPort } from '../adapters/blueprints.ts'
 import { CommandRefusal } from '../command-refusal.ts'
 import type { ContentAsked } from './asked.ts'
+import { needSection } from './library.ts'
 import { findPage, type PageSite, withPages } from './pages.ts'
+import { holdsSectionOf } from './reach.ts'
 
 export interface BlueprintSite {
   site: PageSite
@@ -136,6 +139,13 @@ export async function pageTypeNamed(site: PageSite, named: string): Promise<Cont
   return type
 }
 
+/** Whether a blueprint is in one of the folders whoever asks works in. */
+async function holdsBlueprint(asked: ContentAsked, port: BlueprintPort, key: string) {
+  if (!asked.person) return true
+  const above = (await port.treeAncestors(key)).map((item) => normaliseUuid(item.key))
+  return hasPathAccess(startOf(asked.person, 'blueprint'), [...above, key], false)
+}
+
 export interface BlueprintListed {
   key: string
   name: string
@@ -159,8 +169,11 @@ export const listBlueprints = (
     }
     const aliases = new Map<string, string>()
     const items: BlueprintListed[] = []
+    // Who makes pages may start one from any, as the back office offers them.
+    const makesPages = holdsSectionOf(asked.person, false)
     for (const b of await allBlueprints(port)) {
       if (wanted && !wanted.has(b.key)) continue
+      if (!makesPages && !(await holdsBlueprint(asked, port, b.key))) continue
       if (!aliases.has(b.contentTypeKey))
         aliases.set(
           b.contentTypeKey,
@@ -191,6 +204,7 @@ export async function newBlueprint(
 ): Promise<BlueprintMade> {
   const name = input.name.trim()
   if (!name) throw new CommandRefusal('usage', 'Give the blueprint a name.')
+  needSection(asked.person, false)
   return withBlueprints(asked, async ({ site, port }) => {
     const page = await findPage(site, input.from)
     if (asked.person) {
@@ -215,6 +229,12 @@ export async function newBlueprint(
   })
 }
 
+/** Refused where a blueprint is in none of the folders whoever asks works in. */
+async function needBlueprint(asked: ContentAsked, port: BlueprintPort, key: string) {
+  if (!(await holdsBlueprint(asked, port, key)))
+    throw new CommandRefusal('refused', 'You may not remove this blueprint.')
+}
+
 /** The blueprint `content blueprint remove` names, to be asked about before it goes. */
 export const blueprintNamed = (
   asked: ContentAsked,
@@ -223,6 +243,7 @@ export const blueprintNamed = (
   withBlueprints(asked, async ({ site, port }) => {
     const type = input.type === undefined ? undefined : await pageTypeNamed(site, input.type)
     const { key, name } = await findBlueprint(port, input.name, type?.key)
+    await needBlueprint(asked, port, key)
     return { key, name }
   })
 
@@ -232,6 +253,7 @@ export const removeBlueprint = (
   input: { key: string; named: string },
 ): Promise<void> =>
   withBlueprints(asked, async ({ port }) => {
+    await needBlueprint(asked, port, normaliseUuid(input.key))
     if (!(await port.remove(input.key)))
       throw new CommandRefusal('not_found', `There is no blueprint called "${input.named}".`)
   })

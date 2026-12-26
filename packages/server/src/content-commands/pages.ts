@@ -2,6 +2,7 @@
  * A page as a command names, reads and changes it (story 253): the same operations as the back
  * office, with values read in the shorthand content files use.
  */
+import type { Principal } from '@crombolo/api-management/domain'
 import type { DocumentOperations } from '@crombolo/content'
 import {
   type ContentTypeAggregate,
@@ -15,7 +16,6 @@ import {
   isOfType,
   LanguageRepository,
   type NameTaken,
-  resolveNodeRef,
   type Workspace,
 } from '@crombolo/data'
 import { CommandRefusal } from '../command-refusal.ts'
@@ -30,8 +30,9 @@ import {
   valueWriter,
 } from '../seed/values.ts'
 import { namedPath, pageReader } from '../undo.ts'
-import { type CommandSite, type ContentAsked, placeOf } from './asked.ts'
+import { type CommandSite, type ContentAsked, type Place, placeOf } from './asked.ts'
 import { errorLine, libraryHint, notALibraryPath } from './library.ts'
+import { resolveWithin } from './reach.ts'
 
 export interface PageSite extends CommandSite {
   lookup: SchemaLookup
@@ -40,8 +41,11 @@ export interface PageSite extends CommandSite {
   reader: ReturnType<typeof shorthandReader>
   /** The site's languages: the default first. */
   languages: string[]
-  /** The workspace it reads and writes in; none for Main. */
-  workspace?: Workspace
+  /** Whom it answers; undefined for the command line itself. */
+  person: Principal | undefined
+  place: Place
+  /** The workspace it reads and writes in; none for Main, and for one still to be opened. */
+  readonly workspace: Workspace | undefined
 }
 
 /** The site's pages, in the place asked for. */
@@ -52,8 +56,9 @@ export async function withPages<T>(
 ): Promise<T> {
   return asked.withSite(async (open) => {
     const { db, config } = open
-    const workspace = await placeOf(open, asked, options)
-    const operations = await open.documents(workspace)
+    const place = await placeOf(open, asked, options)
+    const { workspace } = place
+    const operations = await place.documents()
     const lookup = schemaLookup(db, workspace)
     const languages = (await new LanguageRepository(db).all())
       .sort((a, b) => Number(b.isDefault) - Number(a.isDefault))
@@ -64,11 +69,20 @@ export async function withPages<T>(
       operations,
       writer: valueWriter(
         lookup,
-        siteValueRefs(db, workspace?.id, () => formsToPick(db, config, workspace)),
+        siteValueRefs(
+          db,
+          workspace?.id,
+          () => formsToPick(db, config, workspace),
+          (types, ref) => resolveWithin(db, asked.person, types, ref, workspace?.id),
+        ),
       ),
       reader: pageReader(db, lookup, workspace?.id),
       languages,
-      workspace,
+      person: asked.person,
+      place,
+      get workspace() {
+        return place.workspace
+      },
     })
   })
 }
@@ -88,12 +102,13 @@ export const pagePath = async (site: PageSite, key: string): Promise<string> =>
 /** The page a path or key names, with its type and its properties' editors. */
 export async function findPage(site: PageSite, ref: string): Promise<FoundPage> {
   notALibraryPath(ref)
-  const resolved = await resolveNodeRef(site.db, [ObjectTypes.Document], ref, site.workspace?.id)
+  const { db, person, workspace } = site
+  const resolved = await resolveWithin(db, person, [ObjectTypes.Document], ref, workspace?.id)
   if (!resolved.ok)
     throw new CommandRefusal(
       'not_found',
       describeRefFailure(ref, resolved),
-      await libraryHint(site.db, ref),
+      await libraryHint(db, person, ref),
     )
   if (!isOfType(resolved.node, ObjectTypes.Document, site.workspace?.id))
     throw new CommandRefusal('not_found', `"${ref}" is not a page.`)

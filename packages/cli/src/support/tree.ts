@@ -1,13 +1,28 @@
 /** What the `content` and `media` commands that move, copy, sort and delete take and say (story 165). */
 import type { Db } from '@crombolo/data'
 import { bootstrapDatabase } from '@crombolo/server'
-import type { Copied, Moved, Selected, Sorted, TreeKind } from '@crombolo/server/content-commands'
+import {
+  type Copied,
+  type Moved,
+  resolveItem as resolveItemFor,
+  resolvePlace as resolvePlaceFor,
+  type Selected,
+  type Sorted,
+  type TreeKind,
+} from '@crombolo/server/content-commands'
 import { Args } from '@oclif/core'
+import { signedInPerson } from './acting.ts'
 import { heldIn } from './in-workspace.ts'
 import { saying } from './refusals.ts'
 import { type Io, siteConfig } from './site.ts'
 
-export { resolveItem, resolvePlace, TOP } from '@crombolo/server/content-commands'
+export { TOP } from '@crombolo/server/content-commands'
+
+/** The node a path or key names, of those whoever is at this command line may open. */
+export const resolveItem = (db: Db, kind: TreeKind, ref: string, workspace?: number) =>
+  resolveItemFor(db, signedInPerson(), kind, ref, workspace)
+export const resolvePlace = (db: Db, kind: TreeKind, ref: string, workspace?: number) =>
+  resolvePlaceFor(db, signedInPerson(), kind, ref, workspace)
 
 const NOUN: Record<TreeKind, string> = { content: 'page', media: 'media item' }
 

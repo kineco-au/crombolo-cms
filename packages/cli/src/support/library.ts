@@ -1,21 +1,23 @@
 /** The Library as the commands name it (story 361), for whoever is at this command line. */
+import type { Db } from '@crombolo/data'
 import {
+  inLibrary as inLibraryFor,
   type LibrarySite,
+  libraryHint as libraryHintFor,
   needSection as needSectionOf,
   needLibraryVerb as needVerbOf,
   refersToLibrary as refersTo,
+  resolveLibrary as resolveLibraryFor,
   withLibrary as withLibraryAs,
 } from '@crombolo/server/content-commands'
 import { signedInPerson } from './acting.ts'
 import { askedHere } from './asked.ts'
 
-export {
-  inLibrary,
-  isLibraryTop,
-  libraryHint,
-  libraryPath,
-  resolveLibrary,
-} from '@crombolo/server/content-commands'
+export { isLibraryTop, libraryPath } from '@crombolo/server/content-commands'
+
+export const inLibrary = (db: Db, ref: string) => inLibraryFor(db, signedInPerson(), ref)
+export const libraryHint = (db: Db, ref: string) => libraryHintFor(db, signedInPerson(), ref)
+export const resolveLibrary = (db: Db, ref: string) => resolveLibraryFor(db, signedInPerson(), ref)
 
 export const needSection = (library: boolean): void => needSectionOf(signedInPerson(), library)
 

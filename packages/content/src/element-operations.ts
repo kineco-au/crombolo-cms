@@ -134,6 +134,8 @@ export interface ElementOperationsOptions {
   coveredKind?: KindGate
   /** Story 793: a workspace's, whose items go live with it and are not published in it. */
   inWorkspace?: boolean
+  /** Story 831: every write is made, then undone: it says only whether it would be refused. */
+  checkOnly?: boolean
 }
 
 /**
@@ -217,6 +219,9 @@ class Refused extends Error {
   }
 }
 
+/** Thrown inside a write that is only checked, so that nothing of it is kept. */
+class CheckedOnly extends Error {}
+
 export function createElementOperations(options: ElementOperationsOptions) {
   const { db, events } = options
 
@@ -278,6 +283,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
         db.transaction(async (tx) => {
           const result = await write(options.store(tx))
           if (!result.ok) throw new Refused(refusalOf(result))
+          if (options.checkOnly) throw new CheckedOnly()
           event = announce(result)
           await events.record(tx, event, actor)
           return result
@@ -288,6 +294,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
       return done as Result<T>
     } catch (error) {
       if (error instanceof Refused) return error.refusal
+      if (error instanceof CheckedOnly) return { ok: true } as Result<T>
       if (error instanceof UnknownPropertyError)
         return { ok: false, kind: 'invalid', status: 400, reason: error.message }
       throw error
@@ -410,7 +417,8 @@ export function createElementOperations(options: ElementOperationsOptions) {
       commit(
         actor,
         'publish',
-        (store) => store.bringBack(key, cultures),
+        async (store) =>
+          options.checkOnly ? { ok: true as const } : store.bringBack(key, cultures),
         () => ({ type: 'broughtBack', key }),
         [key],
       ),

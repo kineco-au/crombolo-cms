@@ -1,34 +1,29 @@
 /**
- * What `content publish`, `unpublish` and `unschedule` take and say; the work of the first two is
- * done by `@crombolo/server/content-commands`.
+ * What `content publish`, `unpublish` and `unschedule` take and say; the work is done by
+ * `@crombolo/server/content-commands`.
  */
-
-import { ObjectTypes } from '@crombolo/core'
-import { describeRefFailure, resolveNodeRef } from '@crombolo/data'
-import { bootstrapDatabase, siteDocumentOperations } from '@crombolo/server'
 import {
   type Published as PublishDone,
   publishContent,
   scheduleTimes,
+  type Unscheduled,
+  unscheduleContent,
 } from '@crombolo/server/content-commands'
 import { Args, Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
 import { chooseSite } from '../profiles/choose.ts'
 import { acceptFlag } from './accept.ts'
-import { approvalHint, commandActor } from './acting.ts'
-import { askedHere } from './asked.ts'
+import { type AskedFlags, askedHere } from './asked.ts'
 import { many } from './flags.ts'
 import {
   heldIn,
   reasonFlag,
-  refusalWords,
   skipApprovalFlag,
   withoutApprovalFlag,
   workspaceField,
   workspaceFlag,
-  workspaceForPages,
 } from './in-workspace.ts'
-import { libraryHint, needSection, refersToLibrary } from './library.ts'
+import { needSection, refersToLibrary } from './library.ts'
 import {
   dryRunAtOnce,
   type PublishingRequest,
@@ -38,7 +33,7 @@ import {
 } from './merge-at-once.ts'
 import { saying } from './refusals.ts'
 import { profileFlags } from './remote.ts'
-import { type Io, siteConfig } from './site.ts'
+import type { Io } from './site.ts'
 
 export { scheduleTimes } from '@crombolo/server/content-commands'
 
@@ -164,6 +159,7 @@ export async function publishAsked(
       cultures: flags.culture,
       at: timeAsked(flags.at),
       until: timeAsked(flags.until),
+      dryRun: flags['dry-run'] === true,
     }
     const scheduled = (done: PublishDone) => {
       for (const page of done.pages) sayScheduled(io, page.name, done.publishAt, done.unpublishAt)
@@ -175,7 +171,7 @@ export async function publishAsked(
         else if (!done.library) sayPublished(io, publishing, done.pages, done.cultures)
         else
           io.say(
-            `  ${publishing ? 'published' : 'unpublished'} ${done.path}${done.cultures.length > 0 ? ` in ${done.cultures.join(', ')}` : ''}`,
+            `  ${flags['dry-run'] ? (publishing ? 'would publish' : 'would take down') : publishing ? 'published' : 'unpublished'} ${done.path}${done.cultures.length > 0 ? ` in ${done.cultures.join(', ')}` : ''}`,
           )
         if (done.workspace !== null) io.say(heldIn({ name: done.workspace }))
       },
@@ -206,100 +202,38 @@ export async function publishAsked(
   return library ? published : { ...published, workspace, published: null }
 }
 
-export interface Unscheduled {
-  pages: Array<{
-    key: string
-    name: string
-    cleared: Array<{ culture: string | null; publishAt: string | null; unpublishAt: string | null }>
-  }>
-  changed: boolean
-  workspace: string | null
-}
-
-/**
- * Story 591: a page's schedule cleared, for the languages named or all of them, both times
- * or one, through the same gate a schedule passes. A time not set is left as it is.
- */
-export async function unschedulePages(
+/** `content unschedule`: a page's times cleared. */
+export async function unscheduleAsked(
   io: Io,
   ref: string,
-  flags: {
+  flags: AskedFlags & {
     descendants: boolean
     culture: string[]
     only?: string
     'dry-run': boolean
-    'skip-approval': boolean
-    'without-approval'?: boolean
-    reason?: string
-    workspace?: string
   },
 ): Promise<Unscheduled> {
-  const actor = commandActor({
-    skipApproval: flags['skip-approval'],
-    withoutApproval: flags['without-approval'],
-    ...(flags.reason !== undefined ? { reason: flags.reason } : {}),
-  })
-  const config = await siteConfig()
-  const { db } = await bootstrapDatabase(config)
-  try {
-    const workspace = await workspaceForPages(db, config, flags.workspace)
-    const resolved = await resolveNodeRef(db, [ObjectTypes.Document], ref, workspace?.id)
-    if (!resolved.ok)
-      throw new CliError('not_found', describeRefFailure(ref, resolved), {
-        hint: await libraryHint(db, ref),
-      })
-    const { operations } = await siteDocumentOperations(db, config, { workspace })
-    const { nodes } = operations.repository
-    const below = flags.descendants
-      ? await nodes.descendants(resolved.node, [ObjectTypes.Document], workspace?.id)
-      : []
-    const targets = [resolved.node, ...(await nodes.namedIn(below, workspace?.id))]
-    const named = new Set(flags.culture.map((c) => c.toLowerCase()))
-    const clearPublish = flags.only !== 'unpublish'
-    const clearUnpublish = flags.only !== 'publish'
-    const pages: Unscheduled['pages'] = []
-    for (const node of targets) {
-      const name = node.text ?? node.key
-      const entries = (await operations.repository.scheduleEntries(node.key)).filter(
-        (entry) => named.size === 0 || named.has((entry.culture ?? '').toLowerCase()),
-      )
-      const cleared = entries
-        .map((entry) => ({
-          culture: entry.culture,
-          publishAt: clearPublish ? entry.publishTime : null,
-          unpublishAt: clearUnpublish ? entry.unpublishTime : null,
-        }))
-        .filter((entry) => entry.publishAt !== null || entry.unpublishAt !== null)
-      if (cleared.length === 0) continue
-      if (!flags['dry-run']) {
-        const kept = entries.map((entry) => ({
-          culture: entry.culture,
-          publishTime: !clearPublish && entry.publishTime ? new Date(entry.publishTime) : null,
-          unpublishTime:
-            !clearUnpublish && entry.unpublishTime ? new Date(entry.unpublishTime) : null,
-        }))
-        const result = await operations.schedule(actor, node.key, kept)
-        if (!result.ok)
-          throw new CliError(
-            result.kind === 'notFound' ? 'not_found' : 'refused',
-            result.kind === 'needsApproval'
-              ? approvalHint(result.reason)
-              : `${name}: ${refusalWords(result)}`,
-          )
-      }
-      pages.push({ key: node.key, name, cleared })
+  const cleared = ({ pages }: Unscheduled) => {
+    for (const { name, cleared } of pages)
       for (const entry of cleared)
         io.say(
           `  ${flags['dry-run'] ? 'would clear' : 'cleared'} ${name}${entry.culture ? ` (${entry.culture})` : ''}${entry.publishAt ? `  publish ${entry.publishAt}` : ''}${entry.unpublishAt ? `  unpublish ${entry.unpublishAt}` : ''}`,
         )
-    }
-    if (pages.length === 0) io.say('Nothing was scheduled.')
-    const changed = !flags['dry-run'] && pages.length > 0
-    if (changed && workspace) io.say(heldIn(workspace))
-    return { pages, changed, workspace: workspace?.name ?? null }
-  } finally {
-    await db.close()
   }
+  const done = await saying(
+    unscheduleContent(askedHere(flags), {
+      ref,
+      descendants: flags.descendants,
+      cultures: flags.culture,
+      ...(flags.only === undefined ? {} : { only: flags.only as 'publish' | 'unpublish' }),
+      dryRun: flags['dry-run'],
+    }),
+    cleared,
+    cleared,
+  )
+  if (done.pages.length === 0) io.say('Nothing was scheduled.')
+  if (done.changed && done.workspace !== null) io.say(heldIn({ name: done.workspace }))
+  return done
 }
 
 /**

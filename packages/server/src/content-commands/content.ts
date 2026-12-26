@@ -20,6 +20,7 @@ import {
   withPages,
   withValuesSet,
 } from './pages.ts'
+import { needTop } from './reach.ts'
 
 /** Story 793: a publish asked in a workspace, refused before one is opened for it. */
 export function refusePublishThere(
@@ -117,6 +118,7 @@ export async function newContent(asked: ContentAsked, input: NewContent): Promis
       )
     }
     const start = blueprint ? await port.byKey(blueprint.key) : undefined
+    if (parts.length === 0) needTop(asked.person, 'document')
     const parent = parts.length > 0 ? await findPage(site, `/${parts.join('/')}`) : null
     // The rule every page made or moved meets, wherever from.
     const misplaced = await site.lookup.repos.document.placementRefusal(
@@ -155,7 +157,7 @@ export async function newContent(asked: ContentAsked, input: NewContent): Promis
       path: `/${[...parts, called].join('/')}`,
       changed: false,
       published: false,
-      workspace: site.workspace?.name ?? null,
+      workspace: site.place.name,
       type: type.name,
       ...(blueprint ? { blueprint: blueprint.name } : {}),
       values: values.map((v) => ({ alias: v.alias, culture: v.culture })),
@@ -284,7 +286,7 @@ export async function updateContent(
       key: doc.key,
       path,
       was: path,
-      workspace: site.workspace?.name ?? null,
+      workspace: site.place.name,
     }
     if (input.dryRun) return { ...answer, changed: false, published: false, named: [] }
     const { key, contentTypeKey, parentKey } = doc

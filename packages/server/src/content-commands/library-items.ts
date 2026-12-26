@@ -4,7 +4,7 @@
  * over here when they are given `library:/…`.
  */
 import { ObjectTypes, SystemNodes } from '@crombolo/core'
-import { NodeRepository, type NodeRow, pathSegments, resolveNodeRef } from '@crombolo/data'
+import { NodeRepository, type NodeRow, pathSegments } from '@crombolo/data'
 import { CommandRefusal } from '../command-refusal.ts'
 import { segmentOf } from '../seed/export.ts'
 import { seedKey } from '../seed/keys.ts'
@@ -27,6 +27,7 @@ import {
 } from './library.ts'
 import { variantsNamed, withValuesSet } from './pages.ts'
 import type { BroughtBack, PublishContent, Published } from './publish.ts'
+import { needTop, resolveWithin } from './reach.ts'
 import type { Copied, Moved, NodeNamed, Selected } from './tree.ts'
 
 const nameOf = (node: NodeRow | null) => node?.text ?? node?.key ?? ''
@@ -38,7 +39,7 @@ const nodeNamed = (node: NodeRow | null): NodeNamed | null =>
 async function libraryItems(site: LibrarySite, refs: readonly string[]): Promise<NodeRow[]> {
   const out: NodeRow[] = []
   for (const ref of refs) {
-    const node = await resolveLibrary(site.db, ref)
+    const node = await resolveLibrary(site.db, site.person, ref)
     if (!node)
       throw new CommandRefusal('usage', 'library:/ is the top of the Library: name an item in it.')
     if (!out.some((seen) => seen.id === node.id)) out.push(node)
@@ -48,14 +49,17 @@ async function libraryItems(site: LibrarySite, refs: readonly string[]): Promise
 
 /** The folder `--to` names in the Library, or null for its top; a page path refused. */
 async function libraryPlace(site: LibrarySite, to: string): Promise<NodeRow | null> {
-  if (!(await inLibrary(site.db, to)))
+  if (!(await inLibrary(site.db, site.person, to)))
     throw new CommandRefusal(
       'usage',
       `--to "${to}" is a page path: Library items go into a Library folder.`,
       'Name one as library:/<folder>, or library:/ for the top of the Library.',
     )
-  if (isLibraryTop(to)) return null
-  const node = await resolveLibrary(site.db, to)
+  if (isLibraryTop(to)) {
+    needTop(site.person, 'element')
+    return null
+  }
+  const node = await resolveLibrary(site.db, site.person, to)
   if (node && !isFolder(node))
     throw new CommandRefusal('refused', `--to names an element: Library items go into folders.`)
   return node
@@ -177,8 +181,16 @@ export function copyElement(
 
 /** The folder a new element goes in, by its names from the top; refused when there is none. */
 async function folderAt(site: LibrarySite, parts: readonly string[]): Promise<NodeRow | null> {
-  if (parts.length === 0) return null
-  const resolved = await resolveNodeRef(site.db, [ObjectTypes.ElementContainer], parts.join('/'))
+  if (parts.length === 0) {
+    needTop(site.person, 'element')
+    return null
+  }
+  const resolved = await resolveWithin(
+    site.db,
+    site.person,
+    [ObjectTypes.ElementContainer],
+    parts.join('/'),
+  )
   if (!resolved.ok || resolved.node.objectType !== ObjectTypes.ElementContainer)
     throw new CommandRefusal(
       'refused',
@@ -376,7 +388,7 @@ export function bringBackElement(
 /** One element published or taken down, now; a menu changes the site once published. */
 export function publishElement(
   asked: ContentAsked,
-  { ref, publishing, descendants, cultures, at, until }: PublishContent,
+  { ref, publishing, descendants, cultures, at, until, dryRun }: PublishContent,
 ): Promise<Published> {
   if (descendants)
     throw new CommandRefusal(
@@ -399,9 +411,12 @@ export function publishElement(
       )
     const { key } = element.doc
     const named = cultures.length > 0 ? [...cultures] : null
-    const result = publishing
-      ? await site.items.publish(asked.libraryActor(), key, named)
-      : await site.items.unpublish(asked.libraryActor(), key, named)
+    needLibraryVerb(asked.person, publishing ? 'publish' : 'unpublish')
+    const result = dryRun
+      ? { ok: true as const }
+      : publishing
+        ? await site.items.publish(asked.libraryActor(), key, named)
+        : await site.items.unpublish(asked.libraryActor(), key, named)
     if (!result.ok) throw refusedInLibrary(result)
     return {
       library: true,

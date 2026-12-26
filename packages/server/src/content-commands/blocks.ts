@@ -15,6 +15,7 @@ import type { NameTaken } from '@crombolo/data'
 import { CommandRefusal } from '../command-refusal.ts'
 import { BLOCK_ALIAS, typedValue } from '../seed/values.ts'
 import type { ContentAsked } from './asked.ts'
+import { needSection } from './library.ts'
 import { type FoundPage, findPage, type PageSite, type Sets, savePage, withPages } from './pages.ts'
 
 type Data = Record<string, unknown>
@@ -31,6 +32,12 @@ interface BlockList {
   layout: Data[]
   /** What the data type offers: each block's element type and its settings type. */
   offered: Array<{ content: string; settings: string | null }>
+}
+
+/** The site's pages, for whoever holds the section their blocks are changed in. */
+async function withBlocks<T>(asked: ContentAsked, work: (site: PageSite) => Promise<T>) {
+  needSection(asked.person, false)
+  return withPages(asked, work)
 }
 
 /** A page's block list or grid, by its property's alias, as it is stored. */
@@ -233,7 +240,7 @@ async function saveBlockList(
   input: BlockWrite,
 ): Promise<BlocksChanged> {
   const { doc, path } = list.page
-  const answer = { key: doc.key, path, workspace: site.workspace?.name ?? null }
+  const answer = { key: doc.key, path, workspace: site.place.name }
   if (input.dryRun) return { ...answer, changed: false, named: [] }
   const value = {
     ...list.value,
@@ -270,7 +277,7 @@ export const addBlock = (
     place: BlockPlace
   },
 ): Promise<BlocksChanged & { block: { key: string; alias: string | null }; type: string }> =>
-  withPages(asked, async (site) => {
+  withBlocks(asked, async (site) => {
     const list = await listFor(site, input)
     const element = await site.lookup.typeOf('document', input.type)
     const offered = element
@@ -328,7 +335,7 @@ export async function moveBlock(
   const { before, after, first, last } = input.place
   if (!before && !after && !first && !last)
     throw new CommandRefusal('usage', 'Say where: --before, --after, --first or --last.')
-  return withPages(asked, async (site) => {
+  return withBlocks(asked, async (site) => {
     const list = await listFor(site, input)
     if (isSingle(list))
       throw new CommandRefusal(
@@ -348,7 +355,7 @@ export const removeBlock = (
   asked: ContentAsked,
   input: BlockWrite & { block: string },
 ): Promise<BlocksChanged> =>
-  withPages(asked, async (site) => {
+  withBlocks(asked, async (site) => {
     const list = await listFor(site, input)
     takeOut(list, indexOfBlock(list, input.block))
     return saveBlockList(asked, site, list, input)
@@ -376,7 +383,7 @@ export async function updateBlock(
       'usage',
       'Say what to change: --set, --unset, --settings-set or --alias.',
     )
-  return withPages(asked, async (site) => {
+  return withBlocks(asked, async (site) => {
     const list = await listFor(site, input)
     const index = indexOfBlock(list, input.block)
     const item = { ...(list.layout[index] as Record<string, unknown>) }

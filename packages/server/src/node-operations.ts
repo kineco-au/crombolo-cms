@@ -101,6 +101,12 @@ import { createWorkspaceSchema, type FileMergePlan } from './workspace-schema.ts
 /** Story 669: a covering workflow's refusal, in words. */
 const coveredWordsOf = (by: CoveredBy | undefined) => (by ? coveredWords(by) : undefined)
 
+export interface UnopenedOperations {
+  documents: DocumentOperations
+  media: MediaOperations
+  library: ElementOperations
+}
+
 export interface NodeOperations {
   valueIntake: ReturnType<typeof createFileIntake>
   tracker: RedirectTracker
@@ -115,6 +121,8 @@ export interface NodeOperations {
   /** Its media and Library operations (story 390). */
   mediaIn(workspace: Workspace): MediaOperations
   elementsIn(workspace: Workspace): ElementOperations
+  /** Story 831: a workspace's before it is opened, which check a write and make none. */
+  unopened(name: string): UnopenedOperations
   media: MediaOperations
   /** Every Library write (story 361). */
   elements: ElementOperations
@@ -410,6 +418,26 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       files: options.mediaFiles,
       refusalReason,
     })
+  /** It holds nothing yet, so the Library's is checked on Main's rows, and undone. */
+  const unopened = (name: string): UnopenedOperations => {
+    const workspace = { id: 0, name } as Workspace
+    return {
+      documents: checksIn(workspace),
+      media: mediaIn(workspace),
+      library: createElementOperations({
+        db,
+        inWorkspace: true,
+        checkOnly: true,
+        store: (tx) =>
+          createElementPort(tx, {
+            nodeState: options.nodeState,
+            nodeId: options.nodeId,
+            valueIntake: repository.valueIntake,
+          }),
+        events: workspaceElementEventSink(name),
+      }),
+    }
+  }
   const elementsIn = (workspace: Workspace): ElementOperations =>
     createElementOperations({
       db,
@@ -744,6 +772,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     checksIn,
     mediaIn,
     elementsIn,
+    unopened,
     media,
     elements,
     conflicts,

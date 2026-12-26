@@ -22,9 +22,11 @@ import {
   type LibrarySite,
   libraryPathOf,
   needLibraryVerb,
+  needSection,
   refusedInLibrary,
   withLibrary,
 } from './library.ts'
+import { mayOpen } from './reach.ts'
 
 type Data = Record<string, unknown>
 const isRecord = (value: unknown): value is Data =>
@@ -95,6 +97,12 @@ async function linkOf(
   const key = keyFromReference(link.unique ?? link.udi)
   if (key) {
     const media = link.type === 'media'
+    if (!(await mayOpen(site.db, site.person, key, { gone: true })))
+      return {
+        link: { kind: media ? 'media' : 'page', key, to: '(one you may not open)' },
+        name: text(link.name),
+        target,
+      }
     const node = await new NodeRepository(site.db).byKey(key)
     const path = await namedPath(site.db, key, media ? 'media' : 'content')
     return {
@@ -157,7 +165,8 @@ function writeList(list: MenuList): Data {
 /** The menu a template names by `alias`: its draft, and its items as a tree. */
 async function findMenu(site: LibrarySite, alias: string): Promise<FoundMenu> {
   const key = await menuByAlias(site.db, alias)
-  const doc = key ? await site.elements.byKey(key) : undefined
+  const open = key !== undefined && (await mayOpen(site.db, site.person, key))
+  const doc = open ? await site.elements.byKey(key) : undefined
   if (!key || !doc)
     throw new CommandRefusal(
       'not_found',
@@ -400,6 +409,7 @@ export async function addMenuItem(
   asked: ContentAsked,
   input: MenuWrite & { link?: string; label?: string; target?: string; place: MenuPlace },
 ): Promise<MenuItemChanged> {
+  needSection(asked.person, true)
   needLibraryVerb(asked.person, 'save')
   return withLibrary(asked, async (site) => {
     const menu = await findMenu(site, input.menu)
@@ -430,6 +440,7 @@ export async function moveMenuItem(
     place.after === undefined
   )
     throw new CommandRefusal('usage', 'Say where: --under, --top, --first, --before or --after.')
+  needSection(asked.person, true)
   needLibraryVerb(asked.person, 'save')
   return withLibrary(asked, async (site) => {
     const menu = await findMenu(site, input.menu)
@@ -450,6 +461,7 @@ export async function removeMenuItem(
   asked: ContentAsked,
   input: MenuWrite & { item: string },
 ): Promise<MenuItemChanged> {
+  needSection(asked.person, true)
   needLibraryVerb(asked.person, 'save')
   return withLibrary(asked, async (site) => {
     const menu = await findMenu(site, input.menu)
@@ -486,6 +498,7 @@ export interface MenuShown {
 
 /** `content menu show`: a menu's items as a tree, as its draft has them. */
 export async function showMenu(asked: ContentAsked, input: { menu: string }): Promise<MenuShown> {
+  needSection(asked.person, true)
   needLibraryVerb(asked.person, 'read')
   return withLibrary(asked, async (site) => {
     const menu = await findMenu(site, input.menu)
