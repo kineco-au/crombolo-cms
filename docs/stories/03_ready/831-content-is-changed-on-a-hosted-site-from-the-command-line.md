@@ -52,7 +52,7 @@ Looked at again on 2026-12-26, for 0.115.0:
 
 - **`content check` is added,** since saves will happen there. It only reads.
 - **`media import` is story `845`'s,** in 0.114.0.
-- **Search settings and synonyms are story `852`'s:** settings, not content.
+- **Search settings are story `852`'s:** settings, not content.
 - **A new page's key is chosen by the command,** so a request sent again after a lost connection finds the page it made.
 
 Chosen, following what exists:
@@ -98,4 +98,4 @@ Chosen, following what exists:
 ## Not in it
 
 Types, forms, workflows and webhooks, which travel as bundles so that a site's files stay the record (`349`, D2).
-Languages and domains. Search settings and synonyms (`852`).
+Languages and domains. Search settings (`852`).
