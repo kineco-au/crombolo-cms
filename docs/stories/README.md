@@ -164,6 +164,7 @@ requests, only server-side and build-time front ends can call it.
 | `622` | Security tested before 1.0 | must | L | ready | 277, 581, 596, 600, 602, 621, 625, 626, 643 |
 | `779` | Servers sharing a components cache leave each other's copies alone | should | S | backlog | — |
 | `863` | Finding and showing content keeps to a person's start folders (0.116.0) | should | S | ready | — |
+| `887` | A language permission holds when no language is named | must | M | ready | 862 |
 
 ### Epic J — Forms
 
