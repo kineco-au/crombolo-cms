@@ -209,11 +209,15 @@ describe('covered pages at the command line (story 669)', () => {
     const said = ok('content', 'history', '/Home', '--workspace', 'Undo home')
     expect(said).toContain('This workspace')
     expect(said).toContain('Main')
+    // Story 851: a workspace holds no draft, so none is spoken of there; Main's words stand.
+    expect(said).toMatch(/\(This workspace, current\b/)
+    expect(said).not.toContain('draft')
+    expect(ok('content', 'history', '/Home')).toContain('(the draft')
     // --dry-run changes nothing; --property brings back that property alone, in the workspace.
     const back = ['content', 'rollback', '/Home', latest, '--workspace', 'Undo home']
     expect(json<{ dryRun: boolean }>(...back, '--property', 'title', '--dry-run').dryRun).toBe(true)
     expect(title('/Home', '--workspace', 'Undo home')).toBe('Welcome')
-    ok(...back, '--property', 'title')
+    expect(ok(...back, '--property', 'title')).not.toContain('draft')
     expect(title('/Home', '--workspace', 'Undo home')).toBe('Changed here')
     expect(title('/Home')).toBe('Changed here')
   }, 120_000)

@@ -153,7 +153,7 @@ export default class ContentRollback extends BaseCommand {
             ? cultures.join(', ')
             : 'all of it'
         this.say(
-          `  ${dryRun ? 'would restore' : 'restored'} ${what} of ${history.page.name} from version ${entry.id} (${describeVersion(entry)}) as its draft`,
+          `  ${dryRun ? 'would restore' : 'restored'} ${what} of ${history.page.name} from version ${entry.id} (${describeVersion(entry)})${site.workspace ? '' : ' as its draft'}`,
         )
         for (const warning of warnings) this.say(`  ${warning}`)
         if (!dryRun && site.workspace) this.say(heldIn(site.workspace))
