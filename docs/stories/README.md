@@ -100,6 +100,8 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `272` | Shared Library elements inside block editors | should | L | ready | 027, 277, 345 |
 | `274` | Who else is editing a page | could | L | ready | 172 |
 | `826` | The preview follows as you type | should | L | ready | 582 |
+| `911` | Clearing a schedule publishes nothing (0.116.0) | must | S | backlog | 874 |
+| `915` | Children are sorted by their name in the language asked for (0.116.0) | should | S | backlog | 911 |
 
 ### Epic D — Members and identity
 
@@ -107,6 +109,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 |---|---|---|---|---|---|
 | `590` | SAML sign-in and SCIM provisioning | could | L | ready | 031 |
 | `754` | An action signs a member in | should | M | ready | 733 |
+| `914` | An access rule names only groups and members that exist (0.116.0) | must | S | backlog | 906 |
 
 ### Epic E — Cross-cutting
 
@@ -320,6 +323,7 @@ it.
 | `907` | Answering one conflict settles no other (0.116.0) | must | S | ready | 902 |
 | `909` | A value for a field Main removed is asked about in every order (0.116.0) | must | S | ready | 892 |
 | `910` | Synonyms are written for a language the workspace adds (0.116.0) | should | S | ready | 892 |
+| `913` | A publish says what is in the bin and what goes with a folder (0.116.0) | must | M | backlog | 895 |
 
 ### Epic T — Types and templates
 
@@ -351,6 +355,7 @@ locked where the code is locked. The stories record decisions to settle before e
 | `512` | A big site's content checked by the compiler | could | M | backlog | 504, 373 |
 | `903` | A type or data type that is deleted is gone from every list (0.116.0) | must | M | in progress | 892 |
 | `904` | A block type composed of another stops no workspace (0.116.0) | must | S | ready | 892 |
+| `912` | A type that allows itself keeps that when it is made (0.116.0) | should | S | backlog | 906 |
 
 ### Epic U — The Components tab
 
