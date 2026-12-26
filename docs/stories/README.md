@@ -311,6 +311,7 @@ it.
 | `841` | A tab goes back to Main when its workspace has gone (0.114.0) | should | S | ready | — |
 | `842` | An approver accepts what a workspace takes away (0.114.0) | must | M | ready | 832 |
 | `843` | `--keep-edits` replaces a workspace nobody has opened (0.114.0) | should | S | ready | 834 |
+| `849` | A rejection is a conversation (0.114.0) | should | M | backlog | 675, 842 |
 
 ### Epic T — Types and templates
 

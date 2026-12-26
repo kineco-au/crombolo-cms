@@ -30,6 +30,8 @@ An approver already accepts or rejects each item, by stage (story `666`); this b
 - An approver's count includes pages they may not open. The list says how many, and names none.
 - What each approval covers is said the same way, "5 pages, 1 new, 2 edited, 2 deleted", and so are the changes under it.
 
+What an approver writes as they reject becomes a thread in story `849`, built next and in the same release.
+
 A page counts for its latest saved value, so one whose draft in Main has cleared the subtitle isn't counted, though its live
 page still shows it and loses it.
 
@@ -42,7 +44,9 @@ page still shows it and loses it.
 - [ ] The number opens the pages it counts, with the tags above; the command line lists them too, and in `-o json`.
 - [ ] A page whose live version loses something is counted, whatever its draft in Main holds.
 - [ ] Ticked once, later stages and workflows see who accepted it and when, and need not tick it again.
-- [ ] Rejecting it sends the workspace back, as rejecting an item does.
+- [ ] Rejecting it is as rejecting an item: *Approve* is blocked, and nothing goes back until *Send back*. A note is optional.
+- [ ] Sent back, the sender sees each loss, rejected or accepted, by whom and when. *Undo change* on a rejected one undoes
+      every change to that type, or to the languages, and says so first.
 - [ ] What is lost is worked out again at each approval: a count that has grown, or something new, must be ticked again.
 - [ ] Any approver of the request may tick what no workflow covers.
 - [ ] A workspace whose every workflow is skipped asks the sender, since nobody else will be asked.
