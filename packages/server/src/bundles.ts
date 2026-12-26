@@ -59,6 +59,8 @@ import {
   type AppAlias,
   type AreaName,
   currentArea,
+  type DroppedArea,
+  droppedArea,
   type ExtensionSectionAlias,
   isExtensionSectionAlias,
   MEMBER_FILE_TYPES,
@@ -246,9 +248,21 @@ export type BundleCapability = keyof BundleHost
  * An extension's section needs nothing from the server beyond this — the
  * backoffice shows it to whoever's group was granted it, and the grant is stored
  * as the alias itself. A core section's name from before story 663 is read as the one that
- * replaced it until 1.0.
+ * replaced it until 1.0; `types`, which story 854 took away, is open to whoever has Code, and
+ * `approvals` to whoever finds the Inbox.
  */
-export type BundleSection = AppAlias | RenamedArea | ExtensionSectionAlias
+export type BundleSection = AppAlias | RenamedArea | DroppedArea | ExtensionSectionAlias
+
+/** Whether someone may use what is gated on this section. */
+async function mayUse(
+  principal: Principal,
+  section: string,
+  seesInbox?: () => Promise<boolean>,
+): Promise<boolean> {
+  const dropped = droppedArea(section)
+  if (dropped === 'approvals') return (await seesInbox?.()) ?? principal.isAdmin
+  return hasSection(principal, dropped ? 'code' : (currentArea(section) as AreaName))
+}
 
 /**
  * Re-exported so a bundle needs one dependency rather than three. `principal`
@@ -541,6 +555,7 @@ export function validateServerBundles(
     }
     if (
       !Object.hasOwn(SECTION_ALIASES, currentArea(bundle.section)) &&
+      !droppedArea(bundle.section) &&
       !isExtensionSectionAlias(bundle.section)
     )
       problems.push(
@@ -1104,6 +1119,8 @@ export interface ServerBundles {
     url: URL,
     principal: Principal,
     invoke: RouteInvoker,
+    /** Story 854: whether they find the Inbox, for a bundle still gated on Approvals. */
+    seesInbox?: () => Promise<boolean>,
   ): Promise<Response | undefined>
   /**
    * The bundles' site routes, for the server's route table, each given its
@@ -1358,8 +1375,6 @@ export function createServerBundles(options: ServerBundlesOptions): ServerBundle
       const found = bundleOf(rest)
       if (!found) return undefined
       const { bundle, requested } = found
-      if (!hasSection(principal, currentArea(bundle.section) as AreaName))
-        return new Response('Forbidden', { status: 403 })
       if (!requested.startsWith(SCREEN_SEGMENT)) return undefined
       return screenCall(bundle, requested.slice(SCREEN_SEGMENT.length), request, principal)
     }),
@@ -1368,11 +1383,6 @@ export function createServerBundles(options: ServerBundlesOptions): ServerBundle
       const found = bundleOf(rest)
       if (!found) return undefined
       const { bundle, requested } = found
-
-      // Authorisation is the host's, not the bundle's: every route is gated on
-      // the declared section, and a bundle has no way to opt a route out.
-      if (!hasSection(principal, currentArea(bundle.section) as AreaName))
-        return new Response('Forbidden', { status: 403 })
 
       for (const route of (bundle.routes ?? []).filter((candidate) => !onSite(candidate))) {
         const params = matchRoute(route.path, requested)
@@ -1468,10 +1478,15 @@ export function createServerBundles(options: ServerBundlesOptions): ServerBundle
           ),
       )
     },
-    async handle(request, url, principal, invoke) {
+    async handle(request, url, principal, invoke, seesInbox) {
       const pathname = url.pathname
       if (!pathname.startsWith(basePath)) return undefined
       const rest = pathname.slice(basePath.length)
+      const { bundle } = bundleOf(rest) ?? {}
+      // Authorisation is the host's, not the bundle's: every route is gated on
+      // the declared section, and a bundle has no way to opt a route out.
+      if (bundle && !(await mayUse(principal, bundle.section, seesInbox)))
+        return new Response('Forbidden', { status: 403 })
       return routes.handle(request, rest, { request, url, principal, invoke, rest }, options.gate)
     },
   }

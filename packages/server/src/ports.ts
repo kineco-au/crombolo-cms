@@ -35,14 +35,15 @@ import {
 import { MIDDLEWARE_DIR, ROUTES_DIR } from '@crombolo/common'
 import type { EventSink } from '@crombolo/content'
 import {
+  COMPONENTS_SECTION,
   CORE_SECTION_ALIASES,
   DEFAULT_UPLOAD_SETTINGS,
   FormPermissions,
   hasAccessToSensitiveData,
+  INBOX_SECTION,
   isUploadAllowed,
   maySharedFields,
   permissionsForPath,
-  SECTION_ALIASES,
   sectionKey,
 } from '@crombolo/core'
 import {
@@ -339,6 +340,7 @@ function createCurrentUserPort(
   config: CromboloConfig,
   db: Db | undefined,
   nodes: NodeLookup | undefined,
+  involved?: (principal: Principal) => Promise<boolean>,
 ): CurrentUserPort {
   const languages = db ? new LanguageRepository(db) : undefined
   return {
@@ -391,6 +393,7 @@ function createCurrentUserPort(
                 (await analyticsInUse(db, config.analytics))
             : true,
           workspacesOn(config),
+          (await involved?.(principal)) ?? false,
         ),
         userGroupIds: principal.groupKeys.map((id) => ({ id })),
       }
@@ -560,6 +563,8 @@ export interface DepsOptions {
   membersSource?: MembersSource
   /** Story 682: hands open workspaces over as a change takes their owner's rights away. */
   handover?: () => WorkspaceHandover | undefined
+  /** Story 854: whether a request in the Inbox is this person's to read. */
+  involved?: (principal: Principal) => Promise<boolean>
 }
 
 function createTemporaryFilePort(files: MediaFileStore): TemporaryFilePort {
@@ -636,6 +641,7 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
       options.config,
       options.db,
       options.db ? createNodeLookup(options.db) : undefined,
+      options.involved,
     ),
   }
   deps.temporaryFiles = createTemporaryFilePort(mediaFiles)
@@ -1154,23 +1160,33 @@ function declaredGroups(
 }
 
 /**
- * The sections the back office shows: those held, and the Inbox for whoever may read form
- * entries (story 542) or has Content, whose mentions land there (story 583). Shown only: page
- * approvals stay the section's grant. Insights is left out where it has nothing to list:
- * no searches counted (story 603) and no analytics tool set up (story 602), and Releases where
- * there are no workspaces (story 790).
+ * Whether someone finds the Inbox (story 854): an administrator, whoever may read form entries
+ * (story 542) or has Site, whose mentions land there (story 583), or is involved in a request.
  */
-export function shownSections(principal: Principal, insights = true, releases = true): string[] {
+export const seesInbox = (principal: Principal, involved: boolean): boolean =>
+  principal.isAdmin ||
+  principal.permissions.includes(FormPermissions.EntriesRead) ||
+  hasSection(principal, 'site') ||
+  involved
+
+/**
+ * The sections the back office shows: those held, the Inbox for whoever `seesInbox`, and the
+ * Components menu for whoever has Code (story 854), neither a grant of its own. Insights is
+ * left out where it has nothing to list: no searches counted (story 603) and no analytics tool
+ * set up (story 602), and Releases where there are no workspaces (story 790).
+ */
+export function shownSections(
+  principal: Principal,
+  insights = true,
+  releases = true,
+  involved = false,
+): string[] {
   const sections = principal.allowedSections.filter(
     (section) =>
       (insights || sectionKey(section) !== 'insights') &&
       (releases || sectionKey(section) !== 'releases'),
   )
-  const inbox = SECTION_ALIASES.approvals
-  const uses =
-    principal.isAdmin ||
-    principal.permissions.includes(FormPermissions.EntriesRead) ||
-    hasSection(principal, 'site')
-  if (uses && !hasSection(principal, 'approvals')) sections.push(inbox)
+  if (hasSection(principal, 'code')) sections.push(COMPONENTS_SECTION)
+  if (seesInbox(principal, involved)) sections.push(INBOX_SECTION)
   return sections
 }

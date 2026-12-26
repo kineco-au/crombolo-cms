@@ -411,17 +411,17 @@ export function renameTypeFolder(
 /** The tree's folder changes, by the request's method, and a move. Undefined when it is neither. */
 export async function typeTreeAction(
   action: string,
-  request: Request,
+  method: string,
+  body: Record<string, unknown>,
   change: TypeTreeChange,
 ): Promise<FolderResult | undefined> {
-  const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   if (
     change.inWorkspace &&
     (action === 'tree-move' || action === 'tree-folders') &&
     (body.of === 'member' || body.kind === 'member')
   )
     return refused('invalid', MEMBER_TYPES_SHARED)
-  if (action === 'tree-move' && request.method === 'POST')
+  if (action === 'tree-move' && method === 'POST')
     return isRowKind(body.of)
       ? moveRowType(change, body.of, body.alias, body.folder)
       : moveType(change, body.alias, body.folder)
@@ -436,12 +436,12 @@ export async function typeTreeAction(
     writable: true,
     onChanged: change.files.onChanged?.bind(change.files),
   }
-  if (request.method === 'POST')
+  if (method === 'POST')
     return change.inWorkspace
       ? refused('invalid', 'In a workspace, a folder is made by moving a type into it.')
       : createFolder(dir, body.path, place)
-  if (request.method === 'PUT') return renameTypeFolder(change, body.kind, body.from, body.to)
-  if (request.method === 'DELETE') return deleteFolder(dir, body.path, place)
+  if (method === 'PUT') return renameTypeFolder(change, body.kind, body.from, body.to)
+  if (method === 'DELETE') return deleteFolder(dir, body.path, place)
   return undefined
 }
 

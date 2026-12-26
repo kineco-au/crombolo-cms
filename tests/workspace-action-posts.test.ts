@@ -802,7 +802,7 @@ describe(`who may post to a workspace's action (story 724, ${dialectUnderTest})`
         key: crypto.randomUUID(),
         alias: 'code',
         name: 'code',
-        sections: [...writer.sections, 'approvals'],
+        sections: [...writer.sections],
       }),
     ).toBe('saved')
     const approver = await signInAsGroup(s.h, 'code')

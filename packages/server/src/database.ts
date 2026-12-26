@@ -18,7 +18,10 @@ import {
   ensureBuiltInDataTypes,
   ensureSystemContentTypes,
   ensureSystemMemberTypes,
+  groupLosingSays,
+  groupsLosing,
   INITIAL_STATE,
+  losesAreas,
   markSetupPending,
   migrate,
   readState,
@@ -203,6 +206,9 @@ export async function installDatabase(
   if (applied.includes(dataTypeSettingsMigration.name))
     for (const left of await blockMinimums(db))
       logger('install').warning('{message}', { message: blockMinimumMessage(left) })
+  if (losesAreas(applied))
+    for (const losing of await groupsLosing(db))
+      logger('install').warning('{message}', { message: groupLosingSays(losing) })
   // Story 708: the step that keeps webhooks in the database asks for the site's files.
   await moveWebhookFiles(db, config)
   // Core first, so a bundle step always runs against a core it declared itself compatible with.

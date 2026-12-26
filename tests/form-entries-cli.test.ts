@@ -517,7 +517,7 @@ describe('sensitive answers, from the command line and an agent (story 758)', ()
       await add(CLINIC, 'clinic', 'jo@example.com')
       await add('9c4a7d1e-1758-4b2a-9f31-6d8e2c5a7b41', 'deleted', 'foxglove@example.com')
       for (const [alias, permissions] of [
-        ['reviewer', ['Crombolo.FormEntry.Read', 'Crombolo.FormEntry.Manage']],
+        ['reader', ['Crombolo.FormEntry.Read']],
         [
           'trusted',
           ['Crombolo.FormEntry.Read', 'Crombolo.FormEntry.Manage', 'Crombolo.FormEntry.Sensitive'],
@@ -554,7 +554,7 @@ describe('sensitive answers, from the command line and an agent (story 758)', ()
     const inbox = ['inbox', '--kind', 'entry', '--show', 'everything']
     const deleting = ['entries', 'delete', '--dry-run', '--where']
 
-    await keepSignIn(here, await sessionFor(here, 'reviewer@example.com'))
+    await keepSignIn(here, await sessionFor(here, 'reader@example.com'))
     for (const args of [['entries', 'list', 'clinic'], inbox])
       for (const more of [[], ['-o', 'json']]) {
         const listed = run(...args, ...more)
@@ -569,7 +569,7 @@ describe('sensitive answers, from the command line and an agent (story 758)', ()
     for (const where of ['phone=0400 111 222', 'phone=0499', 'nickname=Bluebell']) {
       const refused = run(...deleting, where, 'clinic')
       expect(refused.code, where).toBe(ERROR_KINDS.refused.exitCode)
-      expect(refused.err).toContain('needs sensitive-data access')
+      expect(refused.err).toContain('without seeing sensitive answers')
     }
 
     // A list holds none for someone who may see them either (story 744).
@@ -584,7 +584,7 @@ describe('sensitive answers, from the command line and an agent (story 758)', ()
     const run = (...args: string[]) =>
       cli(here, ['entries', ...args], { CROMBOLO_CLI_ACCESS: 'sign-in' })
     const file = join(here.dir, 'clinic-744.csv')
-    await keepSignIn(here, await sessionFor(here, 'reviewer@example.com'))
+    await keepSignIn(here, await sessionFor(here, 'reader@example.com'))
     const { items } = json<{ items: Array<{ id: string; formName: string }> }>(
       run('list', '-o', 'json'),
     )
@@ -623,7 +623,7 @@ describe('sensitive answers, from the command line and an agent (story 758)', ()
   }, 120_000)
 
   test('are hidden from an agent acting as someone without it, over MCP', async () => {
-    await keepSignIn(here, await sessionFor(here, 'reviewer@example.com'))
+    await keepSignIn(here, await sessionFor(here, 'reader@example.com'))
     const client = new Client({ name: 'a test agent', version: '1.0.0' })
     await client.connect(
       new StdioClientTransport({
@@ -650,7 +650,7 @@ describe('sensitive answers, from the command line and an agent (story 758)', ()
         arguments: { form: 'clinic', where: ['phone=0400 111 222'], dry_run: true },
       })
       expect(refused.isError, JSON.stringify(refused)).toBe(true)
-      expect(JSON.stringify(refused)).toContain('needs sensitive-data access')
+      expect(JSON.stringify(refused)).toContain('without seeing sensitive answers')
     } finally {
       await client.close()
     }

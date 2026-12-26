@@ -18,6 +18,7 @@ import {
 } from '@crombolo/schema'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
+import { needsType } from '../../support/acting.ts'
 import { dataTypeFlags, presetOptions } from '../../support/data-type-flags.ts'
 import { describeDefinition, describeSync, here } from '../../support/describe.ts'
 import {
@@ -146,7 +147,7 @@ export default class TypesNew extends BaseCommand {
     ...toFlags,
   }
   static override access = 'site' as const
-  static override section = 'settings' as const
+  static override section = ['code', 'members'] as const
   static override spec = {
     effects: 'non_idempotent',
     cardinality: 'single',
@@ -166,6 +167,7 @@ export default class TypesNew extends BaseCommand {
   async run() {
     this.argv = withKindFirst(this.argv)
     const { args, flags } = await this.parse(TypesNew)
+    needsType(TYPE_KINDS[args.kind] === 'member')
     const config = await siteConfig()
     needSchemaDir(config)
     const loaded = loadTypes(config)

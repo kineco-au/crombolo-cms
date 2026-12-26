@@ -118,6 +118,9 @@ export function createFormEntryRoutes(options: FormEntryRouteOptions) {
   const noForm = () => problem(404, { code: 'not-found', title: 'There is no such form' })
   const forbidden = (what: string) =>
     problem(403, { code: 'forbidden', title: `You may not ${what} here` })
+  /** Story 854: changing entries needs their sensitive answers seen. */
+  const mayNotChange = (does: string) =>
+    forbidden(`${does} form entries without seeing sensitive answers`)
 
   const repo = () => new FormEntryRepository(db)
 
@@ -440,27 +443,27 @@ export function createFormEntryRoutes(options: FormEntryRouteOptions) {
     const asks = (word: TakenFormName) => named === word
     if (asks('delete')) {
       if (request.method !== 'POST') return new Response(null, { status: 405 })
-      if (!access.manage) return forbidden('delete form entries')
+      if (!access.manage) return mayNotChange('delete')
       const level = options.levelRefusal()
       if (level) return level
       return remove(request, principal, access.sensitive)
     }
     if (asks('state') && options.decide) {
       if (request.method !== 'POST') return new Response(null, { status: 405 })
-      if (!access.manage) return forbidden('review form entries')
+      if (!access.manage) return mayNotChange('review')
       const level = options.levelRefusal()
       if (level) return level
       return decideAll(request, principal, options.decide)
     }
     if (asks('retry') && options.retry) {
       if (request.method !== 'POST') return new Response(null, { status: 405 })
-      if (!access.manage) return forbidden('review form entries')
+      if (!access.manage) return mayNotChange('review')
       const level = options.levelRefusal()
       if (level) return level
       return tryAgain(request, principal, options.retry)
     }
     if (asks('add') && request.method === 'POST' && options.store) {
-      if (!access.manage) return forbidden('add form entries')
+      if (!access.manage) return mayNotChange('add')
       const level = options.levelRefusal()
       if (level) return level
       return add(request, principal, options.store)

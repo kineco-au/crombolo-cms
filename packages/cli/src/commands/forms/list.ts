@@ -11,7 +11,7 @@ export default class FormsList extends BaseCommand {
     'Each with its name, its type, fields and action; with how many pages and Library elements show it, and how many entries it holds, when the site has a database. `crombolo forms show <alias>` shows one.'
   static override examples = ['<%= config.bin %> forms list']
   static override access = 'site' as const
-  static override section = 'types' as const
+  static override section = 'code' as const
   static override spec = {
     effects: 'read_only',
     cardinality: 'bounded',

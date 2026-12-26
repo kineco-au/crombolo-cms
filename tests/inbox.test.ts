@@ -129,12 +129,7 @@ async function site() {
       key: crypto.randomUUID(),
       alias,
       name: alias,
-      sections: [
-        ...writer.sections.filter(
-          (each) => alias !== 'entries-only' || !/approv|workflow/i.test(each),
-        ),
-        ...sections,
-      ],
+      sections: [...writer.sections, ...sections],
       permissions: [...writer.permissions, ...verbs],
     })
     expect(saved).toBe('saved')
@@ -144,7 +139,7 @@ async function site() {
   }
   const people = {
     writer: await signInAsGroup(admin, 'writer', 'writer@example.com'),
-    legal: await group('legal', ['workflow'], []),
+    legal: await group('legal', [], []),
     forms: await group('reviewers', [], [FormPermissions.EntriesRead]),
     entriesOnly: await group('entries-only', [], [FormPermissions.EntriesRead]),
   }
@@ -355,7 +350,9 @@ describe(`the Inbox narrowed (${dialectUnderTest}, story 632)`, () => {
 
     // Only the kinds each may read.
     expect(Object.keys((await list('show=everything', s.people.forms)).counts)).toContain('entry')
-    expect((await list('show=everything', s.people.entriesOnly)).counts.approval).toBeUndefined()
+    // Story 854: whoever has Site has the approvals too, those that involve them alone.
+    expect((await list('show=everything')).counts.approval).toBe(2)
+    expect((await list('show=everything', s.people.entriesOnly)).counts.approval).toBe(0)
     expect((await list('show=everything', s.people.legal)).counts.entry).toBeUndefined()
     expect((await list('show=everything&kind=entry', s.people.legal)).total).toBe(0)
 

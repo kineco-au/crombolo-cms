@@ -96,7 +96,7 @@ describe('what a workspace takes away, from the command line (story 842)', () =>
       key: crypto.randomUUID(),
       alias: 'legal',
       name: 'legal',
-      sections: [...writer.sections, 'approvals'],
+      sections: [...writer.sections],
     })
     await signInAsGroup(h, 'legal', LEGAL)
     typeKey = (await new ContentTypeRepository(h.server.db).byAlias('policy'))?.key as string

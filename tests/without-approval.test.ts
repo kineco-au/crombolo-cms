@@ -121,7 +121,7 @@ async function site(config: Record<string, unknown> = {}) {
       key: crypto.randomUUID(),
       alias: 'legal',
       name: 'legal',
-      sections: [...writer.sections, 'approvals'],
+      sections: [...writer.sections],
     }),
   ).toBe('saved')
   const people = {

@@ -2,6 +2,7 @@ import { DESCRIBED_KINDS, type DescribedKind, listTypes } from '@crombolo/schema
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
+import { holdsType } from '../../support/acting.ts'
 import { appliedSchema, appliedStateOf, itemsOf } from '../../support/schema-view.ts'
 import { siteConfig } from '../../support/site.ts'
 import { loadTypes, needSchemaDir } from '../../support/types.ts'
@@ -36,7 +37,7 @@ export default class TypesList extends BaseCommand {
     }),
   }
   static override access = 'site' as const
-  static override section = 'settings' as const
+  static override section = ['code', 'members'] as const
   static override spec = {
     effects: 'read_only',
     cardinality: 'bounded',
@@ -78,12 +79,14 @@ export default class TypesList extends BaseCommand {
     const rows = listTypes(set, {
       kind: flags.kind as DescribedKind | undefined,
       own: flags.own,
-    }).map((row) => ({
-      ...row,
-      items: live ? itemsOf(live, row.kind, row.alias) : null,
-      applied:
-        live && !flags['from-database'] ? appliedStateOf(files, live, row.kind, row.alias) : null,
-    }))
+    })
+      .filter((row) => holdsType(row.kind === 'member'))
+      .map((row) => ({
+        ...row,
+        items: live ? itemsOf(live, row.kind, row.alias) : null,
+        applied:
+          live && !flags['from-database'] ? appliedStateOf(files, live, row.kind, row.alias) : null,
+      }))
     let heading: DescribedKind | undefined
     for (const row of rows) {
       if (row.kind !== heading) {

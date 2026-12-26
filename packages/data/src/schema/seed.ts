@@ -86,10 +86,9 @@ export const BUILT_IN_GROUP_PERMISSIONS: Record<string, readonly string[]> = {
     '5',
     'T',
     'Umb.Document.PropertyValue.Write',
-    // An editor reads entries and reviews them, but does not see what a definition
-    // marks sensitive.
+    // An editor reads entries, without what a form marks sensitive, which reviewing them
+    // needs (story 854).
     'Crombolo.FormEntry.Read',
-    'Crombolo.FormEntry.Manage',
     ...ELEMENT_EDIT,
     ...MEDIA_FULL,
   ],
@@ -146,7 +145,6 @@ export const BUILT_IN_GROUPS = [
     sections: [
       'site',
       'pages',
-      'types',
       'code',
       'media',
       'members',
@@ -154,7 +152,6 @@ export const BUILT_IN_GROUPS = [
       'users',
       'translation',
       'library',
-      'approvals',
       'insights',
       'releases',
     ],
@@ -166,7 +163,7 @@ export const BUILT_IN_GROUPS = [
     name: 'Writers',
     icon: 'icon-edit',
     hasAccessToAllLanguages: true,
-    sections: ['site', 'pages', 'library', 'approvals', 'insights', 'releases'],
+    sections: ['site', 'pages', 'library', 'insights', 'releases'],
   },
   {
     id: 3,
@@ -175,7 +172,7 @@ export const BUILT_IN_GROUPS = [
     name: 'Editors',
     icon: 'icon-tools',
     hasAccessToAllLanguages: true,
-    sections: ['site', 'pages', 'media', 'library', 'approvals', 'insights', 'releases'],
+    sections: ['site', 'pages', 'media', 'library', 'insights', 'releases'],
   },
   {
     id: 4,

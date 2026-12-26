@@ -11,6 +11,7 @@ import {
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
+import { needsType } from '../../support/acting.ts'
 import { typeUses } from '../../support/rename-references.ts'
 import { appliedSchema, appliedStateOf, itemsOf } from '../../support/schema-view.ts'
 import { siteConfig } from '../../support/site.ts'
@@ -97,7 +98,7 @@ export default class TypesShow extends BaseCommand {
     }),
   }
   static override access = 'site' as const
-  static override section = 'settings' as const
+  static override section = ['code', 'members'] as const
   static override spec = {
     effects: 'read_only',
     cardinality: 'single',
@@ -130,6 +131,7 @@ export default class TypesShow extends BaseCommand {
         hint: '`crombolo types list` lists them.',
       })
     const found = result.found
+    needsType(found.kind === 'member')
     const items = live ? itemsOf(live, found.kind, found.alias) : null
     const state =
       live && !flags['from-database'] ? appliedStateOf(files, live, found.kind, found.alias) : null

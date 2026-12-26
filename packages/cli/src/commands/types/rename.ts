@@ -36,7 +36,7 @@ export default class TypesRename extends BaseCommand {
     }),
   }
   static override access = 'site' as const
-  static override section = 'settings' as const
+  static override section = ['code', 'members'] as const
   static override spec = renameSpec
 
   async run() {

@@ -208,7 +208,7 @@ export interface InboxOptions {
   db: Db
   approvals?: Approvals
   /** Story 666: workspaces sent for approval, where workspaces are on. */
-  workspaceRequests?: () => Pick<WorkspaceRequests, 'list'> | undefined
+  workspaceRequests?: () => Pick<WorkspaceRequests, 'involves' | 'list'> | undefined
   comments?: Pick<PageComments, 'unread'>
   translations?: Pick<Translations, 'inbox'>
   /** Story 682: workspaces handed to someone, where workspaces are on. */
@@ -343,8 +343,7 @@ export function createInbox({
     limit: number,
   ): Promise<{ total: number; items: WorkspaceRequestView[] }> {
     const requests = workspaceRequests?.()
-    if (!requests || !approvals || !hasSection(principal, 'approvals'))
-      return { total: 0, items: [] }
+    if (!requests || !approvals) return { total: 0, items: [] }
     if (!(await workflowsAreOn(db))) return { total: 0, items: [] }
     if (show === 'you') return requests.list(principal, { mine: true })
     const done = await requests.list(principal, { history: true, take: Math.max(1, limit) })
@@ -513,7 +512,11 @@ export function createInbox({
       const limit = query.skip + query.take
       const narrowed = ENTRY_FILTERS.some((name) => query[name] !== undefined)
       const may: Record<InboxKind, boolean> = {
-        approval: approvals !== undefined && hasSection(principal, 'approvals'),
+        // Story 854: whoever a request involves, whatever their groups hold.
+        approval:
+          approvals !== undefined &&
+          (hasSection(principal, 'site') ||
+            ((await workspaceRequests?.()?.involves(principal)) ?? false)),
         entry: entryAccess(principal).read,
         comment: comments !== undefined && hasSection(principal, 'site'),
         translation: translations !== undefined,

@@ -359,13 +359,15 @@ describe('where nothing may change, the tree lists and offers nothing', () => {
     })
     await h.post(
       `${V1}/user-group`,
-      group('modellers', [SECTION_ALIASES.site, SECTION_ALIASES.types]),
+      group('modellers', [SECTION_ALIASES.site, SECTION_ALIASES.members]),
     )
     await h.post(`${V1}/user-group`, group('readers', [SECTION_ALIASES.site]))
     const modeller = await signInAsGroup(h, 'modellers')
+    // Story 854: Members lists the member types alone, and moves those alone.
     const tree = await listed(modeller)
     expect(tree.editable).toBe(false)
-    expect(names(tree.kinds.pages)).toContain('blogPost')
+    expect(tree.kinds).toEqual({} as never)
+    expect(Object.keys((tree as unknown as { rows: object }).rows)).toEqual(['member'])
     expect(
       (await send(modeller, 'POST', '/tree-move', { alias: 'blogPost', folder: 'blog' })).status,
     ).toBe(403)

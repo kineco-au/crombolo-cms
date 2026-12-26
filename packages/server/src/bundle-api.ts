@@ -121,27 +121,28 @@ export function permissionsFor(method: string, path: string): string[] {
 /**
  * The sections a set of permissions needs, for the API's own section checks; the
  * last is the place a person needs to hold it (story 385: pages are Pages', types
- * Structure's).
+ * Code's). The workflows' own routes say who may do what (story 854).
  */
 const SECTIONS: Readonly<Record<string, readonly string[]>> = {
   content: [SECTION_ALIASES.site, SECTION_ALIASES.pages],
   media: [SECTION_ALIASES.media],
   members: [SECTION_ALIASES.members],
   users: [SECTION_ALIASES.users],
-  // Story 542: designing forms is Components' (Structure and Code); entries need no section.
-  forms: [SECTION_ALIASES.types, SECTION_ALIASES.code],
+  // Story 542: entries need no section.
+  forms: [SECTION_ALIASES.code],
   formEntries: [],
   dictionary: [SECTION_ALIASES.translation],
-  contentTypes: [SECTION_ALIASES.types],
+  contentTypes: [SECTION_ALIASES.members, SECTION_ALIASES.code],
   webhooks: [SECTION_ALIASES.settings],
-  workflows: [SECTION_ALIASES.approvals],
+  workflows: [],
   redirects: [SECTION_ALIASES.site, SECTION_ALIASES.pages],
 }
 
 /** The section an area's permission needs, for acting as the person using it (story 325). */
 export const sectionOfPermission = (permission: string): string | undefined => {
   const area = permission.split('.')[0] as string
-  return area === 'identityProviders' ? SECTION_ALIASES.settings : SECTIONS[area]?.at(-1)
+  if (area === 'identityProviders') return SECTION_ALIASES.settings
+  return area === 'workflows' ? SECTION_ALIASES.site : SECTIONS[area]?.at(-1)
 }
 
 /** The verbs a set of permissions needs, for the API's own permission checks. */

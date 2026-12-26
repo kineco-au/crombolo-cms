@@ -28,7 +28,6 @@ export default class ApprovalsShow extends BaseCommand {
   }
   static override flags = { ...approvalSiteFlags }
   static override access = 'site' as const
-  static override section = 'site' as const
   static override spec = {
     effects: 'read_only',
     cardinality: 'single',

@@ -1,4 +1,5 @@
 import { createExtensionRegistry } from '@crombolo/backoffice-host/registry'
+import { groupLosingSays } from '@crombolo/data'
 import {
   bundlesWithMergeChoices,
   loadSiteConfig,
@@ -53,7 +54,8 @@ export default class UpgradeCheck extends BaseCommand {
     "A form in a `.form.ts` file is listed with the files it becomes, or with why it is left and what to write in its place; --fix writes the files, every one of a form's or none. A workspace that changed a form, a Library form of before 0.109 and a handler still waiting to run are named and stop it: --fix then changes nothing, the database included.",
     'A form called add, all, delete, entry, forms, retry or state is listed with its new name; --fix renames its file, keeps its entries by giving it the old name as its `key`, and follows it in what imports it.',
     "A route in the config's `routes` is listed with the file in components/routes/ it becomes, or with why it is left and what to write; --fix writes the files, the site's own code that only routes use among them, and takes the routes out of the config: every file or none. What components/routes/ holds already that is no route is named too, as it stops the site starting.",
-    'A group file or an extension naming an area or permission as it was before 0.105 is named with what each is now; --fix rewrites the group files.',
+    'A group file or an extension naming an area or permission as it was before 0.105 is named with what each is now; --fix rewrites the group files. An area taken away in 0.114, Types and forms or Approvals, is named too, and --fix takes it out of the group files.',
+    'Each user group the upgrade takes something from is named, with what: nothing is given in its place.',
     "A bundle that still declares `forms`, as before 0.109, is named with what is in it and what to declare in its place. One the site's config imports blocks the upgrade, as the site would not start.",
     'A setting under its name of before 0.111 is named with what it is called now: a site with one does not start.',
     'What is in components/middleware/ and is no middleware is named with where to move it: every module there is run as one now, and a site with any other does not start.',
@@ -239,6 +241,18 @@ export default class UpgradeCheck extends BaseCommand {
           { name: 'extensions', type: 'array', items: { type: 'object' } },
           { name: 'written', type: 'array', items: { type: 'string' } },
         ],
+      },
+      {
+        name: 'groupsLosing',
+        type: 'array',
+        description: 'each user group the upgrade takes something from, and what (story 854)',
+        items: {
+          type: 'object',
+          fields: [
+            { name: 'group', type: 'string' },
+            { name: 'loses', type: 'array', items: { type: 'string' } },
+          ],
+        },
       },
       {
         name: 'ciWithoutGroup',
@@ -485,6 +499,7 @@ export default class UpgradeCheck extends BaseCommand {
         middleware,
         renamedSettings,
         deprecated: report.deprecated,
+        groupsLosing: report.groupsLosing,
         ciWithoutGroup: report.ciWithoutGroup,
         perPageRequests: report.perPageRequests,
         workflowChanges: report.workflowChanges,
@@ -506,6 +521,7 @@ export default class UpgradeCheck extends BaseCommand {
     for (const name of fix.applied) this.say(`  applied  ${name}`)
     if (fix.skipped > 0)
       this.say(`  skipped  ${fix.skipped} value(s) a converter refused; see the findings`)
+    for (const held of fix.groupsLosing) this.say(`  group    ${groupLosingSays(held)}`)
     printFindings(this, fix)
     const moved = applyActionsMove(config, actions)
     printActions(this, actions, moved)
@@ -524,6 +540,8 @@ export default class UpgradeCheck extends BaseCommand {
     // After the sync above, which took the files' hash as an earlier release wrote it.
     const renamed = names()
     const written = applyRenamedNames(config, renamed)
+    if (written.length > 0 && renamed.groupFiles.some(({ dropped }) => dropped.length > 0))
+      await raiseVersion(this, config, { dropped: true })
     for (const line of renamedNamesLines(renamed, written)) this.say(line)
     const waits =
       actions.blocks.length > 0 ||
@@ -549,6 +567,7 @@ export default class UpgradeCheck extends BaseCommand {
       middleware,
       renamedSettings,
       deprecated: [],
+      groupsLosing: fix.groupsLosing,
     }
   }
 }

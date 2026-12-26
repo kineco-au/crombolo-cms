@@ -135,7 +135,7 @@ beforeAll(async () => {
       alias as string,
       '--name',
       name as string,
-      ...['site', 'pages', 'media', 'approvals'].flatMap((s) => ['--section', s]),
+      ...['site', 'pages', 'media'].flatMap((s) => ['--section', s]),
       ...['pages:read', 'media:read'].flatMap((p) => ['--permission', p]),
       '--language',
       'all',
@@ -151,7 +151,7 @@ beforeAll(async () => {
     'authors',
     '--name',
     'Authors',
-    ...['site', 'pages', 'approvals'].flatMap((s) => ['--section', s]),
+    ...['site', 'pages'].flatMap((s) => ['--section', s]),
     ...['read', 'create', 'update', 'publish', 'unpublish', 'property-value-write'].flatMap((p) => [
       '--permission',
       `pages:${p}`,

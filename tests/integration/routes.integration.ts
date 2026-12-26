@@ -217,7 +217,7 @@ beforeAll(async () => {
   await site.start()
   await site.done(
     ...['users', 'groups', 'new', 'legal', '--name', 'Legal'],
-    ...['site', 'pages', 'approvals'].flatMap((s) => ['--section', s]),
+    ...['site', 'pages'].flatMap((s) => ['--section', s]),
     ...['--permission', 'pages:read', '--language', 'all', '--start-at', 'root'],
   )
   await site.person(LEE, 'legal')

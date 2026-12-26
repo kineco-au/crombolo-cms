@@ -380,7 +380,7 @@ describe('who may change a type, and where', () => {
     permissions: [],
   })
 
-  test('a type is changed with Structure and Code together; Structure alone opens it', () => {
+  test('a type is changed with Code alone, and read by whoever has Site (854)', () => {
     const needs = (method: string, path: string) =>
       sectionRequirements({ method, path: `/umbraco/management/api/v1/${path}` } as never)
     expect(needs('put', 'document-type/{id}')).toContainEqual(['code'])
@@ -388,16 +388,14 @@ describe('who may change a type, and where', () => {
     expect(needs('get', 'document-type/{id}')).not.toContainEqual(['code'])
   })
 
-  test('someone with Structure and without Code reads every file and changes none', async () => {
-    const { h, send, read, keyOf } = await site()
-    await h.post(
-      `${V1}/user-group`,
-      group('modellers', [SECTION_ALIASES.site, SECTION_ALIASES.types]),
-    )
+  test('someone without Code reads no file and changes none (854)', async () => {
+    const { h, send, keyOf } = await site()
+    await h.post(`${V1}/user-group`, group('modellers', [SECTION_ALIASES.site]))
     const modeller = await signInAsGroup(h, 'modellers')
-    const seen = await read('blogPost', { as: modeller })
-    expect(seen.template).toBe(TEMPLATE('Post'))
-    expect(seen.editable).toEqual({ template: false, type: false, source: false })
+    expect(
+      (await modeller.call(`${BACKOFFICE}/crombolo/api/types/${await keyOf('blogPost')}/files`))
+        .status,
+    ).toBe(403)
     const tried = await send(
       'PUT',
       'blogPost',

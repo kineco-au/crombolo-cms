@@ -158,7 +158,7 @@ async function site(options: { workspaceOnly: boolean; workflow?: boolean; lefto
       key: ((await groups.byAlias('legal'))?.key as string) ?? crypto.randomUUID(),
       alias: 'legal',
       name: 'legal',
-      sections: [...writer.sections, 'approvals'],
+      sections: [...writer.sections],
     }),
   ).toBe('saved')
   const types = new ContentTypeRepository(admin.server.db)

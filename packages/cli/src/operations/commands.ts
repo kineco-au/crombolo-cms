@@ -27,6 +27,9 @@ import {
   dataTypeSettingsMigration,
   describeRefFailure,
   diagnosticsMigration,
+  type GroupLosing,
+  groupsLosing,
+  losesAreas,
   type NodeRow,
   ownerTablesIn,
   type PlannedStep,
@@ -678,6 +681,7 @@ export async function upgradeCheck(
     const perPageRequests = await pageRequestsOpen(db).catch(() => [])
     return {
       deprecated: await deprecatedPermissionsHeld(db),
+      groupsLosing: await groupsLosingIn(db),
       ciWithoutGroup: await ciRulesWithoutGroup(db),
       workflowsOn,
       perPageRequests,
@@ -704,6 +708,13 @@ export async function upgradeCheck(
   } finally {
     await db.close()
   }
+}
+
+/** Story 854: each group the pending upgrade takes something from; none once it has run. */
+async function groupsLosingIn(db: Db): Promise<GroupLosing[]> {
+  const pending = (await pendingMigrations(db, cromboloPlan)).map((step) => step.name)
+  // Before the first migration there is nothing to read.
+  return losesAreas(pending) ? groupsLosing(db).catch(() => []) : []
 }
 
 /**
@@ -749,6 +760,7 @@ export async function upgradeFix(
   const backup = await backupBefore(config, { reason: 'fix', backupTaken: input.backupTaken })
   const { db, syncNode, checkOptions, chains } = await upgradeContext(config, input.set ?? {})
   try {
+    const losing = await groupsLosingIn(db)
     await installDatabase(db, config, chains)
     const fix = await runFix(db, loadWithFormsBefore(config), syncNode(), {
       ...(await checkOptions()),
@@ -762,6 +774,7 @@ export async function upgradeFix(
       classification: fix.check.classification,
       findings: fix.check.findings,
       outstanding: fix.check.outstanding,
+      groupsLosing: losing,
     }
   } finally {
     await closeTables(chains)
@@ -788,6 +801,8 @@ export type UpgradeRunResult = UpgradeOlderServers &
         bundlesApplied: { id: string; applied: string[] }[]
         /** Block properties whose minimum no longer stops them being published empty (story 630). */
         blockMinimums: string[]
+        /** Each group the upgrade took something from (story 854). */
+        groupsLosing: GroupLosing[]
         schema: { action: string; version: string | null; revision: string | null } | null
       }
   )
@@ -885,6 +900,7 @@ export async function upgradeRun(
           })
         : await olderServers(db)
     const seen = { older: servers, breaking }
+    const losing = await groupsLosingIn(db)
     await installDatabase(db, config, chains)
     ran = breaking
     const minimums = corePending.includes(dataTypeSettingsMigration.name)
@@ -916,6 +932,7 @@ export async function upgradeRun(
       frameworkApplied,
       bundlesApplied,
       blockMinimums: minimums,
+      groupsLosing: losing,
       schema: result.sync
         ? {
             action: result.sync.action,

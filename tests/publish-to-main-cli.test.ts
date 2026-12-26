@@ -90,7 +90,7 @@ describe('--merge from the command line (story 703)', () => {
         key: crypto.randomUUID(),
         alias: 'legal',
         name: 'legal',
-        sections: [...writer.sections, 'approvals'],
+        sections: [...writer.sections],
       })
       for (const group of ['editor', 'writer'])
         await signInAsGroup(h, group, `${group}@example.com`)

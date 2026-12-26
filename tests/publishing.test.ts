@@ -122,7 +122,7 @@ async function site(options: { workspaceOnly: boolean; withoutApproval?: boolean
     key: ((await groups.byAlias('legal'))?.key as string) ?? crypto.randomUUID(),
     alias: 'legal',
     name: 'legal',
-    sections: [...writerGroup.sections, 'approvals'],
+    sections: [...writerGroup.sections],
   })
   const types = new ContentTypeRepository(db)
   const noteType = (await types.byAlias('note'))?.key as string

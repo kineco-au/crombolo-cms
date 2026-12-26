@@ -242,7 +242,7 @@ async function site() {
       }),
     )
   const [read, manage] = [FormPermissions.EntriesRead, FormPermissions.EntriesManage]
-  const reviewer = await asGroup(h, 'reviewer', [read, manage])
+  const reader = await asGroup(h, 'reader', [read])
   const trusted = await asGroup(h, 'trusted', [read, manage, FormPermissions.EntriesSensitive])
   /** The files changed, and read again. */
   const change = async (files: Record<string, string>, gone: string[] = []) => {
@@ -251,7 +251,7 @@ async function site() {
     await h.server.snapshots.refresh()
     await Bun.sleep(1100)
   }
-  return { h, root, db, entries, add, named, made, remote, reviewer, trusted, change }
+  return { h, root, db, entries, add, named, made, remote, reader, trusted, change }
 }
 type Site = Awaited<ReturnType<typeof site>>
 
@@ -293,7 +293,7 @@ const lists = (s: Site, form: string): Array<[string, (by: Harness) => Promise<R
 describe(`one form's entries (${dialectUnderTest}, story 744)`, () => {
   test('are a table of its first four short answers, in its order and its words', async () => {
     const s = await site()
-    const found = await table(s.reviewer, BOOKINGS)
+    const found = await table(s.reader, BOOKINGS)
     expect(found.columns).toEqual([
       { field: 'name', label: 'Your name', shows: 'text' },
       { field: 'email', label: 'Your email', shows: 'text' },
@@ -302,14 +302,12 @@ describe(`one form's entries (${dialectUnderTest}, story 744)`, () => {
     ])
     expect(found.items.map((item) => item.key)).toEqual([s.made.ada.id])
     const held = await (
-      await s.remote(s.reviewer, `form-entries-held/entries?show=everything&form=${BOOKINGS}`)
+      await s.remote(s.reader, `form-entries-held/entries?show=everything&form=${BOOKINGS}`)
     ).json()
     expect(held.columns).toEqual(found.columns)
     // With every form, no columns: it is the list it was.
-    expect(await s.reviewer.json(`${INBOX}?kind=entry&show=everything`)).not.toHaveProperty(
-      'columns',
-    )
-    const contact = await table(s.reviewer, CONTACT)
+    expect(await s.reader.json(`${INBOX}?kind=entry&show=everything`)).not.toHaveProperty('columns')
+    const contact = await table(s.reader, CONTACT)
     expect(contact.columns?.map((column) => column.label)).toEqual(['Email address', 'Urgent'])
   })
 
@@ -336,7 +334,7 @@ describe(`one form's entries (${dialectUnderTest}, story 744)`, () => {
 
   test('two forms over one type are apart by their names, and an entry no form sent too', async () => {
     const s = await site()
-    const { forms } = await s.reviewer.json<Overview>(ENTRIES)
+    const { forms } = await s.reader.json<Overview>(ENTRIES)
     expect(forms.map(({ name, entries }) => [name, entries]).sort()).toEqual([
       ['Callback request', 1],
       ['Contact us', 1],
@@ -356,7 +354,7 @@ describe(`one form's entries (${dialectUnderTest}, story 744)`, () => {
       // Of a type that is not a form's, the fields its entries keep.
       [made.member.formKey, made.member, ['Email address']],
     ] as const) {
-      const found = await table(s.reviewer, form)
+      const found = await table(s.reader, form)
       expect(
         found.items.map((item) => item.key),
         form,
@@ -365,12 +363,12 @@ describe(`one form's entries (${dialectUnderTest}, story 744)`, () => {
         found.columns?.map((column) => column.label),
         form,
       ).toEqual([...columns])
-      const { formName } = await opened(s.reviewer, entry)
+      const { formName } = await opened(s.reader, entry)
       expect(formName).toBe(forms.find((one) => one.key === form)?.name as string)
       const csv = await (await s.trusted.call(`${ENTRIES}/forms/${form}/csv`)).text()
       expect(csv.split('\r\n'), form).toHaveLength(2)
     }
-    const trade = await (await s.reviewer.call(`${ENTRIES}/forms/tradeSignUp/csv`)).text()
+    const trade = await (await s.reader.call(`${ENTRIES}/forms/tradeSignUp/csv`)).text()
     expect(trade.split('\r\n')[0]).toBe('Submitted,State,Spam,Name,Email address,Your company')
     // Named by its alias, its key or its name, over the protocol.
     for (const [named, id] of [
@@ -381,12 +379,12 @@ describe(`one form's entries (${dialectUnderTest}, story 744)`, () => {
       ['callbackRequest', made.callback.id],
     ] as const) {
       const listed = await s.remote(
-        s.reviewer,
+        s.reader,
         `form-entries/all/list?form=${encodeURIComponent(named)}`,
       )
       expect(((await listed.json()) as Listed).items.map((item) => item.id)).toEqual([id])
     }
-    expect((await s.remote(s.reviewer, 'form-entries/all/list?form=nothing')).status).toBe(404)
+    expect((await s.remote(s.reader, 'form-entries/all/list?form=nothing')).status).toBe(404)
   })
 
   test('are filtered by state, language and what the answers say, spam apart', async () => {
@@ -403,15 +401,15 @@ describe(`one form's entries (${dialectUnderTest}, story 744)`, () => {
     )
     await s.entries.setState(second.id, 'approved')
     const ids = async (more: string) =>
-      (await table(s.reviewer, BOOKINGS, more)).items.map((item) => item.key)
+      (await table(s.reader, BOOKINGS, more)).items.map((item) => item.key)
     expect(await ids('')).toEqual([second.id, s.made.ada.id])
     expect(await ids('&state=approved')).toEqual([second.id])
     expect(await ids('&language=es-ES')).toEqual([second.id])
     expect(await ids('&search=lovelace')).toEqual([s.made.ada.id])
     expect(await ids('&includeSpam=true')).toHaveLength(3)
-    expect((await table(s.reviewer, BOOKINGS)).languages).toEqual(['en-US', 'es-ES'])
+    expect((await table(s.reader, BOOKINGS)).languages).toEqual(['en-US', 'es-ES'])
     const asked = await s.remote(
-      s.reviewer,
+      s.reader,
       'form-entries/all/list?language=es-ES&search=jackson&state=approved',
     )
     expect(((await asked.json()) as Listed).items.map((item) => item.id)).toEqual([second.id])
@@ -421,8 +419,8 @@ describe(`one form's entries (${dialectUnderTest}, story 744)`, () => {
     const s = await site()
     const { id } = s.made.ada
     for (const state of ['approved', 'rejected', 'submitted'])
-      expect((await s.reviewer.post(`${ENTRIES}/entries/${id}/state`, { state })).status).toBe(200)
-    expect((await s.reviewer.call(`${ENTRIES}/entries/${id}`, { method: 'DELETE' })).status).toBe(
+      expect((await s.trusted.post(`${ENTRIES}/entries/${id}/state`, { state })).status).toBe(200)
+    expect((await s.trusted.call(`${ENTRIES}/entries/${id}`, { method: 'DELETE' })).status).toBe(
       200,
     )
     expect(await s.entries.byId(id)).toBeUndefined()
@@ -443,7 +441,7 @@ describe(`a sensitive answer (${dialectUnderTest}, story 744)`, () => {
   async function held(s: Site, entry: FormEntry, form: string, secret: string) {
     for (const [name, read] of lists(s, form))
       for (const [who, by] of [
-        ['without', s.reviewer],
+        ['without', s.reader],
         ['with', s.trusted],
       ] as const) {
         const response = await read(by)
@@ -455,7 +453,7 @@ describe(`a sensitive answer (${dialectUnderTest}, story 744)`, () => {
       (by: Harness) => s.remote(by, `form-entries-held/entries/${entry.id}`),
       (by: Harness) => s.remote(by, `form-entries/entry/${entry.id}`),
     ]) {
-      expect(await (await read(s.reviewer)).text()).not.toMatch(SECRETS)
+      expect(await (await read(s.reader)).text()).not.toMatch(SECRETS)
       expect(await (await read(s.trusted)).text()).toContain(secret)
     }
     // Asked for by a site whose reader may not see them.
@@ -465,7 +463,7 @@ describe(`a sensitive answer (${dialectUnderTest}, story 744)`, () => {
     )
     expect(await theirs.text()).not.toMatch(SECRETS)
     for (const [by, total] of [
-      [s.reviewer, 0],
+      [s.reader, 0],
       [s.trusted, 1],
     ] as const)
       for (const path of [
@@ -484,7 +482,7 @@ describe(`a sensitive answer (${dialectUnderTest}, story 744)`, () => {
     await held(s, s.made.callback, CALLBACK, '0499 999 999')
     await held(s, s.made.member, s.made.member.formKey, 'TAX-9')
     await held(s, s.made.contact, CONTACT, 'A-1234')
-    const { values } = await opened(s.reviewer, s.made.ada)
+    const { values } = await opened(s.reader, s.made.ada)
     expect(values.filter((value) => value.redacted).map((value) => value.label)).toEqual([
       'Phone',
       'Passport',
@@ -494,7 +492,7 @@ describe(`a sensitive answer (${dialectUnderTest}, story 744)`, () => {
       [CALLBACK, '0499'],
       [s.made.member.formKey, 'TAX-9'],
     ] as const) {
-      const refused = await s.reviewer.call(`${ENTRIES}/forms/${form}/csv`)
+      const refused = await s.reader.call(`${ENTRIES}/forms/${form}/csv`)
       expect(refused.status, form).toBe(403)
       expect(await refused.text()).not.toMatch(SECRETS)
       const csv = await s.trusted.call(`${ENTRIES}/forms/${form}/csv`)
@@ -518,7 +516,7 @@ describe(`a sensitive answer (${dialectUnderTest}, story 744)`, () => {
     await held(s, s.made.callback, CALLBACK, '0499 999 999')
     await held(s, s.made.contact, CONTACT, 'A-1234')
 
-    const { forms } = await s.reviewer.json<Overview>(ENTRIES)
+    const { forms } = await s.reader.json<Overview>(ENTRIES)
     expect(forms.filter((form) => form.deleted).map((form) => form.name)).toEqual([
       'callbackRequest',
       'contact',
@@ -526,7 +524,7 @@ describe(`a sensitive answer (${dialectUnderTest}, story 744)`, () => {
       'tableBookings',
     ])
     // What was known not to be sensitive is still shown, in the list and in the entry.
-    const found = await table(s.reviewer, BOOKINGS)
+    const found = await table(s.reader, BOOKINGS)
     expect(found.items[0]?.says).toContain('Ada Lovelace')
     expect(found.columns?.map((column) => column.field)).toEqual([
       'email',
@@ -534,13 +532,13 @@ describe(`a sensitive answer (${dialectUnderTest}, story 744)`, () => {
       'name',
       'seat',
     ])
-    const { formName, values } = await opened(s.reviewer, s.made.ada)
+    const { formName, values } = await opened(s.reader, s.made.ada)
     expect(formName).toBe('tableBookings')
     expect(values.filter((value) => value.redacted).map((value) => value.fieldAlias)).toEqual([
       'passport',
       'phone',
     ])
-    expect((await table(s.reviewer, BOOKINGS, '&search=lovelace')).total).toBe(1)
+    expect((await table(s.reader, BOOKINGS, '&search=lovelace')).total).toBe(1)
     expect((await s.trusted.call(`${ENTRIES}/forms/${BOOKINGS}/csv`)).status).toBe(404)
     // Nothing is found by one either.
     const where = (value: string) => ({
@@ -548,9 +546,9 @@ describe(`a sensitive answer (${dialectUnderTest}, story 744)`, () => {
       where: [{ field: 'phone', value }],
       dryRun: true,
     })
-    const refused = await s.remote(s.reviewer, 'form-entries/delete', where('0400 111 222'))
+    const refused = await s.remote(s.reader, 'form-entries/delete', where('0400 111 222'))
     expect(refused.status).toBe(403)
-    const nobody = await s.remote(s.reviewer, 'form-entries/delete', where('nobody'))
+    const nobody = await s.remote(s.reader, 'form-entries/delete', where('nobody'))
     expect(await nobody.text()).toBe(await refused.text())
     const allowed = await s.remote(s.trusted, 'form-entries/delete', where('0400 111 222'))
     expect(((await allowed.json()) as { deleted: unknown[] }).deleted).toHaveLength(1)
@@ -566,7 +564,7 @@ describe(`a sensitive answer (${dialectUnderTest}, story 744)`, () => {
         ).replace("name: 'Phone', sensitive: true", "name: 'Phone'"),
       ),
     })
-    const { values } = await opened(s.reviewer, s.made.ada)
+    const { values } = await opened(s.reader, s.made.ada)
     expect(values.filter((value) => value.redacted).map((value) => value.fieldAlias)).toEqual([
       'email',
       'phone',
@@ -575,7 +573,7 @@ describe(`a sensitive answer (${dialectUnderTest}, story 744)`, () => {
     for (const [, read] of lists(s, BOOKINGS))
       expect(await (await read(s.trusted)).text()).not.toMatch(/ada@example|0400/)
     for (const search of ['ada@example', '0400'])
-      expect((await table(s.reviewer, BOOKINGS, `&search=${search}`)).total).toBe(0)
+      expect((await table(s.reader, BOOKINGS, `&search=${search}`)).total).toBe(0)
     const found = await table(s.trusted, BOOKINGS)
     expect(found.columns?.map((column) => column.field)).toEqual([
       'name',
@@ -588,8 +586,8 @@ describe(`a sensitive answer (${dialectUnderTest}, story 744)`, () => {
       values: [],
       redacted: true,
     })
-    expect((await s.reviewer.call(`${ENTRIES}/forms/${BOOKINGS}/csv`)).status).toBe(403)
-    const byPhone = await s.remote(s.reviewer, 'form-entries/delete', {
+    expect((await s.reader.call(`${ENTRIES}/forms/${BOOKINGS}/csv`)).status).toBe(403)
+    const byPhone = await s.remote(s.reader, 'form-entries/delete', {
       form: 'tableBookings',
       where: [{ field: 'phone', value: 'nobody' }],
       dryRun: true,
@@ -605,7 +603,7 @@ describe(`a sensitive answer (${dialectUnderTest}, story 744)`, () => {
     ])
     expect((await s.entries.byId(before.id))?.values[0]).not.toHaveProperty('sensitive')
     const shown = async () =>
-      (await opened(s.reviewer, before)).values.map((value) => [value.fieldAlias, value.redacted])
+      (await opened(s.reader, before)).values.map((value) => [value.fieldAlias, value.redacted])
     expect(await shown()).toEqual([
       ['name', false],
       ['phone', true],
@@ -615,7 +613,7 @@ describe(`a sensitive answer (${dialectUnderTest}, story 744)`, () => {
       ['name', true],
       ['phone', true],
     ])
-    expect((await table(s.reviewer, BOOKINGS, '&search=clarke')).total).toBe(0)
+    expect((await table(s.reader, BOOKINGS, '&search=clarke')).total).toBe(0)
     expect((await table(s.trusted, BOOKINGS, '&search=clarke')).total).toBe(1)
     // In a list, not even to someone who may see it.
     expect(JSON.stringify(await table(s.trusted, BOOKINGS))).not.toContain('Clarke')
@@ -637,15 +635,15 @@ describe(`a sensitive answer (${dialectUnderTest}, story 744)`, () => {
     ])
     const file = (by: Harness, src: string) =>
       by.call(`${ENTRIES}/entries/${entry.id}/file?src=${encodeURIComponent(src)}`)
-    expect(await (await file(s.reviewer, menu)).text()).toBe('the menu.txt')
-    expect((await file(s.reviewer, passport)).status).toBe(404)
+    expect(await (await file(s.reader, menu)).text()).toBe('the menu.txt')
+    expect((await file(s.reader, passport)).status).toBe(404)
     expect(await (await file(s.trusted, passport)).text()).toBe('the passport.txt')
     const received = async (by: Harness) =>
       JSON.stringify(await (await s.remote(by, `received/files?form=${BOOKINGS}`)).json())
-    expect(await received(s.reviewer)).toContain('menu.txt')
-    expect(await received(s.reviewer)).not.toContain('passport')
+    expect(await received(s.reader)).toContain('menu.txt')
+    expect(await received(s.reader)).not.toContain('passport')
     await s.change({}, ['components/forms/tableBookings.tsx'])
     // A deleted form says no longer which answers were files, so none is served by its address.
-    expect((await file(s.reviewer, menu)).status).toBe(404)
+    expect((await file(s.reader, menu)).status).toBe(404)
   })
 })

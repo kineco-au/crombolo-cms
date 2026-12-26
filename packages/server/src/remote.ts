@@ -2366,7 +2366,7 @@ export function createRemote(options: RemoteOptions): Remote {
       const access = entryAccess(principal)
       // The asking site may see less than its account may here, never more.
       if (url.searchParams.get('sensitive') === 'false') access.sensitive = false
-      if (url.searchParams.get('manage') === 'false') access.manage = false
+      if (url.searchParams.get('manage') === 'false' || !access.sensitive) access.manage = false
       const answered = await entriesHeldRoutes.handle(
         request,
         url,

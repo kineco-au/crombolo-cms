@@ -107,7 +107,7 @@ export async function site(options: { sqliteFile?: string } = {}) {
         key: crypto.randomUUID(),
         alias,
         name: alias,
-        sections: [...writer.sections, 'approvals'],
+        sections: [...writer.sections],
       }),
     ).toBe('saved')
   const people = {

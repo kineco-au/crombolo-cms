@@ -60,15 +60,15 @@ const NEW_GROUP = `import { userGroup } from '@crombolo/crombolo/schema'
 
 export const modellers = userGroup({
   name: 'Modellers',
-  sections: ['site', 'pages', 'types', 'code', 'approvals'],
+  sections: ['site', 'pages', 'code'],
   permissions: ['Umb.Document.Read', 'Crombolo.Remote.ApplyTypes', 'Crombolo.Tokens.Create'],
 })
 `
 /** What the release before this one took of `OLD_GROUP` beside `SCHEMA_TS`, by running it. */
 const HASH_BEFORE = '7f1a936492fe01a6c14ad9935b90504b75d2f1fe293602d773a01274a0bf5d85'
-const HASH_NOW = '6c52a5dd133a54560b6ab86156630f0385af00d72ffb4cee705e539d3e7f6fab'
+const HASH_NOW = 'e564d8df18323b26c43584c2c6529e3635482146e9f98dfd69e25c6c1eb474f2'
 
-const NOW_SECTIONS = ['site', 'pages', 'types', 'code', 'approvals']
+const NOW_SECTIONS = ['site', 'pages', 'code']
 const NOW_VERBS = ['Umb.Document.Read', 'Crombolo.Remote.ApplyTypes', 'Crombolo.Tokens.Create']
 
 const dirs: string[] = []
@@ -133,15 +133,11 @@ describe('the one table of names from before', () => {
     expect(sectionKey('workflow')).toBe('approvals')
     expect(toSectionAliases(['content', 'structure', 'components', 'workflow'])).toEqual([
       SECTION_ALIASES.site,
-      SECTION_ALIASES.types,
       SECTION_ALIASES.code,
-      SECTION_ALIASES.approvals,
     ])
     const holds = (allowedSections: string[]) =>
       ({ isAdmin: false, allowedSections }) as unknown as Principal
     expect(hasSection(holds(['components']), 'code')).toBe(true)
-    expect(hasSection(holds(['components']), 'types')).toBe(false)
-    expect(hasSection(holds(['structure']), 'types')).toBe(true)
     expect(hasSection(holds(['structure']), 'code')).toBe(false)
     // @ts-expect-error an area's name from before is not one a check may name
     hasSection(holds([]), 'components')
@@ -156,8 +152,8 @@ describe('the one table of names from before', () => {
   test('the command line takes both names for an area and a permission', () => {
     expect(areaName('components')).toBe('code')
     expect(areaName('code')).toBe('code')
-    expect(areaName('structure')).toBe('types')
-    expect(areaName('Crombolo.Section.Structure')).toBe('types')
+    expect(areaName('structure')).toBeUndefined()
+    expect(areaName('Crombolo.Section.Structure')).toBeUndefined()
     expect(areaName('content')).toBe('site')
     expect(permissionVerb('content:publish')).toEqual(permissionVerb('pages:publish'))
     expect(permissionVerb('pages:publish')).toMatchObject({
@@ -181,7 +177,7 @@ describe('the one table of names from before', () => {
     )
   })
 
-  test('migrations 140, 165 and 174 write the same names out, since the table goes at 1.0 and they do not', () => {
+  test('migrations 140, 165 and 173 write the same names out, since the table goes at 1.0 and they do not', () => {
     expect(
       [...AREAS_RENAMED_IN_140, ...AREAS_RENAMED_IN_173].map(([before, after]) => [before, after]),
     ).toEqual(Object.entries(RENAMED_AREAS))
@@ -194,7 +190,7 @@ describe('the one table of names from before', () => {
 })
 
 describe('a group file naming areas as before', () => {
-  test('is read as the areas and verbs it meant: components is Code, structure is Types and forms', () => {
+  test('is read as the areas and verbs it meant: components is Code, and structure and workflow are none (854)', () => {
     const loaded = loadSchemaDirectory(schemaWith(OLD_GROUP))
     expect(loaded.problems).toEqual([])
     expect(loaded.set.userGroups?.[0]?.sections).toEqual(NOW_SECTIONS)
@@ -208,11 +204,9 @@ describe('a group file naming areas as before', () => {
     // Not a conversion `upgrade definitions` has to write: that is the data types' alone.
     expect(before.hashAsWritten).toBeUndefined()
     expect(storedByEarlier(HASH_BEFORE, before)).toBe(true)
-    // Rewritten, by hand or by `--fix`: a database the release before left is still held.
+    // Rewritten, it holds the same; without the areas story 854 dropped, `--fix` raises the version.
     const rewritten = loadSchemaDirectory(schemaWith(NEW_GROUP))
     expect(hashSchemaSet(rewritten.set)).toBe(HASH_NOW)
-    expect(rewritten.hashByNamesBefore).toBe(HASH_BEFORE)
-    expect(storedByEarlier(HASH_BEFORE, rewritten)).toBe(true)
     expect(storedByEarlier(HASH_NOW, rewritten)).toBe(false)
   })
 
@@ -253,6 +247,9 @@ describe('an extension written before', () => {
     expect(renamedSectionsIn(manifest)).toEqual([
       'Crombolo.Section.Structure',
       'Crombolo.Section.Components',
+    ])
+    expect(renamedSectionsIn({ conditions: [{ match: 'Crombolo.Section.Types' }] })).toEqual([
+      'Crombolo.Section.Types',
     ])
     expect(renamedSectionsIn({ name: 'Fine', extensions: [] })).toEqual([])
   })
@@ -415,7 +412,8 @@ describe(`migration 140, areas and permissions by today's names (${dialectUnderT
     const held = (await db.q.selectFrom('user_group_section').select('app_alias').execute()).map(
       (row) => String(row.app_alias),
     )
-    expect(held).toEqual(expect.arrayContaining(['site', 'pages', 'types', 'code', 'approvals']))
+    expect(held).toEqual(expect.arrayContaining(['site', 'pages', 'code']))
+    for (const gone of ['types', 'approvals']) expect(held).not.toContain(gone)
     for (const before of Object.keys(RENAMED_AREAS)) expect(held).not.toContain(before)
   })
 
@@ -430,7 +428,7 @@ describe(`migration 140, areas and permissions by today's names (${dialectUnderT
       permissions: ['Umb.Document.Read', 'Crombolo.Remote.ApplyStructure'],
     })
     const saved = await groups.byAlias('writer')
-    expect([...(saved?.sections ?? [])].sort()).toEqual(['code', 'pages', 'site', 'types'])
+    expect([...(saved?.sections ?? [])].sort()).toEqual(['code', 'pages', 'site'])
     expect([...(saved?.permissions ?? [])].sort()).toEqual([
       'Crombolo.Remote.ApplyTypes',
       'Umb.Document.Read',
@@ -468,7 +466,7 @@ describe(`old names arriving at a server (${dialectUnderTest})`, () => {
     code: (await h.call(`${V1}/tree/partial-view/root?take=10`)).status,
   })
 
-  test('an API client giving Components is given Code, and one giving Structure Types and forms', async () => {
+  test('an API client giving Components is given Code, and one giving Structure nothing for it (854)', async () => {
     const h = await server()
     const coders = await h.post(
       `${V1}/user-group`,
@@ -490,18 +488,17 @@ describe(`old names arriving at a server (${dialectUnderTest})`, () => {
     expect([...(stored?.sections ?? [])].sort()).toEqual(['code', 'site'])
     expect(stored?.permissions).toContain('Crombolo.Remote.ApplyTypes')
     expect(stored?.permissions).not.toContain('Crombolo.Remote.ApplyStructure')
-    expect([...((await groups.byAlias('modellers'))?.sections ?? [])].sort()).toEqual([
-      'site',
-      'types',
-    ])
+    expect([...((await groups.byAlias('modellers'))?.sections ?? [])].sort()).toEqual(['site'])
+    const said = JSON.parse(modellers.headers.get('umb-notifications') ?? '[]')
+    expect(JSON.stringify(said)).toContain('Types and forms is no longer a section')
 
     const coder = await signInAsGroup(h, 'coders')
-    expect(await opens(coder)).toEqual({ types: 403, code: 200 })
+    expect(await opens(coder)).toEqual({ types: 200, code: 200 })
     const user = await coder.json<{ allowedSections: string[] }>(`${V1}/user/current`)
     expect(user.allowedSections).toContain(SECTION_ALIASES.code)
     expect(user.allowedSections).not.toContain('Crombolo.Section.Components')
     const modeller = await signInAsGroup(h, 'modellers')
-    expect(await opens(modeller)).toEqual({ types: 200, code: 403 })
+    expect(await opens(modeller)).toEqual({ types: 403, code: 403 })
   }, 60_000)
 
   test('a change carrying a group file with the names from before is applied as it meant', async () => {
@@ -596,17 +593,24 @@ describe('the command line on a site', () => {
     ])
     expect(made.code, made.out + made.err).toBe(0)
     const file = read(local, 'schema/user-groups/coders.ts')
-    expect(file).toContain("sections: ['site', 'code', 'types']")
+    expect(file).toContain("sections: ['site', 'code']")
+    expect(made.err).toContain('"structure" is left out: Types and forms is no longer a section.')
     expect(file).toContain("permissions: ['Umb.Document.Read', 'Crombolo.Remote.ApplyTypes']")
     const shown = JSON.parse(cli(local, ['users', 'groups', 'show', 'coders', '-o', 'json']).out)
-    expect(shown.data?.sections ?? shown.sections).toEqual(['site', 'code', 'types'])
+    expect(shown.data?.sections ?? shown.sections).toEqual(['site', 'code'])
 
     const sections = cli(local, ['users', 'groups', 'sections', '-o', 'json']).out
     const permissions = cli(local, ['users', 'groups', 'permissions', '-o', 'json']).out
     const levels = cli(local, ['users', 'groups', 'levels', '-o', 'json']).out
-    for (const name of ['"site"', '"types"', '"code"', '"approvals"'])
-      expect(sections).toContain(name)
-    for (const name of ['"content"', '"structure"', '"components"', '"workflow"'])
+    for (const name of ['"site"', '"code"']) expect(sections).toContain(name)
+    for (const name of [
+      '"types"',
+      '"approvals"',
+      '"content"',
+      '"structure"',
+      '"components"',
+      '"workflow"',
+    ])
       expect(sections).not.toContain(name)
     expect(permissions).toContain('pages:publish')
     expect(permissions).toContain('remote:apply-types')
@@ -620,7 +624,7 @@ describe('the command line on a site', () => {
     const check = cli(local, ['upgrade', 'check'])
     expect(check.err).not.toContain('Error')
     expect(check.out).toContain(
-      'names    schema/user-groups/modellers.ts: content is site now; structure is types now; components is code now; workflow is approvals now; Crombolo.Remote.ApplyStructure is Crombolo.Remote.ApplyTypes now; Crombolo.CliTokens.Create is Crombolo.Tokens.Create now',
+      'names    schema/user-groups/modellers.ts: content is site now; components is code now; Crombolo.Remote.ApplyStructure is Crombolo.Remote.ApplyTypes now; Crombolo.CliTokens.Create is Crombolo.Tokens.Create now; structure is left out, as Types and forms is no longer a section; workflow is left out, as Approvals is no longer a section',
     )
     expect(check.out).toContain('`crombolo upgrade check --fix` rewrites the group files.')
     expect(read(local, 'schema/user-groups/modellers.ts')).toBe(OLD_GROUP)
@@ -651,7 +655,7 @@ describe('a production site the release before left, its group file as it was', 
   const storedHash = (local: LocalSite) =>
     withSiteDb(local, async (db) => (await currentSchemaState(db)).hash)
 
-  test('is upgraded without a new version, before the file is rewritten and after', async () => {
+  test('is upgraded with nothing asked of its version, which --fix raises for what it drops (854)', async () => {
     const local = localSite('area-names-upgrade')
     dirs.push(local.dir)
     writeFiles(local.dir, { 'schema/user-groups/modellers.ts': OLD_GROUP })
@@ -675,7 +679,9 @@ describe('a production site the release before left, its group file as it was', 
     const run = cli(local, ['upgrade', '--backup-taken'], PRODUCTION)
     expect(run.code, run.out + run.err).toBe(0)
     expect(run.out + run.err).not.toContain('without a new version')
-    expect(await storedHash(local)).toBe(HASH_NOW)
+    const now = loadSchemaDirectory(join(local.dir, 'schema'))
+    expect(now.set.userGroups?.[0]?.sections).toEqual(NOW_SECTIONS)
+    expect(await storedHash(local)).toBe(hashSchemaSet(now.set))
     const stored = await withSiteDb(local, (db) => new UserGroupRepository(db).byAlias('modellers'))
     expect([...(stored?.sections ?? [])].sort()).toEqual([...NOW_SECTIONS].sort())
     expect([...(stored?.permissions ?? [])].sort()).toEqual([...NOW_VERBS].sort())

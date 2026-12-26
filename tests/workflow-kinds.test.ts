@@ -291,7 +291,7 @@ async function site(workflows: Record<string, string>, config: Record<string, un
         key: crypto.randomUUID(),
         alias,
         name: alias,
-        sections: [...writer.sections, 'approvals'],
+        sections: [...writer.sections],
       }),
     ).toBe('saved')
     people[alias] = await signInAsGroup(admin, alias)

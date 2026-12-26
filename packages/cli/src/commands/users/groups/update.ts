@@ -1,10 +1,10 @@
-import { sectionAppAlias } from '@crombolo/core'
+import { droppedArea, sectionAppAlias } from '@crombolo/core'
 import { UserGroupRepository } from '@crombolo/data'
 import { updateUserGroup } from '@crombolo/schema'
 import { Args, Flags } from '@oclif/core'
 import { CliError } from '../../../errors.ts'
 import { hostedOrHere } from '../../../profiles/choose.ts'
-import { permissionVerbs, sectionNames } from '../../../support/names.ts'
+import { permissionVerbs, refuseLoneReview, sectionNames } from '../../../support/names.ts'
 import { rehearseGroupChange } from '../../../support/people.ts'
 import { profileFlags } from '../../../support/remote.ts'
 import { groupEdit, ownGroup, siteDefinitions } from '../../../support/site-definitions.ts'
@@ -26,6 +26,8 @@ import {
 
 const many = (summary: string, helpValue: string) =>
   Flags.string({ summary, helpValue, multiple: true })
+
+const stillASection = (name: string) => droppedArea(name) === undefined
 
 const FILE_FLAGS = [
   'name',
@@ -139,8 +141,8 @@ export default class UsersGroupsUpdate extends UserCommand {
       name: flags.name,
       description: flags.description,
       icon: flags.icon,
-      addSections: sectionNames(flags.section),
-      removeSections: sectionNames(flags['remove-section']),
+      addSections: sectionNames(this, flags.section),
+      removeSections: sectionNames(this, flags['remove-section']),
       addPermissions: permissionVerbs(flags.permission),
       removePermissions: permissionVerbs(flags['remove-permission']),
       allLanguages: flags['all-languages'],
@@ -154,6 +156,7 @@ export default class UsersGroupsUpdate extends UserCommand {
         : {}),
     })
     if (!result.ok) throw new CliError('refused', `Nothing was changed: ${result.reason}.`)
+    refuseLoneReview(result.group)
     // Story 682: what its people may do is asked of the database before the file changes.
     if (!flags['dry-run'] && !flags['no-apply']) {
       const edited = result.group
@@ -176,8 +179,10 @@ export default class UsersGroupsUpdate extends UserCommand {
     const change = [
       `The user group "${group.name}" (${group.alias}):`,
       ...(flags.name ? [`  named "${flags.name}"`] : []),
-      ...(flags.section ?? []).map((s) => `  may open ${s}`),
-      ...(flags['remove-section'] ?? []).map((s) => `  may no longer open ${s}`),
+      ...(flags.section ?? []).filter(stillASection).map((s) => `  may open ${s}`),
+      ...(flags['remove-section'] ?? [])
+        .filter(stillASection)
+        .map((s) => `  may no longer open ${s}`),
       ...(flags.permission ?? []).map((p) => `  holds ${p}`),
       ...(flags['remove-permission'] ?? []).map((p) => `  no longer holds ${p}`),
       ...(flags['all-languages'] === undefined

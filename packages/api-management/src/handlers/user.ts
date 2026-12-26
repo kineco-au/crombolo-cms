@@ -4,6 +4,8 @@
  * controllers map them, so the backoffice shows the same messages.
  */
 import {
+  DROPPED_AREAS,
+  droppedArea,
   invalidSkipTake,
   notFound,
   paged,
@@ -11,6 +13,7 @@ import {
   placesRefusal,
   problemDetails,
   problemResponse,
+  reviewsAlone,
 } from '@crombolo/core'
 import type { CurrentUserPort, UserItemPort } from '../ports.ts'
 import {
@@ -687,8 +690,17 @@ function registerGroups(router: ManagementApiRouter, groups: UserGroupPort): voi
     if (found === 'Forbidden') return status('Forbidden')
     return Response.json(found)
   })
-  /** A place without what it is under, Content or Settings (stories 385, 429): refused, saying why. */
-  const withoutContent = (group: UserGroupInput) => {
+  /**
+   * A place without what it is under, Content or Settings (stories 385, 429), or reviewing form
+   * entries without their sensitive answers (story 854): refused, saying why.
+   */
+  const lacking = (group: UserGroupInput) => {
+    if (reviewsAlone(group.fallbackPermissions, [group]))
+      return bad(
+        'The group needs See sensitive answers',
+        'Approve, reject and delete needs See sensitive answers too.',
+        'ReviewNeedsSensitive',
+      )
     const reason = placesRefusal(group.sections)
     return reason
       ? bad(
@@ -698,12 +710,23 @@ function registerGroups(router: ManagementApiRouter, groups: UserGroupPort): voi
         )
       : undefined
   }
+  /** Says each section a group was sent with that is no more (story 854), which its save leaves out. */
+  const sayDropped = (ctx: RequestContext, group: UserGroupInput) => {
+    for (const area of new Set(group.sections.map(droppedArea)))
+      if (area)
+        ctx.notifications.push({
+          message: `${DROPPED_AREAS[area]} is no longer a section, so it was left out`,
+          category: 'User Group',
+          type: 'Warning',
+        })
+  }
   router.handle('PostUserGroup', async (ctx) => {
     const group = readGroup(await body(ctx))
-    const refused = withoutContent(group)
+    const refused = lacking(group)
     if (refused) return refused
     const result = await groups.create(me(ctx), group)
     if (result.status !== 'Success' || !result.key) return status(result.status)
+    sayDropped(ctx, group)
     // The toast the backoffice shows, as for every other type it saves.
     ctx.notifications.push({
       message: 'User group created',
@@ -714,16 +737,18 @@ function registerGroups(router: ManagementApiRouter, groups: UserGroupPort): voi
   })
   router.handle('PutUserGroupById', async (ctx) => {
     const group = readGroup(await body(ctx))
-    const refused = withoutContent(group)
+    const refused = lacking(group)
     if (refused) return refused
     return handingOver(async () => {
       const result = await groups.update(me(ctx), ctx.params.id as string, group, askedOf(ctx))
-      if (result === 'Success')
+      if (result === 'Success') {
+        sayDropped(ctx, group)
         ctx.notifications.push({
           message: 'User group saved',
           category: 'User Group',
           type: 'Success',
         })
+      }
       return status(result)
     })
   })

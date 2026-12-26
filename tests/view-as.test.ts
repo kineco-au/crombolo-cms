@@ -115,7 +115,7 @@ async function site() {
   const byAlias = async (alias: string) => (await groups.byAlias(alias)) as UserGroupRecord
   const writer = await byAlias('writer')
   const legal = { ...writer, key: (await byAlias('legal')).key, alias: 'legal', name: 'Legal' }
-  expect(await groups.save({ ...legal, sections: [...writer.sections, 'approvals'] })).toBe('saved')
+  expect(await groups.save({ ...legal, sections: [...writer.sections] })).toBe('saved')
   const typeKey = (await new ContentTypeRepository(admin.server.db).byAlias('policy'))
     ?.key as string
   const page = async (name: string, by: Harness = admin, parent: string | null = null) => {

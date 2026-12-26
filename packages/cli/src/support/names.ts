@@ -7,13 +7,17 @@ import { WEBHOOK_EVENTS } from '@crombolo/api-management'
 import { RENAMED_EVENTS } from '@crombolo/api-management/domain'
 import {
   areaName,
+  DROPPED_AREAS,
+  droppedArea,
   eventName,
   isExtensionSectionAlias,
   permissionName,
   permissionVerb,
+  reviewsAlone,
   SECTION_ALIASES,
 } from '@crombolo/core'
 import { CliError } from '../errors.ts'
+import type { Io } from './site.ts'
 
 /** The stored verbs for permissions given by plain name or verb. */
 export function permissionVerbs(given: readonly string[] | undefined): string[] | undefined {
@@ -26,9 +30,20 @@ export function permissionVerbs(given: readonly string[] | undefined): string[] 
   })
 }
 
-/** The stored sections for sections given by name, or by an extension's section alias. */
-export function sectionNames(given: readonly string[] | undefined): string[] | undefined {
-  return given?.map((name) => {
+/**
+ * The stored sections for sections given by name, or by an extension's section alias. One that
+ * story 854 took away is left out, and said.
+ */
+export function sectionNames(
+  io: Pick<Io, 'warning'>,
+  given: readonly string[] | undefined,
+): string[] | undefined {
+  return given?.flatMap((name) => {
+    const dropped = droppedArea(name)
+    if (dropped) {
+      io.warning(`  "${name}" is left out: ${DROPPED_AREAS[dropped]} is no longer a section.`)
+      return []
+    }
     const named = areaName(name)
     if (named) return named
     if (isExtensionSectionAlias(name)) return name
@@ -38,6 +53,15 @@ export function sectionNames(given: readonly string[] | undefined): string[] | u
       { hint: '`crombolo users groups sections` says what each opens.' },
     )
   })
+}
+
+/** Refuses a group that would review form entries without seeing their sensitive answers (story 854). */
+export function refuseLoneReview(group: { alias: string; permissions: readonly string[] }): void {
+  if (reviewsAlone(group.permissions, [group]))
+    throw new CliError(
+      'refused',
+      'Nothing was changed: form-entries:manage needs form-entries:sensitive too.',
+    )
 }
 
 /** Each event with its plain name, as `webhooks events` lists them. */

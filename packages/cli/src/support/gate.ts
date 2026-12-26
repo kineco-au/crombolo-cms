@@ -50,7 +50,6 @@ const named = (command: CommandClass, id: string | undefined) =>
 const SECTIONS: Record<AppAlias, string> = {
   site: 'Site',
   pages: 'Pages',
-  types: 'Types and forms',
   code: 'Code',
   media: 'Media',
   settings: 'Settings',
@@ -58,7 +57,6 @@ const SECTIONS: Record<AppAlias, string> = {
   members: 'Members',
   translation: 'Translation',
   library: 'Library',
-  approvals: 'Approvals',
   insights: 'Insights',
   releases: 'Releases',
   tables: 'Custom tables',

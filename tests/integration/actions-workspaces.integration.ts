@@ -383,7 +383,7 @@ beforeAll(async () => {
   pages.cottage = await key('/Home/Cottage')
   await site.done(
     ...['users', 'groups', 'new', 'legal', '--name', 'Legal'],
-    ...['site', 'pages', 'approvals'].flatMap((s) => ['--section', s]),
+    ...['site', 'pages'].flatMap((s) => ['--section', s]),
     ...['--permission', 'pages:read', '--language', 'all', '--start-at', 'root'],
   )
   await site.person(EDITOR, 'editor')

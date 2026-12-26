@@ -36,7 +36,7 @@ export default class TypesEditors extends BaseCommand {
     }),
   }
   static override access = 'site' as const
-  static override section = 'settings' as const
+  static override section = ['code', 'members'] as const
   static override spec = {
     effects: 'read_only',
     cardinality: 'bounded',

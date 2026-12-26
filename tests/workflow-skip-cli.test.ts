@@ -105,7 +105,7 @@ describe('skipping a workflow from the command line (story 671)', () => {
         key: crypto.randomUUID(),
         alias: 'legal',
         name: 'legal',
-        sections: [...writer.sections, 'approvals'],
+        sections: [...writer.sections],
       })
       for (const group of ['editor', 'writer', 'legal'])
         await signInAsGroup(h, group, `${group}@example.com`)

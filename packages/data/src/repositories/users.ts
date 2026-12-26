@@ -6,10 +6,12 @@
 import {
   currentArea,
   currentVerb,
+  droppedArea,
   type GroupGrant,
   normaliseUuid,
   ObjectTypes,
   type StartNodePath,
+  withoutLoneReview,
 } from '@crombolo/core'
 import type { Db } from '../database.ts'
 import { DbDate, fromDbBool } from '../dialect.ts'
@@ -962,12 +964,13 @@ export class UserGroupRepository {
         name: String(row.name),
         description: (row.description as string | null) ?? null,
         icon: (row.icon as string | null) ?? null,
-        // A name from before is read as the one beside it (migrations 165 and 174).
+        // A name from before is read as the one beside it (migrations 165 and 173), and story 854's areas not at all.
         sections: [
           ...new Set(
             sections
               .filter((s) => Number(s.user_group_id) === id)
-              .map((s) => currentArea(String(s.app_alias))),
+              .map((s) => currentArea(String(s.app_alias)))
+              .filter((area) => !droppedArea(area)),
           ),
         ],
         languages: languages
@@ -981,13 +984,16 @@ export class UserGroupRepository {
           element: start('element'),
           blueprint: start('blueprint'),
         },
-        permissions: [
-          ...new Set(
-            permissions
-              .filter((p) => normaliseUuid(String(p.user_group_key)) === key)
-              .map((p) => currentVerb(String(p.permission))),
-          ),
-        ],
+        permissions: withoutLoneReview(
+          [
+            ...new Set(
+              permissions
+                .filter((p) => normaliseUuid(String(p.user_group_key)) === key)
+                .map((p) => currentVerb(String(p.permission))),
+            ),
+          ],
+          [{ alias: String(row.alias) }],
+        ),
         granular: [
           ...new Map(
             granular
@@ -1157,11 +1163,13 @@ export class UserGroupRepository {
       )
       await tx.q.deleteFrom('user_group_section').where('user_group_id', '=', id).execute()
       // Story 663: whatever name arrived, the one stored is today's.
-      for (const section of new Set(input.sections.map(currentArea)))
+      for (const section of new Set(input.sections.map(currentArea))) {
+        if (droppedArea(section)) continue
         await tx.q
           .insertInto('user_group_section')
           .values({ user_group_id: id, app_alias: section })
           .execute()
+      }
       await tx.q.deleteFrom('user_group_language').where('user_group_id', '=', id).execute()
       for (const languageId of languageIds)
         await tx.q
@@ -1169,7 +1177,10 @@ export class UserGroupRepository {
           .values({ user_group_id: id, language_id: languageId })
           .execute()
       await tx.q.deleteFrom('user_group_permission').where('user_group_key', '=', key).execute()
-      for (const permission of new Set(input.permissions.map(currentVerb)))
+      for (const permission of withoutLoneReview(
+        [...new Set(input.permissions.map(currentVerb))],
+        [input],
+      ))
         await tx.q
           .insertInto('user_group_permission')
           .values({ user_group_key: key, permission })
@@ -1248,7 +1259,7 @@ export class UserGroupRepository {
             group.blueprints !== undefined
               ? await this.#blueprintStart(group.blueprints)
               : (existing?.startNodes.blueprint ??
-                (group.sections.map(currentArea).includes('types')
+                (group.sections.map(currentArea).includes('code')
                   ? { root: true, key: null }
                   : none)),
         },

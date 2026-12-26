@@ -220,10 +220,10 @@ describe(`a workspace holds no workflow (${dialectUnderTest})`, () => {
 })
 
 describe(`Settings to read, Code as well to change (${dialectUnderTest})`, () => {
-  test('Types and forms reads none; Settings reads them; Settings and Code change them', async () => {
+  test('Code reads none; Settings reads them; Settings and Code change them', async () => {
     const { h, root, send } = await site()
     for (const [alias, sections] of [
-      ['modellers', [SECTION_ALIASES.site, SECTION_ALIASES.types, SECTION_ALIASES.code]],
+      ['modellers', [SECTION_ALIASES.site, SECTION_ALIASES.code]],
       ['setters', [SECTION_ALIASES.settings]],
       ['coders', [SECTION_ALIASES.settings, SECTION_ALIASES.site, SECTION_ALIASES.code]],
     ] as const)

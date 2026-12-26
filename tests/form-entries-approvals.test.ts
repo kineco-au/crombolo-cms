@@ -203,7 +203,6 @@ async function asGroup(h: Harness, alias: string, permissions: string[]) {
 
 interface Overview {
   access: { read: boolean; manage: boolean; sensitive: boolean }
-  pageApprovals: boolean
   forms: Array<{
     key: string
     alias: string
@@ -234,7 +233,6 @@ describe(`form entries in Approvals (${dialectUnderTest}, story 542)`, () => {
     const overview = await s.h.json<Overview>(ENTRIES)
     expect(overview).toMatchObject({
       access: { read: true, manage: true, sensitive: true },
-      pageApprovals: true,
       toReview: 1,
     })
     expect(overview).not.toHaveProperty('source')
@@ -362,7 +360,6 @@ describe(`form entries in Approvals (${dialectUnderTest}, story 542)`, () => {
     const overview = await reader.json<Overview>(ENTRIES)
     expect(overview).toMatchObject({
       access: { read: true, manage: false, sensitive: false },
-      pageApprovals: false,
     })
     // Reading is not reviewing.
     expect(
@@ -650,7 +647,7 @@ describe(`two sites, the working copy's live site holding its entries (${dialect
     await copy.add(NEWSLETTER_KEY, 'tester@example.com')
 
     const overview = await copy.h.json<Overview>(LIVE_ENTRIES)
-    expect(overview).toMatchObject({ toReview: 2, pageApprovals: false })
+    expect(overview).toMatchObject({ toReview: 2 })
     expect(overview.access).toEqual({ read: true, manage: true, sensitive: true })
     expect(
       Object.fromEntries(overview.forms.map((form) => [form.alias, form.entries])),
@@ -671,11 +668,13 @@ describe(`two sites, the working copy's live site holding its entries (${dialect
     expect(whole).toContain('"label":"Order number"')
 
     // Someone here without sensitive answers sees none of the live site's.
-    const reader = await asGroup(copy.h, 'entryReader', [
+    const unseeing = await asGroup(copy.h, 'entryReader', ['Crombolo.FormEntry.Read'])
+    const reader = await asGroup(copy.h, 'entryReviewer', [
       'Crombolo.FormEntry.Read',
       'Crombolo.FormEntry.Manage',
+      'Crombolo.FormEntry.Sensitive',
     ])
-    const text = await (await reader.call(`${LIVE_ENTRIES}/entries/${there.id}`)).text()
+    const text = await (await unseeing.call(`${LIVE_ENTRIES}/entries/${there.id}`)).text()
     expect(text).not.toContain('A-1234')
     expect(text).toContain('"redacted":true')
 
@@ -712,7 +711,7 @@ describe(`two sites, the working copy's live site holding its entries (${dialect
       await new AuditLog(holding.h.server.db).query({ entityKey: there.id }, { skip: 0, take: 10 })
     ).items
     expect(audited.map((e) => e.action)).toEqual(['Approved form entry'])
-    expect(audited[0]?.actor?.name).toBe('entryReader@example.com')
+    expect(audited[0]?.actor?.name).toBe('entryReviewer@example.com')
     // Every call, a read or a decision, names who asked.
     const calls = entryCalls()
     expect(calls.length).toBeGreaterThan(0)

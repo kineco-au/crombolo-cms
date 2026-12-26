@@ -36,6 +36,7 @@ import {
 } from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
+import { needsType } from './acting.ts'
 import { describeSync, problemsOf } from './describe.ts'
 import {
   HostedChange,
@@ -142,6 +143,7 @@ export async function findType(alias: string, kind?: string): Promise<FoundType>
       hint: '`crombolo types list` lists them.',
     })
   const { described, schemaKind, type } = match
+  needsType(schemaKind === 'member')
   const file = loaded.files.get(typeFileKey(schemaKind, type.alias))
   return {
     config,
@@ -378,6 +380,7 @@ export interface FoundDataType {
 
 /** The site's own data type an alias names; a built-in one is refused, since every site shares it. */
 export async function findDataType(alias: string): Promise<FoundDataType> {
+  needsType(false)
   const config = await siteConfig()
   needSchemaDir(config)
   const loaded = loadTypes(config)

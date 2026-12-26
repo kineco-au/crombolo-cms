@@ -35,7 +35,7 @@ import {
   type Principal,
   type ServerEvent,
 } from '@crombolo/api-management'
-import { grantedOn, mayChangeAt } from '@crombolo/api-management/domain'
+import { grantedOn, mayChangeArea, mayChangeAt } from '@crombolo/api-management/domain'
 import {
   AuthService,
   AuthStore,
@@ -402,7 +402,7 @@ import { NotImplementedLog } from './not-implemented.ts'
 import { overview, readOverviewQuery } from './overview.ts'
 import { historyRepository } from './page-history.ts'
 import { createPersonalDetails } from './personal-details.ts'
-import { createDeps, PREVIEW_COOKIE, resolveUserLinkSender } from './ports.ts'
+import { createDeps, PREVIEW_COOKIE, resolveUserLinkSender, seesInbox } from './ports.ts'
 import { watchPost } from './post-activity.ts'
 import { isNavigation, mayLabel, PREVIEW_EXIT_PAGE, withPreviewLabel } from './preview-label.ts'
 import {
@@ -2827,6 +2827,7 @@ export async function createServer(
   }
   const managementDeps = createDeps({
     handover: () => (workspacesOn(config) ? workspaceHandover : undefined),
+    involved: (principal) => involved(principal),
     config,
     paths,
     siteSettingsFindings: () => cache.settingsFindings(),
@@ -3299,6 +3300,9 @@ export async function createServer(
       })
     : undefined
   if (workspaceProcesses) await processRows.nodeStarted(schema.nodeId).catch(() => {})
+  /** Story 854: whether a request in the Inbox is this person's to read. */
+  const involved = async (principal: Principal): Promise<boolean> =>
+    workspacesOn(config) && (await workspacesApi.requests.involves(principal))
   const workspacesApi = createWorkspacesApi(db, {
     gate: pluginGate,
     personal,
@@ -6242,17 +6246,16 @@ export async function createServer(
     if (pathname.startsWith(`${paths.pluginPath}/api/types`)) {
       const principal = await authenticate(request)
       if (!principal) return new Response('Unauthorized', { status: 401 })
-      if (!hasSection(principal, 'types')) return new Response('Forbidden', { status: 403 })
+      // Story 854: Code opens the types under components/, and Members the member types.
+      const code = hasSection(principal, 'code')
+      const members = hasSection(principal, 'members')
+      if (!code && !members) return new Response('Forbidden', { status: 403 })
       const action = pathname.slice(`${paths.pluginPath}/api/types`.length).replace(/^\//, '')
       const files = schemaFiles(config)
       const named = workspaceHeaderOf(request)
-      // A move writes a template, which is Code's.
-      const creatable =
-        config.schemaWritable &&
-        !contentFilesLocked(config) &&
-        existsSync(config.schemaDir) &&
-        hasSection(principal, 'code')
-      const editable = creatable
+      const writable = config.schemaWritable && existsSync(config.schemaDir)
+      const editable = writable && !contentFilesLocked(config) && code
+      const membersEditable = writable && members
       /**
        * Story 505: in a named workspace the tree and its moves are the workspace's own copy,
        * its rows built again from what moved.
@@ -6278,20 +6281,24 @@ export async function createServer(
         return scope ? scope.run(run) : run()
       }
       if (action === '' && request.method === 'GET')
-        return inOwnCopy(async (own, workspace) =>
-          Response.json(
+        return inOwnCopy(async (own, workspace) => {
+          const { member, ...rows } = await definitionRows(db, own, workspace)
+          return Response.json(
             {
-              kinds: await typeTree(db, own, workspace),
+              kinds: code ? await typeTree(db, own, workspace) : {},
               // Story 525: media types, member types and data types, each a row of the tree.
-              rows: await definitionRows(db, own, workspace),
+              rows: {
+                ...(code ? rows : {}),
+                ...(members ? { member: { ...member, editable: membersEditable } } : {}),
+              },
               editable,
-              creatable,
+              creatable: editable,
               // Story 510: a kind is changed in Main alone.
               kindChangeable: editable && !named,
             },
             { headers: { 'cache-control': 'no-store' } },
-          ),
-        )
+          )
+        })
       // Story 501: a type's template and the file it is defined in, by its key.
       const own =
         /^(?:(media|member|data)\/)?([0-9a-f-]{36})\/(files|template|template\/check|template\/new|source|kind)$/i.exec(
@@ -6299,9 +6306,10 @@ export async function createServer(
         )
       if (own) {
         const [, of, key, part] = own as unknown as [string, SourceKind | undefined, string, string]
+        if (of === 'member' ? !members : !code) return new Response('Forbidden', { status: 403 })
         const scope = await workspaceScope(request, principal, { operationId: 'CromboloTypeFiles' })
         if (scope instanceof Response) return scope
-        const code = hasSection(principal, 'code') && !contentFilesLocked(config)
+        const codeHere = code && !contentFilesLocked(config)
         const options: TypeFilesOptions = {
           db,
           schemaDir: config.schemaDir,
@@ -6314,15 +6322,17 @@ export async function createServer(
             readOnly: contentFilesLocked(config),
           }),
           may: {
-            template: code,
-            type: code && (!existsSync(config.schemaDir) || config.schemaWritable),
-            source: code && existsSync(config.schemaDir) && config.schemaWritable,
+            template: codeHere,
+            type:
+              (of === 'member' ? members : codeHere) &&
+              (!existsSync(config.schemaDir) || config.schemaWritable),
+            source: codeHere && existsSync(config.schemaDir) && config.schemaWritable,
           },
           readOnlyBecause: contentFilesLocked(config)
             ? 'locked'
             : existsSync(config.schemaDir) && !config.schemaWritable
               ? 'site'
-              : hasSection(principal, 'code')
+              : code
                 ? null
                 : 'code',
           inWorkspace: Boolean(named),
@@ -6379,9 +6389,11 @@ export async function createServer(
         return scope ? scope.run(answer) : answer()
       }
       if (action === 'tree-folders' || action === 'tree-move') {
-        if (!editable) return new Response('Forbidden', { status: 403 })
+        const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
+        if (!(body.of === 'member' || body.kind === 'member' ? membersEditable : editable))
+          return new Response('Forbidden', { status: 403 })
         return inOwnCopy(async (own, workspace) => {
-          const result = await typeTreeAction(action, request, {
+          const result = await typeTreeAction(action, request.method, body, {
             db,
             files: own,
             by: principal.id,
@@ -6428,9 +6440,9 @@ export async function createServer(
     if (pathname === `${paths.pluginPath}/api/schema-import`) {
       const principal = await authenticate(request)
       if (!principal) return new Response('Unauthorized', { status: 401 })
-      // Structure: this applies type changes to the database, which is what every
-      // `document-type` write requires (story 385).
-      if (!hasSection(principal, 'types')) return new Response('Forbidden', { status: 403 })
+      // It applies type and member type changes to the database, so it asks what both do.
+      if (!mayChangeArea(principal, 'type') || !mayChangeArea(principal, 'memberType'))
+        return new Response('Forbidden', { status: 403 })
       if (request.method !== 'GET' && request.method !== 'POST') {
         return new Response('Method Not Allowed', { status: 405 })
       }
@@ -6512,7 +6524,13 @@ export async function createServer(
     if (bundles && pathname.startsWith(bundles.basePath)) {
       const principal = await authenticate(request)
       if (!principal) return new Response('Unauthorized', { status: 401 })
-      const answered = await bundles.handle(forSite(request), url, principal, siteRoutes.invoke)
+      const answered = await bundles.handle(
+        forSite(request),
+        url,
+        principal,
+        siteRoutes.invoke,
+        async () => seesInbox(principal, await involved(principal)),
+      )
       if (answered) return answered
     }
     return undefined
@@ -7627,10 +7645,7 @@ export async function createServer(
         const own = (await (
           (await entryRoutes.handle(request, url, principal, access, '')) as Response
         ).json()) as { forms: unknown[]; toReview: number }
-        return Response.json(
-          { access, pageApprovals: hasSection(principal, 'approvals'), ...own },
-          { headers: noStore },
-        )
+        return Response.json({ access, ...own }, { headers: noStore })
       }
       const answered = await entryRoutes.handle(request, url, principal, access, rest)
       return answered ?? new Response('Not Found', { status: 404 })
@@ -7657,7 +7672,7 @@ export async function createServer(
     const read = (await answer.json()) as { toReview?: unknown }
     // What the live site said waits is what the switcher marks, as a status check would.
     if (typeof read.toReview === 'number') core.liveSite.client.heardToReview(read.toReview)
-    return Response.json({ ...read, access, pageApprovals: false }, { headers: noStore })
+    return Response.json({ ...read, access }, { headers: noStore })
   }
   // Story 645: the site's action modules; story 722: with the header, the workspace's own. Their
   // text goes through the components' API.
@@ -7968,11 +7983,9 @@ export async function createServer(
       ? 'locked'
       : !place.writable
         ? 'site'
-        : !principal.isAdmin && !hasSection(principal, 'types')
-          ? 'permission'
-          : !hasSection(principal, 'code')
-            ? 'code'
-            : null
+        : !hasSection(principal, 'code')
+          ? 'code'
+          : null
   /** The components of a place, by path under `components/`; a workspace's are in its file list. */
   const componentFilesOf = async (place: SchemaPlace): Promise<Map<string, string>> => {
     const workspace = place.inWorkspace ? currentWorkspace() : undefined
@@ -7986,7 +7999,7 @@ export async function createServer(
   const apiSiteForms: PluginApiHandler = async ({ request, url, pathname }) => {
     const principal = await authenticate(request)
     if (!principal) return new Response('Unauthorized', { status: 401 })
-    if (!principal.isAdmin && !hasSection(principal, 'types') && !hasSection(principal, 'code'))
+    if (!principal.isAdmin && !hasSection(principal, 'code'))
       return new Response('Forbidden', { status: 403 })
     const rest = pathname.slice(`${pluginApiPrefix}site-forms/`.length)
     const shared = {
@@ -8069,7 +8082,7 @@ export async function createServer(
         })
       }
       if (action === 'tree-folders') {
-        // Story 542: forms are Components' (Structure); story 527: and code.
+        // Forms are Code's (story 854).
         if (formsReadOnlyBecause(principal, place))
           return new Response('Forbidden', { status: 403 })
         const response = await folderAction('forms', action, request, {
@@ -8293,7 +8306,7 @@ export async function createServer(
   }
   const apiApprovals: PluginApiHandler = async ({ request, pathname }) => {
     // Non-contract: approval workflows (story 028) — the page's Workflow tab and the Inbox,
-    // for Site or Approvals; the Workflows card and its designer, for Settings (story 674).
+    // for Site or whoever a request involves (story 854); the Workflows card and its designer, for Settings (story 674).
     if (pathname.startsWith(`${paths.pluginPath}/api/approvals/`)) {
       const principal = await authenticate(request)
       if (!principal) return new Response('Unauthorized', { status: 401 })
@@ -8306,7 +8319,7 @@ export async function createServer(
       if (
         designing
           ? !principal.isAdmin && !hasSection(principal, 'settings')
-          : !hasSection(principal, 'site') && !hasSection(principal, 'approvals')
+          : !hasSection(principal, 'site') && !(await involved(principal))
       )
         return new Response('Forbidden', { status: 403 })
       const approvals = managementDeps.approvals as Approvals | undefined

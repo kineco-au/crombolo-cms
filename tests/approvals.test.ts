@@ -160,7 +160,7 @@ async function site(workflow: string | null = WORKFLOW()) {
         key: ((await groups.byAlias(alias))?.key as string) ?? crypto.randomUUID(),
         alias,
         name: alias,
-        sections: [...writer.sections, 'approvals'],
+        sections: [...writer.sections],
       }),
     ).toBe('saved')
   const people = {
@@ -417,7 +417,7 @@ describe(`approval before publishing (${dialectUnderTest})`, () => {
       const created = await people.admin.post(`${V1}/user-group`, {
         name: alias,
         alias,
-        sections: ['Umb.Section.Content', 'Crombolo.Section.Approvals'],
+        sections: ['Umb.Section.Content'],
         languages: [],
         hasAccessToAllLanguages: true,
         documentRootAccess: startNode === null,

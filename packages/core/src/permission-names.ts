@@ -146,19 +146,17 @@ export const permissionName = (verb: string): string => {
 export const SECTION_NAMES: ReadonlyArray<{ name: keyof typeof SECTION_ALIASES; says: string }> = [
   {
     name: 'site',
-    says: 'The places under Content, what a workspace holds: each of the next six is one',
+    says: 'The places under Content, what a workspace holds: each of the next five is one',
   },
   { name: 'pages', says: 'The pages of the site' },
   { name: 'media', says: 'Images, documents and other files' },
   { name: 'library', says: 'Items kept once and used on many pages' },
   { name: 'translation', says: 'Dictionary items and languages: the words the site shows in each' },
-  { name: 'types', says: 'Content, media and member types, data types and forms' },
-  { name: 'code', says: 'Templates, components, stylesheets, scripts and workflows' },
-  { name: 'approvals', says: 'Pages waiting for someone to approve them' },
+  { name: 'code', says: 'Types, forms, templates, components, stylesheets, scripts and workflows' },
   { name: 'insights', says: 'What visitors search the site for' },
   { name: 'releases', says: 'Workspaces that go live together' },
   { name: 'tables', says: "Rows kept by the site's own code and its extensions, to read only" },
-  { name: 'members', says: 'The people who sign in to the site' },
+  { name: 'members', says: 'The people who sign in to the site, their groups and types' },
   { name: 'users', says: 'The people who work in the back office, and their groups' },
   {
     name: 'settings',

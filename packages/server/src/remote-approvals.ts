@@ -237,6 +237,12 @@ export function createApprovalRoutes(options: ApprovalRouteOptions) {
     })
   }
 
+  /** Story 854: Site's, and whoever a request involves; each route then checks its own request. */
+  const forbidden = async (principal: Principal): Promise<Response | undefined> =>
+    hasSection(principal, 'site') || (await options.workspaceRequests?.()?.involves(principal))
+      ? undefined
+      : problem(403, { code: 'forbidden', title: 'You may not see approvals here' })
+
   const routes = routeTable<RemoteContext>([
     any('workflows/:workflow', 'allowed', ({ request, principal }, { workflow }) =>
       request.method === 'GET'
@@ -247,15 +253,15 @@ export function createApprovalRoutes(options: ApprovalRouteOptions) {
     any('workflows-switch/:workflow', 'allowed', ({ request, principal }, { workflow }) =>
       onSwitch(request, principal, workflow as string),
     ),
-    any('approvals', 'allowed', ({ request, url, principal }) => {
-      if (!hasSection(principal, 'site'))
-        return problem(403, { code: 'forbidden', title: 'You may not see approvals here' })
+    any('approvals', 'allowed', async ({ request, url, principal }) => {
+      const refusal = await forbidden(principal)
+      if (refusal) return refusal
       return request.method === 'GET' ? list(principal, url) : new Response(null, { status: 405 })
     }),
     // Story 666: a workspace's request with its items grouped and marked.
-    any('approvals/workspaces/:ref', 'allowed', ({ request, principal }, { ref }) => {
-      if (!hasSection(principal, 'site'))
-        return problem(403, { code: 'forbidden', title: 'You may not see approvals here' })
+    any('approvals/workspaces/:ref', 'allowed', async ({ request, principal }, { ref }) => {
+      const refusal = await forbidden(principal)
+      if (refusal) return refusal
       if (request.method !== 'GET') return new Response(null, { status: 405 })
       return onWorkspace(request, principal, ref as string, false)
     }),
@@ -264,8 +270,8 @@ export function createApprovalRoutes(options: ApprovalRouteOptions) {
       'approvals/workspaces/:ref/losing',
       'allowed',
       async ({ request, url, principal }, { ref }) => {
-        if (!hasSection(principal, 'site'))
-          return problem(403, { code: 'forbidden', title: 'You may not see approvals here' })
+        const refusal = await forbidden(principal)
+        if (refusal) return refusal
         if (request.method !== 'GET') return new Response(null, { status: 405 })
         const requests = options.workspaceRequests?.()
         const workspace = requests ? await requests.waitingWorkspace(ref as string) : undefined
@@ -279,17 +285,21 @@ export function createApprovalRoutes(options: ApprovalRouteOptions) {
         }
       },
     ),
-    any('approvals/workspaces/:ref/:verb', 'allowed', ({ request, principal }, { ref, verb }) => {
-      if (verb !== 'approve' && verb !== 'send-back' && verb !== 'withdraw' && verb !== 'mark')
-        return undefined
-      if (!hasSection(principal, 'site'))
-        return problem(403, { code: 'forbidden', title: 'You may not see approvals here' })
-      if (request.method !== 'POST') return new Response(null, { status: 405 })
-      const level = options.levelRefusal()
-      if (level) return level
-      if (verb === 'mark') return onWorkspace(request, principal, ref as string, true)
-      return decideWorkspace(request, principal, ref as string, verb)
-    }),
+    any(
+      'approvals/workspaces/:ref/:verb',
+      'allowed',
+      async ({ request, principal }, { ref, verb }) => {
+        if (verb !== 'approve' && verb !== 'send-back' && verb !== 'withdraw' && verb !== 'mark')
+          return undefined
+        const refusal = await forbidden(principal)
+        if (refusal) return refusal
+        if (request.method !== 'POST') return new Response(null, { status: 405 })
+        const level = options.levelRefusal()
+        if (level) return level
+        if (verb === 'mark') return onWorkspace(request, principal, ref as string, true)
+        return decideWorkspace(request, principal, ref as string, verb)
+      },
+    ),
   ])
 
   return {

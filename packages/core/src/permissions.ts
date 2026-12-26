@@ -35,7 +35,7 @@ export type DocumentVerb = (typeof DocumentPermissions)[keyof typeof DocumentPer
 /**
  * Form entries (story 542): reading them, reviewing them (approve, reject, delete), and
  * seeing the answers a form marks sensitive, which the API withholds from anyone without
- * it. Designing a form is Types and forms' and Code's, not a verb of its own.
+ * it. Designing a form is Code's, not a verb of its own.
  *
  * `Crombolo.`-prefixed because Umbraco has no forms in core: these name nothing
  * upstream, and wearing `Umb.` would have claimed they did.
@@ -157,7 +157,7 @@ export const PRUNED_PERMISSIONS: Readonly<Record<string, string | null>> = {
   'Umb.Document.CreateBlueprint': DocumentPermissions.Create,
   'Umb.Document.Notifications': null,
   'Umb.Document.PropertyValue.Read': null,
-  // Story 542: seeing and designing forms are Types and forms' now.
+  // Story 542: seeing and designing forms are Code's now.
   'Crombolo.Form.Read': null,
   'Crombolo.Form.Manage': null,
 }
@@ -278,6 +278,24 @@ export const maySharedFields = (groups: readonly GroupGrant[]): boolean =>
 export function hasAccessToSensitiveData(groups: ReadonlyArray<{ alias: string }>): boolean {
   return groups.some((group) => group.alias === 'sensitiveData')
 }
+
+/** Whether these verbs, held with these groups, name reviewing form entries without the sensitive answers it needs (story 854). */
+export const reviewsAlone = (
+  verbs: readonly string[],
+  groups: ReadonlyArray<{ alias: string }>,
+): boolean =>
+  verbs.includes(FormPermissions.EntriesManage) &&
+  !verbs.includes(FormPermissions.EntriesSensitive) &&
+  !hasAccessToSensitiveData(groups)
+
+/** The verbs with reviewing form entries left out where it would be held without their sensitive answers. */
+export const withoutLoneReview = (
+  verbs: readonly string[],
+  groups: ReadonlyArray<{ alias: string }>,
+): string[] =>
+  reviewsAlone(verbs, groups)
+    ? verbs.filter((verb) => verb !== FormPermissions.EntriesManage)
+    : [...verbs]
 
 /**
  * The verbs a user holds on a node, as Umbraco calculates them: for each group,

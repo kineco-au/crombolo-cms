@@ -17,17 +17,27 @@ import { type EntriesCsvResult, entriesCsv } from './entries-csv.ts'
 import { type EntryForm, heldBack, keptFields } from './entry-forms.ts'
 import type { MediaFileStore } from './media-files.ts'
 
-/** What a person may do with entries: read them, manage them, see the sensitive values. */
+/**
+ * What a person may do with entries: read them, manage them, see the sensitive values. Managing
+ * needs the sensitive values too (story 854), whichever of their groups gives each; an extension
+ * acting as itself is never given them, so its grant to change entries stands alone.
+ */
 export function entryAccess(principal: Principal) {
   const may = (verb: string) => principal.isAdmin || principal.permissions.includes(verb)
+  // The group alias still counts: `sensitiveData` is how Umbraco carries this.
+  const sensitive =
+    may(FormPermissions.EntriesSensitive) || hasAccessToSensitiveData(principal.groups ?? [])
   return {
     read: may(FormPermissions.EntriesRead),
-    manage: may(FormPermissions.EntriesManage),
-    // The group alias still counts: `sensitiveData` is how Umbraco carries this.
-    sensitive:
-      may(FormPermissions.EntriesSensitive) || hasAccessToSensitiveData(principal.groups ?? []),
+    manage:
+      may(FormPermissions.EntriesManage) && (sensitive || principal.id.startsWith('extension:')),
+    sensitive,
   }
 }
+
+/** Why a change to entries is refused to someone who may not make it. */
+export const entriesRefusal = (does: 'add' | 'delete' | 'review'): string =>
+  `This user may not ${does} form entries, which needs seeing sensitive answers too.`
 
 const PAGE = 1000
 

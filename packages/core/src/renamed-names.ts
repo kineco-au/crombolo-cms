@@ -16,6 +16,21 @@ export const RENAMED_AREAS = {
 /** An area by a name from before, which an extension written then may still give. */
 export type RenamedArea = keyof typeof RENAMED_AREAS
 
+/**
+ * Areas story 854 took away, by what each was called. Read wherever a name arrives, whichever
+ * way it is spelt, then dropped and said: never read as another area.
+ */
+export const DROPPED_AREAS = {
+  types: 'Types and forms',
+  approvals: 'Approvals',
+} as const
+export type DroppedArea = keyof typeof DROPPED_AREAS
+
+const DROPPED_SECTION_ALIASES: Readonly<Record<string, DroppedArea>> = {
+  'crombolo.section.types': 'types',
+  'crombolo.section.approvals': 'approvals',
+}
+
 /** Crombolo's own section aliases, as the back office matches them. */
 export const RENAMED_SECTION_ALIASES: Readonly<Record<string, string>> = {
   'Crombolo.Section.Structure': 'Crombolo.Section.Types',
@@ -66,6 +81,15 @@ const VERBS_BY_CASE = new Map(
 /** An area's name or section alias as it is today; anything else unchanged. */
 export function currentArea(given: string): string {
   return own(RENAMED_AREAS, given) ?? SECTION_ALIASES_BY_CASE.get(given.toLowerCase()) ?? given
+}
+
+/** The area story 854 took away that a name or section alias names; undefined for any other. */
+export function droppedArea(given: string): DroppedArea | undefined {
+  const now = currentArea(given.trim())
+  if (Object.hasOwn(DROPPED_SECTION_ALIASES, now.toLowerCase()))
+    return DROPPED_SECTION_ALIASES[now.toLowerCase()]
+  const bare = currentArea(now.toLowerCase())
+  return Object.hasOwn(DROPPED_AREAS, bare) ? (bare as DroppedArea) : undefined
 }
 
 /** A verb as it is today; anything else unchanged. */

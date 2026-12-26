@@ -1478,6 +1478,11 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
   /** The stages of a workflow's part this person may decide now: theirs to mark. */
   const decidable = (part: RequestView) => (part.state === 'waiting' ? part.can.sendBack : [])
 
+  const readerOf = (principal: Principal) => ({
+    key: principal.id,
+    groupKeys: principal.groupKeys ?? [],
+  })
+
   /**
    * Story 666: whether this person reads a request: they decide it now or did, sent it, work
    * in its workspace, or are an administrator.
@@ -3515,6 +3520,15 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       return mayRead(principal, request, await workspaces.byId(request.workspaceId))
     },
 
+    /** Story 854: whether any request is this person's to read, while workflows are on. */
+    async involves(principal: Principal): Promise<boolean> {
+      if (!options.approvals() || !(await workflowsAreOn(db))) return false
+      if (principal.isAdmin || (await records().involves(readerOf(principal)))) return true
+      for (const request of await records().waiting())
+        if (await mayRead(principal, request, undefined)) return true
+      return false
+    },
+
     /** The request a workspace waits on, or is approved by, if any, and its earlier ones, newest first. */
     async ofWorkspace(
       principal: Principal,
@@ -3544,7 +3558,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
 
     /**
      * Requests waiting, oldest first, then those approved and not merged; or ended, newest first;
-     * `mine` keeps those waiting on this person.
+     * `mine` keeps those waiting on this person. Only those they may read (story 854).
      */
     async list(
       principal: Principal,
@@ -3553,7 +3567,11 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       const skip = asked.skip ?? 0
       const take = asked.take ?? 100
       if (asked.history) {
-        const page = await records().finished(skip, take)
+        const page = await records().finished(
+          skip,
+          take,
+          principal.isAdmin ? undefined : readerOf(principal),
+        )
         return {
           total: page.total,
           items: await Promise.all(page.items.map((r) => view(principal, r))),
@@ -3563,7 +3581,14 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         ...(await records().waiting()),
         ...(asked.mine ? [] : await records().approved()),
       ]
-      const shown = await Promise.all(open.map((r) => view(principal, r)))
+      const reads = principal.isAdmin
+        ? open.map(() => true)
+        : await Promise.all(
+            open.map(async (r) => mayRead(principal, r, await workspaces.byId(r.workspaceId))),
+          )
+      const shown = await Promise.all(
+        open.filter((_, i) => reads[i]).map((r) => view(principal, r)),
+      )
       const kept = asked.mine ? shown.filter((r) => r.can.decide) : shown
       return { total: kept.length, items: kept.slice(skip, skip + take) }
     },

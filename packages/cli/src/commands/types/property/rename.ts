@@ -23,7 +23,7 @@ export default class TypesPropertyRename extends BaseCommand {
   }
   static override flags = { ...editFlags, ...renameFlags }
   static override access = 'site' as const
-  static override section = 'settings' as const
+  static override section = ['code', 'members'] as const
   static override spec = renameSpec
 
   async run() {

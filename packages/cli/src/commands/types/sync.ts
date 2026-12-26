@@ -1,6 +1,7 @@
 import { bootstrapDatabase, syncSchemaDirectory } from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
+import { needsType } from '../../support/acting.ts'
 import { describeSync, printProblems, problemsOf } from '../../support/describe.ts'
 import { siteConfig } from '../../support/site.ts'
 import { needSchemaDir } from '../../support/types.ts'
@@ -16,7 +17,7 @@ export default class TypesSync extends BaseCommand {
   }
   static override audit = { category: 'schema', action: 'Sync', entityType: 'Schema' } as const
   static override access = 'site' as const
-  static override section = 'settings' as const
+  static override section = ['code', 'members'] as const
   static override spec = {
     effects: 'idempotent',
     cardinality: 'single',
@@ -35,6 +36,7 @@ export default class TypesSync extends BaseCommand {
 
   async run() {
     const { flags } = await this.parse(TypesSync)
+    for (const member of [false, true]) needsType(member)
     const config = await siteConfig()
     needSchemaDir(config)
     const { db } = await bootstrapDatabase(config)

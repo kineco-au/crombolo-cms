@@ -50,7 +50,7 @@ export default class TypesPropertyAdd extends BaseCommand {
     accept: fieldFlags(false).accept,
   }
   static override access = 'site' as const
-  static override section = 'settings' as const
+  static override section = ['code', 'members'] as const
   static override spec = editSpec
 
   async run() {

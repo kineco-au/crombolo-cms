@@ -22,7 +22,7 @@ import {
   shownAnswers,
 } from './entry-forms.ts'
 import { entryPages, entryPlace, NO_PAGE } from './entry-pages.ts'
-import { deleteFormEntries, formEntriesCsv } from './form-entries-api.ts'
+import { deleteFormEntries, entriesRefusal, formEntriesCsv } from './form-entries-api.ts'
 import { type EntryFilters, entryFiltersOf } from './inbox-query.ts'
 import type { MediaFileStore } from './media-files.ts'
 import { any, type Gate, routeTable } from './route-table.ts'
@@ -432,12 +432,12 @@ export function createFormEntryRoutes(options: FormEntryRoutesOptions) {
     ),
     any('entries/:id/state', 'allowed', ({ request, principal, access }, { id }) => {
       if (request.method !== 'POST') return said(405, 'Post the state.')
-      if (!access.manage) return said(403, 'This user may not review form entries.')
+      if (!access.manage) return said(403, entriesRefusal('review'))
       return setState(request, principal, id as string)
     }),
     any('entries/:id/retry', 'allowed', async ({ request, principal, access }, { id }) => {
       if (request.method !== 'POST') return said(405, 'Post to try again.')
-      if (!access.manage) return said(403, 'This user may not review form entries.')
+      if (!access.manage) return said(403, entriesRefusal('review'))
       const done = await retry(request, principal, id as string)
       if (done === 'missing') return said(404, 'There is no such entry.')
       if (done === 'not-failed') return said(409, NOT_FAILED)
@@ -460,7 +460,7 @@ export function createFormEntryRoutes(options: FormEntryRoutesOptions) {
           { headers: NO_STORE },
         )
       if (request.method === 'DELETE') {
-        if (!access.manage) return said(403, 'This user may not delete form entries.')
+        if (!access.manage) return said(403, entriesRefusal('delete'))
         await deleteFormEntries(
           db,
           principal,

@@ -11,7 +11,14 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { sectionRequirements } from '@crombolo/api-management'
-import { placesRefusal, RETIRED_SECTIONS, SECTION_ALIASES, SECTION_NAMES } from '@crombolo/core'
+import {
+  COMPONENTS_SECTION,
+  INBOX_SECTION,
+  placesRefusal,
+  RETIRED_SECTIONS,
+  SECTION_ALIASES,
+  SECTION_NAMES,
+} from '@crombolo/core'
 import { loadSchemaDirectory } from '@crombolo/schema'
 import { type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -26,13 +33,19 @@ const allows = (held: string, method: string, path: string) =>
 
 describe('what each place opens on the server', () => {
   test.each([
-    ['types', 'get', 'data-type/{id}'],
-    ['types', 'post', 'media-type/folder'],
+    ['code', 'get', 'data-type/{id}'],
+    ['code', 'post', 'media-type/folder'],
     // Story 419: languages are Translation's, beside the dictionary.
     ['translation', 'post', 'language'],
     ['translation', 'put', 'language/{isoCode}'],
-    ['types', 'post', 'document-type/folder'],
-    ['types', 'get', 'tree/document-type/root'],
+    ['code', 'post', 'document-type/folder'],
+    ['code', 'get', 'tree/document-type/root'],
+    // Story 854: Code alone changes types and forms, and Members the member types.
+    ['code', 'post', 'document-type'],
+    ['code', 'put', 'data-type/{id}'],
+    ['code', 'post', 'media-type'],
+    ['library', 'post', 'document-blueprint'],
+    ['members', 'get', 'tree/member-type/root'],
     ['code', 'post', 'partial-view'],
     ['code', 'put', 'stylesheet/{path}'],
     ['code', 'post', 'script'],
@@ -41,8 +54,9 @@ describe('what each place opens on the server', () => {
     ['settings', 'post', 'webhook'],
     ['pages', 'get', 'document/{id}'],
     ['pages', 'put', 'document/{id}'],
-    // Story 540: a member type is the site's setting, changed with Structure alone.
-    ['types', 'put', 'member-type/{id}'],
+    ['members', 'put', 'member-type/{id}'],
+    ['members', 'post', 'member-type'],
+    ['members', 'delete', 'member-type/{id}'],
   ])('%s may %s %s', (held, method, path) => {
     expect(allows(held, method, path)).toBe(true)
   })
@@ -51,54 +65,49 @@ describe('what each place opens on the server', () => {
     ['settings', 'post', 'document-type'],
     ['settings', 'post', 'partial-view'],
     ['settings', 'post', 'language'],
-    ['types', 'post', 'language'],
-    ['types', 'post', 'partial-view'],
-    ['code', 'post', 'document-type'],
-    // Story 501: a page or block type is changed with its template, so it needs Code as well.
-    ['types', 'post', 'document-type'],
-    // Story 527: a data or media type is kept with the code, so it needs Code as well.
-    ['types', 'put', 'data-type/{id}'],
-    ['types', 'post', 'media-type'],
+    ['code', 'post', 'language'],
+    // Story 854: a member type needs Members, and Members changes no other type.
+    ['code', 'post', 'member-type'],
+    ['code', 'put', 'member-type/{id}'],
+    ['settings', 'put', 'member-type/{id}'],
+    ['members', 'post', 'document-type'],
+    ['members', 'put', 'data-type/{id}'],
     ['site', 'post', 'document-type'],
     ['site', 'get', 'document/{id}'],
-    ['types', 'post', 'webhook'],
+    ['code', 'post', 'webhook'],
   ])('%s may not %s %s', (held, method, path) => {
     expect(allows(held, method, path)).toBe(false)
-  })
-
-  test('Structure and Code together change a page or block type (501)', () => {
-    const needs = sectionRequirements({
-      method: 'post',
-      path: '/umbraco/management/api/v1/document-type',
-    } as Parameters<typeof sectionRequirements>[0])
-    const held = new Set(['types', 'code'])
-    expect(needs.every((need) => need !== 'admin' && need.some((s) => held.has(s)))).toBe(true)
   })
 })
 
 describe('the grants', () => {
-  test('Pages, Structure and Code are sections; workflow set-up is not', () => {
-    for (const place of ['pages', 'types', 'code'])
+  test('Pages and Code are sections; Types and forms, Approvals and workflow set-up are not (854)', () => {
+    for (const place of ['pages', 'code'])
       expect([place, place in SECTION_ALIASES, RETIRED_SECTIONS.has(place)]).toEqual([
         place,
         true,
         false,
       ])
     expect(SECTION_NAMES.map((section) => section.name)).toEqual(
-      expect.arrayContaining(['pages', 'types', 'code']),
+      expect.arrayContaining(['pages', 'code']),
     )
-    expect(RETIRED_SECTIONS.has('workflowSetup')).toBe(true)
+    for (const gone of ['workflowSetup', 'types', 'approvals'])
+      expect([gone, gone in SECTION_ALIASES, RETIRED_SECTIONS.has(gone)]).toEqual([
+        gone,
+        false,
+        true,
+      ])
   })
 
   test('a place without Content is refused, naming each', () => {
-    expect(placesRefusal(['site', 'media', 'types'])).toBeUndefined()
+    expect(placesRefusal(['site', 'media', 'code'])).toBeUndefined()
     expect(placesRefusal(['settings', 'users'])).toBeUndefined()
     expect(placesRefusal(['media', 'Crombolo.Section.Code'])).toBe(
       'Media, Code are places under Content, so the group needs Content too.',
     )
   })
 
-  test('Library and Translation are places under Content; Approvals is not (story 419)', () => {
+  test('Library and Translation are places under Content (story 419)', () => {
     expect(placesRefusal(['library'])).toBe(
       'Library is a place under Content, so the group needs Content too.',
     )
@@ -108,7 +117,6 @@ describe('the grants', () => {
     expect(placesRefusal(['Umb.Section.Users'])).toBe(
       'Users is in Settings, so the group needs Settings too.',
     )
-    expect(placesRefusal(['approvals'])).toBeUndefined()
     expect(placesRefusal(['site', 'library', 'translation'])).toBeUndefined()
   })
 
@@ -128,9 +136,9 @@ describe('the grants', () => {
     }
     const loaded = file("['site', 'types', 'code', 'workflowSetup', 'packages']")
     expect(loaded.problems).toEqual([])
-    expect(loaded.value?.sections).toEqual(['site', 'types', 'code'])
-    expect(file("['types']").problems.map((p) => p.message)).toEqual([
-      'Types and forms is a place under Content, so the group needs Content too.',
+    expect(loaded.value?.sections).toEqual(['site', 'code'])
+    expect(file("['code']").problems.map((p) => p.message)).toEqual([
+      'Code is a place under Content, so the group needs Content too.',
     ])
   })
 })
@@ -168,17 +176,38 @@ describe('on a real server', () => {
     return signInAsGroup(h, alias)
   }
 
-  test('Structure alone opens the types and nothing of Code or Settings, and is told as itself', async () => {
-    const sections = [SECTION_ALIASES.site, SECTION_ALIASES.types]
+  test('Code opens the types and its own, and nothing of Settings; the Components menu comes with it (854)', async () => {
+    const sections = [SECTION_ALIASES.site, SECTION_ALIASES.code]
     const h = await asGroup('modellers', sections)
     expect((await h.call(`${V1}/tree/document-type/root?take=10`)).status).toBe(200)
-    expect((await h.call(`${V1}/tree/partial-view/root?take=10`)).status).toBe(403)
+    expect((await h.call(`${V1}/tree/partial-view/root?take=10`)).status).toBe(200)
+    expect((await h.call(`${V1}/tree/member-type/root?take=10`)).status).toBe(403)
     expect((await h.call(`${V1}/webhook?take=10`)).status).toBe(403)
     const user = await h.json<{ allowedSections: string[] }>(`${V1}/user/current`)
     // The Inbox shows to everyone with Content (story 583).
     expect([...user.allowedSections].sort()).toEqual(
-      [...sections, SECTION_ALIASES.approvals].sort(),
+      [...sections, COMPONENTS_SECTION, INBOX_SECTION].sort(),
     )
+  })
+
+  test('a group sent with Types and forms or Approvals is kept without them, never with Code (854)', async () => {
+    const h = await admin()
+    const sent = await h.post(
+      `${V1}/user-group`,
+      group('before', [
+        SECTION_ALIASES.site,
+        'Crombolo.Section.Types',
+        'Crombolo.Section.Approvals',
+      ]),
+    )
+    expect(sent.status).toBe(201)
+    expect(decodeURIComponent(sent.headers.get('umb-notifications') ?? '')).toContain(
+      'Types and forms is no longer a section, so it was left out',
+    )
+    const as = await signInAsGroup(h, 'before')
+    const user = await as.json<{ allowedSections: string[] }>(`${V1}/user/current`)
+    expect([...user.allowedSections].sort()).toEqual([SECTION_ALIASES.site, INBOX_SECTION].sort())
+    expect((await as.call(`${V1}/tree/document-type/root?take=10`)).status).toBe(403)
   })
 
   test('Settings alone opens neither Structure nor Code, and keeps its tools', async () => {

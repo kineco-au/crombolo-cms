@@ -110,25 +110,25 @@ const FILE_CASES: Array<{
   {
     what: 'a page type',
     file: 'components/content-types/page.type.ts',
-    needs: ['structure', 'components'],
+    needs: ['components'],
     operation: 'PostDocumentType',
   },
   {
     what: 'a data type',
     file: 'components/data-types/picker.type.ts',
-    needs: ['structure', 'components'],
+    needs: ['components'],
     operation: 'PostDataType',
   },
   {
     what: 'a media type',
     file: 'components/media-types/photo.type.ts',
-    needs: ['structure', 'components'],
+    needs: ['components'],
     operation: 'PostMediaType',
   },
   {
     what: 'a member type',
     file: 'schema/member-types/member.type.ts',
-    needs: ['structure'],
+    needs: ['members'],
     operation: 'PostMemberType',
   },
   {
@@ -162,7 +162,7 @@ const FILE_CASES: Array<{
     needs: ['translation'],
     operation: 'PostDictionary',
   },
-  { what: 'a form', file: 'components/forms/contact.form.ts', needs: ['structure', 'components'] },
+  { what: 'a form', file: 'components/forms/contact.form.ts', needs: ['components'] },
   {
     what: 'a workflow',
     file: 'components/workflows/review.ts',

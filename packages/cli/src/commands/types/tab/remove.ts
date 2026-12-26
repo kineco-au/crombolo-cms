@@ -18,7 +18,7 @@ export default class TypesTabRemove extends BaseCommand {
     ...editFlags,
   }
   static override access = 'site' as const
-  static override section = 'settings' as const
+  static override section = ['code', 'members'] as const
   static override spec = editSpec
 
   async run() {

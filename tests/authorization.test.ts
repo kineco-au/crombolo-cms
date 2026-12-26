@@ -100,15 +100,14 @@ describe('section requirements', () => {
   test("each area asks for Umbraco's sections, with the places under Content each a grant (story 385)", () => {
     expect(need('GetDocumentById')).toEqual([['pages']])
     expect(need('GetTreeDocumentRoot')).toEqual([
-      ['site', 'pages', 'media', 'users', 'settings', 'types', 'code', 'members', 'library'],
+      ['site', 'pages', 'media', 'users', 'settings', 'code', 'members', 'library'],
     ])
-    expect(need('GetDocumentTypeById')).toEqual([['site', 'library', 'types']])
-    expect(need('PutDocumentTypeById')).toEqual([['site', 'library', 'types'], ['types'], ['code']])
-    expect(need('GetDocumentTypeConfiguration')).toEqual([['site', 'library', 'types'], ['types']])
-    expect(need('GetTreeDocumentTypeRoot')).toEqual([['types']])
+    expect(need('GetDocumentTypeById')).toEqual([['site', 'library', 'code']])
+    expect(need('PutDocumentTypeById')).toEqual([['site', 'library', 'code'], ['code']])
+    expect(need('GetDocumentTypeConfiguration')).toEqual([['site', 'library', 'code'], ['code']])
+    expect(need('GetTreeDocumentTypeRoot')).toEqual([['code']])
     expect(need('PostDataType')).toEqual([
-      ['site', 'library', 'media', 'members', 'types'],
-      ['types'],
+      ['site', 'library', 'media', 'members', 'code'],
       ['code'],
     ])
     expect(need('GetTemplateById')).toEqual([['code', 'site']])
@@ -121,8 +120,8 @@ describe('section requirements', () => {
     expect(need('GetUserGroup')).toEqual([['users']])
     expect(need('GetFilterUser')).toEqual([['users']])
     expect(need('PostDocumentBlueprintFromDocument')).toEqual([['site']])
-    expect(need('PostDocumentBlueprint')).toEqual([['types', 'library']])
-    expect(need('GetDocumentBlueprintById')).toEqual([['types', 'library']])
+    expect(need('PostDocumentBlueprint')).toEqual([['code', 'library']])
+    expect(need('GetDocumentBlueprintById')).toEqual([['code', 'library']])
     expect(need('GetRelationTypeById')).toEqual([['settings']])
     expect(need('GetUpgradeSettings')).toEqual(['admin'])
     // Open to every signed-in user

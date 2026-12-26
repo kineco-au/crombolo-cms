@@ -174,7 +174,7 @@ async function site(files: Record<string, string> = {}, extraGroups: string[] = 
         key: crypto.randomUUID(),
         alias,
         name: alias,
-        sections: [...writer.sections, 'approvals'],
+        sections: [...writer.sections],
       }),
     ).toBe('saved')
   const people = {

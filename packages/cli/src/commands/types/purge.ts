@@ -2,6 +2,7 @@ import { ContentTypeRepository, recordInLedger } from '@crombolo/data'
 import { backupBefore, bootstrapDatabase } from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
+import { needsType } from '../../support/acting.ts'
 import { backupTaken } from '../../support/flags.ts'
 import { siteConfig } from '../../support/site.ts'
 import { needSchemaDir } from '../../support/types.ts'
@@ -20,7 +21,7 @@ export default class TypesPurge extends BaseCommand {
   }
   static override audit = { category: 'schema', action: 'Purge', entityType: 'Schema' } as const
   static override access = 'site' as const
-  static override section = 'settings' as const
+  static override section = ['code', 'members'] as const
   static override spec = {
     effects: 'idempotent',
     cardinality: 'bounded',
@@ -34,6 +35,7 @@ export default class TypesPurge extends BaseCommand {
 
   async run() {
     const { flags } = await this.parse(TypesPurge)
+    for (const member of [false, true]) needsType(member)
     const days = flags['older-than']
     const config = await siteConfig()
     needSchemaDir(config)

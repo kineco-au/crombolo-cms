@@ -134,17 +134,14 @@ describe('who may change them, and where', () => {
   const FORMS = `${BACKOFFICE}/crombolo/api/forms`
   const WORKFLOWS = `${BACKOFFICE}/crombolo/api/approvals/workflows`
 
-  test('without Code they open read-only, saying why, and a change is refused', async () => {
+  test('without Code forms and workflows are read-only, saying why, and a change is refused (854)', async () => {
     const { h, root } = await site()
-    await h.post(
-      `${V1}/user-group`,
-      group('modellers', [SECTION_ALIASES.site, SECTION_ALIASES.types, SECTION_ALIASES.approvals]),
-    )
+    await h.post(`${V1}/user-group`, group('modellers', [SECTION_ALIASES.site]))
     const modeller = await signInAsGroup(h, 'modellers')
 
     const forms = await modeller.json<{ readOnlyBecause: string | null }>(FORMS)
     expect(forms.readOnlyBecause).toBe('code')
-    // Story 674: workflows are Settings', not Types and forms'.
+    // Story 674: workflows are Settings'.
     expect((await modeller.call(WORKFLOWS)).status).toBe(403)
     await h.post(`${V1}/user-group`, group('setters', [SECTION_ALIASES.settings]))
     const setter = await signInAsGroup(h, 'setters')
@@ -160,7 +157,7 @@ describe('who may change them, and where', () => {
     expect(existsSync(join(root, 'components/workflows/signOff.ts'))).toBe(true)
 
     const photo = await new ContentTypeRepository(h.server.db, { kind: 'media' }).byAlias('photo')
-    const model = await modeller.json<Record<string, unknown>>(`${V1}/media-type/${photo?.key}`)
+    const model = await h.json<Record<string, unknown>>(`${V1}/media-type/${photo?.key}`)
     const saved = await modeller.put(`${V1}/media-type/${photo?.key}`, { ...model, name: 'Pic' })
     expect(saved.status).toBe(403)
     expect(readFileSync(join(root, 'components/media-types/photo.type.ts'), 'utf8')).toBe(PHOTO)

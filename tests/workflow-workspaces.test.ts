@@ -176,7 +176,7 @@ async function site() {
     Awaited<ReturnType<typeof groups.byAlias>>
   >
   for (const [alias, sections] of [
-    ['legal', [...writer.sections, 'approvals']],
+    ['legal', [...writer.sections]],
     ['setup', [...writer.sections, 'settings']],
   ] as Array<[string, string[]]>)
     expect(

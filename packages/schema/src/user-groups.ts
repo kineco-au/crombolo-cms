@@ -10,13 +10,17 @@ import {
   beforeTables,
   currentArea,
   currentVerb,
+  type DroppedArea,
+  droppedArea,
   isExtensionSectionAlias,
   isRemotePermission,
   KNOWN_PERMISSIONS,
   placesRefusal,
   RETIRED_SECTIONS,
+  reviewsAlone,
   SECTION_ALIASES,
   verbBefore,
+  withoutLoneReview,
   withoutPrunedPermissions,
 } from '@crombolo/core'
 import type { ParseResult, Reader, Table } from './reader.ts'
@@ -72,9 +76,10 @@ export function userGroupFromTable(r: Reader, root: Table): ParseResult<SchemaUs
   // still loads.
   const sectionsWritten = r
     .strs(t, 'sections', path)
-    .filter((section) => !RETIRED_SECTIONS.has(section))
-  // A name from before story 663 is read as the one that replaced it.
-  const sections = [...new Set(sectionsWritten.map(currentArea))]
+    .filter((section) => droppedArea(section) || !RETIRED_SECTIONS.has(section))
+  // A name from before story 663 is read as the one that replaced it, and one of story 854's as none.
+  const sectionsNamed = [...new Set(sectionsWritten.map(currentArea))]
+  const sections = sectionsNamed.filter((section) => !droppedArea(section))
   for (const section of sections)
     if (!(section in SECTION_ALIASES) && !isExtensionSectionAlias(section))
       r.problem(
@@ -86,7 +91,9 @@ export function userGroupFromTable(r: Reader, root: Table): ParseResult<SchemaUs
   if (withoutContent) r.problem(`${path}.sections`, withoutContent)
   // A verb story 338 took out or 663 renamed is read as what replaced it, so a file written before still loads.
   const permissionsWritten = withoutPrunedPermissions(r.strs(t, 'permissions', path), 'as-written')
-  const permissions = withoutPrunedPermissions(permissionsWritten)
+  const permissionsNamed = withoutPrunedPermissions(permissionsWritten)
+  // Reviewing entries needs their sensitive answers (story 854): alone, it is read as reading only.
+  const permissions = withoutLoneReview(permissionsNamed, [{ alias }])
   for (const permission of permissions)
     if (!KNOWN_PERMISSIONS.has(permission))
       r.problem(
@@ -126,6 +133,8 @@ export function userGroupFromTable(r: Reader, root: Table): ParseResult<SchemaUs
   }
   if (!same(sections, sectionsWritten) || !same(permissions, permissionsWritten))
     WRITTEN.set(value, { ...value, sections: sectionsWritten, permissions: permissionsWritten })
+  if (!same(sections, sectionsNamed) || !same(permissions, permissionsNamed))
+    HELD_BEFORE.set(value, { ...value, sections: sectionsNamed, permissions: permissionsNamed })
   return { value: r.problems.length === 0 ? value : undefined, problems: r.problems }
 }
 
@@ -133,12 +142,32 @@ const same = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((value, i) => value === b[i])
 
 const WRITTEN = new WeakMap<SchemaUserGroup, SchemaUserGroup>()
+const HELD_BEFORE = new WeakMap<SchemaUserGroup, SchemaUserGroup>()
+
+/** A group with what story 854 drops from its file, as every release before it read it; the group itself when nothing is. */
+const withDropped = (group: SchemaUserGroup): SchemaUserGroup => HELD_BEFORE.get(group) ?? group
+
+/** What a group's file names that story 854 took away: areas, and reviewing entries without seeing sensitive answers. */
+export function droppedInUserGroup(group: SchemaUserGroup): {
+  areas: Array<{ was: string; area: DroppedArea }>
+  review: boolean
+} {
+  const held = withDropped(group)
+  return {
+    areas: (WRITTEN.get(group) ?? held).sections.flatMap((was) => {
+      const area = droppedArea(was)
+      return area ? [{ was, area }] : []
+    }),
+    review: reviewsAlone(held.permissions, [group]),
+  }
+}
 
 /**
  * A group by the names it had before story 663, which a release before it took the schema's
  * hash over; the group itself when none of its names changed.
  */
-export function userGroupAsBefore(group: SchemaUserGroup): SchemaUserGroup {
+export function userGroupAsBefore(now: SchemaUserGroup): SchemaUserGroup {
+  const group = withDropped(now)
   const sections = group.sections.map(areaBefore)
   const permissions = group.permissions.map(verbBefore)
   return same(sections, group.sections) && same(permissions, group.permissions)
@@ -146,8 +175,9 @@ export function userGroupAsBefore(group: SchemaUserGroup): SchemaUserGroup {
     : { ...group, sections, permissions }
 }
 
-/** A group by the names it had before story 855 alone; the group itself when it holds neither. */
-export function userGroupBeforeTables(group: SchemaUserGroup): SchemaUserGroup {
+/** A group as 0.111 to 0.113 read it, before stories 854 and 855; the group itself when neither changed it. */
+export function userGroupBeforeTables(now: SchemaUserGroup): SchemaUserGroup {
+  const group = withDropped(now)
   const sections = group.sections.map(beforeTables)
   const permissions = group.permissions.map(beforeTables)
   return same(sections, group.sections) && same(permissions, group.permissions)
@@ -162,7 +192,7 @@ export function renamedInUserGroup(group: SchemaUserGroup): Array<{ was: string;
   const out: Array<{ was: string; now: string }> = []
   for (const was of written.sections) {
     const now = currentArea(was)
-    if (now !== was) out.push({ was, now })
+    if (now !== was && !droppedArea(was)) out.push({ was, now })
   }
   for (const was of written.permissions) {
     const now = currentVerb(was)

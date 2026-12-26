@@ -730,7 +730,7 @@ describe('nothing mounts a bundle except the site’s own configuration', () => 
     const server = read('packages/server/src/server.ts')
     // Story 543: through the back office's route table, which only serveBackOffice dispatches.
     const backOffice = server.slice(server.indexOf('async function serveBackOffice('))
-    expect(server).toContain('bundles.handle(forSite(request), url, principal, siteRoutes.invoke)')
+    expect(server).toMatch(/bundles\.handle\(\s*forSite\(request\),\s*url,\s*principal,/)
     expect(server.match(/bundles\.handle\(/g)).toHaveLength(1)
     expect(server.match(/pluginApiRoutes\.handle\(/g)).toHaveLength(1)
     expect(backOffice).toContain('pluginApiRoutes.handle(')

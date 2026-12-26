@@ -123,9 +123,7 @@ describe('an extension acting as itself', () => {
 
   test('designs forms as Components, and reads entries by their verbs alone (story 542)', () => {
     const designer = extensionPrincipal({ id: 'crm', name: 'CRM' }, ['forms.read', 'forms.write'])
-    expect(designer.allowedSections.sort()).toEqual(
-      ['Crombolo.Section.Code', 'Crombolo.Section.Types'].sort(),
-    )
+    expect(designer.allowedSections).toEqual(['Crombolo.Section.Code'])
     expect(designer.permissions.filter((verb) => verb.startsWith('Crombolo.Form'))).toEqual([])
     const reviewer = extensionPrincipal({ id: 'crm', name: 'CRM' }, [
       'formEntries.read',

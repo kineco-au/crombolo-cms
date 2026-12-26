@@ -607,17 +607,15 @@ export default () => <TableBookings />
     expect(read.usedBy).toEqual(['content-types/homePage.tsx'])
   })
 
-  test('is read only without Code and where code is locked, saying why, with no form made', async () => {
+  test('is not opened without Code, and read only where code is locked, with no form made', async () => {
     const { h, sendAs } = await site({}, withForm)
-    const modeller = await asGroup(h, 'modeller', 'site', 'types')
-    const reader = sendAs(modeller)
-    const read = await json<Read>(await reader('GET', fileOf('forms/tableBookings.tsx')))
-    expect(read.readOnlyBecause).toBe('code')
     // Someone who may not read entries is not told how many there are.
+    const coder = sendAs(await asGroup(h, 'coder', 'site', 'code'))
+    const read = await json<Read>(await coder('GET', fileOf('forms/tableBookings.tsx')))
     expect(read.form?.entries).toBeNull()
-    expect((await reader('POST', `${FORMS}/new`, ASKED)).status).toBe(403)
     const editor = sendAs(await asGroup(h, 'pages', 'site'))
     expect((await editor('GET', `${FORMS}/new`)).status).toBe(403)
+    expect((await editor('POST', `${FORMS}/new`, ASKED)).status).toBe(403)
 
     const locked = await site({ code: 'locked' }, withForm)
     expect((await json<Choices>(await locked.send('GET', `${FORMS}/new`))).readOnlyBecause).toBe(
@@ -835,11 +833,8 @@ describe('a form’s type in the type designer', () => {
     const { h, db, sendAs } = await site()
     const key = (await new ContentTypeRepository(db).byAlias('tableBooking'))?.key
     const path = `${BACKOFFICE}/crombolo/api/types/${key}/files`
-    const modeller = sendAs(await asGroup(h, 'modeller', 'site', 'types'))
-    expect(await json<object>(await modeller('GET', path))).toMatchObject({
-      readOnlyBecause: 'code',
-      editable: { type: false },
-    })
+    const without = sendAs(await asGroup(h, 'pages', 'site'))
+    expect((await without('GET', path)).status).toBe(403)
     expect(await json<object>(await sendAs(h)('GET', path))).toMatchObject({
       readOnlyBecause: null,
     })

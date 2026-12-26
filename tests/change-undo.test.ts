@@ -279,7 +279,7 @@ interface Preview {
   inTheWay: Array<{ name: string; by: string | null }>
 }
 
-const CODE = { sections: ['site', 'pages', 'media', 'library', 'code', 'types'] }
+const CODE = { sections: ['site', 'pages', 'media', 'library', 'code'] }
 
 /** A workspace that changes, makes, deletes, moves and reorders pages, and changes files. */
 async function everything(s: Site, who: Harness) {

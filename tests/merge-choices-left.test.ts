@@ -301,7 +301,7 @@ async function site() {
       key: crypto.randomUUID(),
       alias: 'legal',
       name: 'legal',
-      sections: [...writer.sections, 'approvals'],
+      sections: [...writer.sections],
     }),
   ).toBe('saved')
   const editor = await signInAsGroup(admin, 'editor')

@@ -1,3 +1,4 @@
+import { groupLosingSays } from '@crombolo/data'
 import { describeOlderServer } from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
@@ -41,6 +42,18 @@ export default class Upgrade extends BaseCommand {
         type: 'array',
         items: { type: 'string' },
         description: 'block properties whose minimum no longer stops them being published empty',
+      },
+      {
+        name: 'groupsLosing',
+        type: 'array',
+        description: 'each user group the upgrade takes something from, and what (story 854)',
+        items: {
+          type: 'object',
+          fields: [
+            { name: 'group', type: 'string' },
+            { name: 'loses', type: 'array', items: { type: 'string' } },
+          ],
+        },
       },
       { name: 'schema', type: 'object', nullable: true },
       { name: 'plan', type: 'object', nullable: true },
@@ -99,6 +112,7 @@ export default class Upgrade extends BaseCommand {
         frameworkApplied: [],
         bundlesApplied: [],
         blockMinimums: [],
+        groupsLosing: [],
         schema: null,
         plan,
         olderServers: [],
@@ -136,6 +150,7 @@ export default class Upgrade extends BaseCommand {
         frameworkApplied: [],
         bundlesApplied: [],
         blockMinimums: [],
+        groupsLosing: [],
         schema: null,
         plan: null,
         olderServers,
@@ -145,6 +160,7 @@ export default class Upgrade extends BaseCommand {
     for (const bundle of result.bundlesApplied)
       for (const name of bundle.applied) this.say(`  applied  [${bundle.id}] ${name}`)
     for (const message of result.blockMinimums) this.say(`  check    ${message}`)
+    for (const held of result.groupsLosing) this.say(`  group    ${groupLosingSays(held)}`)
     this.say(
       `  schema   ${result.schema?.action} ${result.schema?.version ?? ''}+${result.schema?.revision ?? ''}`,
     )
@@ -155,6 +171,7 @@ export default class Upgrade extends BaseCommand {
       frameworkApplied: result.frameworkApplied,
       bundlesApplied: result.bundlesApplied,
       blockMinimums: result.blockMinimums,
+      groupsLosing: result.groupsLosing,
       schema: result.schema ?? null,
       plan: null,
       olderServers,

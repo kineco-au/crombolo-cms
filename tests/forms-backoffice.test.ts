@@ -10,6 +10,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   FormPermissions,
+  INBOX_SECTION,
   RETIRED_SECTIONS,
   SECTION_ALIASES,
   toSectionAliases,
@@ -94,8 +95,8 @@ async function asGroup(h: Harness, alias: string, permissions: string[], section
 }
 
 // A place under Content needs Content too (story 385); a form is code, so designing one
-// needs Code beside Structure (story 527).
-const DESIGNERS = [SECTION_ALIASES.site, SECTION_ALIASES.types, SECTION_ALIASES.code]
+// needs Code (story 854).
+const DESIGNERS = [SECTION_ALIASES.site, SECTION_ALIASES.code]
 
 describe('no Forms section (story 542)', () => {
   test('the alias is gone, and a stored `forms` is read and dropped', () => {
@@ -126,20 +127,20 @@ describe('no Forms section (story 542)', () => {
     expect(entries?.meta?.pathname).toBe('entries')
     expect(entries?.conditions).toContainEqual({
       alias: 'Umb.Condition.SectionAlias',
-      match: SECTION_ALIASES.approvals,
+      match: INBOX_SECTION,
     })
   })
 
-  test('the admin sees Approvals, and no Forms section', async () => {
+  test('the admin sees the Inbox, and no Forms section', async () => {
     const { h } = await site()
     const user = await h.json<{ allowedSections: string[] }>(`${V1}/user/current`)
-    expect(user.allowedSections).toContain(SECTION_ALIASES.approvals)
+    expect(user.allowedSections).toContain(INBOX_SECTION)
     expect(user.allowedSections).not.toContain('Crombolo.Section.Forms')
   })
 })
 
 describe('who may make forms and who may read entries', () => {
-  test('an entry reader may act on entries but not make a form', async () => {
+  test('an entry reviewer may act on entries but not make a form', async () => {
     const { h, entries } = await site()
     await entries.create({
       formKey: FORM_KEY,
@@ -153,6 +154,7 @@ describe('who may make forms and who may read entries', () => {
     const reader = await asGroup(h, 'entryReader', [
       FormPermissions.EntriesRead,
       FormPermissions.EntriesManage,
+      FormPermissions.EntriesSensitive,
     ])
 
     expect((await reader.call(`${ENTRIES}/forms/${FORM_KEY}`)).status).toBe(200)

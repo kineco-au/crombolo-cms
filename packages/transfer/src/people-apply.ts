@@ -643,7 +643,7 @@ export async function applyPeople(
         media: await starts(group.mediaStartNodeKey),
         element: { root: false, key: null },
         blueprint: {
-          root: group.allBlueprints ?? group.sections.map(currentArea).includes('types'),
+          root: group.allBlueprints ?? group.sections.map(currentArea).includes('code'),
           key: null,
         },
       },

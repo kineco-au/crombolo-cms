@@ -15,9 +15,9 @@ export type PermissionKind = 'pages' | 'library' | 'media' | 'forms'
 
 export const PAGE_LEVELS = ['none', 'see', 'edit', 'publish', 'full'] as const
 export const MEDIA_LEVELS = ['none', 'see', 'edit'] as const
-export const FORM_LEVELS = ['none', 'see', 'manage'] as const
+export const FORM_LEVELS = ['none', 'see', 'sensitive', 'manage'] as const
 
-export type PermissionLevel = 'none' | 'see' | 'edit' | 'publish' | 'full' | 'manage'
+export type PermissionLevel = 'none' | 'see' | 'edit' | 'publish' | 'full' | 'sensitive' | 'manage'
 
 const cumulative = (steps: readonly (readonly string[])[]) =>
   steps.map((_, i) => steps.slice(0, i + 1).flat())
@@ -40,9 +40,10 @@ const LIBRARY = cumulative([
 
 const MEDIA = cumulative([[], [M.Read], [M.Update]])
 
-const FORMS = cumulative([[], [F.EntriesRead], [F.EntriesManage]])
+// Reviewing entries needs their sensitive answers (story 854).
+const FORMS = cumulative([[], [F.EntriesRead], [F.EntriesSensitive], [F.EntriesManage]])
 
-/** Sensitive answers are a toggle beside the Form entries level, not a level of their own. */
+/** Seeing the answers a form marks sensitive. */
 export const SENSITIVE_ANSWERS = F.EntriesSensitive
 
 const TABLE: Record<PermissionKind, { levels: readonly PermissionLevel[]; verbs: string[][] }> = {

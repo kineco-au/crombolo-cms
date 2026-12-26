@@ -3,7 +3,7 @@
  * gate found before the command ran, or the command line when nobody is and
  * the site lets commands run without a sign-in.
  */
-import type { Principal } from '@crombolo/api-management/domain'
+import { hasSection, type Principal } from '@crombolo/api-management/domain'
 import { type Actor, operatorActor, userActor } from '@crombolo/content'
 import { CliError } from '../errors.ts'
 import { commandActorName } from '../operations/commands.ts'
@@ -20,6 +20,19 @@ export const signedInPerson = (): Principal | undefined => person
 /** Whom the audit log names for a command: the signed-in person, by key and name. */
 export const signedIn = (): { key: string; name: string } | undefined =>
   person && { key: person.id, name: person.name }
+
+/** Whether whoever a command acts as holds what a type is changed with (story 854): Members for a member type, Code for any other. */
+export const holdsType = (member: boolean): boolean =>
+  !person || hasSection(person, member ? 'members' : 'code')
+
+/** Refused where whoever a command acts as holds no such section. */
+export function needsType(member: boolean): void {
+  if (!holdsType(member))
+    throw new CliError(
+      'refused',
+      `${member ? 'A member type' : 'This'} needs the ${member ? 'Members' : 'Code'} section, which your groups don't give you.`,
+    )
+}
 
 /** The retired flag's answer, naming what an administrator uses now (story 672). */
 export const SKIP_APPROVAL_RETIRED =

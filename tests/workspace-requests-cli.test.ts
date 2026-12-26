@@ -119,7 +119,7 @@ describe('a workspace sent for approval from the command line (story 664)', () =
         key: crypto.randomUUID(),
         alias: 'legal',
         name: 'legal',
-        sections: [...writer.sections, 'approvals'],
+        sections: [...writer.sections],
       })
       for (const group of ['editor', 'legal']) await signInAsGroup(h, group, `${group}@example.com`)
     } finally {

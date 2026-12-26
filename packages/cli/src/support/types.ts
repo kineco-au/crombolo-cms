@@ -1,7 +1,12 @@
 /** What the `types` commands share: loading `schema/`, applying it, and the upgrade check. */
 import { existsSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
-import { allSchemaStates, openPageRequestSays, type PagesOfOneName } from '@crombolo/data'
+import {
+  allSchemaStates,
+  groupLosingSays,
+  openPageRequestSays,
+  type PagesOfOneName,
+} from '@crombolo/data'
 import {
   allProperties,
   hashSchemaSet,
@@ -166,6 +171,7 @@ export async function upgradeCheck(io: Io, config: CromboloConfig, set: Record<s
     io.say(
       `  deprecated  the group "${held.group}" names ${held.permission}, which nothing checks; it goes in ${held.goesIn}`,
     )
+  for (const held of report.groupsLosing) io.say(`  group    ${groupLosingSays(held)}`)
   for (const rule of report.ciWithoutGroup)
     io.say(
       `  ci  the CI rule "${rule.name}" (${rule.repository}) may apply changes but acts as no group: its changes are refused until \`crombolo remote trust groups\` gives it one`,
@@ -206,9 +212,14 @@ export function nextMinor(version: string): string {
 
 /**
  * Raises the definitions' version a minor step in the site's files, where this version was
- * applied here with others (story 751): a site in production refuses one version of two.
+ * applied here with others (story 751), or with what the files no longer say (story 854): a site
+ * in production refuses one version of two.
  */
-export async function raiseVersion(io: Io, config: CromboloConfig): Promise<void> {
+export async function raiseVersion(
+  io: Io,
+  config: CromboloConfig,
+  { dropped = false } = {},
+): Promise<void> {
   const loaded = loadWithFormsBefore(config)
   if (loaded.problems.length > 0) return
   const { version } = loaded.set
@@ -216,7 +227,7 @@ export async function raiseVersion(io: Io, config: CromboloConfig): Promise<void
     (await allSchemaStates(db)).find((s) => s.version === version && s.status === 'current'),
   )
   const hash = hashSchemaSet(loaded.set)
-  if (!first?.hash || first.hash === hash) return
+  if (!dropped && (!first?.hash || first.hash === hash)) return
   const next = nextMinor(version)
   await writeVersion(config, loaded, next)
   io.say(`  version  ${version} → ${next} in schema/schema.ts: the definitions changed`)

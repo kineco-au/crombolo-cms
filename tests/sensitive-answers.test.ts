@@ -140,10 +140,7 @@ async function site() {
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       }),
     )
-  const reviewer = await asGroup(h, 'reviewer', [
-    FormPermissions.EntriesRead,
-    FormPermissions.EntriesManage,
-  ])
+  const reader = await asGroup(h, 'reader', [FormPermissions.EntriesRead])
   const trusted = await asGroup(h, 'trusted', [
     FormPermissions.EntriesRead,
     FormPermissions.EntriesManage,
@@ -185,7 +182,7 @@ async function site() {
     )
     return out
   }
-  return { h, root, entries, add, jo, sam, forget, remote, reviewer, trusted, found }
+  return { h, root, entries, add, jo, sam, forget, remote, reader, trusted, found }
 }
 
 type Shown = {
@@ -202,12 +199,12 @@ describe(`a search by someone without See sensitive answers (${dialectUnderTest}
   test('finds no entry by a sensitive answer or its label, and the total says nothing', async () => {
     const s = await site()
     for (const text of ['0400', '111 222', 'k-17', 'asthma', 'passport-jo']) {
-      expect(finding(await s.found(s.reviewer, text), s.jo.id), text).toEqual([])
+      expect(finding(await s.found(s.reader, text), s.jo.id), text).toEqual([])
       expect(finding(await s.found(s.trusted, text), s.jo.id).length, text).toBe(7)
     }
     // What anyone who reads entries may see is found as before.
     for (const text of ['JO@example', 'bluebell', 'cv-jo'])
-      expect(finding(await s.found(s.reviewer, text), s.jo.id).length, text).toBe(7)
+      expect(finding(await s.found(s.reader, text), s.jo.id).length, text).toBe(7)
   }, 60_000)
 
   test('nor by an answer whose form or field is gone', async () => {
@@ -218,10 +215,10 @@ describe(`a search by someone without See sensitive answers (${dialectUnderTest}
       ['foxglove', s.sam.id],
       ['sam@example.com', s.sam.id],
     ] as const) {
-      expect(finding(await s.found(s.reviewer, text), id), text).toEqual([])
+      expect(finding(await s.found(s.reader, text), id), text).toEqual([])
       expect(finding(await s.found(s.trusted, text), id).length, text).toBe(7)
     }
-    expect(finding(await s.found(s.reviewer, 'jo@example.com'), s.jo.id).length).toBe(7)
+    expect(finding(await s.found(s.reader, 'jo@example.com'), s.jo.id).length).toBe(7)
   }, 60_000)
 
   test('nor through another site’s account that asks for none', async () => {
@@ -258,9 +255,9 @@ describe(`an answer whose form or field is gone (${dialectUnderTest}, story 758)
     const opened = ['the clinic entry', 'the survey entry', 'held, the clinic entry']
     opened.push('held, the survey entry')
     for (const [name, read] of reads) {
-      const text = await (await read(s.reviewer)).text()
+      const text = await (await read(s.reader)).text()
       for (const secret of [...secrets, 'passport-jo'])
-        expect(text, `${name} to a reviewer`).not.toContain(secret)
+        expect(text, `${name} to a reader`).not.toContain(secret)
       const shown = await (await read(s.trusted)).text()
       const whole = opened.includes(name)
       expect(
@@ -269,7 +266,7 @@ describe(`an answer whose form or field is gone (${dialectUnderTest}, story 758)
       ).toBe(whole)
       expect(shown.includes('"redacted":true'), name).toBe(!whole)
     }
-    const entry = await s.reviewer.json<Shown>(`${ENTRIES}/entries/${s.jo.id}`)
+    const entry = await s.reader.json<Shown>(`${ENTRIES}/entries/${s.jo.id}`)
     expect(entry.values.map((v) => [v.fieldAlias, v.redacted]).sort()).toEqual([
       ['condition', true],
       ['cv', false],
@@ -280,8 +277,8 @@ describe(`an answer whose form or field is gone (${dialectUnderTest}, story 758)
     ])
     // The lists' line of what an entry says, too.
     for (const read of [
-      () => s.reviewer.call(`${INBOX}?${everything}`),
-      () => s.remote(s.reviewer, `inbox?${everything}`),
+      () => s.reader.call(`${INBOX}?${everything}`),
+      () => s.remote(s.reader, `inbox?${everything}`),
     ]) {
       const { items } = (await (await read()).json()) as { items: Array<{ says: string }> }
       expect(items.map((item) => item.says).sort()).toEqual(['', 'jo@example.com'])
@@ -310,15 +307,15 @@ describe(`the other ways to a sensitive answer (${dialectUnderTest}, story 758)`
         s.h,
         `form-entries-held/entries/${sent.id}/file?sensitive=false&src=${encodeURIComponent(src)}`,
       )
-    const none = await file(s.reviewer, '/media/bbbb/nobody.txt')
+    const none = await file(s.reader, '/media/bbbb/nobody.txt')
     expect(none.status).toBe(404)
     const said = await none.text()
-    for (const refused of [await file(s.reviewer, passport), await held(passport)]) {
+    for (const refused of [await file(s.reader, passport), await held(passport)]) {
       expect(refused.status).toBe(404)
       expect(await refused.text()).toBe(said)
     }
     expect(await (await file(s.trusted, passport)).text()).toBe('the passport.txt')
-    expect(await (await file(s.reviewer, cv)).text()).toBe('the cv.txt')
+    expect(await (await file(s.reader, cv)).text()).toBe('the cv.txt')
     expect(await (await held(cv)).text()).toBe('the cv.txt')
   }, 30_000)
 
@@ -333,18 +330,20 @@ describe(`the other ways to a sensitive answer (${dialectUnderTest}, story 758)`
       { allForms: true, ...where('phone', '0400 111 222') },
     ]) {
       const asked = JSON.stringify(target)
-      const refused = await s.remote(s.reviewer, 'form-entries/delete', target)
+      const refused = await s.remote(s.reader, 'form-entries/delete', target)
       expect(refused.status, asked).toBe(403)
       const said = await refused.text()
-      expect(JSON.parse(said), asked).toMatchObject({ code: 'needs-sensitive' })
+      expect(JSON.parse(said), asked).toMatchObject({
+        title: 'You may not delete form entries without seeing sensitive answers here',
+      })
       // The refusal is the same whether or not an entry holds it.
       const nobodys = { ...target, where: [{ ...target.where[0], value: 'nobody' }] }
-      expect(await (await s.remote(s.reviewer, 'form-entries/delete', nobodys)).text()).toBe(said)
+      expect(await (await s.remote(s.reader, 'form-entries/delete', nobodys)).text()).toBe(said)
       const allowed = await s.remote(s.trusted, 'form-entries/delete', target)
       expect(allowed.status, asked).toBe(200)
       expect(((await allowed.json()) as { deleted: unknown[] }).deleted, asked).toHaveLength(1)
     }
-    const byEmail = await s.remote(s.reviewer, 'form-entries/delete', {
+    const byEmail = await s.remote(s.trusted, 'form-entries/delete', {
       allForms: true,
       ...where('email', 'jo@example.com'),
     })
@@ -364,8 +363,8 @@ describe(`the other ways to a sensitive answer (${dialectUnderTest}, story 758)`
       { fieldAlias: 'phone', values: ['0499 999 999'] },
     ])
     for (const read of [
-      (form: string) => s.reviewer.call(`${ENTRIES}/forms/${form}/csv`),
-      (form: string) => s.remote(s.reviewer, `form-entries-held/forms/${form}/csv`),
+      (form: string) => s.reader.call(`${ENTRIES}/forms/${form}/csv`),
+      (form: string) => s.remote(s.reader, `form-entries-held/forms/${form}/csv`),
     ]) {
       const refused = await read(CLINIC)
       expect(refused.status).toBe(403)
@@ -375,7 +374,7 @@ describe(`the other ways to a sensitive answer (${dialectUnderTest}, story 758)`
       expect(csv).not.toContain('0499')
     }
     await s.forget()
-    expect((await s.reviewer.call(`${ENTRIES}/forms/${SURVEY}/csv`)).status).toBe(404)
+    expect((await s.reader.call(`${ENTRIES}/forms/${SURVEY}/csv`)).status).toBe(404)
   }, 30_000)
 })
 

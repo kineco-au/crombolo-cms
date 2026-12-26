@@ -1,7 +1,7 @@
 import { ADMIN_GROUP_ALIAS } from '@crombolo/core'
 import { Args, Flags } from '@oclif/core'
 import { CliError } from '../../../errors.ts'
-import { permissionVerbs, sectionNames } from '../../../support/names.ts'
+import { permissionVerbs, refuseLoneReview, sectionNames } from '../../../support/names.ts'
 import { databaseGroups, groupEdit, siteDefinitions } from '../../../support/site-definitions.ts'
 import { commitDefinitionEditUnnamed } from '../../../support/type-edit.ts'
 import {
@@ -82,10 +82,11 @@ export default class UsersGroupsNew extends UserCommand {
       name: flags.name,
       ...(flags.description ? { description: flags.description } : {}),
       ...(flags.icon ? { icon: flags.icon } : {}),
-      sections: sectionNames(flags.section) ?? [],
+      sections: sectionNames(this, flags.section) ?? [],
       permissions: permissionVerbs(flags.permission) ?? [],
       languages: languages.includes('all') ? ('all' as const) : languages,
     }
+    refuseLoneReview(group)
     const outcome = await commitDefinitionEditUnnamed(
       this,
       {

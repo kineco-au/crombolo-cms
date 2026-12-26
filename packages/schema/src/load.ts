@@ -87,7 +87,7 @@ export interface LoadedSchema {
    * verb story 663 renamed: by the names from before, whichever its file gives.
    */
   hashByNamesBefore?: string
-  /** The hash 0.111 to 0.113 took, before story 855 renamed Data. */
+  /** The hash 0.111 to 0.113 took, before stories 854 and 855. */
   hashBeforeTables?: string
   /**
    * Story 671: the hash an earlier release took of these definitions, where a workflow's file

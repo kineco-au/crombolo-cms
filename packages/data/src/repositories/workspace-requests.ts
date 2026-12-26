@@ -58,6 +58,12 @@ export interface WorkspaceRequest {
   approvedHolds: string | null
 }
 
+/** Whom requests are listed for: a person, and the groups they are in. */
+export interface RequestReader {
+  key: string
+  groupKeys?: readonly string[]
+}
+
 const requestFrom = (row: Record<string, unknown>): WorkspaceRequest => ({
   id: Number(row.id),
   key: normaliseUuid(String(row.key)),
@@ -240,26 +246,73 @@ export class WorkspaceRequestRepository {
       .filter((r) => r.publishAt !== null && r.publishAt.getTime() > now.getTime())
   }
 
-  /** Requests that have ended, newest first. */
+  /** Story 854: the requests this person sent, decided or marked, or whose workspace they work in. */
+  #involving(who: RequestReader) {
+    const user = normaliseUuid(who.key)
+    const groups = [...new Set((who.groupKeys ?? []).map(normaliseUuid))]
+    return this.#db.q
+      .selectFrom('workspace_request')
+      .where('stands_in', 'is', null)
+      .where((eb) =>
+        eb.or([
+          eb('sent_by', '=', user),
+          eb(
+            'id',
+            'in',
+            eb
+              .selectFrom('approval_request as a')
+              .innerJoin('approval_history as h', 'h.request_id', 'a.id')
+              .select('a.workspace_request_id')
+              .where('a.workspace_request_id', 'is not', null)
+              .where('h.kind', '!=', 'sent')
+              .where('h.user_key', '=', user),
+          ),
+          eb(
+            'workspace_id',
+            'in',
+            eb.selectFrom('workspace').select('id').where('owner_key', '=', user),
+          ),
+          eb(
+            'workspace_id',
+            'in',
+            eb.selectFrom('workspace_member').select('workspace_id').where('user_key', '=', user),
+          ),
+          ...(groups.length > 0
+            ? [
+                eb(
+                  'workspace_id',
+                  'in',
+                  eb
+                    .selectFrom('workspace_group')
+                    .select('workspace_id')
+                    .where('group_key', 'in', groups),
+                ),
+              ]
+            : []),
+        ]),
+      )
+  }
+
+  /** Story 854: whether any request, waiting or ended, is one of this person's. */
+  async involves(who: RequestReader): Promise<boolean> {
+    return (await this.#involving(who).select('id').limit(1).executeTakeFirst()) !== undefined
+  }
+
+  /** Requests that have ended, newest first; those involving `who` alone, where given. */
   async finished(
     skip: number,
     take: number,
+    who?: RequestReader,
   ): Promise<{ total: number; items: WorkspaceRequest[] }> {
-    const counted = await this.#db.q
-      .selectFrom('workspace_request')
+    const ended = () =>
+      (who
+        ? this.#involving(who)
+        : this.#db.q.selectFrom('workspace_request').where('stands_in', 'is', null)
+      ).where('state', 'not in', [...OPEN_REQUEST_STATES])
+    const counted = await ended()
       .select((eb) => eb.fn.countAll<number>().as('n'))
-      .where('stands_in', 'is', null)
-      .where('state', 'not in', [...OPEN_REQUEST_STATES])
       .executeTakeFirst()
-    const rows = await this.#db.q
-      .selectFrom('workspace_request')
-      .selectAll()
-      .where('stands_in', 'is', null)
-      .where('state', 'not in', [...OPEN_REQUEST_STATES])
-      .orderBy('id', 'desc')
-      .limit(take)
-      .offset(skip)
-      .execute()
+    const rows = await ended().selectAll().orderBy('id', 'desc').limit(take).offset(skip).execute()
     return { total: Number(counted?.n ?? 0), items: rows.map(requestFrom) }
   }
 

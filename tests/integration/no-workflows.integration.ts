@@ -120,7 +120,7 @@ async function harbour(name: string, workflows: (site: StartedSite) => Promise<v
       alias,
       '--name',
       label,
-      ...['site', 'pages', 'media', 'approvals'].flatMap((s) => ['--section', s]),
+      ...['site', 'pages', 'media'].flatMap((s) => ['--section', s]),
       ...[
         'pages:read',
         'pages:create',

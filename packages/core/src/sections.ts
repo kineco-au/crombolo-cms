@@ -1,4 +1,4 @@
-import { currentArea } from './renamed-names.ts'
+import { currentArea, DROPPED_AREAS, droppedArea } from './renamed-names.ts'
 
 /**
  * Sections, and the two different alias vocabularies for them.
@@ -19,10 +19,9 @@ import { currentArea } from './renamed-names.ts'
  */
 export const SECTION_ALIASES = {
   site: 'Umb.Section.Content',
-  // The places under Site, each a grant of its own (story 385): Pages, Types and forms and
-  // Code here; Media below. Approvals is not one.
+  // The places under Site, each a grant of its own (story 385): Pages and Code here; Media
+  // below. Code opens types and forms too (story 854).
   pages: 'Crombolo.Section.Pages',
-  types: 'Crombolo.Section.Types',
   code: 'Crombolo.Section.Code',
   media: 'Umb.Section.Media',
   settings: 'Umb.Section.Settings',
@@ -31,10 +30,7 @@ export const SECTION_ALIASES = {
   translation: 'Umb.Section.Translation',
   library: 'Umb.Section.Library',
   // No `packages`: Bundles is a Settings tool, for whoever has Settings (story 238). No
-  // `forms` (story 542): forms are designed under Types and forms, and their entries reviewed
-  // in Approvals, by the Form entries permissions.
-  // Approvals: Umbraco Workflow's section, in core here (story 028), and form entries (542).
-  approvals: 'Crombolo.Section.Approvals',
+  // `approvals` (story 854): the Inbox is `INBOX_SECTION`, for whoever has something to find there.
   // What visitors search for (story 603); a page's own figures need no grant.
   insights: 'Crombolo.Section.Insights',
   // Workspaces that go live together (story 790).
@@ -43,19 +39,30 @@ export const SECTION_ALIASES = {
   tables: 'Crombolo.Section.Tables',
 } as const
 
+/** The Inbox's section, which no group is granted: a person has it by what is in it for them (story 854). */
+export const INBOX_SECTION = 'Crombolo.Section.Approvals'
+
+/** The Components menu's section, which no group is granted: whoever has Code has it (story 854). */
+export const COMPONENTS_SECTION = 'Crombolo.Section.Types'
+
 /**
  * Stored aliases that no longer name a section, read and dropped so a group made
  * or written before still loads: `packages` (story 238), workflow set-up,
- * which a group could hold alone between stories 296 and 322 and is Types and forms' now,
- * and `forms` (story 542), Types and forms' and Approvals' now.
+ * which a group could hold alone between stories 296 and 322, and `forms` (story 542).
+ * Story 854's are dropped by `droppedArea`, whichever way they are spelt, and said.
  */
-export const RETIRED_SECTIONS: ReadonlySet<string> = new Set(['packages', 'workflowSetup', 'forms'])
+export const RETIRED_SECTIONS: ReadonlySet<string> = new Set([
+  'packages',
+  'workflowSetup',
+  'forms',
+  ...Object.keys(DROPPED_AREAS),
+])
 
 /**
  * The places under Site (stories 385, 419): each a grant, and each needing Site too.
- * They are what a workspace holds; Approvals, which a workspace does not, is not one.
+ * They are what a workspace holds.
  */
-export const CONTENT_PLACES = ['pages', 'media', 'library', 'translation', 'types', 'code'] as const
+export const CONTENT_PLACES = ['pages', 'media', 'library', 'translation', 'code'] as const
 
 /** The places a group holds without holding Content, which no group may (story 385). Pure. */
 export function placesWithoutContent(sections: readonly string[]): ContentPlace[] {
@@ -88,7 +95,6 @@ export const PLACE_NAMES: Record<(typeof CONTENT_PLACES)[number], string> = {
   media: 'Media',
   library: 'Library',
   translation: 'Translation',
-  types: 'Types and forms',
   code: 'Code',
 }
 
@@ -122,6 +128,7 @@ export function toSectionAliases(
 ): Array<SectionAlias | ExtensionSectionAlias> {
   const seen = new Set<SectionAlias | ExtensionSectionAlias>()
   for (const stored of appAliases) {
+    if (droppedArea(stored)) continue
     const appAlias = currentArea(stored)
     const sectionAlias = STORED_ALIASES[appAlias] as SectionAlias | undefined
     if (sectionAlias) seen.add(sectionAlias)

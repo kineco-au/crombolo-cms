@@ -94,12 +94,11 @@ const APPROVED_IN_WORKSPACE: Readonly<Record<string, 'publish' | 'unpublish'>> =
 type Sections = readonly AppAlias[]
 
 const CONTENT: Sections = ['site']
-/** The places under Content (story 385): Pages, Structure and Code each a grant of its own. */
+/** The places under Site (story 385), each a grant of its own; Code is types and forms too (story 854). */
 const PAGES: Sections = ['pages']
-const STRUCTURE: Sections = ['types']
 const CODE: Sections = ['code']
 /** Blueprints are kept in the Library, and by whoever shapes the types (story 277). */
-const BLUEPRINTS: Sections = ['types', 'library']
+const BLUEPRINTS: Sections = ['code', 'library']
 const MEDIA: Sections = ['media']
 const SETTINGS: Sections = ['settings']
 const USERS: Sections = ['users']
@@ -113,7 +112,6 @@ const ANY_TREE: Sections = [
   'media',
   'users',
   'settings',
-  'types',
   'code',
   'members',
   'library',
@@ -123,11 +121,12 @@ const TREES: Record<string, Sections> = {
   document: ANY_TREE,
   media: ANY_TREE,
   element: ANY_TREE,
-  'document-type': STRUCTURE,
+  'document-type': CODE,
   'document-blueprint': BLUEPRINTS,
-  'data-type': STRUCTURE,
-  'media-type': STRUCTURE,
-  'member-type': ['types', 'members'],
+  // A member type's fields are chosen from them.
+  'data-type': ['code', 'members'],
+  'media-type': CODE,
+  'member-type': MEMBERS,
   template: ['code', 'site'],
   dictionary: ['translation', 'settings'],
   'partial-view': CODE,
@@ -145,12 +144,12 @@ const TREES: Record<string, Sections> = {
  */
 export const CHANGE_NEEDS = {
   /** Page, block and data types, and media types: a type is changed with its file. */
-  type: [STRUCTURE, CODE],
-  /** Member types are the site's settings, in `schema/` (story 540). */
-  memberType: [STRUCTURE],
+  type: [CODE],
+  /** Member types are the site's settings, in `schema/` (story 540), and Members' (story 854). */
+  memberType: [MEMBERS],
   /** Templates, shared code, stylesheets and scripts. */
   code: [CODE],
-  form: [STRUCTURE, CODE],
+  form: [CODE],
   /** Workflows are set in Settings, and are code (story 674). */
   workflow: [SETTINGS, CODE],
   language: [TRANSLATION],
@@ -224,7 +223,7 @@ export function sectionRequirements(operation: OperationInfo): Array<Sections | 
     case 'collection':
       return [second === 'media' ? MEDIA : PAGES]
     case 'filter':
-      if (second === 'data-type') return [['site', 'types']]
+      if (second === 'data-type') return [['site', 'code', 'members']]
       if (second === 'user' || second === 'user-group') return [USERS]
       if (second === 'member') return [MEMBERS]
       return []
@@ -237,34 +236,32 @@ export function sectionRequirements(operation: OperationInfo): Array<Sections | 
     case 'dynamic-root':
       return [CONTENT]
     case 'document-type':
-      if (second === 'folder') return [STRUCTURE]
-      if (third === 'blueprint') return [['site', 'library', 'types'], CONTENT]
-      // Story 501: a type is changed with its template and its file, so a write needs Code too.
-      if (write) return [['site', 'library', 'types'], ...CHANGE_NEEDS.type]
-      return typeAdmin ? [['site', 'library', 'types'], STRUCTURE] : [['site', 'library', 'types']]
+      if (second === 'folder') return [CODE]
+      if (third === 'blueprint') return [['site', 'library', 'code'], CONTENT]
+      if (write) return [['site', 'library', 'code'], ...CHANGE_NEEDS.type]
+      return typeAdmin ? [['site', 'library', 'code'], CODE] : [['site', 'library', 'code']]
     case 'document-blueprint':
       if (second === 'from-document' || third === 'scaffold') return [CONTENT]
       return [BLUEPRINTS]
     case 'data-type':
-      if (second === 'folder') return [STRUCTURE]
-      // Story 527: a data or media type is kept in `components/`, so a write needs Code too.
-      if (write) return [['site', 'library', 'media', 'members', 'types'], ...CHANGE_NEEDS.type]
+      if (second === 'folder') return [CODE]
+      if (write) return [['site', 'library', 'media', 'members', 'code'], ...CHANGE_NEEDS.type]
       return typeAdmin
-        ? [['site', 'library', 'media', 'members', 'types'], STRUCTURE]
-        : [['site', 'library', 'media', 'members', 'types']]
+        ? [['site', 'library', 'media', 'members', 'code'], CODE]
+        : [['site', 'library', 'media', 'members', 'code']]
     case 'media':
       return [MEDIA]
     case 'media-type':
-      if (second === 'folder') return [STRUCTURE]
-      if (write) return [['media', 'types'], ...CHANGE_NEEDS.type]
-      return typeAdmin ? [['media', 'types'], STRUCTURE] : [['media', 'types']]
+      if (second === 'folder') return [CODE]
+      if (write) return [['media', 'code'], ...CHANGE_NEEDS.type]
+      return typeAdmin ? [['media', 'code'], CODE] : [['media', 'code']]
     case 'member-type':
-      if (second === 'folder') return [STRUCTURE]
-      // Story 540: the site's settings, in `schema/`, opened from Settings: Structure, not Code.
-      if (write) return [['settings', 'types', 'members'], ...CHANGE_NEEDS.memberType]
+      if (second === 'folder') return [MEMBERS]
+      // Story 540: the site's settings, in `schema/`, not code: Members' to change (story 854).
+      if (write) return [['settings', 'code', 'members'], ...CHANGE_NEEDS.memberType]
       return typeAdmin
-        ? [['settings', 'types', 'members'], STRUCTURE]
-        : [['settings', 'types', 'members']]
+        ? [['settings', 'code', 'members'], MEMBERS]
+        : [['settings', 'code', 'members']]
     case 'member':
     case 'member-group':
       return [MEMBERS]

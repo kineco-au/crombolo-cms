@@ -30,7 +30,6 @@ export default class ApprovalsApprove extends BaseCommand {
     hold: Flags.boolean({ summary: 'hold it once approved, rather than publish it' }),
   }
   static override access = 'site' as const
-  static override section = 'site' as const
   static override spec = {
     effects: 'non_idempotent',
     cardinality: 'single',

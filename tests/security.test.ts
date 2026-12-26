@@ -153,11 +153,11 @@ describe('the media collection', () => {
   })
 
   test('a core section compares as its stored alias whichever name it arrived under', () => {
-    // Approvals is a core section whose manifest alias is not `Umb.`-prefixed, so
+    // Insights is a core section whose manifest alias is not `Umb.`-prefixed, so
     // stripping the prefix was never enough to match it.
-    expect(sectionKey('Crombolo.Section.Approvals')).toBe('approvals')
-    expect(sectionKey('approvals')).toBe('approvals')
-    expect(sectionKey('Crombolo.Section.Types')).toBe('types')
+    expect(sectionKey('Crombolo.Section.Insights')).toBe('insights')
+    expect(sectionKey('insights')).toBe('insights')
+    expect(sectionKey('Crombolo.Section.Code')).toBe('code')
     expect(sectionKey('Umb.Section.Content')).toBe('site')
     expect(sectionKey('Acme.Section.Design')).toBe('acme.section.design')
   })
