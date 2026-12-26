@@ -29,7 +29,7 @@ Found on 2026-12-26 by running the steps of `873` and `874` on a new site at 0.1
 - [x] `changes <id>` says how many files and pages the change holds, here and with `--profile`, with a test that reads the words.
 - [x] After an install, the message says what is so for that extension: live after a restart, or what else it waits for. It says nothing
       of screens running in a browser. The Marketplace and the command line say the same.
-- [ ] "Set up approvals" and its Spanish name no section that doesn't exist, and following the walkthroughs fails where a command leaves out
+- [x] "Set up approvals" and its Spanish name no section that doesn't exist, and following the walkthroughs fails where a command leaves out
       something the step gave it.
 - [x] "Yours to decide" is shown only to someone whose approval would be taken, in the Inbox and from the command line.
 - [x] Removing a field Main gained after the workspace opened is recorded, listed and asked for as any other removal is. The same is
