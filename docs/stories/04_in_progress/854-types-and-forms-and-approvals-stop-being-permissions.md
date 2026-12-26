@@ -82,9 +82,10 @@ request that neither their Inbox nor its count ever shows. And someone with it c
 - [x] The Inbox is shown to whoever has *Site*, may read form entries, or has a request that involves them.
 - [x] *Form entries* is a switch on the *Access* tab, with *See sensitive answers* below it when on, and *Approve, reject and
       delete* below that, which can't be ticked without it. Switching it off takes all three away.
-- [ ] Approving, rejecting, deleting and adding entries is refused to someone who may not see sensitive answers, saying so: in the
-      back office, from the command line, and on a live site looked at from another copy. Someone in *Editors* and in the
-      *Sensitive data* group has both, and may.
+- [x] Approving, rejecting, deleting and adding entries is refused to someone who may not see sensitive answers, saying so: in the
+      back office, from the command line, and on a live site looked at from another copy. On an
+      upgraded site someone in *Editors* and in the *Sensitive data* group had both, and still may until *Editors* is next
+      saved; a new site's *Editors* never hold reviewing.
 - [x] The upgrade takes reviewing from each group without sensitive answers and names it. A new site's *Editors* read only.
 - [x] `users groups new` and `update` refuse `form-entries:manage` without `form-entries:sensitive`, naming what is missing. A
       group file from before with one alone is read as reading only, and it is said.

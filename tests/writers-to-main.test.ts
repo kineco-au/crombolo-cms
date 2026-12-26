@@ -57,6 +57,7 @@ const BACK_OFFICE: Record<string, Hold | 'both' | string> = {
   'site-forms/*rest': 'files',
   'forms/*rest': 'files',
   'url-options': 'files',
+  'languages/*rest': 'both',
 }
 /** Those let through on a locked site, which write Main's content where it is not locked. */
 const BACK_OFFICE_ALLOWED: Record<string, Hold | 'both'> = {
@@ -71,6 +72,7 @@ const BACK_OFFICE_ALLOWED: Record<string, Hold | 'both'> = {
   'publishing/:action': 'both',
   'changes/*rest': 'both',
   'history/*rest': 'tree',
+  'media-history/*rest': 'tree',
   'approvals/*rest': 'both',
   'translation/*rest': 'tree',
 }

@@ -166,7 +166,7 @@ requests, only server-side and build-time front ends can call it.
 | `850` | A renamed member group keeps the pages it opens (0.115.0) | must | S | ready | — |
 | `853` | A user group says which permissions are for trusted people only (0.114.0) | should | S | backlog | 854, 855, 856, 857 |
 | `854` | Types and forms, and Approvals, stop being permissions (0.114.0) | should | L | in progress | — |
-| `856` | Releases says who creates and schedules a release (0.114.0) | should | S | ready | — |
+| `856` | Releases says who creates and schedules a release (0.114.0) | should | S | in progress | — |
 
 ### Epic J — Forms
 
