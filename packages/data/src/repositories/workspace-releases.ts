@@ -204,7 +204,7 @@ export class WorkspaceReleaseRepository {
     return (await this.#read(rows))[0]
   }
 
-  /** Those open, by name; or those published, newest first, the latest `limit`. */
+  /** Whether any release is open. */
   async anyOpen(): Promise<boolean> {
     const one = await this.#db.q
       .selectFrom('workspace_release')
@@ -215,6 +215,7 @@ export class WorkspaceReleaseRepository {
     return one !== undefined
   }
 
+  /** Those open, by name; or those published, newest first, the latest `limit`. */
   async list(state: 'open' | 'published', limit = 100): Promise<WorkspaceRelease[]> {
     const from = this.#db.q.selectFrom('workspace_release').selectAll().where('state', '=', state)
     return this.#read(
