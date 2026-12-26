@@ -349,7 +349,7 @@ locked where the code is locked. The stories record decisions to settle before e
 |---|---|---|---|---|---|
 | `506` | A type imported with several templates keeps one | should | S | abandoned | superseded by 498, 508 |
 | `512` | A big site's content checked by the compiler | could | M | backlog | 504, 373 |
-| `903` | A data type that is deleted is gone from every list (0.116.0) | must | M | backlog | 892 |
+| `903` | A type or data type that is deleted is gone from every list (0.116.0) | must | M | backlog | 892 |
 | `904` | A block type composed of another stops no workspace (0.116.0) | must | S | backlog | 892 |
 
 ### Epic U — The Components tab

@@ -22,6 +22,7 @@ Decided: what makes something that should be reviewed is taken by the workspace;
 
 - [ ] A test goes through every operation a workspace refuses, with the setting on and with a workflow covering its kind, and shows which have no place first. One added later to neither list fails it.
 - [ ] In a workspace a Library item is copied as a page is, and a type is copied, imported, and given its template. Each is published, undone and discarded as one made there.
+- [ ] A page type made in a workspace is given its template there, by either way of making one (`POST /template` answers *There is no page type* today), so a new kind of page takes one publish.
 - [ ] Main takes directly, whatever the setting or a workflow says: making, renaming, moving and deleting folders, and moving a type in its tree. Who may do each is unchanged, and it is recorded.
 - [ ] A folder that is not empty is not a way past the rule: one that would take items with it, to the bin or for good, is refused as those items are.
 - [ ] The back office offers each action only where it is taken, and says nothing that sends a person to a place that refuses.
