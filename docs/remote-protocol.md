@@ -737,7 +737,7 @@ the workspace header.
 
 - `GET <api>/environments/{id}/synonyms` → `{ takes: false }` where site search takes none, else
   `{ takes, answering, locked, languages, items }`, an item being `{ id, words, culture }` with a
-  `culture` of `null` for every language.
+  `culture` of `null` for every language. `languages` are the workspace's with its header, and the only ones taken (story `910`).
 - `POST` adds a group from `{ words, culture }`; `PUT …/synonyms/{id}` changes one; `DELETE` removes it.
   Each answers the group, and is in the audit log.
 - `GET …/synonyms/check` → `{ provider, same, missing, extra }`: the groups the search service does not

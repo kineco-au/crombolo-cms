@@ -324,6 +324,13 @@ point at `docs/stories/`.
   comparing versions, in a change sent to another site, and in one whose work is reopened as a workspace. `crombolo content history show`
   gives the name in each language, and `names` in its JSON. Rolling back always restored the right name, and still does. No migration.
 
+- **Synonyms are written for a language the workspace adds (910).** In a workspace, synonyms were taken only for Main's languages:
+  one the workspace adds was refused, and one it removes still offered. They go by the workspace's own now, in *Settings* →
+  *Search*, over the API and with `crombolo synonyms --workspace`. A publish that would leave synonyms for a language Main won't have
+  names them and asks first. No migration. `docs/search.md`, "Synonyms".
+
+  *Upgrading:* a publish or an apply run by a script that would leave some stops until it accepts `synonyms-without-language`.
+
 ### Security
 
 - **Someone limited to some languages is held to them when they name none (887).** Their groups' languages were checked only

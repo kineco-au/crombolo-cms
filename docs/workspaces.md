@@ -727,6 +727,8 @@ and the workspace is kept.
   - Anything it holds has to be accepted (`language-values-dropped`), said with its counts. What is accepted as the
     workspace is sent, approved or scheduled carries `seen`, which stands for all the language holds, so a value written in it
     since asks again. One with nothing in it goes with nothing asked.
+  - Its synonyms stay, as when one is deleted in Main, and are named to be accepted
+    ([Synonyms](search.md#synonyms), story `910`).
   - Refused as in Main: the default, unless the workspace began with it so and chose another, one another falls back to, and
     one that another workspace sent for approval or scheduled has changes in. The language's row is locked as the publish plans, so nothing is written in it meanwhile.
   - An administrator alone publishes one that holds anything. Someone limited to languages does not publish one outside theirs.

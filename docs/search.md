@@ -436,6 +436,10 @@ them is shown.
   `settings/synonyms.jsonl`, so a workspace holds its own until it is published, a change carries them,
   and a site whose content is locked refuses them ([`changes.md`](changes.md#settings-in-a-change-story-544)).
   Two sides putting one word in different groups is a conflict.
+- **In a workspace** a group is for a language the workspace has, one it adds included, and not one it removes (story
+  `910`). Deleting a language leaves its synonyms, which come back into use with it. A publish that would leave some for a
+  language Main won't have names them, and goes ahead once that is accepted (`synonyms-without-language:<iso>`); change or
+  remove them in the workspace and nothing is asked.
 - **When they apply.** Main's are sent to the provider within seconds of a change, by the node that
   runs the jobs; all of them again as it starts and every hour. Changes made while the service is
   down are sent when it is back. `crombolo synonyms check` says what the service holds that differs, and
