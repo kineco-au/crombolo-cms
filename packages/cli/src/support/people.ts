@@ -15,6 +15,7 @@ import {
   WorkspacesNeedNewOwner,
 } from '@crombolo/api-management'
 import { AuthStore } from '@crombolo/auth'
+import { KNOWN_PERMISSIONS, ROOT_ACCESS } from '@crombolo/core'
 import {
   type Db,
   SUPER_USER_KEY,
@@ -57,6 +58,15 @@ const principal = (id: string): Principal =>
     allowedSections: [],
     permissions: [],
     groupKeys: [],
+    groups: [
+      { key: 'admin', alias: 'admin', defaults: [...KNOWN_PERMISSIONS], granular: new Map() },
+    ],
+    startNodes: {
+      document: ROOT_ACCESS,
+      media: ROOT_ACCESS,
+      element: ROOT_ACCESS,
+      blueprint: ROOT_ACCESS,
+    },
     hasAccessToAllLanguages: true,
     languages: [],
   }) as unknown as Principal

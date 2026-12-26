@@ -47,12 +47,13 @@ import { resolveItem } from './tree.ts'
 
 export type { MemberDetail, MemberGroupInfo, MemberSummary, PageAccess }
 
-const group = (alias: string) => ({ key: alias, alias, defaults: [], granular: new Map() })
-
 /** The command line with nobody signed in: it sees and changes every value, sensitive ones too. */
 const COMMAND_LINE = {
   ...OPERATOR,
-  groups: [group('admin'), group('sensitiveData')],
+  groups: [
+    ...OPERATOR.groups,
+    { key: 'sensitiveData', alias: 'sensitiveData', defaults: [], granular: new Map() },
+  ],
 } as unknown as Principal
 
 export interface MemberSite {

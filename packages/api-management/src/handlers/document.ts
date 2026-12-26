@@ -191,13 +191,17 @@ export function toSaveDocument(key: string, body: Record<string, unknown>): Save
 }
 
 /** Cultures named in a publish request; an empty list means every culture. */
+/** Languages as sent: `null` is an item that does not vary, and names none. */
+const namedCultures = (sent: readonly unknown[]): string[] | null => {
+  const named = sent.filter((c): c is string => typeof c === 'string' && c.length > 0)
+  return named.length === 0 && sent.length > 0 ? null : named
+}
+
 function readCultures(body: unknown): string[] | null {
   if (!body || typeof body !== 'object') return null
   const record = body as Record<string, unknown>
-  if (Array.isArray(record.culturesToPublish)) {
-    return (record.culturesToPublish as unknown[]).map(String)
-  }
-  if (Array.isArray(record.cultures)) return (record.cultures as unknown[]).map(String)
+  if (Array.isArray(record.culturesToPublish)) return namedCultures(record.culturesToPublish)
+  if (Array.isArray(record.cultures)) return namedCultures(record.cultures)
   if (Array.isArray(record.publishSchedules)) {
     const cultures = (record.publishSchedules as Array<Record<string, unknown>>)
       .map((schedule) => schedule.culture)
@@ -462,7 +466,7 @@ export function registerDocumentHandlers(
     if (!(await port.byKey(key)))
       return problemResponse(notFound('The document could not be found'))
     const input = toSaveDocument(key, body)
-    const cultures = Array.isArray(body.cultures) ? (body.cultures as unknown[]).map(String) : null
+    const cultures = Array.isArray(body.cultures) ? namedCultures(body.cultures) : null
     const errors = await port.validate(input, cultures)
     if (errors.length > 0) return problemResponse(validationProblem(errors, input.values))
     return new Response(null, { status: 200 })
@@ -874,11 +878,11 @@ export function registerDocumentHandlers(
   router.handle('PutDocumentByIdPublishWithDescendants', async (ctx) => {
     const key = ctx.params.id as string
     const body = await readBody(ctx)
-    const cultures = Array.isArray(body.cultures) ? (body.cultures as unknown[]).map(String) : []
+    const cultures = Array.isArray(body.cultures) ? namedCultures(body.cultures) : null
     const result = await operations.publishBranch(
       actorOf(ctx),
       key,
-      cultures.length > 0 ? cultures : null,
+      cultures?.length ? cultures : null,
       body.includeUnpublishedDescendants === true,
     )
     if (!result.ok)

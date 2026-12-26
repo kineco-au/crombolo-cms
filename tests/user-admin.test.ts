@@ -34,6 +34,7 @@ import {
   UserAdminError,
   type UserPorts,
 } from '@crombolo/server'
+import { OPERATOR } from '../packages/cli/src/support/people.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
@@ -114,13 +115,6 @@ async function site(declaredGroups?: Declared) {
   }
   return { h, db, ports, key, user, page }
 }
-
-const OPERATOR = {
-  id: '00000000-0000-4000-8000-0000000c1c1e',
-  name: 'The command line',
-  isAdmin: true,
-  groupKeys: [],
-} as unknown as Principal
 
 const person = (id: string, groupKeys: string[], isAdmin = false) =>
   ({ id, name: 'Someone', isAdmin, groupKeys }) as unknown as Principal

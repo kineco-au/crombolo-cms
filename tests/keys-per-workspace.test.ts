@@ -79,7 +79,10 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
     count: 15,
     why: 'types; whether a parent is a File or a Product catalogue, which its own type key says alike in every copy',
   },
-  'packages/data/src/repositories/data-types.ts': { count: 3, why: 'data types' },
+  'packages/data/src/repositories/data-types.ts': {
+    count: 4,
+    why: "data types; a property by key, Main's or the workspace's own",
+  },
   'packages/data/src/rejection-notes.ts': {
     count: 1,
     why: "a rejected page: the workspace's own copy, else Main's",
@@ -106,8 +109,8 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
     why: 'members are never workspace-made',
   },
   'packages/data/src/repositories/nodes.ts': {
-    count: 7,
-    why: 'byKey and byKeys rank by scope; children hide Main copies; types by key',
+    count: 8,
+    why: 'byKey and byKeys rank by scope; children and siblings hide Main copies; types by key',
   },
   'packages/data/src/repositories/public-access.ts': { count: 2, why: "Main's first" },
   'packages/data/src/repositories/references.ts': { count: 3, why: "Main's first" },

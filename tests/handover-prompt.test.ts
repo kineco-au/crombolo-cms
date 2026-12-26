@@ -172,7 +172,7 @@ describe('a workspace handed over, in the Inbox (story 682)', () => {
     expect(rowOf(item)).toEqual({
       title: 'Spring campaign',
       says: 'From Priya Nair',
-      who: 'Ada King',
+      who: { key: 'a1', name: 'Ada King' },
     })
     expect(stateTag(item)).toEqual(['warning', 'Unread'])
     expect(stateTag({ ...item, state: 'read' })).toEqual(['default', 'Read'])
@@ -201,7 +201,7 @@ describe('a publish without approval, in the Inbox (story 672)', () => {
     expect(rowOf(item)).toEqual({
       title: 'Recall notice',
       says: 'Legal review. Product recall',
-      who: 'Ada King',
+      who: { key: 'a1', name: 'Ada King' },
     })
     expect(stateTag(item)).toEqual(['warning', 'Unread'])
     expect(stateTag({ ...item, state: 'read' })).toEqual(['default', 'Read'])
