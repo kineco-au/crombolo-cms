@@ -1,5 +1,5 @@
 import { BaseCommand } from '../../base.ts'
-import { appliedFields, applyDomains } from '../../support/domains.ts'
+import { appliedFields, applyDomains, needDomains } from '../../support/domains.ts'
 import { siteConfig } from '../../support/site.ts'
 
 export default class DomainsApply extends BaseCommand {
@@ -10,7 +10,7 @@ export default class DomainsApply extends BaseCommand {
     entityType: 'Domain',
   } as const
   static override access = 'site' as const
-  static override section = 'site' as const
+  static override section = 'pages' as const
   static override spec = {
     effects: 'idempotent',
     cardinality: 'bounded',
@@ -20,6 +20,8 @@ export default class DomainsApply extends BaseCommand {
 
   async run() {
     await this.parse(DomainsApply)
-    return applyDomains(this, await siteConfig())
+    const config = await siteConfig()
+    await needDomains(config, 'apply')
+    return applyDomains(this, config)
   }
 }

@@ -56,13 +56,12 @@ import {
   nodePlaces,
   ReferenceRepository,
   type ReferencingNode,
-  resolveNodeRef,
   ruleOf,
   SETTINGS_MEDIA_ACCESS_FILE,
   WorkspaceFileRepository,
 } from '@crombolo/data'
 import { createMediaPort } from './adapters/media.ts'
-import { reachOf } from './content-commands/reach.ts'
+import { reachOf, resolveWithin } from './content-commands/reach.ts'
 import { type KeyedItem, readKeyedLines, writeKeyedLines } from './keyed-lines.ts'
 import type { MediaFileStore } from './media-files.ts'
 import { FILE_PROPERTIES } from './seed/media-files.ts'
@@ -141,7 +140,8 @@ export async function mediaNode(
   ref: string,
   workspace?: number,
 ): Promise<NodeRow> {
-  const resolved = await resolveNodeRef(db, [ObjectTypes.Media], ref, workspace)
+  const principal = mediaPrincipal(actor)
+  const resolved = await resolveWithin(db, principal, [ObjectTypes.Media], ref, workspace)
   if (!resolved.ok) throw new MediaLibraryError('not_found', describeRefFailure(ref, resolved))
   const node = resolved.node
   if (!isOfType(node, ObjectTypes.Media, workspace))
@@ -152,7 +152,6 @@ export async function mediaNode(
       `"${ref}" is in the recycle bin.`,
       '`crombolo recycle-bin restore` brings it back.',
     )
-  const principal = mediaPrincipal(actor)
   if (principal && !(await maySeeMedia(db, principal, node, workspace)))
     throw new MediaLibraryError('forbidden', `You may not see "${ref}".`)
   return node
@@ -393,24 +392,33 @@ const REFERENCE_SECTIONS: Partial<Record<Reference['kind'], Parameters<typeof ha
   member: 'members',
 }
 
-/** Those of the items found that a person may open, each where the workspace has it, or its own where it is one's. */
-async function openable(
+/** Of these nodes, the ids of those a person may open, each where the workspace has it, or its own where it is one's. */
+export async function openableNodes(
+  db: Db,
+  person: Principal,
+  nodes: readonly NodeRow[],
+  workspace?: number,
+): Promise<ReadonlySet<number>> {
+  const theirs = nodes.filter((node) => {
+    const section = REFERENCE_SECTIONS[KINDS[node.objectType ?? ''] ?? 'other']
+    return !section || hasSection(person, section)
+  })
+  const out = new Set<number>()
+  for (const [place, some] of Map.groupBy(theirs, (node) => node.workspaceId ?? workspace))
+    for (const id of await reachOf(db, person, place).among(some)) out.add(id)
+  return out
+}
+
+/** Those of the items found that a person may open. */
+export async function openable(
   db: Db,
   person: Principal,
   found: readonly ReferencingNode[],
   workspace?: number,
-) {
+): Promise<ReferencingNode[]> {
   const rows = await new NodeRepository(db).byIds(found.map((ref) => ref.id))
-  const byId = new Map(rows.map((row) => [row.id, row]))
-  const out: ReferencingNode[] = []
-  for (const ref of found) {
-    const node = byId.get(ref.id)
-    if (!node) continue
-    const section = REFERENCE_SECTIONS[KINDS[node.objectType ?? ''] ?? 'other']
-    if (section && !hasSection(person, section)) continue
-    if (await reachOf(db, person, node.workspaceId ?? workspace).holds(node)) out.push(ref)
-  }
-  return out
+  const theirs = await openableNodes(db, person, rows, workspace)
+  return found.filter((ref) => theirs.has(ref.id))
 }
 
 /**

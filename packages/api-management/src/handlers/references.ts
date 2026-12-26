@@ -24,14 +24,18 @@ export function registerReferenceHandlers(
   handle(`Get${area}ByIdReferencedBy`, async (ctx) => {
     const page = paging(ctx)
     if (!page.ok) return problemResponse(invalidSkipTake())
-    const result = await port.referencedBy(ctx.params.id as string, page.value)
+    const result = await port.referencedBy(ctx.params.id as string, page.value, ctx.principal)
     return Response.json(paged(result.items, result.total))
   })
 
   handle(`Get${area}ByIdReferencedDescendants`, async (ctx) => {
     const page = paging(ctx)
     if (!page.ok) return problemResponse(invalidSkipTake())
-    const result = await port.referencedDescendants(ctx.params.id as string, page.value)
+    const result = await port.referencedDescendants(
+      ctx.params.id as string,
+      page.value,
+      ctx.principal,
+    )
     return Response.json(paged(result.items, result.total))
   })
 

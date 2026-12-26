@@ -544,6 +544,7 @@ describe('domains list', () => {
       culture: string | null
     }>
     bound: Array<{ node: string; host: string; culture: string | null }>
+    hidden: number
   }
 
   test('shows what the file declares, what each comes to here, and what is bound', async () => {
@@ -573,6 +574,7 @@ describe('domains list', () => {
         },
       ],
       bound: [{ node: 'Home', host: 'home.example', culture: 'en-US' }],
+      hidden: 0,
     })
     const text = cli(here, ['domains', 'list'])
     expect(text.out).toContain(`${SITE_HOST}/shop  (SITE_HOST not set here)`)
@@ -588,7 +590,7 @@ describe('domains list', () => {
     expect(run.code, run.err).toBe(0)
     expect(run.out).toContain('No domains.ts; nothing is deployed from a file here.')
     const listed = JSON.parse(cli(here, ['domains', 'list', '-o', 'json']).out) as Listed
-    expect(listed).toEqual({ file: [], bound: [] })
+    expect(listed).toEqual({ file: [], bound: [], hidden: 0 })
   }, 60_000)
 
   test('warns of an entry the file gets wrong, and lists the rest', async () => {

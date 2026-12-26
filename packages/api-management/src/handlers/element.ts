@@ -449,7 +449,11 @@ export function registerElementHandlers(
     handle('GetElementFolderByIdReferencedDescendants', async (ctx) => {
       const page = paging(ctx)
       if (!page) return problemResponse(invalidSkipTake())
-      const result = await references.referencedDescendants(ctx.params.id as string, page)
+      const result = await references.referencedDescendants(
+        ctx.params.id as string,
+        page,
+        ctx.principal,
+      )
       return Response.json({ total: result.total, items: result.items })
     })
 

@@ -10128,6 +10128,11 @@
               }
             ]
           }
+        },
+        {
+          "name": "hidden",
+          "type": "integer",
+          "description": "how many more pages have host names, which you may not open"
         }
       ],
       "errors": ["usage", "internal"]

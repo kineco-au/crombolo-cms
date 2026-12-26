@@ -1,7 +1,7 @@
 import { undoDomainsFile } from '@crombolo/server'
 import { BaseCommand } from '../../base.ts'
 import { here } from '../../support/describe.ts'
-import { appliedFields, applyDomains } from '../../support/domains.ts'
+import { appliedFields, applyDomains, needDomains } from '../../support/domains.ts'
 import { siteConfig } from '../../support/site.ts'
 
 export default class DomainsUndo extends BaseCommand {
@@ -12,7 +12,7 @@ export default class DomainsUndo extends BaseCommand {
     entityType: 'Domain',
   } as const
   static override access = 'site' as const
-  static override section = 'site' as const
+  static override section = 'pages' as const
   static override spec = {
     effects: 'non_idempotent',
     cardinality: 'bounded',
@@ -23,6 +23,7 @@ export default class DomainsUndo extends BaseCommand {
   async run() {
     await this.parse(DomainsUndo)
     const config = await siteConfig()
+    await needDomains(config, 'undo')
     const undone = await undoDomainsFile(config.siteDir)
     if (!undone.ok) this.fail('not_found', undone.message ?? 'There is nothing to undo.')
     this.say(`  restored ${here(undone.file)}`)

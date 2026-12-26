@@ -14,6 +14,8 @@
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
+import type { Principal } from '@crombolo/api-management/domain'
+import { mayAt, WRITE_VERBS } from '@crombolo/content'
 import { ObjectTypes } from '@crombolo/core'
 import {
   appendCacheInstruction,
@@ -25,10 +27,11 @@ import {
   LanguageRepository,
   NodeRepository,
   type NodeRow,
-  resolveNodeRef,
+  nodePlaces,
 } from '@crombolo/data'
 import { readSetupDefinition, type SchemaProblem, setupText } from '@crombolo/schema'
 import { writeFileAtomic } from './atomic-write.ts'
+import { reachOf, resolveWithin } from './content-commands/reach.ts'
 
 /** The site's domains file, beside `schema/` (story 502). */
 export const DOMAINS_TS_FILE = 'domains.ts'
@@ -260,24 +263,34 @@ export function replaceNodeDeclarations(
  *
  * `/` is what a visitor types, and on a site with one root it is unambiguous —
  * but a hostname binds to a *node*, so with several roots it is refused with
- * their names rather than guessed at.
+ * their names rather than guessed at. With a person, only a page they may open
+ * is found, and only the names they may be told are given.
  */
 export async function resolveDomainNode(
   db: Db,
   ref: string,
+  person?: Principal,
 ): Promise<{ ok: true; node: NodeRow } | { ok: false; message: string }> {
   if (ref.trim() === '/') {
     const roots = (await new DocumentRepository(db).children(null, 0, 50)).items
     const first = roots[0]
     if (!first) return { ok: false, message: 'this site has no pages at the root' }
-    if (roots.length > 1)
+    const reach = reachOf(db, person)
+    if (roots.length > 1) {
+      const told: NodeRow[] = []
+      for (const root of roots) if (await reach.names(root)) told.push(root)
       return {
         ok: false,
-        message: `"/" matches ${roots.length} root pages (${roots.map((r) => r.text).join(', ')}) — name one`,
+        message:
+          told.length > 0
+            ? `"/" matches ${told.length === roots.length ? roots.length : 'several'} root pages (${told.map((r) => r.text).join(', ')}) — name one`
+            : 'name a page: "/" matches several root pages',
       }
+    }
+    if (!(await reach.holds(first))) return { ok: false, message: 'you may not open the root page' }
     return { ok: true, node: first }
   }
-  const resolved = await resolveNodeRef(db, [ObjectTypes.Document], ref)
+  const resolved = await resolveWithin(db, person, [ObjectTypes.Document], ref)
   return resolved.ok
     ? { ok: true, node: resolved.node }
     : { ok: false, message: describeRefFailure(ref, resolved) }
@@ -289,6 +302,60 @@ export function readDomainsFile(siteDir: string): DomainsFileResult | undefined 
   return parseDomainsDefinition(file, readFileSync(file, 'utf8'))
 }
 
+/** Why this person may not change these pages' host names, or undefined where they may. */
+export async function domainsRefusal(
+  db: Db,
+  person: Principal | undefined,
+  /** The pages, or every one there is. */
+  pages: readonly NodeRow[] | 'all',
+): Promise<string | undefined> {
+  if (!person) return undefined
+  const verbs = WRITE_VERBS.domains
+  if (pages === 'all')
+    return mayAt(person, verbs, 'root')
+      ? undefined
+      : 'This needs the permission Culture and hostnames on every page.'
+  const places = await nodePlaces(db, pages)
+  return pages.every((page) => {
+    const place = places.get(page.id)
+    return place !== undefined && mayAt(person, verbs, place.chain, place.trashed)
+  })
+    ? undefined
+    : 'Changing host names here needs the permission Culture and hostnames.'
+}
+
+/** Why this person may not put the last file back: it changes a page they may not. */
+export async function undoRefusal(
+  db: Db,
+  siteDir: string,
+  person: Principal | undefined,
+): Promise<string | undefined> {
+  const file = domainsFilePath(siteDir)
+  if (!person || !existsSync(backupOf(file))) return undefined
+  const entries = (path: string, source: string) =>
+    source.trim() ? parseDomainsDefinition(path, source).declarations : []
+  const said = (declaration: DomainDeclaration) => JSON.stringify(declaration)
+  const now = existsSync(file) ? entries(file, readFileSync(file, 'utf8')) : []
+  const before = entries(file, readFileSync(backupOf(file), 'utf8'))
+  const [has, had] = [now, before].map((list) => new Set(list.map(said))) as [
+    Set<string>,
+    Set<string>,
+  ]
+  const changed = [
+    ...now.filter((d) => !had.has(said(d))),
+    ...before.filter((d) => !has.has(said(d))),
+  ]
+  const pages: NodeRow[] = []
+  for (const node of new Set(changed.map((declaration) => declaration.node))) {
+    const found = await resolveDomainNode(db, node)
+    if (!found.ok) return domainsRefusal(db, person, 'all')
+    pages.push(found.node)
+  }
+  return (await domainsRefusal(db, person, pages))
+    ? 'Going back needs the permission Culture and hostnames on every page it changes.'
+    : undefined
+}
+
 /**
  * Converges the `domain` table onto the file.
  *
@@ -296,11 +363,13 @@ export function readDomainsFile(siteDir: string): DomainsFileResult | undefined 
  * the backoffice's dialog replaces it: stating a node's hostnames says what
  * they are. Nodes the file does not name keep nothing — the file is the truth,
  * so a binding it dropped goes — but a site with no file at all is untouched.
+ * What is reported names only the pages `person` may open.
  */
 export async function syncDomainsFile(
   db: Db,
   siteDir: string,
   env: Record<string, string | undefined> = Bun.env,
+  person?: Principal,
 ): Promise<DomainsSyncReport> {
   const read = readDomainsFile(siteDir)
   if (!read) return { action: 'absent', applied: [], removed: 0, problems: [] }
@@ -325,10 +394,14 @@ export async function syncDomainsFile(
   const boundBefore = bindingsOf(await domains.all())
   const kept = new Set<number>()
   const namedBy = new Map<number, string>()
+  const reach = reachOf(db, person)
   for (const [node, declarations] of byNode) {
     const resolved = await resolveDomainNode(db, node)
+    const told = resolved.ok ? await reach.holds(resolved.node) : !person
+    const problem = (said: string) =>
+      problems.push(told ? said : 'a page you may not open: its host names could not be applied')
     if (!resolved.ok) {
-      problems.push(resolved.message)
+      problem(resolved.message)
       continue
     }
     // `/` and `/Home` can be the same page. Each group replaces that page's
@@ -336,7 +409,7 @@ export async function syncDomainsFile(
     // earlier one's hostnames are gone with nothing having said so.
     const already = namedBy.get(resolved.node.id)
     if (already !== undefined) {
-      problems.push(`${node}: the same page as "${already}" — name it once`)
+      problem(`${node}: the same page as "${already}" — name it once`)
       continue
     }
     namedBy.set(resolved.node.id, node)
@@ -351,7 +424,7 @@ export async function syncDomainsFile(
         // Skipped rather than bound to a half-interpolated name: a hostname
         // built from an unset variable would answer for nobody and hide the
         // mistake. The site still starts; the problem is reported.
-        problems.push(
+        problem(
           `${node}: ${declaration.host} is not applied — ${host.missing.join(', ')} ${host.missing.length === 1 ? 'is' : 'are'} not set in this environment`,
         )
         continue
@@ -362,12 +435,12 @@ export async function syncDomainsFile(
 
     const result = await domains.setForNode(resolved.node.id, { defaultIsoCode, domains: hosts })
     if (result.status !== 'ok') {
-      problems.push(`${node}: ${describeSetFailure(result)}`)
+      problem(`${node}: ${describeSetFailure(result)}`)
       continue
     }
     // Only once it is in the database: reporting a binding that was refused is
     // how a hostname that is not serving anything looks like one that is.
-    applied.push(...wanted)
+    if (told) applied.push(...wanted)
     kept.add(resolved.node.id)
   }
 

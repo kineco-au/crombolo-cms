@@ -40,6 +40,7 @@ import {
 } from '../ports.ts'
 import type { DocumentPort, PortFailure, SaveDocument } from '../ports-content.ts'
 import type { ManagementApiRouter, RequestContext } from '../router.ts'
+import { isWithheld } from '../withheld.ts'
 import { created, paging } from './content-type.ts'
 import { itemFlags, variantFlags, WORKSPACE_CHANGED } from './flags.ts'
 import {
@@ -121,6 +122,20 @@ function toDocumentItemResponse(item: DocumentTreeItem) {
     flags: itemFlags(item.variants),
   }
 }
+
+/** What stands for a page the person may not open, where the client asks for its name. */
+const withheldDocumentItem = (id: string) => ({
+  id,
+  isTrashed: false,
+  isProtected: false,
+  hasChildren: false,
+  parent: null,
+  documentType: { id, icon: 'icon-lock', collection: null },
+  variants: [
+    { id, name: 'A page you may not open', culture: null, state: 'Published' as const, flags: [] },
+  ],
+  flags: [],
+})
 
 function toRecycleBinItemResponse(item: DocumentTreeItem) {
   return {
@@ -1091,8 +1106,12 @@ export function registerDocumentHandlers(
   })
 
   router.handle('GetItemDocument', async (ctx) => {
-    const items = await port.documentItems(ctx.url.searchParams.getAll('id'))
-    return Response.json(items.map(toDocumentItemResponse))
+    const ids = ctx.url.searchParams.getAll('id')
+    const items = await port.documentItems(ids.filter((id) => !isWithheld(id)))
+    return Response.json([
+      ...items.map(toDocumentItemResponse),
+      ...ids.filter(isWithheld).map(withheldDocumentItem),
+    ])
   })
 
   /** The page's history, from its versions: who saved, published or rolled back, and when. */

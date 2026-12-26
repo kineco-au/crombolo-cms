@@ -6650,6 +6650,7 @@ crombolo domains list
   - `node` (string)
   - `host` (string)
   - `culture` (string)
+- `hidden` (integer)
 
 **Fails with:** `usage`, `internal`.
 

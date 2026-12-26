@@ -572,15 +572,23 @@ export interface MediaPort {
   folderTypes(): Promise<Array<{ key: string; name: string; icon: string }>>
 }
 
-/** What refers to a document, media item or member — the Info tab's list. */
+/**
+ * What refers to a document, media item or member — the Info tab's list. What `person` may not
+ * open is counted, and stands there without its name.
+ */
 export interface ReferencePort {
   /** What refers to anything of this kind in the recycle bin, as the empty-bin dialog asks. */
   recycleBinReferencedBy?(
     area: 'Document' | 'Media' | 'Element',
     paging: SkipTake,
+    person?: Principal,
   ): Promise<Page<unknown>>
-  referencedBy(key: string, paging: SkipTake): Promise<Page<unknown>>
-  referencedDescendants(key: string, paging: SkipTake): Promise<Page<{ id: string }>>
+  referencedBy(key: string, paging: SkipTake, person?: Principal): Promise<Page<unknown>>
+  referencedDescendants(
+    key: string,
+    paging: SkipTake,
+    person?: Principal,
+  ): Promise<Page<{ id: string }>>
   areReferenced(keys: readonly string[], paging: SkipTake): Promise<Page<{ id: string }>>
 }
 

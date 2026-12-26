@@ -1499,7 +1499,8 @@ half-built name that answers for nobody. A culture may be left out, and the
 hostname then serves the site's default one.
 
 A save from the dialog or `crombolo domains set` changes it where it differs, keeping
-its comments, and keeps what it replaced as `domains.ts.bak`.
+its comments, and keeps what it replaced as `domains.ts.bak`. Signed in, the commands keep to the
+pages you may open ([operations.md](operations.md), "What you may read").
 
 **The file is the truth.** Boot converges the `domain` table onto it, so
 deleting an entry unbinds that hostname — the same bargain

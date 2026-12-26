@@ -3,9 +3,13 @@
  * `$type`, so a referencing node becomes a document, a media item, or the
  * default shape when it is neither.
  */
-import type { ReferencePort } from '@crombolo/api-management/domain'
+import { type Principal, type ReferencePort, withWithheld } from '@crombolo/api-management/domain'
 import { ObjectTypes } from '@crombolo/core'
-import { type Db, ReferenceRepository, type ReferencingNode } from '@crombolo/data'
+import { type Db, NodeRepository, ReferenceRepository, type ReferencingNode } from '@crombolo/data'
+import { openable, openableNodes } from '../media-library.ts'
+import { currentWorkspace } from '../workspaces.ts'
+
+const ALL = Number.MAX_SAFE_INTEGER
 
 function toReference(node: ReferencingNode): unknown {
   const type = {
@@ -48,29 +52,51 @@ function toReference(node: ReferencingNode): unknown {
   }
 }
 
+const withheld = (id: string) => ({
+  $type: 'DefaultReferenceResponseModel',
+  id,
+  name: 'An item you may not open',
+  type: null,
+  icon: 'icon-lock',
+})
+
 export function createReferencePort(db: Db): ReferencePort {
   const references = new ReferenceRepository(db)
+  const shown = async (
+    found: (skip: number, take: number) => Promise<{ total: number; items: ReferencingNode[] }>,
+    paging: { skip: number; take: number },
+    person: Principal | undefined,
+  ) => {
+    if (!person) {
+      const { total, items } = await found(paging.skip, paging.take)
+      return { total, items: items.map(toReference) }
+    }
+    const { total, items } = await found(0, ALL)
+    const theirs = await openable(db, person, items, currentWorkspace()?.id)
+    return withWithheld(theirs, total, paging, toReference, withheld)
+  }
   const binTypes = {
     Document: ObjectTypes.Document,
     Media: ObjectTypes.Media,
     Element: ObjectTypes.Element,
   } as const
   return {
-    async recycleBinReferencedBy(area, paging) {
-      const result = await references.referencingRecycleBin(
-        binTypes[area],
-        paging.skip,
-        paging.take,
-      )
-      return { total: result.total, items: result.items.map(toReference) }
-    },
-    async referencedBy(key, paging) {
-      const result = await references.referencedBy(key, paging.skip, paging.take)
-      return { total: result.total, items: result.items.map(toReference) }
-    },
-    async referencedDescendants(key, paging) {
-      const result = await references.referencedDescendants(key, paging.skip, paging.take)
-      return { total: result.total, items: result.items.map((id) => ({ id })) }
+    recycleBinReferencedBy: (area, paging, person) =>
+      shown(
+        (skip, take) => references.referencingRecycleBin(binTypes[area], skip, take),
+        paging,
+        person,
+      ),
+    referencedBy: (key, paging, person) =>
+      shown((skip, take) => references.referencedBy(key, skip, take), paging, person),
+    async referencedDescendants(key, paging, person) {
+      const { total, items } = await references.referencedDescendants(key, 0, ALL)
+      const workspace = currentWorkspace()?.id
+      const rows = person ? await new NodeRepository(db, { workspace }).byKeys(items) : []
+      const may = person && (await openableNodes(db, person, rows, workspace))
+      const theirs = may ? rows.filter((row) => may.has(row.id)).map((row) => row.key) : items
+      const item = (id: string) => ({ id })
+      return withWithheld(theirs, total, paging, item, item)
     },
     async areReferenced(keys, paging) {
       const result = await references.areReferenced(keys, paging.skip, paging.take)

@@ -35,6 +35,8 @@ const KIND: Record<string, 'document' | 'media' | 'element'> = {
   [ObjectTypes.ElementContainer]: 'element',
 }
 
+const isPage = (node: NodeRow) => KIND[node.objectType ?? ''] === 'document'
+
 const idsOf = (node: Pick<NodeRow, 'path'>): number[] =>
   node.path
     .split(',')
@@ -42,13 +44,19 @@ const idsOf = (node: Pick<NodeRow, 'path'>): number[] =>
     .filter((id) => id > 0)
 
 export interface Reach {
+  /** Of these nodes, the ids of those they may open. */
+  among(nodes: readonly NodeRow[]): Promise<ReadonlySet<number>>
   /** Whether they may open a node: one in their start folders, a page also by its own permission. */
   holds(node: NodeRow): Promise<boolean>
   /** Whether they may be told its name: one they may open, or one above a start folder. */
   names(node: NodeRow): Promise<boolean>
 }
 
-const EVERYTHING: Reach = { holds: async () => true, names: async () => true }
+const EVERYTHING: Reach = {
+  among: async (nodes) => new Set(nodes.map((node) => node.id)),
+  holds: async () => true,
+  names: async () => true,
+}
 
 /** Undefined for the command line itself, which reaches everything. */
 export function reachOf(db: Db, person: Principal | undefined, workspace?: number): Reach {
@@ -58,17 +66,23 @@ export function reachOf(db: Db, person: Principal | undefined, workspace?: numbe
     const kind = KIND[node.objectType ?? '']
     return (kind && person.startNodes[kind]) ?? ROOT_ACCESS
   }
-  const holds = async (node: NodeRow) => {
-    const start = startOf(node)
-    const page = KIND[node.objectType ?? ''] === 'document'
-    if (start.root && !page) return true
-    const place = (await nodePlaces(db, [node], workspace)).get(node.id)
-    if (!place) return false
-    return page
-      ? mayAt(person, [DocumentPermissions.Read], place.chain, place.trashed)
-      : hasPathAccess(start, place.chain, place.trashed)
+  const among = async (asked: readonly NodeRow[]) => {
+    const placed = asked.filter((node) => isPage(node) || !startOf(node).root)
+    const places = await nodePlaces(db, placed, workspace)
+    const beyond = placed.filter((node) => {
+      const place = places.get(node.id)
+      if (!place) return true
+      return isPage(node)
+        ? !mayAt(person, [DocumentPermissions.Read], place.chain, place.trashed)
+        : !hasPathAccess(startOf(node), place.chain, place.trashed)
+    })
+    const out = new Set(asked.map((node) => node.id))
+    for (const node of beyond) out.delete(node.id)
+    return out
   }
+  const holds = async (node: NodeRow) => (await among([node])).has(node.id)
   return {
+    among,
     holds,
     async names(node) {
       if (await holds(node)) return true
@@ -135,6 +149,16 @@ export async function resolveWithin(
   }
   return { ok: false, reason: 'not-found', at: trimmed, candidates: [] }
 }
+
+/** `resolveWithin` for a path; a key is found as it is, for a caller that checks what it finds. */
+export const resolveNamed = (
+  db: Db,
+  person: Principal | undefined,
+  objectTypes: readonly string[],
+  ref: string,
+  workspace?: number,
+): Promise<NodeRefResolution> =>
+  resolveWithin(db, looksLikeKey(ref) ? undefined : person, objectTypes, ref, workspace)
 
 /** Whether there is something with this key that they may open. */
 export async function mayOpen(

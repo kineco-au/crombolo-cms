@@ -54,7 +54,7 @@ export function registerRecycleBinReferenceHandlers(
       // Umbraco pages these 20 at a time, as it does every references list.
       const page = parseSkipTake(ctx.url.searchParams, 20)
       if (!page.ok) return problemResponse(invalidSkipTake())
-      const result = await ask(area, page.value)
+      const result = await ask(area, page.value, ctx.principal)
       return Response.json(paged(result.items, result.total))
     })
 }

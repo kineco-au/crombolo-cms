@@ -9,13 +9,16 @@ import {
   type CromboloConfig,
   type DomainDeclaration,
   domainsFilePath,
+  domainsRefusal,
   readDomainsFile,
   resolveDomainNode,
   syncDomainsFile,
+  undoRefusal,
   withoutNode,
   writeDomains,
 } from '@crombolo/server'
 import { CliError } from '../errors.ts'
+import { signedInPerson } from './acting.ts'
 import { here } from './describe.ts'
 import type { Io } from './site.ts'
 
@@ -27,11 +30,31 @@ export function readDeclarations(io: Io, config: CromboloConfig) {
   return { read, declarations: read?.declarations ?? [] }
 }
 
+/** Refused before anything is written. */
+function refuseDomains(why: string | undefined): void {
+  if (why) throw new CliError('refused', why)
+}
+
+/** Refuses `apply` to who may not change every page's host names, and `undo` where it changes one they may not. */
+export async function needDomains(config: CromboloConfig, command: 'apply' | 'undo') {
+  const { db } = await bootstrapDatabase(config)
+  try {
+    const person = signedInPerson()
+    refuseDomains(
+      command === 'apply'
+        ? await domainsRefusal(db, person, 'all')
+        : await undoRefusal(db, config.siteDir, person),
+    )
+  } finally {
+    await db.close()
+  }
+}
+
 /** Applies the file as a boot would, and reports what it did. */
 export async function applyDomains(io: Io, config: CromboloConfig) {
   const { db } = await bootstrapDatabase(config)
   try {
-    const report = await syncDomainsFile(db, config.siteDir)
+    const report = await syncDomainsFile(db, config.siteDir, undefined, signedInPerson())
     for (const applied of report.applied)
       io.say(
         `  applied  ${applied.node.padEnd(24)} ${applied.host}${applied.culture ? `  ${applied.culture}` : ''}`,
@@ -71,8 +94,9 @@ export async function rewriteDomains(
   const { db } = await bootstrapDatabase(config)
   let kept: DomainDeclaration[] = []
   try {
-    const target = await resolveDomainNode(db, ref)
+    const target = await resolveDomainNode(db, ref, signedInPerson())
     if (!target.ok) throw new CliError('not_found', target.message)
+    refuseDomains(await domainsRefusal(db, signedInPerson(), [target.node]))
     kept = await withoutNode(db, declarations, target.node)
   } finally {
     await db.close()
