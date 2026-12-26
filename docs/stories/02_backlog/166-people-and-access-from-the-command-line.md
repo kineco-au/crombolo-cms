@@ -1,7 +1,7 @@
 # 166 — People and access from the command line, without gaps
 
-**Epic:** Q — A site from the command line · **Priority:** should · **Size:** M · **Release:** to be decided
-**Depends on:** —
+**Epic:** Q — A site from the command line · **Priority:** should · **Size:** M · **Release:** 0.114.0
+**Depends on:** 850
 
 ## Story
 
@@ -21,22 +21,29 @@ files (story `162`, abandoned). What is left is what only the back office can do
 |---|---|
 | A user who can sign in at once | `users invite` prints a link they must open |
 | An invitation on a live site | `users invite` has no `--profile` |
-| A user's own start pages, for content and media | Only a group's can be set |
 | A group's permissions on one page | Set in the back office |
-| A member group renamed | It is made again and its members moved |
+| A member group renamed | In the back office, once story `850` makes it safe |
 | API clients listed, added and removed | `api-client rotate` alone, for one that exists |
+
+**Decided as it was planned** (2026-12-26):
+
+- A user has no start pages of their own, only their groups' (story `339`), so there is nothing to set.
+- A group's permissions on a page, not on single fields, which stay in the back office.
+- Removing an API client's last id and secret disables its account, which stays for the audit log.
+- Passwords are given as `members new` takes them.
 
 ## Acceptance criteria
 
-- [ ] `crombolo users new <email> --name --group` makes a user who can sign in at once. The password is asked for, or read with
-      `--password-stdin`; it is never an argument, and the site's password rules hold.
+- [ ] `crombolo users new <email> --name --group` makes a user who can sign in at once. `--password` makes a password and
+      prints it once, `--stdin` reads one; it is never an argument, and the site's password rules hold.
 - [ ] `crombolo users invite` takes `--profile`.
-- [ ] `crombolo users update` takes `--start-at` and `--media-start-at`, and a way to go back to the groups' own.
-      `users show` says where each comes from.
-- [ ] `crombolo users groups` sets, shows and clears a group's permissions on a page.
+- [ ] `crombolo users groups access show|set|clear <group> <page>`: what the group may do on that page and those below, in
+      place of what it may do elsewhere. `set` takes the whole list.
 - [ ] `crombolo members groups rename <name> <new name>` keeps its members, and the pages whose access names it.
-- [ ] `crombolo api-client list`, `new <id> --group` and `remove <id>`. `new` prints the secret once, and nothing else does.
+- [ ] `crombolo api-client list`, `new <id> --group` and `remove <id>`, and `rotate` with `--profile`. `new` and `rotate` print
+      the secret once, and nothing else does. `remove` is refused while the site's settings use the client.
 - [ ] Each takes `--profile`, `--dry-run` where it changes something, and `-o json`, and writes an audit entry.
 - [ ] Each needs the rights the back office asks for, and can't give anyone more than the person running it may give.
+- [ ] A CI job is refused on a live site, as for users now, and an older live site says it needs a newer crombolo.
 - [ ] The last administrator can't lose the rights by any of them, as now.
 - [ ] Each is run by a test, on SQLite and Postgres. `docs/permissions.md` and the release notes say so.

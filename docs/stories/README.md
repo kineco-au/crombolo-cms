@@ -164,6 +164,7 @@ requests, only server-side and build-time front ends can call it.
 | `622` | Security tested before 1.0 | must | L | ready | 277, 581, 596, 600, 602, 621, 625, 626, 643 |
 | `779` | Servers sharing a components cache leave each other's copies alone | should | S | backlog | — |
 | `839` | A language is deleted with what it holds, once someone has seen what goes (0.114.0) | should | M | ready | 838 |
+| `850` | A renamed member group keeps the pages it opens (0.114.0) | must | S | ready | — |
 
 ### Epic J — Forms
 
@@ -243,7 +244,7 @@ files kept as the committed record nobody has to open.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `162` | User and member groups as files | should | M | abandoned | dropped: user groups are files since 228, the rest is set by command |
-| `166` | People and access from the command line, without gaps | should | M | ready | — |
+| `166` | People and access from the command line, without gaps (0.114.0) | should | M | backlog | 850 |
 | `261` | Crombolo on Windows | could | L | on hold | — |
 | `369` | A person lets a tool skip a workflow, through their provider | could | S | on hold | 367 |
 | `831` | Content is changed on a hosted site from the command line | must | XL | ready | — |
