@@ -247,7 +247,7 @@ files kept as the committed record nobody has to open.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `162` | User and member groups as files | should | M | abandoned | dropped: user groups are files since 228, the rest is set by command |
-| `166` | People and access from the command line, without gaps (0.114.0) | should | M | backlog | 850 |
+| `166` | People and access from the command line, without gaps (0.115.0) | should | M | backlog | 850 |
 | `261` | Crombolo on Windows | could | L | on hold | — |
 | `369` | A person lets a tool skip a workflow, through their provider | could | S | on hold | 367 |
 | `831` | Content is changed on a hosted site from the command line (0.115.0) | must | XL | ready | — |
