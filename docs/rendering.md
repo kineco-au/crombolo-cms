@@ -2015,6 +2015,7 @@ its file, whatever its crop, in `src`, `srcset`, a `style` or a page's sharing t
   were, and no cache holds a marked page.
 
 `packages/render/src/developer-fields.ts` matches them, and `packages/server/src/page-tools.ts` says what an editor is told.
+A page the site's app draws is matched in the browser instead ([`delivery-api.md`](delivery-api.md#click-to-edit-in-an-app), story 827).
 
 ### A page's problems
 

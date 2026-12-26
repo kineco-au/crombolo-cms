@@ -139,7 +139,7 @@ tail of 1–3 each.
 
 - **Delivery API** (`/crombolo/delivery/api/v2/**`, and Umbraco's `/umbraco/delivery/api/v2/**`) — built: content and media,
   API key, members-only pages, member sign-in and calls from apps on other origins
-  previewing drafts in an app from the backoffice's Preview button
+  previewing drafts in an app from the backoffice's Preview button, and clicking them to edit
   ([`delivery-api.md`](delivery-api.md)); cache headers, ETags and purge tags for
   pages, the API and media, set per site, type, page or media item
   ([`operations.md`](operations.md), "Behind a CDN")

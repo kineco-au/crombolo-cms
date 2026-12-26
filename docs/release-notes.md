@@ -140,6 +140,22 @@ point at `docs/stories/`.
   terracotta. The logo has cream lettering there now and the outline is white, on both sides, as soon as the theme is chosen.
   The other themes are as they were. No migration.
 
+- **Click to edit on a site's own front end (827).** *Preview in app* now opens the app inside the preview window, with *Page tools*
+  beside it: click a heading, a picture or a block in a Next.js or single-page app and its field opens there, in each language and
+  in a workspace. *Data* and *Head* work too, and saving draws the app's page again. *Preview in app in a new tab*, in the button's menu,
+  opens it on its own as before, and so does an app that cannot be shown in another site's page. The app adds one script:
+  `<PageTools>` from `@crombolo/next-integration/components`, or `placePageTools()` from `@crombolo/delivery-client`. It does nothing
+  on the live site. An app previewing in a workspace now reads that workspace's drafts; it was sent Main's. On a site whose languages
+  have host names, the app is sent the page's path without the host. No migration. `docs/delivery-api.md`, "Click to edit in an app".
+
+  *Upgrading:* until an app has the script, *Preview in app* opens it as before, after about two seconds. To have it in the preview window:
+  - Take the new `@crombolo/next-integration` or `@crombolo/delivery-client`, add the script, and deploy the app.
+  - Where the app sends `Content-Security-Policy: frame-ancestors`, name the back office's address in it, and its address in `script-src`.
+    Send no `X-Frame-Options` in a preview.
+  - An app that turns Draft Mode on itself, without `previewHandler`, sets its cookies `SameSite=None; Secure; Partitioned`. Someone
+    previewing as the app is upgraded should leave the preview, or close the browser, once: the old cookie shows drafts in their other tabs.
+  - Safari needs 26.2 and Firefox 141. In an older one the app opens in the window itself.
+
 ### Security
 
 - **A sensitive field of a member type is the Sensitive data group's to change (854).** Someone who could change member types

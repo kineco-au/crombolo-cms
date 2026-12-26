@@ -51,7 +51,7 @@ new page may answer one. Without an adapter, every read revalidates by ETag.
 
 | Handler | Mounted at, for example | Does |
 | --- | --- | --- |
-| `previewHandler(crombolo)` | `app/api/crombolo/preview/route.ts` | what the CMS's Preview button opens: checks the token, turns on Draft Mode, lands on the page |
+| `previewHandler(crombolo)` | `app/api/crombolo/preview/route.ts` | what the CMS's Preview button opens: checks the token, turns on Draft Mode, lands on the page, in the back office's preview window or a tab |
 | `exitPreviewHandler()` | `app/api/crombolo/exit-preview/route.ts` | leaves Draft Mode and forgets the preview token |
 | `revalidateHandler(crombolo)` | `app/api/crombolo/revalidate/route.ts` | takes the CMS's webhook, checks its shared secret, and clears the item and its ancestors |
 | `memberHandlers(crombolo, options)` | `app/api/crombolo/sign-in`, `callback` and `sign-out` | member sign-in with PKCE, and sign-out; a return path is only ever a path on this app |
@@ -77,6 +77,7 @@ Next.js 16):
 | `<RichText>` | rich text from the Delivery API's tree (story 216): each tag as itself, or through your component for it in `components`; a link to a page as a Next link to its route; each block through the component for its element type in `blocks`. Entities are decoded, and attributes that are event handlers are never rendered |
 | `<BlockList>`, `<BlockGrid>` | block editors rendered through a component per element type; the grid laid out in its columns, areas included |
 | `<Analytics crombolo={crombolo} />` | for the root layout: the analytics tool set up in Crombolo, its script from the CMS and a count for each path the app moves to (`<AnalyticsPageChanges />`, from `./client`). `startItem` names the website where the reads do not. Nothing in Draft Mode, or where nothing counts (story `626`). With `cache16` a new tool or ID shows once the app is next built or its cache is cleared |
+| `<PageTools crombolo={crombolo} />` | for the root layout: in Draft Mode, the CMS's script that lets a click in the back office's preview window open its field (story `827`, [`delivery-api.md`](delivery-api.md#click-to-edit-in-an-app)). `address` is the back office's, where a browser reaches it at another address than `url`. Nothing outside Draft Mode |
 | `<CromboloLiveReload />` | in development, refreshes the server components when content or the schema changes, keeping client state; renders nothing, and does nothing in production |
 
 ## Images: `./image-loader`
@@ -102,3 +103,8 @@ kept in cookies. The member's are sealed with AES-GCM under
 `CROMBOLO_NEXT_SECRET`, which must be at least 32 characters. Cookies are
 http-only and `SameSite=Lax`, and `Secure` except on plain http. Only Web Crypto
 is used, so it runs in Node and at the edge alike.
+
+The preview's two, the editor's token and Next's own Draft Mode cookie, are
+`SameSite=None; Secure; Partitioned` instead, so that they reach the app in the back office's
+preview window, on another site, and there alone (story `827`). In development, on plain http, they are
+`SameSite=Lax`, which is enough between two ports of `localhost`.

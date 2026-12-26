@@ -94,7 +94,9 @@ and blocks pointing at either. Story `053`.
   page (`canReadDocumentAt`) — checked page by page: any other page is answered as
   if it were not there, and keeps only its route in a picker. Who the editor is
   is checked again on every request, so locking them out, unapproving them or a
-  change of password (their security stamp) ends every token they hold. A token
+  change of password (their security stamp) ends every token they hold. One issued in a
+  workspace reads that workspace's drafts, while it is open and its editor may preview in it,
+  and what the workspace has not changed as it would go live (story `827`). A token
   is signed, not stored (`packages/server/src/preview-tokens.ts`, its key in the
   database as `crombolo/previewTokenKey`).
 - **What changes.** Item, items, path and query requests read the drafts.
@@ -113,13 +115,23 @@ and blocks pointing at either. Story `053`.
 ### The Preview button
 
 With `preview.url` set — or `preview.urls` for the page's content type alias —
-the backoffice's Preview button opens the app; Umbraco's own preview stays in the
-button's menu. Without either, nothing changes: the option's manifest
-(`plugin/app-preview/`, `Crombolo.AppPreview`) is not served. The option is a
-`previewOption` workspace action menu item, provider `cromboloAppPreview`, which
-`GET document/{id}/preview-url` answers with the app's address, `isExternal:
-true` and no preview cookie; the backoffice opens it in a window of its own and
-asks for a new address, and so a new token, on every click.
+the backoffice's Preview button opens the app in the preview window, with *Page tools*
+beside it (story `827`, "Click to edit in an app" below). *Preview in app in a new tab*, in the
+button's menu, opens the app on its own; Umbraco's own preview is there too. Without either
+address, nothing changes: the manifest of both options (`plugin/app-preview/`,
+`Crombolo.AppPreview`) is not served.
+
+- **In the preview window,** provider `cromboloAppPreview`: `GET document/{id}/preview-url` answers
+  the window's own address with `in=app`. Its frame asks for the page with that too, and is sent on
+  (303, never kept, no referrer) to the app's address with a new token, for an editor in preview who may
+  read the page's draft and nobody else.
+- **In a tab,** provider `cromboloAppPreviewTab`: the app's address, `isExternal: true` and no preview
+  cookie, with a new token on every click.
+- **An app that cannot be shown there** opens in the window itself, in place of the back office's. The
+  browser does not tell a page that its frame was refused, so the app is known by its script: nothing
+  of the frame is seen until the script answers, and where a loaded page has not answered in two seconds,
+  or none has loaded in twenty, the window goes to the app. That covers an app that refuses to be
+  framed, one without the script, and one whose preview is not on in a frame.
 
 The address fills `{path}` (the page's path, as its route's), `{id}`,
 `{culture}` and `{token}`, each escaped:
@@ -132,6 +144,61 @@ The app reads the token and sends it, with `Preview: true`, on every request
 while it shows the preview. An address without a scheme and host is said at boot
 and never used. A page whose type has no address answers a message the
 backoffice shows instead of opening anything.
+
+### Click to edit in an app
+
+In the preview window, a click on a part of the app's page opens its field beside it, as on a page Crombolo
+draws ([`rendering.md`](rendering.md#page-tools), story `827`). *Edit*, *Data* and *Head* are there; the tools
+that look inside Crombolo's own drawing are not. Saving loads the app's page again, where it is.
+
+**What the app adds** is one script from the CMS, while it shows a preview:
+
+- Next.js: `<PageTools crombolo={crombolo} />` from `@crombolo/next-integration/components`, in the root layout. It
+  renders nothing outside Draft Mode. `address` names the back office where the browser reaches it at another address
+  than the app's server does.
+- Another app: `placePageTools('https://cms.example.com')` from `@crombolo/delivery-client`, or
+  `<script async src="https://cms.example.com/crombolo/page-tools.js"></script>`.
+
+The address is the back office's own, as an editor opens it: the script answers no other.
+
+**What the app must allow.** Name the back office's address and nothing wider:
+
+| Where the app sends | It must have |
+| --- | --- |
+| `Content-Security-Policy` with `frame-ancestors` | `frame-ancestors 'self' https://cms.example.com` |
+| `X-Frame-Options` | none in a preview: it cannot name another site, so use `frame-ancestors` |
+| `Content-Security-Policy` with `script-src` | `https://cms.example.com` in it |
+
+The back office frames the origins of `preview.url` and `preview.urls` alone, and who may frame Crombolo is unchanged.
+
+**The app's preview cookies** are for a frame on another site: `SameSite=None; Secure; Partitioned`, which keeps them to that
+frame, so the live site in another tab stays live. `previewHandler` sets them so; an app with a handler of its own does the
+same, for Next's `__prerender_bypass` too. Chromium takes them, also with third-party cookies blocked. By their
+documentation Firefox does from 141 and Safari from 26.2; an older Safari shows the live site in the frame, without the
+script, so the preview opens in the window itself. An app that keeps its token in the tab, as the single-page one does, needs no
+cookie.
+
+**How a part is matched.** The script reads the page's words and pictures and looks up what the page's fields say:
+
+- **The same words** as a field, whole, open it, also where a link splits them. A picture is known by its file's address,
+  also through Next's image optimiser.
+- **Words the app altered** open the block they are in, or else the page's editor.
+- **The same words in two fields** are the nearest block's; where that is still unclear, the block's.
+- **Another page's words,** or the settings' or a Library item's, offer to open that. It looks in what the page picks, the
+  site's settings, the pages above it and those below, 200 in all, and what the app names. A page past those is not matched.
+- **The app can name them** where a match is unclear: `data-crombolo-field="heading"` on an element, by the field's alias, and
+  `data-crombolo-item="<id>"` round what a block, a Library item or another page draws, by its `id` in the API. On `html`, `body`
+  or `main` the item is the page itself, for an app whose addresses are not the CMS's.
+- **Never matched:** a field whose name says it holds a secret, a figure of three digits or fewer, and what the Delivery API leaves out.
+
+**What each side may say.** The script does nothing unless it is framed by the back office it came from, and watches nothing
+until that has answered. Each side checks the other's exact origin and window, and names the origin it speaks to. The app says
+its path, its head, what it named and the number of the part clicked. Crombolo looks each up, for the person signed in
+(`POST …/crombolo/api/preview/app-page`, kept nowhere), and shows words as text. The app is told the numbers and the words of
+what that person may open alone, and no field's name.
+
+`packages/server/src/app-page-script.ts` is the script, `app-page-tools.ts` what it is told, `packages/render/src/fields-said.ts`
+what a page's fields say, and `packages/backoffice-host/plugin/app-preview-frame.js` whether the app is shown.
 
 ### A workspace's site
 
@@ -813,7 +880,9 @@ tool set up in Settings and counts each page the app moves to; nothing in Draft 
 `/api/crombolo/preview`.
 1. The handler checks the token with a route lookup, which answers 401 for a
    bad one.
-2. It turns on Draft Mode and keeps the token in an http-only cookie.
+2. It turns on Draft Mode and keeps the token in an http-only cookie, both `SameSite=None; Secure;
+   Partitioned` outside development, for the preview window's frame ("Click to edit in an app" above).
+   `<PageTools crombolo={crombolo} />` in the root layout lets a click there open its field.
 3. Reads then send `Preview: true` with that token, and so does `crombolo.cart`, whose checkout
    makes a temporary order in place of the shop's ("The shop's cart" above, story 756).
 
@@ -994,7 +1063,8 @@ makes the Members page members-only with the command line (`members groups new`,
 
 **Preview.** The Preview button opens `/preview?path=…&token=…`. The app keeps the token
 in `sessionStorage` for the tab, sends it as `Preview-Token` with `Preview: true` on every
-read, and shows a bar to leave the preview.
+read, and shows a bar to leave the preview. While it does, `placePageTools` lets a click in the
+back office's preview window open its field ("Click to edit in an app" above).
 
 **Search engines** get the one built page and nothing else until JavaScript runs; the
 title is set once a page is read. A site that needs to be found is better served by the
