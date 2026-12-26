@@ -199,6 +199,7 @@ export function createPageComments({ db, repository, canSend, itemsIn }: PageCom
     item: Pick<ThreadItem, 'kind' | 'key'>,
     workspace: Workspace,
   ): Promise<boolean> {
+    if (principal.isAdmin) return true
     if (item.kind === 'page') return mayReadPage(principal, item.key, workspace)
     if (item.kind === LOSS_MARK) {
       const page = /:([0-9a-f]{8}-[0-9a-f-]{27})\b/i.exec(item.key)?.[1]

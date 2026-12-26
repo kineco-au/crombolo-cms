@@ -7,7 +7,7 @@ import { normaliseUuid } from '@crombolo/core'
 import { inboxChanged } from '../cluster.ts'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
-import { nodeOfItem, threadNotes } from '../schema/rejection-threads.ts'
+import { nodeOfItem, threadNotes } from '../rejection-notes.ts'
 
 export interface CommentPerson {
   key: string

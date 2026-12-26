@@ -8,6 +8,7 @@ import {
   cromboloPlan,
   migrate,
   rejectionThreadsMigration,
+  SYSTEM_MEDIA_TYPE_KEYS,
   UserGroupRepository,
 } from '@crombolo/data'
 import { dialectUnderTest, REJECTION_THREADS_REWIND } from './support/db.ts'
@@ -112,6 +113,8 @@ async function keptTo(s: Site, page: string) {
       ...now,
       documentRootAccess: false,
       documentStartNode: { id: page },
+      mediaRootAccess: false,
+      mediaStartNode: null,
     }),
   )
   return signInAsGroup(s.admin, 'elsewhere')
@@ -363,6 +366,40 @@ describe(`a rejection's thread (${dialectUnderTest}, story 849)`, () => {
       (await say(s, elsewhere, key, item, 'Hello')).text().then((t) => t.replaceAll(item, ''))
     expect(await unknown('Terms')).toBe(await unknown('Nowhere'))
 
+    // Media and Library items are held to their own folders, a type to nobody's.
+    const folder = await s.ok(
+      await s.call(s.admin, 'POST', `${V1}/media`, {
+        mediaType: { id: SYSTEM_MEDIA_TYPE_KEYS.Folder },
+        parent: null,
+        values: [],
+        variants: [{ culture: null, segment: null, name: 'Photos' }],
+      }),
+      201,
+    )
+    const [had] = await s.db.q.selectFrom('workspace_mark').selectAll().execute()
+    const { id: _, ...row } = had as NonNullable<typeof had>
+    for (const [kind, item, name] of [
+      ['media', folder.headers.get('umb-generated-resource') as string, 'Photos'],
+      ['library', crypto.randomUUID(), 'Hours'],
+      ['types', 'components/content-types/policy.type.ts', 'Policy'],
+    ] as const)
+      await s.db.q
+        .insertInto('workspace_mark')
+        .values({
+          ...row,
+          item_kind: kind,
+          item_key: item,
+          item_name: name,
+          note: `About ${name}`,
+          comment_id: null,
+          marked_at: '2026-12-02T09:00:00.000Z',
+        })
+        .execute()
+    const named = async (who: Harness) => (await said(s, who, key)).threads.map((t) => t.item.name)
+    await reply(s, s.people.editor, id, 'And these')
+    expect((await named(s.people.editor)).sort()).toEqual(['Photos', 'Policy', 'Terms'])
+    expect(await named(elsewhere)).toEqual(['Policy'])
+
     await s.ok(await post(s, s.people.editor, `${key}/withdraw`))
     await s.ok(await s.call(s.people.editor, 'DELETE', `${WORKSPACES}/${key}`), 204)
     expect(await s.db.q.selectFrom('page_comment_thread').select('id').execute()).toEqual([])
@@ -422,10 +459,10 @@ describe(`a rejection's thread (${dialectUnderTest}, story 849)`, () => {
       ['page', { text: 'The year', author: { name: 'legal@example.com' }, at }],
     ])
     // What a server of the release before writes beside this one.
-    await s.db.exec('UPDATE workspace_mark SET note = ?, comment_id = NULL WHERE item_kind = ?', [
-      'And the month',
-      'page',
-    ])
+    await s.db.exec(
+      'UPDATE workspace_mark SET note = ?, marked_at = ?, comment_id = NULL WHERE item_kind = ?',
+      ['And the month', '2026-12-02T09:00:00.000Z', 'page'],
+    )
     for (let n = 0; n < 2; n++)
       expect(
         words((await said(s, s.people.legal, key)).threads.find((t) => t.item.kind === 'page')),
