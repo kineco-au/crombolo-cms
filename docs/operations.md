@@ -2363,9 +2363,9 @@ A flag in `key_value`, read by the write gate inside every editor's write
 transaction, so it takes effect on every node at once rather than at the next
 poll. A refused save is a 409 like any other, naming the reason; a change staged, or
 a site pushed, is refused whole with a 503 (story 860). Readers are
-unaffected and no node drains; `/health` reports `paused`, with `until`. Content
-imports are not editor writes and are not refused — which is what lets a restore
-proceed while editors wait.
+unaffected and no node drains; `/health` reports `paused`, with `until`. A content
+import writes pages as an editor does, so it is refused too: resume before importing
+or pushing. A backup put back replaces the database and is not.
 
 - **A pause may end by itself** (story 409): with a time, a pause past it is no pause,
   by each node's own clock, so nothing has to run for it to end, and a caller that
