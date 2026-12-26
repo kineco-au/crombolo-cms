@@ -18,6 +18,9 @@ likely where a workflow covers the Library or types, without the setting. The ma
 
 Decided: what makes something that should be reviewed is taken by the workspace; what only arranges things is taken by Main directly.
 
+Member types are the site's own and no workspace holds them (`540`), so they have no place either. Decided: the setting does not cover them, and they are changed in Main. A workflow that covers
+types still does, as they say which member fields are sensitive: an administrator goes ahead with a reason, as for other kinds.
+
 ## Acceptance criteria
 
 - [ ] A test goes through every operation a workspace refuses, with the setting on and with a workflow covering its kind, and shows which have no place first. One added later to neither list fails it.

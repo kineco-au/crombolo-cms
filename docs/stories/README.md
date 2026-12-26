@@ -160,6 +160,7 @@ requests, only server-side and build-time front ends can call it.
 | `331` | An extension intercepts the paths it names | could | L | ready | 311, 327 |
 | `622` | Security tested before 1.0 | must | L | ready | 277, 581, 596, 600, 602, 621, 625, 626, 643 |
 | `905` | The last lists that name what someone may not open (0.116.0) | must | M | ready | 893, 894 |
+| `908` | A recorded change is given only to who may open it (0.116.0) | must | S | ready | 902 |
 | `779` | Servers sharing a components cache leave each other's copies alone | should | S | backlog | — |
 
 ### Epic J — Forms
@@ -316,9 +317,9 @@ it.
 | `895` | Undoing one dictionary change takes no other away (0.116.0) | must | M | ready | 864 |
 | `896` | Two workspaces can each add a language | should | M | ready | 888 |
 | `898` | Pages are written in a language before it is published | should | L | backlog | 888, 896, 897 |
-| `900` | Undoing a publish that added a language takes it out again (0.116.0) | should | S | in progress | 888 |
 | `901` | A definition is saved while another workspace is published (0.116.0) | must | S | ready | 376 |
 | `906` | Every change has a place that takes it (0.116.0) | must | M | ready | 703, 684 |
+| `907` | Answering one conflict settles no other (0.116.0) | must | S | ready | 902 |
 
 ### Epic T — Types and templates
 
