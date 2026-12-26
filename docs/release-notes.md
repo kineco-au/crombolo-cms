@@ -197,6 +197,10 @@ Tried beside 0.113.1.
   - An export fetches only what is missing or differs, with `skipped` in `-o json`. Two items of one name are both written, the
     second as `hero-2.jpg`, where the later one used to take the place of the first.
 
+- **A blocked file type stays blocked however its name is written (845).** An upload named `page.aspx ` with a space after it, or
+  with another character that storing it drops, passed the check and was kept as `page.aspx`. The back office, forms and
+  `media import` now read the name as it will be kept. Nothing on a Crombolo server runs such a file.
+
 ### Security
 
 - **A sensitive field of a member type is the Sensitive data group's to change (854).** Someone who could change member types

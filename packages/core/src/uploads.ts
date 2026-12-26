@@ -32,10 +32,9 @@ export const DEFAULT_UPLOAD_SETTINGS: Readonly<UploadSettings> = {
   maxFileSize: null,
 }
 
-/** Whether a file name's extension may be uploaded under these settings. */
+/** Whether a file name's extension may be uploaded under these settings, read as it would be stored. */
 export function isUploadAllowed(fileName: string, settings: UploadSettings): boolean {
-  const dot = fileName.lastIndexOf('.')
-  const extension = dot >= 0 ? fileName.slice(dot + 1).toLowerCase() : ''
+  const extension = extensionOf(fileName).replace(/[^a-z0-9]/g, '')
   if (settings.disallowedExtensions.includes(extension)) return false
   return settings.allowedExtensions.length === 0 || settings.allowedExtensions.includes(extension)
 }

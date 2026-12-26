@@ -114,6 +114,8 @@ describe('upload settings', () => {
     expect(isUploadAllowed('photo.JPG', DEFAULT_UPLOAD_SETTINGS)).toBe(true)
     expect(isUploadAllowed('shell.aspx', DEFAULT_UPLOAD_SETTINGS)).toBe(false)
     expect(isUploadAllowed('web.Config', DEFAULT_UPLOAD_SETTINGS)).toBe(false)
+    for (const spaced of ['shell.aspx ', 'shell.as px', 'shell.aspx\u0000', 'shell.asp\u00e9x'])
+      expect(isUploadAllowed(spaced, DEFAULT_UPLOAD_SETTINGS), spaced).toBe(false)
     const onlyPdf = { ...DEFAULT_UPLOAD_SETTINGS, allowedExtensions: ['pdf', 'aspx'] }
     expect(isUploadAllowed('report.pdf', onlyPdf)).toBe(true)
     expect(isUploadAllowed('photo.png', onlyPdf)).toBe(false)
