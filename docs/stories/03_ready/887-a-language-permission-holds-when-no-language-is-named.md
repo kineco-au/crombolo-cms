@@ -1,6 +1,6 @@
 # 887 — A language permission holds when no language is named
 
-**Epic:** I — Hardening · **Priority:** must · **Size:** M · **Release:** —
+**Epic:** I — Hardening · **Priority:** must · **Size:** M · **Release:** 0.116.0
 **Depends on:** 862
 
 ## Story
