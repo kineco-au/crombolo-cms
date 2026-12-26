@@ -145,6 +145,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `540` | Member types are the site's settings, not a workspace's | should | L | done | — |
 | `633` | Member types are in Members | should | S | done | 540 |
 | `816` | A page with public access can be deleted | must | S | done | — |
+| `914` | An access rule names only groups and members that exist (0.116.0) | must | S | done | 906 |
 
 ### Epic E — Cross-cutting
 

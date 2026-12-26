@@ -109,7 +109,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 |---|---|---|---|---|---|
 | `590` | SAML sign-in and SCIM provisioning | could | L | ready | 031 |
 | `754` | An action signs a member in | should | M | ready | 733 |
-| `914` | An access rule names only groups and members that exist (0.116.0) | must | S | in progress | 906 |
 
 ### Epic E — Cross-cutting
 
