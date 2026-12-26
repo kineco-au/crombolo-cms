@@ -16,7 +16,8 @@ export default class ContentCommentEdit extends BaseCommand {
     ...profileFlags,
     text: Flags.string({ summary: 'what it says now', required: true }),
     mention: Flags.string({
-      summary: 'everyone it mentions now, by e-mail, sign-in name or key; left out, as before',
+      summary:
+        'everyone it mentions now, by @handle, e-mail, sign-in name or key; left out, as before',
       multiple: true,
       multipleNonGreedy: true,
     }),

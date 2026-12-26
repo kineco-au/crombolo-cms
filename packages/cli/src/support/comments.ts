@@ -11,6 +11,11 @@ interface Person {
   name: string
 }
 
+/** Someone a comment mentions; an older site gives no handle. */
+interface Mentioned extends Person {
+  handle?: string | null
+}
+
 export interface Item {
   kind: string
   key: string
@@ -31,7 +36,7 @@ export interface Thread {
     text: string
     at: string
     editedAt: string | null
-    mentions: Person[]
+    mentions: Mentioned[]
     unread?: boolean
   }>
 }
@@ -39,6 +44,11 @@ export interface Thread {
 const person = [
   { name: 'key', type: 'string' },
   { name: 'name', type: 'string' },
+] as const
+
+const mentioned = [
+  ...person,
+  { name: 'handle', type: 'string', nullable: true, optional: true },
 ] as const
 
 /** Story 849: an item of a workspace, as its marks name it. */
@@ -96,7 +106,7 @@ export const threadFields = [
         { name: 'text', type: 'string' },
         { name: 'at', type: 'string' },
         { name: 'editedAt', type: 'string', nullable: true },
-        { name: 'mentions', type: 'array', items: { type: 'object', fields: person } },
+        { name: 'mentions', type: 'array', items: { type: 'object', fields: mentioned } },
         { name: 'unread', type: 'boolean', optional: true },
       ],
     },
@@ -124,9 +134,25 @@ export async function onComments<T>(
     const inOne = chosen && chosen.key !== 'main' ? chosen : undefined
     const where = site.where(inOne?.name)
     io.say(`  ${where}`)
-    const result = await work(async (method, path, body) =>
-      jsonOf(await site.call(method, path, body, inOne ? { 'crombolo-workspace': inOne.key } : {})),
-    )
+    const { handlesIn } = await import('@crombolo/data')
+    const result = await work(async (method, path, body) => {
+      const { text = '', mentions = [] } = (body ?? {}) as { text?: string; mentions?: string[] }
+      if (!site.offers('comment-handles')) {
+        if (mentions.some((ref) => ref.startsWith('@')))
+          throw new CliError(
+            'refused',
+            'This site needs a newer crombolo to find people by handle.',
+            {
+              hint: 'Give their e-mail address, sign-in name or key.',
+            },
+          )
+        if (handlesIn(text).length > 0)
+          io.say('  This site needs a newer crombolo for handles, so the text mentions nobody.')
+      }
+      return jsonOf(
+        await site.call(method, path, body, inOne ? { 'crombolo-workspace': inOne.key } : {}),
+      )
+    })
     return { where, ...result }
   } finally {
     await site.close()

@@ -3,7 +3,7 @@ import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { page, pageFlags, pagination } from '../../support/flags.ts'
 import { profileFlags } from '../../support/remote.ts'
-import { type UserSummary, withUsers } from '../../support/users.ts'
+import { handleField, type UserSummary, withUsers } from '../../support/users.ts'
 
 /** A user as `users list` and `users show` print them, the same locally and remotely. */
 export function userRow(user: UserSummary) {
@@ -12,6 +12,7 @@ export function userRow(user: UserSummary) {
     name: user.name,
     email: user.email,
     userName: user.userName,
+    handle: user.handle,
     kind: user.kind,
     state: user.state,
     groups: user.groups,
@@ -25,6 +26,7 @@ export const USER_ROW_FIELDS = [
   { name: 'name', type: 'string' },
   { name: 'email', type: 'string' },
   { name: 'userName', type: 'string' },
+  handleField,
   { name: 'kind', type: 'string', enum: ['Default', 'Api'] },
   { name: 'state', type: 'string' },
   { name: 'groups', type: 'array', items: { type: 'string' } },
@@ -41,7 +43,7 @@ export default class UsersList extends BaseCommand {
   static override flags = {
     group: Flags.string({ summary: 'only the members of this group', helpValue: '<alias>' }),
     find: Flags.string({
-      summary: 'only those whose name or username holds this',
+      summary: 'only those whose name, username or handle holds this',
       helpValue: '<text>',
     }),
     state: Flags.string({
@@ -77,7 +79,7 @@ export default class UsersList extends BaseCommand {
       if (items.length === 0) this.say('No users.')
       for (const user of items)
         this.say(
-          `  ${user.state.padEnd(9)} ${user.name} <${user.email || user.userName}>  ${user.groups.join(', ') || 'no groups'}` +
+          `  ${user.state.padEnd(9)} ${user.name} <${user.email || user.userName}>${user.handle ? `  @${user.handle}` : ''}  ${user.groups.join(', ') || 'no groups'}` +
             `${user.lastLoginDate ? `  last in ${user.lastLoginDate}` : '  never signed in'}`,
         )
       if (flags.offset + items.length < found.total)

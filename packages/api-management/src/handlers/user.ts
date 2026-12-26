@@ -101,6 +101,8 @@ const USER_PROBLEMS: Partial<Record<UserStatus, [number, string, string]>> = {
   NotInInviteState: [400, 'Invalid user state', 'The user is not in the invited state.'],
   AvatarFileNotFound: [400, 'Avatar file not found', 'The file key did not resolve in to a file.'],
   InvalidAvatar: [400, 'Invalid avatar', 'The selected avatar is invalid.'],
+  InvalidHandle: [400, 'Invalid handle', 'A handle is 2 to 30 letters, a to z.'],
+  DuplicateHandle: [400, 'Duplicate handle', 'Another user has that handle.'],
   InvalidUserType: [400, 'Invalid user type', 'Only API users can have client credentials.'],
   DuplicateClientId: [400, 'Duplicate client ID', 'The client ID is already in use.'],
   InvalidClientId: [

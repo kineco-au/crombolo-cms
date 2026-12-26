@@ -16,6 +16,7 @@ import {
   type Db,
   DocumentRepository,
   ExtensionActivityLog,
+  giveHandles,
   pruneCacheInstructions,
   removeKeptFigures,
   SearchIndex,
@@ -457,6 +458,8 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
         void guarded(sweep)()
         hourly(sweep)
       }
+      // Story 869: whoever a server of a release before made has none yet.
+      hourly(() => giveHandles(options.db))
       const files = options.mediaFiles
       if (files) hourly(() => files.cleanupExpired())
     },

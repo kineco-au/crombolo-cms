@@ -83,6 +83,8 @@ export interface UserSite {
    */
   picture(key: string, square: Uint8Array | null): Promise<boolean>
   mayPicture(): void
+  /** Story 869: throws where the site is too old to keep what people are mentioned by. */
+  mayHandle(): void
   remove(key: string): Promise<UserSummary>
   /** A user's open sign-ins, by key; the caller's own when left out. */
   signIns(user?: string): Promise<SignIn[]>
@@ -151,6 +153,7 @@ export async function withUsers<T>(
           changeUser(ports, actingPrincipal(), key, change, { newOwner }),
         picture: (key, square) => changePicture(ports, actingPrincipal(), key, square),
         mayPicture: () => {},
+        mayHandle: () => {},
         remove: (key) => removeUser(ports, actingPrincipal(), key),
         signIns: (user) => signIns(people.db, actingPrincipal(), { user, current }),
         endSignIn: (id) => endSignIn(people.db, actingPrincipal(), id, { current }),
@@ -188,6 +191,9 @@ export function reachable(link: string, site: string): string {
     : url.href
 }
 
+/** A user as a hosted site answers; one older than handles leaves theirs out. */
+const known = (user: UserSummary): UserSummary => ({ ...user, handle: user.handle ?? null })
+
 async function hostedUsers(site: HostedSite): Promise<UserSite> {
   const { discovery, client, environment } = await connectSite(site)
   if (!discovery.capabilities?.includes('users'))
@@ -221,12 +227,17 @@ async function hostedUsers(site: HostedSite): Promise<UserSite> {
       for (const state of filter.states ?? []) query.append('state', state)
       query.set('skip', String(filter.skip))
       query.set('take', String(filter.take))
-      return send(`users?${query}`, 'GET')
+      const found = await send<{ items: UserSummary[]; total: number }>(`users?${query}`, 'GET')
+      return { ...found, items: found.items.map(known) }
     },
-    find: (who) => send(`users?find=${encodeURIComponent(who)}`, 'GET'),
-    change: (key, change, newOwner) =>
-      send(`users/${key}`, 'PATCH', newOwner ? { ...change, newOwner } : change),
+    find: async (who) => known(await send(`users?find=${encodeURIComponent(who)}`, 'GET')),
+    async change(key, change, newOwner) {
+      const body = newOwner ? { ...change, newOwner } : change
+      const done = await send<UserChanged>(`users/${key}`, 'PATCH', body)
+      return { ...done, user: known(done.user) }
+    },
     mayPicture: () => needs('users-picture', "change a person's picture"),
+    mayHandle: () => needs('users-handle', 'give a person a handle'),
     picture: async (key, square) =>
       (
         await client.json<{ changed: boolean }>(`${env}/users/${key}/picture`, {
@@ -236,7 +247,7 @@ async function hostedUsers(site: HostedSite): Promise<UserSite> {
             : {}),
         })
       ).changed,
-    remove: (key) => send(`users/${key}`, 'DELETE'),
+    remove: async (key) => known(await send(`users/${key}`, 'DELETE')),
     signIns: async (user) =>
       (
         await send<{ items: SignIn[] }>(
@@ -258,7 +269,10 @@ async function hostedUsers(site: HostedSite): Promise<UserSite> {
         ...(signIn === 'link' ? { invite: true } : signIn ? { password: signIn.password } : {}),
         dryRun,
       })
-      return made.link ? { ...made, link: reachable(made.link, site.url) } : made
+      return {
+        user: known(made.user),
+        link: made.link ? reachable(made.link, site.url) : made.link,
+      }
     },
     async pageAccess(alias, page) {
       forPages()
@@ -322,11 +336,19 @@ export function describeSignIn(signIn: SignIn, now = Date.now()): string {
 export const describeUser = (user: Pick<UserSummary, 'name' | 'email' | 'userName'>): string =>
   `${user.name} <${user.email || user.userName}>`
 
+export const handleField = {
+  name: 'handle',
+  type: 'string',
+  nullable: true,
+  description: 'what they are mentioned by, without its @; null from an older site',
+} as const
+
 export const userSummaryFields = [
   { name: 'key', type: 'string' },
   { name: 'name', type: 'string' },
   { name: 'email', type: 'string' },
   { name: 'userName', type: 'string' },
+  handleField,
   { name: 'state', type: 'string' },
   { name: 'groups', type: 'array', items: { type: 'string' }, description: 'by alias' },
   { name: 'uiLanguage', type: 'string', nullable: true },

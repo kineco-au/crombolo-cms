@@ -35,6 +35,9 @@ export type UserStatus =
   | 'NotInInviteState'
   | 'AvatarFileNotFound'
   | 'InvalidAvatar'
+  /** Crombolo: what someone is mentioned by (story 869). */
+  | 'InvalidHandle'
+  | 'DuplicateHandle'
   | 'InvalidUserType'
   | 'DuplicateClientId'
   | 'InvalidClientId'
@@ -83,6 +86,8 @@ export interface UserInput {
   userName: string
   name: string
   groupKeys: string[]
+  /** What they are mentioned by; made from their name when left out. */
+  handle?: string
 }
 
 export interface UserUpdateInput {
@@ -214,6 +219,8 @@ export interface UserPort {
   /** `picture`: a temporary file's id, or the picture itself. */
   setAvatar(principal: Principal, key: string, picture: string | Uint8Array): Promise<UserStatus>
   removeAvatar(principal: Principal, key: string): Promise<UserStatus>
+  /** Changes what a person is mentioned by: their own, or for an administrator anyone's. */
+  setHandle?(principal: Principal, key: string, handle: string): Promise<UserStatus>
   calculateStartNodes(
     principal: Principal,
     key: string,

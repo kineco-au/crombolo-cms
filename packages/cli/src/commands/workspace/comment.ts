@@ -25,7 +25,7 @@ export default class WorkspaceComment extends BaseCommand {
     ...profileFlags,
     text: Flags.string({ summary: 'what to say', required: true }),
     mention: Flags.string({
-      summary: 'someone it is for, by e-mail, sign-in name or key',
+      summary: 'someone it is for, by @handle, e-mail, sign-in name or key',
       multiple: true,
       multipleNonGreedy: true,
     }),

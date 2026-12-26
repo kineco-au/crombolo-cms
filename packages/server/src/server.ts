@@ -322,6 +322,7 @@ import {
   toolsOf,
   waitsForTypes,
 } from './developer-tools.ts'
+import { createHandleApi } from './handle-api.ts'
 import { answerInbox, createInbox, INBOX_CHANGED_EVENT } from './inbox.ts'
 import { createPageCommentRoutes } from './page-comments-routes.ts'
 import { fieldsOfTypes, markedFor, type PageToolsAsked, pageToolsOf } from './page-tools.ts'
@@ -8527,6 +8528,31 @@ export async function createServer(
     })
     return new Response(null, { status: 204 })
   }
+  const handles = createHandleApi({
+    db,
+    users: () => managementDeps.userManagement,
+    changed: (principal, request, key, name) =>
+      recordAudit(db, {
+        category: 'user',
+        action: 'SetHandle',
+        source: 'request',
+        userKey: principal.id,
+        userName: principal.name,
+        entityType: 'User',
+        entityKey: key,
+        entityName: name,
+        ...clientAddress(request),
+      }),
+  })
+  // Story 869: what a person is mentioned by, their own or, on the Users screens, another's.
+  const apiHandle: PluginApiHandler = async ({ request, url, pathname }) => {
+    const principal = await authenticate(request)
+    if (!principal) return new Response('Unauthorized', { status: 401 })
+    if (request.method === 'PUT') return handles.write(principal, request, url)
+    return pathname.endsWith('/check')
+      ? handles.check(principal, url)
+      : handles.read(principal, url)
+  }
   // Story 682: a workspace handed to the person reading it, marked read.
   const apiHandoverRead: PluginApiHandler = async ({ request, pathname }) => {
     const principal = await authenticate(request)
@@ -8979,6 +9005,9 @@ export async function createServer(
     read('people-pictures', apiPeoplePictures),
     read('my-picture', apiMyPicture),
     write('POST', 'my-picture/service', 'allowed', apiServicePicture),
+    read('handle', apiHandle),
+    read('handle/check', apiHandle),
+    write('PUT', 'handle', 'allowed', apiHandle),
     // classified inside approvals-api
     any('approvals/*rest', 'allowed', apiApprovals),
     read('inbox', apiInbox),

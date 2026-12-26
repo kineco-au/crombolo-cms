@@ -8,6 +8,7 @@ const FIELD_WORDS = {
   name: 'name',
   email: 'e-mail',
   userName: 'username',
+  handle: 'handle',
   groups: 'groups',
   uiLanguage: 'language',
   picture: 'picture',
@@ -25,9 +26,9 @@ async function squareOf(path: string): Promise<Uint8Array> {
   }
 }
 
-/** A user's name, e-mail, groups, language or picture changed; what is not named is kept (story 356). */
+/** A user's name, e-mail, handle, groups, language or picture changed; what is not named is kept (story 356). */
 export default class UsersUpdate extends UserCommand {
-  static override summary = "change a user's name, e-mail, groups, language or picture"
+  static override summary = "change a user's name, e-mail, handle, groups, language or picture"
   static override description =
     "What is not named is kept. Only an administrator changes an administrator's account, and anyone else adds people to, or takes them out of, only the groups they own. Where a user works is their groups': `users groups update` sets where a group starts. A picture is kept as the square in its middle, and one removed shows their initials."
   static override examples = [
@@ -35,13 +36,21 @@ export default class UsersUpdate extends UserCommand {
     '<%= config.bin %> users update ada@example.com --group editor --remove-group writer',
     '<%= config.bin %> users update ada@example.com --remove-group writer --new-owner jonas@example.com',
     '<%= config.bin %> users update ada@example.com --picture ada.jpg',
+    '<%= config.bin %> users update ada@example.com --handle adaking',
   ]
   static override args = {
-    user: Args.string({ required: true, description: 'their e-mail address, username or key' }),
+    user: Args.string({
+      required: true,
+      description: 'their e-mail address, username, @handle or key',
+    }),
   }
   static override flags = {
     name: Flags.string({ summary: 'their new name', helpValue: '<name>' }),
     email: Flags.string({ summary: 'their new e-mail address', helpValue: '<email>' }),
+    handle: Flags.string({
+      summary: 'what they are mentioned by, 2 to 30 letters',
+      helpValue: '<handle>',
+    }),
     group: Flags.string({ summary: 'a group they join', helpValue: '<alias>', multiple: true }),
     'remove-group': Flags.string({
       summary: 'a group they leave',
@@ -77,7 +86,7 @@ export default class UsersUpdate extends UserCommand {
         type: 'array',
         items: {
           type: 'string',
-          enum: ['name', 'email', 'userName', 'groups', 'uiLanguage', 'picture'],
+          enum: ['name', 'email', 'userName', 'handle', 'groups', 'uiLanguage', 'picture'],
         },
         description: 'what changed; empty when it was so already',
       },
@@ -91,12 +100,14 @@ export default class UsersUpdate extends UserCommand {
     const pictured = square !== null || flags['no-picture']
     return withUsers(flags, async (site) => {
       if (pictured) site.mayPicture()
+      if (flags.handle !== undefined) site.mayHandle()
       const user = await site.find(args.user)
       const done = await site.change(
         user.key,
         {
           ...(flags.name !== undefined ? { name: flags.name } : {}),
           ...(flags.email !== undefined ? { email: flags.email } : {}),
+          ...(flags.handle !== undefined ? { handle: flags.handle } : {}),
           ...(flags['ui-language'] !== undefined ? { uiLanguage: flags['ui-language'] } : {}),
           addGroups: flags.group ?? [],
           removeGroups: flags['remove-group'] ?? [],

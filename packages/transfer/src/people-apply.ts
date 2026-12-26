@@ -26,6 +26,7 @@ import {
   externalLoginProvider,
   type Finding,
   type GranularPermission,
+  isHandle,
   LanguageRepository,
   MemberRepository,
   NodeRepository,
@@ -302,6 +303,23 @@ export async function planPeople(
     }
     const decided = decide('user', user.key, clash.key)
     if (decided) plan.push(decided)
+  }
+
+  for (const user of people.users) {
+    const handle = handleOf(user)
+    const planned = plan.find((entry) => entry.kind === 'user' && entry.key === user.key)
+    if (!handle || (planned?.action !== 'create' && planned?.action !== 'update')) continue
+    const holder = await users.byHandle(handle)
+    if (holder && holder.key !== normaliseUuid(planned.localKey ?? user.key))
+      findings.push(
+        finding(
+          'auto',
+          'handle-held',
+          'user',
+          user.key,
+          `the handle of user ${user.key} is another user's here, so ${planned.action === 'create' ? 'they are given one from their name' : 'they keep the one they have'}`,
+        ),
+      )
   }
 
   const counts = Object.fromEntries(
@@ -734,6 +752,9 @@ export async function applyPeople(
       })
       if (outcome !== 'updated')
         throw new Error(`The user ${target} could not be updated (${outcome}).`)
+      // One that somebody else here has is left with them.
+      const handle = handleOf(user)
+      if (handle) await users.setHandle(target, handle)
       if (user.passwordHash && (p.takePassword || !isLocalHash(await users.passwordHash(target))))
         await setUserPassword(tx, target, user)
       await record('user', target, 'update')
@@ -746,6 +767,7 @@ export async function applyPeople(
         kind: 'Default',
         groupKeys,
         languageIsoCode: user.languageIsoCode,
+        ...(handleOf(user) ? { handle: handleOf(user) } : {}),
       })
       if (!created) throw new Error(`The user ${user.key} could not be created.`)
       await setUserPassword(tx, user.key, user)
@@ -755,6 +777,10 @@ export async function applyPeople(
   }
   return applied
 }
+
+/** The handle a user arrives with, where it is one. */
+const handleOf = (user: BundleUser) =>
+  user.handle && isHandle(user.handle) ? user.handle : undefined
 
 async function setUserPassword(tx: Db, key: string, user: BundleUser): Promise<void> {
   await tx.q
@@ -913,6 +939,7 @@ export async function exportPeople(
         key: user.key,
         name: user.name,
         userName: user.userName,
+        ...(user.handle ? { handle: user.handle } : {}),
         email: user.email,
         languageIsoCode: user.languageIsoCode,
         disabled: !user.isApproved,

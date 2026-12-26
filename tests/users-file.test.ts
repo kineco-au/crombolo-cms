@@ -264,6 +264,47 @@ describe(`a users file (${dialectUnderTest}, story 479)`, () => {
     expect((await writer.call(`${V1}/user/current`)).status).toBe(401)
   }, 30_000)
 
+  test('carries handles, and a file with none, or one taken here, changes nobody’s (869)', async () => {
+    const a = await site()
+    const ann = await a.addUser('ann@example.test')
+    const bea = await a.addUser('bea@example.test')
+    const theirs = new UserRepository(a.h.server.db)
+    await theirs.setHandle(ann, 'annlee')
+    await theirs.setHandle(bea, 'queen')
+    const { dir: file } = await written(a.h)
+    expect(opened(file).people?.users.map((u) => u.handle)).toContain('annlee')
+    const hidden = opened((await written(a.h, { anonymise: true })).dir).people
+    expect(hidden?.users.some((u) => u.handle)).toBe(false)
+    await a.h.server.db.exec('UPDATE user_account SET handle = NULL')
+    const { dir: older } = await written(a.h)
+    expect(opened(older).people?.users.some((u) => u.handle)).toBe(false)
+    await close(a)
+
+    const b = await site()
+    const users = new UserRepository(b.h.server.db)
+    const here = async (key: string) => (await users.byKey(key))?.handle
+    await users.setHandle(SUPER_USER_KEY, 'queen')
+    const taken = async (from: string, update = false) =>
+      (
+        await importUsers(b.h.server.db, b.h.server.config, {
+          file: from,
+          passphrase: PASSPHRASE,
+          update,
+        })
+      ).outstanding
+    expect(await taken(file)).toEqual([])
+    expect([await here(ann), await here(bea), await here(SUPER_USER_KEY)]).toEqual([
+      'annlee',
+      'bea',
+      'queen',
+    ])
+    await users.setHandle(ann, 'anna')
+    expect(await taken(older, true)).toEqual([])
+    expect(await here(ann)).toBe('anna')
+    await taken(file, true)
+    expect([await here(ann), await here(bea)]).toEqual(['annlee', 'bea'])
+  }, 60_000)
+
   test('never leaves the site without an administrator, and never changes the one running it', async () => {
     const a = await site()
     await new UserRepository(a.h.server.db).setApproved([SUPER_USER_KEY], false)

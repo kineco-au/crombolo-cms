@@ -102,6 +102,20 @@ describe('comments in a site folder (story 583)', () => {
     expect(run('content', 'comments', '/Plan').out).toContain('No comments.')
   }, 180_000)
 
+  test('people are mentioned by handle, in the text and with --mention (869)', async () => {
+    await as('sam@example.com')
+    const said = (...args: string[]) =>
+      json<{ thread: Thread }>(run('content', 'comment', '/Plan', ...args, '-o', 'json')).thread
+    for (const args of [
+      ['--text', '@kit shorter?'],
+      ['--text', 'Shorter?', '--mention', '@kit'],
+      ['--text', '@kit shorter?', '--mention', 'kit'],
+    ])
+      expect(said(...args).comments[0]?.mentions).toMatchObject([{ handle: 'kit' }])
+    await as('kit@example.com')
+    expect(run('inbox').out).toContain('mentioned you: @kit shorter?')
+  }, 120_000)
+
   test('refuses what it cannot do, with its exit code', async () => {
     await as('sam@example.com')
     expect(run('content', 'comment', '--text', 'x').code).toBe(ERROR_KINDS.usage.exitCode)

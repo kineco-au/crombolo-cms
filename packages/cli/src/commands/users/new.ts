@@ -29,6 +29,10 @@ export default class UsersNew extends UserCommand {
     name: Flags.string({ summary: 'their name; the address when not given', helpValue: '<name>' }),
     password: Flags.boolean({ summary: 'make them a password, printed once' }),
     stdin: Flags.boolean({ summary: 'read their password from stdin', exclusive: ['password'] }),
+    handle: Flags.string({
+      summary: 'what they are mentioned by, 2 to 30 letters; made from their name when not given',
+      helpValue: '<handle>',
+    }),
     'dry-run': Flags.boolean({ summary: 'say what would change, and change nothing' }),
     ...profileFlags,
   }
@@ -62,10 +66,12 @@ export default class UsersNew extends UserCommand {
       throw new CliError('usage', 'Nothing came on stdin to use as the password.')
     const dryRun = flags['dry-run']
     return withUsers(flags, async (site) => {
+      if (flags.handle !== undefined) site.mayHandle()
       const { user } = await site.create(
         {
           email: args.email,
           name: flags.name,
+          ...(flags.handle === undefined ? {} : { handle: flags.handle }),
           groups: flags.group,
           ...(password ? { signIn: { password } } : {}),
         },

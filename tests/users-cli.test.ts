@@ -198,6 +198,35 @@ describe('in a site folder', () => {
     expect(await avatar()).toBeNull()
   })
 
+  test('a handle is taken by new, invite and update, and given by show and list (869)', () => {
+    type Handled = { handle: string | null; changed?: string[] }
+    const made = json<Handled>(
+      run(['users', 'new', 'hana@example.com', '--group', 'writer', '--password', '-o', 'json']),
+    )
+    expect(made.handle).toBe('hana')
+    const invited = run([
+      ...['users', 'invite', 'hugo@example.com', '--group', 'writer'],
+      ...['--handle', '@Hugo', '-o', 'json'],
+    ])
+    expect(json<Handled>(invited).handle).toBe('hugo')
+    const update = ['users', 'update', 'hana@example.com']
+    expect(json<Handled>(run([...update, '--handle', 'hanaito', '-o', 'json']))).toMatchObject({
+      handle: 'hanaito',
+      changed: ['handle'],
+    })
+    expect(ok(...update, '--handle', '@hanaito').out).toContain('no change')
+    const taken = run([...update, '--name', 'Nobody', '--handle', 'hugo'])
+    expect(taken.code).toBe(ERROR_KINDS.conflict.exitCode)
+    expect(taken.err).toContain('Another user has that handle.')
+    const refused = run([...update, '--name', 'Nobody', '--handle', 'hana2'])
+    expect(refused.code).toBe(ERROR_KINDS.usage.exitCode)
+    expect(refused.err).toContain('A handle is 2 to 30 letters, a to z.')
+    const shown = ok('users', 'show', '@hanaito').out
+    expect(shown).toContain('handle     @hanaito')
+    expect(shown).not.toContain('Nobody')
+    expect(ok('users', 'list', '--find', '@hanai').out).toContain('@hanaito')
+  }, 120_000)
+
   test('remove: someone who never signed in; refused for one who has, the built-in and the last administrator', async () => {
     ok('users', 'invite', 'never@example.com', '--group', 'writer')
     expect(ok('users', 'remove', 'never@example.com').out).toContain('removed  never@example.com')
@@ -634,6 +663,11 @@ describe('on a hosted site, with --profile', () => {
     expect(mine.items.every((s) => s.user.key === SUPER_USER_KEY)).toBe(true)
 
     const page = await createPage(site, 'Blog')
+    const handled = json<User & { handle: string }>(
+      await run(['users', 'update', 'writer@example.com', '--handle', 'wren', '-o', 'json']),
+    )
+    expect(handled).toMatchObject({ handle: 'wren', changed: ['handle'] })
+    expect((await ok('users', 'show', '@wren')).out).toContain('handle     @wren')
     const placed = json<{ placed: Placed }>(
       await run([
         'users',
@@ -673,7 +707,7 @@ describe('on a hosted site, with --profile', () => {
     expect(entries.map((e) => `${e.category} ${e.action}`)).toEqual(
       expect.arrayContaining(['user Save', 'user Delete', 'user EndSession', 'permission Save']),
     )
-    expect(entries.filter((e) => e.action === 'Save' && e.category === 'user')).toHaveLength(1)
+    expect(entries.filter((e) => e.action === 'Save' && e.category === 'user')).toHaveLength(2)
     for (const entry of entries) {
       expect(entry.detail).toContain('through the token people')
       expect(JSON.stringify(entry)).not.toContain('example.com')
@@ -909,6 +943,11 @@ describe('on a hosted site, with --profile', () => {
         ['users', 'update', 'ada@example.com', '--name', 'Ada', '--no-picture'],
         "change a person's picture",
       ],
+      [
+        ['users', 'update', 'ada@example.com', '--name', 'Ada', '--handle', 'ada'],
+        'give a person a handle',
+      ],
+      [['users', 'new', ...person, '--password', '--handle', 'ada'], 'give a person a handle'],
       [['users', 'groups', 'access', 'show', 'writer', '/Blog'], 'set what a group may do'],
       [
         ['users', 'groups', 'access', 'set', 'writer', '/Blog', '--permission', 'none'],

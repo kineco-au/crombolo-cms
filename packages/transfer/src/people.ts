@@ -78,6 +78,8 @@ export interface BundleUser {
   key: string
   name: string
   userName: string
+  /** What they are mentioned by; none in a file of a release before 0.116.0. */
+  handle?: string
   email: string
   languageIsoCode: string | null
   disabled: boolean

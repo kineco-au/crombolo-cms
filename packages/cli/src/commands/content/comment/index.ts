@@ -25,7 +25,7 @@ export default class ContentComment extends BaseCommand {
     property: Flags.string({ summary: 'the property it is about, by its alias' }),
     culture: Flags.string({ summary: 'the language, for a property with a value in each' }),
     mention: Flags.string({
-      summary: 'someone it is for, by e-mail, sign-in name or key',
+      summary: 'someone it is for, by @handle, e-mail, sign-in name or key',
       multiple: true,
       multipleNonGreedy: true,
     }),

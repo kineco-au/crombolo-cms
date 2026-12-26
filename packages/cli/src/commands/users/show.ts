@@ -12,7 +12,10 @@ export default class UsersShow extends BaseCommand {
     '<%= config.bin %> users show ana --profile production',
   ]
   static override args = {
-    user: Args.string({ required: true, description: 'their e-mail address, username or key' }),
+    user: Args.string({
+      required: true,
+      description: 'their e-mail address, username, @handle or key',
+    }),
   }
   static override flags = { ...profileFlags }
   static override access = 'site' as const
@@ -31,6 +34,7 @@ export default class UsersShow extends BaseCommand {
       this.say(`${user.name} <${user.email || user.userName}>`)
       this.say(`  key        ${user.id}`)
       this.say(`  username   ${user.userName}`)
+      if (user.handle) this.say(`  handle     @${user.handle}`)
       if (user.kind === 'Api') this.say('  kind       an API client')
       this.say(`  state      ${user.state}`)
       this.say(`  groups     ${user.groups.join(', ') || 'none'}`)

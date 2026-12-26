@@ -113,8 +113,9 @@ export function usersFilePeople(
 /** One user with nothing that says who they are; the same user gives the same stand-in. */
 function anonymisedUser(user: BundleUser): BundleUser {
   const id = user.key.replace(/-/g, '').slice(0, 12).toLowerCase()
+  const { handle: _handle, ...rest } = user
   return {
-    ...user,
+    ...rest,
     name: `User ${id}`,
     userName: `user-${id}`,
     email: `user-${id}@${ANONYMISED_MEMBER_DOMAIN}`,

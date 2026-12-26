@@ -22,6 +22,10 @@ import {
   type Db,
   DbDate,
   describeRefFailure,
+  freeHandle,
+  giveHandles,
+  handleTyped,
+  isHandle,
   NodeRepository,
   resolveNodeRef,
   type UserGroupRecord,
@@ -56,6 +60,8 @@ export interface UserSummary {
   name: string
   email: string
   userName: string
+  /** What they are mentioned by, without its @; null for a client's user. */
+  handle: string | null
   /** `Default` for a person, `Api` for a client's user. */
   kind: string
   state: string
@@ -92,6 +98,8 @@ const REFUSALS: Partial<Record<UserStatus | UserGroupStatus, [UserAdminKind, str
   InvalidUserName: ['usage', 'A user needs a username.'],
   UserNameIsNotEmail: ['usage', "This site's usernames are e-mail addresses."],
   InvalidPassword: ['usage', "That password does not meet this site's password rules."],
+  InvalidHandle: ['usage', 'A handle is 2 to 30 letters, a to z.'],
+  DuplicateHandle: ['conflict', 'Another user has that handle.'],
   InvalidAvatar: ['usage', 'The picture could not be read.'],
   NoUserGroup: ['usage', 'A user needs at least one group.'],
   InvalidIsoCode: ['usage', 'That is not a language code, such as en-US.'],
@@ -167,6 +175,7 @@ function summaryOf(user: UserRecord, aliases: Map<string, string>): UserSummary 
     name: user.name,
     email: user.email,
     userName: user.userName,
+    handle: user.handle,
     kind: user.kind,
     state: userState(user),
     groups: user.groupKeys.map((k) => aliases.get(k) ?? k),
@@ -193,6 +202,7 @@ export async function listUsers(
       `No state "${unknown[0]}".`,
       `A user is ${USER_STATES.join(', ')}.`,
     )
+  await giveHandles(ports.db)
   const groups = await new UserGroupRepository(ports.db).all()
   const aliases = new Map(groups.map((g) => [g.key, g.alias]))
   let groupKeys: string[] = []
@@ -219,6 +229,12 @@ export async function listUsers(
     skip: filter.skip,
     take: filter.take,
   })
+  const handles = new Map(
+    (await new UserRepository(ports.db).byKeys(found.items.map((u) => u.id))).map((u) => [
+      u.key,
+      u.handle,
+    ]),
+  )
   return {
     total: found.total,
     items: found.items.map((user) => ({
@@ -226,6 +242,7 @@ export async function listUsers(
       name: user.name,
       email: user.email,
       userName: user.userName,
+      handle: handles.get(normaliseUuid(user.id)) ?? null,
       kind: user.kind,
       state: user.state,
       groups: user.userGroupIds.map((g) => aliases.get(g.id) ?? g.id),
@@ -246,21 +263,24 @@ async function userRecord(db: Db, who: string): Promise<UserRecord | undefined> 
     .where((eb) =>
       uuid
         ? eb('key', '=', normaliseUuid(wanted))
-        : eb.or([
-            eb(eb.fn('lower', ['email']), '=', wanted),
-            eb(eb.fn('lower', ['login']), '=', wanted),
-          ]),
+        : wanted.startsWith('@')
+          ? eb('handle', '=', handleTyped(wanted))
+          : eb.or([
+              eb(eb.fn('lower', ['email']), '=', wanted),
+              eb(eb.fn('lower', ['login']), '=', wanted),
+            ]),
     )
     .executeTakeFirst()
   return row ? new UserRepository(db).byKey(String(row.key)) : undefined
 }
 
-/** A user by key, e-mail or username, whatever the casing, as the caller may see them. */
+/** A user by key, e-mail, username or @handle, whatever the casing, as the caller may see them. */
 export async function findUser(
   ports: UserPorts,
   principal: Principal,
   who: string,
 ): Promise<UserSummary> {
+  await giveHandles(ports.db)
   const user = await userRecord(ports.db, who)
   if (!user)
     throw new UserAdminError('not_found', `No user "${who}".`, '`crombolo users list` lists them.')
@@ -276,9 +296,10 @@ export interface UserChange {
   addGroups?: string[]
   removeGroups?: string[]
   uiLanguage?: string
+  handle?: string
 }
 
-export type UserField = 'name' | 'email' | 'userName' | 'groups' | 'uiLanguage'
+export type UserField = 'name' | 'email' | 'userName' | 'handle' | 'groups' | 'uiLanguage'
 
 export interface UserChanged {
   user: UserSummary
@@ -347,9 +368,24 @@ export async function changeUser(
       : []),
   ]
   const aliases = await groupAliases(ports.db)
-  if (changed.length === 0) {
+  const handle = change.handle === undefined ? user.handle : handleTyped(change.handle)
+  if (handle !== user.handle) {
+    if (user.kind === 'Api') throw new UserAdminError('refused', 'A service account has no handle.')
+    if (!handle || !isHandle(handle)) check('InvalidHandle')
+    else if (await users.byHandle(handle)) check('DuplicateHandle')
+  }
+  if (changed.length === 0 && handle === user.handle) {
     check((await ports.users.get(principal, user.key)).status)
     return { user: summaryOf(user, aliases), changed }
+  }
+  const rename = async () => {
+    if (!handle || handle === user.handle) return
+    check((await ports.users.setHandle?.(principal, user.key, handle)) ?? 'Forbidden')
+    changed.push('handle')
+  }
+  if (changed.length === 0) {
+    await rename()
+    return { user: summaryOf((await users.byKey(user.key)) ?? user, aliases), changed }
   }
   check(
     await ports.users.update(
@@ -371,6 +407,7 @@ export async function changeUser(
       asked,
     ),
   )
+  await rename()
   const after = (await users.byKey(user.key)) ?? user
   return { user: summaryOf(after, aliases), changed }
 }
@@ -765,6 +802,8 @@ export async function groupInput(
 export interface NewUser {
   email: string
   name?: string
+  /** What they are mentioned by; made from their name when left out. */
+  handle?: string
   groups: string[]
   /** How they first sign in: this password, an invitation's link, or a provider when left out. */
   signIn?: { password: string } | 'link'
@@ -799,6 +838,7 @@ export async function newUser(
     userName: email,
     name: asked.name?.trim() || email,
     groupKeys,
+    ...(asked.handle === undefined ? {} : { handle: handleTyped(asked.handle) }),
   }
   const aliases = await groupAliases(ports.db)
   const before: UserSummary = {
@@ -806,6 +846,7 @@ export async function newUser(
     name: input.name,
     email,
     userName: email,
+    handle: input.handle ?? (await freeHandle(ports.db, input.name, email)),
     kind: 'Default',
     state: asked.signIn === 'link' ? 'Invited' : 'Inactive',
     groups: groupKeys.map((k) => aliases.get(k) ?? k),

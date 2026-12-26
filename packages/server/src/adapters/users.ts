@@ -49,6 +49,8 @@ import {
   externalLoginProvider,
   FolderRepository,
   type GranularPermission,
+  handleTyped,
+  isHandle,
   SUPER_USER_KEY,
   UserDataRepository,
   UserGroupRepository,
@@ -435,6 +437,11 @@ function buildUserPorts(
       return { status: 'MissingUserGroup' }
     if (!(await mayAssignGroups(principal, undefined, input.groupKeys)))
       return { status: 'NotGroupOwner' }
+    const handle = input.handle === undefined ? undefined : handleTyped(input.handle)
+    if (handle !== undefined) {
+      if (!isHandle(handle)) return { status: 'InvalidHandle' }
+      if (await users.byHandle(handle)) return { status: 'DuplicateHandle' }
+    }
     const created = await users.create({
       key: input.key ?? crypto.randomUUID(),
       name: input.name || input.userName,
@@ -443,6 +450,7 @@ function buildUserPorts(
       kind: input.kind,
       groupKeys: input.groupKeys,
       languageIsoCode: null,
+      ...(handle === undefined ? {} : { handle }),
       invited,
     })
     return created ? { status: 'Success', value: created } : { status: 'MissingUserGroup' }
@@ -519,7 +527,10 @@ function buildUserPorts(
         .filter(people(principal))
         .filter(
           (u) =>
-            !text || u.name.toLowerCase().includes(text) || u.userName.toLowerCase().includes(text),
+            !text ||
+            u.name.toLowerCase().includes(text) ||
+            u.userName.toLowerCase().includes(text) ||
+            u.handle?.includes(handleTyped(text)),
         )
         .filter(
           (u) => wantedGroups.length === 0 || u.groupKeys.some((g) => wantedGroups.includes(g)),
@@ -821,6 +832,17 @@ function buildUserPorts(
       if (!(await mayActOn(principal, [user]))) return 'Forbidden'
       await pictures.remove(user.key)
       return 'Success'
+    },
+
+    async setHandle(principal, key, typed) {
+      const user = await users.byKey(key)
+      if (!user || user.kind === 'Api') return 'UserNotFound'
+      if (!principal.isAdmin && user.key !== normaliseUuid(principal.id)) return 'Forbidden'
+      const handle = handleTyped(typed)
+      if (!isHandle(handle)) return 'InvalidHandle'
+      const outcome = await users.setHandle(user.key, handle)
+      if (outcome === 'not-found') return 'UserNotFound'
+      return outcome === 'taken' ? 'DuplicateHandle' : 'Success'
     },
 
     async calculateStartNodes(principal, key) {

@@ -179,6 +179,19 @@ describe(`users managed from outside the site (${dialectUnderTest})`, () => {
     expect(await new UserRepository(h.server.db).byEmail('cy@example.test')).toBeUndefined()
   })
 
+  test('a handle is the person’s own, and an administrator’s to change, here too (869)', async () => {
+    const { h, directory, editor } = await site()
+    const created = await directory('POST', `${V1}/user`, person('bo@example.test', [editor]))
+    const key = created.headers.get('umb-generated-resource') as string
+    const users = new UserRepository(h.server.db)
+    expect((await users.byKey(key))?.handle).toBe('bo')
+    const path = `${BACKOFFICE}/crombolo/api/handle`
+    expect((await h.put(`${path}?user=${key}`, { handle: 'bohansen' })).status).toBe(200)
+    expect((await users.byKey(key))?.handle).toBe('bohansen')
+    expect((await h.put(path, { handle: 'boss' })).status).toBe(200)
+    expect((await users.byKey(SUPER_USER_KEY))?.handle).toBe('boss')
+  })
+
   test('a person keeps their own language, avatar and password', async () => {
     const { h } = await site()
     const users = new UserRepository(h.server.db)

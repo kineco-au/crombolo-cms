@@ -91,6 +91,7 @@ function userChangeOf(asked: Record<string, unknown>): UserChange {
   const change: UserChange = {}
   if (text(asked.name) !== undefined) change.name = text(asked.name)
   if (text(asked.email) !== undefined) change.email = text(asked.email)
+  if (text(asked.handle) !== undefined) change.handle = text(asked.handle)
   if (text(asked.uiLanguage) !== undefined) change.uiLanguage = text(asked.uiLanguage)
   if (Array.isArray(asked.addGroups)) change.addGroups = texts(asked.addGroups)
   if (Array.isArray(asked.removeGroups)) change.removeGroups = texts(asked.removeGroups)
@@ -173,6 +174,7 @@ export function createUserRoutes(options: UserRouteOptions) {
         {
           email: text(asked.email) ?? '',
           name: text(asked.name),
+          handle: text(asked.handle),
           groups: texts(asked.groups),
           signIn,
         },
@@ -431,6 +433,7 @@ export function createUserRoutes(options: UserRouteOptions) {
       'users-list',
       'users-new',
       'users-picture',
+      'users-handle',
       'user-groups-access',
       'api-clients',
     ],
