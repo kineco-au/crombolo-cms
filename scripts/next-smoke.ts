@@ -13,7 +13,7 @@
  * of (story 626): none before the visitor agrees, then one for the page and one
  * for each page moved to, with `--analytics` or `CROMBOLO_ANALYTICS_BROWSER_CHECKS=1`,
  * which CI sets only when the browser suite runs, and that the shop's filters, the search and the
- * contact form work in the browser (story 712). Any `DYNAMIC_SERVER_USAGE` the app logs, and any
+ * contact form work in the browser (story 712), and the preview window shows the app (story 827). Any `DYNAMIC_SERVER_USAGE` the app logs, and any
  * 500 the browser is answered, fails the run. CI runs it for both majors.
  */
 import {
@@ -35,6 +35,7 @@ import {
   previewUser,
   signPreviewToken,
 } from '../packages/server/src/preview-tokens.ts'
+import { previewInApp } from '../tests/browser/app-preview.ts'
 import { type PlausibleEvent, servePlausible } from '../tests/browser/plausible.ts'
 import { buildPackage, builtPackageManifest } from './built-package.ts'
 import { buildDeliveryClient, builtManifest } from './delivery-client.ts'
@@ -57,6 +58,7 @@ const site = join(work, 'site')
 const web = join(site, 'web')
 const children: Array<{ kill(): void }> = []
 const failures: string[] = []
+const SMOKE_PASSWORD = 'harbour-smoke-admin-1'
 /** What the app logged as a page that needs the request rendered as one built ahead. */
 const dynamicUsage = { count: 0 }
 /** Every address the browser was answered 500 or worse at. */
@@ -276,7 +278,7 @@ try {
         PORT: String(cmsPort),
         CROMBOLO_APP_URL: `http://localhost:${appPort}`,
         // An administrator, whose preview token opens Draft Mode (story 626's checks).
-        ...(harbourstone ? { CROMBOLO_ADMIN_PASSWORD: 'harbour-smoke-admin-1' } : {}),
+        ...(harbourstone ? { CROMBOLO_ADMIN_PASSWORD: SMOKE_PASSWORD } : {}),
       }),
       stdout: 'inherit',
       stderr: 'inherit',
@@ -431,6 +433,22 @@ try {
           (await editor.evaluate(() => 'crombolo' in window)) === false &&
           toTool.length === before
         )
+      })
+      await step('a click in the app’s preview opens its field, and a save is drawn', async () => {
+        const context = await browser.newContext()
+        try {
+          const editor = await context.newPage()
+          watchErrors(editor)
+          await previewInApp(editor, {
+            cms: `http://localhost:${cmsPort}`,
+            app,
+            login: 'admin@crombolo.local',
+            password: SMOKE_PASSWORD,
+          })
+          return true
+        } finally {
+          await context.close()
+        }
       })
       await step('the shop sorts as asked, and the address says so', async () => {
         await page.goto(`${app}/shop`)
