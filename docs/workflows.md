@@ -688,7 +688,7 @@ sender sends the workspace without accepting it; a conflict or a refusal still s
   (pages, media items, members and Library items). It stands while none has grown; once one has, it is asked again,
   showing what it was ("Was 12 pages"). Something new is asked too.
 - **Rejected,** it works as an item rejected: the stage that rejected it can't approve, and the workspace goes back only by
-  *Send back*. The note is optional. The rejection goes once a number has fallen. The same stage's acceptance replaces it.
+  *Send back*. Saying why is optional, in [its thread](comments.md#a-rejections-thread-story-849). The rejection goes once a number has fallen. The same stage's acceptance replaces it.
 - **Sent back,** the sender sees each with who accepted or rejected it and when. *Undo change* on a rejected one undoes every
   change to the type, the languages, the file or the page it comes from, and asks first.
 - **The sender is asked** where nobody else will be: every workflow skipped, or a send that would publish at once
@@ -919,7 +919,8 @@ typed reason, always recorded, and the approvers passed over are told.
   what happens to it (*New*, *Edited*, *Deleted*, *Moved*, *Taken down*) and *Compare*, which
   shows its fields beside Main's (`workspaces/{key}/changes/diff`, read by whoever decides it
   while it waits); then *Under no workflow*, what rides along. On a workflow the reader decides
-  each item has *Accept* and *Reject*, and a rejected one a *Note*; another workflow's items
+  each item has *Accept* and *Reject*. *Reject* opens the Comments panel at the item, to say why or not
+  ([a rejection's thread](comments.md#a-rejections-thread-story-849)); each item shows its count of comments. Another workflow's items
   are shown with its state and cannot be marked. Above the groups, *To accept* lists [what it takes
   away](#what-a-workspace-takes-away-story-842), each with *Accept* and *Reject*, its number opening the pages.
   - **A mark is the stage's:** one per item per stage (`workspace_mark`, migration 142), seen by
@@ -936,7 +937,7 @@ typed reason, always recorded, and the approvers passed over are told.
     through the first, which sends all of it back), with the note beside them.
   - **Sent back,** the request carries the marks (`marks`, each with its workflow, stage, item,
     note, who and when) to whoever works in it: the workspace's *Sent back* view lists each
-    item marked, rejected first with why, *Undo change* on a rejected one, and *Open*. Story
+    item marked, with its count of comments and *Undo change* on a rejected one. Story
     667 shows them in its list, trees and pages.
   - Routes: `<backoffice>/crombolo/api/approvals/workspace/{request}` (GET, the request with
     `groups`, `uncovered`, `rejected`, `toAccept` and `stillToAccept`), `…/losing`, and `…/mark`
@@ -1033,7 +1034,8 @@ signed in (`crombolo login`):
   at the reader's stage, *To accept* with the pages each takes something from, the first 20
   (1,000 in `-o json`), and *Under no workflow*. `crombolo approvals mark <workspace> <item>
   --accept|--reject [--note] [--workflow]` sets one item's mark, by its name or key,
-  or something to accept, by its id.
+  or something to accept, by its id. `--note` is the first comment of the rejection's thread, which `crombolo
+  workspace comments` and `workspace comment` list and answer.
 
 Each acts on this folder's site, or on a hosted one with `--profile`. Both reach the
 same routes (`approval-requests`, [remote protocol](remote-protocol.md)), so they answer

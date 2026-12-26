@@ -24,7 +24,7 @@ Open the **Inbox**. *Spring update* is waiting for **Sign off**.
 
 ### Look at each change
 
-**Compare** shows a change beside Main's. **Look round its site** shows the workspace as it will be, read only. Mark each change **Accept** or **Reject**; a rejection asks why.
+**Compare** shows a change beside Main's. **Look round its site** shows the workspace as it will be, read only. Mark each change **Accept** or **Reject**; **Reject** opens the comments, to say why.
 
 ### Talk it over
 
@@ -38,4 +38,4 @@ Comments on the workspace reach its owner and the other approvers.
 
 ### Or send it back
 
-**Send back** returns it to its owner with your marks and notes.
+**Send back** returns it to its owner with your marks and comments.

@@ -798,7 +798,7 @@ A site offering `workspace-marks` (story 666) also answers:
 | | |
 | --- | --- |
 | `GET <api>/environments/{id}/approvals/workspaces/{workspace}` | the waiting request with `groups` (each covering workflow's `items`, `mine` where the reader decides it), `uncovered` and `rejected` |
-| `POST <api>/environments/{id}/approvals/workspaces/{workspace}/mark` `{ item, mark, note?, workflow? }` | marks one item, by its key or name, `accepted`, `rejected` or `null` (taken away), at each stage of its workflow the reader decides; answers the request as above |
+| `POST <api>/environments/{id}/approvals/workspaces/{workspace}/mark` `{ item, mark, note?, workflow? }` | marks one item, by its key or name, `accepted`, `rejected` or `null` (taken away), at each stage of its workflow the reader decides; answers the request as above. `note` is the first comment of the rejection's thread (story 849) |
 
 `choices`, which a site of 0.110.0 or before may send with a publish, a send or an import, is ignored
 (story 786). Such a site also offers `merge-choices`.
@@ -888,12 +888,22 @@ it is. Writes need access level `content`.
 | `PUT <api>/environments/{id}/comments/{comment}` `{ text, mentions? }` | its author's alone |
 | `DELETE <api>/environments/{id}/comments/{comment or thread}` | 204 |
 | `POST <api>/environments/{id}/comments/read` `{ thread? }` | `{ read }`: how many were marked read |
+| `GET <api>/environments/{id}/comments/workspace?workspace=<key or name>` | `{ workspace, mayReply, open, threads, rejected }`: every thread in the workspace, published or not, oldest first, and `rejected`, the items rejected with none, each `{ kind, key, name }` (`workspace-comments`, story 849) |
+| `POST <api>/environments/{id}/comments/workspace?workspace=<key or name>` `{ item, kind?, text, mentions? }` | answers a rejected item's thread, or starts it, and answers the thread; `item` by key, name or, for something it takes away, its id; 404 for one not rejected |
 | `GET`, `PUT <api>/environments/{id}/comments/email` `{ on }` | whether mentions and replies are e-mailed to them |
 
-A thread is `{ id, property { alias, name } | null, culture, resolved { by, at } | null,
-comments }`, each comment `{ id, author { key, name }, text, at, editedAt, mentions,
-mayEdit, mayDelete }`. Refusals: 400 `invalid`, 403 `forbidden`, 404 `not-found`, which is
-also the answer for a page or workspace the person may not open.
+A thread is `{ id, item { kind, key, name }, rejection, property { alias, name } | null, culture,
+resolved { by, at } | null, comments }`, each comment `{ id, author { key, name }, text, at, editedAt,
+mentions, unread, mayEdit, mayDelete }`. Refusals: 400 `invalid`, 403 `forbidden`, 404 `not-found`, which is
+also the answer for a page, item or workspace the person may not open.
+
+A site offering `workspace-comments` (story 849) has a thread for each rejection
+([`comments.md`](comments.md#a-rejections-thread-story-849)): `rejection` is true, `item` is what was rejected, and
+`resolve` and `reopen` are refused, 409 `conflict`. `comments/workspace` also takes the workspace by its
+`Crombolo-Workspace` header, and `comments/people` an `item` in place of `page`. `comments/threads/{thread}` says where it
+`opens`: `page`, `request` (with its key), `workspace` or `published` (with its `change`). A comment in the Inbox has its
+`item`, null for one on a page; its `page` is the item's key and name, so a command line from before lists it. A site from
+before has none of these fields.
 
 ## Translation (`translation`, optional)
 

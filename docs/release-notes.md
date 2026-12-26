@@ -57,6 +57,24 @@ point at `docs/stories/`.
   again once every server is on this release. A script that reads the words of what is to accept, "12 pages, 9 live", should
   read the numbers in `-o json`.
 
+- **A rejection is a conversation (849).** *Reject* opens the Comments panel beside the request, to say why, or not. The
+  person who sent the workspace answers there, so the approver reads the answer as they look at it again. Every rejected item
+  can have a thread: a page, media, a Library item, a type, a file, or something the workspace takes away. Each item in the
+  request, the review bar and the *Sent back* view shows how many comments it has and how many are new, "2 comments, 1 new";
+  one rejected with none has *Comment*, to ask why. Accepting the item, or undoing the change, resolves the thread. Answers
+  reach the Inbox, and e-mail for those who turned it on, with a link that opens the request at them. Publishing keeps the
+  threads, read only: a page's in its History, and all of them with the published workspace. The approver's note on the whole
+  workspace is as it was. `crombolo workspace comments` lists a workspace's comments and `crombolo workspace comment` answers a
+  rejection, here and with `--profile`; `crombolo approvals mark --reject --note` starts one. `docs/comments.md`, "A
+  rejection's thread".
+- **Migration 176** (`AddRejectionThreads`) only adds: `item_kind`, `item_key` and `item_name` on `page_comment_thread`, and
+  `comment_id` on `workspace_mark`. Each note already on a rejection becomes the first comment of its thread, by whoever made
+  it, when they made it.
+
+  *Upgrading:* a program that reads or sets `note` on a mark goes on working. Until every server is on this release, one on
+  0.113 shows a page's rejection among its comments as an ordinary thread, lets it be resolved, and does not open or close
+  one as an item is marked. The two new commands need the site on this release.
+
 ### Security
 
 - **Looking after users no longer lets someone sign in as them (857).** Someone with *Users* who was not an administrator could

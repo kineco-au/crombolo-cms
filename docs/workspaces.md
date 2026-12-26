@@ -1657,8 +1657,8 @@ it live.
   dashed with "Waits for <stages>" to come (the stages with arrows into it), red with "Sent back
   · <who>, <time>" for the stage that sent it back; an arrow is green when the stage it leaves
   has approved. Below, a table of its items with a column per stage: "✓ Accepted" or
-  "✕ Rejected" with who and when, "✓ Passed", "Not yet" or "–". A rejected item has a line under
-  it with each approver's note and, once sent back, *Undo change* (story 677; refused while it
+  "✕ Rejected" with who and when, "✓ Passed", "Not yet" or "–". An item with comments has a line under
+  it with their count, a rejected one with none *Comment* (story 849), and, once sent back, *Undo change* on a rejected one (story 677; refused while it
   waits, so not offered then). An item's name opens it. Then *Under no workflow*. Above them all,
   *To accept*: what it takes away, its number opening the pages, with *Undo change* on a rejected one sent back.
 - **From the command line:** `crombolo workspace status` adds the same, while it waits or once
@@ -1697,18 +1697,18 @@ where the work is done, to the approver looking round and to whoever works in it
 - **The review bar** (`crombolo-review-bar`, `workspace-review-bar.js`, in
   `crombolo-screen-banner` in place of the waiting line): on a page of the approver's
   workflow, its workflow and "N of M marked, K rejected", *Accept*, *Reject*, *Next ›* (the next
-  item they decide) and, rejected, *Note*; on another workflow's page, that workflow and its
+  item they decide) and its count of comments, *Reject* opening the panel to say why (story 849); on another workflow's page, that workflow and its
   state; *Back to the request* switches back to Main and opens the request in the Inbox. Its
   marks are the request's (`approvals/workspace/{key}/mark`), so marking there and in the
   request are the same marks.
 - **A rejected page shows it above its fields** (`crombolo-rejected-line`), to everyone in the
-  workspace but an approver with the bar: *Rejected*, who, in which workflow and when, the note,
+  workspace but an approver with the bar: *Rejected*, who, in which workflow and when, its count of comments,
   *Changed since*, and *Undo change* (story 677), disabled while it waits. A rejected
   take-down is undone so, as any rejected item is; nothing keeps it published otherwise.
 - **The Changes panel's filters:** once it was sent, *All*, *Rejected*, *Accepted* and *Not
   marked* above the list, each with its count; each row with where it is and its workflow, its
   mark and *Changed since*; the chosen item's box above its cards: *Rejected* with who, which
-  workflow and when, the note and *Back to the request* (the request view for whoever works in
+  workflow and when, and *Back to the request* (the request view for whoever works in
   it, the Inbox for an approver), *Accepted* with who, or *Not marked* with its workflow or
   *Under no workflow*. "None." when a filter matches nothing. A file is under no workflow.
 - **The sent-back view** offers *Undo change* on each rejected page or media item (story 697:

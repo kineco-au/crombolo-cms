@@ -1,7 +1,8 @@
 # Comments
 
 Editors talk about a page beside it: a thread on the page, or on one of its properties,
-answered, resolved and opened again (story 583). Comments are for the people who edit. The
+answered, resolved and opened again (story 583). An item an approver rejected in a workspace has
+one too, whatever it is ([below](#a-rejections-thread-story-849)). Comments are for the people who edit. The
 site never renders them, the Delivery API never answers them, and no transfer, export,
 pull or change carries them to another site.
 
@@ -41,12 +42,40 @@ waits.
 
 Anyone else shown a workspace only to look at it is not in it, so has no part in its comments.
 
+## A rejection's thread (story 849)
+
+Each item rejected in a workspace sent for approval can have one thread: a page, a Library item, media,
+a type, a file, or something the workspace takes away (`workflows.md`, "What a workspace takes away").
+
+- **It starts with its first comment.** The approver says why, or nobody does, and the item is rejected all the
+  same. Until then the item is listed as rejected with no comments, and anyone who may write asks there.
+- **One an item, whoever rejects it.** Two approvers rejecting it share the thread, and rejecting it again
+  opens the same one.
+- **Accepting the item resolves it,** once no other rejection of it stands as it is now, and so does taking the
+  rejection back. So does undoing the change, or moving it to another workspace. It has no *Resolve*, and the
+  server refuses one (409). An item changed since keeps its thread open until it is accepted.
+- **Only a rejected item has one.** A comment on a type, media or a loss never rejected is refused, in the same
+  words as for something not there or that the person may not open. A page is commented on as ever, and its
+  rejection's thread shows with its others, marked *Rejected*.
+- **Who reads and writes** is as for any comment in the workspace, and the item must be one they may open: a
+  page, a media item or a Library item under their start nodes, with its section; a loss that is of one page, that page.
+  An administrator who has no part in the workspace reads its rejections, as they read its request.
+- **Who hears** of a comment: whoever it mentions, whoever wrote in the thread, and every approver whose rejection is on
+  the item. The person who sent the workspace isn't told of a rejection's first comment, as they are told it was sent back.
+  While the workspace is taken back its approvers can't open it: what is said then waits, and reaches their
+  Inbox once it is sent again, without an e-mail.
+- **Published,** a page's thread stays with the page and every thread stays with the workspace, read only: by
+  whoever was in it, sent it or could decide its request, and administrators. Discarded, they are deleted.
+- **A mark's `note`** is the approver's own first comment on the item (`workspace_mark.comment_id`). Editing the comment
+  changes the note, and a program that rejects with a `note` writes the comment. The same note again adds nothing.
+
 ## Mentions and replies
 
 Only someone who may open the page in that workspace can be mentioned. A mention, and a
 reply in a thread someone wrote in, go to their Inbox (`workflows.md`, "In the backoffice"),
 in *For you*, and count on its tab until read. Opening one switches to its workspace and
-opens the page at the thread. Unfolding a thread, or answering it, reads it.
+opens the page at the thread. One on a rejection opens the request at it: in the Inbox for an approver, at
+Workspaces for whoever works in it. Unfolding a thread, or answering it, reads it.
 
 E-mails of the same are off until a person turns them on, in their profile under *Comments*
 or with `crombolo inbox email on`. They go through the queue that page notifications use, so
@@ -57,8 +86,11 @@ ends `?comments=<thread>`, which the back office follows as the Inbox does.
 
 The panel beside a page is its threads, each with one reply field; a page with no thread of
 its own has one field, which starts it, and a thread on a field starts from the field. A
-workspace's request in the Inbox and its Changes list show each page's count of comments,
-which opens the page in the workspace with the panel beside it.
+workspace's request in the Inbox, the review bar, the *Sent back* view and the line on a rejected
+item show each item's count, and how many are new to the reader, "2 comments, 1 new". It opens the panel
+at the item's thread, the list left where it is; a rejected item with none has *Comment*. With no page open, the panel
+lists every thread in the workspace, each under its item's name. The Changes list shows the same counts, and
+opens the page, or the request, with the panel beside it. A published workspace shows one count for all of it.
 
 The threads a publish kept are in the page's History tab (story 714): choosing the publish shows what
 it changed and, below, its *Comments*, read only, or "No comments.". Any other version has no
@@ -78,6 +110,10 @@ Umbraco's *History* and *Links* boxes are not shown: the History tab takes the f
 - Migration 143 (`AddMergedComments`) gives `page_comment_thread` a `change_id`: the publish's
   run that kept it. `keepMergedComments` stamps it as the publish records its change, and the
   page-wide routes leave such threads out; `mergedOf` reads them.
+- Migration 176 (`AddRejectionThreads`) lets a thread be on any item: `item_kind`, `item_key` and `item_name`, unique
+  in a workspace, with `node_id` 0 where the item is no page. It starts the thread of each note made before, by
+  whoever made it, when they made it. A server of the release before may still write one beside this one: `threadNotes`
+  (`packages/data/src/rejection-notes.ts`) starts its thread as the workspace's comments are next read.
 - `packages/server/src/workspace-approvers.ts`: who approves a workspace, from its latest
   request while it waits or was sent back.
 - `packages/server/src/page-merges.ts`: the publishes into a page (`content_transfer_run` and
@@ -88,7 +124,8 @@ Umbraco's *History* and *Links* boxes are not shown: the History tab takes the f
   versions Main saved outside them, at `content/{key}/changes`.
 - Every change appends an `inbox` cache instruction, so each node tells its open back
   offices, and an open panel reads its page again.
-- In the plugin, `comments-state.js` holds the page open and its threads;
+- In the plugin, `comments-state.js` holds the page open and its threads, and what is said in the workspace a
+  screen shows; `comments-count.js` is an item's count or *Comment*;
   `comments-panel.js` is a side panel; `comments.js` gives the mark beside each field,
   through the fork's `umbCromboloHooks.propertyMark`.
 
@@ -103,5 +140,8 @@ Each takes `--profile` and `--env`, and acts as the person signed in.
   starts one; `crombolo content comment --reply <thread> --text …` answers one.
 - `crombolo content comment edit <comment>`, `resolve|reopen <thread>` and
   `delete <comment or thread>`.
+- `crombolo workspace comments <workspace> [--open]` lists a workspace's threads, published or not, and what is
+  rejected with no comments. `crombolo workspace comment <workspace> <item> --text … [--mention]` answers a rejected item's, or
+  asks about one without. `crombolo approvals mark … --reject --note …` starts it.
 - `crombolo inbox` lists mentions and replies with what else waits; `crombolo inbox read
   [<thread>]` marks them read; `crombolo inbox email [on|off]`.

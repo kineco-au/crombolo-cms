@@ -107,7 +107,7 @@ What follows from it:
   change, and leaves a `content_version_record` with its
   `content_version_record_change` rows for each save it removes.
 - **Comments on a page** (story 583): `page_comment_thread`, with its page, workspace,
-  property and language, `page_comment`, `page_comment_told` and `page_comment_email`
+  property and language, or the item of a workspace whose rejection it is about (story 849), `page_comment`, `page_comment_told` and `page_comment_email`
   ([`comments.md`](comments.md)).
 - **What visitors search for** (story 603): `site_search_phrase`, a count for each phrase,
   language and day ([`search.md`](search.md#what-visitors-search-for)).
