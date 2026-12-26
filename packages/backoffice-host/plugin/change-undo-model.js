@@ -7,10 +7,28 @@ export const UNDO_WORDS = {
   cancel: 'Cancel',
   close: 'Close',
   since: 'Changed again since:',
+  notBack: 'Not put back:',
   undone: 'Undone',
 }
 
-const BECOMES = { back: 'Goes back', bin: 'To the recycle bin', removed: 'Removed' }
+const BECOMES = {
+  back: 'Goes back',
+  bin: 'To the recycle bin',
+  removed: 'Removed',
+  unpublished: 'Unpublished',
+}
+const NOT_BACK = { schedule: 'Its schedule', draft: 'Its draft' }
+
+/** What is not put back; where the workspace is only one of two ways, a draft is lost only there. */
+function notBackRows({ notBack = [], mayChoose }, inWorkspace) {
+  const rows = [
+    ...notBack.map(({ name, what }) => ({ name, says: NOT_BACK[what] })),
+    ...(mayChoose ? (inWorkspace?.notBack ?? []) : [])
+      .filter(({ what }) => what === 'draft')
+      .map(({ name }) => ({ name, says: 'Its draft, in a workspace' })),
+  ]
+  return rows.length > 0 ? { line: UNDO_WORDS.notBack, rows } : undefined
+}
 
 /** `A`, `A and B`, `A, B and C`. */
 const joined = (names) =>
@@ -18,10 +36,11 @@ const joined = (names) =>
 
 /**
  * The dialog: its title, its lines, its rows and its actions, each with what it asks the server.
- * What is in the way leaves nothing to do but close it.
+ * What is in the way leaves nothing to do but close it. `inWorkspace` is the answer for the
+ * undo made in a workspace, read where the person chooses.
  */
-export function undoDialog(name, preview) {
-  const { items, covered, inWorkspace, mayChoose, inTheWay, says } = preview
+export function undoDialog(name, preview, inWorkspace) {
+  const { items, covered, mayChoose, inTheWay, says } = preview
   if (inTheWay.length > 0 || says.length > 0)
     return {
       title: `${name} can't be undone`,
@@ -37,7 +56,8 @@ export function undoDialog(name, preview) {
     lines: covered.map((by) => `${by.workflow} covers ${joined(by.items)}.`),
     rows: items.map((item) => ({ name: item.name, says: BECOMES[item.becomes] })),
     close: UNDO_WORDS.cancel,
-    actions: inWorkspace
+    notBack: notBackRows(preview, inWorkspace),
+    actions: preview.inWorkspace
       ? [held]
       : mayChoose
         ? [now(UNDO_WORDS.now), held]

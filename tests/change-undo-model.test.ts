@@ -32,6 +32,34 @@ describe('the undo dialog', () => {
     expect(model.actions[0]?.body).toEqual({})
   })
 
+  test('what is not put back, and nothing where there is none', () => {
+    expect(undoDialog('Spring sale', { ...preview, notBack: [] }).notBack).toBeUndefined()
+    const notBack = [{ name: 'Home', what: 'schedule' }]
+    const drafts = [...notBack, { name: 'About', what: 'draft' }]
+    const made = [{ name: 'Offers', becomes: 'unpublished' }]
+    const once = undoDialog('Spring sale', { ...preview, items: made, notBack })
+    expect(once.rows).toEqual([{ name: 'Offers', says: 'Unpublished' }])
+    expect(once.notBack).toEqual({
+      line: 'Not put back:',
+      rows: [{ name: 'Home', says: 'Its schedule' }],
+    })
+    const held = undoDialog('Spring sale', { ...preview, inWorkspace: true, notBack: drafts })
+    expect(held.notBack?.rows).toEqual([
+      { name: 'Home', says: 'Its schedule' },
+      { name: 'About', says: 'Its draft' },
+    ])
+    // Where the person chooses, a draft is lost in a workspace alone.
+    const chosen = undoDialog(
+      'Spring sale',
+      { ...preview, mayChoose: true, notBack },
+      { notBack: drafts },
+    )
+    expect(chosen.notBack?.rows).toEqual([
+      { name: 'Home', says: 'Its schedule' },
+      { name: 'About', says: 'Its draft, in a workspace' },
+    ])
+  })
+
   test('covered: named, and only in a workspace; an administrator has both', () => {
     const covered = [{ workflow: 'Editorial review', items: ['Home', 'Offers'] }]
     const held = undoDialog('Spring sale', { ...preview, covered, inWorkspace: true })

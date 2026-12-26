@@ -863,6 +863,16 @@ describe('who sees a workspace (story 451)', () => {
     ])
     expect(sections[2]?.rows[0]?.made).toBe(true)
     expect(mergeSections({}, new Map())).toEqual([])
+    // Story 840: undone, a page it made that stayed as a draft, until it is live again.
+    const undone = { ...change, undone: { drafts: ['b', 'a'] } }
+    expect(
+      mergeSections(undone, items)
+        .filter((x: { kind: string }) => x.kind === 'draft')
+        .map((x: { title: string; rows: Array<{ name?: string }> }) => [
+          x.title,
+          x.rows.map((r) => r.name),
+        ]),
+    ).toEqual([['Kept as drafts', ['Offer']]])
   })
 
   test("a changed file opens where it is edited: a component in Code's editor", () => {

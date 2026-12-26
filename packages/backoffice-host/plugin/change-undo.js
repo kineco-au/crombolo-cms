@@ -15,19 +15,28 @@ const textIn = (tag, text) => {
   return made
 }
 
+const listOf = (rows) => {
+  const list = document.createElement('ul')
+  list.className = 'rows'
+  for (const row of rows) {
+    const item = document.createElement('li')
+    item.append(textIn('span', row.name), textIn('span', row.says))
+    list.append(item)
+  }
+  return list
+}
+
 /** Asks, and undoes it: the server's answer, or undefined where it was left as it is. */
 export async function undoPublished(id, name) {
   const path = `/${encodeURIComponent(id)}/revert`
-  const model = undoDialog(name, await changes(path))
+  const preview = await changes(path)
+  const model = undoDialog(
+    name,
+    preview,
+    preview.mayChoose ? await changes(`${path}?inWorkspace=true`) : undefined,
+  )
   return new Promise((resolve) => {
     let done
-    const rows = document.createElement('ul')
-    rows.className = 'rows'
-    for (const row of model.rows) {
-      const item = document.createElement('li')
-      item.append(textIn('span', row.name), textIn('span', row.says))
-      rows.append(item)
-    }
     const problem = document.createElement('p')
     problem.setAttribute('role', 'alert')
     problem.hidden = true
@@ -53,7 +62,8 @@ export async function undoPublished(id, name) {
       model.title,
       [
         ...model.lines.map((line) => textIn('p', line)),
-        ...(model.rows.length > 0 ? [rows] : []),
+        ...(model.rows.length > 0 ? [listOf(model.rows)] : []),
+        ...(model.notBack ? [textIn('p', model.notBack.line), listOf(model.notBack.rows)] : []),
         problem,
         ...buttons,
       ],

@@ -531,7 +531,7 @@ export function whoSees(view, groups = [], people = []) {
 
 /**
  * What a merge did, as its summary shows it: the pages it touched grouped by how it left them
- * (live, taken down, still down, sent for approval, deleted), then the media and files it
+ * (live, taken down, kept as drafts by its undo, still down, sent for approval, deleted), then the media and files it
  * changed. `items` are the pages as the back office knows them now, by key: their name,
  * whether they are published, whether they are in the recycle bin; `forApproval` the
  * keys the merge sent for approval, known only in the tab that merged. Pure.
@@ -541,10 +541,12 @@ export function mergeSections(change, items, forApproval = []) {
   const sections = [
     { kind: 'published', title: 'Live', rows: [] },
     { kind: 'down', title: 'Taken down', rows: [] },
+    { kind: 'draft', title: 'Kept as drafts', rows: [] },
     { kind: 'still', title: 'Still down', rows: [] },
     { kind: 'approval', title: 'Sent for approval', rows: [] },
     { kind: 'deleted', title: 'Deleted', rows: [] },
   ]
+  const drafts = new Set((change.undone?.drafts ?? []).map((k) => String(k).toLowerCase()))
   const into = (kind, row) => sections.find((x) => x.kind === kind).rows.push(row)
   const media = []
   const seen = new Set()
@@ -563,6 +565,7 @@ export function mergeSections(change, items, forApproval = []) {
     else if (page.kind === 'media') media.push({ ...row, image: page.image === true })
     else if (waiting.has(key)) into('approval', row)
     else if (item?.published ?? page.live) into('published', row)
+    else if (drafts.has(key)) into('draft', row)
     else into(page.wasLive ? 'down' : 'still', row)
   }
   const files = (change.files ?? []).map((f) => ({ path: f.path, kind: f.kind }))
