@@ -67,8 +67,11 @@ A workspace's skip (story 671) is a `Workspace` entry, `Skipped approval`, *Skip
 `Published` rather than `Published on approval`.
 
 Before 0.111.0 publishing a workspace was `Merge`, `Merged`, `Merged on approval` or `Merged
-without approval` (story 794). Those entries stay as written, and the filter finds both by either
-name.
+without approval` (story 794), and before 0.114.0 *Personal details shown* was `Hidden columns shown`
+(story 855). Those entries stay as written, and the filter finds both by either name.
+
+*Personal details shown* is a `Table` entry for each read that showed someone the personal details in
+the site's own tables, or in a change that carries their rows: who, which columns, and how many rows.
 
 **The Management API router.** Every successful change through the contract
 (a 2xx answer to a `POST`, `PUT`, `PATCH` or `DELETE`) writes one entry, in

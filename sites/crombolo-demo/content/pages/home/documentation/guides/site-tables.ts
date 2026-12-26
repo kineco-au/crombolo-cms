@@ -129,7 +129,9 @@ export default async function Species({ model }) {
     sighting: { notes: &#39;scrub&#39; },
   },
 },
-</code></pre>`,
+</code></pre>
+<h2 id="see-the-rows">See the rows</h2>
+<p><strong>Custom tables</strong> in the back office lists the tables and their rows, to read only. A group needs <em>Custom tables</em> on its Access. The columns you list under <code>database.anonymise</code> are personal details: they say <em>Hidden</em>, unless the group also has <em>See personal details</em>, and each time they are shown is in the audit log. A table you don&#39;t list shows every column to anyone with <em>Custom tables</em>.</p>`,
     },
     'es-ES': {
       title: 'Tablas propias',
@@ -251,7 +253,9 @@ export default async function Species({ model }) {
     sighting: { notes: &#39;scrub&#39; },
   },
 },
-</code></pre>`,
+</code></pre>
+<h2 id="see-the-rows">See the rows</h2>
+<p><strong>Custom tables</strong> in the back office lists the tables and their rows, to read only. A group needs <em>Custom tables</em> on its Access. The columns you list under <code>database.anonymise</code> are personal details: they say <em>Hidden</em>, unless the group also has <em>See personal details</em>, and each time they are shown is in the audit log. A table you don&#39;t list shows every column to anyone with <em>Custom tables</em>.</p>`,
     },
   },
 })

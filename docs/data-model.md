@@ -580,9 +580,9 @@ The site's file kind is `table-rows-files.ts`, registered with the others in
   stops nothing (`rows-left-out`): "The species table has more rows than a change carries
   (16 MB), so they were left out."
 
-### The Data section (story 549)
+### Custom tables (stories 549, 855)
 
-The back office's Data section lists each owner's tables (the site's, then each extension's
+The back office's *Custom tables* (Data before 0.114) lists each owner's tables (the site's, then each extension's
 that has any) and opens a table as rows: newest first (by the first timestamp column whose name
 says when a row was made, else the first timestamp, else the primary key, descending), 50 a page
 and 100 at most, sorted by one column and filtered on one — text contains, case aside; a key, a
@@ -591,16 +591,23 @@ checked against the table's declared columns and never written into the SQL as g
 in it changes a row. Within each owner the tables are grouped by who writes them: made here,
 or written on the live site.
 
-- **This side** shows this site's rows, every column (`<backoffice>/crombolo/api/data/tables`,
-  `…/data/tables/{owner}/{table}/rows`), code in `site-tables.ts` and `data-api.ts`.
+- **Personal details** are the columns the owner's `anonymise` rules name. On every side they are hidden from whoever may
+  not see them: the value is not in what the server sends, the column can't be sorted or filtered by, and where it is the
+  table's key, rows with the same sorted value fall in order of what is shown. A read that shows them is in the audit log,
+  *Personal details shown*, naming the person, the columns, the table and how many rows.
+- **This side** shows this site's rows (`<backoffice>/crombolo/api/data/tables`, `…/data/tables/{owner}/{table}/rows`), a
+  table with no rule whole, code in `site-tables.ts` and `data-api.ts`.
+- **A made-here table's rows in a change** (above) are hidden the same way, line by line, wherever a change or a workspace
+  answers a file's text: *Changes*, a workspace's differences and conflicts, a release, and the same over the remote protocol
+  (`personal-details.ts`). Someone they are hidden from settles a conflict in them by choosing a side, not by a text of
+  their own. A change sent to another site (`changes/{id}/bundle`) carries the rows as they are, as its transfer must.
 - **The live side** shows the live site's, read as they are looked at over the remote protocol
   (`site-tables`, [remote-protocol.md](remote-protocol.md#the-sites-own-tables-site-tables-optional)).
-  Nothing is copied. A column the owner's `anonymise` rules name is hidden there, to everyone
-  without the right to see it on both sites, and a table with no rule shows only its row
-  count, as an anonymised export carries it empty.
-- **The grant** is the Data section, which no group holds to begin with, and its toggle,
-  *See hidden columns* (`Crombolo.Data.Sensitive`); the Sensitive data group and administrators
-  hold the toggle too ([configuration.md](configuration.md#data-story-549)).
+  Nothing is copied. Personal details need the right to see them on both sites, and a table with
+  no rule shows only its row count, as an anonymised export carries it empty.
+- **The grant** is *Custom tables*, which no group holds to begin with, and its toggle,
+  *See personal details* (`Crombolo.Tables.Personal`); the Sensitive data group and administrators
+  hold the toggle too ([configuration.md](configuration.md#custom-tables-stories-549-855)).
 
 ### Where they live
 

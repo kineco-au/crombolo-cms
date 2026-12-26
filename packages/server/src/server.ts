@@ -6952,7 +6952,7 @@ export async function createServer(
       Response.json({ code: 'not-found', title: 'There is nothing here' }, { status: 404 })
     )
   }
-  // Story 549: the Data section, this site's tables and, through its client, the live site's.
+  // Story 549: Custom tables, this site's tables and, through its client, the live site's.
   const dataApi = createDataApi({
     db,
     source: siteTables,

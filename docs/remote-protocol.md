@@ -1070,7 +1070,7 @@ An item is `{ id, name, bytes, mime, at, from, sensitive, mediaKey?, chain? }`:
 ## The site's own tables (`site-tables`, optional)
 
 Story 549. The site's own tables and its extensions', read only, for the working copy that
-names it its live site to show in its Data section. GET only, under the Data section grant
+names it its live site to show in its *Custom tables*. GET only, under the Custom tables grant
 (403 `forbidden` without it).
 
 | | |
@@ -1086,8 +1086,8 @@ names it its live site to show in its Data section. GET only, under the Data sec
   table the rules `keep` hides nothing.
 - **`Crombolo-Sensitive: true`** says the person the working copy acts for may see hidden
   columns there. It is honoured only where this site's account holds that right too
-  (`Crombolo.Data.Sensitive`, the Sensitive data group, or an administrator); then a read that
-  shows rows of a table with hidden columns records an audit entry, "Hidden columns shown", on
+  (`Crombolo.Tables.Personal`, the Sensitive data group, or an administrator); then a read that
+  shows rows of a table with hidden columns records an audit entry, "Personal details shown", on
   the table (`Table`, `<owner>.<table>`), detailed "<person> on <site> saw <columns> of
   <table> (<n> rows)", the person from `Crombolo-Acting-For` where the account is trusted to
   name them and `site` the asking site's name.

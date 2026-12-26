@@ -57,6 +57,25 @@ point at `docs/stories/`.
   again once every server is on this release. A script that reads the words of what is to accept, "12 pages, 9 live", should
   read the numbers in `-o json`.
 
+- **People's details in the site's own tables are hidden from whoever may not see them (855).** In a site's own back office,
+  anyone given *Data* saw every column of the tables the site's own code and its extensions keep, such as the names and
+  e-mail addresses in orders, whether or not their group had *See hidden columns*, and nothing recorded it. On a live site
+  those are its visitors'. Someone with *Site* saw them too, in a change or a workspace holding rows of a table made on that
+  copy. The columns the site's `anonymise` rules name now say *Hidden* there, are not in what the server sends, and can't be
+  sorted or filtered by. Administrators, the *Sensitive data* group and a group with the toggle see them, and each time is in
+  the audit log, *Personal details shown*. A table with no rule is as it was: every column here, its count from another copy.
+
+  The permission and its section are now **Custom tables**, and the toggle is **See personal details**: `tables` and
+  `tables:personal` on the command line, `section/tables` in the back office. The names from before are read until 1.0.
+  `docs/permissions.md`, "Names from before 0.105". Migration 174 gives each group and CI rule holding an old name the new one
+  beside it, and nobody anything else.
+
+  *Upgrading:* someone who relied on seeing these details in their own site's back office needs *See personal details* on
+  their group: `crombolo users groups update <group> --permission tables:personal`, or its *Access*. Check that each table with
+  personal details has a rule under `database.anonymise`: one with none shows them to anyone with *Custom tables*. What was seen
+  before was not recorded. A server still on 0.113 beside this one goes on showing every column. `crombolo upgrade check --fix`
+  rewrites the names in the site's group files.
+
 ## v0.113.1 — 2026-12-26
 
 Tried beside 0.113.0 and 0.112.0.

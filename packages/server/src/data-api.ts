@@ -2,7 +2,7 @@
  * Story 549: Custom tables' reads. `data/…` lists this site's own tables and its
  * extensions' and reads a table's rows, hiding what the person may not see (story 855) and
  * recording what they were shown; `live/data/…` asks the live site's
- * `site-tables` routes as the person, saying whether they may see hidden columns here. GET
+ * `site-tables` routes as the person, saying whether they may see personal details here. GET
  * only, under the Custom tables grant on each site; nothing writes a row. docs/backoffice-hosting.md,
  * "The two sides".
  */

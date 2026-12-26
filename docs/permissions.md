@@ -25,7 +25,7 @@ A group's areas are the places of the back office its people open. Each has one 
 | Approvals | `approvals` | `Crombolo.Section.Approvals` | Workspaces sent for approval, waiting for someone to approve them |
 | Insights | `insights` | `Crombolo.Section.Insights` | What visitors search the site for |
 | Members | `members` | `Umb.Section.Members` | The people who sign in to the site itself |
-| Data | `data` | `Crombolo.Section.Data` | The site's own tables and its extensions', to read |
+| Custom tables | `tables` | `Crombolo.Section.Tables` | Rows kept by the site's own code and its extensions, such as orders or bookings, to read only |
 | Releases | `releases` | `Crombolo.Section.Releases` | Workspaces that go live together, where workspaces are on |
 | Settings | `settings` | `Umb.Section.Settings` | Redirects, logs, webhooks, extensions and the site's other tools |
 | Users | `users` | `Umb.Section.Users` | The people who use the back office, and their groups; see "Changing how someone signs in" |
@@ -71,7 +71,7 @@ permissions that match no level read back as *Custom*.
 | Form entries | nothing | *Read*: `form-entries:read` | *Review*: and `form-entries:manage` | | |
 
 *Sensitive answers* (`form-entries:sensitive`) is a toggle beside the form entries level,
-and *See hidden columns* (`data:sensitive`) one beside Data. Pages and the Library may be
+and *See personal details* (`tables:personal`) one beside Custom tables. Pages and the Library may be
 given a different level below a place, on **Exceptions**.
 
 ## Permissions
@@ -110,7 +110,7 @@ the verb a group stores, and what it allows.
 | `form-entries:read` | `Crombolo.FormEntry.Read` | Read form entries |
 | `form-entries:manage` | `Crombolo.FormEntry.Manage` | Approve, reject and delete form entries |
 | `form-entries:sensitive` | `Crombolo.FormEntry.Sensitive` | See the answers a form marks sensitive |
-| `data:sensitive` | `Crombolo.Data.Sensitive` | See the columns Data hides |
+| `tables:personal` | `Crombolo.Tables.Personal` | See personal details in custom tables: the columns the site's `anonymise` rules name |
 | `remote:pull` | `Crombolo.Remote.Pull` | Pull a site's content |
 | `remote:push` | `Crombolo.Remote.Push` | Push a site |
 | `remote:push-protected` | `Crombolo.Remote.PushProtected` | Push to a protected environment |
@@ -215,6 +215,20 @@ them (story `619`).
   administrator is without Site and the places under it, Types and forms, Code and Approvals,
   until it is upgraded too. The migration only rewrites rows, so it is not a contract and
   `crombolo upgrade` does not hold such a server.
+
+Story `855` renamed Data in 0.114, read and refused the same way:
+
+| Before | Now |
+| --- | --- |
+| `data`, `Crombolo.Section.Data` | `tables`, `Crombolo.Section.Tables` |
+| `data:sensitive`, `Crombolo.Data.Sensitive` | `tables:personal`, `Crombolo.Tables.Personal` |
+| `section/data`, `live/section/data` in the back office's address | `section/tables`, `live/section/tables` |
+| *Hidden columns shown* in the audit log | *Personal details shown*; a search for either finds both |
+
+- **Migration 174** writes the new names beside the old, so a server on 0.113 beside this one still finds its own. A group
+  saved again holds only the new, and in that server's back office is without Data until it is upgraded too.
+- **A site on a release before 0.114 does not know the new names,** so it refuses a change or a push carrying a group file
+  that gives them. Upgrade it first, or leave the file with the names from before, which this release reads.
 
 ## Who may publish a workspace
 

@@ -24,7 +24,7 @@ import { type Params, read, routeTable } from './route-table.ts'
 
 export const SITE_TABLES = 'site-tables'
 
-/** Sent by a working copy whose person may see hidden columns; honoured only for an account that may too. */
+/** Sent by a working copy whose person may see personal details; honoured only for an account that may too. */
 export const SENSITIVE_HEADER = 'Crombolo-Sensitive'
 
 export const ROWS_TAKE = 50

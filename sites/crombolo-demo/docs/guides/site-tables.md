@@ -138,3 +138,7 @@ database: {
   },
 },
 ```
+
+## See the rows
+
+**Custom tables** in the back office lists the tables and their rows, to read only. A group needs *Custom tables* on its Access. The columns you list under `database.anonymise` are personal details: they say *Hidden*, unless the group also has *See personal details*, and each time they are shown is in the audit log. A table you don't list shows every column to anyone with *Custom tables*.
