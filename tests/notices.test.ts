@@ -14,11 +14,13 @@ describe("a host's notice", () => {
     expect(shownAs({ kind: 'success', message: 'Home is live.', link: null }, AT)).toEqual({
       color: 'positive',
       stays: false,
+      own: false,
       data: { headline: 'Live', message: 'Home is live.' },
     })
     expect(shownAs({ kind: 'failure', message: 'Home waits.' }, AT)).toEqual({
       color: 'danger',
       stays: false,
+      own: false,
       data: { headline: 'Not live yet', message: 'Home waits.' },
     })
   })
@@ -28,8 +30,9 @@ describe("a host's notice", () => {
     for (const kind of ['success', 'failure', 'info'])
       expect(shownAs({ kind, message: 'x', headline }, AT).data.headline).toBe(headline)
     expect(shownAs({ kind: 'info', message: 'Two pages wait.' }, AT)).toEqual({
-      color: 'default',
+      color: '',
       stays: false,
+      own: true,
       data: { message: 'Two pages wait.' },
     })
   })
@@ -40,6 +43,7 @@ describe("a host's notice", () => {
     expect(shown).toEqual({
       color: 'danger',
       stays: true,
+      own: true,
       data: {
         headline: 'Not live yet',
         message: 'It waits.',

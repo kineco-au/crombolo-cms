@@ -4,7 +4,8 @@ import { below } from './sides.js'
 /** What the back office says where the host names nothing. */
 export const NOTICE_WORDS = { success: 'Live', failure: 'Not live yet', open: 'Open' }
 
-const COLORS = { failure: 'danger', info: 'default' }
+/** Information is in the surface's own colours: `default` is the accent. */
+const COLORS = { failure: 'danger', info: '' }
 
 /**
  * Where a notice's link goes: `path` in this back office, or `away`, an address for a new tab.
@@ -34,7 +35,8 @@ export function linkGoes(link, { origin, base }) {
 
 /**
  * The toast for a notice: its colour, its words, and with a link the button that follows it,
- * when it stays until it is closed.
+ * when it stays until it is closed. `own` is whether it is drawn as `crombolo-notice`: one that
+ * asks for nothing of story 858's is the back office's own toast, as before it.
  */
 export function shownAs(notice, at) {
   const goes = linkGoes(notice.link, at)
@@ -43,6 +45,7 @@ export function shownAs(notice, at) {
   return {
     color: COLORS[notice.kind] ?? 'positive',
     stays: goes !== undefined,
+    own: goes !== undefined || Boolean(notice.headline) || notice.kind === 'info',
     data: {
       ...(headline ? { headline } : {}),
       message: notice.message,
