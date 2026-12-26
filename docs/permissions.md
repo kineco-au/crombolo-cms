@@ -75,13 +75,13 @@ Someone with *Settings* can:
 
 - **hide the site from search engines**, change how its pages are shared, and redirect any address to another;
 - **tell any address when content changes**, by adding a webhook;
-- **change how extensions are set up**, and turn them off or on;
+- **turn an extension off**, and on again unless what it may do needs an administrator to grant it;
 - **finish a content import** that is waiting for someone;
 - **read the audit log:** who signed in, from where, and every change made.
 
 *Settings* alone does not give:
 
-- **installing or removing an extension**, or setting up e-mail: an administrator's;
+- **installing or removing an extension**, changing its settings, or setting up e-mail: an administrator's;
 - **changing a workflow**, which needs *Code* too;
 - **managing users and groups**, which needs *Users* too.
 

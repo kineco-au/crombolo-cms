@@ -312,6 +312,9 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `857` | Looking after users does not let someone sign in as them (0.114.0) | must | M | done | — |
 | `839` | A language is deleted with what it holds, once someone has seen what goes (0.114.0) | should | M | done | 838 |
 | `855` | Data is Custom tables, and hides personal details everywhere (0.114.0) | must | S | done | — |
+| `854` | Types and forms, and Approvals, stop being permissions (0.114.0) | should | L | done | — |
+| `856` | Releases says who creates and schedules a release (0.114.0) | should | S | done | — |
+| `853` | A user group says which permissions are for trusted people only (0.114.0) | should | S | done | 854, 855, 856, 857 |
 
 ### Epic J — Forms
 
