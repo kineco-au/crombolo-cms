@@ -1,10 +1,9 @@
 /** The dictionary a workspace holds, read for its site: `workspace-dictionary.ts` writes it. */
 import type { DictionaryItemModel } from '@crombolo/api-management/domain'
 import { normaliseUuid } from '@crombolo/core'
-import { type Db, WorkspaceFileRepository } from '@crombolo/data/store'
+import { type Db, WORKSPACE_DICTIONARY, WorkspaceFileRepository } from '@crombolo/data/store'
 
-/** Where a workspace keeps its dictionary among its files. */
-export const WORKSPACE_DICTIONARY = 'content/dictionary.jsonl'
+export { WORKSPACE_DICTIONARY }
 
 /** The items a file holds; a line that is not one is left out. Pure. */
 export function readDictionaryLines(text: string): DictionaryItemModel[] {

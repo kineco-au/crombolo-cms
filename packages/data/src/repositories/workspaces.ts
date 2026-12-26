@@ -1367,7 +1367,7 @@ const readOnlyOf = (
   ...(goLive ? { goLive } : {}),
 })
 
-function stagedOf(
+export function stagedOf(
   text: string | null | undefined,
 ): Pick<Workspace, 'stagedChanges' | 'stagedReadOnly'> {
   if (!text) return { stagedChanges: null, stagedReadOnly: false }

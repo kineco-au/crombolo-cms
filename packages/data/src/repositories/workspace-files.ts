@@ -9,6 +9,9 @@ import { MEMBER_TYPES_BEFORE, OLD_DEFINITION_EXTENSION, OLD_LAYOUT_FOLDERS } fro
 import type { Db } from '../database.ts'
 import { rowLock } from '../query.ts'
 
+/** Where a workspace keeps its dictionary among its files. */
+export const WORKSPACE_DICTIONARY = 'content/dictionary.jsonl'
+
 /** The hash a file is kept by: the SHA-256 of its text, in hex. */
 export const fileHash = (text: string): string => createHash('sha256').update(text).digest('hex')
 

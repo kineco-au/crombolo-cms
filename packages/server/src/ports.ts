@@ -121,6 +121,7 @@ import {
 import type { ContentNotifier } from './content-notifications.ts'
 import { type EmailPort, emailReady, resolveEmailPort } from './email.ts'
 import { createFileIntake } from './file-intake.ts'
+import { type DeleteLanguage, languageDeleter } from './language-deletion.ts'
 import { createLogViewerPort } from './log-viewer.ts'
 import { logger } from './logging.ts'
 import { managedMemberPort } from './managed-members.ts'
@@ -236,7 +237,6 @@ function createManifestPort(
 function createLocalizationPort(
   db: Db | undefined,
   files?: SchemaFileWriter,
-  mediaFiles?: MediaFileStore,
   onChange?: () => void,
 ): LocalizationPort {
   const repo = db ? new LanguageRepository(db) : undefined
@@ -284,15 +284,10 @@ function createLocalizationPort(
       onChange?.()
       await files?.writeLanguages()
     },
-    async deleteLanguage(isoCode) {
-      if (!repo) return 'not-found'
-      const result = await repo.delete(isoCode, mediaFiles)
-      if (result === 'deleted') onChange?.()
-      if (result === 'deleted') await files?.writeLanguages()
-      return result
-    },
+    // `localizationIn` deletes one, from the site's files too.
+    deleteLanguage: async () => 'not-found',
   }
-  return db ? underSchemaLock(db, port, ['saveLanguage', 'deleteLanguage']) : port
+  return db ? underSchemaLock(db, port, ['saveLanguage']) : port
 }
 
 /**
@@ -303,6 +298,7 @@ function localizationIn(
   db: Db | undefined,
   shared: LocalizationPort,
   schemaDir: string,
+  remove: DeleteLanguage,
 ): LocalizationPort {
   if (!db) return shared
   const ts = join(schemaDir, 'languages.ts')
@@ -331,15 +327,9 @@ function localizationIn(
       if (by) await recordEdit(db, by, file(), before, await text())
     },
     async deleteLanguage(isoCode, by) {
-      await held(
-        (await shared.allLanguages()).filter(
-          (l) => l.isoCode.toLowerCase() !== isoCode.toLowerCase(),
-        ),
-      )
-      const before = by ? await text() : ''
-      const result = await shared.deleteLanguage(isoCode)
-      if (by && result === 'deleted') await recordEdit(db, by, file(), before, await text())
-      return result
+      const result = await remove(isoCode, { by })
+      if (typeof result === 'string' || 'refused' in result) return result
+      return 'in-use'
     },
   }
   return inWorkspaces(recorded, (w) => workspaceLocalizationPort(db, shared, w.id))
@@ -630,10 +620,17 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
       createLocalizationPort(
         options.db,
         options.db ? createSchemaFileWriter(options.db, schemaFiles(options.config)) : undefined,
-        mediaFiles,
         everythingChanged,
       ),
       options.config.schemaDir,
+      options.db
+        ? languageDeleter({
+            db: options.db,
+            config: options.config,
+            media: mediaFiles,
+            changed: everythingChanged,
+          })
+        : async () => 'not-found',
     ),
     currentUser: createCurrentUserPort(
       options.config,

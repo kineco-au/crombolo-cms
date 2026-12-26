@@ -12,12 +12,17 @@ import { DE, FR, type MediaLanguageSite, mediaLanguageSite } from './support/med
 
 const NONE: LanguageUse = {
   pages: 0,
+  pagesLive: 0,
   libraryItems: 0,
+  libraryItemsLive: 0,
   media: 0,
+  files: 0,
   words: 0,
   hostNames: 0,
   schedules: 0,
   groups: [],
+  takenDown: [],
+  leftWithout: [],
 }
 
 describe('what uses a language, said', () => {

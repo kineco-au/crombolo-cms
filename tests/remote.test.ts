@@ -232,6 +232,8 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'analytics',
         // Story 596: the words that mean the same, and the search indexes.
         'synonyms',
+        // Story 839: a language deleted with all it holds.
+        'language-deletion',
         'webhooks',
         'content-inspect',
         'search-indexes',

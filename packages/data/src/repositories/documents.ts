@@ -5770,10 +5770,12 @@ export class DocumentRepository {
             .execute()
       }
       for (const entry of entries) {
-        const languageId = entry.culture
-          ? (languages.find((l) => l.isoCode.toLowerCase() === entry.culture?.toLowerCase())?.id ??
-            null)
-          : null
+        const language = languages.find(
+          (l) => l.isoCode.toLowerCase() === entry.culture?.toLowerCase(),
+        )
+        // A language since deleted: a time for it is not one for the whole page.
+        if (entry.culture && !language) continue
+        const languageId = language?.id ?? null
         await tx.q
           .deleteFrom('content_schedule')
           .where('node_id', '=', node.id)

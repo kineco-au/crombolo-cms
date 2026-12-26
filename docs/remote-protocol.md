@@ -99,6 +99,7 @@ down notices (story 365).
     pages read (see below).
   - `synonyms` means the words that mean the same in site search can be listed and changed, and
     `search-indexes` that the search indexes can be read and rebuilt (see below).
+  - `language-deletion` means a language can be deleted with all it holds (see below).
   - `webhooks` means the environment's own webhooks can be listed and changed (story 708, see
     below).
   - `content-history` and `recycle-bin` mean a page's history can be read and
@@ -651,6 +652,20 @@ What visitors search for (story `603`).
   `null` goes back to the site's configuration.
 - Clearing and the settings need the Settings section, and are in the audit log.
 - **Errors:** 400 `bad-query`, 403 `forbidden`.
+
+## Deleting a language (`language-deletion`, optional)
+
+A language and everything in it (story `839`, `docs/data-model.md`, "Deleting a language"). Both are for administrators.
+
+- `GET <api>/environments/{id}/languages/{iso}/deletion` → `{ isoCode, name, inUse, use, seen, heldBy }`. `use` is
+  `{ pages, pagesLive, libraryItems, libraryItemsLive, media, files, words, hostNames, schedules, groups, takenDown,
+  leftWithout }`: the last three are names. `heldBy` is the workspaces that keep it, `{ key, name, state }` each, `state`
+  being `waiting`, `approved` or `scheduled`.
+- `DELETE <api>/environments/{id}/languages/{iso}?seen=` → `{ inFiles }`, true where the site's files still name it and the
+  site may not write them. `seen` is the one read above.
+- **Errors:** 400 `default` and `fallback` for the default language and one another falls back to, 403 `forbidden`, 404
+  `not-found`; 409 `refused` without `seen` where it is in use, 409 `held` with `heldBy`, and 409 `changed` with `deletion`,
+  what the first call would answer now, where what is in it is no longer what was seen.
 
 ## Analytics (`analytics`, optional)
 

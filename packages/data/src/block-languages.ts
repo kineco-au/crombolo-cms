@@ -228,3 +228,60 @@ export function mergeBlockLanguages(base: unknown, mine: unknown, theirs: unknow
   }
   return out
 }
+
+/**
+ * Story 839: a value without one language's text in its blocks, those inside its blocks among
+ * them. A block shown in no other language stays named in it, which keeps it hidden from the
+ * others. Answers the value itself where it has none.
+ */
+export function withoutBlockLanguage(value: unknown, culture: string): unknown {
+  if (typeof value === 'string') {
+    if (!value.trimStart().startsWith('{')) return value
+    const found = safeParse(value)
+    const kept = withoutBlockLanguage(found, culture)
+    return kept === found ? value : JSON.stringify(kept)
+  }
+  if (Array.isArray(value)) {
+    const kept = value.map((item) => withoutBlockLanguage(item, culture))
+    return kept.some((item, n) => item !== value[n]) ? kept : value
+  }
+  if (!value || typeof value !== 'object') return value
+  const blocks = parse(value)
+  const own: Blocks | undefined = blocks && {
+    ...blocks,
+    ...textWithout(blocks, 'contentData', culture),
+    ...textWithout(blocks, 'settingsData', culture),
+    ...(Array.isArray(blocks.expose) ? { expose: exposedWithout(blocks.expose, culture) } : {}),
+  }
+  const from = (own ?? value) as Record<string, unknown>
+  const kept = Object.fromEntries(
+    Object.entries(from).map(([name, held]) => [name, withoutBlockLanguage(held, culture)]),
+  )
+  return Object.entries(value).some(([name, held]) => kept[name] !== held) ? kept : value
+}
+
+/** Whether a value's blocks have anything that goes with a language. */
+export const blocksNameLanguage = (value: unknown, culture: string): boolean =>
+  withoutBlockLanguage(value, culture) !== value
+
+function textWithout(blocks: Blocks, part: 'contentData' | 'settingsData', culture: string) {
+  const data = blocks[part]
+  if (!data?.some((d) => (d.values ?? []).some((v) => sameCulture(v.culture, culture)))) return {}
+  return {
+    [part]: data.map((d) =>
+      d.values?.some((v) => sameCulture(v.culture, culture))
+        ? { ...d, values: d.values.filter((v) => !sameCulture(v.culture, culture)) }
+        : d,
+    ),
+  }
+}
+
+function exposedWithout(expose: Expose[], culture: string): Expose[] {
+  const elsewhere = new Set(
+    expose.filter((e) => !sameCulture(e.culture, culture)).map((e) => e.contentKey.toLowerCase()),
+  )
+  const kept = expose.filter(
+    (e) => !sameCulture(e.culture, culture) || !elsewhere.has(e.contentKey.toLowerCase()),
+  )
+  return kept.length === expose.length ? expose : kept
+}

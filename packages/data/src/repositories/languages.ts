@@ -3,11 +3,18 @@ import { appendCacheInstruction } from '../cluster.ts'
 import type { Db } from '../database.ts'
 import { fromDbBool } from '../dialect.ts'
 import { Locks } from '../locks.ts'
+import { rowLock } from '../query.ts'
 import { queuePagesForSearch } from '../search.ts'
 import { searchesOutsideDatabase } from '../search-providers.ts'
-import { languageUse, languageUseWords } from './language-use.ts'
-import { filesNotNeeded, forgetFiles } from './media-access.ts'
-import { dropMediaLanguage } from './media-language-removal.ts'
+import { dropLanguage } from './language-removal.ts'
+import {
+  type LanguageHeldBy,
+  type LanguageUse,
+  languageHeldBy,
+  languageHeldWords,
+  languageHoldings,
+  languageUseWords,
+} from './language-use.ts'
 
 export interface LanguageModel {
   isoCode: string
@@ -16,6 +23,26 @@ export interface LanguageModel {
   isMandatory: boolean
   fallbackIsoCode: string | null
 }
+
+/** What deleting a language takes with it, for whoever is asked. */
+export interface LanguageDeletion {
+  language: LanguageModel
+  use: LanguageUse
+  /** Sent back to confirm it: another, once anything it stands for has changed. */
+  seen: string
+  heldBy: LanguageHeldBy[]
+}
+
+export type LanguageDeleted =
+  | 'deleted'
+  | 'default'
+  | 'in-use'
+  | 'not-found'
+  /** Used, and nobody confirmed it. */
+  | { refused: string }
+  /** Confirmed, and not what is there now. */
+  | { changed: LanguageDeletion }
+  | { heldBy: LanguageHeldBy[] }
 
 export class LanguageRepository {
   #db: Db
@@ -67,16 +94,23 @@ export class LanguageRepository {
     return (await this.byIso(language.isoCode)) as LanguageModel
   }
 
-  /** Why one may not be deleted, said by what uses it; undefined where nothing does. */
-  async usedBy(isoCode: string): Promise<string | undefined> {
-    const language = await this.byIso(isoCode)
-    if (!language) return undefined
+  async #row(isoCode: string, mode?: 'update') {
     const row = await this.#db.q
       .selectFrom('language')
       .select('id')
-      .where('iso_code', '=', language.isoCode)
-      .executeTakeFirstOrThrow()
-    return languageUseWords(language.cultureName, await languageUse(this.#db, Number(row.id)))
+      .where('iso_code', '=', isoCode)
+      .$if(mode !== undefined, (q) => q.$call(rowLock(this.#db, 'update')))
+      .executeTakeFirst()
+    return row && { id: Number(row.id), isoCode }
+  }
+
+  /** What would go with one, and what keeps it from going; undefined for no such language. */
+  async deletion(isoCode: string): Promise<LanguageDeletion | undefined> {
+    const language = await this.byIso(isoCode)
+    const row = language && (await this.#row(language.isoCode))
+    if (!row) return undefined
+    const { use, seen } = await languageHoldings(this.#db, row.id)
+    return { language, use, seen, heldBy: await languageHeldBy(this.#db, row) }
   }
 
   /** A provider outside the database keeps invariant pages in each of the site's languages (story 596). */
@@ -85,44 +119,57 @@ export class LanguageRepository {
   }
 
   /**
-   * Never the default, one another language falls back to, or one anything uses. What media kept
-   * in it, of a type that no longer varies, goes with it; `files` is where its files are.
+   * Never the default or one another language falls back to. One in use goes with all it holds,
+   * for good, only where `seen` is what `deletion` answered and still stands; `files` is where
+   * the files that go with it are, and `left` is told of one that could not be removed.
    */
   async delete(
     isoCode: string,
-    files?: { remove(src: string): Promise<void> },
-  ): Promise<'deleted' | 'default' | 'in-use' | 'not-found' | { refused: string }> {
-    const language = await this.byIso(isoCode)
-    if (!language) return 'not-found'
-    if (language.isDefault) return 'default'
-    if ((await this.all()).some((l) => l.fallbackIsoCode === language.isoCode)) return 'in-use'
-    const gone = await this.#db.locks.withLock(Locks.MediaTree, () =>
+    options: {
+      files?: { remove(src: string): Promise<void> }
+      seen?: string
+      left?: (src: string, error: unknown) => void
+    } = {},
+  ): Promise<LanguageDeleted> {
+    const gone = await this.#underLocks(() =>
       this.#db.transaction(async (tx) => {
-        const row = await tx.q
-          .selectFrom('language')
-          .select('id')
-          .where('iso_code', '=', language.isoCode)
-          .executeTakeFirstOrThrow()
-        const id = Number(row.id)
-        const refused = await new LanguageRepository(tx).usedBy(language.isoCode)
-        if (refused) return { refused }
-        const held = await dropMediaLanguage(tx, id)
-        // Empty translations, saved with the words they are of.
-        await tx.q.deleteFrom('dictionary_text').where('language_id', '=', id).execute()
-        await tx.q.deleteFrom('language').where('id', '=', id).execute()
-        if (held.nodeIds.length > 0)
+        const languages = new LanguageRepository(tx)
+        const language = await languages.byIso(isoCode)
+        // Locked, so nothing else can be written in it until this ends.
+        const row = language && (await languages.#row(language.isoCode, 'update'))
+        if (!row) return 'not-found'
+        if (language.isDefault) return 'default'
+        if ((await languages.all()).some((l) => l.fallbackIsoCode === language.isoCode))
+          return 'in-use'
+        const held = await languageHoldings(tx, row.id)
+        const refused = languageUseWords(language.cultureName, held.use)
+        if (refused && options.seen === undefined) return { refused }
+        const heldBy = await languageHeldBy(tx, row)
+        if (heldBy.length > 0)
+          return options.seen === undefined
+            ? { refused: languageHeldWords(language.cultureName) }
+            : { heldBy }
+        if (refused && options.seen !== held.seen)
+          return { changed: { language, use: held.use, seen: held.seen, heldBy } }
+        const { nodeIds } = await dropLanguage(tx, row, held)
+        if (refused || nodeIds.length > 0)
           await appendCacheInstruction(tx, { kind: 'content', payload: { types: true } })
-        return held
+        return { files: held.files }
       }),
     )
-    if ('refused' in gone) return gone
-    if (files && gone.files.length > 0) {
-      const unneeded = await filesNotNeeded(this.#db, gone.files, gone.nodeIds)
-      for (const src of unneeded) await files.remove(src)
-      await forgetFiles(this.#db, unneeded)
-    }
+    if (typeof gone === 'string' || !('files' in gone) || !gone.files) return gone
     await this.#searchedInOthers()
+    for (const src of options.files ? gone.files : [])
+      await options.files?.remove(src).catch((error) => options.left?.(src, error))
     return 'deleted'
+  }
+
+  /** Every lock a write to Main or a workspace takes, in the order they are taken in. */
+  #underLocks<T>(work: () => Promise<T>): Promise<T> {
+    const { locks } = this.#db
+    return locks.withLock(Locks.Schema, () =>
+      locks.withLock(Locks.MediaTree, () => locks.withLock(Locks.ContentTree, work)),
+    )
   }
 
   /** Inserts or updates by ISO code; fallbacks are resolved after every row exists. */

@@ -67,6 +67,7 @@ export interface LocalizationPort {
    */
   // biome-ignore lint/suspicious/noConfusingVoidType: a save that is made answers nothing
   saveLanguage(language: LanguageInput, by?: string): Promise<void | { refused: string }>
+  /** One in use is refused, saying what uses it. */
   deleteLanguage(
     isoCode: string,
     by?: string,

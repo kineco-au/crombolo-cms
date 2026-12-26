@@ -113,6 +113,7 @@ import {
   type ImportToStage,
 } from './import-staging.ts'
 import { answerInbox, createInbox, INBOX, INBOX_FILTERS, INBOX_TRANSLATIONS } from './inbox.ts'
+import { LANGUAGE_DELETION, type LanguageDeletionHost } from './language-deletion.ts'
 import { letGo } from './let-go.ts'
 import type { InstallOutcome } from './marketplace.ts'
 import { MediaFileStore, mediaStoreFor } from './media-files.ts'
@@ -154,7 +155,16 @@ import { createUndoRoutes } from './remote-undo.ts'
 import { createUserRoutes } from './remote-users.ts'
 import { type RemoteWebhooksHost, WEBHOOKS } from './remote-webhooks.ts'
 import { createWorkspaceRoutes, type WorkspaceRouteOptions } from './remote-workspaces.ts'
-import { any, lockGate, mount, type RouteTable, read, routeTable, write } from './route-table.ts'
+import {
+  any,
+  lockGate,
+  mount,
+  type RouteTable,
+  read,
+  routeTable,
+  write,
+  writes,
+} from './route-table.ts'
 import { askFor, inTheWayOfJob } from './scheduled-in-main.ts'
 import { publishSchema, type SchemaStore } from './schema-store.ts'
 import { openSecret, sealSecret, usableSecretKey } from './secrets.ts'
@@ -218,6 +228,8 @@ export interface RemoteOptions {
   /** Story 602: the analytics tool's setup and figures. */
   analytics?: AnalyticsHost
   synonyms?: SynonymsHost
+  /** Story 839: a language deleted with all it holds, for `crombolo languages remove`. */
+  languageDeletion?: LanguageDeletionHost
   /** Story 799: what drew a page, for `crombolo content inspect`. */
   developerTools?: () => DeveloperTools
   /** Story 708: the environment's webhooks, for `crombolo webhooks`. */
@@ -439,6 +451,7 @@ export function createRemote(options: RemoteOptions): Remote {
       ...(options.middlewareSwitch ? [COMPONENT_MIDDLEWARE, COMPONENT_MIDDLEWARE_WORKSPACES] : []),
       ...(options.analytics ? [ANALYTICS] : []),
       ...(options.synonyms ? [SYNONYMS] : []),
+      ...(options.languageDeletion ? [LANGUAGE_DELETION] : []),
       ...(options.webhooks ? [WEBHOOKS] : []),
       ...(options.developerTools ? [CONTENT_INSPECT] : []),
       ...searchIndexRoutes.capabilities,
@@ -2306,6 +2319,12 @@ export function createRemote(options: RemoteOptions): Remote {
     any(`${SYNONYMS}/*rest`, 'content', ({ request, principal }, { rest }) =>
       options.synonyms ? options.synonyms.handle(request, rest ?? '', principal) : nothingHere(),
     ),
+    any('languages/*rest', 'content', ({ request, principal }, { rest }) => {
+      if (!options.languageDeletion) return nothingHere()
+      if (writes(request.method) && !atLeast('content'))
+        return notAtLevel('content', 'changes to its languages')
+      return options.languageDeletion.handle(request, rest ?? '', principal)
+    }),
     // Story 708: a webhook is the environment's own, written straight to it.
     any(`${WEBHOOKS}/*rest`, 'allowed', ({ request, principal }, { rest }) =>
       options.webhooks ? options.webhooks.handle(request, rest ?? '', principal) : nothingHere(),

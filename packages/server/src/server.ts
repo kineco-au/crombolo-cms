@@ -373,6 +373,7 @@ import type { HostOptions } from './host-installs.ts'
 import { HOST_TOKEN_SECONDS, issueHostToken, reusedHostTokens } from './host-token.ts'
 import { canEncodeAvif, ImageProcessor, parseImagingQuery } from './imaging.ts'
 import type { BackgroundJobs } from './jobs.ts'
+import { createLanguageDeletion, languageDeleter, languageInFiles } from './language-deletion.ts'
 import { createLinkedWorkspaces } from './linked-workspaces.ts'
 import { createLivePublished } from './live-published.ts'
 import { createLiveReceived } from './live-received.ts'
@@ -1308,6 +1309,25 @@ export async function createServer(
     clientAddress,
   })
   const remoteWebhooks = createRemoteWebhooks({ db, webhooks, clientAddress })
+  // Story 839: a language deleted with all it holds, for the back office and the command line.
+  const languageDeletion = createLanguageDeletion({
+    db,
+    nodeId: schema.nodeId,
+    remove: languageDeleter({
+      db,
+      config,
+      media: mediaFiles,
+      changed: () => {
+        cache.invalidate()
+        mediaCache.clear()
+      },
+    }),
+    inFiles: (isoCode) => languageInFiles(config, isoCode),
+    gate: (lock, request) => pluginGate(lock, request),
+    covered: (request, principal, path) =>
+      gateFiles(request, principal, [fileItem(path, 'delete')]),
+    clientAddress,
+  })
   const synonyms = createSynonyms({
     db,
     config,
@@ -1955,6 +1975,7 @@ export async function createServer(
     middlewareSwitch,
     analytics,
     synonyms,
+    languageDeletion,
     // Made further down, with the workspace scope.
     developerTools: () => developerTools,
     webhooks: remoteWebhooks,
@@ -3182,6 +3203,7 @@ export async function createServer(
   const siteSearchesPath = `${paths.pluginPath}/api/${SITE_SEARCHES}`
   const analyticsPath = `${paths.pluginPath}/api/${ANALYTICS}`
   const synonymsPath = `${paths.pluginPath}/api/${SYNONYMS}`
+  const languagesPath = `${paths.pluginPath}/api/languages`
   const maintenanceApi = createMaintenanceApi({
     db,
     mayReadAll: (principal) => hasSection(principal, 'settings'),
@@ -7150,6 +7172,15 @@ export async function createServer(
       principal,
     )
   }
+  const apiLanguages: PluginApiHandler = async ({ request, pathname }) => {
+    const principal = await authenticate(request)
+    if (!principal) return new Response('Unauthorized', { status: 401 })
+    return languageDeletion.handle(
+      request,
+      pathname.slice(languagesPath.length).replace(/^\/+/, ''),
+      principal,
+    )
+  }
   const apiSynonyms: PluginApiHandler = async ({ request, pathname }) => {
     const principal = await authenticate(request)
     if (!principal) return new Response('Unauthorized', { status: 401 })
@@ -8504,6 +8535,7 @@ export async function createServer(
     any(SITE_SEARCHES, 'allowed', apiSiteSearches),
     any(`${SITE_SEARCHES}/*rest`, 'allowed', apiSiteSearches),
     any(`${SYNONYMS}/*rest`, 'content', apiSynonyms),
+    any('languages/*rest', 'content', apiLanguages),
     // classified inside user-logins
     any('users/*rest', 'allowed', apiUserLogins),
     // classified inside service-accounts

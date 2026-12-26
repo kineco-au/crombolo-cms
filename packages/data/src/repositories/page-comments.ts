@@ -547,3 +547,19 @@ export async function dropWorkspaceComments(tx: Db, workspaceId: number): Promis
     )
   await inboxChanged(tx)
 }
+
+/** Deletes every comment on a field in a language, as the language is deleted. */
+export async function dropLanguageComments(tx: Db, languageId: number): Promise<void> {
+  const rows = await tx.q
+    .selectFrom('page_comment_thread')
+    .select('id')
+    .where('language_id', '=', languageId)
+    .execute()
+  if (rows.length === 0) return
+  for (let at = 0; at < rows.length; at += 500)
+    await dropThreads(
+      tx,
+      rows.slice(at, at + 500).map((row) => String(row.id)),
+    )
+  await inboxChanged(tx)
+}
