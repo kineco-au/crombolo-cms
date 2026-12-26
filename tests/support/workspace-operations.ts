@@ -8,8 +8,10 @@ import { join } from 'node:path'
 import { listOperations, loadSpec } from '@crombolo/contracts'
 import { MANAGEMENT_API_PATH, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import { ContentTypeRepository } from '@crombolo/data'
+import type { CromboloConfig } from '@crombolo/server'
 import { dialectUnderTest } from './db.ts'
 import { BACKOFFICE, signedInServer, V1 } from './harness.ts'
+import { type LocalSite, serveSite } from './local-site.ts'
 import { SCHEMA_TS, writeFiles } from './schema-files.ts'
 import { formFiles } from './site-forms.ts'
 
@@ -93,27 +95,49 @@ const OPERATIONS = listOperations(loadSpec()).map((o) => ({
       .replace(/\{[^}]+\}/g, '[^/]+')}$`,
   ),
 }))
+/** Our own routes, by the operation they are honoured in a workspace as. */
+const OWN_ROUTES: ReadonlyArray<readonly [string, string]> = [
+  ['types', 'CromboloTypeFiles'],
+  ['forms', 'CromboloFormDesigner'],
+  ['site-forms', 'CromboloFormDesigner'],
+  ['seo', 'CromboloSettings'],
+  ['media-access', 'CromboloSettings'],
+]
 const operationOf = (method: string, path: string): string | undefined => {
+  const own = OWN_ROUTES.find(([route]) =>
+    new RegExp(`^${BACKOFFICE}/crombolo/api/${route}(/|$)`).test(path.split('?')[0] as string),
+  )
+  if (own) return own[1]
   const bare = path.split('?')[0] as string
   const found = OPERATIONS.filter((o) => o.method === method && o.path.test(bare))
   return (found.find((o) => o.literal) ?? found[0])?.id
 }
 
-export async function operationsSite(files: Record<string, string> = {}) {
+export interface OperationsOptions {
+  config?: Partial<CromboloConfig>
+  /** A site in a folder of its own, which the command line is run in. */
+  folder?: LocalSite
+}
+
+export async function operationsSite(options: OperationsOptions = {}) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
-  const root = mkdtempSync(join(process.cwd(), 'output', 'workspace-operations-'))
-  writeFiles(root, { ...FILES, ...files })
-  const h = await signedInServer({
-    config: {
-      siteDir: root,
-      schemaDir: join(root, 'schema'),
-      componentsDir: join(root, 'components'),
-      componentsCacheDir: join(root, '.cache', 'components'),
-      mediaDir: join(root, 'media'),
-      schemaWritable: true,
-      workspaces: true,
-    },
-  })
+  const { folder } = options
+  const root = folder?.dir ?? mkdtempSync(join(process.cwd(), 'output', 'workspace-operations-'))
+  writeFiles(root, FILES)
+  const h = folder
+    ? await serveSite(folder, { schemaWritable: true, workspaces: true, ...options.config })
+    : await signedInServer({
+        config: {
+          siteDir: root,
+          schemaDir: join(root, 'schema'),
+          componentsDir: join(root, 'components'),
+          componentsCacheDir: join(root, '.cache', 'components'),
+          mediaDir: join(root, 'media'),
+          schemaWritable: true,
+          workspaces: true,
+          ...options.config,
+        },
+      })
   /** The operations asked for in a workspace, by name. */
   const asked = new Set<string>()
   const send = (method: string, path: string, body?: unknown, workspace?: string) => {
@@ -164,8 +188,8 @@ export async function operationsSite(files: Record<string, string> = {}) {
   const opened = async (name = fresh('Work')) =>
     ((await (await ok('POST', WORKSPACES, { name })).json()) as { key: string }).key
   /** Publishes, going ahead with what the tries take away; what stood in the way is shown. */
-  const publish = async (workspace: string) => {
-    await ok('POST', `${WORKSPACES}/${workspace}/publish`, { accept: ACCEPT })
+  const publish = async (workspace: string, accept: readonly string[] = []) => {
+    await ok('POST', `${WORKSPACES}/${workspace}/publish`, { accept: [...ACCEPT, ...accept] })
   }
 
   const TYPE: Record<ContentKind, Record<string, unknown>> = {

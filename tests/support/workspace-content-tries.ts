@@ -730,6 +730,12 @@ const LIBRARY: Try[] = [
       path: (key) => `/element/${key}/move-to-recycle-bin`,
       bins: true,
     },
+    {
+      operation: 'DeleteElementById',
+      method: 'DELETE',
+      path: (key) => `/element/${key}`,
+      bins: false,
+    },
   ]),
   ...liveness('element', 'Element'),
   rollback('element', 'Element'),

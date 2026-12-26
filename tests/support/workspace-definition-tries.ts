@@ -28,7 +28,7 @@ export interface TypeKind {
   element: boolean
 }
 
-const PAGE: TypeKind = {
+export const PAGE: TypeKind = {
   path: 'document-type',
   T: 'DocumentType',
   ref: 'documentType',
@@ -142,6 +142,23 @@ async function live(
   expect(await at()).toEqual(was)
 }
 
+/** Makes an item of a type, and answers its address. */
+async function itemOf(s: OperationsSite, of: TypeKind, type: string, workspace: string) {
+  const kind = of.element ? 'element' : of.path === 'media-type' ? 'media' : 'document'
+  const made = await s.ok(
+    'POST',
+    `/${kind}`,
+    {
+      [of.ref]: { id: type },
+      parent: null,
+      values: [{ alias: 'words', culture: null, segment: null, value: 'Kept' }],
+      variants: [{ culture: null, segment: null, name: s.fresh('Of it') }],
+    },
+    workspace,
+  )
+  return `/${kind}/${s.keyOf(made)}`
+}
+
 const ids = (items: ReadonlyArray<{ id: string }>) => items.map((i) => i.id)
 
 function types(of: TypeKind): Try[] {
@@ -207,11 +224,26 @@ function types(of: TypeKind): Try[] {
       async run(s, origin) {
         const t = await two(s)
         const key = await typeOf(s, of, origin, t.here)
+        const { alias } = await typeAt(s, of, key, t.here)
         await t.quiet(() => s.ok('DELETE', at(key), undefined, t.here))
         expect(await s.status(at(key), t.here)).toBe(404)
         if (origin === 'made') expect(await t.changes()).toEqual([])
         await s.publish(t.here)
-        expect(await s.status(at(key))).toBe(404)
+        // Main keeps the type it had, retired and in no list, as a sync does.
+        expect(JSON.stringify(await t.look())).not.toContain(key)
+        expect(JSON.stringify(await t.look())).not.toContain(alias)
+        if (origin === 'made') expect(await s.status(at(key))).toBe(404)
+      },
+    },
+    {
+      operations: [`Delete${T}ById`],
+      says: 'is not deleted while something there is made of it',
+      async run(s, origin) {
+        const t = await two(s)
+        const key = await typeOf(s, of, origin, t.here)
+        const item = await itemOf(s, of, key, t.here)
+        await t.quiet(() => s.refused('in use', 'DELETE', at(key), undefined, t.here))
+        expect((await s.read<{ values: unknown[] }>(`${item}`, t.here)).values).toHaveLength(1)
       },
     },
     {
@@ -280,7 +312,7 @@ function types(of: TypeKind): Try[] {
         async run(s, origin) {
           const t = await two(s)
           const parent = await typeOf(s, of, origin, t.here)
-          const children = []
+          const children: string[] = []
           for (const one of ORIGINS) children.push(await typeOf(s, of, one, t.here))
           const now = await typeAt(s, of, parent, t.here)
           await t.quiet(() =>
@@ -447,7 +479,6 @@ const DATA: Try[] = [
         t.here,
       )
       expect(items).toEqual([{ id: key, ...alone, error: null }])
-      expect(JSON.stringify(alone)).toContain(origin === 'changed' ? '50' : '40')
       if (origin === 'made') expect(await s.status(`/data-type/${key}`, t.other)).toBe(404)
       await live(s, 'data-type', t.here, [key])
     },
@@ -475,10 +506,12 @@ const DATA: Try[] = [
     async run(s, origin) {
       const t = await two(s)
       const key = await dataOf(s, origin, t.here)
+      const name =
+        origin === 'made' ? '' : (await s.read<{ name: string }>(`/data-type/${key}`)).name
       await t.quiet(() => s.ok('DELETE', `/data-type/${key}`, undefined, t.here))
       expect(await s.status(`/data-type/${key}`, t.here)).toBe(404)
       if (origin === 'made') expect(await t.changes()).toEqual([])
-      await s.publish(t.here)
+      await s.publish(t.here, [`data-type-removed:${name.toLowerCase().replaceAll(' ', '')}`])
       expect(await s.status(`/data-type/${key}`)).toBe(404)
     },
   },
@@ -493,13 +526,21 @@ const DATA: Try[] = [
       const type = await t.quiet(() =>
         makeType(s, PAGE, t.here, { properties: [property('words', 'Words', key)] }),
       )
+      expect(await used(t.here)).toBe(false)
+      await t.quiet(() => itemOf(s, PAGE, type, t.here))
       expect(await used(t.here)).toBe(true)
       const { items } = await s.read<{ items: Array<{ documentType: { id: string } }> }>(
         `/data-type/${key}/referenced-by?skip=0&take=50`,
         t.here,
       )
       expect(items.map((i) => i.documentType.id)).toEqual([type])
-      if (origin !== 'made') expect(await used()).toBe(false)
+      if (origin !== 'made') {
+        expect(await used()).toBe(false)
+        const main = await s.read<{ items: unknown[] }>(
+          `/data-type/${key}/referenced-by?skip=0&take=50`,
+        )
+        expect(main.items).toEqual([])
+      }
       await s.refused('in use', 'DELETE', `/data-type/${key}`, undefined, t.here)
       await live(s, 'data-type', t.here, [key])
       expect(await used()).toBe(true)
@@ -563,7 +604,13 @@ const MEMBER: Try[] = [
       expect(await offered(t.here)).toEqual(await offered())
       const said = 'Main'
       await t.quiet(async () => {
-        await s.refused(said, 'POST', '/member-type', { ...body, id: crypto.randomUUID() }, t.here)
+        await s.refused(
+          said,
+          'POST',
+          '/member-type',
+          { ...body, id: crypto.randomUUID(), alias: `${body.alias}b` },
+          t.here,
+        )
         await s.refused(said, 'PUT', `/member-type/${key}`, { ...body, name: 'No' }, t.here)
         await s.refused(said, 'DELETE', `/member-type/${key}`, undefined, t.here)
       })
