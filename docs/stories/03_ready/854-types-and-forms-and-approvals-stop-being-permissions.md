@@ -59,7 +59,8 @@ request that neither their Inbox nor its count ever shows. And someone with it c
    read only to whoever may not change it.
 5. *Approvals*: the Inbox's list and count by who a request involves (`mayRead` in `workspace-requests.ts`), its section shown
    to whoever has something to find there, and the area taken from every group in the same migration.
-6. Old names: `types`, `structure`, `approvals`, `workflow` and their section aliases are read and dropped with a warning, never read as `code`.
+6. Old names: `types`, `structure`, `approvals`, `workflow` and their section aliases are read and dropped with a warning,
+   never read as `code`.
 
 ## Acceptance criteria
 

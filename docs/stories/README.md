@@ -167,6 +167,7 @@ requests, only server-side and build-time front ends can call it.
 | `850` | A renamed member group keeps the pages it opens (0.114.0) | must | S | ready | — |
 | `853` | A user group says what Settings and Code let someone do (0.114.0) | should | S | backlog | 854 |
 | `854` | Types and forms, and Approvals, stop being permissions (0.114.0) | should | L | ready | — |
+| `855` | Data is Custom tables, and hides personal details everywhere (0.114.0) | must | S | ready | — |
 
 ### Epic J — Forms
 
