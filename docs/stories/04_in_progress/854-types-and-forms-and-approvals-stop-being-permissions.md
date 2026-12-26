@@ -118,6 +118,6 @@ request that neither their Inbox nor its count ever shows. And someone with it c
 - **Form entries:** `entryAccess.manage` needs sensitive answers, except for an extension acting as itself. Someone's groups are
   added up first. A new site's *Editors* do not hold reviewing, so *Editors* with *Sensitive data* there reads and sees, and does
   not review; on an upgraded site it does, until *Editors* is saved again.
-- **A sensitive field on the Design tab** is asked for through `umbCromboloHooks.keptPropertyTypes`. The fork must call it: until
-  its commit is pinned the field looks editable, and the save is refused.
+- **A sensitive field on the Design tab** is asked for through `umbCromboloHooks.keptPropertyTypes`, which the fork's design
+  editor calls.
 - **Browser tests:** `tests/browser/areas-dropped.browser.ts`.
