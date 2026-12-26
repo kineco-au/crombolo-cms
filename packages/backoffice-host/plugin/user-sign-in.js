@@ -19,8 +19,6 @@ export const SIGN_IN_ACTIONS = [
   'Umb.EntityAction.User.ResendInvite',
 ]
 
-const PROFILE = 'umb-user-workspace-profile-settings'
-
 /** Asks about people, those asked for together in one call; no answer is a no. */
 export function signInAsker(send) {
   const ask = callerOf('users-managed', { send })
@@ -45,33 +43,25 @@ export function signInAsker(send) {
 /** Whether the person signed in may change how this one signs in. */
 export const mayChangeSignIn = signInAsker()
 
-/** Has the profile box keep its e-mail address and user name read only until `may` says yes. */
-export function guardProfile(element, may = mayChangeSignIn) {
-  const { updated } = element.prototype
-  const known = new WeakMap()
-  const apply = (profile) => {
-    const allowed = known.get(profile)?.allowed === true
-    for (const input of profile.renderRoot.querySelectorAll('[name="email"], [name="username"]'))
-      input.readonly = !allowed
-  }
-  element.prototype.updated = function (changed) {
-    updated?.call(this, changed)
-    const unique = this._user?.unique
-    if (unique && known.get(this)?.unique !== unique) {
-      known.set(this, { unique, allowed: false })
-      may(unique).then((allowed) => {
-        if (known.get(this)?.unique !== unique) return
-        known.set(this, { unique, allowed })
-        apply(this)
-      })
-    }
-    apply(this)
-  }
+const DETAILS = 'Umb.WorkspaceView.User.Details'
+
+/** A person's details with their e-mail address and user name to read, in place of Umbraco's. */
+export const READ_ONLY_DETAILS = {
+  type: 'workspaceView',
+  alias: 'Crombolo.WorkspaceView.User.Details',
+  name: 'Crombolo User Details, Sign-in Read Only',
+  element: () => import('./user-details-read-only.js'),
+  weight: 90,
+  meta: { label: '#general_details', pathname: 'details', icon: 'edit' },
+  conditions: [
+    { alias: 'Umb.Condition.WorkspaceAlias', match: 'Umb.Workspace.User' },
+    { alias: SIGN_IN_CONDITION.alias, match: false },
+  ],
 }
 
 export const onInit = (_host, extensionRegistry) => {
   extensionRegistry.register(SIGN_IN_CONDITION)
-  for (const alias of SIGN_IN_ACTIONS)
+  extensionRegistry.register(READ_ONLY_DETAILS)
+  for (const alias of [...SIGN_IN_ACTIONS, DETAILS])
     extensionRegistry.appendCondition(alias, { alias: SIGN_IN_CONDITION.alias })
-  globalThis.customElements?.whenDefined(PROFILE).then(guardProfile)
 }

@@ -100,10 +100,6 @@ export function managedUserPorts(
         if (await others(principal, key)) return 'ManagedOutside'
         return users.mayManage ? users.mayManage(principal, key) : 'Success'
       },
-      async mayChangeSignIn(principal, key) {
-        if (await others(principal, key)) return false
-        return users.mayChangeSignIn ? users.mayChangeSignIn(principal, key) : true
-      },
     },
     groups: {
       ...groups,

@@ -195,7 +195,7 @@ export interface UserPort {
   ): Promise<UserStatus>
   /** Whether the caller may manage this user's sign-in, such as resetting their two-factor (story 389). */
   mayManage?(principal: Principal, key: string): Promise<UserStatus>
-  /** Whether the caller could change how this user signs in; only asking, so nothing is audited (story 857). */
+  /** Whether the caller has the access to change how this user signs in; asking is not audited (story 857). */
   mayChangeSignIn?(principal: Principal, key: string): Promise<boolean>
   /** A generated password, which the backoffice shows once. */
   resetPassword(principal: Principal, key: string): Promise<Result<string>>

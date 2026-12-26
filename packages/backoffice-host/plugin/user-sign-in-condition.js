@@ -1,6 +1,6 @@
 /**
  * `Crombolo.Condition.User.MayChangeSignIn`: the person signed in may change how this one
- * signs in (story 857). Registered by `user-sign-in.js`.
+ * signs in, or with `match: false` may not (story 857). Registered by `user-sign-in.js`.
  */
 import { UMB_ENTITY_CONTEXT } from '@umbraco-cms/backoffice/entity'
 import { UmbConditionBase } from '@umbraco-cms/backoffice/extension-registry'
@@ -18,7 +18,7 @@ export class CromboloMayChangeSignInCondition extends UmbConditionBase {
         this.permitted = false
         if (!unique) return
         const allowed = await mayChangeSignIn(unique)
-        if (this.#unique === unique) this.permitted = allowed
+        if (this.#unique === unique) this.permitted = allowed === (this.config.match ?? true)
       })
     })
   }

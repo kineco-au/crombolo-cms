@@ -63,8 +63,9 @@ Taken as defaults, not asked:
   `resendInvite`, `update` where the e-mail address or user name differs, and `mayManage`, which two-factor asks. So every route has
   it. It answers `HasMoreAccess`.
 - **A refusal is audited there** as `SignInChangeRefused`, after any transaction it was refused in is undone.
-- **The back office** asks `users-managed?signIn=<key>`: *Change password*, *Configure 2FA* and *Resend invitation* are left out,
-  and the e-mail address and user name are read only (`packages/backoffice-host/plugin/user-sign-in.js`).
+- **The back office** asks `users-managed?signIn=<key>`: *Change password*, *Configure 2FA* and *Resend invitation* are left out
+  (`packages/backoffice-host/plugin/user-sign-in.js`). The e-mail address and user name are read only, in a details view of the
+  plugin's shown in place of Umbraco's (`user-details-read-only.js`), as Umbraco has no way to make them so.
 
 What differs from the criteria as written:
 

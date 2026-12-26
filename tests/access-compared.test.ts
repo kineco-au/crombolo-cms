@@ -10,8 +10,8 @@ import type { GroupGrant, SchemaWorkflow } from '@crombolo/core'
 import { UserGroupRepository, writeWorkflows } from '@crombolo/data'
 import { createNodeLookup, createUserPorts, MediaFileStore, mediaStoreFor } from '@crombolo/server'
 import {
-  guardProfile,
   onInit,
+  READ_ONLY_DETAILS,
   SIGN_IN_ACTIONS,
   SIGN_IN_CONDITION,
   signInAsker,
@@ -284,11 +284,16 @@ describe('in the back office', () => {
         conditions[alias] = condition
       },
     })
-    expect(registered).toEqual([SIGN_IN_CONDITION])
-    expect(Object.keys(conditions)).toEqual(SIGN_IN_ACTIONS)
-    expect(Object.values(conditions)).toEqual(
-      SIGN_IN_ACTIONS.map(() => ({ alias: SIGN_IN_CONDITION.alias })),
+    expect(registered).toEqual([SIGN_IN_CONDITION, READ_ONLY_DETAILS])
+    // One of the two details shows: Umbraco's where it may be changed, ours where not
+    const waiting = [...SIGN_IN_ACTIONS, 'Umb.WorkspaceView.User.Details']
+    expect(conditions).toEqual(
+      Object.fromEntries(waiting.map((alias) => [alias, { alias: SIGN_IN_CONDITION.alias }])),
     )
+    expect(READ_ONLY_DETAILS.conditions).toContainEqual({
+      alias: SIGN_IN_CONDITION.alias,
+      match: false,
+    })
   })
 
   test('people asked for together are one call, and no answer is a no', async () => {
@@ -304,33 +309,5 @@ describe('in the back office', () => {
     expect(calls).toHaveLength(2)
     const broken = signInAsker(async () => new Response(null, { status: 500 }))
     expect(await broken('a')).toBe(false)
-  })
-
-  test('the e-mail address and user name are read only until it may be changed', async () => {
-    const profile = () => {
-      const inputs = [{ readonly: false }, { readonly: false }]
-      class Profile {
-        _user?: { unique: string }
-        renderRoot = { querySelectorAll: () => inputs }
-        updated(_changed?: unknown) {}
-      }
-      return { Profile, inputs }
-    }
-    for (const allowed of [true, false]) {
-      const { Profile, inputs } = profile()
-      let asked = 0
-      guardProfile(Profile, async () => {
-        asked += 1
-        return allowed
-      })
-      const element = new Profile()
-      element._user = { unique: 'a' }
-      element.updated()
-      expect(inputs).toEqual([{ readonly: true }, { readonly: true }])
-      await Bun.sleep(0)
-      element.updated()
-      expect(inputs).toEqual([{ readonly: !allowed }, { readonly: !allowed }])
-      expect(asked).toBe(1)
-    }
   })
 })
