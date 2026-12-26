@@ -21,7 +21,7 @@ A group's areas are the places of the back office its people open. Each has one 
 | Library | `library` | `Umb.Section.Library` | Shared pieces pages are built from: blocks, menus, promos, and blueprints |
 | Translation | `translation` | `Umb.Section.Translation` | The dictionary and the languages |
 | Code | `code` | `Crombolo.Section.Code` | Content, media and data types, forms, blueprints, templates, shared code, server actions, routes, middleware, stylesheets, scripts and workflows |
-| Insights | `insights` | `Crombolo.Section.Insights` | What visitors search the site for |
+| Insights | `insights` | `Crombolo.Section.Insights` | The site's analytics: its most viewed pages, and what visitors search for |
 | Members | `members` | `Umb.Section.Members` | The people who sign in to the site itself, and their member types |
 | Custom tables | `tables` | `Crombolo.Section.Tables` | Rows kept by the site's own code and its extensions, such as orders or bookings, to read only |
 | Releases | `releases` | `Crombolo.Section.Releases` | Workspaces that go live together, where workspaces are on: the tab, and who may make, publish and schedule them |
@@ -51,6 +51,39 @@ a composition that brings it. They may move it, and change everything else.
   `crombolo types` and a CI job, which is in the groups its rule names. The check is where the type is written
   (`packages/data/src/sensitive-fields.ts`), and before a file is (`sensitive-in-files.ts`).
 - **The site's own start is not asked:** definitions deployed with the site apply as they are.
+
+### For trusted people only
+
+Seven are marked *Trusted people only* on a group's *Access* tab, on or off, each with what someone with it can do (story `853`):
+
+- **Settings:** they can hide the site from search engines, redirect visitors, and see who signed in and from where.
+- **Code:** what they write runs on the server and can reach everything on it.
+- **Form entries:** they can read names, email addresses and other personal details.
+- **Members:** they can read members' personal details, and change or delete their accounts.
+- **Custom tables:** they can read rows that may hold personal details.
+- **Releases:** they can choose what goes live together, and when.
+- **Users:** they can see everyone's email address, and reset their passwords.
+
+The mark changes nothing about who may do what. `crombolo users groups sections` says the same, and `users groups permissions`
+says it of form entries; `-o json` has `trustedOnly` for each, and the words as `trusted`. `crombolo remote trust add` and
+`remote trust groups` say which of the seven a CI job's groups hold, and refuse none of them. The words are kept in
+`SECTION_NAMES` in `@crombolo/core` and in `group-editor-words.js`, and `tests/trusted-people.test.ts` holds one to the other.
+
+### What Settings reaches
+
+Someone with *Settings* can:
+
+- **hide the site from search engines**, change how its pages are shared, and redirect any address to another;
+- **tell any address when content changes**, by adding a webhook;
+- **change how extensions are set up**, and turn them off or on;
+- **finish a content import** that is waiting for someone;
+- **read the audit log:** who signed in, from where, and every change made.
+
+*Settings* alone does not give:
+
+- **installing or removing an extension**, or setting up e-mail: an administrator's;
+- **changing a workflow**, which needs *Code* too;
+- **managing users and groups**, which needs *Users* too.
 
 ### What Code reaches
 

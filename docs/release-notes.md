@@ -158,6 +158,13 @@ point at `docs/stories/`.
   personal details has a rule under `database.anonymise`: one with none shows them to anyone with *Custom tables*. What was seen
   before was not recorded. A server still on 0.113 beside this one goes on showing every column. `crombolo upgrade check --fix`
   rewrites the names in the site's group files.
+- **A user group says what is for trusted people only (853).** On a group's *Access* tab, *Settings*, *Code*, *Form entries*,
+  *Members*, *Custom tables*, *Releases* and *Users* are marked *Trusted people only*, on or off, each with a line saying what
+  someone with it can do. *Insights* now says it is the site's analytics, not only its searches. `crombolo users groups sections` and
+  `users groups permissions` say the same, with `trustedOnly` in `-o json`, and `remote trust add` and `remote trust groups` say
+  when a CI job's group holds one of the seven. Who may do what is unchanged. No migration. `docs/permissions.md`, "For trusted
+  people only" and "What Settings reaches".
+
 - **Releases says who makes and schedules a release (856).** The permission only showed the tab. Anyone with *Site* could
   make, rename or delete a release, and whoever could publish every workspace in one could publish or schedule it, from the
   command line without the tab. Each of these now needs *Releases*, in the back office, from `crombolo release` and on a live
