@@ -7,6 +7,7 @@
  * docs/changes.md.
  */
 import { createHash } from 'node:crypto'
+import { once } from 'node:events'
 import { createWriteStream, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -114,11 +115,7 @@ export async function streamBody(
       if (size > maxBytes) throw new Error('too large')
       if (failed) throw failed
       hasher.update(value)
-      if (!sink.write(value) && !failed)
-        await new Promise<void>((go) => {
-          sink.once('drain', go)
-          sink.once('error', () => go())
-        })
+      if (!sink.write(value)) await once(sink, 'drain')
     }
   } finally {
     await new Promise<void>((resolve) => sink.end(() => resolve()))

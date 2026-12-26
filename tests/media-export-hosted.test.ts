@@ -11,6 +11,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
@@ -311,6 +312,32 @@ describe('media export, whatever the site answers', () => {
     expect(done.err).toContain('not followed')
     expect(reached).toEqual([])
     expect(tree(h.out)).toEqual([])
+  }, 60_000)
+
+  test('a large file is written as the disk takes it, with nothing left listening', async () => {
+    const chunk = new Uint8Array(256 * 1024).fill(97)
+    let left = 40
+    const h = hostile([
+      {
+        key: 'large',
+        name: 'large.txt',
+        files: plain(),
+        body: () =>
+          new Response(
+            new ReadableStream({
+              pull(controller) {
+                if (left-- > 0) controller.enqueue(chunk)
+                else controller.close()
+              },
+            }),
+            { headers: { 'crombolo-file-size': String(40 * chunk.length) } },
+          ),
+      },
+    ])
+    const done = await h.run()
+    expect(done.code, done.err).toBe(0)
+    expect(done.err).not.toContain('MaxListeners')
+    expect(statSync(join(h.out, 'large.txt')).size).toBe(40 * chunk.length)
   }, 60_000)
 
   test('a name on disk is plain, whatever it was', () => {

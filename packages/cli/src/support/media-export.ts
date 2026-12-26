@@ -3,6 +3,7 @@
  * hosted site's through the remote protocol; and the folder it writes into, which takes
  * nothing outside itself whatever a site calls its files.
  */
+import { once } from 'node:events'
 import { createWriteStream } from 'node:fs'
 import { lstat, mkdir, rename, rm } from 'node:fs/promises'
 import { extname, join, resolve } from 'node:path'
@@ -212,11 +213,7 @@ async function writeWhole(
       got += next.value.byteLength
       if (!(got <= size)) throw cutShort()
       if (failed) throw failed
-      if (!sink.write(next.value))
-        await new Promise<void>((go) => {
-          sink.once('drain', go)
-          sink.once('error', () => go())
-        })
+      if (!sink.write(next.value)) await once(sink, 'drain')
     }
     if (got !== size) throw cutShort()
     await new Promise<void>((done, stop) => {
