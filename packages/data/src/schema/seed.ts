@@ -163,7 +163,7 @@ export const BUILT_IN_GROUPS = [
     name: 'Writers',
     icon: 'icon-edit',
     hasAccessToAllLanguages: true,
-    sections: ['site', 'pages', 'library', 'insights', 'releases'],
+    sections: ['site', 'pages', 'library', 'insights'],
   },
   {
     id: 3,
@@ -182,7 +182,7 @@ export const BUILT_IN_GROUPS = [
     icon: 'icon-globe',
     hasAccessToAllLanguages: true,
     // Story 419: Translation is a place under Site, which it needs too.
-    sections: ['site', 'translation', 'insights', 'releases'],
+    sections: ['site', 'translation', 'insights'],
   },
   {
     id: 5,

@@ -37,7 +37,7 @@ export default class ReleaseUnschedule extends BaseCommand {
   async run() {
     const { args, flags } = await this.parse(ReleaseUnschedule)
     return onSite(this, flags, undefined, async (site) => {
-      const release = await releaseNamed(site, args.release)
+      const release = await releaseNamed(site, args.release, { toManage: true })
       const wasAt = release.goLive?.at ?? null
       if (!wasAt) this.fail('conflict', `"${release.name}" is not scheduled.`)
       if (flags['dry-run']) {

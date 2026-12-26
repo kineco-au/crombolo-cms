@@ -4,7 +4,7 @@
  * scheduled once every one of them could be, and holds each from being published alone.
  * docs/workspaces.md, "Releases".
  */
-import type { Principal } from '@crombolo/api-management/domain'
+import { hasSection, type Principal } from '@crombolo/api-management/domain'
 import {
   acceptedAgain,
   inReleaseWords,
@@ -88,6 +88,7 @@ import type { WorkspaceSchema } from './workspace-schema.ts'
 
 export const RELEASE_SAID = {
   none: 'There is no such release.',
+  notYours: "This needs the Releases section, which your groups don't give you.",
   noWorkspace: 'There is no such workspace.',
   name: 'A release needs a name of up to 255 characters.',
   used: (name: string) => `${name} is already used`,
@@ -197,6 +198,15 @@ export class TimesInTheWay extends ApprovalRefused {
   constructor(readonly times: Array<{ workspace: { key: string; name: string }; at: string }>) {
     super(times.map((t) => RELEASE_SAID.timed(t.workspace.name, new Date(t.at))).join(' '), 409)
   }
+}
+
+/** Story 856: whether someone may make, rename, delete, publish and schedule releases. */
+export const mayManageReleases = (principal: Principal): boolean =>
+  principal.isAdmin || hasSection(principal, 'releases')
+
+/** Asked of whoever asks, never of whoever a release scheduled before goes live as. */
+const needsReleases = (principal: Principal): void => {
+  if (!mayManageReleases(principal)) throw new ApprovalRefused(RELEASE_SAID.notYours, 403)
 }
 
 interface Outcome {
@@ -519,7 +529,7 @@ export function createReleases(options: ReleasesOptions) {
     ])
     const person = (key: string) => ({ key, name: people.get(key) ?? '' })
     const list: MemberView[] = []
-    let mayAll = members.length > 0
+    let mayAll = members.length > 0 && mayManageReleases(reader)
     for (const one of members) {
       const sees = await mayOpen(db, one, reader)
       const may = open && (await mayPut(one, reader))
@@ -1387,6 +1397,7 @@ export function createReleases(options: ReleasesOptions) {
   const listing = createReleasesList({
     db,
     namesOf,
+    mayManage: mayManageReleases,
     mayPublish: options.mayPublish,
     mayPut,
     covered: async (one) => (await options.covering(one)).length > 0,
@@ -1412,7 +1423,7 @@ export function createReleases(options: ReleasesOptions) {
       const published: ReleaseView[] = []
       for (const one of await releases().list('published', limit))
         published.push(await view(one, reader))
-      return { items: open, published }
+      return { items: open, published, mayMake: mayManageReleases(reader) }
     },
 
     async show(key: string, reader: Principal): Promise<ReleaseView> {
@@ -1454,6 +1465,7 @@ export function createReleases(options: ReleasesOptions) {
     }> {
       const into = asks.into ? await openOne(asks.into) : undefined
       if (asks.name !== undefined) {
+        needsReleases(principal)
         const name = nameAsked(asks.name)
         if (await releases().openNamed(name))
           throw new ApprovalRefused(RELEASE_SAID.used(name), 409)
@@ -1471,6 +1483,7 @@ export function createReleases(options: ReleasesOptions) {
       principal: Principal,
       asks: ReleaseAsked & { name: string; workspaces?: readonly string[] },
     ): Promise<ReleaseView> {
+      needsReleases(principal)
       const name = nameAsked(asks.name)
       if (await releases().openNamed(name)) throw new ApprovalRefused(RELEASE_SAID.used(name), 409)
       const chosen = await chosenOf(asks.workspaces ?? [], principal, undefined)
@@ -1504,6 +1517,7 @@ export function createReleases(options: ReleasesOptions) {
     },
 
     async rename(principal: Principal, key: string, asks: string): Promise<ReleaseView> {
+      needsReleases(principal)
       const release = await openOne(key)
       const name = nameAsked(asks)
       await db.transaction(async (tx) => {
@@ -1525,6 +1539,7 @@ export function createReleases(options: ReleasesOptions) {
 
     /** Its workspaces are left as they are. */
     async delete(principal: Principal, key: string): Promise<void> {
+      needsReleases(principal)
       const release = await openOne(key)
       await db.transaction(async (tx) => {
         const now = await releases(tx).locked(release.id)
@@ -1721,6 +1736,7 @@ export function createReleases(options: ReleasesOptions) {
       key: string,
       asks: { accept?: readonly string[]; rehearse?: boolean } = {},
     ): Promise<WorkspaceMergeOutcome | undefined> {
+      needsReleases(principal)
       const release = await openOne(key)
       const members = await membersOf(release)
       const workflows = await workflowsNow(db)
@@ -1772,6 +1788,7 @@ export function createReleases(options: ReleasesOptions) {
         answers?: Readonly<Record<string, 'mine' | 'theirs'>>
       },
     ): Promise<{ outcome: WorkspaceMergeOutcome | undefined; reopened?: string[] }> {
+      needsReleases(principal)
       const release = await openOne(key)
       const now = new Date()
       if (Number.isNaN(asks.at.getTime()) || asks.at.getTime() <= now.getTime())
@@ -1879,6 +1896,7 @@ export function createReleases(options: ReleasesOptions) {
 
     /** Takes its time off: each of its workspaces is open, or approved and waiting, as it was. */
     async unschedule(principal: Principal, key: string): Promise<ReleaseView> {
+      needsReleases(principal)
       const release = await openOne(key)
       if (!release.goLive) throw new ApprovalRefused(RELEASE_SAID.notScheduled, 409)
       for (const one of await membersOf(release))

@@ -1638,6 +1638,9 @@ A host puts workspaces together and publishes them as one (story 790), at level 
 `<api>/environments/{id}/releases` and what is below it are the back office's own routes, for the person
 ([workspaces](workspaces.md#releases-story-790) lists them), and answer the same.
 
+- **Making, renaming, deleting, publishing, scheduling and unscheduling one** needs *Releases* there, or is `forbidden`
+  (403, story 856). `mayMake` in the list says whether the person has it; a site before 0.114.0 leaves it out, and asks for
+  *Site* alone.
 - **A refusal** is `forbidden` (403), `conflict` (409) or `refused`, each thing in the way in `items`. A conflict between
   its workspaces is under `conflicts`, and a workspace's own time that would go under `times`.
 - **A release that is not ready** is 409 `conflict`, saying what it waits for; nothing is written.

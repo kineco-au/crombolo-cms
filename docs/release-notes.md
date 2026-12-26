@@ -158,6 +158,18 @@ point at `docs/stories/`.
   personal details has a rule under `database.anonymise`: one with none shows them to anyone with *Custom tables*. What was seen
   before was not recorded. A server still on 0.113 beside this one goes on showing every column. `crombolo upgrade check --fix`
   rewrites the names in the site's group files.
+- **Releases says who makes and schedules a release (856).** The permission only showed the tab. Anyone with *Site* could
+  make, rename or delete a release, and whoever could publish every workspace in one could publish or schedule it, from the
+  command line without the tab. Each of these now needs *Releases*, in the back office, from `crombolo release` and on a live
+  site looked at from another copy. It gives no right to publish: publishing and scheduling a release still need the right to
+  publish every workspace in it. Without it, a workspace is still added to a release and taken out by whoever may publish it.
+  An administrator may do all of it. A release already scheduled goes live at its time, whoever scheduled it. On a new site
+  *Writers* and *Translators* start without *Releases*. No migration, and the upgrade changes no group.
+  `docs/permissions.md`, "A release".
+
+  *Upgrading:* a group *Releases* was taken from can no longer make, publish or schedule one: give it back where its people do.
+  A CI job that makes or publishes one needs a group with *Releases*: `crombolo remote trust groups`. A server still on 0.113
+  beside this one goes by the old rule.
 
 ## v0.113.1 — 2026-12-26
 

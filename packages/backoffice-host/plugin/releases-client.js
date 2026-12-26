@@ -5,7 +5,7 @@ const call = callerOf('releases')
 const post = (path, body = {}) => call(path, { method: 'POST', body })
 
 export const releasesApi = {
-  /** `{ items, published }`: those not published yet, and the last that were. */
+  /** `{ items, published, mayMake }`: those not published yet, the last that were, and whether the person may make one. */
   list: () => call(''),
   /** Story 791: what is scheduled and the releases that are not, in the order they are shown. */
   comingUp: () => call('/coming-up').then((body) => body.items),

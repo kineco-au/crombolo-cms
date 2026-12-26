@@ -91,7 +91,7 @@ export default class ReleasePublish extends BaseCommand {
     const { args, flags } = await this.parse(ReleasePublish)
     const at = flags.at === undefined ? undefined : timeAsked(flags.at)
     return onSite(this, flags, undefined, async (site) => {
-      const { key, name } = await releaseNamed(site, args.release)
+      const { key, name } = await releaseNamed(site, args.release, { toManage: true })
       const { outcome, changedNothing, ...published } = await publishWorkspaces(
         this,
         site,

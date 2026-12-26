@@ -641,6 +641,53 @@ export const trader = memberType({
     }
   })
 
+  test('a release is made and published by a job whose groups hold Releases, and scheduled by none (story 856)', async () => {
+    const { h, rule, as, ciToken } = await site({ protected: false })
+    const groups = new UserGroupRepository(h.server.db)
+    const editor = (await groups.byAlias('editor')) as NonNullable<
+      Awaited<ReturnType<typeof groups.byAlias>>
+    >
+    const publishers = crypto.randomUUID()
+    await groups.save({
+      ...editor,
+      key: publishers,
+      alias: 'publishers',
+      name: 'Publishers',
+      sections: editor.sections.filter((section) => section !== 'releases'),
+    })
+    const may = ['Crombolo.Remote.Push', 'Crombolo.Remote.ApplyChanges']
+    await rule(may, { groups: [publishers] })
+    await rule(may, { refValue: 'release', groups: [editor.key] })
+    const post = async (ref: string, path: string, body: unknown) => {
+      const response = await as(await ciToken({ ref }), `environments/production/${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+      const text = await response.text()
+      return { status: response.status, text, json: JSON.parse(text) as { key: string } }
+    }
+    const NEEDS = 'This needs the Releases section'
+    const none = await post('main', 'releases', { name: 'Nightly' })
+    expect([none.status, none.text]).toEqual([403, expect.stringContaining(NEEDS)])
+
+    const opened = await post('release', 'workspaces', { name: 'Imported' })
+    expect(opened.status, opened.text).toBe(201)
+    const made = await post('release', 'releases', {
+      name: 'Nightly',
+      workspaces: [opened.json.key],
+    })
+    expect(made.status, made.text).toBe(201)
+    const publish = `releases/${made.json.key}/publish`
+    const refused = await post('main', publish, {})
+    expect([refused.status, refused.text]).toEqual([403, expect.stringContaining(NEEDS)])
+    const timed = await post('release', publish, { at: '2090-03-01T09:00:00Z' })
+    expect(timed.status, timed.text).toBe(403)
+    expect(timed.text).not.toContain(NEEDS)
+    const done = await post('release', publish, {})
+    expect(done.status, done.text).toBe(200)
+  })
+
   test('the upgrade check names each live rule that may apply changes and acts as no group', async () => {
     const { h, rule, rules } = await site()
     const editor = await new UserGroupRepository(h.server.db).byAlias('editor')

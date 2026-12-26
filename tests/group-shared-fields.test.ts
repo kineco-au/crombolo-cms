@@ -381,7 +381,11 @@ test('an upgrade keeps what each group could do', async () => {
         permissions: [],
         granular: [],
       })
-    await add('designers', ['content', 'structure'], true)
+    await add('designers', ['content'], true)
+    // As a release before 0.114 kept it: saving a group drops the area now (story 854).
+    await db.exec(
+      "INSERT INTO user_group_section (user_group_id, app_alias) SELECT id, 'structure' FROM user_group WHERE alias = 'designers'",
+    )
     await add('danes', ['content'], false)
     await undoGroupSharedFields(db)
     const {

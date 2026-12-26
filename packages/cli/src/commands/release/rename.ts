@@ -30,7 +30,7 @@ export default class ReleaseRename extends BaseCommand {
   async run() {
     const { args, flags } = await this.parse(ReleaseRename)
     return onSite(this, flags, undefined, async (site) => {
-      const { key, name } = await releaseNamed(site, args.release)
+      const { key, name } = await releaseNamed(site, args.release, { toManage: true })
       const release = await releaseCall<ShownRelease>(site, 'PATCH', `releases/${key}`, {
         name: args.name,
       })

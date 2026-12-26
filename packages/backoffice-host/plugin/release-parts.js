@@ -229,8 +229,10 @@ export function addWorkspaces(host, release) {
 
 /** Puts a workspace in a release, from its own page. */
 export async function addToRelease(host, workspace) {
-  const { items } = await releasesApi.list()
+  const { items, mayMake } = await releasesApi.list()
   const NEW = ''
+  // A live site on the release before lets anyone make one, and says nothing of it.
+  const choices = mayMake === false ? items : [...items, { key: NEW, name: WORDS.new }]
   let into = items[0]?.key ?? NEW
   let choosing
   let again = () => {}
@@ -249,7 +251,7 @@ export async function addToRelease(host, workspace) {
       choose(into)
     },
     body: () => html`<fieldset class="into">
-        ${[...items, { key: NEW, name: WORDS.new }].map(
+        ${choices.map(
           (one) => html`<label>
             <input
               type="radio"
@@ -263,7 +265,7 @@ export async function addToRelease(host, workspace) {
         )}
       </fieldset>
       ${choosing?.settling() ?? nothing}`,
-    ready: () => true,
+    ready: () => choices.length > 0,
     write: async () => {
       if (into === NEW) {
         showReleases({ making: true, workspace: workspace.key })

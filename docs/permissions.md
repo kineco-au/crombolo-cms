@@ -24,7 +24,7 @@ A group's areas are the places of the back office its people open. Each has one 
 | Insights | `insights` | `Crombolo.Section.Insights` | What visitors search the site for |
 | Members | `members` | `Umb.Section.Members` | The people who sign in to the site itself, and their member types |
 | Custom tables | `tables` | `Crombolo.Section.Tables` | Rows kept by the site's own code and its extensions, such as orders or bookings, to read only |
-| Releases | `releases` | `Crombolo.Section.Releases` | Workspaces that go live together, where workspaces are on |
+| Releases | `releases` | `Crombolo.Section.Releases` | Workspaces that go live together, where workspaces are on: the tab, and who may make, publish and schedule them |
 | Settings | `settings` | `Umb.Section.Settings` | Redirects, logs, webhooks, extensions and the site's other tools |
 | Users | `users` | `Umb.Section.Users` | The people who use the back office, and their groups; see "Changing how someone signs in" |
 
@@ -298,10 +298,14 @@ Story `854` took two areas away in 0.114. They are read wherever a name arrives,
 
 ### A release (story 790)
 
-- **Made, renamed and deleted** by anyone with *Site*. The *Releases* area only shows the tab.
+- **Made, renamed, deleted, published, scheduled and unscheduled** by whoever has *Releases*, and by an
+  administrator (story `856`). *Releases* also shows the tab. It gives no right to publish: see below. On a new site
+  *Administrators* and *Editors* have it.
 - **A workspace is added and taken out** by whoever may publish it, and by an administrator.
-- **Published, scheduled and unscheduled** by whoever may publish every workspace in it. An administrator
-  may always unschedule.
+- **Publishing, scheduling and unscheduling** need the right to publish every workspace in it as well. An administrator
+  may always unschedule. One scheduled goes live at its time whatever its scheduler's *Releases* since.
+- **A CI job** needs a group with *Releases* to make or publish one, and may schedule none. **An extension** reaches no
+  release, as itself or for someone.
 - **Settling a conflict** writes into the workspace whose value is not taken: it needs the right to change
   that workspace, and what making that change there needs.
 

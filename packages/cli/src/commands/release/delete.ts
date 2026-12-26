@@ -31,7 +31,7 @@ export default class ReleaseDelete extends BaseCommand {
   async run() {
     const { args, flags } = await this.parse(ReleaseDelete)
     return onSite(this, flags, undefined, async (site) => {
-      const release = await releaseNamed(site, args.release)
+      const release = await releaseNamed(site, args.release, { toManage: true })
       if (flags['dry-run']) {
         this.say(`  ${release.name}  would be deleted`)
         this.changedNothing = true

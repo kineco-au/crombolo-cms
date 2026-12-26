@@ -5,6 +5,7 @@
  * what it is for and who sees it; it is entered, merged, shared and deleted from here.
  * Main, chosen there, says what Main is.
  */
+import { UMB_CURRENT_USER_CONTEXT } from '@umbraco-cms/backoffice/current-user'
 import { DocumentService } from '@umbraco-cms/backoffice/external/backend-api'
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
@@ -19,6 +20,7 @@ import { filterPillStyles } from './filter-pills.js'
 import { middlewareSection } from './middleware-changes.js'
 import { addToRelease, takeOut } from './release-parts.js'
 import { releasesApi } from './releases-client.js'
+import { RELEASES_SECTION } from './releases-count.js'
 import { RELEASE_WORDS } from './releases-model.js'
 import { releasesHref } from './releases-state.js'
 import { routesSection, routesSectionStyles } from './route-changes.js'
@@ -202,6 +204,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     _summary: { state: true },
     _palette: { state: true },
     _hidden: { state: true },
+    _opensReleases: { state: true },
   }
 
   #mine = { enabled: false }
@@ -217,6 +220,12 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     this._detail = { members: [], changes: [] }
     this._merge = undefined
     this._hidden = new Set()
+    this._opensReleases = false
+    this.consumeContext(UMB_CURRENT_USER_CONTEXT, (user) => {
+      this.observe(user?.currentUser, (person) => {
+        this._opensReleases = person?.allowedSections?.includes(RELEASES_SECTION) ?? false
+      })
+    })
   }
 
   async connectedCallback() {
@@ -1037,7 +1046,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
         }
         ${view.goLive ? goLiveTagged(view.goLive) : view.approvedAt ? html`<uui-tag look="secondary" color="positive">${APPROVED_LABEL}</uui-tag>` : nothing}
       </div>
-      ${view.release ? html`<div class="in-release">In release <a href=${releasesHref({ key: view.release.key })}>${view.release.name}</a></div>` : nothing}
+      ${view.release ? html`<div class="in-release">In release ${this._opensReleases ? html`<a href=${releasesHref({ key: view.release.key })}>${view.release.name}</a>` : view.release.name}</div>` : nothing}
       ${view.goLive ? html`<crombolo-workspace-go-live .workspace=${view}></crombolo-workspace-go-live>` : view.approvedAt ? html`<crombolo-approved-workspace .workspace=${view}></crombolo-approved-workspace>` : nothing}
       ${
         view.conflicts === 0 && changes.length > 0

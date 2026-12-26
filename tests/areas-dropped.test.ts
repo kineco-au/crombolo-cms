@@ -21,6 +21,7 @@ import {
   groupLosingSays,
   groupsLosing,
   losesAreas,
+  MIGRATION_STATE_KEY,
   seedIdentity,
   tableNamesMigration,
   UserGroupRepository,
@@ -29,7 +30,12 @@ import { bootstrapDatabase, ciAccess, shownSections } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { coversAccess } from '../packages/server/src/access-compared.ts'
 import { principalOf } from '../packages/server/src/principal.ts'
-import { dialectUnderTest, migratedDb } from './support/db.ts'
+import {
+  dialectUnderTest,
+  migratedDb,
+  REJECTION_THREADS_REWIND,
+  TABLE_NAMES_REWIND,
+} from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 import {
   cli,
@@ -374,9 +380,12 @@ describe('the upgrade', () => {
     try {
       for (const [name, sections, verbs] of KINDS) await before(db, name, sections, verbs)
       // As the release before left it: 0.114's step still to run.
-      const { from, to, name } = tableNamesMigration
-      await db.exec('DELETE FROM migration_history WHERE name = ?', [name])
-      await db.exec('UPDATE key_value SET value = ? WHERE value = ?', [from, to])
+      for (const statement of [...REJECTION_THREADS_REWIND, ...TABLE_NAMES_REWIND])
+        await db.exec(statement)
+      await db.exec('UPDATE key_value SET value = ? WHERE key = ?', [
+        tableNamesMigration.from,
+        MIGRATION_STATE_KEY,
+      ])
     } finally {
       await db.close()
     }

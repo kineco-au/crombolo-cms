@@ -40,15 +40,30 @@ Taken as defaults, not asked:
 
 ## Acceptance criteria
 
-- [ ] Creating, renaming, deleting, publishing, scheduling and unscheduling a release is refused to someone without *Releases*, saying which
+- [x] Creating, renaming, deleting, publishing, scheduling and unscheduling a release is refused to someone without *Releases*, saying which
       permission it needs: in the back office, from the command line, and on a live site looked at from another copy.
-- [ ] Publishing or scheduling is refused to someone with *Releases* who may not publish every workspace in it, as today.
-- [ ] Someone without it is not offered to create a release where a workspace is added to one, and can still add to one there is.
-- [ ] A release already scheduled goes live at its time, whatever has become of its scheduler's *Releases* permission since.
-- [ ] A CI job may create a release only where a group it acts as has *Releases*. It may publish one only so too, and may still not
+- [x] Publishing or scheduling is refused to someone with *Releases* who may not publish every workspace in it, as today.
+- [x] Someone without it is not offered to create a release where a workspace is added to one, and can still add to one there is.
+- [x] A release already scheduled goes live at its time, whatever has become of its scheduler's *Releases* permission since.
+- [x] A CI job may create a release only where a group it acts as has *Releases*. It may publish one only so too, and may still not
       schedule one.
-- [ ] A new site's *Writers* and *Translators* start without *Releases*, and its *Administrators* and *Editors* with it.
-- [ ] Nobody who has *Site* and *Releases* today loses anything at the upgrade.
-- [ ] No new command: `crombolo release` is refused by the same rule, and `users groups new` and `update` already set `releases`.
-- [ ] `docs/permissions.md` and `docs/workspaces.md` say so, with tests for each refusal, and release notes with what to check when
+- [x] A new site's *Writers* and *Translators* start without *Releases*, and its *Administrators* and *Editors* with it.
+- [x] Nobody who has *Site* and *Releases* today loses anything at the upgrade.
+- [x] No new command: `crombolo release` is refused by the same rule, and `users groups new` and `update` already set `releases`.
+- [x] `docs/permissions.md` and `docs/workspaces.md` say so, with tests for each refusal, and release notes with what to check when
       upgrading: groups *Releases* was taken from.
+
+## Implementation
+
+- **The rule:** `mayManageReleases` in `packages/server/src/releases.ts`: *Releases*, or an administrator. The service asks it of
+  whoever creates, renames, deletes, publishes, schedules or unschedules one, so every route, the back office's and the remote
+  protocol's, is refused in one place. A dry run and a look before creating are too.
+- **The timer never asks it.** A release goes live by its scheduler's right to publish. Taking the last workspace out of a
+  scheduled release still takes its time off, by whoever may publish that workspace.
+- **Settling a conflict** in a release is unchanged: it writes into a workspace, by whoever may change it.
+- **Offered:** `GET releases` answers `mayMake`, `mayPublish` and `mayUnschedule` count *Releases*, and *Add to release* leaves out
+  *New release*. With no open release, someone without it is not offered *Add to release* at all (`mayRelease`).
+- **The release's name on a workspace** is a link only for someone who has the tab.
+- **Extensions** reach no release: no permission of theirs covers its routes, as themselves or for someone. **MCP** runs the
+  `crombolo release` commands as the person, by the same routes.
+- **Tests:** `tests/releases-permission.test.ts`, with one in `remote-ci.test.ts` and `releases-remote-cli.test.ts`.

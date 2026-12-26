@@ -75,6 +75,7 @@ import {
   type WorkspaceGoLive,
   WorkspaceGoLiveRepository,
   WorkspaceRefusedError,
+  WorkspaceReleaseRepository,
   WorkspaceRepository,
 } from '@crombolo/data'
 import { isActionPath } from './action-modules.ts'
@@ -102,7 +103,7 @@ import type { PageComments } from './page-comments.ts'
 import type { PersonalDetailsGuard } from './personal-details.ts'
 import { createPublishing } from './publishing.ts'
 import { createReleaseRoutes } from './release-routes.ts'
-import { createReleases, type ReleasesService } from './releases.ts'
+import { createReleases, mayManageReleases, type ReleasesService } from './releases.ts'
 import { packChange } from './remote-changes.ts'
 import { any, type Gate, type Params, read, routeTable, write, writes } from './route-table.ts'
 import { ACCEPT_SCHEDULED } from './scheduled-in-main.ts'
@@ -474,6 +475,8 @@ const viewOf = (
   conflicts: number,
   mayApply: (principal: Principal) => boolean,
   covered = false,
+  /** Whether there is a release it could go in, one the person may make included. */
+  releasable = true,
 ): WorkspaceView => ({
   key: workspace.key,
   visibility: workspace.visibility,
@@ -497,7 +500,8 @@ const viewOf = (
     !workspace.release &&
     (mayMerge(workspace, principal, mayApply) || mayMergeApproved(workspace, principal, mayApply)),
   covered,
-  mayRelease: mayMergeOpen(workspace, principal, mayApply),
+  mayRelease:
+    (releasable || workspace.release !== undefined) && mayMergeOpen(workspace, principal, mayApply),
   ...(workspace.release
     ? { release: { key: workspace.release.key, name: workspace.release.name } }
     : {}),
@@ -2214,6 +2218,10 @@ export function createWorkspacesApi(
     return coverage.workflows.length > 0
   }
 
+  /** Story 856: someone who may make no release puts a workspace only in one there is. */
+  const releasable = async (principal: Principal): Promise<boolean> =>
+    mayManageReleases(principal) || (await new WorkspaceReleaseRepository(db).anyOpen())
+
   /** A workspace as its routes answer it, with what it has in conflict (story 407). */
   const viewed = async (workspace: Workspace, principal: Principal) => ({
     ...viewOf(
@@ -2222,6 +2230,7 @@ export function createWorkspacesApi(
       (await workspaces.conflictCounts([workspace.id])).get(workspace.id) ?? 0,
       mayApply,
       mayMerge(workspace, principal, mayApply) && (await coveredByWorkflow(workspace)),
+      await releasable(principal),
     ),
     ...linkedTo(workspace, await linkedNames()),
     ...(workspace.goLive
@@ -3488,6 +3497,7 @@ export function createWorkspacesApi(
         ]
         const counts = await workspaces.conflictCounts(listed.map((w) => w.id))
         const links = await linkedNames()
+        const intoOne = await releasable(principal)
         // Story 664: asked only of those this person could otherwise merge.
         const stored = await readWorkflows(db)
         const covered = new Set<number>()
@@ -3514,7 +3524,7 @@ export function createWorkspacesApi(
           items: [
             MAIN_VIEW,
             ...listed.map((w) => ({
-              ...viewOf(w, principal, counts.get(w.id) ?? 0, mayApply, covered.has(w.id)),
+              ...viewOf(w, principal, counts.get(w.id) ?? 0, mayApply, covered.has(w.id), intoOne),
               ...linkedTo(w, links),
               ...(times.has(w.id) ? { goLive: times.get(w.id) } : {}),
               ...(reviewing.has(w.id) ? { reviewing: true } : {}),

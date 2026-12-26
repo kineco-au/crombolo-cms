@@ -51,6 +51,7 @@ test('a release from the command line on another site (stories 790, 791)', async
     for (const [name, who] of [
       ['editor', s.people.editor],
       ['other', s.people.other],
+      ['writer', s.people.writer],
     ] as const)
       await saveSignIn(fileKeychain(join(dir, name)), origin, {
         accessToken: await deviceToken(who),
@@ -143,6 +144,21 @@ test('a release from the command line on another site (stories 790, 791)', async
         expect(seen.out).toContain('editor@example.com')
         expect(seen.out + seen.err).not.toMatch(/Spring menu|Opening hours|Footer links|Timed/)
       }
+
+    // Story 856: whoever has no Releases there is refused, a dry run too.
+    for (const args of [
+      ['new', 'Theirs'],
+      ['new', 'Theirs', '--dry-run'],
+      ['rename', 'Spring opening', 'Theirs'],
+      ['delete', 'Spring opening', '--yes'],
+      ['publish', 'Spring opening', '--dry-run'],
+      ['publish', 'Spring opening', '--at', AT, '--yes'],
+      ['unschedule', 'Spring opening'],
+    ]) {
+      const refused = await as('writer')('release', ...args)
+      expect(refused.code, refused.out + refused.err).toBe(4)
+      expect(refused.err).toContain('needs the Releases section')
+    }
 
     await ok('release', 'unschedule', 'Spring opening')
     expect(await shown()).toMatchObject({ state: 'ready' })

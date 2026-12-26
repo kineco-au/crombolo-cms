@@ -1030,7 +1030,8 @@ The routes are crombolo's own, at `<backoffice>/crombolo/api/workspaces`
 Each workspace answers its key, name, owner, members (`memberKeys`) and groups
 (`groupKeys`), its privacy, its state, `mine`
 (the caller owns it), `mayPublish` (whether the caller may publish it, story `650`),
-`release` where it is in one and `mayRelease` (whether the caller may put it in one or take it out, story `790`). The
+`release` where it is in one and `mayRelease` (whether the caller may put it in one there is or could make, or take it out,
+story `790`). The
 remote protocol's workspace routes answer the same.
 
 One linked to another site's answers `linked: { site, name }` (story 730). Each also answers `conflicted` and `conflicts` (story `407`): whether it is in conflict
@@ -1426,10 +1427,11 @@ not at all. `packages/server/src/releases.ts` holds the rules, `release-routes.t
 - **One release at most.** `workspace.release_id` is on the workspace's own row, taken with an update that
   asks for it to be empty, so two people adding it at once cannot both have it. Two open releases do not share a
   name, whatever its case (a unique index on `open_name`, empty once published).
-- **Who.** Anyone with *Site* makes, renames and deletes one. Whoever may publish a workspace, or an
-  administrator, adds it and takes it out. Publishing, scheduling and unscheduling need the right to
-  publish every workspace in it; an administrator may always unschedule. The *Releases* section
-  (`Crombolo.Section.Releases`) only shows the tab. A CI sign-in may not schedule.
+- **Who.** Whoever has *Releases*, or is an administrator, makes, renames, deletes, publishes, schedules and unschedules
+  one (`mayManageReleases`, story `856`). The last three need the right to publish every workspace in it as well; an
+  administrator may always unschedule. Whoever may publish a workspace adds it and takes it out, *Releases* or not, as
+  an administrator may. What is scheduled goes live by its scheduler's right to publish alone: the timer never asks for
+  *Releases*. A CI sign-in may not schedule.
 - **What it waits for:** `empty`, `waiting`, `conflict`, `ready`, `scheduled`, `cannot-publish`,
   `not-published` or `published`, with each workspace `approved`, `waiting`, `sent-back`, `needs-approval` or
   `no-approval`. A workspace in it is approved and waits; it is not published at its last approval.
@@ -1470,7 +1472,7 @@ At `<backoffice>/crombolo/api/releases`, and on the remote protocol as `releases
 
 | | |
 | --- | --- |
-| `GET /` `?published=<n>` | `{ items, published }`: the open ones, and the last published |
+| `GET /` `?published=<n>` | `{ items, published, mayMake }`: the open ones, the last published, and whether the person may make one (story `856`) |
 | `GET /coming-up` · `GET /stuck` · `GET /published` `?skip=&take=` | the lists of the *Releases* tab and its count ("What is listed", below) |
 | `GET /workspaces` | the workspaces the person may put in one, saying which release one is in |
 | `POST /` `{ name, workspaces?, settle?, dropTimes?, check? }` | makes one, with its workspaces or not at all; `check` writes nothing and answers `{ conflicts, times }` |
@@ -2081,7 +2083,8 @@ published is checked together by `changes check --since <change>` (story `406`,
 - **Releases** (story `790`): `crombolo release new <name> --add <workspaces>`, `list`, `show`, `rename`, `add`,
   `remove`, `settle`, `publish` (`--at`, `--dry-run`, `--accept scheduled`, `--settle`), `unschedule` and `delete`.
   `--take <workspace>` settles each conflict it is in with its value, or one with `<conflict>=<workspace>`. A release
-  that is not ready is refused with exit 22. A site on an earlier release is refused before anything is sent
+  that is not ready is refused with exit 22. Without *Releases*, all but `list`, `show`, `add`, `remove` and `settle` are
+  refused with exit 4, a dry run too. A site on an earlier release is refused before anything is sent
   (`releases`). `workspace status` and `workspace list` say which release a workspace is in.
 - **What is scheduled** (story `791`): `release list` also has the workspaces scheduled on their own (`scheduled` in the
   JSON) and those published so (`publishedWorkspaces`), and is in the order of the *Releases* tab. `workspace list --scheduled` is in that order

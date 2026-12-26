@@ -69,6 +69,8 @@ export interface PublishedRow {
 export interface ReleasesListOptions {
   db: Db
   namesOf(keys: readonly string[]): Promise<Map<string, string>>
+  /** Whether this person may publish and schedule releases at all. */
+  mayManage(principal: Principal): boolean
   /** Whether this person may publish it at all, by who works in it alone. */
   mayPublish(workspace: Workspace, principal: Principal): boolean
   /** The same, with their rights to each thing it changes. */
@@ -105,7 +107,11 @@ export function createReleasesList(options: ReleasesListOptions) {
     reader: Principal,
     release: WorkspaceRelease,
   ): Promise<boolean> => {
-    if (members.length === 0 || !members.every((one) => options.mayPublish(one, reader)))
+    if (
+      members.length === 0 ||
+      !options.mayManage(reader) ||
+      !members.every((one) => options.mayPublish(one, reader))
+    )
       return false
     if (reader.isAdmin) return true
     const key =

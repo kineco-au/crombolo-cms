@@ -140,13 +140,23 @@ export function needsReleases(site: WorkSite): void {
     })
 }
 
-/** A release by its name or key: an open one, else the last published of that name. */
-export async function releaseNamed(site: WorkSite, name: string): Promise<ShownRelease> {
+/**
+ * A release by its name or key: an open one, else the last published of that name. `toManage`
+ * refuses whoever may not rename, delete, publish or schedule one (story 856).
+ */
+export async function releaseNamed(
+  site: WorkSite,
+  name: string,
+  { toManage = false } = {},
+): Promise<ShownRelease> {
   needsReleases(site)
-  const { items, published } = await site.json<{
+  const { items, published, mayMake } = await site.json<{
     items: ShownRelease[]
     published: ShownRelease[]
+    mayMake?: boolean
   }>('GET', 'releases')
+  if (toManage && mayMake === false)
+    throw new CliError('auth', "This needs the Releases section, which your groups don't give you.")
   const wanted = name.trim().toLowerCase()
   const found =
     items.find((r) => r.key === wanted) ??
