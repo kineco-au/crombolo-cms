@@ -10,9 +10,9 @@ const API = '/umbraco/management/api/v1'
 
 test('a replaced picture is compared, restored and deleted for good', async ({ page }) => {
   await signIn(page)
-  const types = (await (
-    await page.request.get(`${API}/tree/media-type/root?take=100`)
-  ).json()) as { items: Array<{ id: string; name: string }> }
+  const types = (await (await page.request.get(`${API}/tree/media-type/root?take=100`)).json()) as {
+    items: Array<{ id: string; name: string }>
+  }
   const image = types.items.find((t) => t.name === 'Image')?.id
   const key = crypto.randomUUID()
   const variants = [{ culture: null, segment: null, name: `History ${key.slice(0, 5)}` }]

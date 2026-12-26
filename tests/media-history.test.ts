@@ -3,9 +3,15 @@
  * restored and deleted for good; each goes once nothing names it.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { rmSync } from 'node:fs'
-import { join } from 'node:path'
-import { DbDate, UserGroupRepository } from '@crombolo/data'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { DbDate, NodeRepository, UserGroupRepository } from '@crombolo/data'
+import {
+  fileSystemMediaStore,
+  MediaFileStore,
+  mediaStorage,
+  removeUnneededMedia,
+} from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signInAsGroup, V1 } from './support/harness.ts'
 import {
@@ -418,5 +424,32 @@ describe(`media history (${dialectUnderTest})`, () => {
       kept[0] as string,
       kept[1] as string,
     ])
+  })
+
+  test('files no version names go in batches, and what earlier versions keep is counted', async () => {
+    const s = await site()
+    const { key, old, now } = await replaced(s)
+    const node = await new NodeRepository(s.db).byKey(key)
+    const at = (src: string) => join(s.root, 'media', ...src.replace(/^\/media\//, '').split('/'))
+    const stray = Array.from({ length: 450 }, (_, n) => `/media/stray${n}/a.png`)
+    for (const src of stray) {
+      mkdirSync(dirname(at(src)), { recursive: true })
+      writeFileSync(at(src), 'x')
+    }
+    for (let n = 0; n < stray.length; n += 100)
+      await s.db.q
+        .insertInto('media_file')
+        .values(stray.slice(n, n + 100).map((url) => ({ url, node_id: node?.id as number })))
+        .execute()
+    const files = new MediaFileStore(fileSystemMediaStore(join(s.root, 'media')))
+    const size = readFileSync(at(old)).length
+    expect(await mediaStorage(s.db, files)).toEqual({
+      earlier: { files: 451, bytes: 450 + size },
+    })
+    expect(await removeUnneededMedia(s.db, files)).toBe(450)
+    expect(stray.filter((src) => s.stored(src))).toEqual([])
+    expect([s.stored(old), s.stored(now)]).toEqual([true, true])
+    expect(await mediaStorage(s.db, files)).toEqual({ earlier: { files: 1, bytes: size } })
+    expect(await removeUnneededMedia(s.db, files)).toBe(0)
   })
 })

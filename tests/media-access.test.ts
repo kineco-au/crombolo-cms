@@ -656,6 +656,48 @@ describe(`protected media (${dialectUnderTest})`, () => {
     expect((await s.visit(open.src)).headers.get('cache-control')).toContain('public')
   })
 
+  test('an earlier version’s file is no easier to reach than the current one (story 846)', async () => {
+    const s = await site()
+    await s.member('obi', [await s.group('Observers')])
+    const photos = await s.folder('Photos')
+    const heron = await s.legacyImage('Heron', photos)
+    const open = await s.legacyImage('Open')
+    await s.protect(photos, ['Observers'])
+    const observer = await s.signIn('obi')
+    expect((await s.visit(heron.src, observer)).status).toBe(200)
+
+    for (const { key, src } of [heron, open]) {
+      const item = (await (await s.h.call(`${V1}/media/${key}`)).json()) as {
+        variants: Array<{ name: string }>
+      }
+      const id = crypto.randomUUID()
+      const form = new FormData()
+      form.set('Id', id)
+      form.set('File', new File([await (await s.h.call(src)).arrayBuffer()], 'newer.png'))
+      await s.h.call(`${V1}/temporary-file`, { method: 'POST', body: form })
+      const saved = await s.h.put(`${V1}/media/${key}`, {
+        variants: [{ culture: null, segment: null, name: item.variants[0]?.name }],
+        values: [
+          {
+            alias: 'umbracoFile',
+            culture: null,
+            segment: null,
+            value: { src: '', temporaryFileId: id, crops: [], focalPoint: null },
+          },
+        ],
+      })
+      expect(saved.status, await saved.text()).toBe(200)
+      // A member who may read the item reads its current file alone.
+      for (const path of [src, `${src}?width=2&height=2`]) {
+        expect((await s.visit(path)).status).toBe(404)
+        expect((await s.visit(path, observer)).status).toBe(404)
+        const editor = await s.h.call(path)
+        expect(editor.status).toBe(200)
+        expect(editor.headers.get('cache-control')).toBe('private, no-store')
+      }
+    }
+  })
+
   test('a nearer rule replaces the folder’s: stricter, or public again; a file’s own setting wins', async () => {
     const s = await site()
     await s.group('Observers')

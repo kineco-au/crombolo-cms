@@ -2,9 +2,9 @@
  * Story 581: each language's file in every media store.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import type { CromboloConfig } from '@crombolo/server'
+import { type CromboloConfig, MediaFileStore, mediaStorage } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
-import { V1 } from './support/harness.ts'
+import { BACKOFFICE, V1 } from './support/harness.ts'
 import { DE, EN, type MediaLanguageSite, mediaLanguageSite } from './support/media-languages.ts'
 import {
   azureStoreOn,
@@ -59,12 +59,26 @@ describe(`each language’s file in a store (${dialectUnderTest})`, () => {
         await s.file(DE, 'hours.png'),
       ])
       const [en, de] = [await s.src(key, EN), await s.src(key, DE)]
+      const size = (await (await s.h.call(de)).arrayBuffer()).byteLength
       const holds = (url: string) => keys().includes(url.replace(/^\/media\//, ''))
       expect([en, de].map(holds)).toEqual([true, true])
       expect([await s.served(en), await s.served(de)]).toEqual([200, 200])
 
       await s.save(key, { [DE]: 'Zeiten' }, [await s.file(DE, 'neu.png')])
       const newer = await s.src(key, DE)
+      // The one replaced stays for the version that had it, and is no visitor's (story 846).
+      expect([en, de, newer].map(holds)).toEqual([true, true, true])
+      expect([await s.served(de), (await s.h.call(de)).status]).toEqual([404, 200])
+      expect(
+        await mediaStorage(s.db, new MediaFileStore(store as NonNullable<typeof store>)),
+      ).toEqual({
+        earlier: { files: 1, bytes: size },
+      })
+      const versions = `${BACKOFFICE}/crombolo/api/media-history/${key}`
+      const { versions: had } = (await (
+        await s.done(await s.h.call(`${versions}/history`))
+      ).json()) as { versions: Array<{ id: string }> }
+      await s.done(await s.h.del(`${versions}/versions/${had.at(-1)?.id}`))
       expect([en, de, newer].map(holds)).toEqual([true, false, true])
 
       const before = keys().length
@@ -73,7 +87,7 @@ describe(`each language’s file in a store (${dialectUnderTest})`, () => {
       expect(keys()).toHaveLength(before)
 
       await s.save(key, { [DE]: '' }, [])
-      expect([en, newer].map(holds)).toEqual([true, false])
+      expect([en, newer].map(holds)).toEqual([true, true])
       await s.done(await s.h.del(`${V1}/media/${key}`))
       expect(keys()).toEqual([])
     },
