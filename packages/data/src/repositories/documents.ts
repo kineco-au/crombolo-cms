@@ -5005,7 +5005,7 @@ export class DocumentRepository {
     const rows = await this.#db.q
       .selectFrom('content_version as v')
       .innerJoin('node as n', 'n.id', 'v.node_id')
-      .select('v.id')
+      .select(['v.id', 'v.workspace_id'])
       .where('v.id', '=', Number(versionId))
       .where((eb) =>
         eb.or([
@@ -5014,7 +5014,7 @@ export class DocumentRepository {
         ]),
       )
       .execute()
-    if (!rows[0]) return false
+    if (!rows[0] || !this.#mayReadEvent(rows[0].workspace_id)) return false
     await this.#db.q
       .updateTable('content_version')
       .set({ prevent_cleanup: this.#db.dialect.boolValue(prevent) as boolean })
@@ -5237,13 +5237,13 @@ export class DocumentRepository {
     if (this.#workspace !== undefined) throw new WorkspaceRefusedError(reason)
   }
 
-  /** Story 691: an event this scope reads: Main's, and in a workspace its own; another's never. */
+  /**
+   * Story 691: an event this scope reads: Main's, and in a workspace its own; another's never,
+   * from Main included (story 893).
+   */
   #mayReadEvent(workspaceId: unknown): boolean {
     return (
-      this.#workspace === undefined ||
-      workspaceId === null ||
-      workspaceId === undefined ||
-      Number(workspaceId) === this.#workspace
+      workspaceId === null || workspaceId === undefined || Number(workspaceId) === this.#workspace
     )
   }
 

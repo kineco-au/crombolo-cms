@@ -145,6 +145,9 @@ export const WORKSPACE_OPERATIONS: ReadonlySet<string> = new Set([
   // Story 691: an earlier version brought back into the workspace's copy, Main's or its own.
   'PostDocumentVersionByIdRollback',
   'PostElementVersionByIdRollback',
+  // Story 893: a version it saved is read in it, and from nowhere else.
+  'GetDocumentVersionById',
+  'GetElementVersionById',
   // Story 390: its media and Library items, made and changed as its pages are.
   'PostMedia',
   'PutMediaById',

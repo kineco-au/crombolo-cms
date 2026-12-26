@@ -44,6 +44,9 @@ export function createNodeLookup(db: Db, workspace?: number): NodeLookup {
         .innerJoin('node as n', 'n.id', 'cv.node_id')
         .select('n.unique_id')
         .where('cv.id', '=', id)
+        .where((eb) =>
+          eb.or([eb('cv.workspace_id', 'is', null), eb('cv.workspace_id', '=', workspace ?? null)]),
+        )
         .executeTakeFirst()
       return row ? normaliseUuid(String(row.unique_id)) : undefined
     },

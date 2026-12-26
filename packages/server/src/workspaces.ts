@@ -63,6 +63,7 @@ import {
   mainWriter,
   NodeRepository,
   type NodeSchemaState,
+  nodePlaces,
   readWorkflows,
   resolveNodeRef,
   type StoredWorkflow,
@@ -926,25 +927,63 @@ const mayMergeOpen = (
   (!workspace.stagedChanges || mayApply(principal))
 
 /**
- * What someone not in a workspace may read of it (story 416): the pages they may read in
- * Main, and the files of the sections they have.
+ * What a person may read of a workspace: the items they may open as it has them (story 893),
+ * and of files, those of the sections they have. Someone not in it (story 416) must be able to
+ * open an item in Main as well, which is what no workspace asks alone.
  */
-function readsOf(db: Db, principal: Principal) {
+function readsOf(
+  db: Db,
+  principal: Principal,
+  workspace?: number,
+  { inMain = workspace === undefined }: { inMain?: boolean } = {},
+) {
   const known = new Map<string, boolean>()
+  const learn = async (keys: Iterable<string>): Promise<void> => {
+    const wanted = [...new Set([...keys].map(normaliseUuid))].filter((key) => !known.has(key))
+    for (const some of inChunks(new Set(wanted))) {
+      for (const key of some) known.set(key, true)
+      for (const place of new Set([...(inMain ? [undefined] : []), workspace])) {
+        const rows = await new NodeRepository(db, { workspace: place }).byKeys(some)
+        const places = await nodePlaces(db, rows, place)
+        for (const row of rows) {
+          const kind = row.objectType ? KIND_OF[row.objectType] : undefined
+          const { chain, trashed } = places.get(row.id) ?? { chain: [], trashed: false }
+          const may =
+            !kind ||
+            (kind === 'document'
+              ? mayDocumentAt(principal, chain, [D.Read])
+              : mayChangeAt(principal, kind, chain, ['read'], trashed))
+          if (!may) known.set(normaliseUuid(row.key), false)
+        }
+      }
+    }
+  }
   const page = async (key: string): Promise<boolean> => {
-    const k = normaliseUuid(key)
-    const seen = known.get(k)
-    if (seen !== undefined) return seen
-    const node = await new NodeRepository(db).byKey(k)
-    const document =
-      node &&
-      (node.objectType === ObjectTypes.Document ||
-        node.objectType === ObjectTypes.WorkspaceDocument)
-    const allowed = document
-      ? mayDocumentAt(principal, (await chainsOf(db, [node.id])).get(node.id) ?? [], [D.Read])
-      : true
-    known.set(k, allowed)
-    return allowed
+    await learn([key])
+    return known.get(normaliseUuid(key)) !== false
+  }
+  const keyIn = (o: object): string | undefined => {
+    const key = (o as { key?: unknown }).key
+    return typeof key === 'string' && UUID.test(key) ? key : undefined
+  }
+  const keysIn = (value: unknown): string[] => {
+    if (!value || typeof value !== 'object') return []
+    const key = Array.isArray(value) ? undefined : keyIn(value)
+    return [...(key ? [key] : []), ...Object.values(value).flatMap(keysIn)]
+  }
+  /** Each item they may not open by its name and what was done to it, `hidden`, with no values. */
+  const nameOnly = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(nameOnly)
+    if (!value || typeof value !== 'object') return value
+    const o = value as Record<string, unknown>
+    const key = keyIn(o)
+    if (!key || known.get(normaliseUuid(key)) !== false)
+      return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, nameOnly(v)]))
+    if (Array.isArray(o.fields))
+      return { ...o, fields: o.fields.map(({ field }) => ({ field })), hidden: true }
+    if (!('mine' in o && 'theirs' in o)) return o
+    const { base: _base, mine: _mine, theirs: _theirs, ...rest } = o
+    return { ...rest, hidden: true }
   }
   const item = async (value: unknown): Promise<boolean> => {
     if (!value || typeof value !== 'object') return true
@@ -955,6 +994,7 @@ function readsOf(db: Db, principal: Principal) {
     return true
   }
   async function hold(value: unknown): Promise<unknown> {
+    await learn(keysIn(value))
     if (Array.isArray(value)) {
       const out = []
       for (const v of value) if (await item(v)) out.push(await hold(v))
@@ -969,7 +1009,29 @@ function readsOf(db: Db, principal: Principal) {
   }
   return {
     hold,
-    /** Whether the page with this key is one they may read; anything else is (story 662). */
+    /** All of `value`, but for the values of what they may not open (story 893). */
+    async named(value: unknown): Promise<unknown> {
+      const keys = keysIn(value)
+      await learn(keys)
+      return keys.some((key) => known.get(normaliseUuid(key)) === false) ? nameOnly(value) : value
+    },
+    /** A merge's plan with only the items they may open. */
+    async plan(plan: MergePlan): Promise<MergePlan> {
+      const keys = [
+        ...plan.pages.map((p) => p.page.key),
+        ...plan.pending.map((p) => p.pending.key),
+        ...plan.conflicts.map((c) => c.key),
+      ]
+      await learn(keys.filter((key) => key !== null))
+      const may = (key: string | null) => key === null || known.get(normaliseUuid(key)) !== false
+      return {
+        ...plan,
+        pages: plan.pages.filter((p) => may(p.page.key)),
+        pending: plan.pending.filter((p) => may(p.pending.key)),
+        conflicts: plan.conflicts.filter((c) => may(c.key)),
+      }
+    },
+    /** Whether the item with this key is one they may read; anything else is (story 662). */
     page,
     /** Whether the page at a path on the workspace's site is one they may read. */
     async path(
@@ -1626,7 +1688,7 @@ export function createWorkspacesApi(
         {
           message: 'It cannot be published as it is.',
           blockers: outcome.blockers,
-          ...planView(outcome.plan),
+          ...(await toMember(principal, chosen, planView(outcome.plan))),
         },
         409,
       )
@@ -2188,6 +2250,35 @@ export function createWorkspacesApi(
     // Story 693: an administrator opens one in progress from its workflow's page.
     (principal.isAdmin && !principal.ci && (await inAWorkflow(db, workspace)))
 
+  /** Whether someone sees all a workspace holds: an administrator, and who decides its request. */
+  const seesAll = async (principal: Principal, workspace: Workspace): Promise<boolean> =>
+    principal.isAdmin || (await looksRound(principal, workspace))
+
+  /** Story 893: an answer to someone working in these workspaces, by what they may open there. */
+  const toMember = async <T>(
+    principal: Principal,
+    chosen: readonly Workspace[],
+    value: T,
+  ): Promise<T> => {
+    let out = value
+    for (const one of chosen) {
+      const named = (await readsOf(db, principal, one.id).named(out)) as T
+      if (named !== out && !(await seesAll(principal, one))) out = named
+    }
+    return out
+  }
+
+  /** Story 893: a refusal of one changed item's values to someone who may not open it there. */
+  const valuesRefused = async (
+    principal: Principal,
+    workspace: Workspace,
+    item: { page: string; name: string },
+  ): Promise<Response | undefined> =>
+    (await readsOf(db, principal, workspace.id).page(item.page)) ||
+    (await seesAll(principal, workspace))
+      ? undefined
+      : refused(`You may not see "${item.name}".`, 403)
+
   /** Story 664: a refusal of a workspace's request, with what stands in the way. */
   const requestRefused = (error: unknown): Response => {
     if (!(error instanceof ApprovalRefused)) throw error
@@ -2482,9 +2573,16 @@ export function createWorkspacesApi(
     const readable = found?.visibility === 'editors' && hasSection(principal, 'site') && aRead
     // Story 416: an editor not in it sees only the pages and files they may in Main.
     const heldToAccess = !usable && !adminRead && !approverRead && readable
-    const mayRead = readsOf(db, principal)
+    const mayRead = readsOf(db, principal, found?.id, { inMain: true })
     const answer = async (value: unknown, status = 200) =>
-      json(heldToAccess ? await mayRead.hold(value) : value, status)
+      json(
+        heldToAccess
+          ? await mayRead.hold(value)
+          : usable
+            ? await toMember(principal, [found], value)
+            : value,
+        status,
+      )
     if (
       !found ||
       (!usable &&
@@ -2930,13 +3028,19 @@ export function createWorkspacesApi(
    * or block by block, for the Changes view; and where Main changed it since, what both
    * changed apart, for the update view to ask.
    */
-  const changeDiff = async (found: Workspace, asked: URLSearchParams): Promise<Response> => {
+  const changeDiff = async (
+    found: Workspace,
+    principal: Principal,
+    asked: URLSearchParams,
+  ): Promise<Response> => {
     const item = await changedItem(found, {
       page: asked.get('page') ?? undefined,
       path: asked.get('path') ?? undefined,
     })
     if (item instanceof Response) return item
     if (isUpdatedPage(item)) {
+      const hidden = await valuesRefused(principal, found, item)
+      if (hidden) return hidden
       const { merge, names, behind } = await pageAgainstMain(found, item)
       return json({
         item: { page: item.page, name: item.name },
@@ -2992,6 +3096,8 @@ export function createWorkspacesApi(
       const chain = (await chainsOf(db, [item.nodeId])).get(item.nodeId) ?? []
       if (!mayChangeAt(principal, item.kind, chain, ['update']))
         return refused(`You may not change the ${KIND_WORDS[item.kind]} "${item.name}".`, 403)
+      const hidden = await valuesRefused(principal, found, item)
+      if (hidden) return hidden
       const { docs, merge, names, behind } = await pageAgainstMain(found, item)
       if (!merge || !behind) return upToDate
       const clashes = pageClashes(merge.fields, names)
@@ -3987,7 +4093,9 @@ export function createWorkspacesApi(
     // Story 679: what one change differs from Main's by, and what both changed since it began.
     read(
       ':key/changes/diff',
-      inOne(async ({ request }, w) => changeDiff(w.found, new URL(request.url).searchParams)),
+      inOne(async ({ request, principal }, w) =>
+        changeDiff(w.found, principal, new URL(request.url).searchParams),
+      ),
     ),
     // Story 679: "Update from Main" for one item: `{ page | path, answers?, keep? }`.
     write(
@@ -4114,9 +4222,11 @@ export function createWorkspacesApi(
       inOne(async ({ principal, request }, { found, heldToAccess }) => {
         const schema = options.schema?.()
         if (!schema) return undefined
+        const theirs = (path: string) =>
+          !heldToAccess || fileRefusals(principal, { [path]: true }).length === 0
         const held = (await new WorkspaceFileRepository(db).changes(found.id))
           .filter((c) => !isWorkflowKey(c.path))
-          .filter((c) => !heldToAccess || fileRefusals(principal, { [c.path]: true }).length === 0)
+          .filter((c) => theirs(c.path))
         // Story 723: with `listed=true`, only the paths, so the bar counts them without a merge plan.
         if (new URL(request.url).searchParams.get('listed') === 'true')
           return json({ changes: held.map((c) => ({ path: schema.shown(c.path) })) })
@@ -4136,7 +4246,7 @@ export function createWorkspacesApi(
             // Story 679: Main has changed it since the workspace's copy began.
             ...(behind.has(c.path) ? { changedInMain: true } : {}),
           })),
-          conflicts: planned.conflicts,
+          conflicts: planned.conflicts.filter((c) => theirs(c.path)),
           problems: [...planned.problems, ...planned.refusals],
         })
       }),
@@ -4512,15 +4622,18 @@ export function createWorkspacesApi(
     any(
       ':key/publish/*member',
       'allowed',
-      inOne(async ({ request, principal, client, body }, { found, answer }, _sub, member) => {
+      inOne(async ({ request, principal, client, body }, opened, _sub, member) => {
+        const { found, answer, heldToAccess, mayRead } = opened
         const merging = await mergeable(found)
         if (merging instanceof Response) return merging
         if (member) return undefined
         if (request.method === 'GET') {
           const schema = options.schema?.()
-          const plan = await merging.preview(found, principal)
+          const whole = await merging.preview(found, principal)
           // Story 787: one approved and waiting is merged on its approvals.
-          const covered = !found.approvedAt && (await coveredByWorkflow(found, undefined, plan))
+          const covered = !found.approvedAt && (await coveredByWorkflow(found, undefined, whole))
+          // Story 893: what someone looking round may not open is in none of what is said.
+          const plan = heldToAccess ? await mayRead.plan(whole) : whole
           const files = schema ? await schema.plan(found.id) : undefined
           // Story 458: in a staged workspace, the change here that last changed each item in conflict.
           const last = found.stagedChanges
@@ -4670,7 +4783,7 @@ export function createWorkspacesApi(
     any(
       ':key/conflicts/*member',
       'content',
-      inOne(async ({ request, principal, body }, { found }, _sub, member) => {
+      inOne(async ({ request, principal, body }, { found, answer }, _sub, member) => {
         if (!member) {
           const staged = stagedRefusal(found, request)
           if (staged) return staged
@@ -4691,7 +4804,7 @@ export function createWorkspacesApi(
             : undefined
           return (
             notTaken(outcome, 'That page has no conflict to answer.') ??
-            json(planView(await merging.preview(found, principal)))
+            answer(planView(await merging.preview(found, principal)))
           )
         }
         const docs = new DocumentRepository(db, { nodeState: options.nodeState }).inWorkspace(
@@ -4705,7 +4818,7 @@ export function createWorkspacesApi(
           throw error
         }
         await workspaces.settled(found.id, { key: page })
-        return json(planView(await merging.preview(found, principal)))
+        return answer(planView(await merging.preview(found, principal)))
       }),
     ),
     // Story 606: how many pages go with one made here when it is deleted; null for any other.

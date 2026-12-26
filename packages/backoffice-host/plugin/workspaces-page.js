@@ -1166,6 +1166,11 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
       )}`
   }
 
+  /** Story 893: said in place of the values of an item this person may not open. */
+  #unseen(item) {
+    return html`<p class="hint">You may not see "${item.name}".</p>`
+  }
+
   /** Story 730: what the workspace and its copy on another site both changed, to choose which to keep. */
   #linkedConflicts(view, linked, settled) {
     const done = settled.filter((c) => c.site)
@@ -1179,7 +1184,10 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
         (c) =>
           html`<div class="card conflict-card">
             ${what(c)}
-            <div class="sides">
+            ${
+              c.hidden
+                ? this.#unseen(c)
+                : html`<div class="sides">
               <div class="side">
                 <span class="side-label">In this workspace</span>
                 <span class="value">${mergeValue(linkedValue(c, c.mine))}</span>
@@ -1190,7 +1198,8 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
                 <span class="value">${mergeValue(linkedValue(c, c.theirs))}</span>
                 <uui-button look="outline" label=${`Keep ${site}'s`} @click=${() => this.#settle(view, c, 'theirs')}>Keep ${site}'s</uui-button>
               </div>
-            </div>
+            </div>`
+            }
           </div>`,
       )}
       ${done.map(
@@ -1283,7 +1292,10 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
                   html`<div class="card conflict-card">
                     <span><strong>${c.name ?? c.key}</strong> · ${c.words ?? mergeField(c.field)}</span>
                     ${c.lastChange ? html`<span class="hint">Last changed here by ${c.lastChange.name ?? c.lastChange.key}</span>` : nothing}
-                    <div class="sides">
+                    ${
+                      c.hidden
+                        ? this.#unseen(c)
+                        : html`<div class="sides">
                       <div class="side">
                         <span class="side-label">In the change</span>
                         <span class="value">${mergeValue(c.mine)}</span>
@@ -1292,7 +1304,8 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
                         <span class="side-label">In Main</span>
                         <span class="value">${mergeValue(c.theirs)}</span>
                       </div>
-                    </div>
+                    </div>`
+                    }
                   </div>`,
               )}
             </div>`
@@ -1303,7 +1316,10 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
                 (c) =>
                   html`<div class="card conflict-card">
                     <span><strong>${c.name ?? c.key}</strong> · ${c.words ?? mergeField(c.field)}</span>
-                    <div class="sides">
+                    ${
+                      c.hidden
+                        ? this.#unseen(c)
+                        : html`<div class="sides">
                       <div class="side">
                         <span class="side-label">In this workspace</span>
                         <span class="value">${mergeValue(c.mine)}</span>
@@ -1314,7 +1330,8 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
                         <span class="value">${mergeValue(c.theirs)}</span>
                         <uui-button look="outline" label="Keep Main's" @click=${() => this.#settle(view, c, 'theirs')}>Keep Main's</uui-button>
                       </div>
-                    </div>
+                    </div>`
+                    }
                   </div>`,
               )}
               ${settled
@@ -1381,7 +1398,8 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
             : html`<div class="items">
                 ${(plan.pages ?? []).map((p) => {
                   // Its name first, then its fields as the page has them.
-                  const fields = [...(diff.pages?.find((d) => d.key === p.key)?.fields ?? [])].sort(
+                  const held = diff.pages?.find((d) => d.key === p.key)
+                  const fields = [...(held?.fields ?? [])].sort(
                     (a, b) =>
                       Number(String(b.field).startsWith('@')) -
                       Number(String(a.field).startsWith('@')),
@@ -1392,9 +1410,11 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
                       <span class="hint">${mergePageWords(p)}</span>
                     </summary>
                     ${
-                      fields.length === 0
-                        ? html`<p class="says">${p.made ? 'A new page, with nothing in its fields yet.' : `${mergePageWords(p)}.`}</p>`
-                        : html`<table>
+                      held?.hidden
+                        ? this.#unseen(p)
+                        : fields.length === 0
+                          ? html`<p class="says">${p.made ? 'A new page, with nothing in its fields yet.' : `${mergePageWords(p)}.`}</p>`
+                          : html`<table>
                             <thead>
                               <tr>
                                 <th scope="col">Field</th>

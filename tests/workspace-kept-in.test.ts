@@ -97,6 +97,8 @@ describe(`a version a workspace saved (${dialectUnderTest})`, () => {
       const said: string[] = []
       for (const [who, person, where] of asked)
         for (const [method, path] of waysTo(kind, key, version)) {
+          // Refused in any workspace, whatever is asked for: media's versions are deleted in Main.
+          if (method === 'DELETE' && where) continue
           const answer = await s.send(
             person,
             method,

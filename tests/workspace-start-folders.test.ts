@@ -11,7 +11,7 @@ import { NodeRepository, type NodeRow, WorkspaceRepository } from '@crombolo/dat
 import { createElementPort } from '../packages/server/src/adapters/elements.ts'
 import { reachOf } from '../packages/server/src/content-commands/reach.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { BACKOFFICE, V1 } from './support/harness.ts'
+import { BACKOFFICE, type Harness, V1 } from './support/harness.ts'
 import {
   closeSites,
   KINDS,

@@ -588,6 +588,7 @@ export type ChangeKind = 'document' | 'media' | 'element' | 'blueprint'
 
 /** What a change does to a node, in words every kind shares (story 650). */
 export type ChangeAct =
+  | 'read'
   | 'create'
   | 'update'
   | 'publish'
@@ -611,6 +612,7 @@ const KIND_SECTIONS: Record<ChangeKind, readonly Sections[]> = {
 /** The verbs each act needs, per kind: media has one, a blueprint none beyond its place. */
 const KIND_VERBS: Record<ChangeKind, Partial<Record<ChangeAct, readonly string[]>>> = {
   document: {
+    read: [D.Read],
     create: [D.Create],
     update: [D.Update],
     publish: [D.Publish],
@@ -622,6 +624,7 @@ const KIND_VERBS: Record<ChangeKind, Partial<Record<ChangeAct, readonly string[]
     access: [D.PublicAccess],
   },
   media: {
+    read: [M.Read],
     create: [M.Update],
     update: [M.Update],
     move: [M.Update],
@@ -630,6 +633,7 @@ const KIND_VERBS: Record<ChangeKind, Partial<Record<ChangeAct, readonly string[]
     delete: [M.Update],
   },
   element: {
+    read: [E.Read],
     create: [E.Create],
     update: [E.Update],
     publish: [E.Publish],
@@ -758,7 +762,7 @@ export async function authorize(
 
   for (const rule of DOCUMENT_RULES[operation.operationId] ?? []) {
     const start = startOf(principal, 'document')
-    const keys = await resolveKeys(rule.node, params, url, body, nodes)
+    const keys = await resolveKeys(rule.node, params, url, body, held ?? nodes)
     const at = await placesOf('documents', keys)
     for (const key of keys) {
       if (key === 'root' || key === 'bin') {
@@ -788,7 +792,7 @@ export async function authorize(
   /** Whether every node a rule names is within `start`; the root and the bin need all of it. */
   const within = async (start: StartNodes, refs: readonly NodeRef[], tree: Trees) => {
     for (const ref of refs) {
-      const keys = await resolveKeys(ref, params, url, body, nodes)
+      const keys = await resolveKeys(ref, params, url, body, held ?? nodes)
       const at = await placesOf(tree, keys)
       for (const key of keys) {
         if (key === 'root' || key === 'bin') {
@@ -809,7 +813,7 @@ export async function authorize(
 
   for (const ref of BLUEPRINT_RULES[operation.operationId] ?? []) {
     const start = startOf(principal, 'blueprint')
-    const keys = await resolveKeys(ref, params, url, body, nodes)
+    const keys = await resolveKeys(ref, params, url, body, held ?? nodes)
     const at = await placesOf('blueprints', keys)
     for (const key of keys)
       if (

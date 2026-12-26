@@ -431,6 +431,7 @@ export function createWorkspaceChecks(options: WorkspaceCheckOptions) {
         out.push({
           kind: 'page',
           item: `${c.key}#${c.field}`,
+          key: c.key,
           name: page?.name ?? c.key,
           base: field?.base ?? null,
           mine: field?.mine ?? null,
@@ -442,6 +443,7 @@ export function createWorkspaceChecks(options: WorkspaceCheckOptions) {
         out.push({
           kind: 'file',
           item: f.path,
+          path: f.path,
           name: f.path,
           base: f.base,
           mine: f.mine,
@@ -454,6 +456,7 @@ export function createWorkspaceChecks(options: WorkspaceCheckOptions) {
         out.push({
           kind: c.kind,
           item: `${LINKED_ITEM}${c.kind === 'file' ? c.key : `${c.key}#${c.field}`}`,
+          ...(c.kind === 'file' ? { path: c.key } : { key: c.key }),
           name: c.name,
           base: c.base,
           mine: c.mine,
