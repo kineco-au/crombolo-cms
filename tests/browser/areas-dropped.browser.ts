@@ -43,6 +43,11 @@ test('Form entries is a switch, and reviewing them needs their sensitive answers
   const flip = () => area.locator('.area-head').getByRole('switch').click()
   await expect(area).toBeVisible()
   await expect(sensitive).toHaveCount(0)
+  // Marked in words, off as well as on, and told with the switch (story 853).
+  await expect(area.locator('.trusted')).toHaveText('Trusted people only')
+  await expect(area.getByRole('switch')).toHaveAccessibleDescription(
+    'Trusted people only They can read names, email addresses and other personal details.',
+  )
   for (const gone of ['Types and forms', 'Approvals'])
     await expect(page.locator('uui-box.area h2', { hasText: gone })).toHaveCount(0)
 

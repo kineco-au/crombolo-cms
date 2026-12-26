@@ -48,14 +48,27 @@ A CI job acts as user groups too, chosen with `crombolo remote trust add --group
 ## Acceptance criteria
 
 - [x] The design and its words are approved before the build: boards 10 and 11, 2026-12-26.
-- [ ] A group's *Access* tab says what *Settings*, *Code*, *Form entries*, *Members*, *Custom tables*, *Releases* and *Users* let
+- [x] A group's *Access* tab says what *Settings*, *Code*, *Form entries*, *Members*, *Custom tables*, *Releases* and *Users* let
       someone do, whether each is on or off, and marks them.
-- [ ] *Insights* is described by its new line on the *Access* tab, in `users groups sections` and in `docs/permissions.md`.
-- [ ] The mark is not by colour alone, and a screen reader is told it.
-- [ ] `crombolo users groups sections` says the same of *Settings*, *Code*, *Members*, *Custom tables*, *Releases* and *Users*, the
+- [x] *Insights* is described by its new line on the *Access* tab, in `users groups sections` and in `docs/permissions.md`.
+- [x] The mark is not by colour alone, and a screen reader is told it.
+- [x] `crombolo users groups sections` says the same of *Settings*, *Code*, *Members*, *Custom tables*, *Releases* and *Users*, the
       permissions list of form entries, and `-o json` gives which are marked.
-- [ ] `remote trust add` and `remote trust groups` say so when a group given to a CI job holds one of the seven. They refuse
+- [x] `remote trust add` and `remote trust groups` say so when a group given to a CI job holds one of the seven. They refuse
       nothing, and `-o json` is not broken by it.
-- [ ] `docs/permissions.md` has *What Settings reaches*, beside *What Code reaches*.
-- [ ] Who may do what is unchanged. No new command: the ones there are say more.
-- [ ] A test holds the back office's words for each to the command line's, with release notes.
+- [x] `docs/permissions.md` has *What Settings reaches*, beside *What Code reaches*.
+- [x] Who may do what is unchanged. No new command: the ones there are say more.
+- [x] A test holds the back office's words for each to the command line's, with release notes.
+
+## Implementation
+
+- **The words** are `trusted` on an area in `group-editor-words.js`, and on `SECTION_NAMES` and form entries' three permissions in
+  `permission-names.ts`. `tests/trusted-people.test.ts` holds one to the other, and *Insights*' and *Settings*' descriptions too.
+- **The Access tab:** `#renderAreaHead` in `group-editor.js` draws every area's switch, name and line. A marked one has an icon and
+  *Trusted people only* in words, and its switch is described by both, so a screen reader is told with it.
+- **The command line:** `users groups sections` and `users groups permissions` say it beneath, and `-o json` has `trustedOnly`, with
+  the words as `trusted`. Any of form entries' permissions counts.
+- **A CI job's groups:** the site answers a trust rule with `trusted`, `{ group, areas }` for each group holding one of the seven
+  (`trustedAreasOf`), and `remote trust add` and `remote trust groups` say a line for each. A site before 0.114.0 sends none, so
+  nothing is said.
+- **No colour on the command line:** it uses none anywhere, so the board's amber is words alone there.

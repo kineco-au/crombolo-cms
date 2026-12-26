@@ -229,22 +229,18 @@ export default class CromboloGroupEditorElement extends UmbLitElement {
   #renderAreaHead(on, { section, kind, label, line, trusted }, toggle) {
     const id = `trusted-${(section ?? kind).replaceAll('.', '-')}`
     return html`<div class="area-head">
-      ${this.#renderSwitch(on, label, toggle, trusted ? id : undefined)}
+      ${this.#renderSwitch(on, label, toggle, trusted ? `${id} ${id}-may` : undefined)}
       <div class="area-text">
         <div class="area-name">
           <h2>${label}</h2>
           ${
             trusted
-              ? html`<span class="trusted"><uui-icon name="icon-alert" aria-hidden="true"></uui-icon>${TRUSTED_ONLY}</span>`
+              ? html`<span class="trusted" id=${id}><uui-icon name="icon-alert" aria-hidden="true"></uui-icon>${TRUSTED_ONLY}</span>`
               : nothing
           }
         </div>
         <p>${line}</p>
-        ${
-          trusted
-            ? html`<p class="may" id=${id}><span class="sr">${TRUSTED_ONLY}: </span>${trusted}</p>`
-            : nothing
-        }
+        ${trusted ? html`<p class="may" id=${`${id}-may`}>${trusted}</p>` : nothing}
       </div>
       <span class="state">${on ? 'On' : 'Off'}</span>
     </div>`
@@ -820,9 +816,8 @@ export default class CromboloGroupEditorElement extends UmbLitElement {
       .area-text p { margin: 2px 0 0; color: var(--uui-color-text-alt); font-size: 13px; }
       .area-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--uui-size-space-4); }
       .area-text p.may { color: var(--uui-color-text); }
-      .area.marked { border: 1px solid var(--uui-color-warning-standalone, var(--uui-color-warning)); }
-      .trusted { display: inline-flex; align-items: center; gap: 6px; padding: 2px 12px; border-radius: 999px; background: var(--uui-color-warning, #fbe7b8); color: var(--uui-color-warning-contrast, #5c4200); font-size: 13px; font-weight: 700; }
-      .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+      .area.marked { border: 1px solid color-mix(in srgb, var(--uui-color-warning-standalone, #a17400) 60%, var(--uui-color-warning, #fbd142)); }
+      .trusted { display: inline-flex; align-items: center; gap: 6px; padding: 2px 12px; border-radius: 999px; background: color-mix(in srgb, var(--uui-color-warning, #fbd142) 35%, var(--uui-color-surface)); color: var(--uui-color-text); font-size: 13px; font-weight: 700; }
       .area.off h2 { color: var(--uui-color-text-alt); }
       .state { font-size: 13px; color: var(--uui-color-text-alt); }
       .area.place { margin-left: var(--uui-size-layout-2); }
