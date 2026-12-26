@@ -327,6 +327,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `860` | A server behind its database refuses a staging, rather than making a conflict of it (0.115.0) | should | S | done | — |
 | `887` | A language permission holds when no language is named | must | M | done | 862 |
 | `890` | Nobody gets past their start folder through a workspace (0.116.0) | must | M | done | — |
+| `863` | Finding and showing content keeps to a person's start folders (0.116.0) | should | S | done | — |
 
 ### Epic J — Forms
 
@@ -524,6 +525,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `638` | A site moved to Postgres in place | should | M | done | — |
 | `643` | An MCP server for a person's own agent | should | L | done | — |
 | `862` | A page is updated and published in one language alone (0.116.0) | must | M | done | — |
+| `864` | Dictionary changes made from the command line can be undone (0.116.0) | should | S | done | — |
+| `865` | Unscheduling in a workspace says what Main has scheduled (0.116.0) | could | XS | done | — |
 
 
 ### Epic Q — A site from the command line

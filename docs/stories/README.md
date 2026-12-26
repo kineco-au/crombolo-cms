@@ -163,7 +163,6 @@ requests, only server-side and build-time front ends can call it.
 | `893` | What a workspace holds is shown only to who may see it (0.116.0) | must | M | in progress | 890 |
 | `894` | Host names, "Used by" and suggestions keep to what someone may open (0.116.0) | must | M | ready | 863, 890 |
 | `779` | Servers sharing a components cache leave each other's copies alone | should | S | backlog | — |
-| `863` | Finding and showing content keeps to a person's start folders (0.116.0) | should | S | in progress | — |
 
 ### Epic J — Forms
 
@@ -230,8 +229,6 @@ cannot, what is left out and why, and how the rest splits into stories.
 |---|---|---|---|---|---|
 | `154` | Redirects as data | could | S | ready | — |
 | `155` | Members out and in | could | M | abandoned | superseded by 477, 478 |
-| `864` | Dictionary changes made from the command line can be undone (0.116.0) | should | S | in progress | — |
-| `865` | Unscheduling in a workspace says what Main has scheduled (0.116.0) | could | XS | in progress | — |
 | `889` | A block is changed and published to Main in one command | could | M | ready | 862 |
 
 ### Epic Q — A site from the command line
