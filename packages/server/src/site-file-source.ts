@@ -1,5 +1,5 @@
 /** Story 493: what reads the site's files for a command that runs without the server's own wiring. */
-import { currentSchemaState, type Db } from '@crombolo/data'
+import { currentSchemaState, type Db, type Workspace } from '@crombolo/data'
 import type { CromboloConfig } from './config.ts'
 import type { SiteFileSource } from './site-files.ts'
 import { createWorkspaceSchema, type WorkspaceSchema } from './workspace-schema.ts'
@@ -13,4 +13,18 @@ export async function siteFileSchemaFor(db: Db, config: CromboloConfig): Promise
     nodeId: config.nodeId,
     nodeState: { version: state.version, revision: state.revision },
   })
+}
+
+/**
+ * Story 684: files written into a workspace rather than Main, from Main's text: the command
+ * line's `--workspace` on a command that changes types and code or settings.
+ */
+export async function editInWorkspace(
+  db: Db,
+  config: CromboloConfig,
+  workspace: Workspace,
+  files: ReadonlyArray<{ key: string; main: string | null; next: string | null }>,
+): Promise<void> {
+  const schema = await siteFileSchemaFor(db, config)
+  await schema.edit({ id: workspace.id, key: workspace.key }, files)
 }

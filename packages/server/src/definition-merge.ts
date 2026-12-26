@@ -44,7 +44,7 @@ export function mergeTypeDefinition(
   base: string | null,
   mine: string,
   theirs: string,
-  options: { otherType: boolean },
+  options: { otherType: boolean; prefer?: 'theirs' },
 ): TypeFileMerge | undefined {
   const b = base === null ? undefined : readType(tree, key, base)
   const m = readType(tree, key, mine)

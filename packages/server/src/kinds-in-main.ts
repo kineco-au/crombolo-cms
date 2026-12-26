@@ -21,9 +21,8 @@ import {
   WORKFLOW_KIND_WORDS,
   type WorkflowKind,
 } from '@crombolo/core'
-import { type Db, NodeRepository, readWorkflows, WorkspaceFileRepository } from '@crombolo/data'
+import { type Db, NodeRepository, readWorkflows } from '@crombolo/data'
 import { recordAudit } from './adapters/audit.ts'
-import { fileClass } from './adapters/change-recording.ts'
 import { isWorkflowKey } from './definition-tree.ts'
 import {
   mayDraftInMain,
@@ -318,21 +317,4 @@ export async function runGatedAny<T>(
     answer instanceof Response ? answer.ok : (answer as { ok?: unknown } | undefined)?.ok === true
   if (ok) await gate.after()
   return answer
-}
-
-/**
- * Story 684: a file written into a workspace rather than Main, from Main's text: the command
- * line's `--workspace` on a command that changes types and code or settings.
- */
-export async function writeFileInWorkspace(
-  db: Db,
-  workspaceId: number,
-  path: string,
-  main: string | null,
-  next: string | null,
-): Promise<void> {
-  const store = new WorkspaceFileRepository(db)
-  if (await store.held(workspaceId, path))
-    await store.write(workspaceId, path, next, fileClass(path, main, next))
-  else await store.rebase(workspaceId, path, main, next)
 }

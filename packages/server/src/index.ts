@@ -103,6 +103,7 @@ export * from './cron.ts'
 export * from './custom-tables.ts'
 export * from './database.ts'
 export * from './definition-folders.ts'
+export { DefinitionsRefused } from './definition-tree.ts'
 export * from './diagnostics.ts'
 export * from './dictionary-file.ts'
 export * from './dictionary-transfer.ts'
@@ -239,7 +240,6 @@ export {
   kindCoveredInMain,
   recordKindPassed,
   workflowsCovering,
-  writeFileInWorkspace,
 } from './kinds-in-main.ts'
 export * from './listen.ts'
 export * from './live-published.ts'
@@ -498,6 +498,7 @@ export {
   workflowKindOfFile,
   workspaceCoverage,
 } from './workspace-requests.ts'
+export { EditRefused } from './workspace-schema.ts'
 export {
   stageColumns,
   standingOf,

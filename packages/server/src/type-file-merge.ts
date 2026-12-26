@@ -101,32 +101,46 @@ function remove(t: SchemaContentType, alias: string): void {
   }
 }
 
+/** A property both changed: each setting `theirs` left as it was, as `mine` has it. */
+function settingsOver(was: SchemaProperty, mine: SchemaProperty, theirs: SchemaProperty) {
+  const loose = (p: SchemaProperty) => ({ ...p }) as Record<string, unknown>
+  const [w, m, t, out] = [loose(was), loose(mine), loose(theirs), loose(theirs)]
+  for (const setting of new Set([...Object.keys(w), ...Object.keys(m)]))
+    if (setting !== 'key' && same(t[setting], w[setting])) {
+      if (m[setting] === undefined) delete out[setting]
+      else out[setting] = m[setting]
+    }
+  return out as unknown as SchemaProperty
+}
+
 /**
  * A type's three sides merged as a model: `theirs` is Main's, the base; `base` what the
  * workspace started from, undefined where it made the type. What the workspace has that
  * Main lacks or left as it was is laid over it; a property or setting both changed
  * differently, or one removed on one side and changed on the other, is a contradiction.
  * Two types of different keys under one alias merge only when `otherType` allows, as
- * updating from Main does.
+ * updating from Main does. With `prefer`, nothing contradicts: `theirs` stands, a property
+ * both changed setting by setting.
  */
 export function mergeTypeModels(
   b: SchemaContentType | undefined,
   m: SchemaContentType,
   t: SchemaContentType,
-  options: { otherType: boolean },
+  options: { otherType: boolean; prefer?: 'theirs' },
 ): { model: SchemaContentType } | Exclude<TypeFileMerge, { text: string }> {
   const otherType = !same(m.key, t.key)
   if (otherType && !options.otherType) return { conflict: 'other-type' }
   // Merging two different types: the workspace's is new to Main's, with nothing in common.
   const was = otherType ? undefined : b
 
+  const prefer = options.prefer === 'theirs'
   const out = structuredClone(t)
   for (const field of SCALARS) {
     if (same(m[field], t[field])) continue
     // Two types joined have no common base: Main's settings stand.
     if (!was) continue
     if (same(t[field], was[field])) (out as unknown as Record<string, unknown>)[field] = m[field]
-    else if (!same(m[field], was[field])) return { conflict: 'contradiction' }
+    else if (!same(m[field], was[field]) && !prefer) return { conflict: 'contradiction' }
   }
   for (const field of LISTS) {
     const before = new Set(was?.[field] ?? [])
@@ -150,11 +164,16 @@ export function mergeTypeModels(
         continue
       }
       if (then && same(definition(then.p), definition(p))) continue
-      return { conflict: 'contradiction' }
+      if (!prefer) return { conflict: 'contradiction' }
+      if (then) {
+        const list = listFor(out, there.at)
+        list[list.findIndex((q) => q.alias === alias)] = settingsOver(then.p, p, there.p)
+      }
+      continue
     }
     if (then) {
       // Main removed it: gone, unless the workspace changed it meanwhile.
-      if (same(definition(then.p), definition(p))) continue
+      if (prefer || same(definition(then.p), definition(p))) continue
       return { conflict: 'contradiction' }
     }
     // The workspace's own: on another type its key is Main's type's to derive.
@@ -165,7 +184,10 @@ export function mergeTypeModels(
     const then = earlier.get(alias)
     if (!then) continue
     // The workspace removed it: gone, unless Main changed it meanwhile.
-    if (!same(definition(then.p), definition(p))) return { conflict: 'contradiction' }
+    if (!same(definition(then.p), definition(p))) {
+      if (prefer) continue
+      return { conflict: 'contradiction' }
+    }
     remove(out, alias)
   }
   return { model: out }

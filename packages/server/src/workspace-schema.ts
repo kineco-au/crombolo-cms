@@ -71,6 +71,7 @@ import {
   isRoutePath,
   removedActionsInUse,
 } from './action-modules.ts'
+import { fileClass } from './adapters/change-recording.ts'
 import { WORKSPACE_SCHEMA_PREFIX } from './adapters/schema-files.ts'
 import { applyDictionaryLines, WORKSPACE_DICTIONARY } from './adapters/workspace-dictionary.ts'
 import { WORKSPACE_FILE_LIMIT } from './adapters/workspace-file-port.ts'
@@ -540,6 +541,26 @@ export function createWorkspaceSchema(
         ? mine
         : theirs
       : text
+  }
+
+  /** An edit of `main` to `next` made to `mine`, the edit standing where both changed the same. */
+  const editedOver = (
+    key: string,
+    main: string | null,
+    mine: string | null,
+    next: string | null,
+    tree?: DefinitionTree,
+  ): string | null | undefined => {
+    if (main === null || mine === null || next === null) return next
+    if (tree && definedKindOfKey(key) !== 'data') {
+      const typed = mergeTypeDefinition(tree, key, main, mine, next, {
+        otherType: true,
+        prefer: 'theirs',
+      })
+      if (typed && 'text' in typed) return typed.text
+    }
+    const text = mergeTextTaking(main, mine, next, 'theirs')
+    return text !== null && isDefinitionKey(key) && unreadable(key, text) ? undefined : text
   }
 
   /** Two types made under one alias, which only updating from Main joins. */
@@ -1762,6 +1783,53 @@ export function createWorkspaceSchema(
     },
 
     /**
+     * Story 876: files changed from Main's text (`main`) to `next`, written as the workspace's
+     * own edits. One it has not changed starts from Main as it is now; one it has takes Main's
+     * changes first, then this one over its own. Nothing is written where any of them is refused.
+     */
+    async edit(
+      workspace: WorkspaceScope,
+      files: ReadonlyArray<{ key: string; main: string | null; next: string | null }>,
+    ): Promise<void> {
+      const shared = lazyTree(() => sharedDefinitions())
+      try {
+        await db.locks.withLock(Locks.Schema, () =>
+          db.transaction(async (tx) => {
+            const store = new WorkspaceFileRepository(tx)
+            const own = new Map((await store.changes(workspace.id)).map((c) => [c.path, c]))
+            for (const { key, main, next } of files) {
+              const cls = fileClass(key, main, next)
+              const held = own.get(key)
+              if (!held) {
+                await store.follow(workspace.id, key, main === null ? null : { text: main })
+                await store.write(workspace.id, key, next, cls)
+                continue
+              }
+              if (main === null && held.now !== null && held.now !== next)
+                throw new EditRefused('made', key)
+              const kind = definedKindOfKey(key)
+              const tree = kind ? await shared.get() : undefined
+              const mine = mergeOf(key, held.base, held.now, main, 'update', tree)
+              if (!mine) throw new EditRefused('clash', key)
+              const text = editedOver(key, main, mine.text, next, tree)
+              if (text === undefined) throw new EditRefused('clash', key)
+              await store.rebase(workspace.id, key, main, mine.text)
+              const was = (held.class ?? 'none') as ChangeClass
+              await store.write(workspace.id, key, text, RANK[was] > RANK[cls] ? was : cls)
+            }
+            if (
+              files.some(({ key }) => isDefinitionKey(key)) &&
+              (await new WorkspaceRepository(tx).schemaBuilt(workspace.id))
+            )
+              await build(workspace, tx)
+          }),
+        )
+      } finally {
+        shared.close()
+      }
+    },
+
+    /**
      * Story 790: the lines of a file two workspaces change differently, taken from `from` into `to`
      * as its own edit, on `tx` and under the schema's lock. False where `from` has not changed it.
      */
@@ -1800,6 +1868,18 @@ export function createWorkspaceSchema(
 }
 
 export type WorkspaceSchema = ReturnType<typeof createWorkspaceSchema>
+
+/** Story 876: an edit a workspace does not take: it made that file, or Main changed the same in it. */
+export class EditRefused extends Error {
+  constructor(
+    readonly why: 'made' | 'clash',
+    readonly path: string,
+  ) {
+    super(
+      why === 'made' ? `${path} already exists.` : `Main and this workspace both changed ${path}.`,
+    )
+  }
+}
 
 /** Main's definitions refused the workspace's: the merge is undone. */
 export class FileMergeRefused extends Error {}

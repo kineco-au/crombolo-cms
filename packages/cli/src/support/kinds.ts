@@ -10,6 +10,9 @@ import type { Db, Workspace } from '@crombolo/data'
 import {
   bootstrapDatabase,
   type CromboloConfig,
+  DefinitionsRefused,
+  EditRefused,
+  editInWorkspace,
   fileItem,
   type KindItem,
   kindCoveredInMain,
@@ -17,7 +20,6 @@ import {
   type SettingAsked,
   saveSettingAsked,
   siteFilesInTheWay,
-  writeFileInWorkspace,
 } from '@crombolo/server'
 import { CliError } from '../errors.ts'
 import { acceptFlag } from './accept.ts'
@@ -99,6 +101,20 @@ export const askOfFiles = (config: CromboloConfig, files: readonly Written[]): P
     })),
   )
 
+/** Why a workspace did not take an edit, as the command line says it. */
+function editRefused(error: unknown, workspace: Workspace): unknown {
+  if (error instanceof DefinitionsRefused)
+    return new CliError('refused', 'Nothing was changed: the site would not accept it.', {
+      details: [...error.problems],
+    })
+  if (!(error instanceof EditRefused)) return error
+  return error.why === 'made'
+    ? new CliError('conflict', error.message)
+    : new CliError('refused', `Nothing was changed. ${error.message}`, {
+        hint: `Settle it with \`crombolo workspace update "${workspace.name}" ${error.path}\` first.`,
+      })
+}
+
 /** Where a change to these files goes. */
 export type KindPlace = { workspace: Workspace } | { main: true; after?: () => Promise<void> }
 
@@ -126,14 +142,14 @@ export async function placeForFiles(
     const workspace =
       flags.workspace === undefined ? undefined : await workspaceHere(db, config, flags.workspace)
     if (workspace) {
-      for (const { file, next } of files)
-        await writeFileInWorkspace(
-          db,
-          workspace.id,
-          siteKey(config, file),
-          existsSync(file) ? readFileSync(file, 'utf8') : null,
-          next,
-        )
+      const edits = files.map(({ file, next }) => ({
+        key: siteKey(config, file),
+        main: existsSync(file) ? readFileSync(file, 'utf8') : null,
+        next,
+      }))
+      await editInWorkspace(db, config, workspace, edits).catch((error: unknown) => {
+        throw editRefused(error, workspace)
+      })
       return { workspace }
     }
     if (flags.workspace !== undefined) await askOfFiles(config, files)
