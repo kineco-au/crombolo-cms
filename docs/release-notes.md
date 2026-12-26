@@ -43,6 +43,12 @@ point at `docs/stories/`.
   its own that leaves `--culture` out: `crombolo content publish <page>`. A hosted site on an older release publishes every
   language whichever is named, so with `--profile` these commands refuse `--culture` with `--publish` there, changing nothing.
 
+- **The Marketplace lists every extension (872).** Only extensions carrying both the keyword `crombolo-extension` and the older
+  `crombolo-bundle` were listed; one with either is now. A search lists those with its words in their name, description or
+  publisher, where it listed every extension whatever was typed. Text over 20 characters works, where it emptied the page, and an
+  extension's exact name finds it even without a keyword. A search that fails says so, where it looked as if nothing were
+  published. The extensions are a list to a screen reader. No migration. `docs/bundles.md`, "Finding packages on npm".
+
 ## v0.115.0 — 2026-12-26
 
 Tried beside 0.114.0.

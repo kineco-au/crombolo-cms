@@ -26,12 +26,26 @@ same day in `search` (`packages/server/src/marketplace.ts`) and with the same se
 
 ## Acceptance criteria
 
-- [ ] A search lists only extensions with its text in their name, description or publisher; an empty one lists them all.
-- [ ] An extension carrying either keyword is listed, and one carrying both is listed once.
-- [ ] No search sent is longer than npm takes, whatever is typed.
-- [ ] The exact name of a package finds it, whatever its length.
-- [ ] A search that fails says so, and isn't shown as nothing published. The page still opens where the registry can't be reached.
-- [ ] The extensions listed are a list to a screen reader.
-- [ ] The tests' registry reads a comma as npm does, and refuses a search over 64 characters.
-- [ ] No new command, unless planning finds that the command line should search too.
-- [ ] Release notes.
+- [x] A search lists only extensions with its text in their name, description or publisher; an empty one lists them all.
+- [x] An extension carrying either keyword is listed, and one carrying both is listed once.
+- [x] No search sent is longer than npm takes, whatever is typed.
+- [x] The exact name of a package finds it, whatever its length.
+- [x] A search that fails says so, and isn't shown as nothing published. The page still opens where the registry can't be reached.
+- [x] The extensions listed are a list to a screen reader.
+- [x] The tests' registry reads a comma as npm does, and refuses a search over 64 characters.
+- [x] No new command, unless planning finds that the command line should search too.
+- [x] Release notes.
+
+## Implementation
+
+- **One search for each keyword,** merged by name, in pages of 250 (`packages/server/src/marketplace.ts`).
+- **What is typed is never sent.** The whole list is kept for five minutes and searched here, so no search can be too long.
+- **Every word typed must be in the name, description or publisher,** in any order and whatever the case. The description is that of
+  the version shown.
+- **An exact name not in the list is read by name,** so one with no keyword, or published a moment ago, is found.
+- **A failed search** answers the page with `problem`, shown above whatever was found, and isn't kept. An extension that couldn't be
+  read counts as one.
+- **The search box keeps its text** after a search that found nothing: the page used to be drawn afresh.
+- **The tests' registry search** is `tests/support/npm-search.ts`, shared by both stand-ins.
+- **No new command.** The command line installs by exact name.
+- **Gaps:** at most 2,000 packages are read for a keyword. No browser test was added; the page was looked at in a throwaway site.

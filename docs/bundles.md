@@ -624,14 +624,22 @@ But a packument *does* preserve custom top-level fields (confirmed: `oclif` on
   are still found.
 - **Declaration** is the `crombolo` field, which the server reads after install.
 
+npm reads `keywords:a,b` as both, not either, orders its answer by any other text without
+filtering by it, and refuses more than 64 characters. So the marketplace searches once for
+each keyword, sends nothing that is typed, and keeps the whole list for five minutes (story
+872). What is typed is looked for here: each word in the name, description or publisher.
+
 The two combine into a free quality gate: the marketplace searches the keyword,
 then reads each hit's packument and offers only the ones that actually declare
 `crombolo`. One cheap HTTP call per hit, no tarball download, and a package that
 squats the keyword without declaring anything never reaches the list.
 
 The gap this leaves: a package that declares `crombolo` but forgets the keyword
-is invisible to search. Install by exact name is therefore always available as
-its own input, independent of the listing.
+is invisible to npm's search. Typing its exact name finds it, as the package is then
+read by name.
+
+A search that fails says so beside whatever was found, and is not kept: the next one
+asks again. At most 2,000 packages are read for each keyword.
 
 ## The marketplace
 

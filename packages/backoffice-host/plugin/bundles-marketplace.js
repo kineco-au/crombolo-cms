@@ -82,10 +82,13 @@ export default class CromboloBundlesMarketplaceElement extends UmbLitElement {
   }
 
   async #load() {
+    const query = this._query
     this._loading = true
     this._error = ''
     try {
-      const result = await searchMarketplace(this._query)
+      const result = await searchMarketplace(query)
+      // A later search has been made since.
+      if (query !== this._query) return
       this._items = result.items ?? []
       this._error = result.problem ?? ''
       this._keyword = result.keyword ?? this._keyword
@@ -100,7 +103,7 @@ export default class CromboloBundlesMarketplaceElement extends UmbLitElement {
     } catch (error) {
       this._error = error instanceof Error ? error.message : String(error)
     } finally {
-      this._loading = false
+      if (query === this._query) this._loading = false
     }
   }
 
@@ -400,6 +403,7 @@ export default class CromboloBundlesMarketplaceElement extends UmbLitElement {
   }
 
   #empty() {
+    if (this._loading) return html`<div id="loader"><uui-loader></uui-loader></div>`
     if (this._query.trim()) return html`<p>Nothing matches.</p>`
     return html`
       <uui-box headline="No extensions published yet">
@@ -409,9 +413,6 @@ export default class CromboloBundlesMarketplaceElement extends UmbLitElement {
   }
 
   render() {
-    if (this._loading && this._items.length === 0)
-      return html`<div id="loader"><uui-loader></uui-loader></div>`
-
     return html`
       <div id="head">
         <uui-input
