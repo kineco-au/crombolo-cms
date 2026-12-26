@@ -2,6 +2,11 @@ import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../base.ts'
 import { onSite, siteFlags, whereField } from '../support/workspace-commands.ts'
 
+/** What a site says a change holds: how many, or each of them. */
+type Held = number | unknown[] | undefined
+
+const countOf = (held: Held): number => (Array.isArray(held) ? held.length : (held ?? 0))
+
 export default class Changes extends BaseCommand {
   static override summary =
     'the changes made there, newest first, or one of them with what it holds'
@@ -35,11 +40,11 @@ export default class Changes extends BaseCommand {
           id: string
           name: string | null
           kind: string
-          files: unknown[]
-          pages: unknown[]
+          files: Held
+          pages: Held
         }>('GET', `changes/${args.change}`)
         this.say(
-          `  ${change.kind}  ${change.name ?? change.id}: ${change.files.length} file(s), ${change.pages.length} page(s)`,
+          `  ${change.kind}  ${change.name ?? change.id}: ${countOf(change.files)} file(s), ${countOf(change.pages)} page(s)`,
         )
         return { items: [], change }
       }
