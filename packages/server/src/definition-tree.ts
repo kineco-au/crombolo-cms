@@ -232,6 +232,14 @@ export class DefinitionsRefused extends Error {
   }
 }
 
+/** Story 901: Main's types and a workspace's own do not go together, so it is not changed yet. */
+export class MainMovedOn extends Error {
+  constructor() {
+    super('Main has changed. Update the workspace from Main, then try again.')
+    this.name = 'MainMovedOn'
+  }
+}
+
 /** Problems of a loaded tree, each said with the site's own paths rather than the tree's. */
 export function shownProblems(tree: DefinitionTree, lines: readonly string[]): string[] {
   return lines.map((line) => line.replaceAll(`${tree.root}${sep}`, '').replaceAll(tree.root, ''))

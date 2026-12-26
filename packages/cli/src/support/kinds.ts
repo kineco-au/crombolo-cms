@@ -16,6 +16,7 @@ import {
   fileItem,
   type KindItem,
   kindCoveredInMain,
+  MainMovedOn,
   recordKindPassed,
   type SettingAsked,
   saveSettingAsked,
@@ -106,6 +107,10 @@ function editRefused(error: unknown, workspace: Workspace): unknown {
   if (error instanceof DefinitionsRefused)
     return new CliError('refused', 'Nothing was changed: the site would not accept it.', {
       details: [...error.problems],
+    })
+  if (error instanceof MainMovedOn)
+    return new CliError('conflict', `Nothing was changed. ${error.message}`, {
+      hint: `Run \`crombolo workspace update "${workspace.name}"\` first.`,
     })
   if (!(error instanceof EditRefused)) return error
   return error.why === 'made'

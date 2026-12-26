@@ -305,6 +305,8 @@ function localizationIn(
   shared: LocalizationPort,
   schemaDir: string,
   remove: DeleteLanguage,
+  /** Brings a workspace to Main's types and languages. */
+  follow: (workspace: Workspace) => Promise<unknown>,
 ): LocalizationPort {
   if (!db) return shared
   const ts = join(schemaDir, 'languages.ts')
@@ -341,7 +343,13 @@ function localizationIn(
       return 'in-use'
     },
   }
-  return inWorkspaces(recorded, (w) => workspaceLocalizationPort(db, shared, w.id))
+  return inWorkspaces(recorded, (w) =>
+    underSchemaLock(
+      db,
+      workspaceLocalizationPort(db, shared, w.id, undefined, () => follow(w)),
+      ['saveLanguage', 'deleteLanguage'],
+    ),
+  )
 }
 
 function createCurrentUserPort(
@@ -609,6 +617,10 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
   }
   const mediaFiles =
     options.mediaFiles ?? new MediaFileStore(options.config.mediaStore ?? options.config.mediaDir)
+  const workspaceSchema =
+    options.db && options.schema
+      ? createWorkspaceSchema(options.db, options.config, options.schema)
+      : undefined
   const deps: ManagementApiDeps = {
     server: createServerPort(options.config, () => Boolean(sendUserLink())),
     preview: createPreviewPort(
@@ -646,6 +658,7 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
             changed: everythingChanged,
           })
         : async () => 'not-found',
+      async (w) => workspaceSchema?.follow({ id: w.id, key: w.key }),
     ),
     currentUser: createCurrentUserPort(
       options.config,
@@ -867,9 +880,6 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
     // Story 376: a request in a workspace reads and writes its own copy of the types,
     // built from its copy of the files at its first schema save.
     const db = options.db
-    const workspaceSchema = options.schema
-      ? createWorkspaceSchema(db, options.config, options.schema)
-      : undefined
     const inWorkspace = (workspace: Workspace) => ({
       workspace: { id: workspace.id, key: workspace.key },
       beforeWrite: () =>

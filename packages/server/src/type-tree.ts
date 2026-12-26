@@ -449,7 +449,7 @@ export async function typeTreeAction(
 /**
  * Story 505: runs `use` against a workspace's own copy of its definitions and components,
  * laid out as the site has them; each file it changes there becomes the workspace's, and
- * `changed` is called once when any did.
+ * `write` is given them all, once, when any did.
  */
 export async function inWorkspaceTypes<T>(
   db: Db,
@@ -457,7 +457,7 @@ export async function inWorkspaceTypes<T>(
   files: SchemaFiles,
   siteDir: string,
   use: (own: SchemaFiles) => Promise<T>,
-  changed: () => Promise<void>,
+  write: (files: ReadonlyArray<[string, string | null]>) => Promise<void>,
 ): Promise<T> {
   const store = new WorkspaceFileRepository(db)
   const own = withMainOnly(
@@ -484,14 +484,13 @@ export async function inWorkspaceTypes<T>(
       onChanged: undefined,
     })
     const after = tree.files()
-    let any = false
+    const changed: Array<[string, string | null]> = []
     for (const key of new Set([...own.keys(), ...after.keys()])) {
       const text = after.get(key) ?? null
       if ((own.get(key) ?? null) === text || isMainOnlyKey(key)) continue
-      await store.write(workspace.id, key, text, 'none')
-      any = true
+      changed.push([key, text])
     }
-    if (any) await changed()
+    if (changed.length > 0) await write(changed)
     return result
   } finally {
     tree.close()

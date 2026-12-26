@@ -113,6 +113,7 @@ import {
   isMainOnlyKey,
   isMemberTypeKey,
   isWorkflowKey,
+  MainMovedOn,
   openDefinitionTree,
   saidOf,
   shownProblems,
@@ -845,6 +846,55 @@ export function createWorkspaceSchema(
     await new WorkspaceRepository(handle).setSchemaBuilt(workspace.id, true)
   }
 
+  /** Brings what a workspace has not changed to Main's as it is now; answers the files moved. */
+  const takeMain = async (
+    tx: Db,
+    workspaceId: number,
+    which: (key: string) => boolean = () => true,
+  ): Promise<string[]> => {
+    const files = (await behindShared(tx, workspaceId)).filter(([key]) => which(key))
+    const store = new WorkspaceFileRepository(tx)
+    for (const [key, now] of files) await store.follow(workspaceId, key, now)
+    return files.map(([key]) => key)
+  }
+
+  /**
+   * Story 901: what `write` changes in a workspace and its rows built from it, both or neither.
+   * Under the schema's lock, which a publish holds, so Main's definitions are taken as the pages
+   * they are checked against have them. Where Main's do not build with the workspace's own, it
+   * keeps its types as they were. `write` may run twice, and answers whether to build.
+   */
+  async function rebuilt(
+    workspace: WorkspaceScope,
+    write: (tx: Db) => Promise<boolean> = async () => true,
+    deleting: readonly string[] = [],
+  ): Promise<void> {
+    let moved = 0
+    const attempt = (following: boolean) =>
+      db.transaction(async (tx) => {
+        if (!(await write(tx))) return
+        if (following) moved = (await takeMain(tx, workspace.id)).length
+        await build(workspace, tx, deleting)
+      })
+    await db.locks.withLock(Locks.Schema, async () => {
+      try {
+        await attempt(true)
+      } catch (error) {
+        if (!(error instanceof DefinitionsRefused) || moved === 0) throw error
+        await attempt(false).catch((alone: unknown) => {
+          // In use only because Main's types were left out: nothing the person did.
+          if (
+            alone instanceof DefinitionsRefused &&
+            alone.inUse &&
+            alone.inUse.alias !== error.inUse?.alias
+          )
+            throw new MainMovedOn()
+          throw alone
+        })
+      }
+    })
+  }
+
   /**
    * Main's definitions with the merge's laid over them, by key, at the version it moves
    * them to; `settings` is the key of the file that says it.
@@ -1542,6 +1592,24 @@ export function createWorkspaceSchema(
     return true
   }
 
+  /** Main's files taken as a workspace's copy. */
+  const takeCopy = async (workspaceId: number, handle: Db): Promise<void> => {
+    const behind = compareStates(boot.nodeState, await currentSchemaState(db)) < 0
+    // In a transaction the files are read as they are: reconciling writes beside it.
+    const kept =
+      behind || handle !== db
+        ? (await new SiteFileRepository(db).currentTree()) !== undefined
+        : await reconcile()
+    if (kept) {
+      const listed = await new SiteFileRepository(db).list()
+      for (const path of [...listed.keys()])
+        if (isDatabaseFile(path) || isWorkflowKey(path)) listed.delete(path)
+      await new WorkspaceFileRepository(handle).snapshotListed(workspaceId, listed)
+      return
+    }
+    await new WorkspaceFileRepository(handle).snapshot(workspaceId, await sharedCopied())
+  }
+
   return {
     sharedFiles,
     shown,
@@ -1594,32 +1662,47 @@ export function createWorkspaceSchema(
     /**
      * Takes Main's files as the workspace's copy, as it opens: from the list, once it is
      * kept. A node behind the database has not taken the latest files yet, so its disk is
-     * not brought into the list first (story 558).
+     * not brought into the list first (story 558). A publish is waited for (story 901).
      */
     async snapshot(workspaceId: number, handle: Db = db): Promise<void> {
-      const behind = compareStates(boot.nodeState, await currentSchemaState(db)) < 0
-      // In a transaction the files are read as they are: reconciling writes beside it.
-      const kept =
-        behind || handle !== db
-          ? (await new SiteFileRepository(db).currentTree()) !== undefined
-          : await reconcile()
-      if (kept) {
-        const listed = await new SiteFileRepository(db).list()
-        for (const path of [...listed.keys()])
-          if (isDatabaseFile(path) || isWorkflowKey(path)) listed.delete(path)
-        await new WorkspaceFileRepository(handle).snapshotListed(workspaceId, listed)
-        return
-      }
-      await new WorkspaceFileRepository(handle).snapshot(workspaceId, await sharedCopied())
+      if (handle === db) return db.locks.withLock(Locks.Schema, () => takeCopy(workspaceId, db))
+      return takeCopy(workspaceId, handle)
     },
 
-    /** Builds the workspace's rows the first time it changes its schema. */
+    /**
+     * Before a workspace changes its schema: its rows built the first time, and brought to Main's
+     * types after, which a publish may have changed since the request began (story 901).
+     */
     async ensureBuilt(workspace: WorkspaceScope): Promise<void> {
-      if (await new WorkspaceRepository(db).schemaBuilt(workspace.id)) return
-      await build(workspace)
+      await db.locks.withLock(Locks.Schema, async () => {
+        if (await new WorkspaceRepository(db).schemaBuilt(workspace.id))
+          await this.follow(workspace)
+        else await rebuilt(workspace)
+      })
     },
 
-    build,
+    /**
+     * Builds the workspace's rows from its files; `deleting` are items about to leave it. On a
+     * transaction of the caller's, which can't be tried twice, only what Main made is followed.
+     */
+    async build(
+      workspace: WorkspaceScope,
+      handle: Db = db,
+      deleting: readonly string[] = [],
+    ): Promise<void> {
+      if (handle === db) return rebuilt(workspace, undefined, deleting)
+      const known = await new WorkspaceFileRepository(handle).hashes(workspace.id)
+      await takeMain(handle, workspace.id, (key) => !known.has(key))
+      await build(workspace, handle, deleting)
+    },
+
+    /** Files written as the workspace's own, and its rows built from them, both or neither. */
+    writeFiles: (workspace: WorkspaceScope, files: ReadonlyArray<[string, string | null]>) =>
+      rebuilt(workspace, async (tx) => {
+        const store = new WorkspaceFileRepository(tx)
+        for (const [key, text] of files) await store.write(workspace.id, key, text, 'none')
+        return true
+      }),
 
     undone,
 
@@ -1637,14 +1720,14 @@ export function createWorkspaceSchema(
       const move = (modulesOnly: boolean) =>
         db.locks.withLock(Locks.Schema, () =>
           db.transaction(async (tx) => {
-            const files = (await behindShared(tx, workspace.id)).filter(
-              ([key]) => !modulesOnly || isModuleKey(key),
+            const files = await takeMain(
+              tx,
+              workspace.id,
+              (key) => !modulesOnly || isModuleKey(key),
             )
             if (files.length === 0) return false
-            const store = new WorkspaceFileRepository(tx)
-            for (const [key, now] of files) await store.follow(workspace.id, key, now)
             if (
-              files.some(([key]) => !isModuleKey(key)) &&
+              files.some((key) => !isModuleKey(key)) &&
               (await new WorkspaceRepository(tx).schemaBuilt(workspace.id))
             )
               await build(workspace, tx)
@@ -1782,50 +1865,53 @@ export function createWorkspaceSchema(
       updated: string[]
       conflicts: FileConflict[]
     }> {
-      const store = new WorkspaceFileRepository(db)
-      const theirs = await sharedCopied()
-      const all = await store.files(workspace.id)
-      for (const key of all.keys())
-        if (isDatabaseFile(key)) {
-          const text = await databaseFileText(db, key)
-          if (text !== null) theirs.set(key, text)
-        }
-      const own = new Map([...all].filter(([key]) => !key.startsWith('site/')))
-      const bases = new Map<string, string | null>()
-      for (const c of await store.changes(workspace.id)) bases.set(c.path, c.base)
-      const updated: string[] = []
-      const conflicts: FileConflict[] = []
-      const shared = lazyTree(() => sharedDefinitions())
-      try {
-        for (const key of new Set([...theirs.keys(), ...own.keys(), ...bases.keys()])) {
-          if (key.startsWith('site/')) continue
-          const mine = own.get(key) ?? null
-          const base = bases.has(key) ? (bases.get(key) ?? null) : mine
-          const now = theirs.get(key) ?? null
-          if (now === base) continue
-          const tree = definedKindOfKey(key) ? await shared.get() : undefined
-          const merged = mergeOf(key, base, mine, now, 'update', tree)
-          if (!merged) {
-            conflicts.push({
-              path: shown(key),
-              definition: isDefinitionKey(key),
-              base,
-              mine,
-              theirs: now,
-            })
-            continue
+      let updated: string[] = []
+      let conflicts: FileConflict[] = []
+      await rebuilt(workspace, async (tx) => {
+        const store = new WorkspaceFileRepository(tx)
+        const theirs = await sharedCopied()
+        const all = await store.files(workspace.id)
+        for (const key of all.keys())
+          if (isDatabaseFile(key)) {
+            const text = await databaseFileText(db, key)
+            if (text !== null) theirs.set(key, text)
           }
-          await store.rebase(workspace.id, key, now, merged.text)
-          updated.push(shown(key))
+        const own = new Map([...all].filter(([key]) => !key.startsWith('site/')))
+        const bases = new Map<string, string | null>()
+        for (const c of await store.changes(workspace.id)) bases.set(c.path, c.base)
+        updated = []
+        conflicts = []
+        const shared = lazyTree(() => sharedDefinitions())
+        try {
+          for (const key of new Set([...theirs.keys(), ...own.keys(), ...bases.keys()])) {
+            if (key.startsWith('site/')) continue
+            const mine = own.get(key) ?? null
+            const base = bases.has(key) ? (bases.get(key) ?? null) : mine
+            const now = theirs.get(key) ?? null
+            if (now === base) continue
+            const tree = definedKindOfKey(key) ? await shared.get() : undefined
+            const merged = mergeOf(key, base, mine, now, 'update', tree)
+            if (!merged) {
+              conflicts.push({
+                path: shown(key),
+                definition: isDefinitionKey(key),
+                base,
+                mine,
+                theirs: now,
+              })
+              continue
+            }
+            await store.rebase(workspace.id, key, now, merged.text)
+            updated.push(shown(key))
+          }
+        } finally {
+          shared.close()
         }
-      } finally {
-        shared.close()
-      }
-      if (
-        updated.some((path) => isDefinitionKey(keyFor(path))) &&
-        (await new WorkspaceRepository(db).schemaBuilt(workspace.id))
-      )
-        await build(workspace)
+        return (
+          updated.some((path) => isDefinitionKey(keyFor(path))) &&
+          (await new WorkspaceRepository(tx).schemaBuilt(workspace.id))
+        )
+      })
       return { updated, conflicts }
     },
 
@@ -1897,16 +1983,13 @@ export function createWorkspaceSchema(
         text = fileAnswered(found.base, found.mine, found.now, answers, whole)
       }
       const written = text
-      await db.locks.withLock(Locks.Schema, () =>
-        db.transaction(async (tx) => {
-          await new WorkspaceFileRepository(tx).rebase(workspace.id, found.key, found.now, written)
-          if (
-            isDefinitionKey(found.key) &&
-            (await new WorkspaceRepository(tx).schemaBuilt(workspace.id))
-          )
-            await build(workspace, tx)
-        }),
-      )
+      await rebuilt(workspace, async (tx) => {
+        await new WorkspaceFileRepository(tx).rebase(workspace.id, found.key, found.now, written)
+        return (
+          isDefinitionKey(found.key) &&
+          (await new WorkspaceRepository(tx).schemaBuilt(workspace.id))
+        )
+      })
       return true
     },
 
@@ -1929,18 +2012,15 @@ export function createWorkspaceSchema(
         !isMainOnlyKey(key) &&
         (key.startsWith(WORKSPACE_SCHEMA_PREFIX) ||
           areas.some((a) => a.copied && key.startsWith(a.prefix)))
-      const now = copied ? await sharedTextNow(key) : null
-      await db.locks.withLock(Locks.Schema, () =>
-        db.transaction(async (tx) => {
-          await new WorkspaceFileRepository(tx).follow(
-            workspace.id,
-            key,
-            now === null ? null : { text: now },
-          )
-          if (isDefinitionKey(key) && (await new WorkspaceRepository(tx).schemaBuilt(workspace.id)))
-            await build(workspace, tx)
-        }),
-      )
+      await rebuilt(workspace, async (tx) => {
+        const now = copied ? await sharedTextNow(key) : null
+        await new WorkspaceFileRepository(tx).follow(
+          workspace.id,
+          key,
+          now === null ? null : { text: now },
+        )
+        return isDefinitionKey(key) && (await new WorkspaceRepository(tx).schemaBuilt(workspace.id))
+      })
       return true
     },
 
@@ -1954,14 +2034,12 @@ export function createWorkspaceSchema(
       files: ReadonlyArray<{ key: string; text: string | null; class: string | null }>,
     ): Promise<void> {
       if (files.length === 0) return
-      await db.locks.withLock(Locks.Schema, () =>
-        db.transaction(async (tx) => {
-          const store = new WorkspaceFileRepository(tx)
-          for (const file of files)
-            await store.write(workspace.id, file.key, file.text, file.class ?? 'none')
-          if (files.some((f) => isDefinitionKey(f.key))) await build(workspace, tx)
-        }),
-      )
+      await rebuilt(workspace, async (tx) => {
+        const store = new WorkspaceFileRepository(tx)
+        for (const file of files)
+          await store.write(workspace.id, file.key, file.text, file.class ?? 'none')
+        return files.some((f) => isDefinitionKey(f.key))
+      })
     },
 
     /**
@@ -1975,41 +2053,38 @@ export function createWorkspaceSchema(
     ): Promise<void> {
       const shared = lazyTree(() => sharedDefinitions())
       try {
-        await db.locks.withLock(Locks.Schema, () =>
-          db.transaction(async (tx) => {
-            const store = new WorkspaceFileRepository(tx)
-            const own = new Map((await store.changes(workspace.id)).map((c) => [c.path, c]))
-            for (const { key, main, next } of files) {
-              const cls = fileClass(key, main, next)
-              const held = own.get(key)
-              if (held && main === null && next === null) {
-                await store.write(workspace.id, key, null, cls)
-                continue
-              }
-              if (!held) {
-                await store.follow(workspace.id, key, main === null ? null : { text: main })
-                await store.write(workspace.id, key, next, cls)
-                continue
-              }
-              if (main === null && held.now !== null && held.now !== next)
-                throw new EditRefused('made', key)
-              const kind = definedKindOfKey(key)
-              const tree = kind ? await shared.get() : undefined
-              const mine = mergeOf(key, held.base, held.now, main, 'update', tree)
-              if (!mine) throw new EditRefused('clash', key)
-              const text = editedOver(key, main, mine.text, next, tree)
-              if (text === undefined) throw new EditRefused('clash', key)
-              await store.rebase(workspace.id, key, main, mine.text)
-              const was = (held.class ?? 'none') as ChangeClass
-              await store.write(workspace.id, key, text, RANK[was] > RANK[cls] ? was : cls)
+        await rebuilt(workspace, async (tx) => {
+          const store = new WorkspaceFileRepository(tx)
+          const own = new Map((await store.changes(workspace.id)).map((c) => [c.path, c]))
+          for (const { key, main, next } of files) {
+            const cls = fileClass(key, main, next)
+            const held = own.get(key)
+            if (held && main === null && next === null) {
+              await store.write(workspace.id, key, null, cls)
+              continue
             }
-            if (
-              files.some(({ key }) => isDefinitionKey(key)) &&
-              (await new WorkspaceRepository(tx).schemaBuilt(workspace.id))
-            )
-              await build(workspace, tx)
-          }),
-        )
+            if (!held) {
+              await store.follow(workspace.id, key, main === null ? null : { text: main })
+              await store.write(workspace.id, key, next, cls)
+              continue
+            }
+            if (main === null && held.now !== null && held.now !== next)
+              throw new EditRefused('made', key)
+            const kind = definedKindOfKey(key)
+            const tree = kind ? await shared.get() : undefined
+            const mine = mergeOf(key, held.base, held.now, main, 'update', tree)
+            if (!mine) throw new EditRefused('clash', key)
+            const text = editedOver(key, main, mine.text, next, tree)
+            if (text === undefined) throw new EditRefused('clash', key)
+            await store.rebase(workspace.id, key, main, mine.text)
+            const was = (held.class ?? 'none') as ChangeClass
+            await store.write(workspace.id, key, text, RANK[was] > RANK[cls] ? was : cls)
+          }
+          return (
+            files.some(({ key }) => isDefinitionKey(key)) &&
+            (await new WorkspaceRepository(tx).schemaBuilt(workspace.id))
+          )
+        })
       } finally {
         shared.close()
       }
@@ -2038,20 +2113,21 @@ export function createWorkspaceSchema(
       answer: { side: 'mine' | 'theirs' } | { text: string },
     ): Promise<boolean> {
       const key = keyFor(path)
-      const store = new WorkspaceFileRepository(db)
-      const [held] = await store.changes(workspace.id, key)
-      const theirs = isDatabaseFile(key)
-        ? await databaseFileText(db, key)
-        : await mainFor(
-            { path: key, base: held?.path === key ? held.base : null },
-            sharedText(key, await sharedFiles()),
-          )
-      const mine = (await store.files(workspace.id)).get(key) ?? null
-      const text = 'text' in answer ? answer.text : answer.side === 'mine' ? mine : theirs
       if ('text' in answer && /^(<{7}|={7}|>{7})/m.test(answer.text)) return false
-      await store.rebase(workspace.id, key, theirs, text)
-      if (isDefinitionKey(key) && (await new WorkspaceRepository(db).schemaBuilt(workspace.id)))
-        await build(workspace)
+      await rebuilt(workspace, async (tx) => {
+        const store = new WorkspaceFileRepository(tx)
+        const [held] = await store.changes(workspace.id, key)
+        const theirs = isDatabaseFile(key)
+          ? await databaseFileText(tx, key)
+          : await mainFor(
+              { path: key, base: held?.path === key ? held.base : null },
+              sharedText(key, await sharedFiles()),
+            )
+        const mine = (await store.files(workspace.id)).get(key) ?? null
+        const text = 'text' in answer ? answer.text : answer.side === 'mine' ? mine : theirs
+        await store.rebase(workspace.id, key, theirs, text)
+        return isDefinitionKey(key) && (await new WorkspaceRepository(tx).schemaBuilt(workspace.id))
+      })
       return true
     },
   }

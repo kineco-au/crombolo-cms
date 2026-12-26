@@ -129,6 +129,7 @@ import {
   isWorkspaceMember,
   JobRepository,
   keepScratchRecord,
+  Locks,
   latestContentVersionId,
   listFormElements,
   MAIN_WORKSPACE_KEY,
@@ -360,6 +361,7 @@ import { createCore } from './core.ts'
 import { closeTables, tablesReport } from './custom-tables.ts'
 import { createDataApi } from './data-api.ts'
 import { folderAction, folderResponse, foldersIn } from './definition-folders.ts'
+import { definitionsRefusedResponse } from './definitions-refused.ts'
 import { createDeliveryMediaPort } from './delivery-media.ts'
 import { createDeliveryMemberSecurity } from './delivery-members.ts'
 import { handleDictionaryWords } from './dictionary-words-api.ts'
@@ -3958,7 +3960,7 @@ export async function createServer(
         const answered = await inRequest(`${method} ${route}`, () =>
           inWorkspaceSite(request, () => answer(request)),
         ).catch((error: unknown) => {
-          const inTheWay = inTheWayResponse(error)
+          const inTheWay = inTheWayResponse(error) ?? definitionsRefusedResponse(error)
           if (inTheWay) return inTheWay
           if (error instanceof StagingUnavailable)
             return Response.json(
@@ -6524,16 +6526,19 @@ export async function createServer(
         const run = async () => {
           const workspace = currentWorkspace()
           if (!workspace) return use(files)
+          // Story 901: what a publish that was running changed is in the copy it is made in.
+          if (request.method !== 'GET') await workspaceSchema.follow(workspace)
           return inWorkspaceTypes(
             db,
             workspace,
             files,
             config.siteDir,
             (own) => use(own, workspace),
-            () => workspaceSchema.build(workspace),
+            (changed) => workspaceSchema.writeFiles(workspace, changed),
           )
         }
-        return scope ? scope.run(run) : run()
+        const inTurn = request.method === 'GET' ? run : () => db.locks.withLock(Locks.Schema, run)
+        return scope ? scope.run(inTurn) : inTurn()
       }
       if (action === '' && request.method === 'GET')
         return inOwnCopy(async (own, workspace) => {

@@ -53,6 +53,8 @@ export function workspaceLocalizationPort(
   workspaceId: number,
   /** Why the languages cannot be changed here, where something says so. */
   readOnly: () => string | undefined = () => undefined,
+  /** Run before a write: the workspace's files brought to Main's. */
+  beforeWrite: () => Promise<unknown> = async () => {},
 ): LocalizationPort {
   const store = new WorkspaceFileRepository(db)
   const load = async (): Promise<LanguageInput[]> => {
@@ -77,6 +79,7 @@ export function workspaceLocalizationPort(
     async saveLanguage(language) {
       const refused = readOnly()
       if (refused) return { refused }
+      await beforeWrite()
       const languages = await load()
       const rest = languages
         .filter((l) => !same(l.isoCode, language.isoCode))
@@ -89,6 +92,7 @@ export function workspaceLocalizationPort(
     async deleteLanguage(isoCode) {
       const refused = readOnly()
       if (refused) return { refused }
+      await beforeWrite()
       const languages = await load()
       const found = languages.find((l) => same(l.isoCode, isoCode))
       if (!found) return 'not-found'

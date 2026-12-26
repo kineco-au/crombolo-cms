@@ -274,7 +274,7 @@ const SAVES: Record<string, (s: Site, workspace: string) => Promise<() => Promis
     s.send(
       'POST',
       `${BACKOFFICE}/crombolo/api/types/tree-move`,
-      { kind: 'pages', key: s.pageKey, folder: 'site' },
+      { alias: 'contentPage', folder: 'site' },
       w,
     ),
   'a workspace updated from Main': async (s, w) => () =>
@@ -326,11 +326,12 @@ describe(`a save while another workspace is published (${dialectUnderTest})`, ()
       .where('name', '=', 'Mine')
       .executeTakeFirstOrThrow()
     await s.typeAndPage(other.key, 't2')
-    // The workspace has a file of its own that makes the same type, so both can't be used.
+    await s.typeAndPage(other.key, 't4')
+    // The workspace has a file of its own that makes one of the same types, so both can't be used.
     await new WorkspaceFileRepository(s.db).write(
       Number(id),
-      `${TYPES}/own/t2.type.ts`,
-      pageFile('t2'),
+      `${TYPES}/own/t4.type.ts`,
+      pageFile('t4'),
     )
     const saved = await s.whilePublishing(other.key, () =>
       s.send('POST', `${V1}/data-type`, s.dataType('Short'), mine.key),
@@ -340,7 +341,7 @@ describe(`a save while another workspace is published (${dialectUnderTest})`, ()
     expect(JSON.parse(text)).toMatchObject({
       detail: 'Main has changed. Update the workspace from Main, then try again.',
     })
-    expect(text).not.toContain('t2')
+    for (const name of ['t2', 't4']) expect(text).not.toContain(name)
     expect(text).not.toContain('Secret plans')
     expect(
       (await new DataTypeRepository(s.db).filter({ name: 'Short' }, { skip: 0, take: 5 })).total,
