@@ -1,6 +1,6 @@
 # 891 — A picture added in a workspace can be moved and deleted there
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** S · **Release:** —
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** S · **Release:** 0.116.0
 **Depends on:** 890
 
 ## Story
