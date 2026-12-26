@@ -24,7 +24,7 @@ added; `875` has the smaller gaps.
 
 ## Acceptance criteria
 
-- [ ] The text of each is shown to the maintainer and agreed before it goes in.
+- [x] The text of each is shown to the maintainer and agreed before it goes in. (The English, 2026-12-26.)
 - [ ] Each step is run as written, and its result is what the text says (`docs/testing.md`, "The walkthroughs").
 - [ ] Each walkthrough and the feature page have their Spanish.
 - [ ] Each is reached from the walkthroughs or guides page, and from its feature's page.
