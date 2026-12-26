@@ -31,6 +31,7 @@ import {
   makeStateCurrent,
   type NodeSchemaState,
   type SchemaStateRow,
+  SensitiveFieldKept,
   SYSTEM_CONTENT_TYPES,
   SYSTEM_MEDIA_TYPES,
   SYSTEM_MEMBER_TYPE,
@@ -131,6 +132,8 @@ export interface SyncReport {
   rehashed?: true
   /** Story 677: refused in a workspace for a type it removes that items still use, by name. */
   inUse?: { alias: string; name: string; items: string[] }
+  /** Story 854: refused for a sensitive field of a member type that whoever asks may not change. */
+  sensitive?: SensitiveFieldKept
 }
 
 export const emptySyncReport = (
@@ -768,6 +771,7 @@ export async function syncSchema(
                   `${kind.noun} "${row.alias}" was removed from schema/ but ${staying.count} ${kind.items} of it exist${staying.named}; restore the file, or retire it deliberately with --force-retire-types`,
                 )
               }
+              await kind.repo.refuseSensitiveLoss(key)
               await tx.q
                 .updateTable('content_type')
                 .set({ retired_at: DbDate.toDb(new Date()) })
@@ -809,6 +813,8 @@ export async function syncSchema(
           ...(error.inUse ? { inUse: error.inUse } : {}),
         })
       if (error instanceof DryRun) return { ...error.report, action: 'would-apply' as const }
+      if (error instanceof SensitiveFieldKept)
+        return emptySyncReport('refused', { reason: error.message, sensitive: error })
       throw error
     })
 }

@@ -42,6 +42,11 @@ import { pendingUntil } from '../pending.ts'
 import { grouped, inChunks, ReadAhead } from '../read-ahead.ts'
 import { currentSchemaState, type NodeSchemaState } from '../schema-state.ts'
 import { queueContentTypesForSearch, queueEverythingForSearch } from '../search.ts'
+import {
+  keepsSensitiveFields,
+  SensitiveFieldKept,
+  sameSensitiveField,
+} from '../sensitive-fields.ts'
 import { type WorkspaceScope, workspaceRowKey } from '../workspace-keys.ts'
 import { carryLanguageSetting, carryTypeLanguage, holdingItems } from './language-setting.ts'
 import { NodeRepository } from './nodes.ts'
@@ -905,6 +910,7 @@ export class ContentTypeRepository {
       const bool = (value: boolean) => tx.dialect.boolValue(value)
       const now = DbDate.toDb(new Date())
       const existing = await repo.nodes.byKey(aggregate.key)
+      if (existing) await repo.#keepSensitive(aggregate.key, aggregate)
       const parentId = aggregate.parentKey
         ? ((await repo.nodes.byKey(aggregate.parentKey))?.id ?? SystemNodes.Root)
         : SystemNodes.Root
@@ -1314,6 +1320,15 @@ export class ContentTypeRepository {
     await this.#db.transaction(async (tx) => {
       for (const row of rows) {
         const id = Number(row.id)
+        if (keepsSensitiveFields()) {
+          const held = await tx.q
+            .selectFrom('member_property_type')
+            .select('is_sensitive')
+            .where('property_type_id', '=', id)
+            .execute()
+          if (held.some((h) => Boolean(Number(h.is_sensitive))))
+            throw new SensitiveFieldKept(String(row.alias), String(row.type_alias))
+        }
         await tx.q.deleteFrom('property_value').where('property_type_id', '=', id).execute()
         await tx.q.deleteFrom('member_property_type').where('property_type_id', '=', id).execute()
         await tx.q.deleteFrom('property_type').where('id', '=', id).execute()
@@ -1582,6 +1597,64 @@ export class ContentTypeRepository {
       .map((r) => String(r.text ?? ''))
   }
 
+  /** Refused where taking the type away takes a sensitive field from someone it is kept from. */
+  async refuseSensitiveLoss(key: string): Promise<void> {
+    await this.#keepSensitive(key, undefined)
+  }
+
+  /** Story 854: a member type's sensitive fields, its compositions' included, as they are unless whoever asks may change them. */
+  async #keepSensitive(key: string, after: ContentTypeAggregate | undefined): Promise<void> {
+    if (this.#kind !== 'member' || !keepsSensitiveFields()) return
+    const before = await this.byKey(key)
+    if (!before) return
+    const next = (held: { key: string; alias: string }) =>
+      after?.properties.find((p) => normaliseUuid(p.key) === normaliseUuid(held.key)) ??
+      after?.properties.find((p) => p.alias === held.alias)
+    for (const held of before.properties)
+      if (held.isSensitive === true && !sameSensitiveField(held, next(held)))
+        throw new SensitiveFieldKept(held.name, before.name)
+    // One taken away before keeps its values, which come back with its alias.
+    const retired = after ? await this.#retiredSensitive(key) : []
+    for (const held of retired) {
+      const back = next(held)
+      if (back && back.isSensitive !== true) throw new SensitiveFieldKept(held.name, before.name)
+    }
+    const composed = async (keys: readonly string[]) => {
+      const found = new Map<string, ContentTypeAggregate>()
+      const visit = async (one: string) => {
+        const at = normaliseUuid(one)
+        const type = found.has(at) ? undefined : await this.byKey(at)
+        if (!type) return
+        found.set(at, type)
+        for (const c of type.compositions) await visit(c.contentTypeKey)
+      }
+      for (const one of keys) await visit(one)
+      return found
+    }
+    const kept = await composed(after?.compositions.map((c) => c.contentTypeKey) ?? [])
+    for (const [at, type] of await composed(before.compositions.map((c) => c.contentTypeKey))) {
+      const lost = kept.has(at) ? undefined : type.properties.find((p) => p.isSensitive === true)
+      if (lost) throw new SensitiveFieldKept(lost.name, type.name)
+    }
+  }
+
+  async #retiredSensitive(key: string) {
+    const rows = await this.#db.q
+      .selectFrom('property_type as p')
+      .innerJoin('member_property_type as m', 'm.property_type_id', 'p.id')
+      .innerJoin('node as n', 'n.id', 'p.content_type_id')
+      .select(['p.unique_id', 'p.alias', 'p.name'])
+      .where('n.unique_id', '=', normaliseUuid(key))
+      .where('p.retired_at', 'is not', null)
+      .where('m.is_sensitive', '=', this.#db.dialect.boolValue(true) as boolean)
+      .execute()
+    return rows.map((row) => ({
+      key: String(row.unique_id),
+      alias: String(row.alias),
+      name: String(row.name ?? row.alias),
+    }))
+  }
+
   async delete(key: string): Promise<boolean> {
     if (this.#workspace) {
       const copy = await this.#copyOf(key)
@@ -1607,6 +1680,7 @@ export class ContentTypeRepository {
     }
     const node = await this.#nodes.byKey(key)
     if (!node || node.objectType !== this.#objectType) return false
+    await this.refuseSensitiveLoss(key)
     return this.#db.transaction(async (tx) => {
       const ownProperties = () =>
         tx.q.selectFrom('property_type').select('id').where('content_type_id', '=', node.id)

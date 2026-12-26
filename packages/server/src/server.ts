@@ -122,6 +122,7 @@ import {
   listFormElements,
   MAIN_WORKSPACE_KEY,
   MediaAccessRepository,
+  mainWriter,
   memoryStandings,
   NodeRepository,
   PublicAccessRepository,
@@ -1480,7 +1481,11 @@ export async function createServer(
   async function callerOf(request: Request): Promise<Principal | undefined> {
     // An extension's call through `api`, made in this process (story 308).
     const acting = actingPrincipalOf(request)
-    if (acting) return acting
+    if (acting) {
+      const writer = mainWriter()
+      if (writer && !hasAccessToSensitiveData(acting.groups)) writer.keepsSensitiveFields = true
+      return acting
+    }
     const identity = await identify(request)
     if (!identity) return tokenPrincipal(request)
     const principal = await principalFrom(identity)

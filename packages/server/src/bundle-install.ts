@@ -142,6 +142,7 @@ import { type ProvenanceResult, provenanceProblem, verifyProvenance } from './pr
 import { anythingScheduled, filesInTheWay } from './scheduled-in-main.ts'
 import { componentAliasesIn, syncSchemaDirectory } from './schema.ts'
 import { publishSchema } from './schema-store.ts'
+import { sensitiveFieldsAsked } from './sensitive-in-files.ts'
 import { applySiteData, type SiteDataApplied } from './site-data.ts'
 import { siteFileSourceFor } from './site-file-source.ts'
 import {
@@ -1484,6 +1485,7 @@ async function putDictionaryBack(tx: Db, kept: string): Promise<void> {
  * of a scheduled workspace, before anything is put back.
  */
 export async function askOfRevert(db: Db, config: CromboloConfig, runId: string): Promise<void> {
+  await sensitiveFieldsAsked(db, config, revertWrites(config, runId))
   if (!(await anythingScheduled(db))) return
   await filesInTheWay(db, revertWrites(config, runId))
   const kept = keptDictionary(config, runId)

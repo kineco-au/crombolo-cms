@@ -56,6 +56,7 @@ import {
   type RollbackScope,
   type ScheduledAnswer,
   type ScheduledChange,
+  SensitiveFieldKept,
   setMainCheckpoint,
   UserRepository,
   type Workspace,
@@ -64,6 +65,7 @@ import {
   WorkspaceRepository,
 } from '@crombolo/data'
 import type { CromboloConfig } from './config.ts'
+import { sensitiveFieldsAsked } from './sensitive-in-files.ts'
 import { siteFileSchemaFor } from './site-file-source.ts'
 import { approverIn } from './workspace-approvers.ts'
 import type { WorkspaceSchema } from './workspace-schema.ts'
@@ -119,8 +121,18 @@ export const waysWords = (changes: readonly ScheduledChange[]) =>
     .map((c) => `${inTheWayWords(c)}: ${[...new Set(c.items.map(itemWords))].join(', ')}`)
     .join('. ')
 
-/** The refusal of a write in the way of a scheduled workspace; undefined for any other error. */
+/** The refusal of a write in the way of a scheduled workspace, or to a sensitive field; undefined for any other error. */
 export function inTheWayResponse(error: unknown): Response | undefined {
+  if (error instanceof SensitiveFieldKept)
+    return problemResponse(
+      problemDetails({
+        title: error.message,
+        status: 403,
+        detail: error.message,
+        operationStatus: 'NotAllowed',
+        message: error.message,
+      }),
+    )
   if (!(error instanceof InTheWayError)) return undefined
   const [first] = error.changes
   return problemResponse(
@@ -892,7 +904,8 @@ export async function filesInTheWay(db: Db, writes: readonly FileWrite[]): Promi
 }
 
 /**
- * Asked before a command writes the site's own files, where nothing has opened its database. One
+ * Asked before a command writes the site's own files, where nothing has opened its database: a
+ * sensitive field first, then what is scheduled. One
  * there is none of, or that this release has not brought up to date, holds nothing scheduled.
  */
 export async function siteFilesInTheWay(
@@ -905,6 +918,7 @@ export async function siteFilesInTheWay(
   )
   if (!db) return
   try {
+    await sensitiveFieldsAsked(db, config, writes)
     watchScheduled(db, { makeSchema: () => siteFileSchemaFor(db, config) })
     if (!(await anythingScheduled(db).catch(() => false))) return
     await filesInTheWay(db, writes)

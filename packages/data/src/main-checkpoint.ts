@@ -111,6 +111,8 @@ export class InTheWayError extends Error {
 export interface MainWriter<P = unknown> {
   /** The person or program asked: a principal, or `operator` for the command line on the box. */
   asked?: P | 'operator'
+  /** Story 854: an extension asks by itself or for someone outside the Sensitive data group. */
+  keepsSensitiveFields?: true
   /** Told what is in the way already, or told to go ahead whatever is. */
   goesAhead: boolean
   /** When the request began: what was published since, it has not seen. */

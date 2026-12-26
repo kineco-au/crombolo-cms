@@ -6,6 +6,7 @@ import {
   classifyContention,
   InTheWayError,
   MigrationStepError,
+  SensitiveFieldKept,
   UpgradeRefusedError,
   UpgradeStateError,
 } from '@crombolo/data'
@@ -91,6 +92,7 @@ export function classify(error: unknown): CliError {
       hint: SCHEDULED_HINT,
       details: error.changes,
     })
+  if (error instanceof SensitiveFieldKept) return new CliError('refused', error.message)
   if (error instanceof PassphraseError)
     return new CliError('auth', error.message, { details: error.problems })
   if (error instanceof CommandError)

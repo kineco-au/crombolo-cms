@@ -5,7 +5,7 @@
  * own; a definition is Main's, and the database follows what is saved.
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { relative, sep } from 'node:path'
+import { dirname, relative, sep } from 'node:path'
 import {
   ContentTypeRepository,
   DataTypeRepository,
@@ -27,6 +27,7 @@ import { recordEdit } from './adapters/change-recording.ts'
 import type { TypeTemplateFiles } from './adapters/type-templates.ts'
 import { compileFailure } from './adapters/workspace-file-port.ts'
 import { filesInTheWay } from './scheduled-in-main.ts'
+import { sensitiveFieldsAsked } from './sensitive-in-files.ts'
 
 export interface TypeFilesOptions {
   db: Db
@@ -333,7 +334,13 @@ export async function saveTypeSource(
     writeFileSync(file, before)
     return refusal
   }
-  await filesInTheWay(options.db, [{ path: shown, before, after: content }])
+  const writes = [{ path: shown, before, after: content }]
+  await sensitiveFieldsAsked(
+    options.db,
+    { siteDir: dirname(options.schemaDir), ...options },
+    writes,
+  )
+  await filesInTheWay(options.db, writes)
   writeFileSync(file, content)
   const after = loaded(options)
   const fresh = after.problems.filter((p) => !already.has(said(p)))

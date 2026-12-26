@@ -21,6 +21,7 @@ import { join } from 'node:path'
 import { contentImport, revertSections, siteReplaceCheck } from '@crombolo/cli'
 import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import {
+  asMainWriter,
   ChangeRepository,
   ContentTypeRepository,
   currentSchemaState,
@@ -256,6 +257,47 @@ describe(`replacing a site (${dialectUnderTest})`, () => {
       'Farewell',
     ])
   }, 10_000)
+
+  test('a file without a sensitive member field here is refused to someone outside Sensitive data (story 854)', async () => {
+    const a = await site({ types: ['contentPage'], css: 'site.css', pages: ['Home'] })
+    const file = await exportAndClose(a.h)
+    const b = await site({ types: ['article'], css: 'other.css', pages: ['Old news'] })
+    const db = b.h.server.db
+    const members = new ContentTypeRepository(db, { kind: 'member' })
+    const pages = await new ContentTypeRepository(db).byAlias('article')
+    const [title] = pages?.properties ?? []
+    if (!pages || !title) throw new Error('no type to copy')
+    await members.save({
+      ...pages,
+      key: crypto.randomUUID(),
+      alias: 'trader',
+      name: 'Trader',
+      containers: [],
+      properties: [
+        {
+          ...title,
+          key: crypto.randomUUID(),
+          containerKey: null,
+          alias: 'taxNumber',
+          name: 'Tax number',
+          isSensitive: true,
+        },
+      ],
+    })
+    const replaced = (groups: Array<{ alias: string }>) =>
+      asMainWriter({ asked: { groups }, goesAhead: true, since: new Date() }, () =>
+        contentImport(b.config, { bundle: file, replace: 'replace', backupTaken: true }),
+      )
+    const said = await replaced([{ alias: 'admin' }]).then(
+      (result) => result.problems.join(' '),
+      (error: Error) => error.message,
+    )
+    expect(said).toContain('Only the Sensitive data group can change or remove “Tax number”')
+    expect(await live(b.config, db)).toEqual(['Old news'])
+    expect((await members.byAlias('trader'))?.properties).toHaveLength(1)
+    expect((await replaced([{ alias: 'sensitiveData' }])).problems).toEqual([])
+    expect(await members.byAlias('trader')).toBeUndefined()
+  }, 20_000)
 
   test("a replace leaves the site's webhooks as they were, and the file carries none (story 708)", async () => {
     const hook = (name: string) => ({
