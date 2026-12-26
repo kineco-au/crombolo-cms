@@ -123,7 +123,7 @@ export interface ElementPort {
   copy(
     key: string,
     targetKey: string | null,
-    options: { includeDescendants: boolean },
+    options: { includeDescendants: boolean; key?: string },
     author: ElementAuthor,
   ): Promise<{ ok: true; key: string } | PortFailure>
   move(key: string, targetKey: string | null): Promise<{ ok: true } | PortFailure>

@@ -5390,12 +5390,12 @@ export class DocumentRepository {
   /**
    * Copies a node's current draft (and, optionally, its branch) under
    * `targetKey`. Copies are unpublished and take a free name among their new
-   * siblings (`Home (1)`), as Umbraco names them.
+   * siblings (`Home (1)`), as Umbraco names them. `key` is the top copy's.
    */
   async copy(
     key: string,
     targetKey: string | null,
-    options: { includeDescendants: boolean; userId?: number },
+    options: { includeDescendants: boolean; userId?: number; key?: string },
   ): Promise<string | undefined> {
     if (this.kind !== 'document')
       this.#refuseInWorkspace('Copying this is done in Main only, for now.')
@@ -5405,7 +5405,11 @@ export class DocumentRepository {
       const target = await this.#nodes.byKey(targetKey)
       if (!target || !this.#mayHold(target)) return undefined
     }
-    const copyOne = async (from: DocumentAggregate, parentKey: string | null): Promise<string> => {
+    const copyOne = async (
+      from: DocumentAggregate,
+      parentKey: string | null,
+      key: string = crypto.randomUUID(),
+    ): Promise<string> => {
       const siblings = await this.#siblingNames(parentKey)
       const variants = from.variants.map((variant) => ({
         culture: variant.culture,
@@ -5416,7 +5420,7 @@ export class DocumentRepository {
             : variant.name,
       }))
       const created = await this.create({
-        key: crypto.randomUUID(),
+        key,
         contentTypeKey: from.contentTypeKey,
         parentKey,
         values: from.values,
@@ -5427,15 +5431,19 @@ export class DocumentRepository {
     }
     // Read whole before any is written, so a page copied below itself does not copy its copy.
     const copied = await this.#branchToCopy(source, options.includeDescendants)
-    const copyBranch = async (branch: BranchToCopy, parentKey: string | null): Promise<string> => {
-      const newKey = await copyOne(branch.page, parentKey)
+    const copyBranch = async (
+      branch: BranchToCopy,
+      parentKey: string | null,
+      key?: string,
+    ): Promise<string> => {
+      const newKey = await copyOne(branch.page, parentKey, key)
       for (const key of branch.below) {
         const below = copied.get(key)
         if (below) await copyBranch(below, newKey)
       }
       return newKey
     }
-    return copyBranch(copied.get(source.key) as BranchToCopy, targetKey)
+    return copyBranch(copied.get(source.key) as BranchToCopy, targetKey, options.key)
   }
 
   /** A page and the pages below it, by key, those the workspace deletes left out. */

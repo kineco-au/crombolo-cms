@@ -18,6 +18,7 @@ import { CommandRefusal } from '../command-refusal.ts'
 import { type ContentAsked, type Place, placeOf } from './asked.ts'
 import { libraryHint, needSection, notALibraryPath, oneKind, refersToLibrary } from './library.ts'
 import { copyElement, moveLibrary, trashLibrary } from './library-items.ts'
+import { chosenKey, madeBefore, madeIn, makeOnce } from './made.ts'
 import { kindOf } from './pages.ts'
 import { needTop, resolveWithin } from './reach.ts'
 
@@ -241,11 +242,17 @@ export interface Copied {
   workspace: string | null
 }
 
+export interface CopyContent {
+  /** The copy's key, chosen so that asking again makes no second one (`made.ts`). */
+  key?: string
+  ref: string
+  to: string
+  descendants: boolean
+  dryRun: boolean
+}
+
 /** `content copy`: a page, and its branch with `descendants`; or a Library element. */
-export async function copyContent(
-  asked: ContentAsked,
-  input: { ref: string; to: string; descendants: boolean; dryRun: boolean },
-): Promise<Copied> {
+export async function copyContent(asked: ContentAsked, input: CopyContent): Promise<Copied> {
   if (await refersToLibrary(asked, input.ref)) return copyElement(asked, input)
   needSection(asked.person, false)
   return asked.withSite(async (site) => {
@@ -255,19 +262,35 @@ export async function copyContent(
     const page = await resolveItem(db, asked.person, 'content', input.ref, workspace?.id)
     const target = await resolvePlace(db, asked.person, 'content', input.to, workspace?.id)
     const operations = await place.documents()
-    const result = await operations.copy(asked.actor(), page.key, target?.key ?? null, {
-      includeDescendants: input.descendants,
-      dryRun: input.dryRun,
-    })
-    if (!result.ok) throw refusedError(result, [page])
-    return {
+    const key = input.key === undefined ? undefined : chosenKey(input.key)
+    const answer = (copied: string | null): Copied => ({
       library: false,
-      key: result.key,
+      key: copied,
       name: nameOf(page),
       target: nodeNamed(target),
       changed: !input.dryRun,
       workspace: place.name,
+    })
+    const before = async () => {
+      if (key === undefined || input.dryRun) return undefined
+      const type = (await operations.repository.byKey(page.key))?.contentTypeKey ?? ''
+      const making = {
+        objectType: ObjectTypes.Document,
+        contentTypeKey: type,
+        parentKey: target?.key ?? null,
+        workspace: madeIn(place),
+      }
+      return (await madeBefore(db, asked.person, key, making)) ? answer(key) : undefined
     }
+    return makeOnce(before, async () => {
+      const result = await operations.copy(asked.actor(), page.key, target?.key ?? null, {
+        includeDescendants: input.descendants,
+        dryRun: input.dryRun,
+        ...(key === undefined ? {} : { key }),
+      })
+      if (!result.ok) throw refusedError(result, [page])
+      return answer(result.key)
+    })
   })
 }
 

@@ -21,7 +21,7 @@ import {
   siteUnopenedOperations,
 } from '@crombolo/server'
 import type { ContentAsked } from '@crombolo/server/content-commands'
-import { type Harness, signedInServer } from './harness.ts'
+import { type Harness, signedInServer, signInAsGroup } from './harness.ts'
 import { SCHEMA_TS, writeFiles } from './schema-files.ts'
 
 const S = "from '@crombolo/crombolo/schema'"
@@ -88,6 +88,8 @@ const EVERY_VERB = [
 /** Someone in the groups' sections, who starts where `start` says. */
 export function someone(
   given: {
+    /** An account's, for what is recorded as theirs. */
+    id?: string
     sections?: string[]
     start?: Partial<Principal['startNodes']>
     verbs?: string[]
@@ -96,7 +98,7 @@ export function someone(
 ): Principal {
   const verbs = given.verbs ?? EVERY_VERB
   return {
-    id: crypto.randomUUID(),
+    id: given.id ?? crypto.randomUUID(),
     userName: 'ada',
     name: 'Ada',
     email: 'ada@example.com',
@@ -123,6 +125,17 @@ export function someone(
     },
     groups: [{ key: 'g', alias: 'g', defaults: verbs, granular: new Map(), properties: new Map() }],
   }
+}
+
+/** The key of a new account in a group. */
+export async function accountOf({ h }: { h: Harness }, group: string, email: string) {
+  await signInAsGroup(h, group, email)
+  const row = await h.server.db.q
+    .selectFrom('user_account')
+    .select('key')
+    .where('email', '=', email)
+    .executeTakeFirstOrThrow()
+  return String(row.key)
 }
 
 /** A request for a content operation on the site, from `person` or the command line itself. */

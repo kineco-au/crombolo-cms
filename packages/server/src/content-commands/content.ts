@@ -1,6 +1,6 @@
 /** Pages and Library elements made and changed by a command (stories 253, 361), as the back office does. */
 import { ITEM_LIVE_WITH_WORKSPACE, LIVE_WITH_WORKSPACE } from '@crombolo/content'
-import { type DocumentValue, normaliseUuid } from '@crombolo/core'
+import { type DocumentValue, normaliseUuid, ObjectTypes } from '@crombolo/core'
 import { DocumentRepository, type NameTaken, NodeRepository, namesTaken } from '@crombolo/data'
 import { CommandRefusal } from '../command-refusal.ts'
 import { segmentOf } from '../seed/export.ts'
@@ -9,6 +9,7 @@ import { type ContentAsked, inWorkspace } from './asked.ts'
 import { findBlueprint, pageTypeNamed, withBlueprints } from './blueprints.ts'
 import { libraryPath, needSection, refersToLibrary } from './library.ts'
 import { newElement, updateElement } from './library-items.ts'
+import { chosenKey, madeBefore, madeIn, makeOnce } from './made.ts'
 import {
   findPage,
   type PageSite,
@@ -37,6 +38,8 @@ export function refusePublishThere(
 }
 
 export interface NewContent {
+  /** Its key, chosen so that asking again makes no second one (`made.ts`). */
+  key?: string
   /** Its path, ending in its name; `library:/…` for a Library element. */
   path: string
   /** Its type's alias or name; a blueprint's where one is given. */
@@ -133,7 +136,12 @@ export async function newContent(asked: ContentAsked, input: NewContent): Promis
       )
     const nodes = new NodeRepository(site.db, { workspace: site.workspace?.id })
     const derived = seedKey(`content/${[...parts, name].map(segmentOf).join('/')}`)
-    const key = (await nodes.byKey(derived)) ? crypto.randomUUID() : derived
+    const key =
+      input.key !== undefined
+        ? chosenKey(input.key, derived)
+        : (await nodes.byKey(derived))
+          ? crypto.randomUUID()
+          : derived
     const editors = await site.lookup.editorsOf('document', type)
     const values = await withValuesSet(
       site,
@@ -149,21 +157,40 @@ export async function newContent(asked: ContentAsked, input: NewContent): Promis
     const variants = await new DocumentRepository(site.db, {
       workspace: site.workspace?.id,
     }).freeNamesAt(key, parent?.doc.key ?? null, wanted)
-    const called = variants[0]?.name ?? name
-    const answer: ContentMade = {
-      library: false,
-      key,
-      name: called,
-      path: `/${[...parts, called].join('/')}`,
-      changed: false,
-      published: false,
-      workspace: site.place.name,
-      type: type.name,
-      ...(blueprint ? { blueprint: blueprint.name } : {}),
-      values: values.map((v) => ({ alias: v.alias, culture: v.culture })),
-      named: namesTaken(key, wanted, variants),
+    const answerWith = (
+      variants: ReadonlyArray<Pick<(typeof wanted)[number], 'culture' | 'name'>>,
+    ): ContentMade => {
+      const called =
+        variants.find((v) => v.culture?.toLowerCase() === culture?.toLowerCase())?.name ?? name
+      return {
+        library: false,
+        key,
+        name: called,
+        path: `/${[...parts, called].join('/')}`,
+        changed: false,
+        published: false,
+        workspace: site.place.name,
+        type: type.name,
+        ...(blueprint ? { blueprint: blueprint.name } : {}),
+        values: values.map((v) => ({ alias: v.alias, culture: v.culture })),
+        named: namesTaken(key, wanted, variants),
+      }
     }
+    const answer = answerWith(variants)
     if (input.dryRun) return answer
+    const done = { changed: true, published: input.publish === true }
+    const before = async () => {
+      if (input.key === undefined) return undefined
+      const making = {
+        objectType: ObjectTypes.Document,
+        contentTypeKey: type.key,
+        parentKey: parent?.doc.key ?? null,
+        workspace: madeIn(site.place),
+      }
+      if (!(await madeBefore(site.db, asked.person, key, making))) return undefined
+      const made = await (await site.place.documents()).repository.byKey(key)
+      return { ...answerWith(made?.variants ?? variants), ...done }
+    }
     const page = {
       key,
       contentTypeKey: type.key,
@@ -172,12 +199,14 @@ export async function newContent(asked: ContentAsked, input: NewContent): Promis
       variants,
     }
     const actor = asked.actor()
-    // Made and published in one step: a page that cannot be published is not left behind.
-    const created = input.publish
-      ? await site.operations.createAndPublish(actor, page, null)
-      : await site.operations.create(actor, page)
-    if (!created.ok) throw refusedPage(created)
-    return { ...answer, changed: true, published: input.publish === true }
+    return makeOnce(before, async () => {
+      // Made and published in one step: a page that cannot be published is not left behind.
+      const created = input.publish
+        ? await site.operations.createAndPublish(actor, page, null)
+        : await site.operations.create(actor, page)
+      if (!created.ok) throw refusedPage(created)
+      return { ...answer, ...done }
+    })
   })
 }
 

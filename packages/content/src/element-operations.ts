@@ -95,7 +95,7 @@ export interface ElementStore {
   copy(
     key: string,
     targetKey: string | null,
-    options: { includeDescendants: boolean },
+    options: { includeDescendants: boolean; key?: string },
     author: ElementAuthor,
   ): Promise<{ ok: true; key: string } | StoreFailure>
   move(key: string, targetKey: string | null): Promise<{ ok: true } | StoreFailure>
@@ -427,7 +427,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
       actor: Actor,
       key: string,
       targetKey: string | null,
-      copyOptions: { includeDescendants: boolean } = { includeDescendants: false },
+      copyOptions: { includeDescendants: boolean; key?: string } = { includeDescendants: false },
     ) =>
       commit(
         actor,

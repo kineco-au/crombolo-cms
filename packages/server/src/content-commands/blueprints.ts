@@ -17,6 +17,7 @@ import { createBlueprintPort } from '../adapters/blueprints.ts'
 import { CommandRefusal } from '../command-refusal.ts'
 import type { ContentAsked } from './asked.ts'
 import { needSection } from './library.ts'
+import { chosenKey, madeBefore, makeOnce } from './made.ts'
 import { findPage, type PageSite, withPages } from './pages.ts'
 import { holdsSectionOf } from './reach.ts'
 
@@ -195,12 +196,14 @@ export interface BlueprintMade {
   type: string
   /** The page's path. */
   from: string
+  /** Made by an earlier request with the same key. */
+  again?: true
 }
 
 /** `content blueprint new`: a page's values saved as a blueprint of its type. */
 export async function newBlueprint(
   asked: ContentAsked,
-  input: { name: string; from: string },
+  input: { key?: string; name: string; from: string },
 ): Promise<BlueprintMade> {
   const name = input.name.trim()
   if (!name) throw new CommandRefusal('usage', 'Give the blueprint a name.')
@@ -212,20 +215,35 @@ export async function newBlueprint(
       if (!mayAt(asked.person, [DocumentPermissions.Create], chain, trashed))
         throw new CommandRefusal('refused', 'You may not make a blueprint from this page.')
     }
+    const answer = { name, type: page.type.alias, from: page.path }
+    const key = input.key === undefined ? undefined : chosenKey(input.key)
     const taken = (await port.forContentType(page.type.key, ALL)).items
-    if (taken.some((b) => b.name === name))
+    const before = async (): Promise<BlueprintMade | undefined> => {
+      if (key === undefined) return undefined
+      const making = {
+        objectType: ObjectTypes.DocumentBlueprint,
+        contentTypeKey: page.type.key,
+        parentKey: null,
+      }
+      return (await madeBefore(site.db, asked.person, key, making))
+        ? { key, ...answer, again: true }
+        : undefined
+    }
+    if (taken.some((b) => b.name === name && normaliseUuid(b.key) !== key))
       throw new CommandRefusal(
         'refused',
         `Nothing was made: "${page.type.name}" already has a blueprint called "${name}".`,
         `\`crombolo content blueprint remove "${name}" --type ${page.type.alias}\` frees the name.`,
       )
-    const made = await port.fromDocument(
-      page.doc.key,
-      { key: crypto.randomUUID(), name, parentKey: null },
-      asked.principal,
-    )
-    if (!made.ok) throw new CommandRefusal('refused', `Nothing was made: ${made.reason}`)
-    return { key: made.key, name, type: page.type.alias, from: page.path }
+    return makeOnce(before, async () => {
+      const made = await port.fromDocument(
+        page.doc.key,
+        { key: key ?? crypto.randomUUID(), name, parentKey: null },
+        asked.principal,
+      )
+      if (!made.ok) throw new CommandRefusal('refused', `Nothing was made: ${made.reason}`)
+      return { key: made.key, ...answer }
+    })
   })
 }
 

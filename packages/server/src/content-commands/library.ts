@@ -25,7 +25,7 @@ import {
 } from '@crombolo/data'
 import { CommandRefusal } from '../command-refusal.ts'
 import type { PropertyEditor } from '../seed/values.ts'
-import { type ContentAsked, placeOf } from './asked.ts'
+import { type ContentAsked, type Place, placeOf } from './asked.ts'
 import { type PageSite, withPages } from './pages.ts'
 import { holdsSectionOf, reachOf, resolveWithin } from './reach.ts'
 
@@ -164,7 +164,8 @@ export function needLibraryVerb(person: Principal | undefined, kind: ElementWrit
 }
 
 export interface LibrarySite extends PageSite {
-  /** The Library's operations, in the place asked for; the rest of the site is Main's. */
+  /** The place asked for, which the Library's operations are in; the rest of the site is Main's. */
+  itemsIn: Place
   items: ElementOperations
   elements: DocumentRepository
 }
@@ -181,6 +182,7 @@ export async function withLibrary<T>(
     return work({
       ...site,
       items: await place.library(),
+      itemsIn: place,
       elements: new DocumentRepository(site.db, {
         kind: 'element',
         nodeState: { version: state.version, revision: state.revision },

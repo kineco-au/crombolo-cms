@@ -25,10 +25,13 @@ import {
   resolveLibrary,
   withLibrary,
 } from './library.ts'
+import { chosenKey, madeBefore, madeIn, makeOnce } from './made.ts'
 import { variantsNamed, withValuesSet } from './pages.ts'
 import type { BroughtBack, PublishContent, Published } from './publish.ts'
 import { needTop, resolveWithin } from './reach.ts'
-import type { Copied, Moved, NodeNamed, Selected } from './tree.ts'
+import type { Copied, CopyContent, Moved, NodeNamed, Selected } from './tree.ts'
+
+const ELEMENT = { objectType: ObjectTypes.Element }
 
 const nameOf = (node: NodeRow | null) => node?.text ?? node?.key ?? ''
 
@@ -144,7 +147,7 @@ export function trashLibrary(
 /** An element copied into a folder, as a draft with a free name; in Main only (story 684). */
 export function copyElement(
   asked: ContentAsked,
-  { ref, to, dryRun }: { ref: string; to: string; dryRun: boolean },
+  { key: asKey, ref, to, dryRun }: Omit<CopyContent, 'descendants'>,
 ): Promise<Copied> {
   if (asked.workspace !== undefined)
     throw new CommandRefusal('usage', 'A Library item is shown and copied in Main only.')
@@ -173,9 +176,27 @@ export function copyElement(
       }
       return answer
     }
-    const copied = await site.items.copy(asked.libraryActor(), element.doc.key, target?.key ?? null)
-    if (!copied.ok) throw refusedInLibrary(copied)
-    return { ...answer, key: copied.key, changed: true }
+    const key = asKey === undefined ? undefined : chosenKey(asKey)
+    const { doc } = element
+    const making = {
+      ...ELEMENT,
+      contentTypeKey: doc.contentTypeKey,
+      parentKey: target?.key ?? null,
+    }
+    return makeOnce(
+      async () =>
+        key !== undefined && (await madeBefore(site.db, asked.person, key, making))
+          ? { ...answer, key, changed: true }
+          : undefined,
+      async () => {
+        const copied = await site.items.copy(asked.libraryActor(), doc.key, making.parentKey, {
+          includeDescendants: false,
+          ...(key === undefined ? {} : { key }),
+        })
+        if (!copied.ok) throw refusedInLibrary(copied)
+        return { ...answer, key: copied.key, changed: true }
+      },
+    )
   })
 }
 
@@ -246,14 +267,15 @@ export async function newElement(asked: ContentAsked, input: NewContent): Promis
       name,
     )
     const path = `${LIBRARY_SCHEME}/${[...parts, name].join('/')}`
-    if (taken.length > 0)
+    const derived = seedKey(`library/${[...parts, name].map(segmentOf).join('/')}`)
+    const chosen = input.key === undefined ? undefined : chosenKey(input.key, derived)
+    if (taken.some((node) => node.key !== chosen))
       throw new CommandRefusal(
         'refused',
         `Nothing was made: there is already "${name}" there.`,
         `\`crombolo content update ${path}\` changes it.`,
       )
-    const derived = seedKey(`library/${[...parts, name].map(segmentOf).join('/')}`)
-    const key = (await nodes.byKey(derived)) ? crypto.randomUUID() : derived
+    const key = chosen ?? ((await nodes.byKey(derived)) ? crypto.randomUUID() : derived)
     const editors = await site.lookup.editorsOf('document', type)
     const values = await withValuesSet(
       site,
@@ -285,11 +307,26 @@ export async function newElement(asked: ContentAsked, input: NewContent): Promis
       values,
       variants: [{ culture, segment: null, name }],
     }
-    const created = input.publish
-      ? await site.items.createAndPublish(asked.libraryActor(), element, null)
-      : await site.items.create(asked.libraryActor(), element)
-    if (!created.ok) throw refusedInLibrary(created)
-    return { ...answer, changed: true, published: input.publish === true }
+    const done = { ...answer, changed: true, published: input.publish === true }
+    const making = () => ({
+      ...ELEMENT,
+      contentTypeKey: type.key,
+      parentKey: element.parentKey,
+      workspace: madeIn(site.itemsIn),
+    })
+    return makeOnce(
+      async () =>
+        chosen !== undefined && (await madeBefore(site.db, asked.person, chosen, making()))
+          ? done
+          : undefined,
+      async () => {
+        const created = input.publish
+          ? await site.items.createAndPublish(asked.libraryActor(), element, null)
+          : await site.items.create(asked.libraryActor(), element)
+        if (!created.ok) throw refusedInLibrary(created)
+        return done
+      },
+    )
   })
 }
 

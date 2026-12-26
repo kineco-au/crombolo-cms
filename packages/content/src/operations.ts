@@ -1775,7 +1775,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       actor: Actor,
       key: string,
       targetKey: string | null,
-      copyOptions: { includeDescendants: boolean; dryRun?: boolean },
+      copyOptions: { includeDescendants: boolean; dryRun?: boolean; key?: string },
     ): Promise<Result<{ key: string | null }>> {
       if (!(await permits(actor, 'copy', key))) return forbidden()
       if (!(await permits(actor, 'intoTarget', targetKey ?? 'root'))) return forbidden()
@@ -1807,7 +1807,11 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         const copied = await commit(
           actor,
           (tx) =>
-            tx.copy(key, targetKey, { includeDescendants: copyOptions.includeDescendants, userId }),
+            tx.copy(key, targetKey, {
+              includeDescendants: copyOptions.includeDescendants,
+              userId,
+              ...(copyOptions.key === undefined ? {} : { key: copyOptions.key }),
+            }),
           (copyKey) => (copyKey ? [{ type: 'copied', key, copyKey }] : []),
         )
         if (!copied) return refuse('notFound', 404, 'The document or target could not be found.')

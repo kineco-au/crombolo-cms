@@ -26,6 +26,7 @@ import {
   refusedInLibrary,
   withLibrary,
 } from './library.ts'
+import { chosenKey } from './made.ts'
 import { mayOpen } from './reach.ts'
 
 type Data = Record<string, unknown>
@@ -304,6 +305,7 @@ function placeItem(
 async function newItem(
   site: LibrarySite,
   menu: FoundMenu,
+  key: string,
   link: string | undefined,
   label: string | undefined,
   target: string | undefined,
@@ -324,7 +326,7 @@ async function newItem(
   if (!converted.ok)
     throw new CommandRefusal('refused', `Nothing was changed: ${converted.message}.`)
   const content = {
-    key: crypto.randomUUID(),
+    key,
     contentTypeKey: type.key,
     values: converted.value,
   }
@@ -407,13 +409,34 @@ export interface MenuItemChanged extends MenuChanged {
 /** `content menu add`: a link, or a label alone, which makes a heading. */
 export async function addMenuItem(
   asked: ContentAsked,
-  input: MenuWrite & { link?: string; label?: string; target?: string; place: MenuPlace },
+  input: MenuWrite & {
+    /** The item's key: one the menu has already was added by the same request before. */
+    key?: string
+    link?: string
+    label?: string
+    target?: string
+    place: MenuPlace
+  },
 ): Promise<MenuItemChanged> {
   needSection(asked.person, true)
   needLibraryVerb(asked.person, 'save')
   return withLibrary(asked, async (site) => {
     const menu = await findMenu(site, input.menu)
-    const entry = await newItem(site, menu, input.link, input.label, input.target)
+    const key = input.key === undefined ? crypto.randomUUID() : chosenKey(input.key)
+    const there = everyItem(menu.items).find(({ entry }) => entry.layout.contentKey === key)
+    if (there) {
+      const { key: menuKey, alias, name, path } = menu
+      const above = there.path.slice(0, -(there.entry.label.length + 1))
+      return {
+        ...{ key: menuKey, alias, name, path, changed: true },
+        published: input.publish === true,
+        item: key,
+        label: there.entry.label,
+        under: above || null,
+        below: 0,
+      }
+    }
+    const entry = await newItem(site, menu, key, input.link, input.label, input.target)
     const under = placeItem(menu, entry, input.place)
     const saved = await saveMenu(asked, site, menu, input)
     return {

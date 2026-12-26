@@ -365,6 +365,7 @@ export function createElementPort(
         const copied = await repo.copy(key, targetKey, {
           includeDescendants: copyOptions.includeDescendants,
           userId: await userIdOf(author),
+          ...(copyOptions.key === undefined ? {} : { key: copyOptions.key }),
         })
         // The repository answers the new key, or undefined when either end is missing.
         if (!copied) return notFound('The element or target could not be found.')

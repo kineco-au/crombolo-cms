@@ -16,6 +16,7 @@ import { CommandRefusal } from '../command-refusal.ts'
 import { BLOCK_ALIAS, typedValue } from '../seed/values.ts'
 import type { ContentAsked } from './asked.ts'
 import { needSection } from './library.ts'
+import { chosenKey } from './made.ts'
 import { type FoundPage, findPage, type PageSite, type Sets, savePage, withPages } from './pages.ts'
 
 type Data = Record<string, unknown>
@@ -270,6 +271,8 @@ async function saveBlockList(
 export const addBlock = (
   asked: ContentAsked,
   input: BlockWrite & {
+    /** The block's key: one the list has already was added by the same request before. */
+    key?: string
     type: string
     alias?: string
     sets: Sets
@@ -289,8 +292,24 @@ export const addBlock = (
         `Nothing was changed: "${input.property}" offers no "${input.type}" block.`,
         `\`crombolo types show ${list.page.type.alias}\` and the data type's blocks say what it offers.`,
       )
+    const key = input.key === undefined ? crypto.randomUUID() : chosenKey(input.key)
+    const there = list.value.contentData.find((data) => data.key === key)
+    if (there) {
+      const at = list.layout.find((item) => item.contentKey === key)
+      if (!at || normaliseUuid(String(there.contentTypeKey)) !== normaliseUuid(element.key))
+        throw new CommandRefusal('refused', 'Nothing was changed: that key is taken.')
+      const { key: page, path } = { key: list.page.doc.key, path: list.page.path }
+      return {
+        key: page,
+        path,
+        changed: true,
+        workspace: site.place.name,
+        named: [],
+        block: { key, alias: typeof at.alias === 'string' ? at.alias : null },
+        type: element.alias,
+      }
+    }
     const alias = input.alias === undefined ? undefined : checkedAlias(list, input.alias)
-    const key = crypto.randomUUID()
     const contentData = {
       key,
       contentTypeKey: element.key,
