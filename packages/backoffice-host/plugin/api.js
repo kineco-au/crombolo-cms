@@ -34,6 +34,13 @@ export const workspaceHeaders = (storage, side = currentSide()) => {
   return header ? { [WORKSPACE_HEADER]: header } : {}
 }
 
+let refusedIn = async () => {}
+
+/** Story 841: told the workspace a call was sent in where it is refused as if that had gone. */
+export const onWorkspaceRefused = (told) => {
+  refusedIn = told
+}
+
 const JSON_TYPE = 'application/json'
 
 /** The fields a refusal's words may be in, the first with any taken. */
@@ -89,6 +96,8 @@ export const callerAt =
         ? {}
         : { body: sent['content-type'] === JSON_TYPE ? JSON.stringify(body) : body }),
     })
+    if (sent[WORKSPACE_HEADER] && (response.status === 404 || response.status === 409))
+      await refusedIn(sent[WORKSPACE_HEADER])
     if (response.ok && options.strict) return response.json()
     const answer = response.status === 204 ? {} : await response.json().catch(() => ({}))
     if (response.ok) return answer

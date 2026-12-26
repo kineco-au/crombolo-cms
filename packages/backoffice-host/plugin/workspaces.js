@@ -21,6 +21,7 @@ import {
   workspacesApi,
 } from './workspace-client.js'
 import { CHOSEN_KEY, writeStored } from './workspace-contract.js'
+import { installWorkspaceGone, startsInWorkspace, watchRefusals } from './workspace-gone.js'
 
 export const WORKSPACE_INFO = {
   type: 'workspaceInfoApp',
@@ -178,10 +179,18 @@ export const onInit = async (host, extensionRegistry) => {
     writeStored(CHOSEN_KEY, opening.workspace)
     history.replaceState(history.state, '', opening.href)
   }
-  const asked = workspacesApi.mine().catch(() => undefined)
+  // Story 841: a tab whose workspace has gone is loaded again in Main, before anything is asked.
+  const asked = workspacesApi
+    .mine()
+    .catch(() => undefined)
+    .then(async (mine) =>
+      !mine?.enabled || (await startsInWorkspace(mine, host)) ? mine : new Promise(() => {}),
+    )
   umbHttpClient.interceptors.request.use(onceKnown(asked))
   const mine = await asked
   if (!mine?.enabled) return
+  installWorkspaceGone()
+  umbHttpClient.interceptors.response.use(watchRefusals)
   // Story 553: the one place the tab's workspace is switched, in place.
   installSwitcher({
     mine: () => workspacesApi.mine(),

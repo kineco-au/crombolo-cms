@@ -765,10 +765,37 @@ export const toAccept = (plan) =>
     ...(plan.files?.items ?? []).filter((item) => item.accept),
   ]
 
-const call = callerOf('workspaces')
+const ask = callerOf('workspaces')
+const changing = new Set()
+
+const call = (path, init) => {
+  const asked = ask(path, init)
+  if (!init?.method || init.method === 'GET') return asked
+  const done = asked.then(
+    () => {},
+    () => {},
+  )
+  changing.add(done)
+  done.then(() => changing.delete(done))
+  return asked
+}
+
+/**
+ * Story 841: resolves once this tab's own changes to workspaces are answered and it has had time
+ * to leave one it published or deleted.
+ */
+export async function workspaceCallsDone(settleMs = 2000) {
+  if (changing.size === 0) return
+  await Promise.all(changing)
+  await new Promise((resolve) => setTimeout(resolve, settleMs))
+}
 
 export const workspacesApi = {
   mine: () => call('/mine'),
+  /** Story 841: whether the tab may go on in a workspace, `{ state }`. */
+  standing: (key) => call(`/standing?of=${encodeURIComponent(key)}`),
+  /** Story 841: whether the workspace the browser's preview shows has gone, `{ state, key, name }`. */
+  previewed: () => call('/standing?preview=true'),
   // Main is listed first for tools (story 447); the back office shows only workspaces.
   list: () =>
     call('').then((body) => {
