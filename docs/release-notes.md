@@ -166,6 +166,17 @@ point at `docs/stories/`.
   in a language that is not theirs, also where it went live after the workspace opened. A workspace waiting for approval or
   for its time may now be asked about a draft in such a language.
 
+- **Undoing a publish that added a language takes it out again (900).** The undo took it out of `schema/languages.ts` and left it in
+  Main, where a page could be given it and no workspace had it. It is now deleted from Main, as a workspace that removes it does
+  (888), and user groups and `domains.ts` are written without it. Where something is in it, the undo says what goes, which has to be
+  accepted, and only an administrator may do it at once. It is refused where Main would refuse it. In a workspace, all of that is asked
+  as the workspace is published. A language that was in Main before the change stays. The same holds for one added in Settings.
+  `crombolo revert` takes `--accept <item>`. No migration. `docs/changes.md`, "A language the change added".
+
+  *Upgrading:* a change made by an earlier release did not keep which languages it added, so undoing one leaves them in Main and now
+  in `schema/languages.ts` too. Delete one there if it is not wanted. An older `crombolo revert` cannot accept what goes: undo it in
+  the back office, or update the command line.
+
 ### Security
 
 - **Someone limited to some languages is held to them when they name none (887).** Their groups' languages were checked only

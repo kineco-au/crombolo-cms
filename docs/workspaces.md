@@ -659,7 +659,8 @@ approved publish is made as its sender, so *by* is its last approver.
   - The user groups' files are written without it as part of the change, and `domains.ts` beside it: the change does not
     carry that file, as its hostnames are each site's own.
   - Undoing it writes the files back, so the language returns with nothing in it and its hostnames do not. The undo says so first
-    (`notBack`, `language`).
+    (`emptied`).
+  - Undoing a publish that added one takes it out the same way (story `900`, [`changes.md`](changes.md#a-language-the-change-added-story-900)).
 - **Nothing is written in a language only the workspace has**, until the publish (story `897`): a page's
   values are kept against a language of Main's. A save with a name or a value in one is refused, saying so, as one in a
   language nobody has is, and nothing of it is saved; an empty version in one is left out. `DocumentRepository` checks every

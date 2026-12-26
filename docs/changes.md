@@ -212,8 +212,8 @@ At `<backoffice>/crombolo/api/changes`, for people with Content:
 | `GET /{id}` | one: each file with its text before and after, each page and what it did, and a direct edit's page saves counted; reverted, `undone` `{ id, by, at, drafts }`, `drafts` the keys of the pages it made that stayed as drafts. `?undo=true` adds `mayUndo`, for the person asking |
 | `GET /versions?path=` | a file's versions: each change that touched it |
 | `GET /{id}/compare?path=` | that change's version of the file against the file now |
-| `GET /{id}/revert` | what undoing it would do, for the person asking, changing nothing: `items` (each with what it `becomes`: `back`, `bin`, `removed` or `unpublished`), `covered`, `inWorkspace`, `mayChoose`, `inTheWay`, `says`, `notBack` ([below](#who-may-revert-story-833)). `?inWorkspace=true` asks it of the revert put in a workspace |
-| `POST /{id}/revert` `{ toWorkspace?, name?, inWorkspace? }` | puts it back, as a change of its own, or in a workspace: `{ revertId, workspace?, notBack, drafts }`, or `{ revertId: null, undoWorkspace: { key, name }, notBack, drafts }` |
+| `GET /{id}/revert` | what undoing it would do, for the person asking, changing nothing: `items` (each with what it `becomes`: `back`, `bin`, `removed`, `unpublished` or, for a language, `empty`), `goes`, `emptied`, `covered`, `inWorkspace`, `mayChoose`, `inTheWay`, `says`, `notBack` ([below](#who-may-revert-story-833)). `?inWorkspace=true` asks it of the revert put in a workspace |
+| `POST /{id}/revert` `{ toWorkspace?, name?, inWorkspace?, accept? }` | puts it back, as a change of its own, or in a workspace: `{ revertId, workspace?, notBack, emptied, drafts }`, or `{ revertId: null, undoWorkspace: { key, name }, notBack, emptied, drafts }` |
 | `POST /check` `{ since?, all? }` | checks what the site shares as a whole (below) |
 
 ### Main checked since a change (story 406)
@@ -387,7 +387,24 @@ It is refused, 409, where one of its pages was moved, deleted or restored since,
 back under is gone, or the pages beside it were sorted since.
 
 A language the change deleted comes back with nothing in it (story `888`): its values, words, hostnames and schedules are gone for
-good. The preview and the answer list it in `notBack` with `what: "language"`.
+good. The preview and the answer list it in `emptied`, and the preview's `items` say it becomes `empty`: a command line older
+than 0.116.0 prints that word as it is, and has none for a language in `notBack` (story `900`).
+
+### A language the change added (story 900)
+
+Reverting it deletes the language from Main as the publish of a workspace that removes one does ([`888`](workspaces.md#languages-the-dictionary-blueprints-and-forms)):
+the same plan (`undone` in `workspace-schema.ts`), last in the same transaction, with the user groups and `domains.ts` written
+without it. The preview's `items` say it becomes `removed`.
+
+- **Which it added** the change says itself: `languages-added/<code>` among its items, kept when a publish, a revert or a
+  save in Settings makes a language Main had not. No list of files shows it. A language that was in Main already, though
+  not in `schema/languages.ts`, stays in both. So does each one of a change made before 0.116.0, which kept nothing of it.
+- **What goes with it** is in `goes`: `{ id, name, says, accept }` for each that holds anything. `accept` in the `POST` takes
+  the `id`, `language-values-dropped` for all, or the `accept` given, which holds only while what is in the language is
+  the same. Without it: 409, with what to accept. `crombolo revert` takes `--accept <item>`.
+- **Refused** as Main refuses it: the default, one another falls back to, and one that a workspace sent for approval or scheduled
+  has changes in, in `says`. Only an administrator reverts one that holds anything straight into Main.
+- **In a workspace** it is taken out of that workspace's languages, and all of this is asked as that is published.
 
 ### Who may revert (story 833)
 
