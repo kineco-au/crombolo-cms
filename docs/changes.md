@@ -199,8 +199,13 @@ no change ever carries one (story 674, [workflows](workflows.md#where-workflows-
 The `crombolo dictionary` commands record theirs the same way, here and on a hosted site (story 864): `set`, `rename`,
 `move` and `remove` in the person's open change, `import` as a change of its own. An import closes every open change that holds
 the dictionary, whoever's it is, so an edit after it is not kept with one from before and undoing the import takes nothing
-else back. With nobody signed in, they are the command line's own. Each answers the change's id as `change` in `-o json`, for `crombolo revert`. As with any
+else back. The back office's *Import* is recorded as the command's is (story 895). With nobody signed in, they are the command line's own. Each answers the change's id as `change` in `-o json`, for `crombolo revert`. As with any
 file, a later change to the dictionary has to be undone first.
+
+An item is a whole file before and after, so a change never spans somebody else's (story 895): a file recorded in any change, an
+edit, a publish, an import or a revert, closes the other open edits that hold it (`#closeOthersOn`, `ChangeRepository`). Their
+authors' next edit opens another. The file is read, written and recorded under the schema's lock (`oneAtATime`), which a publish and
+a revert take, so two saves at one moment are each kept with their own.
 
 ## Over HTTP
 
@@ -362,7 +367,9 @@ A revert is a change of its own, and can itself be reverted. Its pages go back t
 the revert a run has (`revertRun`), which refuses where a page was edited since; its
 files go back to their text before the change, synced and written as a publish's are. It
 is refused where a later change, still applied, touched the same file or page, naming
-them; a later change since reverted no longer stands in the way. With `toWorkspace`, the
+them; a later change since reverted no longer stands in the way. It is refused too where a file is not as the change left
+it and no later change says why (story 895): one a deploy or a hand edited, or one an earlier release recorded in two changes that
+were open together, which names the other. A definition only laid out differently is the same. With `toWorkspace`, the
 work is reopened as a workspace holding the change's files and pages as it left them,
 to carry on with and publish again; it belongs to whoever reverted it, and `name` names it. An applied bundle is reverted with `crombolo content
 revert`.

@@ -114,6 +114,17 @@ point at `docs/stories/`.
 
   *Upgrading:* with `--profile` the site needs this release; an older one makes the change and records nothing, and `change` is null.
 
+- **Undoing a change takes no one else's work with it (895).** Where two people changed the same file by turns within ten minutes, each
+  of them kept one change with the whole file before and after, and undoing one could take part of the other's: the dictionary,
+  a stylesheet, a component, a type, a language or a settings file. A change is now finished as soon as somebody else changes a file it holds, a
+  publish and an import among them, so each is undone by itself, newest first. *Import* in the back office's dictionary is listed as a
+  change of its own, as `crombolo dictionary import` is, and can be undone; it was not listed, and undoing an earlier change
+  took it away and said nothing. Undoing is also refused where a file is no longer as the change left it, however that came about. Two people
+  saving dictionary items at the same moment no longer get an error. No migration. `docs/changes.md`, "Direct edits".
+
+  *Upgrading:* a change to a file that was edited since outside the back office, by a deploy or by hand, is no longer undone: that undo put the
+  older file over the edit. Two changes an earlier release kept while each was changing the same file can't be undone; put the file right by hand.
+
 - **Unscheduling in a workspace says what Main has scheduled (865).** `crombolo content unschedule <page> --workspace <name>` said
   *Nothing was scheduled* of a page with a time set in Main, and the page still went live. It now names each such page with when, and
   says that the command without `--workspace` clears it. Nothing in Main is cleared. The same with `--descendants`, `--dry-run` and
