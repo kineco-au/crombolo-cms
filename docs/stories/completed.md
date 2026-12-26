@@ -788,6 +788,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `866` | A picture that is only in a workspace is shown on its Details (0.116.0) | should | S | done | — |
 | `867` | The History tab in a workspace has no Save button (0.116.0) | could | XS | done | — |
 | `888` | A language a workspace removes is gone once it is published (0.116.0) | should | M | done | — |
+| `899` | A shared field is published in every language that is live (0.116.0) | must | S | done | 817, 862 |
 
 
 ### Epic T — Types and templates
