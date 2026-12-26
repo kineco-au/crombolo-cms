@@ -1483,12 +1483,18 @@ export class ContentTypeRepository {
 
   /** Types that compose this one, directly. */
   async compositionReferences(key: string): Promise<ContentTypeAggregate[]> {
+    if (this.#workspace)
+      return (await this.all()).filter((type) =>
+        type.compositions.some((c) => c.contentTypeKey === normaliseUuid(key)),
+      )
     const node = await this.#nodes.byKey(key)
     if (!node) return []
     const rows = await this.#db.q
       .selectFrom('content_type_composition as c')
       .innerJoin('node as child', 'child.id', 'c.child_content_type_id')
+      .innerJoin('content_type as ct', 'ct.node_id', 'child.id')
       .select('child.unique_id')
+      .where('ct.workspace_id', 'is', null)
       .where('c.parent_content_type_id', '=', node.id)
       .execute()
     return this.byKeys(rows.map((r) => String(r.unique_id)))
@@ -1496,12 +1502,20 @@ export class ContentTypeRepository {
 
   /** Types that allow this one as a child. */
   async allowedParents(key: string): Promise<string[]> {
+    if (this.#workspace)
+      return (await this.all())
+        .filter((type) =>
+          type.allowedContentTypes.some((c) => c.contentTypeKey === normaliseUuid(key)),
+        )
+        .map((type) => type.key)
     const node = await this.#nodes.byKey(key)
     if (!node) return []
     const rows = await this.#db.q
       .selectFrom('content_type_allowed_child as ac')
       .innerJoin('node as parent', 'parent.id', 'ac.content_type_id')
+      .innerJoin('content_type as ct', 'ct.node_id', 'parent.id')
       .select('parent.unique_id')
+      .where('ct.workspace_id', 'is', null)
       .where('ac.allowed_content_type_id', '=', node.id)
       .execute()
     return rows.map((r) => normaliseUuid(String(r.unique_id)))
