@@ -23,8 +23,9 @@ Accepted by the maintainer, 2026-12-26, from [the proposal](../../proposals/slac
 
 ## Plan
 
-1. **A trial,** kept out of the product: an app made from a link on Slack's own site, its two keys, a connection opened by the site, and two servers at once.
-   It settles the steps' words on boards 22 and 23, whether a button's message can be updated late, and which server a press reaches.
+1. **Built against the stand-in,** with the steps worded from Slack's docs. They are tried on a real Slack workspace when the test of 0.117.0 is planned (the
+   maintainer, 2026-12-26). That settles the words on boards 22 and 23, whether a button's message can be updated late, and which of two servers a press
+   reaches, so nothing built may depend on the answer to the last two.
 2. **What is kept** (one migration): the connection, one for a site, with its two keys sealed as a webhook's typed headers are (`secrets.ts`), and a
    table of what Slack sent, by its id, so that a press is done once. Without `CROMBOLO_SECRET_KEY` the screen says it is needed. Keys set in the
    environment win, and the screen says so and hides the fields.
@@ -40,7 +41,7 @@ Accepted by the maintainer, 2026-12-26, from [the proposal](../../proposals/slac
 
 ## Acceptance criteria
 
-- [ ] The design is approved. Boards 24 to 31 are, 2026-12-26. 22 and 23, connecting, wait for the steps to be tried on Slack's own site: its docs name *Next*,
+- [ ] The design is approved. Boards 24 to 31 are, 2026-12-26. 22 and 23, connecting, wait for the steps to be tried on Slack's own site, as the test of 0.117.0 is planned: its docs name *Next*,
       *Install to Workspace* and *Allow*, which they lack.
 - [ ] An administrator, and nobody else, connects the site, sees which Slack workspace it is, sends a test message, and takes the connection off, which forgets its keys.
 - [ ] *Connect* opens Slack with the app filled in: nobody types a permission, an address or an event. The screen shows where each key is found, and one
