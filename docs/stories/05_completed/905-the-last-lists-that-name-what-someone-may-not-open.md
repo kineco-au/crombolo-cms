@@ -38,8 +38,9 @@ page a workspace made, whether the person may use that workspace.
    not be told of it, is still an object with a `path`, *a page you may not open*, so that an older command prints a sentence.
 3. **Form entries.** The page keeps its key, which the filter needs. Not having *Pages* hides nothing here: whoever handles the entries is told
    where they came from, within their start folders, as `--page` already took a path from them. The CSV names no page.
-4. **"Used by" and a workspace's own pages: not a fault.** A value saved in a workspace is never the current one
-   (`#insertValues`, `documents.ts`), and *Used by* reads only current ones, so a page a workspace made is in nobody's list. A test keeps it so.
+4. **"Used by" and a workspace's own pages.** Not a fault when this was built: *Used by* read Main's values only. Since `891` it is asked in the
+   workspace too. Asked in Main, no page a workspace made is named or counted; asked in the workspace, its pages are named only where the person
+   may open them there, and the rest counted (`openable`, given the workspace). A test holds both.
 5. **What refuses a discard, an undo or a move.** The three carry the items rather than their names. The same words in a refused
    update from Main, copy, undo of a change and staging (*2 pages of it exist ("News" and 1 you may not open)*) are said to the person as well.
 6. **`media folder new`.** What the person may not be told of is as if it were not there, so making a folder there is refused as anywhere outside

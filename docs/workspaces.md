@@ -281,7 +281,8 @@ wrote it.
 - **What uses an item is asked there too** (story `891`): *Used by*, and what is said before a page, media
   item or Library item is binned or deleted, name the pages and items the workspace made or changed, as it
   has them, and Main's it left alone; not one it deletes or moves elsewhere, and none of another workspace's
-  (`ReferenceRepository` given `{ workspace }`). An item someone may not open doesn't say what uses it.
+  (`ReferenceRepository` given `{ workspace }`). What they may not open there is counted, not named
+  (`openable`), and an item someone may not open doesn't say what uses it.
 - **What a workspace deleted leaves Main** at the publish: a type or data type is in no list, and nothing is
   made of it, there or in a workspace opened after (story `903`). What kept values or items still need is
   retired ([schema-as-code](schema-as-code.md), "Removal is retirement").

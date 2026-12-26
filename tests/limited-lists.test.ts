@@ -93,6 +93,15 @@ describe(`what someone may not open is counted, not named (${dialectUnderTest})`
         ),
       )
     ).headers.get('umb-generated-resource') as string
+  /** A page the administrator made in a workspace, which uses the picture. */
+  const usingHero = async (workspace: string, name: string, parent: string) => {
+    const type = (await new ContentTypeRepository(site.db).byAlias('contentPage'))?.key as string
+    const made = await pageIn(workspace, name, parent, type)
+    const values = [{ alias: 'title', culture: null, segment: null, value: `see ${keys.Hero}` }]
+    const body = { template: null, values, variants: [{ culture: null, segment: null, name }] }
+    await done(await send(site.h, 'PUT', `${V1}/document/${made}`, body, workspace))
+    return made
+  }
 
   beforeAll(async () => {
     site = await hostedContent({}, { access: 'all' })
@@ -130,21 +139,7 @@ describe(`what someone may not open is counted, not named (${dialectUnderTest})`
     everywhere = await signInAsGroup(site.h, 'everywhere', 'third@example.com')
 
     sale = await opened(site.h, 'Sale')
-    const type = (await new ContentTypeRepository(site.db).byAlias('contentPage'))?.key as string
-    const draft = await pageIn(sale, 'Draft', '/Home/News', type)
-    await done(
-      await send(
-        site.h,
-        'PUT',
-        `${V1}/document/${draft}`,
-        {
-          template: null,
-          values: [{ alias: 'title', culture: null, segment: null, value: `see ${keys.Hero}` }],
-          variants: [{ culture: null, segment: null, name: 'Draft' }],
-        },
-        sale,
-      ),
-    )
+    await usingHero(sale, 'Draft', '/Home/News')
   })
   afterAll(() => site.close())
 
@@ -271,12 +266,36 @@ describe(`what someone may not open is counted, not named (${dialectUnderTest})`
     )
   })
 
-  test('used by never holds what a workspace made, so has none of it to name', async () => {
+  test('used by names what a workspace made only there, where they may open it', async () => {
     const path = `${V1}/media/${keys.Hero}/referenced-by`
-    for (const as of [site.h, everywhere, who])
-      expect(await as.json(path)).toMatchObject({ total: 0 })
-    const shown = await site.runAs(token, 'media', 'show', '/Our pictures/Hero', '--references')
-    expect(shown.out).toContain('Nothing uses it.')
+    const inMain = async () => {
+      for (const as of [site.h, everywhere, who])
+        expect(await as.json(path)).toMatchObject({ total: 0, items: [] })
+      const shown = await site.runAs(token, 'media', 'show', '/Our pictures/Hero', '--references')
+      expect(shown.out).toContain('Nothing uses it.')
+    }
+    await inMain()
+
+    const own = await opened(site.h, 'Uses it')
+    await join(site.h, own, 'second@example.com')
+    await usingHero(own, 'Open to them', '/Home/News')
+    const hidden = await usingHero(own, 'Hush', '/Home/Secret')
+    const asked = async (as: Harness, workspace: string) =>
+      (await (await done(await send(as, 'GET', path, undefined, workspace))).json()) as {
+        total: number
+        items: Array<{ name: string }>
+      }
+    const names = (found: { items: Array<{ name: string }> }) => found.items.map((i) => i.name)
+    const all = await asked(site.h, own)
+    expect(names(all).sort()).toEqual(['Hush', 'Open to them'])
+    const theirs = await asked(who, own)
+    expect(theirs.total).toBe(2)
+    expect(names(theirs)).toEqual(['Open to them', ITEM])
+    expect(JSON.stringify(theirs)).not.toContain(hidden)
+    // Another workspace's, and one they are not in, tell them nothing of it.
+    expect(names(await asked(who, await opened(who, 'Quiet')))).toEqual([])
+    expect((await send(who, 'GET', path, undefined, sale)).status).toBeGreaterThanOrEqual(400)
+    await inMain()
   })
 
   test('what refuses an undo, a move or a discard', async () => {
