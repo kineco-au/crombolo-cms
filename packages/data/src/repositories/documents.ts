@@ -195,6 +195,8 @@ export interface RollbackScope {
   exact?: boolean
   /** Files the site no longer holds: a value naming one is not brought back (story 846). */
   gone?: readonly string[]
+  /** Measured against this version, as though the page stood at it, rather than as it stands. */
+  against?: number
 }
 
 /** What deleting one version for good came to. */
@@ -4535,7 +4537,11 @@ export class DocumentRepository {
       (id) => properties.get(id)?.variesByCulture,
       { ...languageOptions(languages), languageIds: nowLanguages, defaultOnly: true },
     )
-    const allCurrent = (await this.#rowsNow(nodeId)).filter(onType)
+    const allCurrent = (
+      scope.against === undefined
+        ? await this.#rowsNow(nodeId)
+        : await this.#rowsAtVersion(nodeId, scope.against, null)
+    ).filter(onType)
     const currentOf = (row: ValueRow) => allCurrent.find((now) => sameKey(now, row))
     /** Values now that stay, whatever the version holds. */
     const left = new Set<string>()
@@ -4663,7 +4669,20 @@ export class DocumentRepository {
     for (const [key, row] of currentByKey)
       if (!seen.has(key) && !this.#otherWay(row, properties)) touched.add(row.languageId)
     // Names: each language's, and the page's own name, as the scope takes them.
-    const head = await this.#draftHead(nodeId)
+    const textAt = async (eventId: number) =>
+      String(
+        (
+          await this.#db.q
+            .selectFrom('content_version')
+            .select('text')
+            .where('id', '=', eventId)
+            .executeTakeFirst()
+        )?.text ?? '',
+      )
+    const head =
+      scope.against === undefined
+        ? await this.#draftHead(nodeId)
+        : { id: scope.against, name: await textAt(scope.against) }
     const namesAt = async (eventId: number | undefined) =>
       new Map(
         eventId === undefined
@@ -4694,15 +4713,7 @@ export class DocumentRepository {
           dropped.add(id)
           touched.add(id)
         }
-    const thenName = String(
-      (
-        await this.#db.q
-          .selectFrom('content_version')
-          .select('text')
-          .where('id', '=', targetId)
-          .executeTakeFirst()
-      )?.text ?? '',
-    )
+    const thenName = await textAt(targetId)
     const invariantName =
       (picked ? picked.has('@name\u0000') : !cultures) && thenName !== (head?.name ?? '')
     if (invariantName) touched.add(null)

@@ -3,7 +3,7 @@
  * person and of the workflows, what is in the way, and the undo held in a workspace.
  * docs/changes.md, "Reverting".
  */
-import type { Principal } from '@crombolo/api-management/domain'
+import { mayChangeAt, type Principal } from '@crombolo/api-management/domain'
 import type { MergePlan, PageMergePlan } from '@crombolo/content'
 import { type DocumentAggregate, normaliseUuid, SystemNodes, sameValue } from '@crombolo/core'
 import {
@@ -13,6 +13,7 @@ import {
   type ChangeItemInput,
   ChangeRepository,
   type ContentKind,
+  ContentTypeRepository,
   currentSchemaState,
   type Db,
   DocumentRepository,
@@ -32,16 +33,17 @@ import {
   WorkspaceFileRepository,
   WorkspaceRepository,
 } from '@crombolo/data'
+import { saidOfText } from '@crombolo/schema'
 import { checkRevert } from '@crombolo/transfer'
 import { areaOfFile } from './change-areas.ts'
 import { DefinitionsRefused, isDefinitionKey } from './definition-tree.ts'
 import { shownPath } from './workspace-marks.ts'
 import { coverageOf, type WorkspaceCoverage } from './workspace-requests.ts'
 import { changeFileProblem, type WorkspaceSchema } from './workspace-schema.ts'
-import { CODE_FILE_AREAS, fileRefusals, mergeRefusals } from './workspaces.ts'
+import { CODE_FILE_AREAS, chainsOf, fileRefusals, mergeRefusals } from './workspaces.ts'
 
 /** What becomes of a thing the change touched. */
-export type Becomes = 'back' | 'bin' | 'removed'
+export type Becomes = 'back' | 'bin' | 'removed' | 'unpublished'
 
 export interface UndoItem {
   kind: ContentKind | 'file'
@@ -68,6 +70,8 @@ interface UndoPage {
   backTo?: { parentKey: string | null; sortOrder?: number | undefined }
   /** It was in the recycle bin before the change. */
   wasInBin: boolean
+  /** Made by the change, and left as a draft for someone who may not delete it (story 840). */
+  staysDraft: boolean
   /** Deleted for good, and made again as the change kept it. */
   remake?: DocumentAggregate
   /** What each language served before the change, and serves now. */
@@ -107,8 +111,63 @@ async function parentKeyOf(nodes: NodeRepository, node: NodeRow): Promise<string
 
 const inBinItself = (node: NodeRow) => node.trashed && node.parentId <= 0
 
-/** Reads a recorded change as what undoing it does. */
-export async function readUndo(db: Db, change: Change): Promise<ChangeUndo> {
+/** The types a change made that undoing it takes away again, by alias. */
+function typesTaken(files: readonly ChangeItem[]): Set<string> {
+  const typeIn = (path: string, text: string | null) => {
+    const said = text === null ? undefined : saidOfText(path, text)
+    return said?.what === 'type' ? [said.value.alias] : []
+  }
+  const definitions = files.filter((f) => isDefinitionKey(f.path))
+  const kept = new Set(definitions.flatMap((f) => typeIn(f.path, f.before)))
+  return new Set(
+    definitions.flatMap((f) => typeIn(f.path, f.after)).filter((alias) => !kept.has(alias)),
+  )
+}
+
+/**
+ * Story 840: marks the pages the change made that stay as drafts, for someone who may take them
+ * down and not delete them. One above such a page stays with it, as the recycle bin takes a
+ * whole branch; one whose type goes, or that is under one in the bin before, can't stay.
+ */
+async function markDrafts(
+  db: Db,
+  undo: Pick<ChangeUndo, 'pages' | 'files'>,
+  principal: Principal,
+): Promise<void> {
+  if (principal.isAdmin) return
+  const made = undo.pages.filter(
+    (p) =>
+      p.row.action === 'create' &&
+      (p.kind === 'document' || p.kind === 'element') &&
+      p.node &&
+      !p.node.trashed,
+  )
+  if (made.length === 0) return
+  const chains = await chainsOf(
+    db,
+    made.map((p) => (p.node as NodeRow).id),
+  )
+  const chainOf = (page: UndoPage) => chains.get((page.node as NodeRow).id) ?? []
+  const may = (page: UndoPage, act: 'delete' | 'unpublish') =>
+    mayChangeAt(principal, page.kind as 'document' | 'element', chainOf(page), [act])
+  const undeletable = made.filter((page) => !may(page, 'delete'))
+  if (undeletable.length === 0) return
+  const taken = typesTaken(undo.files)
+  const types = new ContentTypeRepository(db)
+  const goes = new Set(undo.pages.filter((p) => p.wasInBin).map((p) => p.key))
+  for (const page of made) {
+    const type = taken.size > 0 && page.doc && (await types.byKey(page.doc.contentTypeKey))
+    if (!may(page, 'unpublish') || (type && taken.has(type.alias))) goes.add(page.key)
+  }
+  for (const page of undeletable) {
+    const chain = new Set(chainOf(page))
+    if ([...chain].some((key) => goes.has(key))) continue
+    for (const above of made) if (chain.has(above.key)) above.staysDraft = true
+  }
+}
+
+/** Reads a recorded change as what undoing it does, for the person who would. */
+export async function readUndo(db: Db, change: Change, principal: Principal): Promise<ChangeUndo> {
   const all = await new ChangeRepository(db).itemsOf(change.id, { pages: true })
   // Story 544: a settings file carried whole to level another site is no edit to undo.
   const files = all.filter((i) => i.kind !== 'page' && i.kind !== LEVELLED)
@@ -170,6 +229,7 @@ export async function readUndo(db: Db, change: Change): Promise<ChangeUndo> {
           : {}),
       wasInBin:
         row.action === 'unrecycle' || (row.action === 'update' && moved && place?.trashed === true),
+      staysDraft: false,
       // One kept as it was in the bin, before 0.113.0, does not say where it stood.
       ...(row.action === 'recycle' && !node && was && !was.isTrashed ? { remake: was } : {}),
       before:
@@ -190,6 +250,7 @@ export async function readUndo(db: Db, change: Change): Promise<ChangeUndo> {
     const above = pages.find((p) => p.key === page.backTo?.parentKey)
     return above ? level(above) + 1 : 1
   }
+  await markDrafts(db, { pages, files }, principal)
   return {
     change,
     nodeState,
@@ -233,7 +294,13 @@ export function undoItems(undo: ChangeUndo): UndoItem[] {
           kind,
           key,
           name,
-          becomes: goes ? (kind === 'blueprint' ? 'removed' : 'bin') : 'back',
+          becomes: page.staysDraft
+            ? 'unpublished'
+            : goes
+              ? kind === 'blueprint'
+                ? 'removed'
+                : 'bin'
+              : 'back',
         },
       ]
     }),
@@ -381,7 +448,9 @@ async function askedOf(
       ...publishes,
       times ? { cultures: times.length > 0 ? times : null } : null,
     ])
-    const unpublish = both(unpublishes)
+    const unpublish = page.staysDraft
+      ? { cultures: culturesOf(liveOf(page.now)) }
+      : both(unpublishes)
     if (made || take.length > 0 || publish || unpublish)
       plan.pages.push({
         page: {
@@ -420,7 +489,7 @@ async function askedOf(
           baseEventId: null,
         },
       })
-    if (made || page.wasInBin || row.action === 'recycle') waits('trash')
+    if ((made && !page.staysDraft) || page.wasInBin || row.action === 'recycle') waits('trash')
     if (backId !== undefined) waits('move', backId)
     // It was moved to where it stands, which asked the same of there.
     if (node && !node.trashed && (page.wasInBin || page.backTo)) waits('move', node.parentId)
@@ -675,15 +744,86 @@ export function placesBack(tx: Db, undo: ChangeUndo) {
 /** The undo cannot be held in a workspace, and why. */
 export class UndoRefused extends Error {}
 
-/** What the workspace could not take back as it was. */
+/** What does not go back as it was. */
 export interface NotBack {
   name: string
   what: 'draft' | 'schedule'
 }
 
-/** What it scheduled keeps its times, as no change keeps the ones before. */
-export const schedulesLeft = (undo: ChangeUndo): NotBack[] =>
-  undo.pages.flatMap((p) => (undo.scheduled.has(p.key) ? [{ name: p.name, what: 'schedule' }] : []))
+/**
+ * What undoing it, in Main or in a workspace, does not put back. What it scheduled keeps its
+ * times, as no change keeps the ones before; a page it made had none.
+ */
+export async function notBackOf(
+  db: Db,
+  undo: ChangeUndo,
+  inWorkspace: boolean,
+): Promise<NotBack[]> {
+  const out: NotBack[] = undo.pages.flatMap((p) =>
+    undo.scheduled.has(p.key) && p.row.action !== 'create'
+      ? [{ name: p.name, what: 'schedule' }]
+      : [],
+  )
+  if (!inWorkspace) return out
+  const documents = new DocumentRepository(db, { nodeState: undo.nodeState })
+  for (const page of undo.pages)
+    if (await losesDraft(documents.ofKind(page.kind), page))
+      out.push({ name: page.name, what: 'draft' })
+  return out
+}
+
+/** The pages it leaves as drafts. */
+export const draftsLeft = (undo: ChangeUndo): Array<{ key: string; name: string }> =>
+  undo.pages.flatMap(({ staysDraft, key, name }) => (staysDraft ? [{ key, name }] : []))
+
+/** Whether what the change wrote to a page is not what stood before it. */
+const isChanged = (page: UndoPage): boolean =>
+  page.row.beforeEventId !== page.row.eventId || !sameValue(liveOf(page.before), liveOf(page.now))
+
+const goesAway = (page: UndoPage): boolean => page.row.action === 'create' || page.wasInBin
+
+/**
+ * Whether a page had a draft on top of its live version, which a workspace does not hold: read
+ * from its versions, so it is known before the undo is made.
+ */
+async function losesDraft(documents: DocumentRepository, page: UndoPage): Promise<boolean> {
+  const draft = page.row.beforeEventId
+  if (goesAway(page) || page.remake || draft === null || !isChanged(page)) return false
+  if (liveOf(page.before).length === 0) return false
+  const [whole, ...parts] = versionsBefore(page)
+  if (!whole || whole.eventId === draft) return false
+  const apart = async (against: number, cultures?: string[]) => {
+    const plan = await documents.rollbackPlan(String(draft), {
+      exact: true,
+      against,
+      ...(cultures ? { cultures } : {}),
+    })
+    return { shared: plan?.shared === true, cultures: plan?.cultures ?? [] }
+  }
+  const own = new Set(parts.flatMap((p) => p.cultures ?? []))
+  const { shared, cultures } = await apart(whole.eventId)
+  if (shared || cultures.some((c) => !own.has(c))) return true
+  for (const part of parts)
+    if (part.eventId !== draft && (await apart(part.eventId, part.cultures)).cultures.length > 0)
+      return true
+  return false
+}
+
+/** Takes away the times the change set on what stays as a draft, or it would go live by itself. */
+export async function unscheduleDrafts(
+  documents: DocumentRepository,
+  undo: ChangeUndo,
+): Promise<void> {
+  for (const page of undo.pages) {
+    if (!page.staysDraft) continue
+    const repo = documents.ofKind(page.kind)
+    const cultures = new Set((await repo.schedules(page.key)).map((s) => s.culture))
+    await repo.setSchedule(
+      page.key,
+      [...cultures].map((culture) => ({ culture, publishTime: null, unpublishTime: null })),
+    )
+  }
+}
 
 /** Why a file cannot be held in a workspace, for the first that cannot. */
 export function cannotHold(undo: ChangeUndo): string | undefined {
@@ -709,6 +849,7 @@ export async function undoInWorkspace(
     name: `Undo ${undo.change.name ?? 'a change'}`.slice(0, 255),
     ownerKey: principal.id,
   })
+  const notBack = await notBackOf(db, undo, true)
   try {
     await schema?.snapshot(opened.id)
     for (const file of undo.files) {
@@ -716,7 +857,7 @@ export async function undoInWorkspace(
       await store.write(opened.id, file.path, file.before, file.class)
     }
     const own = new DocumentRepository(db, { nodeState: undo.nodeState }).inWorkspace(opened.id)
-    const going = undo.pages.filter((p) => p.row.action === 'create' || p.wasInBin)
+    const going = undo.pages.filter((p) => goesAway(p) && !p.staysDraft)
     for (const page of going) {
       if (!page.node || page.node.trashed) continue
       const repo = own.ofKind(page.kind)
@@ -729,12 +870,24 @@ export async function undoInWorkspace(
         db,
         going.map((p) => p.key),
       )
-    const notBack = schedulesLeft(undo)
+    for (const page of undo.pages) if (!goesAway(page)) await pageBack(own.ofKind(page.kind), page)
     for (const page of undo.pages) {
-      if (going.includes(page)) continue
-      if (await pageBack(own.ofKind(page.kind), page))
-        notBack.push({ name: page.name, what: 'draft' })
+      if (!page.staysDraft) continue
+      const repo = own.ofKind(page.kind)
+      await repo.unpublish(page.key, null)
+      if (page.kind !== 'document') continue
+      // A page that comes back has its name again, so this one takes a free one.
+      const { names } = await repo.namesArriving([
+        {
+          key: page.key,
+          parentKey: page.doc?.parentKey ?? null,
+          names: await repo.names(page.key),
+        },
+      ])
+      const free = names.get(page.key)
+      if (free) await repo.rename(page.key, free)
     }
+    await unscheduleDrafts(own, undo)
     for (const { parentKey, before } of undo.orders) await sortBack(own, parentKey, before)
     return { key: opened.key, name: opened.name, notBack }
   } catch (error) {
@@ -746,8 +899,8 @@ export async function undoInWorkspace(
   }
 }
 
-/** One page as it was, in the workspace; answers whether it had a draft that is not held. */
-async function pageBack(own: DocumentRepository, page: UndoPage): Promise<boolean> {
+/** One page as it was, in the workspace: live, a draft on top of that is not held. */
+async function pageBack(own: DocumentRepository, page: UndoPage): Promise<void> {
   const { key, backTo, remake } = page
   const live = liveOf(page.before)
   if (remake) {
@@ -755,7 +908,7 @@ async function pageBack(own: DocumentRepository, page: UndoPage): Promise<boolea
     const down = page.before.flatMap((s) => (s.eventId === null && s.culture ? [s.culture] : []))
     if (live.length === 0) await own.arrivesDown(key)
     else if (down.length > 0) await own.arrivesDown(key, down)
-    return false
+    return
   }
   if (backTo)
     await own.move(key, backTo.parentKey, {
@@ -769,8 +922,7 @@ async function pageBack(own: DocumentRepository, page: UndoPage): Promise<boolea
     if (plan && (plan.shared || plan.cultures.length > 0))
       await own.rollback(String(eventId), { scope })
   }
-  const changed = page.row.beforeEventId !== page.row.eventId || !sameValue(live, liveOf(page.now))
-  if (changed) {
+  if (isChanged(page)) {
     for (const { eventId, cultures } of versionsBefore(page)) await bring(eventId, cultures)
     const still = new Set(live.map((s) => s.languageId))
     const extra = liveOf(page.now).filter((s) => !still.has(s.languageId))
@@ -778,8 +930,4 @@ async function pageBack(own: DocumentRepository, page: UndoPage): Promise<boolea
     if (extra.length > 0) await own.unpublish(key, live.length > 0 ? culturesOf(extra) : null)
   }
   if (page.access) await own.setWorkspaceAccess(key, page.access.before)
-  const draft = page.row.beforeEventId
-  if (!changed || live.length === 0 || draft === null) return false
-  const left = await own.rollbackPlan(String(draft), { exact: true })
-  return left !== undefined && (left.shared || left.cultures.length > 0)
 }

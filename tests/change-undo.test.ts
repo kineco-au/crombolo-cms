@@ -6,6 +6,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
+import { DocumentPermissions, ElementPermissions } from '@crombolo/core'
 import {
   ContentTypeRepository,
   DocumentRepository,
@@ -38,6 +39,15 @@ export const ${alias} = pageType({
     return [${alias}]
   },
   properties: { body: { type: textarea, name: 'Body' } },
+})
+`
+
+const QUOTE = `import { blockType, textstring } from '@crombolo/crombolo/schema'
+
+export const quote = blockType({
+  name: 'Quote',
+  allowInLibrary: true,
+  properties: { body: { type: textstring, name: 'Body' } },
 })
 `
 
@@ -80,6 +90,7 @@ async function site(options: { workspaceOnly?: boolean; workflow?: boolean } = {
     'components/content-types/policy.tsx': 'export default () => <main />\n',
     'components/content-types/note.type.ts': pageType('note', 'Note'),
     'components/content-types/note.tsx': 'export default () => <main />\n',
+    'components/content-types/quote.type.ts': QUOTE,
     ...(options.workflow ? { 'components/workflows/signOff.ts': WORKFLOW } : {}),
   })
   const admin = await signedInServer({
@@ -249,6 +260,8 @@ async function site(options: { workspaceOnly?: boolean; workflow?: boolean } = {
   const sale = () => existsSync(join(root, 'css', 'sale.css'))
   return {
     admin,
+    documents,
+    nodes,
     types,
     editorGroup,
     person,
@@ -273,6 +286,7 @@ type Site = Awaited<ReturnType<typeof site>>
 interface Preview {
   name: string
   items: Array<{ name: string; becomes: string }>
+  notBack: Array<{ name: string; what: string }>
   covered: Array<{ workflow: string; items: string[] }>
   inWorkspace: boolean
   mayChoose: boolean
@@ -602,4 +616,320 @@ describe(`story 833: undoing a change (${dialectUnderTest})`, () => {
     await s.ok(await s.undo(who, change))
     expect(await s.bodyOf(home)).toEqual({ body: 'Home first', live: true })
   })
+})
+
+describe(`story 840: what an undo leaves (${dialectUnderTest})`, () => {
+  interface Undone {
+    revertId: string | null
+    undoWorkspace?: { key: string }
+    notBack: Array<{ name: string; what: string }>
+    drafts: Array<{ key: string; name: string }>
+  }
+  const without = (s: Site, ...verbs: string[]) => ({
+    ...CODE,
+    permissions: s.editorGroup.permissions.filter((p) => !verbs.includes(p)),
+  })
+  const becomes = (preview: Preview) => preview.items.map((i) => [i.name, i.becomes])
+  const undone = async (s: Site, who: Harness, id: string, body = {}) =>
+    (await (await s.ok(await s.undo(who, id, body))).json()) as Undone
+  const nameOf = async (s: Site, key: string) => (await s.nodes.byKey(key))?.text
+
+  test('who may not delete leaves the pages it made as drafts, and it can be undone in its turn', async () => {
+    const s = await site()
+    const who = await s.person('nodelete', without(s, DocumentPermissions.Delete))
+    const [home] = (await s.live({ name: 'Home' })) as [string]
+    const space = await s.workspace(s.admin, 'Sale')
+    await s.edit(s.admin, home, 'Home', 'Sale on', space)
+    const offers = await s.make(s.admin, 'Offers', { workspace: space })
+    const deals = await s.make(s.admin, 'Deals', { parent: offers, workspace: space })
+    const change = await s.publish(s.admin, space)
+    // Someone who may delete is shown, and gets, the recycle bin.
+    expect(becomes(await s.admin.json<Preview>(`${CHANGES}/${change}/revert`))).toContainEqual([
+      'Offers',
+      'bin',
+    ])
+    expect(await who.json(`${CHANGES}/${change}?undo=true`)).toMatchObject({ mayUndo: true })
+    expect(becomes(await who.json<Preview>(`${CHANGES}/${change}/revert`)).sort()).toEqual([
+      ['Deals', 'unpublished'],
+      ['Home', 'back'],
+      ['Offers', 'unpublished'],
+    ])
+    const done = await undone(s, who, change)
+    expect(done.drafts.map((d) => d.name)).toEqual(['Offers', 'Deals'])
+    expect(await s.bodyOf(home)).toEqual({ body: 'Home first', live: true })
+    expect(await s.bodyOf(offers)).toEqual({ body: 'Offers first', live: false })
+    expect(await s.bodyOf(deals)).toEqual({ body: 'Deals first', live: false })
+    expect(await s.parentOf(deals)).toBe(offers)
+    const said = await who.json<{ undone: { drafts: string[] } }>(`${CHANGES}/${change}`)
+    expect(said.undone.drafts.sort()).toEqual([offers, deals].sort())
+    await s.ok(await s.undo(who, done.revertId as string))
+    expect(await s.bodyOf(offers)).toEqual({ body: 'Offers first', live: true })
+    expect(await s.bodyOf(deals)).toEqual({ body: 'Deals first', live: true })
+  })
+
+  test('without Unpublish it is refused as before, and nothing else is gained', async () => {
+    const s = await site()
+    const neither = await s.person(
+      'neither',
+      without(s, DocumentPermissions.Delete, DocumentPermissions.Unpublish),
+    )
+    const noDelete = await s.person('nodelete', without(s, DocumentPermissions.Delete))
+    const english = await s.person('elsewhere', {
+      ...without(s, DocumentPermissions.Delete),
+      startNodes: {
+        ...s.editorGroup.startNodes,
+        document: { root: false, key: (await s.live({ name: 'Corner' }))[0] as string },
+      },
+    })
+    const space = await s.workspace(s.admin, 'Offers')
+    const offers = await s.make(s.admin, 'Offers', { workspace: space })
+    const change = await s.publish(s.admin, space)
+    for (const who of [neither, english]) {
+      const refused = await s.undo(who, change)
+      expect(refused.status).toBe(403)
+      expect((await who.call(`${CHANGES}/${change}/revert`)).status).toBe(403)
+    }
+    expect(
+      ((await (await s.undo(neither, change)).json()) as { refusals: string[] }).refusals,
+    ).toEqual(['You may not trash the page "Offers".'])
+    expect(await s.bodyOf(offers)).toEqual({ body: 'Offers first', live: true })
+    // Undoing a delete puts a page out of the bin: undone in its turn, it still asks Delete.
+    const bin = await s.workspace(s.admin, 'Tidy')
+    await s.ok(
+      await s.call(s.admin, 'PUT', `${V1}/document/${offers}/move-to-recycle-bin`, {}, bin),
+    )
+    const tidy = await s.publish(s.admin, bin)
+    const back = await undone(s, s.admin, tidy)
+    expect((await s.undo(noDelete, back.revertId as string)).status).toBe(403)
+    expect(await s.bodyOf(offers)).toEqual({ body: 'Offers first', live: true })
+  })
+
+  test('each page on its own rights, one above a draft staying with it', async () => {
+    const s = await site()
+    const space = await s.workspace(s.admin, 'Offers')
+    const top = await s.make(s.admin, 'Top', { workspace: space })
+    const kept = await s.make(s.admin, 'Kept', { parent: top, workspace: space })
+    const other = await s.make(s.admin, 'Other', { parent: top, workspace: space })
+    const lone = await s.make(s.admin, 'Lone', { workspace: space })
+    const change = await s.publish(s.admin, space)
+    const who = await s.person('some', {
+      ...CODE,
+      granular: s.editorGroup.permissions
+        .filter((p) => p !== DocumentPermissions.Delete)
+        .map((permission) => ({ key: kept, permission, context: 'Document' })),
+    })
+    expect(
+      new Map(
+        becomes(await who.json<Preview>(`${CHANGES}/${change}/revert`)) as [string, string][],
+      ),
+    ).toEqual(
+      new Map([
+        ['Top', 'unpublished'],
+        ['Kept', 'unpublished'],
+        ['Other', 'bin'],
+        ['Lone', 'bin'],
+      ]),
+    )
+    await undone(s, who, change)
+    expect(await s.parentOf(kept)).toBe(top)
+    expect(await s.bodyOf(top)).toEqual({ body: 'Top first', live: false })
+    expect(await s.parentOf(other)).toBe('bin')
+    expect(await s.parentOf(lone)).toBe('bin')
+  })
+
+  test('edited or added to since, it is in the way, and nothing newer goes', async () => {
+    const s = await site()
+    const who = await s.person('nodelete', without(s, DocumentPermissions.Delete))
+    const space = await s.workspace(s.admin, 'Offers')
+    const offers = await s.make(s.admin, 'Offers', { workspace: space })
+    const change = await s.publish(s.admin, space)
+    const [late] = (await s.live({ name: 'Late', parent: offers })) as [string]
+    const inTheWay = async (id: string) =>
+      (await who.json<Preview>(`${CHANGES}/${id}/revert`)).inTheWay.map((r) => r.name)
+    expect(await inTheWay(change)).toEqual(['Offers'])
+    expect((await s.undo(who, change)).status).toBe(409)
+    expect((await s.undo(who, change, { inWorkspace: true })).status).toBe(409)
+    expect(await s.bodyOf(late)).toEqual({ body: 'Late first', live: true })
+
+    const second = await s.workspace(s.admin, 'News')
+    const news = await s.make(s.admin, 'News', { workspace: second })
+    const made = await s.publish(s.admin, second)
+    const third = await s.workspace(s.admin, 'More news')
+    await s.edit(s.admin, news, 'News', 'Newer', third)
+    await s.publish(s.admin, third)
+    expect(await inTheWay(made)).toEqual(['News'])
+    expect((await s.undo(who, made)).status).toBe(409)
+    expect(await s.bodyOf(news)).toEqual({ body: 'Newer', live: true })
+  })
+
+  for (const workspaceOnly of [false, true])
+    test(`a page that comes back keeps its name, and the draft takes another ${workspaceOnly ? 'in a workspace' : 'at once'}`, async () => {
+      const s = await site({ workspaceOnly })
+      const who = await s.person('nodelete', without(s, DocumentPermissions.Delete))
+      const [old] = (await s.live({ name: 'Offers' })) as [string]
+      const space = await s.workspace(s.admin, 'New offers')
+      await s.ok(
+        await s.call(s.admin, 'PUT', `${V1}/document/${old}/move-to-recycle-bin`, {}, space),
+      )
+      const made = await s.make(s.admin, 'Offers', { workspace: space })
+      const change = await s.publish(s.admin, space)
+      // Who may not delete either page can't undo the delete either.
+      const refused = await s.undo(who, change)
+      expect(refused.status).toBe(403)
+      const mover = await s.person('atnew', {
+        ...CODE,
+        granular: s.editorGroup.permissions
+          .filter((p) => p !== DocumentPermissions.Delete)
+          .map((permission) => ({ key: made, permission, context: 'Document' })),
+      })
+      const done = await undone(s, mover, change)
+      if (workspaceOnly) {
+        expect(await s.bodyOf(made)).toMatchObject({ live: true })
+        await s.publish(mover, done.undoWorkspace?.key as string)
+      }
+      expect(await nameOf(s, old)).toBe('Offers')
+      expect(await s.bodyOf(old)).toEqual({ body: 'Offers first', live: true })
+      expect(await nameOf(s, made)).toBe('Offers (1)')
+      expect(await s.bodyOf(made)).toEqual({ body: 'Offers first', live: false })
+    })
+
+  test('a page of a type the change made has nothing to stay as, so it is refused', async () => {
+    const s = await site()
+    const who = await s.person('nodelete', without(s, DocumentPermissions.Delete))
+    const note = (await s.types.byAlias('note'))?.key as string
+    const own = await s.admin.json<Record<string, unknown>>(`${V1}/document-type/${note}`)
+    const space = await s.workspace(s.admin, 'Events')
+    const event = crypto.randomUUID()
+    await s.ok(
+      await s.call(
+        s.admin,
+        'POST',
+        `${V1}/document-type`,
+        {
+          ...own,
+          id: event,
+          alias: 'event',
+          name: 'Event',
+          properties: [],
+          containers: [],
+          allowedTemplates: [],
+          defaultTemplate: null,
+        },
+        space,
+      ),
+      201,
+    )
+    const change = await (async () => {
+      await s.ok(
+        await s.call(
+          s.admin,
+          'POST',
+          `${V1}/document`,
+          {
+            documentType: { id: event },
+            template: null,
+            parent: null,
+            values: [],
+            variants: [{ culture: null, segment: null, name: 'Party' }],
+          },
+          space,
+        ),
+        201,
+      )
+      return s.publish(s.admin, space)
+    })()
+    const refused = await s.undo(who, change)
+    expect(refused.status).toBe(403)
+    expect(await refused.json()).toMatchObject({
+      refusals: ['You may not trash the page "Party".'],
+    })
+  })
+
+  test('a Library item it made stays as a draft too, and media asks what it did', async () => {
+    const s = await site()
+    const who = await s.person('nodelete', without(s, ElementPermissions.Delete))
+    const space = await s.workspace(s.admin, 'Quotes')
+    const made = await s.ok(
+      await s.call(
+        s.admin,
+        'POST',
+        `${V1}/element`,
+        {
+          documentType: { id: (await s.types.byAlias('quote'))?.key },
+          parent: null,
+          values: [{ alias: 'body', culture: null, segment: null, value: 'Hello' }],
+          variants: [{ culture: null, segment: null, name: 'Greeting' }],
+        },
+        space,
+      ),
+      201,
+    )
+    const key = made.headers.get('umb-generated-resource') as string
+    const change = await s.publish(s.admin, space)
+    expect(becomes(await who.json<Preview>(`${CHANGES}/${change}/revert`))).toEqual([
+      ['Greeting', 'unpublished'],
+    ])
+    await undone(s, who, change)
+    const item = await s.admin.json<{ isTrashed: boolean; variants: Array<{ state: string }> }>(
+      `${V1}/element/${key}`,
+    )
+    expect(item.isTrashed).toBe(false)
+    expect(item.variants[0]?.state).toBe('Draft')
+  })
+
+  for (const inWorkspace of [false, true])
+    test(`a schedule and a draft are named before as they are after ${inWorkspace ? 'in a workspace' : 'at once'}`, async () => {
+      const s = await site()
+      const who = await s.person('nodelete', without(s, DocumentPermissions.Delete))
+      const [home, about, plain] = (await s.live(
+        { name: 'Home' },
+        { name: 'About' },
+        { name: 'Plain' },
+      )) as [string, string, string]
+      // A draft on top of what is live, saved straight in Main.
+      await s.ok(
+        await s.call(s.admin, 'PUT', `${V1}/document/${about}`, {
+          template: null,
+          values: [{ alias: 'body', culture: null, segment: null, value: 'About, half done' }],
+          variants: [{ culture: null, segment: null, name: 'About' }],
+        }),
+      )
+      const space = await s.workspace(s.admin, 'Sale')
+      const own = new DocumentRepository(s.admin.server.db).inWorkspace(
+        Number(
+          (
+            await s.admin.server.db.q
+              .selectFrom('workspace')
+              .select('id')
+              .where('key', '=', space)
+              .executeTakeFirstOrThrow()
+          ).id,
+        ),
+      )
+      await s.edit(s.admin, home, 'Home', 'Sale on', space)
+      await s.edit(s.admin, about, 'About', 'About the sale', space)
+      await s.edit(s.admin, plain, 'Plain', 'Plain sale', space)
+      const offers = await s.make(s.admin, 'Offers', { workspace: space })
+      const soon = new Date(Date.now() + 86_400_000)
+      await own.setSchedule(home, [{ culture: null, publishTime: null, unpublishTime: soon }])
+      await own.setSchedule(offers, [{ culture: null, publishTime: soon, unpublishTime: null }])
+      const change = await s.publish(s.admin, space)
+      expect(await s.documents.schedules(offers)).toHaveLength(1)
+      const asked = inWorkspace ? '?inWorkspace=true' : ''
+      const before = await who.json<Preview>(`${CHANGES}/${change}/revert${asked}`)
+      expect(before.notBack).toEqual([
+        { name: 'Home', what: 'schedule' },
+        ...(inWorkspace ? [{ name: 'About', what: 'draft' }] : []),
+      ])
+      const done = await undone(s, who, change, { inWorkspace })
+      expect(done.notBack).toEqual(before.notBack)
+      expect(done.drafts).toEqual([{ key: offers, name: 'Offers' }])
+      if (inWorkspace) await s.publish(who, done.undoWorkspace?.key as string)
+      expect(await s.documents.schedules(offers)).toEqual([])
+      expect(await s.bodyOf(offers)).toEqual({ body: 'Offers first', live: false })
+      expect(await s.bodyOf(about)).toEqual({
+        body: inWorkspace ? 'About first' : 'About, half done',
+        live: true,
+      })
+    })
 })

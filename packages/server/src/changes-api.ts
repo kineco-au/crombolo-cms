@@ -33,16 +33,18 @@ import { recordAudit } from './adapters/audit.ts'
 import {
   type ChangeUndo,
   cannotHold,
+  draftsLeft,
   type NotBack,
+  notBackOf,
   placesBack,
   readUndo,
-  schedulesLeft,
   UndoRefused,
   undoAsks,
   undoesCode,
   undoInTheWay,
   undoInWorkspace,
   undoItems,
+  unscheduleDrafts,
 } from './change-undo.ts'
 import { isWorkflowKey } from './definition-tree.ts'
 import { openPageSaid } from './members-remote.ts'
@@ -209,8 +211,23 @@ export function createChangesApi(
     const revert = await changes.revertOf(id)
     if (!revert) return null
     const { by, ...rest } = revert
+    const drafts = await draftsOf(id, revert.id)
     const person = by ? await new UserRepository(db).byKey(by) : undefined
-    return { ...rest, by: by && { key: by, name: person?.name ?? null } }
+    return { ...rest, by: by && { key: by, name: person?.name ?? null }, drafts }
+  }
+
+  /** Story 840: the pages a change made that its undo left as drafts, by key. */
+  async function draftsOf(id: string, revertId: string): Promise<string[]> {
+    const runs = new TransferRunRepository(db)
+    const kept = new Set(
+      (await runs.changes(revertId)).flatMap((row) =>
+        row.action === 'update' ? [normaliseUuid(row.nodeKey)] : [],
+      ),
+    )
+    return (await runs.changes(id)).flatMap((row) => {
+      const key = normaliseUuid(row.nodeKey)
+      return row.action === 'create' && kept.has(key) ? [key] : []
+    })
   }
 
   /** A change with what it holds: its files, and its pages with what each did. */
@@ -284,7 +301,7 @@ export function createChangesApi(
       }
     if (change.status !== 'applied')
       return { no: refused('This change was reverted already.', 409) }
-    const undo = await readUndo(db, change)
+    const undo = await readUndo(db, change, principal)
     if (undo.administratorsOnly && !principal.isAdmin)
       return { no: refused('Only an administrator reverts this change.', 403) }
     return { undo }
@@ -310,7 +327,11 @@ export function createChangesApi(
   }
 
   /** What undoing a change would do, for the person asking: nothing is changed. */
-  async function preview(id: string, principal: Principal): Promise<Response> {
+  async function preview(
+    id: string,
+    principal: Principal,
+    inWorkspace: boolean,
+  ): Promise<Response> {
     const found = await undoable(id, principal)
     if ('no' in found) return found.no
     const { undo } = found
@@ -334,7 +355,7 @@ export function createChangesApi(
       mayChoose: held && !mustHold && !cannot,
       inTheWay: way.rows,
       says,
-      notBack: schedulesLeft(undo),
+      notBack: await notBackOf(db, undo, mustHold || inWorkspace),
     })
   }
 
@@ -349,7 +370,7 @@ export function createChangesApi(
     }
     await audited(undo, principal, client, `, in the workspace "${held.name}"`)
     const { notBack, ...undoWorkspace } = held
-    return json({ revertId: null, undoWorkspace, notBack })
+    return json({ revertId: null, undoWorkspace, notBack, drafts: draftsLeft(undo) })
   }
 
   const audited = (undo: ChangeUndo, principal: Principal, client: Client, also = '') =>
@@ -410,6 +431,7 @@ export function createChangesApi(
     const undo = new MergeUndo()
     let applied: { after(): Promise<void> } | undefined
     let revertId: string
+    let drafts: ReturnType<typeof draftsLeft> = []
     try {
       revertId = await asOne(items.length > 0 && schema !== undefined, async (tx) => {
         const written = new ChangeRepository(tx)
@@ -417,13 +439,14 @@ export function createChangesApi(
         const standing = await written.byId(id)
         if (standing?.status !== 'applied')
           throw new RevertRefused([], 'This change was reverted already.')
-        const undoing = await readUndo(tx, standing)
+        const undoing = await readUndo(tx, standing, principal)
         const now = await placed(undoing, principal, tx)
         if (now.refusals.length > 0) throw new UndoNotAllowed(now.refusals)
         const since = await undoInTheWay(tx, undoing)
         if (now.mustHold || since.changes.length > 0 || since.moved.length > 0)
           throw new RevertRefused(since.rows.map((row) => row.name))
         const places = placesBack(tx, undoing)
+        drafts = draftsLeft(undoing)
         await places.out()
         // Its pages first, through the revert a run has; it refuses where one was edited since.
         let reverting: string
@@ -431,6 +454,7 @@ export function createChangesApi(
           const result = await revertRun(tx, id, {
             mayOpen: mayOpenPage(tx, userActor(principal)),
             binsAgain: true,
+            drafts: new Set(drafts.map((page) => page.key)),
           })
           if (!result.runId) throw new RevertRefused(result.check.outstanding.map((f) => f.message))
           reverting = result.runId
@@ -490,6 +514,7 @@ export function createChangesApi(
         }
 
         await written.items(reverting, await places.rest(reverting))
+        await unscheduleDrafts(new DocumentRepository(tx), undoing)
 
         // A revert put back: the change it reverted stands again (story 472).
         if (change.revertsId) await written.setStatus(change.revertsId, 'applied')
@@ -521,7 +546,8 @@ export function createChangesApi(
     return json({
       revertId,
       ...(reopened ? { workspace: reopened } : {}),
-      notBack: schedulesLeft(reading),
+      notBack: await notBackOf(db, reading, false),
+      drafts,
     })
   }
 
@@ -627,7 +653,13 @@ export function createChangesApi(
       return json({ path, version: item.after, current: now, same: item.after === now })
     }),
     // Story 833: what undoing it would do, what covers it and what is in the way.
-    read(':id/revert', ({ principal }, { id }) => preview(normaliseUuid(id as string), principal)),
+    read(':id/revert', ({ url, principal }, { id }) =>
+      preview(
+        normaliseUuid(id as string),
+        principal,
+        url.searchParams.get('inWorkspace') === 'true',
+      ),
+    ),
     write('POST', ':id/revert', 'content', async ({ request, principal, client }, { id }) => {
       const asked = ((await request.json().catch(() => ({}))) ?? {}) as Record<string, unknown>
       const name = typeof asked.name === 'string' ? asked.name.trim() : ''

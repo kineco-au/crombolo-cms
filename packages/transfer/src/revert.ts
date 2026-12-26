@@ -90,6 +90,8 @@ export interface RevertOptions {
   alongside?: readonly string[]
   /** Story 833: a page it takes out of the bin is recorded so, and goes back there when this is reverted. */
   binsAgain?: boolean
+  /** Story 840: pages it made that are taken down and stay as drafts, not put in the recycle bin. */
+  drafts?: ReadonlySet<string>
 }
 
 export interface RevertPlan {
@@ -98,9 +100,10 @@ export interface RevertPlan {
   /**
    * `restore` puts values and published state back, `recycle` removes what the
    * run created, and `unrecycle` brings back what a *reverted* run recycled —
-   * which is what makes a revert revertible in its own right.
+   * which is what makes a revert revertible in its own right. `unpublish` leaves
+   * what it created as a draft.
    */
-  action: 'restore' | 'recycle' | 'unrecycle' | 'skip' | 'gone' | 'remove' | 'keep'
+  action: 'restore' | 'recycle' | 'unrecycle' | 'skip' | 'gone' | 'remove' | 'keep' | 'unpublish'
   resolution: RevertResolution | undefined
 }
 
@@ -339,7 +342,13 @@ export async function checkRevert(
       key: change.nodeKey,
       name,
       action:
-        created || unrecycled ? 'recycle' : change.action === 'recycle' ? 'unrecycle' : 'restore',
+        created && options.drafts?.has(normaliseUuid(change.nodeKey))
+          ? 'unpublish'
+          : created || unrecycled
+            ? 'recycle'
+            : change.action === 'recycle'
+              ? 'unrecycle'
+              : 'restore',
       resolution,
     })
   }
@@ -569,6 +578,8 @@ export async function revertRun(
 
       const restored: string[] = []
       const recycled: string[] = []
+      const stays = (change: TransferChange) =>
+        change.action === 'create' && options.drafts?.has(normaliseUuid(change.nodeKey)) === true
 
       // Where each node stands *now*, before this revert touches it, so the
       // revert records its own "before" and can itself be reverted.
@@ -677,6 +688,10 @@ export async function revertRun(
         if (change.action !== 'create' && change.action !== 'unrecycle') continue
         const node = await repo(change.kind).nodes.byKey(change.nodeKey)
         if (!node || node.trashed) continue
+        if (stays(change)) {
+          await repo(change.kind).unpublish(change.nodeKey, null)
+          continue
+        }
         // A blueprint has no bin: it goes for good (story 616).
         if (change.kind === 'blueprint') await repo(change.kind).delete(change.nodeKey)
         else await repo(change.kind).moveToRecycleBin(change.nodeKey, { accessChecked: true })
@@ -686,7 +701,8 @@ export async function revertRun(
       // Story 739: a name it brings back that a page made since has is a free one instead.
       const pages = repo('document')
       const back: Arrival[] = []
-      for (const change of todo) {
+      // One left as a draft comes last, so it is the one to give its name up.
+      for (const change of [...todo.filter((c) => !stays(c)), ...todo.filter(stays)]) {
         const node = change.kind === 'document' && (await pages.nodes.byKey(change.nodeKey))
         if (!node || node.trashed) continue
         const was = calledBefore.get(change.nodeKey) ?? []
@@ -695,7 +711,7 @@ export async function revertRun(
           key: node.key,
           parentKey: above?.key ?? null,
           names: await pages.names(node.key),
-          ...(byKey.get(change.nodeKey)?.trashed
+          ...(byKey.get(change.nodeKey)?.trashed || stays(change)
             ? {}
             : { gave: (n: Named) => nameIn(was, n.culture) !== n.name }),
         })
