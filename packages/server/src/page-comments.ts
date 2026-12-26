@@ -964,7 +964,7 @@ export function createPageComments({ db, repository, canSend, itemsIn }: PageCom
           thread: item.threadId,
           reason: item.reason,
           item: item.item,
-          page: item.page,
+          page: item.item ? { key: item.item.key, name: item.item.name } : item.page,
           workspace: item.workspace ? { key: item.workspace.key, name: item.workspace.name } : null,
           property: item.property,
           culture: item.culture,

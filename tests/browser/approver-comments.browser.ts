@@ -109,7 +109,7 @@ test('an approver answers in the panel while it waits, and the merge is in Histo
     })
     expect(sent.status(), await sent.text()).toBe(201)
 
-    // The request counts the page's comments, which open it with the panel beside it.
+    // The request counts the page's comments, which open the panel beside it at their thread.
     await page.goto('/crombolo/section/inbox/view/items?kind=approval')
     await settle(page)
     await page.locator('crombolo-inbox .row').filter({ hasText: WORKSPACE }).click()
@@ -120,7 +120,8 @@ test('an approver answers in the panel while it waits, and the merge is in Histo
     await expect(panel).toContainText('Is 7 right for Sundays too?', { timeout: 30_000 })
 
     // One thread, one reply field, answered while the workspace is read only.
-    await panel.getByRole('button', { name: 'The page' }).click()
+    await expect(panel.getByRole('button', { name: NAME })).toHaveAttribute('aria-expanded', 'true')
+    await expect(review.getByRole('heading', { name: WORKSPACE })).toBeVisible()
     const reply = panel.locator('li crombolo-comment-composer')
     await expect(reply).toHaveCount(1)
     // The panel may draw its threads again as it settles, taking the field with it: typed again.

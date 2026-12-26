@@ -120,7 +120,7 @@ test('an item marked rejected holds Approve back, and sending back carries the m
     await group.getByRole('button', { name: 'Compare' }).click()
     await expect(group.locator('crombolo-change-cards')).toBeVisible({ timeout: 30_000 })
 
-    // Rejected with a note: Approve is held back, and says why.
+    // Rejected, why is said in the Comments panel, and Approve is held back.
     const marks = group.getByRole('group', { name: NAME })
     await marks.getByRole('button', { name: 'Reject' }).click()
     await expect(marks.getByRole('button', { name: 'Reject' })).toHaveAttribute(
@@ -128,9 +128,13 @@ test('an item marked rejected holds Approve back, and sending back carries the m
       'true',
       { timeout: 30_000 },
     )
-    const note = group.getByLabel('Note')
-    await note.fill('Open until 8 on Fridays.')
-    await note.press('Tab')
+    const panel = page.locator('crombolo-comments-panel')
+    const why = panel.locator('crombolo-comment-composer.item')
+    await why.locator('textarea').fill('Open until 8 on Fridays.')
+    await why.getByRole('button', { name: 'Comment' }).click()
+    await expect(panel.locator('li')).toContainText('Open until 8 on Fridays.', { timeout: 30_000 })
+    await expect(panel.getByRole('button', { name: 'Resolve', exact: true })).toHaveCount(0)
+    await expect(group.getByRole('button', { name: `1 comment on ${NAME}` })).toBeVisible()
     await expect(review.getByRole('status')).toContainText(
       '1 rejected: the whole workspace goes back',
     )
@@ -146,7 +150,7 @@ test('an item marked rejected holds Approve back, and sending back carries the m
         .getByRole('button', { name: 'Reject' }),
     ).toHaveAttribute('aria-pressed', 'true', { timeout: 30_000 })
 
-    // Sent back: the owner's Sent back view lists the item, rejected, with the note.
+    // Sent back: the owner's Sent back view lists the item, rejected, with its count of comments.
     await page
       .locator('crombolo-workspace-review')
       .getByRole('button', { name: 'Send back' })
@@ -165,12 +169,17 @@ test('an item marked rejected holds Approve back, and sending back carries the m
     await page.goto(`/crombolo/section/content/workspaces?workspace=${workspace}&view=request`)
     const view = page.locator('crombolo-workspace-request')
     await expect(view.getByRole('heading', { name: 'Sent back' })).toBeVisible({ timeout: 30_000 })
-    // Story 697: the item's row says it was rejected, and the next its note and Undo change.
+    // Story 697: the item's row says it was rejected, and the next its comments and Undo change.
     const row = view.getByRole('row').filter({ hasText: NAME })
     await expect(row).toContainText('✕ Rejected')
-    const why = view.locator('tr.rejection').filter({ hasText: 'Open until 8 on Fridays.' })
-    await expect(why).toBeVisible()
-    await expect(why.getByRole('button', { name: 'Undo change' })).toBeVisible()
+    const under = view.locator('tr.rejection').filter({ hasText: '1 comment' })
+    await expect(under.getByRole('button', { name: 'Undo change' })).toBeVisible()
+    await under.getByRole('button', { name: `1 comment on ${NAME}` }).click()
+    await expect(panel).toContainText('Open until 8 on Fridays.')
+    const reply = panel.locator('li crombolo-comment-composer')
+    await reply.locator('textarea').fill('Until 8 it is.')
+    await reply.getByRole('button', { name: 'Reply' }).click()
+    await expect(under).toContainText('2 comments', { timeout: 30_000 })
   } finally {
     await page.request.delete(`${APPROVALS}/workflows/${alias}`, {
       data: { accept: ['workflow-requests-withdrawn'] },

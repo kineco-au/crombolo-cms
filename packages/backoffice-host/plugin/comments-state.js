@@ -185,7 +185,10 @@ class CommentsState extends EventTarget {
     const thread = this.listed.find((t) => t.id === picked)
     const fresh = new Set((thread?.comments ?? []).filter((c) => c.unread).map((c) => c.id))
     this.#set({ picked, fresh })
-    if (this.picked) commentsApi('POST', '/read', { thread: id }).catch(() => {})
+    if (this.picked)
+      commentsApi('POST', '/read', { thread: id })
+        .then(() => fresh.size > 0 && this.#loadTalk())
+        .catch(() => {})
   }
 
   /** Story 675: opens the panel beside a page, now or once it is open. */

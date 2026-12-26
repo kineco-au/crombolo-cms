@@ -191,9 +191,11 @@ test('rejected, it goes back, and the sender undoes every change to the type', a
     const review = await openRequest(page, workspace.name)
     const card = review.getByRole('region', { name: 'To accept' })
     await card.getByRole('group', { name: title }).getByRole('button', { name: 'Reject' }).click()
-    const note = card.getByLabel('Note')
-    await note.fill('The menus still show it.')
-    await note.press('Tab')
+    const panel = page.locator('crombolo-comments-panel')
+    const why = panel.locator('crombolo-comment-composer.item')
+    await why.locator('textarea').fill('The menus still show it.')
+    await why.getByRole('button', { name: 'Comment' }).click()
+    await expect(panel.locator('li')).toContainText('The menus still show it.', { timeout: 30_000 })
     await expect(review.getByRole('status')).toHaveText(
       '1 rejected: the whole workspace goes back',
       { timeout: 30_000 },
@@ -207,7 +209,8 @@ test('rejected, it goes back, and the sender undoes every change to the type', a
       .locator('crombolo-workspace-request')
       .getByRole('region', { name: 'To accept' })
     await expect(back).toContainText('Rejected', { timeout: 30_000 })
-    await expect(back).toContainText('The menus still show it.')
+    await back.getByRole('button', { name: `1 comment on ${title}` }).click()
+    await expect(panel).toContainText('The menus still show it.')
     await back.getByRole('button', { name: 'Undo change' }).click()
     const asks = page.locator('umb-confirm-modal')
     await expect(asks).toContainText(`Undo every change to ${type}?`)

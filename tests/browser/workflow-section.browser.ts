@@ -367,9 +367,9 @@ async function madeUp(page: Page) {
       },
     })
   })
-  await page.route('**/api/comments/counts', (route) =>
+  await page.route('**/api/comments/workspace', (route) =>
     route.request().headers()['crombolo-workspace'] === 'w1'
-      ? route.fulfill({ json: { pages: {} } })
+      ? route.fulfill({ json: { mayReply: true, open: 0, threads: [], rejected: [] } })
       : route.fallback(),
   )
   await page.route('**/api/approvals/workspace/a1', (route) =>

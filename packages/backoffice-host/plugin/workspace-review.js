@@ -212,8 +212,8 @@ export class CromboloWorkspaceReview extends LitElement {
               : nothing
           }
         </span>
-        <span class="what">${row.what}</span>
         ${talkLink(itemIn(row))}
+        <span class="what">${row.what}</span>
         <button type="button" class="link" aria-expanded=${open ? 'true' : 'false'} @click=${() => this.#compare(row)}>
           ${W.compare}
         </button>

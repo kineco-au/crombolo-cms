@@ -123,7 +123,7 @@ test('reviewed inside the workspace, then its owner finds the rejection on the p
     await expect(bar).toContainText('Editorial review', { timeout: 30_000 })
     await expect(bar).toContainText('0 of 1 marked')
 
-    // Rejected there, with a note: the tally and the tree say so.
+    // Rejected there, and why said beside the page: the tally and the tree say so.
     await bar.getByRole('button', { name: 'Reject' }).click()
     // The bar's marks are uui-buttons: the pressed state is on the element, not its inner button.
     await expect(bar.locator('uui-button[label="Reject"]')).toHaveAttribute(
@@ -132,9 +132,15 @@ test('reviewed inside the workspace, then its owner finds the rejection on the p
       { timeout: 30_000 },
     )
     await expect(bar).toContainText('1 of 1 marked, 1 rejected')
-    const note = bar.getByLabel('Note')
-    await note.fill('Keep it up until 6 January.')
-    await note.press('Tab')
+    const comments = page.locator('crombolo-comments-panel')
+    const why = comments.locator('crombolo-comment-composer.item')
+    await why.locator('textarea').fill('Keep it up until 6 January.')
+    await why.getByRole('button', { name: 'Comment' }).click()
+    await expect(comments.locator('li')).toContainText('Keep it up until 6 January.', {
+      timeout: 30_000,
+    })
+    await expect(comments.locator('li')).toContainText('Rejected')
+    await expect(bar).toContainText('1 comment')
     await showInTree(page, NAME)
     await expect(page.getByRole('img', { name: `Rejected in ${WORKSPACE}` }).first()).toBeVisible({
       timeout: 30_000,
@@ -169,7 +175,8 @@ test('reviewed inside the workspace, then its owner finds the rejection on the p
     const line = page.locator('crombolo-rejected-line')
     await expect(line).toContainText('Rejected', { timeout: 30_000 })
     await expect(line).toContainText('Editorial review')
-    await expect(line).toContainText('Keep it up until 6 January.')
+    await line.getByRole('button', { name: '1 comment' }).click()
+    await expect(comments).toContainText('Keep it up until 6 January.', { timeout: 30_000 })
     await expect(line.getByRole('button', { name: 'Undo change' })).toBeEnabled()
 
     // The Changes list, filtered: the row's mark, and its box with Back to the request.
@@ -189,7 +196,7 @@ test('reviewed inside the workspace, then its owner finds the rejection on the p
     await expect(row).toContainText('Editorial review')
     await row.click()
     const chosen = panel.locator('crombolo-workspace-changes main')
-    await expect(chosen).toContainText('Keep it up until 6 January.')
+    await expect(chosen.getByRole('button', { name: '1 comment' })).toBeVisible()
     await expect(chosen.getByRole('button', { name: 'Back to the request' })).toBeVisible()
   } finally {
     await page.request.delete(`${APPROVALS}/workflows/${alias}`, {

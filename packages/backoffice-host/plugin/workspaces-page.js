@@ -1833,6 +1833,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     }
     .chips {
       display: flex;
+      align-items: center;
       flex-wrap: wrap;
       gap: var(--uui-size-space-2);
     }
