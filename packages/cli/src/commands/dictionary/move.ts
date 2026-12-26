@@ -1,12 +1,9 @@
-import { DictionaryRepository } from '@crombolo/data'
-import { bootstrapDatabase } from '@crombolo/server'
+import { moveDictionaryItem } from '@crombolo/server/content-commands'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
-import { CliError } from '../../errors.ts'
 import { acceptFlag } from '../../support/accept.ts'
-import { changeDictionaryItem } from '../../support/dictionary.ts'
+import { askedHere } from '../../support/asked.ts'
 import { dryRun } from '../../support/flags.ts'
-import { siteConfig } from '../../support/site.ts'
 
 /** A dictionary item moved under another, or to the top, with what is below it (story 591). */
 export default class DictionaryMove extends BaseCommand {
@@ -49,33 +46,18 @@ export default class DictionaryMove extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(DictionaryMove)
-    const parent = flags.parent ? await this.parentNamed(flags.parent) : null
     const dry = flags['dry-run']
-    let same = false
-    const { item } = await changeDictionaryItem(args.name, { dryRun: dry }, async (repo, item) => {
-      same = item.parentKey === (parent?.key ?? null)
-      return {
-        result: same ? 'Success' : await repo.move(item.key, parent?.key ?? null),
-        value: undefined,
-      }
+    const { key, parent, same, changed } = await moveDictionaryItem(askedHere(), {
+      name: args.name,
+      parent: flags.parent,
+      dryRun: dry,
     })
-    if (dry || same) this.changedNothing = true
-    this.auditKey = item.key
-    const where = parent ? `under ${parent.name}` : 'to the top'
+    this.changedNothing = !changed
+    this.auditKey = key
+    const did = `${dry ? 'would move' : 'moved'} ${args.name} ${parent === null ? 'to the top' : `under ${parent}`}`
     this.say(
-      `  ${same ? `${args.name} is already ${parent ? `under ${parent.name}` : 'at the top'}` : `${dry ? 'would move' : 'moved'} ${args.name} ${where}`}`,
+      `  ${same ? `${args.name} is already ${parent === null ? 'at the top' : `under ${parent}`}` : did}`,
     )
-    return { key: item.key, parent: parent?.name ?? null, changed: !dry && !same }
-  }
-
-  private async parentNamed(name: string) {
-    const { db } = await bootstrapDatabase(await siteConfig())
-    try {
-      const found = await new DictionaryRepository(db).byName(name)
-      if (!found) throw new CliError('not_found', `There is no dictionary item ${name}.`)
-      return found
-    } finally {
-      await db.close()
-    }
+    return { key, parent, changed }
   }
 }

@@ -1,7 +1,8 @@
+import { renameDictionaryItem } from '@crombolo/server/content-commands'
 import { Args } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { acceptFlag } from '../../support/accept.ts'
-import { changeDictionaryItem } from '../../support/dictionary.ts'
+import { askedHere } from '../../support/asked.ts'
 import { dryRun } from '../../support/flags.ts'
 
 /** A dictionary item renamed, its translations kept (story 591). */
@@ -36,21 +37,14 @@ export default class DictionaryRename extends BaseCommand {
   async run() {
     const { args, flags } = await this.parse(DictionaryRename)
     const dry = flags['dry-run']
-    const same = args.name === args['new-name']
-    if (dry || same) this.changedNothing = true
-    const { item } = await changeDictionaryItem(
-      args.name,
-      { dryRun: dry || same },
-      async (repo, item) => ({
-        result: await repo.update(item.key, {
-          name: args['new-name'],
-          translations: item.translations,
-        }),
-        value: undefined,
-      }),
-    )
-    this.auditKey = item.key
-    this.say(`  ${dry ? 'would rename' : 'renamed'} ${args.name} to ${args['new-name']}`)
-    return { key: item.key, name: args['new-name'], changed: !dry && !same }
+    const { key, name, changed } = await renameDictionaryItem(askedHere(), {
+      name: args.name,
+      to: args['new-name'],
+      dryRun: dry,
+    })
+    this.changedNothing = !changed
+    this.auditKey = key
+    this.say(`  ${dry ? 'would rename' : 'renamed'} ${args.name} to ${name}`)
+    return { key, name, changed }
   }
 }

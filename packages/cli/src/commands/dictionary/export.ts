@@ -1,16 +1,11 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { DictionaryRepository } from '@crombolo/data'
-import {
-  bootstrapDatabase,
-  dictionaryToUdt,
-  printDictionaryFile,
-  writeDictionaryUdt,
-} from '@crombolo/server'
+import { printDictionaryFile, writeDictionaryUdt } from '@crombolo/server'
+import { exportDictionary } from '@crombolo/server/content-commands'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
+import { askedHere } from '../../support/asked.ts'
 import { here } from '../../support/describe.ts'
-import { siteConfig } from '../../support/site.ts'
 
 /**
  * The dictionary stays in the database, because translators work in
@@ -45,26 +40,17 @@ export default class DictionaryExport extends BaseCommand {
 
   async run() {
     const { flags } = await this.parse(DictionaryExport)
-    const { db } = await bootstrapDatabase(await siteConfig())
-    try {
-      const repo = new DictionaryRepository(db)
-      const named = flags.key ? await repo.byName(flags.key) : undefined
-      const items = await dictionaryToUdt(repo, named?.key ?? flags.key)
-      if (items.length === 0)
-        this.fail('not_found', 'Nothing to export: this site has no dictionary items.')
-      await mkdir(join(flags.out, '..'), { recursive: true })
-      const readable = flags.out.toLowerCase().endsWith('.ts')
-      await writeFile(
-        flags.out,
-        readable ? printDictionaryFile(resolve(flags.out), items) : writeDictionaryUdt(items),
-      )
-      const count = (list: typeof items): number =>
-        list.reduce((total, item) => total + 1 + count(item.children), 0)
-      this.say(`  wrote    ${here(flags.out)}`)
-      this.say(`  items    ${count(items)}`)
-      return { wrote: here(flags.out), items: count(items) }
-    } finally {
-      await db.close()
-    }
+    const { items } = await exportDictionary(askedHere(), { item: flags.key })
+    await mkdir(join(flags.out, '..'), { recursive: true })
+    const readable = flags.out.toLowerCase().endsWith('.ts')
+    await writeFile(
+      flags.out,
+      readable ? printDictionaryFile(resolve(flags.out), items) : writeDictionaryUdt(items),
+    )
+    const count = (list: typeof items): number =>
+      list.reduce((total, item) => total + 1 + count(item.children), 0)
+    this.say(`  wrote    ${here(flags.out)}`)
+    this.say(`  items    ${count(items)}`)
+    return { wrote: here(flags.out), items: count(items) }
   }
 }

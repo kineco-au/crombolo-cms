@@ -1,8 +1,7 @@
-import { DictionaryRepository, LanguageRepository } from '@crombolo/data'
-import { bootstrapDatabase } from '@crombolo/server'
+import { listDictionary } from '@crombolo/server/content-commands'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
-import { siteConfig } from '../../support/site.ts'
+import { askedHere } from '../../support/asked.ts'
 
 export default class DictionaryList extends BaseCommand {
   static override summary = "the dictionary's items and the languages each is in"
@@ -39,34 +38,12 @@ export default class DictionaryList extends BaseCommand {
 
   async run() {
     const { flags } = await this.parse(DictionaryList)
-    const { db } = await bootstrapDatabase(await siteConfig())
-    try {
-      const missing = flags.missing?.toLowerCase()
-      const languages = await new LanguageRepository(db).all()
-      if (missing && !languages.some((l) => l.isoCode.toLowerCase() === missing))
-        this.fail(
-          'refused',
-          `This site has no language ${flags.missing}.`,
-          `It has ${languages.map((l) => l.isoCode).join(', ')}.`,
-        )
-      const all = await new DictionaryRepository(db).all()
-      const names = new Map(all.map((item) => [item.key, item.name]))
-      const items = all
-        .map((item) => ({
-          name: item.name,
-          parent: (item.parentKey && names.get(item.parentKey)) ?? null,
-          languages: item.translations
-            .filter((t) => t.translation.trim() !== '')
-            .map((t) => t.isoCode),
-        }))
-        .filter((item) => !missing || !item.languages.some((l) => l.toLowerCase() === missing))
-      if (items.length === 0)
-        this.say(missing ? `Everything is translated into ${flags.missing}.` : 'No items.')
-      for (const item of items)
-        this.say(`  ${item.name.padEnd(30)} ${item.languages.join(', ') || '(no translations)'}`)
-      return { items }
-    } finally {
-      await db.close()
-    }
+    const { missing } = flags
+    const { items } = await listDictionary(askedHere(), { missing })
+    if (items.length === 0)
+      this.say(missing ? `Everything is translated into ${missing}.` : 'No items.')
+    for (const item of items)
+      this.say(`  ${item.name.padEnd(30)} ${item.languages.join(', ') || '(no translations)'}`)
+    return { items }
   }
 }
