@@ -776,6 +776,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `841` | A tab goes back to Main when its workspace has gone (0.114.0) | should | S | done | — |
 | `851` | A page's history says no draft in a workspace (0.114.0) | could | S | done | 714, 793 |
 | `861` | A language a workspace removes is said before it is published (0.116.0) | must | S | done | — |
+| `866` | A picture that is only in a workspace is shown on its Details (0.116.0) | should | S | done | — |
+| `867` | The History tab in a workspace has no Save button (0.116.0) | could | XS | done | — |
 
 
 ### Epic T — Types and templates

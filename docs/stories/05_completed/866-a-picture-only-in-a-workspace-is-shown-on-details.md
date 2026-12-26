@@ -24,7 +24,7 @@ workspace that has it, kept by no cache, and still a 404 to everyone else.
       workspace's file.
 - [x] The same for each language's file, and in the media list and the picker.
 - [x] To visitors, to members and to someone who may not open that item, it is still a 404, its crops too.
-- [ ] A browser test opens one. No command: it is what a screen shows.
+- [x] A browser test opens one. No command: it is what a screen shows.
 - [x] Release notes say so.
 
 ## Implementation

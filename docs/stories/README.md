@@ -311,8 +311,6 @@ it.
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `715` | A page opened as it was at a version in its history | should | M | backlog | 368, 592, 714 |
 | `835` | The code a workspace needs goes in as it is published | should | XL | ready | — |
-| `866` | A picture that is only in a workspace is shown on its Details (0.116.0) | should | S | ready | — |
-| `867` | The History tab in a workspace has no Save button (0.116.0) | could | XS | ready | — |
 | `878` | A site is connected to Slack | should | L | ready | — |
 | `879` | A person links their Slack account | should | M | backlog | 870, 878 |
 | `880` | Slack says what waits and what went live | should | L | backlog | 878, 879 |

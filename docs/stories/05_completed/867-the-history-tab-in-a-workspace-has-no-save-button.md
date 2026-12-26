@@ -22,7 +22,7 @@ told to go when the tab opens. So a covered page in Main should show the same fa
 - [x] In a workspace, the History tab of a page, a Library item and a media item shows its restore buttons and no saving ones.
 - [x] The same in Main for an item that a workflow covers.
 - [x] Leaving the tab brings the workspace's own buttons back, with unsaved changes kept.
-- [ ] A browser test covers one of each. No command: it is what a screen shows.
+- [x] A browser test covers one of each. No command: it is what a screen shows.
 - [x] Release notes say so.
 
 ## Implementation
