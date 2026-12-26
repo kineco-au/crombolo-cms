@@ -542,6 +542,7 @@ export class UmbWorkspaceSplitViewVariantSelectorElement<
 			<uui-input
 				id="name-input"
 				data-mark="input:entity-name"
+				auto-width
 				placeholder=${this.localize.term('placeholders_entername')}
 				label=${this.localize.term('placeholders_entername')}
 				autocomplete="off"
@@ -819,6 +820,7 @@ export class UmbWorkspaceSplitViewVariantSelectorElement<
 			:host {
 				display: block;
 				min-width: 0;
+				container-type: inline-size;
 			}
 
 			#name-suffix {
@@ -827,8 +829,11 @@ export class UmbWorkspaceSplitViewVariantSelectorElement<
 				border-left: 1px solid var(--uui-color-border);
 			}
 
+			/* With auto-width and the margin the name asks for next to no room and takes all that is left, so what stands
+			   beside it is not squeezed while the name has space. */
 			#name-input {
 				width: 100%;
+				--auto-width-text-margin-right: -100vw;
 			}
 
 			#toggle {
@@ -841,6 +846,7 @@ export class UmbWorkspaceSplitViewVariantSelectorElement<
 				overflow: hidden;
 				text-overflow: ellipsis;
 				min-width: 0;
+				max-width: max(3em, calc(100cqw - 12em));
 				padding-block: var(--uui-size-1);
 			}
 
