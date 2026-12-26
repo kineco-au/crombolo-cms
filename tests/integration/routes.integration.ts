@@ -288,21 +288,29 @@ describe('a site’s routes and middleware, end to end (story 773)', () => {
     expect(unsent.out + unsent.err).toContain(
       'A workflow covers this workspace: send it for approval.',
     )
-    // The address it leaves is asked about as it is sent, as nothing asks at the approval.
-    const stopped = await site.run('workspace', 'send', SPACE)
-    expect(stopped.code).not.toBe(0)
-    expect(stopped.out + stopped.err).toContain('Nothing will answer /api/stock/:bread.')
-    const waiting = await site.json<{ workflows: Array<{ workflow: { alias: string } }> }>(
-      ...['workspace', 'send', SPACE, ...lossy],
-    )
+    // The address it leaves is said as it is sent, and accepted by whoever approves it (story 842).
+    const waiting = await site.json<{
+      workflows: Array<{ workflow: { alias: string } }>
+      toAccept: Array<{ id: string }>
+    }>('workspace', 'send', SPACE)
+    const [leaves] = waiting.toAccept.map(({ id }) => id)
+    expect(leaves).toStartWith('route-removed')
     expect(waiting.workflows.map((w) => w.workflow.alias)).toEqual(['codeReview'])
     expect(await live()).toEqual(before)
 
     site.as(LEE)
     const shown = await site.done('approvals', 'show', SPACE)
-    expect(shown).toMatch(/stock\.ts +Routes +Changed/)
+    expect(shown).toMatch(/stock\.ts +Routes +Edited/)
     expect(shown).toContain('stock.tsx')
-    expect(await site.done('approvals', 'approve', SPACE)).toContain('approved and published')
+    expect(shown).toContain('Nothing will answer /api/stock/:bread')
+    const unaccepted = await site.run('approvals', 'approve', SPACE)
+    expect(unaccepted.code).not.toBe(0)
+    expect(unaccepted.out + unaccepted.err).toContain('still to accept')
+    expect(await live()).toEqual(before)
+    const accepting = ['--accept', leaves as string]
+    expect(await site.done('approvals', 'approve', SPACE, ...accepting)).toContain(
+      'approved and published',
+    )
     site.as(ADMIN_LOGIN)
     await until(
       'the live site answers it',
