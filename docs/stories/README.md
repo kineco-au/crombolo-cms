@@ -243,7 +243,7 @@ files kept as the committed record nobody has to open.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `162` | User and member groups as files | should | M | ready | — |
-| `166` | People and access per environment | should | M | backlog | 162 |
+| `166` | People and access per environment | should | M | abandoned | dropped: the command line does what users need |
 | `261` | Crombolo on Windows | could | L | on hold | — |
 | `369` | A person lets a tool skip a workflow, through their provider | could | S | on hold | 367 |
 | `831` | Content is changed on a hosted site from the command line | must | XL | ready | — |

@@ -3,6 +3,9 @@
 **Epic:** Q — A site from the command line · **Priority:** should · **Size:** M
 **Depends on:** 162
 
+**Abandoned 2026-12-26** by the maintainer: the command line already does what users need, and people are not kept in files.
+Since this was written, `crombolo users` and `crombolo content access` have grown to cover most of it.
+
 ## Story
 
 As a developer setting up an environment from the command line, I want to add
