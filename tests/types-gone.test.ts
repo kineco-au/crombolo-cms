@@ -391,6 +391,24 @@ describe(`its file gone at a sync (${dialectUnderTest})`, () => {
     expect(await wordsOf(item)).toEqual(['Kept'])
   })
 
+  test('a deleted type is not newly allowed under another, with items or without', async () => {
+    const name = s.fresh('Kept')
+    const key = await makeOne('page', name)
+    await itemOf('page', key)
+    await without('page', name)
+    const over = await makeType(s, PAGE)
+    const now = await s.read<object>(`/document-type/${over}`)
+    const allowedDocumentTypes = [{ documentType: { id: key }, sortOrder: 0 }]
+    for (const workspace of [undefined, await s.opened()])
+      await s.refused(
+        'to allow under this one',
+        'PUT',
+        `/document-type/${over}`,
+        { ...now, allowedDocumentTypes },
+        workspace,
+      )
+  })
+
   test('a purge takes a deleted type nothing is made of, and keeps one with items', async () => {
     const [spare, used] = [s.fresh('Spare'), s.fresh('Kept')]
     const keys = [await makeOne('page', spare), await makeOne('page', used)] as const
