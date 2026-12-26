@@ -375,6 +375,20 @@ the publish of a workspace (story `887`, `packages/content/src/own-languages.ts`
 - **Settling a conflict** writes into the workspace whose value is not taken: it needs the right to change
   that workspace, and what making that change there needs.
 
+## Where an item is, in a workspace
+
+A start folder and a page's own permissions are asked of where an item is (`nodePlaces`, `packages/data/src/node-places.ts`;
+story 890). For a request in a workspace:
+
+- **To open it,** where the workspace has it: its own copy before Main's, and with its waiting moves followed, of the item and of
+  what is above it. One moved out of someone's folder there is closed to them there, and one moved in opens.
+- **To change it,** where Main has it as well. Moving something into someone's folder doesn't make it theirs to change.
+- **With all beneath it,** the same of each page the workspace has there.
+- **In a workspace that is not theirs,** and for something only a workspace has, asked for from Main: *not found*.
+
+`authorize` asks it of every operation on pages, media, Library items and blueprints (`NodeLookup.inWorkspace`). The operations
+that write ask it again, which is what holds the command line and MCP.
+
 ## Each change, directly and at a publish
 
 What a workspace holds, what changing it directly needs, and what publishing it needs: one

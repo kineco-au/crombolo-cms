@@ -131,6 +131,17 @@ point at `docs/stories/`.
   administrator's approval for it, give it before upgrading, or set `pictures: false` on the provider. An older live site says it
   needs a newer crombolo for `--picture`. For people who host Crombolo: the remote protocol has `users-picture`.
 
+- **A start folder holds in a workspace (890).** Someone limited to a folder and working in a workspace could open pages, Library
+  items, media and blueprints that others had made there outside it, and a page on a branch their groups may not read. Library items
+  they could change, move and delete too. All are now refused, as in Main. What a workspace moved is judged by where it is there and,
+  to change it, by where it is in Main as well. Someone not in a workspace could delete or restore a Library item made there, given its
+  key or version; it is now *not found*. The *History* tab and `crombolo content history` keep to someone's Library folder and to
+  which pages they may read, in Main too. A Library item deleted in a workspace through the Management API waits for the workspace to
+  be published; one that Main has was deleted at once. No migration. `docs/permissions.md`, "Where an item is, in a workspace".
+
+  *Upgrading:* someone who works in or approves a workspace no longer opens what is in it outside their start folders. Where
+  they should, give a group of theirs that folder.
+
 ## v0.115.0 — 2026-12-26
 
 Tried beside 0.114.0.
