@@ -21,10 +21,25 @@ Library items do the same.
 
 ## Acceptance criteria
 
-- [ ] A test shows each first: a schedule cleared, only a time to unpublish given, on a page and on a Library item, in one language and in several.
-- [ ] A schedule cleared leaves the draft a draft and what is live as it was. Only a time to unpublish sets that time and publishes nothing.
-- [ ] One request that publishes one language now and schedules another does each to its own.
-- [ ] Setting or clearing a schedule needs what it needs today, and is held to a workflow, `mainWorkspaceOnly` and an approval as today; in a workspace too.
-- [ ] A time already past, and a time taken from an older caller, are answered as today, or the story says what changed.
-- [ ] `crombolo content schedule` and `unschedule` are tried for the same, here and with `--profile`. No new command.
-- [ ] The docs say so, with tests on SQLite and Postgres, and release notes that say what changes for a script that sends an empty schedule to publish.
+- [x] A test shows each first: a schedule cleared, only a time to unpublish given, on a page and on a Library item, in one language and in several.
+- [x] A schedule cleared leaves the draft a draft and what is live as it was. Only a time to unpublish sets that time and publishes nothing.
+- [x] One request that publishes one language now and schedules another does each to its own.
+- [x] Setting or clearing a schedule needs what it needs today, and is held to a workflow, `mainWorkspaceOnly` and an approval as today; in a workspace too.
+- [x] A time already past, and a time taken from an older caller, are answered as today, or the story says what changed.
+- [x] (`content publish --at`: there is no `content schedule`.) `crombolo content schedule` and `unschedule` are tried for the same, here and with `--profile`. No new command.
+- [x] The docs say so, with tests on SQLite and Postgres, and release notes that say what changes for a script that sends an empty schedule to publish.
+
+## Implementation
+
+`readSchedules` marks an entry sent with no `schedule`, and `packages/content/src/schedule.ts` holds the rule: `publishesNow` for an
+entry so marked or whose time to publish is past; any other only has its times set or cleared. Pages and Library items share it; media and blueprints have no publish.
+
+- **What is said.** `scheduleDid` gives *Publishing scheduled*, *Unpublishing scheduled* or *Schedule cleared* to the message
+  and the history. The audit log has the action `Schedule` for times cleared or only a time to come down; a time to go live stays `Publish`.
+  A subscriber is told of neither of the first two, and an item only scheduled raises no `ElementPublish` webhook. A change that clears a schedule is of kind `schedule`.
+- **Rights.** Checked before the rule, as before: a publish refused is refused whatever its `schedule`
+  (`tests/schedule-cleared.test.ts`; `tests/content-hosted.test.ts` for a workflow, `tests/language-permission.test.ts` for a language).
+- **In a workspace** nothing changed: a page there takes times only, and a Library item's are refused.
+- **The command line** never sent an empty schedule to publish: `content publish --at`, `unpublish --at` and `unschedule` set
+  times alone, here and with `--profile` (`tests/schedule-cleared-cli.test.ts`).
+- **Left as it was:** one request that names a time for every language and for one language too.

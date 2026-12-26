@@ -18,6 +18,18 @@ point at `docs/stories/`.
   in-recycle-bin`. A publish set for a time doesn't go ahead if something it changes is moved to the recycle bin before then, and says
   so. `page-deleted` alone still accepts every deletion, whatever goes with it.
 
+- **Clearing a schedule publishes nothing (911).** Taking a page's or Library item's times away published its draft, and so did
+  setting only a time to come down. Now a publish that carries a schedule only sets or clears times: the draft stays a draft, and what
+  is live stays as it was. A publish without a schedule, or with a time already past, publishes at once as before, and one
+  request can publish one language and schedule another. The message and the history say what was done: *Schedule
+  cleared*, *Unpublishing scheduled*. No migration. `docs/api-contract.md`, `docs/audit-log.md`, "Times".
+
+  *Upgrading:* a script that publishes through the Management API by sending an empty `schedule`, or one with only an
+  `unpublishTime`, now publishes nothing. Leave `schedule` out to publish. To publish now and take down later, send a `publishTime` already
+  past beside the `unpublishTime`. Webhooks: `Crombolo.ElementPublish` is no longer sent for a Library item that was only
+  scheduled, and `Crombolo.ChangePublished` for a page's schedule cleared says `Kind: schedule`. In the audit log, times cleared, or a time to come down
+  set alone, are `Schedule`, where they were `Publish`.
+
 - **What is written in a language the site lacks is refused (897).** A page, Library item or blueprint saved with a language the
   site doesn't have was answered as saved, and what was written in that language was gone. That happened most in a workspace that adds a
   language, which Main has only once the workspace is published. Such a save is now refused, naming the language, and nothing of

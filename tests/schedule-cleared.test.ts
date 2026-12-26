@@ -56,8 +56,10 @@ async function site(path: 'document' | 'element', varies: boolean) {
   })
   expect(made.status, await made.clone().text()).toBe(201)
   const key = made.headers.get('umb-generated-resource') as string
+  const ask = (...publishSchedules: Entry[]) =>
+    s.h.put(`${V1}/${path}/${key}/publish`, { publishSchedules })
   const publish = async (...publishSchedules: Entry[]) => {
-    const response = await s.h.put(`${V1}/${path}/${key}/publish`, { publishSchedules })
+    const response = await ask(...publishSchedules)
     expect(response.status, await response.clone().text()).toBe(200)
     return response.headers.get('umb-notifications') ?? ''
   }
@@ -89,7 +91,7 @@ async function site(path: 'document' | 'element', varies: boolean) {
         `${V1}/${path}/${key}/audit-log?skip=0&take=50`,
       )
     ).items.map((line) => [line.logType, line.comment])
-  return { ...s, key, publish, save, now, live, history }
+  return { ...s, server: s.h.server, key, ask, publish, save, now, live, history }
 }
 
 describe.each(KINDS)('the schedule of a $kind', ({ path }) => {
@@ -135,6 +137,16 @@ describe.each(KINDS)('the schedule of a $kind', ({ path }) => {
       expect(await now(), title).toEqual({ all: ['Published', null, null] })
       expect(await live(), title).toEqual({ all: title })
     }
+  })
+
+  test('is set and cleared only where a publish would be let through', async () => {
+    const { server, ask, publish, now } = await site(path, false)
+    const at = ahead(24)
+    await publish({ culture: null, schedule: { publishTime: at } })
+    server.config.mainWorkspaceOnly = true
+    for (const schedule of [undefined, { unpublishTime: at }, NONE])
+      expect((await ask({ culture: null, ...(schedule ? { schedule } : {}) })).status).toBe(409)
+    expect(await now()).toEqual({ all: ['Draft', at, null] })
   })
 
   test('in several languages, each is done as its own entry asks', async () => {

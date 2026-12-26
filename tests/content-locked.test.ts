@@ -1069,7 +1069,7 @@ describe(`a change that only schedules says so (${dialectUnderTest}, story 417)`
   const scheduleOf = (
     s: Awaited<ReturnType<typeof site>>,
     key: string,
-    times: { publishTime?: string; unpublishTime?: string } | null,
+    times: { publishTime?: string | null; unpublishTime?: string | null } | null,
     headers = {},
   ) =>
     s.send(
@@ -1101,8 +1101,21 @@ describe(`a change that only schedules says so (${dialectUnderTest}, story 417)`
     expect(cleared).toEqual([expect.objectContaining({ schedule: [] })])
     expect(cleared[0]?.kind).toBeUndefined()
 
+    // Set, then cleared with nothing published (story 911): a schedule each time.
+    const none = { publishTime: null, unpublishTime: null }
+    for (const [times, carried] of [
+      [{ unpublishTime: at }, [{ culture: null, publishTime: null, unpublishTime: at }]],
+      [none, []],
+    ] as const) {
+      expect((await scheduleOf(s, BETA, times)).status).toBe(200)
+      expect((await told.fresh()) as Told[]).toEqual([
+        expect.objectContaining({ kind: 'schedule', schedule: carried }),
+      ])
+    }
+
     // Live now and down later is a publish, carrying the time.
-    expect((await scheduleOf(s, BETA, { unpublishTime: at })).status).toBe(200)
+    const now = new Date(Date.now() - 1000).toISOString()
+    expect((await scheduleOf(s, BETA, { publishTime: now, unpublishTime: at })).status).toBe(200)
     expect(await stateOf(s, BETA)).toBe('Published')
     const published = (await told.fresh()) as Told[]
     expect(published).toEqual([
