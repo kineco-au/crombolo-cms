@@ -140,7 +140,8 @@ down notices (story 365).
     sending anything to a site without it; `workspace-links` that a workspace's change updates
     the workspace it is linked to (story 730); `staging-keeps-edits` that a site staged again can
     keep the edits made in its workspace (story 834); `import-deletes-files` that a bundle applied into a workspace
-    can delete files it names (story 837).
+    can delete files it names (story 837); `import-keeps-edits` that one can update a workspace and keep what people
+    changed there (story 877).
   - `workspace-holds` means a workspace can be held once approved, and published or opened
     afterwards (story 787, see below).
   - `workspace-schedules` means a workspace can be given a time to go live at (story 788, see
@@ -483,7 +484,8 @@ it is sending.
   files the remote has; `site deploy` sends it); story 695's `skipWorkflows`
   (an administrator's, or a CI deploy's), `workspace` and `editable`;
   story 700's `toMain`; story 837's `deleteFiles`, `[{ path, text?, hash? }]`, the files to
-  delete with it, where `import-deletes-files` is offered.
+  delete with it, where `import-deletes-files` is offered; story 877's `keepEdits`, with `workspace`, where
+  `import-keeps-edits` is offered.
 
 A bundle of content alone needs the `content` level and the push permission. One
 that carries content types, views, styles or code needs the `all` level (403
@@ -517,6 +519,12 @@ A bundle with `deleteFiles` is always staged into a workspace, needs what one th
 answers `deletes` (`{ deleted, kept, gone }`), as its dry run does. `workspace` and `request` are null where every
 file was kept or gone and the bundle changes nothing. A list that can't be read is a 400
 ([content transfer](content-transfer.md#files-an-import-deletes-story-837)).
+
+A bundle with `keepEdits: true` is always staged into the workspace named, updating the one that is there or refused as
+`not-staged` with each conflict in `items`. The answer adds `edits`: `{ opened, replaced, kept, backToMain }`, `opened` false where it
+updated one, which is then never sent for approval, and `kept` and `backToMain` lists of `{ kind, key, name }`. A dry run answers the
+same as `staging`, with `into`, the workspace's name (null where it would leave none), and `notes`. Any `keepEdits` but true or false
+is a 400 `bad-keep-edits` ([content transfer](content-transfer.md#an-import-into-the-same-workspace-again-story-877)).
 
 `GET <api>/environments/{id}/runs?limit=&offset=` lists the applies, newest
 first. `POST <api>/environments/{id}/runs/{run}/revert` with `{ "force": true }`

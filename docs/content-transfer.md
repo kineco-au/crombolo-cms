@@ -544,6 +544,46 @@ delete files by mistake. Each file is named with the SHA-256 of its text as the 
   `site_import` take `delete_file`.
 - **An older site** is told apart by `import-deletes-files` in its discovery, and is sent nothing.
 
+### An import into the same workspace again (story 877)
+
+A pipeline that imports a site into one workspace on each run can keep what people changed there in between:
+
+```sh
+crombolo site apply site.tgz --profile live --workspace "Deploy" --keep-edits
+```
+
+With `--keep-edits` the import updates the open workspace `--workspace` names, or stages nothing. Code gives `keepEdits: true` to
+`contentImport` and names the workspace to `importStager`; a remote takes `keepEdits` in `Crombolo-Options`. Without it an import
+does as it did: a workspace somebody has opened is refused, and one nobody has opened takes it beside what is there.
+`packages/server/src/staging-again.ts` compares them, as it does a [source staged again](changes.md#keeping-edits-as-a-source-is-staged-again-story-834).
+
+- **Three things are compared,** file by file and field by field: what the last import staged there, what this one brings, and the
+  workspace as it is. What people changed is kept where the import didn't change the same thing, and each is listed.
+- **Import everything each time.** What the last import brought and this one doesn't goes back to Main's, and is listed: a page it
+  added goes, a page it changed is as Main has it. It stays where someone edited it, or something there needs it.
+- **One conflict refuses the whole import,** each page and field, or file, named. The workspace is as it was.
+- **Each import is measured from Main as it is now,** as a new one is. Where Main changed after the last import, what this one brings
+  stands over Main's, and shows as a change to Main's in the workspace. What someone edited there is still asked about in the
+  workspace's conflicts where Main changed it too.
+- **What an import staged is remembered with its workspace,** not by its file, as a pipeline may give each file an id of its own. One
+  imported into before 0.116.0 remembers nothing: it is replaced while nobody has opened it, and refused after.
+- **Updating a workspace someone has opened never sends it** for approval, or publishes it with `--to-main`: its people send it when
+  they have finished, and the answer says so.
+- **One nobody has opened is replaced** by a new one of its name, only by its owner or an administrator, and sent as any import's is.
+  An import that changes nothing leaves no workspace. One that was sent for approval before, has comments, is in a release or
+  holds other changes is refused until it is opened.
+- **Refused, saying which:** one waiting for approval, approved, scheduled, published or somebody else's. Whoever may work in a
+  workspace may update it.
+- **It always goes into a workspace,** whether or not a workflow covers what it brings, and can't be used with
+  `--skip-workflows`.
+- **`--delete-file`** keeps and lists a file people changed or put back in the workspace. Name each file every time: one the last
+  import deleted and this one doesn't name is Main's again.
+- **`crombolo site import`** with `--workspace` and `--keep-edits` replaces nothing, here or with `--profile`. With `--replace` or
+  `--replace-all`, here only, what the file lacks is deleted in the workspace, and a page edited there is then a conflict.
+- **The answer** adds `opened`, `replaced`, `kept` and `backToMain`, the last two lists of `{ kind, key, name }`. A dry run answers the same.
+- **The back office** has no part in it: an import there opens a workspace of its own.
+- **An older site** is told apart by `import-keeps-edits` in its discovery, and is sent nothing.
+
 ### Three ways: what the last import applied
 
 Each run records, per node, what it applied (story 163): the bundle's values by

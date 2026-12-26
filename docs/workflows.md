@@ -457,7 +457,8 @@ before.
   asked by `sendable` and `checkedMerge`). A send-back returns it still locked, to be sent again.
 - **Its workspace** is named by `--workspace <name>` (the dashboard's *Workspace*), or after the
   import and the day ("replace from site.tgz, 20 Dec 2026"), owned by whoever ran it. Naming one
-  that exists stages into it only where it is theirs and still staged.
+  that exists stages into it only where it is theirs and still staged. With `--keep-edits` (story 877) it updates one opened to
+  work in, which is not sent again ([content transfer](content-transfer.md#an-import-into-the-same-workspace-again-story-877)).
 - **The request** goes at once, its note "Imported from <the import>", to the Inbox as any other.
   Where sending is refused (a stage nobody can approve), the workspace waits and the refusal is
   said (`notSent`).

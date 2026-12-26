@@ -49,6 +49,17 @@ point at `docs/stories/`.
   extension's exact name finds it even without a keyword. A search that fails says so, where it looked as if nothing were
   published. The extensions are a list to a screen reader. No migration. `docs/bundles.md`, "Finding packages on npm".
 
+- **An import into the same workspace again keeps what people changed there (877).** `crombolo site import` and `site apply` take
+  `--keep-edits` with `--workspace`, here and with `--profile`, so a pipeline can import into one workspace on each run while people
+  work in it. Their edits are kept; where the import changed the same thing nothing is staged and each conflict is listed. What the
+  last import brought and this one doesn't goes back to Main's, so import everything each time. A workspace someone has opened is
+  updated and not sent for approval; one nobody has opened is replaced and sent as before. `--dry-run` says which it would be. Code
+  gives `keepEdits: true` to `contentImport`. Without the option an import does as it did. No migration.
+  `docs/content-transfer.md`, "An import into the same workspace again".
+
+  *Upgrading:* the site needs this release; an older one is told apart before anything is sent. A workspace imported into before the
+  upgrade and opened since can't be updated this way, as what was changed there isn't known: publish it or discard it, or name another.
+
 ## v0.115.0 — 2026-12-26
 
 Tried beside 0.114.0.
