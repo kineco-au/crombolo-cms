@@ -30,6 +30,7 @@ import {
   signedInServer,
   signInAsGroup,
 } from './support/harness.ts'
+import { npmSearch } from './support/npm-search.ts'
 
 const dirs: string[] = []
 const open: Harness[] = []
@@ -63,7 +64,11 @@ function site(installed: Record<string, { declares: boolean }> = {}): string {
 }
 
 /** A bundle id from a package name: `@acme/seo` is `acme-seo`. */
-const idOf = (name: string) => name.replace(/[^a-z0-9]+/g, '-').replace(/^-+/, '')
+const idOf = (name: string) =>
+  name
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+/, '')
+    .slice(0, 39)
 
 /**
  * The manifest of a valid bundle, as a package.json or a packument version holds
@@ -119,6 +124,10 @@ function registry(options: {
   sitePackages?: string[]
   onSearch?: (text: string) => void
   fail?: boolean
+  /** What a package is published with, in place of one of the two keywords. */
+  published?: Record<string, { keywords?: string[]; description?: string; publisher?: string }>
+  /** The status its search answers with. */
+  refuses?: number
 }): typeof fetch {
   return (async (input: string | URL | Request) => {
     const url = String(input)
@@ -126,7 +135,19 @@ function registry(options: {
     if (url.includes('/-/v1/search')) {
       const text = new URL(url).searchParams.get('text') ?? ''
       options.onSearch?.(text)
-      return Response.json({ objects: options.hits.map((name) => ({ package: declare(name) })) })
+      if (options.refuses) return new Response('Refused', { status: options.refuses })
+      return npmSearch(
+        new URL(url),
+        options.hits.map((name) => {
+          const { publisher, ...given } = options.published?.[name] ?? {}
+          return {
+            ...declare(name),
+            keywords: ['crombolo-extension'],
+            ...given,
+            ...(publisher ? { publisher: { username: publisher } } : {}),
+          }
+        }),
+      )
     }
     const name = decodeURIComponent(url.slice(`${REGISTRY}/`.length))
     if (!options.hits.includes(name)) return new Response('Not Found', { status: 404 })
@@ -170,6 +191,8 @@ function marketplace(options: {
   server?: string[]
   sitePackages?: string[]
   fail?: boolean
+  published?: Parameters<typeof registry>[0]['published']
+  refuses?: number
   calls?: Call[]
   installs?: (call: Call) => { ok: boolean; output: string }
   onSearch?: (text: string) => void
@@ -193,8 +216,8 @@ function marketplace(options: {
     extensions,
     market: createMarketplace({
       registry: REGISTRY,
-      keyword: 'crombolo-bundle',
-      marketplaceUrl: 'https://www.npmjs.com/search?q=keywords%3Acrombolo-bundle',
+      keyword: 'crombolo-extension',
+      marketplaceUrl: 'https://www.npmjs.com/search?q=keywords%3Acrombolo-extension',
       extensions,
       siteDir: root,
       grants: options.grants,
@@ -207,6 +230,8 @@ function marketplace(options: {
         server: options.server,
         sitePackages: options.sitePackages,
         fail: options.fail,
+        published: options.published,
+        refuses: options.refuses,
         onSearch: options.onSearch,
       }),
       install: installer,
@@ -222,22 +247,81 @@ function marketplace(options: {
 const UNREACHABLE = 'http://127.0.0.1:9'
 
 describe('searching the registry', () => {
-  test('searches the keyword, because it is the only thing npm indexes', async () => {
+  const names = async (market: ReturnType<typeof marketplace>['market'], query?: string) =>
+    (await market.search(query)).items.map((item) => item.name)
+
+  test('finds those with either keyword, and one with both once (story 872)', async () => {
+    const seen: string[] = []
+    const hits = ['@acme/new', '@acme/old', '@acme/both', '@acme/neither']
+    const { market } = marketplace({
+      hits,
+      declaring: hits,
+      published: {
+        '@acme/old': { keywords: ['crombolo-bundle'] },
+        '@acme/both': { keywords: ['crombolo-extension', 'crombolo-bundle'] },
+        '@acme/neither': { keywords: ['cms'] },
+      },
+      onSearch: (text) => seen.push(text),
+    })
+    expect((await names(market)).sort()).toEqual(['@acme/both', '@acme/new', '@acme/old'])
+    expect(seen.sort()).toEqual(['keywords:crombolo-bundle', 'keywords:crombolo-extension'])
+    // Its own name finds one that carries neither.
+    expect(await names(market, '@acme/neither')).toEqual(['@acme/neither'])
+  })
+
+  test('lists only those with the text in their name, description or publisher (story 872)', async () => {
+    const hits = ['@acme/redirects', '@acme/seo', '@acme/kit']
+    const { market } = marketplace({
+      hits,
+      declaring: hits,
+      published: {
+        '@acme/seo': { description: 'Titles, and Redirects too' },
+        '@acme/kit': { description: 'Starter pages', publisher: 'northwind' },
+      },
+    })
+    expect(await names(market, '  REDIRECTS ')).toEqual(['@acme/redirects', '@acme/seo'])
+    expect(await names(market, 'northwind')).toEqual(['@acme/kit'])
+    expect(await names(market, 'pages kit')).toEqual(['@acme/kit'])
+    expect(await market.search('nothing like it')).toEqual({ items: [] })
+    expect(await names(market, ' ')).toEqual(hits)
+  })
+
+  test('sends no search longer than npm takes, and finds a long name by itself (story 872)', async () => {
+    const seen: string[] = []
+    const long = `@acme/${'long-'.repeat(11)}name`
+    const { market } = marketplace({
+      hits: [long, '@acme/seo'],
+      declaring: [long, '@acme/seo'],
+      onSearch: (text) => seen.push(text),
+    })
+    expect(await names(market, long)).toEqual([long])
+    expect(await market.search('a word '.repeat(40))).toEqual({ items: [] })
+    expect(seen.every((text) => text.length <= 64)).toBe(true)
+  })
+
+  test('lists more than npm answers with at once (story 872)', async () => {
+    const hits = Array.from({ length: 260 }, (_, index) => `@acme/kit-${index}`)
+    const { market } = marketplace({ hits, declaring: hits })
+    expect(await names(market)).toEqual(hits)
+  })
+
+  test('says when the registry refuses, and asks again the next time (story 872)', async () => {
     const seen: string[] = []
     const { market } = marketplace({
       hits: ['@acme/seo'],
       declaring: ['@acme/seo'],
+      refuses: 500,
       onSearch: (text) => seen.push(text),
     })
-    await market.search(undefined)
-    expect(seen).toEqual(['keywords:crombolo-bundle'])
-  })
-
-  test('adds the typed query alongside the keyword', async () => {
-    const seen: string[] = []
-    const { market } = marketplace({ hits: [], onSearch: (text) => seen.push(text) })
-    await market.search('  seo  ')
-    expect(seen).toEqual(['keywords:crombolo-bundle seo'])
+    const problem = 'The package registry answered 500.'
+    expect(await market.search(undefined)).toEqual({ items: [], problem })
+    expect(await market.search('redirect rules')).toEqual({ items: [], problem })
+    expect(seen).toHaveLength(4)
+    // One named exactly is still found.
+    expect(await market.search('@acme/seo')).toMatchObject({
+      items: [{ name: '@acme/seo' }],
+      problem,
+    })
   })
 
   /** The keyword is a claim; a valid manifest is the thing itself. */
@@ -246,7 +330,7 @@ describe('searching the registry', () => {
       hits: ['@acme/seo', '@squatter/keyword-only'],
       declaring: ['@acme/seo'],
     })
-    const found = await market.search(undefined)
+    const { items: found } = await market.search(undefined)
     expect(found.map((item) => item.name)).toEqual(['@acme/seo'])
     expect(found[0]?.carries).toEqual({ extensions: true, content: false, server: false })
     expect(found[0]?.description).toBe('@acme/seo does a thing')
@@ -256,23 +340,26 @@ describe('searching the registry', () => {
   test('marks what is already installed, with its version', async () => {
     const root = site({ '@acme/seo': { declares: true } })
     const { market } = marketplace({ root, hits: ['@acme/seo'], declaring: ['@acme/seo'] })
-    const found = await market.search(undefined)
+    const { items: found } = await market.search(undefined)
     expect(found[0]?.installedVersion).toBe('1.2.3')
   })
 
-  test('an unreachable registry is an empty list, not an error', async () => {
+  test('an unreachable registry is an empty list that says so, not an error', async () => {
     const { market } = marketplace({ fail: true })
-    expect(await market.search(undefined)).toEqual([])
+    expect(await market.search(undefined)).toEqual({
+      items: [],
+      problem: 'The package registry could not be reached.',
+    })
   })
 
   test('ignores a hit whose name npm would not accept', async () => {
     const { market } = marketplace({ hits: ['../etc/passwd'], declaring: ['../etc/passwd'] })
-    expect(await market.search(undefined)).toEqual([])
+    expect(await market.search(undefined)).toEqual({ items: [] })
   })
 
   test('names where to browse', () => {
     const { market } = marketplace({})
-    expect(market.url()).toContain('keywords%3Acrombolo-bundle')
+    expect(market.url()).toContain('keywords%3Acrombolo-extension')
   })
 })
 
@@ -811,9 +898,13 @@ describe('the endpoints', () => {
     // and a usable response rather than a failure.
     const h = await signedInServer({ config: { npmRegistry: UNREACHABLE } })
     open.push(h)
-    const body = await h.json<{ keyword: string; url: string; items: unknown[] }>(
-      `${PACKAGES}/marketplace`,
-    )
+    const body = await h.json<{
+      keyword: string
+      url: string
+      items: unknown[]
+      problem: string
+    }>(`${PACKAGES}/marketplace`)
+    expect(body.problem).toBe('The package registry could not be reached.')
     expect(body.keyword).toBe('crombolo-extension')
     expect(body.url).toContain('crombolo-extension')
     expect(Array.isArray(body.items)).toBe(true)

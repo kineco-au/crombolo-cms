@@ -91,8 +91,25 @@ export {
 
 const log = logger('packages')
 
-/** How long a search is reused. Long enough to page a list, short enough to stay fresh. */
+/** How long the list is reused: long enough for a few searches, short enough to stay fresh. */
 const CACHE_MS = 5 * 60 * 1000
+
+/** The most npm answers a search with at once, and how many times it is asked for more. */
+const PAGE = 250
+const PAGES = 8
+
+const UNREACHABLE_REGISTRY = 'The package registry could not be reached.'
+
+/** Whether each word is in its name, description or publisher; no words match all. Pure. */
+const matches = (
+  listing: Pick<MarketplaceListing, 'name' | 'description' | 'publisher'>,
+  text: string,
+): boolean => {
+  const words = [listing.name, listing.description, listing.publisher ?? '']
+    .join('\n')
+    .toLowerCase()
+  return text.split(/\s+/).every((word) => words.includes(word))
+}
 
 export interface MarketplaceListing {
   name: string
@@ -256,6 +273,13 @@ export interface InstallOutcome {
   file?: string
 }
 
+/** The registry answered, and not with a list. */
+class RegistryRefused extends Error {
+  constructor(status: number) {
+    super(`The package registry answered ${status}.`)
+  }
+}
+
 interface SearchObject {
   package?: {
     name?: string
@@ -269,7 +293,8 @@ interface SearchObject {
 export interface Marketplace {
   /** Where someone browsing should be sent, when they want more than this list. */
   url(): string
-  search(query: string | undefined): Promise<MarketplaceListing[]>
+  /** The extensions with the text in them, or all; `problem` says why some may be missing. */
+  search(query: string | undefined): Promise<{ items: MarketplaceListing[]; problem?: string }>
   installed(): Promise<InstalledListing[]>
   /**
    * What an install is refused for before anything is installed: its name, its version, the
@@ -367,7 +392,7 @@ export function createMarketplace(options: MarketplaceOptions): Marketplace {
       return undefined
     }
   }
-  let cached: { at: number; query: string; listings: MarketplaceListing[] } | undefined
+  let cached: { at: number; listings: MarketplaceListing[] } | undefined
 
   /** The `bundles/` file a dependency used to name, removed once nothing names it. */
   const removeUnnamed = (previousRange: string | undefined, keep?: string) => {
@@ -462,16 +487,19 @@ export function createMarketplace(options: MarketplaceOptions): Marketplace {
   ): Promise<
     | (Pick<MarketplaceListing, 'version' | 'installable' | 'carries' | 'newer'> & {
         description?: string
+        publisher?: string
       })
+    | 'unreachable'
     | undefined
   > => {
     const chosen = await declaresAt(name)
     const unfit = typeof chosen !== 'string' && 'unfit' in chosen ? chosen.unfit : undefined
     // One this site can't run is still listed, as its newest version describes it.
     const declared = unfit ? await declaresAt(name, unfit.version, null) : chosen
+    if (declared === 'unreachable') return declared
     if (typeof declared === 'string' || 'refused' in declared || 'unfit' in declared)
       return undefined
-    const { version, extensions, content, server, description } = declared
+    const { version, extensions, content, server, description, publisher } = declared
     const newer = unfit ?? declared.newer
     return {
       version,
@@ -479,6 +507,85 @@ export function createMarketplace(options: MarketplaceOptions): Marketplace {
       carries: { extensions, content, server },
       ...(newer ? { newer } : {}),
       ...(description ? { description } : {}),
+      ...(publisher ? { publisher } : {}),
+    }
+  }
+
+  /** A package as the Marketplace lists it, with what the registry's search says of it. */
+  const listingOf = async (
+    pkg: NonNullable<SearchObject['package']> & { name: string },
+  ): Promise<MarketplaceListing | 'unreachable' | undefined> => {
+    const found = await listed(pkg.name)
+    if (!found || found === 'unreachable') return found
+    return {
+      ...found,
+      name: pkg.name,
+      description: found.description ?? pkg.description ?? '',
+      publisher: pkg.publisher?.username ?? found.publisher ?? null,
+      links: {
+        npm: pkg.links?.npm ?? `https://www.npmjs.com/package/${pkg.name}`,
+        homepage: pkg.links?.homepage ?? null,
+        repository: pkg.links?.repository ?? null,
+      },
+      ...installedOf({ name: pkg.name, ...found }),
+    }
+  }
+
+  /** Every package carrying a keyword. npm reads two in one search as both, so each is its own. */
+  const carrying = async (keyword: string) => {
+    const packages = new Map<string, NonNullable<SearchObject['package']> & { name: string }>()
+    let read = 0
+    for (let page = 0; page < PAGES; page++) {
+      const response = await call(
+        `${options.registry}/-/v1/search?text=${encodeURIComponent(`keywords:${keyword}`)}&size=${PAGE}&from=${read}`,
+        { headers: { accept: 'application/json' } },
+      )
+      if (!response.ok) throw new RegistryRefused(response.status)
+      const { objects = [], total } = (await response.json()) as {
+        objects?: SearchObject[]
+        total?: number
+      }
+      const before = packages.size
+      for (const { package: pkg } of objects)
+        if (pkg?.name && isValidPackageName(pkg.name))
+          packages.set(pkg.name, { ...pkg, name: pkg.name })
+      read += objects.length
+      // A registry that takes no `from` answers the same again.
+      if (packages.size === before || read >= (total ?? (objects.length < PAGE ? read : Infinity)))
+        break
+    }
+    return [...packages.values()]
+  }
+
+  /**
+   * Every extension there is, kept for a while, so what is typed is never sent: npm orders by
+   * it, filters nothing, and refuses more than 64 characters.
+   */
+  const everyListing = async (): Promise<{ listings: MarketplaceListing[]; problem?: string }> => {
+    if (cached && Date.now() - cached.at < CACHE_MS) return { listings: cached.listings }
+    // Extensions published before 0.57 carry the old keyword, and are found too.
+    const keywords = [...new Set([options.keyword, LEGACY_EXTENSION_KEYWORD])]
+    try {
+      const packages = new Map(
+        (await Promise.all(keywords.map(carrying))).flat().map((pkg) => [pkg.name, pkg]),
+      )
+      // Read together: one request each, and one at a time would make the view feel broken.
+      const read = await Promise.all([...packages.values()].map(listingOf))
+      // The keyword is a claim; the manifest is the thing itself.
+      const listings = read.filter(
+        (listing): listing is MarketplaceListing => typeof listing === 'object',
+      )
+      if (read.includes('unreachable')) return { listings, problem: UNREACHABLE_REGISTRY }
+      cached = { at: Date.now(), listings }
+      return { listings }
+    } catch (error) {
+      log.warning('The package registry could not be searched: {detail}', {
+        detail: error instanceof Error ? error.message : String(error),
+      })
+      return {
+        listings: [],
+        problem: error instanceof RegistryRefused ? error.message : UNREACHABLE_REGISTRY,
+      }
     }
   }
 
@@ -576,63 +683,20 @@ export function createMarketplace(options: MarketplaceOptions): Marketplace {
     url: () => options.marketplaceUrl,
 
     async search(query) {
-      // Extensions published before 0.57 carry the old keyword, and are found too.
-      const keywords = [...new Set([options.keyword, LEGACY_EXTENSION_KEYWORD])]
-      const text = [`keywords:${keywords.join(',')}`, query?.trim()].filter(Boolean).join(' ')
-      if (cached && cached.query === text && Date.now() - cached.at < CACHE_MS)
-        return cached.listings.map((listing) => ({
-          ...listing,
-          ...installedOf(listing),
-        }))
-
-      let objects: SearchObject[] = []
-      try {
-        const response = await call(
-          `${options.registry}/-/v1/search?text=${encodeURIComponent(text)}&size=50`,
-          { headers: { accept: 'application/json' } },
-        )
-        if (!response.ok) throw new Error(`the registry answered ${response.status}`)
-        objects = ((await response.json()) as { objects?: SearchObject[] }).objects ?? []
-      } catch (error) {
-        // An unreachable registry is an empty list with a log line, not a 500:
-        // an air-gapped site should still be able to open the section.
-        log.warning('The package registry could not be reached: {detail}', {
-          detail: error instanceof Error ? error.message : String(error),
-        })
-        return []
+      const text = query?.trim().toLowerCase() ?? ''
+      const { listings, problem } = await everyListing()
+      const items = listings.filter((listing) => matches(listing, text))
+      let missed = problem
+      // One the registry's search doesn't give, as it has no keyword or is new, is found by its name.
+      if (isValidPackageName(text) && !listings.some((listing) => listing.name === text)) {
+        const named = await listingOf({ name: text })
+        if (named === 'unreachable') missed ??= UNREACHABLE_REGISTRY
+        else if (named) items.unshift(named)
       }
-
-      // The packuments are read together: one request per hit, and a page of
-      // hits read one at a time would make the view feel broken.
-      const listings = await Promise.all(
-        objects
-          .map((object) => object.package)
-          .filter((pkg): pkg is NonNullable<typeof pkg> =>
-            Boolean(pkg?.name && isValidPackageName(pkg.name)),
-          )
-          .map(async (pkg): Promise<MarketplaceListing | undefined> => {
-            const name = pkg.name as string
-            const found = await listed(name)
-            if (!found) return undefined
-            return {
-              name,
-              ...found,
-              description: found.description ?? pkg.description ?? '',
-              publisher: pkg.publisher?.username ?? null,
-              links: {
-                npm: pkg.links?.npm ?? `https://www.npmjs.com/package/${name}`,
-                homepage: pkg.links?.homepage ?? null,
-                repository: pkg.links?.repository ?? null,
-              },
-              ...installedOf({ name, ...found }),
-            }
-          }),
-      )
-      // Only what really is a bundle: the keyword is a claim, the manifest is
-      // the thing itself.
-      const offered = listings.filter((listing): listing is MarketplaceListing => Boolean(listing))
-      cached = { at: Date.now(), query: text, listings: offered }
-      return offered
+      return {
+        items: items.map((listing) => ({ ...listing, ...installedOf(listing) })),
+        ...(missed ? { problem: missed } : {}),
+      }
     },
 
     async installed() {

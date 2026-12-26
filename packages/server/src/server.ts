@@ -6768,7 +6768,7 @@ export async function createServer(
           installsElsewhere:
             config.runtimeInstalls || handler ? null : (config.installsElsewhere ?? null),
           ...(handler ? { jobs: await bundleAdmin.jobs(), mayInstall: principal.isAdmin } : {}),
-          items: await marketplace.search(url.searchParams.get('q') ?? undefined),
+          ...(await marketplace.search(url.searchParams.get('q') ?? undefined)),
         })
       }
 

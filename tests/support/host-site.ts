@@ -12,6 +12,7 @@ import {
 } from '@crombolo/crombolo/host'
 import { fixtureDir, integrityOf, packDirectory, siteDeclaring } from './bundles.ts'
 import type { FakeHost } from './extension-host.ts'
+import { npmSearch } from './npm-search.ts'
 
 export interface ShopVersion {
   version: string
@@ -104,11 +105,15 @@ export function registryStub() {
       const url = new URL(request.url)
       const path = decodeURIComponent(url.pathname.slice(1))
       if (path === '-/v1/search')
-        return Response.json({
-          objects: [...packages].map(([name, versions]) => ({
-            package: { name, version: [...versions.keys()].at(-1), description: `The ${name}` },
+        return npmSearch(
+          url,
+          [...packages].map(([name, versions]) => ({
+            name,
+            version: [...versions.keys()].at(-1),
+            description: `The ${name}`,
+            keywords: ['crombolo-extension'],
           })),
-        })
+        )
       asked.push(path)
       const file = /^-\/(.+)\/([^/]+)\.tgz$/.exec(path)
       if (file) {

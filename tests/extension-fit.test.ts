@@ -76,7 +76,7 @@ describe('the version chosen', () => {
     const dir = site()
     const market = marketFor(dir)
     const newer = { version: '2.0.0', needs: `${NEXT} or later` }
-    expect(await market.search(undefined)).toEqual([
+    expect((await market.search(undefined)).items).toEqual([
       expect.objectContaining({
         name: NAME,
         version: '1.1.0',
@@ -155,7 +155,7 @@ describe('the version chosen', () => {
       ok: false,
       problems: [message],
     })
-    expect(await market.search(undefined)).toEqual([
+    expect((await market.search(undefined)).items).toEqual([
       expect.objectContaining({
         version: '2.0.0',
         installable: false,
@@ -222,14 +222,8 @@ describe('the other ways in', () => {
     publish({ version: '1.0.0' }, { version: '3.0.0', needs: LATER })
     const dir = site()
     const h = await serverFor(dir)
-    let searches = 0
-    // Each a search of its own, as one is kept for a while.
     const listed = async () =>
-      (
-        await h.json<{ items: Record<string, unknown>[] }>(
-          `${API}/marketplace?q=${'shop '.repeat(++searches)}x`,
-        )
-      ).items[0]
+      (await h.json<{ items: Record<string, unknown>[] }>(`${API}/marketplace`)).items[0]
     expect(await listed()).toMatchObject({ version: '1.0.0', installedVersion: null })
     const signature = await h.json<object>(
       `${API}/signature?name=${encodeURIComponent(NAME)}&version=1.0.0`,
@@ -243,9 +237,13 @@ describe('the other ways in', () => {
       updates: false,
       newer: { version: '3.0.0', needs: `${NEXT} or later` },
     })
+    // On another server of the site, which has kept no list yet.
     publish({ version: '2.0.0' })
     registry.markLatest('3.0.0')
-    expect(await listed()).toMatchObject({ version: '2.0.0', updates: true })
+    expect((await marketFor(dir).search(undefined)).items[0]).toMatchObject({
+      version: '2.0.0',
+      updates: true,
+    })
   }, 60_000)
 
   test('the site’s host is asked for the newest that fits', async () => {

@@ -170,6 +170,8 @@ export type RegistryDeclaration = BundlePackage['carries'] & {
   /** Its settings that are kept secret, by key. */
   secrets?: string[]
   description?: string
+  /** Who published it, by their name on the registry. */
+  publisher?: string
   /** A newer one, which needs a later CMS than this site runs. */
   newer?: NeedsCms
 }
@@ -314,6 +316,7 @@ export async function declaresAt(
     ]
     if (problems.length > 0) return { refused: problems }
     const dist = (version as { dist?: Dist }).dist
+    const publisher = (version as { _npmUser?: { name?: unknown } })._npmUser?.name
     const field = version.crombolo as {
       extensions?: unknown[]
       content?: boolean
@@ -337,6 +340,7 @@ export async function declaresAt(
       title: typeof field.name === 'string' ? field.name : name,
       secrets: secretsOf(field),
       ...(typeof version.description === 'string' ? { description: version.description } : {}),
+      ...(typeof publisher === 'string' ? { publisher } : {}),
       ...(dist ? { dist } : {}),
       ...(chosen?.newer ? { newer: chosen.newer } : {}),
     }
