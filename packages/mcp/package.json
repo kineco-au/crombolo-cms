@@ -1,6 +1,6 @@
 {
   "name": "@crombolo/mcp",
-  "version": "0.114.0",
+  "version": "0.115.0",
   "description": "Crombolo's MCP server: a site's commands as tools for a person's own agent.",
   "license": "Apache-2.0",
   "author": "Crombolo",

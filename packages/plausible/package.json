@@ -1,6 +1,6 @@
 {
   "name": "@crombolo/plausible",
-  "version": "0.114.0",
+  "version": "0.115.0",
   "description": "Plausible for Crombolo: its script on every published page, and a page's figures in the back office, through Plausible's Stats API.",
   "license": "Apache-2.0",
   "author": "Crombolo",

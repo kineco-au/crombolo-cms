@@ -6,6 +6,10 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+## v0.115.0 — 2026-12-26
+
+Tried beside 0.114.0.
+
 - **A renamed member group keeps the pages it opens (850).** A page's access and a media item's name the groups they are for,
   and renaming a group changed only the group: its members were locked out of what it opened, and a new group given the old name
   opened it all. A rename now changes the name wherever this site keeps it, at once and on every server: pages and media, in Main
