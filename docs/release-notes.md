@@ -177,24 +177,6 @@ point at `docs/stories/`.
   in `schema/languages.ts` too. Delete one there if it is not wanted. An older `crombolo revert` cannot accept what goes: undo it in
   the back office, or update the command line.
 
-### Security
-
-- **Someone limited to some languages is held to them when they name none (887).** Their groups' languages were checked only
-  where a request named one, and one that names none is for every language. So someone who may publish could publish, schedule, take
-  down or bring back a page in languages that are not theirs. It is now refused, saying to name a language, and nothing is changed:
-  one page, several, or a page with those below it, in the back office, the command line, the Management API and a site's own code.
-  Library items had no check of languages except when restoring a version, and are now held as pages are, a save included. So are
-  Library items and media in a workspace they publish, and a time set there for every language. Taking down a mandatory language takes
-  a page's others down too, so that needs all of those that are live. A field every language shares can no longer be changed, by
-  someone whose groups leave those alone, by sending it as one language's. In the back office they can now save a page or Library item
-  whose blocks hold another language, where it was refused though they had changed none of it. A page the same in every language
-  is as it was. No migration. `docs/permissions.md`, "The languages someone works in".
-
-  *Upgrading:* a script that signs in as someone limited to some languages has to name one: `--culture` on `crombolo content
-  publish`, `unpublish`, `unschedule` and `bring-back`. `crombolo content rollback --culture <language> --publish` publishes that
-  language alone for them. A workspace holding a Library item or media changed in a language they do not work in is published by
-  someone who does.
-
 - **A person's picture is shown where they are named (868).** Releases, workspaces, approvals, the Inbox, comments, the History
   tab, the Overview, translations and the audit log show each person's picture beside their name, or their initials on a colour that
   is always theirs. A new picture is seen everywhere at once. Choosing one on *Your profile* shows it in a circle, to drag and
@@ -214,6 +196,49 @@ point at `docs/stories/`.
   With `entra()`, back-office sign-in now also asks for `User.Read`, to read people's pictures. Where your tenant wants an
   administrator's approval for it, give it before upgrading, or set `pictures: false` on the provider. An older live site says it
   needs a newer crombolo for `--picture`. For people who host Crombolo: the remote protocol has `users-picture`.
+
+- **What was made in a workspace is moved and deleted there (891).** A picture, a media folder or a page made in a workspace couldn't
+  be deleted there, nor media moved or put in the recycle bin. Each now works for whoever may do it to Main's, in the back office and
+  with `crombolo media move` and `delete` with `--workspace`, here and with `--profile`, and changes nothing in Main or another
+  workspace. An item made there and deleted leaves nothing to publish; its file goes with it unless something else uses it. No migration.
+  `docs/workspaces.md`, "Media and the Library".
+
+- **Everything a workspace offers works there, for every type (892).** Each act was tried on what a workspace made, on what Main has
+  and on what the workspace changed, and what failed is put right. No migration. `docs/workspaces.md`, "Every operation is tried".
+  - A publish that couldn't do all it was asked said it had worked. It now stops with the reason, leaving Main as it was and the
+    workspace kept: something moved to a place Main has deleted, or a dictionary name Main has given another item since.
+  - Published where they were lost: the order media and Library items were put in, dictionary names used again or traded, and the
+    removal of a data type, which stayed in Main's lists.
+  - A component, stylesheet or script renamed to the name it had was removed from the workspace. It is now left as it is.
+  - A second `crombolo content update library:/… --workspace` or `media update --workspace` started from Main's values and lost what the
+    first had changed. `media folder new --workspace` under a folder made or renamed there made another at the top.
+  - A type that items in the workspace use is refused, as in Main, where it answered with an error. So is a data type that a
+    type there uses, which was deleted without a word.
+  - A page type made there has its template there. Who may see a media folder made there can be set, `crombolo forms new` and `forms
+    remove` with `--workspace` read the forms and types made there, and a type is offered the workspace's blueprints.
+  - Library items made there are in the tree in their folder and found by path, and what a type composes and where it may go is said there.
+  - Search and sharing settings are used as soon as they are published, on every server, not up to ten seconds later.
+
+  *Upgrading:* a publish that would have gone through leaving something out is now refused, saying what to change. In a workspace,
+  delete the pages of a type before the type. A data type a workspace deleted in an earlier release is still in Main: delete it there.
+
+### Security
+
+- **Someone limited to some languages is held to them when they name none (887).** Their groups' languages were checked only
+  where a request named one, and one that names none is for every language. So someone who may publish could publish, schedule, take
+  down or bring back a page in languages that are not theirs. It is now refused, saying to name a language, and nothing is changed:
+  one page, several, or a page with those below it, in the back office, the command line, the Management API and a site's own code.
+  Library items had no check of languages except when restoring a version, and are now held as pages are, a save included. So are
+  Library items and media in a workspace they publish, and a time set there for every language. Taking down a mandatory language takes
+  a page's others down too, so that needs all of those that are live. A field every language shares can no longer be changed, by
+  someone whose groups leave those alone, by sending it as one language's. In the back office they can now save a page or Library item
+  whose blocks hold another language, where it was refused though they had changed none of it. A page the same in every language
+  is as it was. No migration. `docs/permissions.md`, "The languages someone works in".
+
+  *Upgrading:* a script that signs in as someone limited to some languages has to name one: `--culture` on `crombolo content
+  publish`, `unpublish`, `unschedule` and `bring-back`. `crombolo content rollback --culture <language> --publish` publishes that
+  language alone for them. A workspace holding a Library item or media changed in a language they do not work in is published by
+  someone who does.
 
 - **A start folder holds in a workspace (890).** Someone limited to a folder and working in a workspace could open pages, Library
   items, media and blueprints that others had made there outside it, and a page on a branch their groups may not read. Library items
