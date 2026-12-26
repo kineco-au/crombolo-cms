@@ -318,7 +318,7 @@ it.
 | `895` | Undoing one dictionary change takes no other away (0.116.0) | must | M | ready | 864 |
 | `896` | Two workspaces can each add a language | should | M | ready | 888 |
 | `898` | Pages are written in a language before it is published | should | L | backlog | 888, 896, 897 |
-| `901` | A definition is saved while another workspace is published (0.116.0) | must | S | ready | 376 |
+| `901` | A definition is saved while another workspace is published (0.116.0) | must | S | in progress | 376 |
 | `906` | Every change has a place that takes it (0.116.0) | must | M | ready | 703, 684 |
 | `907` | Answering one conflict settles no other (0.116.0) | must | S | ready | 902 |
 | `909` | A value for a field Main removed is asked about in every order (0.116.0) | must | S | ready | 892 |
