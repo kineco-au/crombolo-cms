@@ -949,10 +949,14 @@ export const bundlesUsing = (context: MediaAccessContext, id: number): string[] 
 /** What the Permissions dialog shows for a folder or item. */
 export async function describeMediaAccess(context: MediaAccessContext, key: string) {
   const { db } = context
-  const nodes = new NodeRepository(db)
+  const workspace = currentWorkspace()?.id
+  const nodes = new NodeRepository(db, { workspace })
   const repo = new MediaAccessRepository(db)
-  const node = await nodes.byKey(key)
-  if (!node || node.objectType !== ObjectTypes.Media) return undefined
+  const [node] = await nodes.namedIn(
+    [await nodes.byKey(key)].flatMap((row) => row ?? []),
+    workspace,
+  )
+  if (!node || !isOfType(node, ObjectTypes.Media, workspace)) return undefined
   const view = await workspaceView(db)
   const own = view ? ruleInView(view, node) : await repo.byNodeKey(key)
   const inherited = view
@@ -969,7 +973,8 @@ export async function describeMediaAccess(context: MediaAccessContext, key: stri
     .select('file_url')
     .where('node_id', '=', node.id)
     .execute()
-  const from = inherited ? await nodes.byKey(inherited.nodeKey) : undefined
+  const above = inherited ? await nodes.byKey(inherited.nodeKey) : undefined
+  const [from] = await nodes.namedIn(above ? [above] : [], workspace)
   const creatorName = !item.creatorMemberKey
     ? undefined
     : context.memberName
@@ -1012,7 +1017,7 @@ export async function mediaAccessRefusal(
   change: boolean,
 ): Promise<'section' | 'forbidden' | undefined> {
   if (!hasSection(principal, 'media')) return 'section'
-  if (!(await maySeeMedia(db, principal, node))) return 'forbidden'
+  if (!(await maySeeMedia(db, principal, node, currentWorkspace()?.id))) return 'forbidden'
   if (change && !fallbackPermissions(principal.groups).has(MediaPermissions.Update))
     return 'forbidden'
   return undefined
@@ -1191,7 +1196,7 @@ async function accessView(context: MediaAccessContext, node: NodeRow): Promise<M
   return {
     key: node.key,
     name: node.text ?? '',
-    path: await pathOf(context.db, node.key),
+    path: await pathOf(context.db, node.key, currentWorkspace()?.id),
     summary: summarise(state),
     form: formFor(state),
     state,
@@ -1223,7 +1228,7 @@ export async function mediaAccess(
   actor: Actor,
   ref: string,
 ): Promise<MediaAccessView> {
-  const node = await mediaNode(context.db, actor, ref)
+  const node = await mediaNode(context.db, actor, ref, currentWorkspace()?.id)
   await accessRefused(context, actor, node, false)
   return accessView(context, node)
 }
@@ -1285,7 +1290,7 @@ export async function setMediaAccess(
   ref: string,
   change: MediaAccessChange,
 ): Promise<MediaAccessView> {
-  const node = await mediaNode(context.db, actor, ref)
+  const node = await mediaNode(context.db, actor, ref, currentWorkspace()?.id)
   await accessRefused(context, actor, node, true)
   const state = await describeMediaAccess(context, node.key)
   if (!state) throw new MediaLibraryError('not_found', 'The media item could not be found.')

@@ -28,6 +28,7 @@ import {
 } from '@crombolo/core'
 import {
   type Db,
+  isOfType,
   type MediaAccessGroup,
   type MediaAccessMember,
   type MediaByUrl,
@@ -45,6 +46,7 @@ import {
 } from './media-library.ts'
 import { any, type Gate, routeTable } from './route-table.ts'
 import { inSettingsPlace, type SettingsScope } from './settings-edits.ts'
+import { currentWorkspace } from './workspaces.ts'
 
 export interface MediaAccessDeps {
   db: Db
@@ -226,8 +228,9 @@ export function createMediaAccess(deps: MediaAccessDeps) {
 
   async function rulesOf({ request, principal }: Call, key: string): Promise<Response> {
     if (!hasSection(principal, 'media')) return new Response('Forbidden', { status: 403 })
-    const node = await nodes.byKey(key)
-    if (!node || node.objectType !== ObjectTypes.Media)
+    const workspace = currentWorkspace()?.id
+    const node = await new NodeRepository(db, { workspace }).byKey(key)
+    if (!node || !isOfType(node, ObjectTypes.Media, workspace))
       return new Response('Not Found', { status: 404 })
     if (!(await mayView(principal, node))) return new Response('Forbidden', { status: 403 })
 
