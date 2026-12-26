@@ -158,6 +158,7 @@ Tried beside 0.113.1.
     Send no `X-Frame-Options` in a preview.
   - An app that turns Draft Mode on itself, without `previewHandler`, sets its cookies `SameSite=None; Secure; Partitioned`. Someone
     previewing as the app is upgraded should leave the preview, or close the browser, once: the old cookie shows drafts in their other tabs.
+    Where the back office and the app share a domain, such as `cms.example.com` and `www.example.com`, it goes on doing so.
   - Safari needs 26.2 and Firefox 141. In an older one the app opens in the window itself.
 
 - **A user group says what is for trusted people only (853).** On a group's *Access* tab, *Settings*, *Code*, *Form entries*,

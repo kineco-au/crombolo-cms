@@ -108,3 +108,7 @@ The preview's two, the editor's token and Next's own Draft Mode cookie, are
 `SameSite=None; Secure; Partitioned` instead, so that they reach the app in the back office's
 preview window, on another site, and there alone (story `827`). In development, on plain http, they are
 `SameSite=Lax`, which is enough between two ports of `localhost`.
+
+A back office and an app under one domain, such as `cms.example.com` and `www.example.com`, are one site to a
+browser. There, whoever is previewing sees drafts in that browser's other tabs of the app as well, until they leave
+the preview at `/api/crombolo/exit-preview` or the hour its token is kept for is up. No other visitor does.

@@ -276,7 +276,8 @@ try {
       cwd: site,
       env: siteEnv({
         PORT: String(cmsPort),
-        CROMBOLO_APP_URL: `http://localhost:${appPort}`,
+        // Another site than the back office's to a browser, as two ports of localhost are not (story 827).
+        CROMBOLO_APP_URL: `http://127.0.0.1:${appPort}`,
         // An administrator, whose preview token opens Draft Mode (story 626's checks).
         ...(harbourstone ? { CROMBOLO_ADMIN_PASSWORD: SMOKE_PASSWORD } : {}),
       }),
@@ -359,7 +360,10 @@ try {
   check('revalidation takes the right one', (await revalidate(secret)).status === 200)
 
   if (harbourstone) {
-    const browser = await chromium.launch()
+    const browser = await chromium.launch({
+      // A container's shared memory is too small for the preview window.
+      args: ['--disable-dev-shm-usage'],
+    })
     try {
       const page = await browser.newPage()
       const watchErrors = (on: typeof page) =>
@@ -383,7 +387,9 @@ try {
         try {
           check(label, await body())
         } catch (error) {
-          check(label, false, error instanceof Error ? error.message.split('\n')[0] : String(error))
+          const said = error instanceof Error ? error.message : String(error)
+          const locator = said.split('\n').find((line) => line.startsWith('Locator:'))
+          check(label, false, [said.split('\n')[0], locator].filter(Boolean).join(', '))
         }
       }
       await step('analytics: nothing is fetched or sent before the visitor agrees', async () => {
@@ -441,7 +447,7 @@ try {
           watchErrors(editor)
           await previewInApp(editor, {
             cms: `http://localhost:${cmsPort}`,
-            app,
+            app: `http://127.0.0.1:${appPort}`,
             login: 'admin@crombolo.local',
             password: SMOKE_PASSWORD,
           })
