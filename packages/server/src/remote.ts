@@ -177,6 +177,13 @@ import { exportSite } from './site-file.ts'
 import { replaceSummary } from './site-replace.ts'
 import { SITE_SEARCHES, type SiteSearchesHost } from './site-searches.ts'
 import { createSiteTablesRoutes, type TablesSource } from './site-tables.ts'
+import {
+  asStagingUnavailable,
+  assertMayStage,
+  problemBody,
+  StagingUnavailable,
+  stagingProblem,
+} from './staging-unavailable.ts'
 import { SYNONYMS, type SynonymsHost } from './synonyms.ts'
 import { extractTarball } from './tar.ts'
 import type { Translations } from './translation.ts'
@@ -1054,12 +1061,18 @@ export function createRemote(options: RemoteOptions): Remote {
     void (async () => {
       try {
         await work()
-      } catch (error) {
+      } catch (thrown) {
+        const error = asStagingUnavailable(thrown)
         await jobs
           .update(
             id,
-            error instanceof InTheWayError
-              ? { state: 'refused', stage: null, problem: inTheWayOfJob(error) }
+            error instanceof InTheWayError || error instanceof StagingUnavailable
+              ? {
+                  state: 'refused',
+                  stage: null,
+                  problem:
+                    error instanceof InTheWayError ? inTheWayOfJob(error) : problemBody(error),
+                }
               : {
                   state: 'failed',
                   problem: {
@@ -1134,6 +1147,7 @@ export function createRemote(options: RemoteOptions): Remote {
       await rm(dir, { recursive: true, force: true })
       await mkdir(dir, { recursive: true })
       await extractTarball(local, dir)
+      await assertMayStage(db, options.nodeState)
       await jobs.update(job.id, { stage: 'replacing', progress: 40 })
       // A backup wherever this server can take one; on Postgres that needs CROMBOLO_PG_DUMP.
       const canBackUp = config.dialect === 'sqlite' || Boolean(config.pgDump)
@@ -1455,6 +1469,7 @@ export function createRemote(options: RemoteOptions): Remote {
           : {}),
       }
       const notStaged = (error: unknown) => {
+        if (error instanceof StagingUnavailable) return stagingProblem(error, problem)
         if (!(error instanceof ImportStagingRefused)) throw error
         return problem(error.status, {
           code: 'not-staged',
@@ -1966,6 +1981,10 @@ export function createRemote(options: RemoteOptions): Remote {
         code: 'approvals-unavailable',
         title: 'Approvals need CROMBOLO_SECRET_KEY on the server',
       })
+    // Story 860: said before the file is sent for and a job is made.
+    const unavailable = await assertMayStage(db, options.nodeState).catch((error: unknown) => error)
+    if (unavailable instanceof StagingUnavailable) return stagingProblem(unavailable, problem)
+    if (unavailable) throw unavailable
 
     await sweep()
     const id = crypto.randomUUID()

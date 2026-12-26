@@ -5,7 +5,7 @@
  * apart is one, settled where it arrived. Nothing is merged by it, nothing is skipped as held,
  * and once either end is merged or discarded the link ends.
  */
-import { afterAll, afterEach, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, describe, expect, spyOn, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
@@ -16,10 +16,13 @@ import {
   LinkedWorkspaceRepository,
   linkedWorkspacesMigration,
   migrate,
+  pauseWrites,
   rejectionThreadsMigration,
+  resumeWrites,
   UserGroupRepository,
   WorkspaceFileRepository,
   WorkspaceRepository,
+  WriteRejectedError,
 } from '@crombolo/data'
 import { encodePng, REMOTE_API_PATH } from '@crombolo/server'
 import { beside, dropBesides } from './support/beside.ts'
@@ -873,6 +876,55 @@ describe(`a workspace linked to its copy on another site (${dialectUnderTest}, s
     await here.edit({ title: 'Latest' }, mine)
     expect(await exchange(here, mine, there)).toMatchObject({ status: 200, conflicts: [] })
     expect(await there.field('title', theirs)).toBe('Latest')
+  }, 120_000)
+
+  test('a site that may not write now refuses a push, a check and an answer, with neither end changed (story 860)', async () => {
+    const { here, there, mine, theirs } = await linkedPair()
+    await here.edit({ title: 'Mine', intro: 'New' }, mine)
+    await here.make(crypto.randomUUID(), 'Prices', { title: 'From ten' }, mine)
+    await there.edit({ title: 'Theirs' }, theirs)
+    const standing = async () => ({
+      title: await there.field('title', theirs),
+      intro: await there.field('intro', theirs),
+      link: await there.link(theirs),
+      workspaces: await there.workspaces.all(),
+    })
+    const before = await standing()
+
+    const failing = spyOn(DocumentRepository.prototype, 'make').mockImplementation(async () => {
+      throw new WriteRejectedError(
+        { version: '0.1.0', revision: '0' },
+        { version: '9.0.0', revision: '0' },
+      )
+    })
+    try {
+      const partWay = await exchange(here, mine, there)
+      expect(partWay).toMatchObject({ status: 503, code: 'server-behind' })
+      expect(await standing()).toEqual(before)
+    } finally {
+      failing.mockRestore()
+    }
+
+    await pauseWrites(there.db, { reason: 'a restore' })
+    for (const query of ['stage=true', 'check=true'])
+      expect(await exchange(here, mine, there, { query })).toMatchObject({
+        status: 503,
+        code: 'editing-paused',
+      })
+    expect(await standing()).toEqual(before)
+    await resumeWrites(there.db)
+
+    expect((await exchange(here, mine, there)).conflicts).toHaveLength(1)
+    const conflicted = await standing()
+    await pauseWrites(there.db, { reason: 'a restore' })
+    const [asked] = (await there.plan(theirs)).linked ?? []
+    const answered = await there.settle(theirs, HOME, { [asked?.field as string]: 'theirs' })
+    expect(answered.status).toBe(503)
+    expect(await answered.json()).toEqual({
+      code: 'editing-paused',
+      message: 'Editing is paused, so nothing was changed: a restore',
+    })
+    expect(await standing()).toEqual(conflicted)
   }, 120_000)
 
   test('a check says what a push would bring and changes nothing; a bad link is refused', async () => {

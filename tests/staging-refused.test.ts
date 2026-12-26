@@ -13,13 +13,14 @@ import {
   currentSchemaState,
   type Db,
   DocumentRepository,
+  type NodeSchemaState,
   pauseWrites,
   resumeWrites,
-  WorkspaceFileRepository,
   WorkspaceRepository,
+  WriteRejectedError,
+  WritesPausedError,
 } from '@crombolo/data'
 import { encodePng, REMOTE_API_PATH } from '@crombolo/server'
-import type { ChangeBundle } from '@crombolo/transfer'
 import { dialectUnderTest } from './support/db.ts'
 import {
   BACKOFFICE,
@@ -188,7 +189,12 @@ async function site() {
   /** Every row a staging may write, and every file it may hold. */
   const whole = async () => {
     const rows = async (table: string) =>
-      (await db.q.selectFrom(table as 'workspace').selectAll().execute())
+      (
+        await db.q
+          .selectFrom(table as 'workspace')
+          .selectAll()
+          .execute()
+      )
         .map((r) => JSON.stringify(r))
         .sort()
     const media = join(root, 'media')
@@ -225,15 +231,197 @@ const behind = async (db: Db) => {
   await appendSchemaState(db, { version: `${version}.1`, revision: '9', status: 'current' })
 }
 
+/** Whoever may not write now: how it comes to be, what is answered, and the error a write meets. */
+const REFUSALS = [
+  {
+    why: 'behind its database',
+    begin: behind,
+    answer: {
+      status: 503,
+      code: 'server-behind',
+      title: 'This site is being updated, so nothing was changed. Try again shortly.',
+    },
+    error: (node: NodeSchemaState) =>
+      new WriteRejectedError(node, { version: '999.0.0', revision: '0' }),
+  },
+  {
+    why: 'whose editing is paused',
+    begin: (db: Db) => pauseWrites(db, { reason: REASON }).then(() => {}),
+    answer: {
+      status: 503,
+      code: 'editing-paused',
+      title: 'Editing is paused, so nothing was changed',
+      detail: REASON,
+    },
+    error: (node: NodeSchemaState) =>
+      new WritesPausedError(node, node, {
+        reason: REASON,
+        by: null,
+        at: new Date().toISOString(),
+        until: null,
+      }),
+  },
+]
+
+/** From the page numbered `nth` that is made, `fail` instead. */
+function failingFrom(nth: number, fail: () => Error) {
+  const make = DocumentRepository.prototype.make
+  let made = 0
+  return spyOn(DocumentRepository.prototype, 'make').mockImplementation(function (
+    this: DocumentRepository,
+    ...args: Parameters<typeof make>
+  ) {
+    made++
+    if (made >= nth) throw fail()
+    return make.apply(this, args)
+  })
+}
+
+const NODE = { version: '0.1.0', revision: '0' }
+/** Two pages, a picture and a file, which are what one that stops half way may leave. */
+const spring = (s: Awaited<ReturnType<typeof site>>) =>
+  s.change('Spring', async (w) => {
+    await s.page('Offer', 'Half price', w)
+    await s.page('Terms', 'Until May', w)
+    await s.image('Banner', w)
+  })
+
 describe(`a staging on a server that may not write now (story 860, ${dialectUnderTest})`, () => {
-  test('one new page, on a server behind its database', async () => {
+  for (const { why, begin, answer, error } of REFUSALS) {
+    test(`${why}: staged, checked or applied, it is refused and nothing is made`, async () => {
+      const s = await site()
+      const bytes = await spring(s)
+      await begin(s.db)
+      const before = await s.whole()
+      const opened = spyOn(WorkspaceRepository.prototype, 'open')
+      try {
+        for (const query of ['stage=true', 'check=true', '']) {
+          const { status, body } = await s.put(bytes, query)
+          expect({ status, ...body }, query).toEqual(answer)
+        }
+        expect(opened).not.toHaveBeenCalled()
+      } finally {
+        opened.mockRestore()
+      }
+      expect(await s.whole()).toEqual(before)
+    }, 60_000)
+
+    test(`${why} once its workspace is open, nothing of it is left`, async () => {
+      const s = await site()
+      const bytes = await spring(s)
+      const before = await s.whole()
+      const open = WorkspaceRepository.prototype.open
+      const opened = spyOn(WorkspaceRepository.prototype, 'open').mockImplementation(
+        async function (this: WorkspaceRepository, ...args: Parameters<typeof open>) {
+          const made = await open.apply(this, args)
+          await begin(s.db)
+          return made
+        },
+      )
+      const { status, body } = await s.put(bytes).finally(() => opened.mockRestore())
+      expect({ status, ...body }).toEqual(answer)
+      expect(await s.whole()).toEqual(before)
+    }, 60_000)
+
+    test(`${why} part way, a workspace that was there before is as it was`, async () => {
+      const s = await site()
+      const first = await s.change('Spring', async (w) => {
+        await s.page('Offer', 'Half price', w)
+        await s.image('Banner', w)
+      })
+      const staged = await s.put(first)
+      expect(staged.status).toBe(200)
+      const second = await s.change('Summer', async (w) => {
+        await s.page('Prices', 'From ten', w)
+        await s.page('Terms', 'Until May', w)
+        await s.image('Poster', w)
+      })
+      const before = await s.whole()
+      const making = failingFrom(2, () => error(NODE))
+      const { status, body } = await s
+        .put(second, `stage=true&into=${staged.body.workspace}`)
+        .finally(() => making.mockRestore())
+      expect({ status, ...body }).toEqual(answer)
+      expect(await s.whole()).toEqual(before)
+      const again = await s.put(second, `stage=true&into=${staged.body.workspace}`)
+      expect(again).toMatchObject({ status: 200, body: { conflicts: [] } })
+    }, 60_000)
+
+    test(`${why} as an applied change publishes, no workspace is left`, async () => {
+      const s = await site()
+      const bytes = await spring(s)
+      const before = await s.whole()
+      const setStaged = WorkspaceRepository.prototype.setStaged
+      const staged = spyOn(WorkspaceRepository.prototype, 'setStaged').mockImplementation(
+        async function (this: WorkspaceRepository, ...args: Parameters<typeof setStaged>) {
+          await setStaged.apply(this, args)
+          await begin(s.db)
+        },
+      )
+      const { status, body } = await s.put(bytes, '').finally(() => staged.mockRestore())
+      expect({ status, ...body }).toEqual(answer)
+      expect(await s.whole()).toEqual(before)
+    }, 60_000)
+  }
+
+  test('once editing resumes, the same change is staged', async () => {
     const s = await site()
-    const bytes = await s.change('Spring', (w) => s.page('Offer', 'Half price', w))
-    await behind(s.db)
-    const { status, body } = await s.put(bytes)
+    const bytes = await spring(s)
+    await pauseWrites(s.db, { reason: '' })
+    const refused = await s.put(bytes)
+    expect(refused.status).toBe(503)
+    expect(refused.body.detail).toBeUndefined()
+    await resumeWrites(s.db)
+    expect(await s.put(bytes)).toMatchObject({ status: 200, body: { conflicts: [] } })
+  }, 60_000)
+
+  test('any other error is still a conflict, logged with the change, page and step and no content', async () => {
+    const s = await site()
+    const key = crypto.randomUUID()
+    const bytes = await s.change('Spring', (w) => s.page('Offer', SECRET, w, key))
+    const making = failingFrom(1, () => new Error(`cannot write ${SECRET}`))
+    const { status, body } = await s.put(bytes).finally(() => making.mockRestore())
     expect({ status, ...body }).toMatchObject({
       status: 409,
       conflicts: [{ says: '"Spring": "Offer" could not be made here.' }],
     })
-  })
+    await Bun.sleep(1_500)
+    const lines = s.logged()
+    const said = lines.filter((line) => line.includes('could not be staged'))
+    expect(said).toHaveLength(1)
+    expect(JSON.parse(said[0] as string)).toMatchObject({ '@l': 'Error', page: key, step: 'make' })
+    expect(said[0]).toContain('"change"')
+    expect(lines.join('\n')).not.toContain(SECRET)
+  }, 60_000)
+
+  test('into a workspace that was there, one page that fails is a conflict and the rest are staged', async () => {
+    const s = await site()
+    const first = await s.put(await s.change('Spring', (w) => s.page('Offer', 'Half price', w)))
+    const [terms, prices] = [crypto.randomUUID(), crypto.randomUUID()]
+    const second = await s.change('Summer', async (w) => {
+      await s.page('Terms', 'Until May', w, terms)
+      await s.page('Prices', 'From ten', w, prices)
+    })
+    const make = DocumentRepository.prototype.make
+    const making = spyOn(DocumentRepository.prototype, 'make').mockImplementation(async function (
+      this: DocumentRepository,
+      ...args: Parameters<typeof make>
+    ) {
+      const made = await make.apply(this, args)
+      if (args[0].variants[0]?.name === 'Terms') throw new Error('after it was written')
+      return made
+    })
+    const { status, body } = await s
+      .put(second, `stage=true&into=${first.body.workspace}`)
+      .finally(() => making.mockRestore())
+    expect({ status, ...body }).toMatchObject({
+      status: 409,
+      workspace: first.body.workspace,
+      conflicts: [{ says: '"Summer": "Terms" could not be made here.' }],
+    })
+    const { id } = (await s.workspaces.byKey(first.body.workspace as string)) as { id: number }
+    const there = new DocumentRepository(s.db, { workspace: id })
+    expect((await there.byKey(prices))?.variants[0]?.name).toBe('Prices')
+    expect(await there.byKey(terms)).toBeUndefined()
+  }, 60_000)
 })

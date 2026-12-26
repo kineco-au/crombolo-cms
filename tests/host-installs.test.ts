@@ -17,6 +17,7 @@ import {
   DocumentRepository,
   ExtensionSettingRepository,
   NodeRepository,
+  pauseWrites,
 } from '@crombolo/data'
 import {
   type CromboloConfig,
@@ -613,6 +614,35 @@ export const contentPage = pageType({
     return { h, guide, edit }
   }
   const removing = { name: '@acme/shop', dropContent: true }
+
+  test('is not added while editing is paused, and why is said (story 860)', async () => {
+    const own = registryStub()
+    const host = fakeHost()
+    try {
+      own.publish(await withPage())
+      const dir = hostSite()
+      dirs.push(dir)
+      movesFiles(host, own.url, dir)
+      const h = await signedInServer({
+        config: { ...hostConfig(dir, own.url, host), ...typed(dir) },
+        server: { hostTimes: TIMES },
+      })
+      open.push(h)
+      await page(h, crypto.randomUUID(), 'Home')
+      await pauseWrites(h.server.db, { reason: 'a restore' })
+      const started = await install(h, { grant: [] })
+      expect(started.ok, started.message).toBe(true)
+      expect(await ended(h)).toMatchObject({
+        state: 'done',
+        message: expect.stringContaining(
+          'Its content was not applied: Editing is paused, so nothing was changed: a restore',
+        ),
+      })
+      expect(await (await documents(h)).byKey(GUIDE)).toBeUndefined()
+    } finally {
+      own.stop()
+    }
+  }, 120_000)
 
   test('is added after the grant, and put back once the files are gone', async () => {
     const own = registryStub()

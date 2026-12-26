@@ -47,6 +47,7 @@ import {
 import type { RemoteContext } from './remote-context.ts'
 import { any, type Gate, type Params, read, routeTable, write } from './route-table.ts'
 import { cancelExpected, expectImport } from './site-files.ts'
+import { StagingUnavailable, stagingProblem } from './staging-unavailable.ts'
 import { extractTarball, writeNpmTarball } from './tar.ts'
 import { changeFileProblem } from './workspace-schema.ts'
 
@@ -346,10 +347,15 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
   ) => Response | undefined | Promise<Response | undefined>
 
   /** A route of changes moving: refused where they don't move here. */
-  const moving = (answer: Answer) => (context: RemoteContext, params: Params) => {
+  const moving = (answer: Answer) => async (context: RemoteContext, params: Params) => {
     const transfer = options.changes()
     if (!transfer) return off()
-    return answer(transfer, context, params)
+    try {
+      return await answer(transfer, context, params)
+    } catch (error) {
+      if (!(error instanceof StagingUnavailable)) throw error
+      return stagingProblem(error, problem)
+    }
   }
 
   /** A route taking changes from here: at the `read` level, with Pull. */

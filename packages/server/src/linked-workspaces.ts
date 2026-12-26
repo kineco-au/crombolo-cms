@@ -301,7 +301,7 @@ export function createLinkedWorkspaces(options: {
     )
   }
 
-  /** Stages what an exchange, or an answer to a conflict, takes into a linked workspace. */
+  /** Stages what an exchange, or an answer to a conflict, takes into a linked workspace, whole. */
   async function take(
     found: Workspace,
     change: ChangeBundle,
@@ -309,30 +309,34 @@ export function createLinkedWorkspaces(options: {
     principal: Principal,
     reconciled: Pick<Awaited<ReturnType<typeof reconcile>>, 'takenBack' | 'undone'>,
   ): Promise<StageOutcome> {
-    for (const { page, kind } of reconciled.takenBack) {
-      const waiting = (await workspaces.pending(found.id)).filter(
-        (p) => p.key && normaliseUuid(p.key) === page,
-      )
-      for (const p of waiting)
-        await workspaces.dropPending(
-          found.id,
-          p.nodeId,
-          kind === 'move' ? ['move'] : ['trash', 'delete'],
+    await transfer().assertWritable()
+    return transfer().wholly(async (stages, tx) => {
+      const workspaces = new WorkspaceRepository(tx)
+      for (const { page, kind } of reconciled.takenBack) {
+        const waiting = (await workspaces.pending(found.id)).filter(
+          (p) => p.key && normaliseUuid(p.key) === page,
         )
-    }
-    const fresh = (await workspaces.byId(found.id)) ?? found
-    const nothing = change.pages.length === 0 && change.files.length === 0
-    const outcome: StageOutcome = nothing
-      ? { workspace: fresh, skipped: [], conflicts: [] }
-      : await transfer().stage([{ change, media }], principal, fresh, false, false, false, true)
-    // Undone, a field no longer asks against what the change found of Main here.
-    const staged = outcome.workspace?.stagedChanges
-    if (staged && reconciled.undone.length > 0) {
-      for (const one of staged)
-        for (const { page, field } of reconciled.undone) delete one.bases?.[page]?.[field]
-      await workspaces.setStaged(found.id, staged, outcome.workspace?.stagedAsCame === true)
-    }
-    return outcome
+        for (const p of waiting)
+          await workspaces.dropPending(
+            found.id,
+            p.nodeId,
+            kind === 'move' ? ['move'] : ['trash', 'delete'],
+          )
+      }
+      const fresh = (await workspaces.byId(found.id)) ?? found
+      const nothing = change.pages.length === 0 && change.files.length === 0
+      const outcome: StageOutcome = nothing
+        ? { workspace: fresh, skipped: [], conflicts: [] }
+        : await stages.stage([{ change, media }], principal, fresh, false, false, false, true)
+      // Undone, a field no longer asks against what the change found of Main here.
+      const staged = outcome.workspace?.stagedChanges
+      if (staged && reconciled.undone.length > 0) {
+        for (const one of staged)
+          for (const { page, field } of reconciled.undone) delete one.bases?.[page]?.[field]
+        await workspaces.setStaged(found.id, staged, outcome.workspace?.stagedAsCame === true)
+      }
+      return outcome
+    })
   }
 
   async function answerOf(workspace: Workspace, link: LinkedWorkspace, theirs: LinkedState) {
@@ -381,6 +385,7 @@ export function createLinkedWorkspaces(options: {
       asked: LinkAsked,
       principal: Principal,
     ): Promise<LinkedOutcome> {
+      await transfer().assertWritable()
       const { found, link } = await linkedHere(asked, principal)
       const { reconciled, change } = await plan(received, link, found)
       return {
@@ -400,6 +405,7 @@ export function createLinkedWorkspaces(options: {
       asked: LinkAsked,
       principal: Principal,
     ): Promise<LinkedOutcome> {
+      await transfer().assertWritable()
       if (asked.to === undefined) {
         const theirs = linkedStateOf(received.change)
         const outcome = await transfer().stage(

@@ -623,7 +623,7 @@ describe(`a large change saved in sets (${dialectUnderTest})`, () => {
     }
   }, 30_000)
 
-  test('each set asks whether this node may write, and is refused once it may not', async () => {
+  test('each set asks whether this node may write, and once it may not nothing is left of those before (story 860)', async () => {
     const source = await site()
     const bundle = await change(source, 'Made', async (docs) => {
       await docs.onPages(
@@ -645,14 +645,14 @@ describe(`a large change saved in sets (${dialectUnderTest})`, () => {
     })
     try {
       const answered = await target.put(bundle)
-      expect(answered.status).toBe(409)
-      expect(await answered.text()).toContain('Page 149')
+      expect(answered.status).toBe(503)
+      expect(await answered.text()).toContain('a test')
       const { n } = await target.db.q
         .selectFrom('node')
         .select((eb) => eb.fn.countAll().as('n'))
         .where('text', 'like', 'Page %')
         .executeTakeFirstOrThrow()
-      expect(Number(n)).toBe(100)
+      expect(Number(n)).toBe(0)
     } finally {
       sets.mockRestore()
     }

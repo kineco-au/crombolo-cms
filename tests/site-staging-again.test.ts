@@ -13,11 +13,14 @@ import {
   ContentTypeRepository,
   DocumentRepository,
   PageCommentRepository,
+  pauseWrites,
+  resumeWrites,
   UserGroupRepository,
   WorkspaceFileRepository,
   WorkspaceGoLiveRepository,
   WorkspaceRepository,
   WorkspaceRequestRepository,
+  WriteRejectedError,
 } from '@crombolo/data'
 import { encodePng } from '@crombolo/server'
 import {
@@ -89,6 +92,8 @@ interface Staged {
   conflicts: Array<{ says: string; page?: string; field?: string; file?: string }>
   notes?: Array<{ says: string }>
   message?: string
+  code?: string
+  detail?: string
 }
 
 /** What a checkout holds, for a test to change before it is packed. */
@@ -1128,6 +1133,68 @@ describe(`a source staged again, keeping edits (story 834, ${dialectUnderTest})`
     expect(answered.status).toBe(500)
     expect(await s.whole(workspace)).toEqual(before)
     await updated(s, workspace, next)
+  }, 120_000)
+
+  test('on a server that may not write now, or no longer half way, it is refused and the workspace is as it was (story 860)', async () => {
+    const s = await site()
+    const photo = await s.image('Photo')
+    await s.rebase()
+    const workspace = await s.first(s.bundle((c) => c.value(HOME, 'body', 'From CI')))
+    await s.edit(HOME, 'title', 'Edited', workspace, 'en-US')
+    const next = s.bundle((c) => {
+      c.value(HOME, 'body', 'Next')
+      c.files.set(VIEW, view(['// CI', ...LINES]))
+      c.image(photo, key(), 'Logo', 'ci01/logo.png', 'logo')
+    })
+    const before = await s.whole(workspace)
+    const answer = { code: 'editing-paused', message: 'Editing is paused, so nothing was changed' }
+
+    await pauseWrites(s.db, { reason: 'a restore' })
+    for (const stage of [s.again, s.stage]) {
+      const refused = await stage(next)
+      expect(refused.status, JSON.stringify(refused.body)).toBe(503)
+      expect(refused.body).toMatchObject({ ...answer, detail: 'a restore' })
+    }
+    await resumeWrites(s.db)
+    expect(await s.whole(workspace)).toEqual(before)
+
+    const node = { version: '0.1.0', revision: '0' }
+    const failing = spyOn(DocumentRepository.prototype, 'make').mockImplementation(async () => {
+      throw new WriteRejectedError(node, { version: '9.0.0', revision: '0' })
+    })
+    try {
+      const refused = await s.again(next)
+      expect(refused.status, JSON.stringify(refused.body)).toBe(503)
+      expect(refused.body).toMatchObject({ code: 'server-behind' })
+    } finally {
+      failing.mockRestore()
+    }
+    expect(await s.whole(workspace)).toEqual(before)
+    await updated(s, workspace, next)
+  }, 120_000)
+
+  test('one that would replace a workspace leaves it there where it is refused half way (story 860)', async () => {
+    const s = await site()
+    const news = key()
+    const staging = (body: string) => s.bundle((c) => c.add(news, 'News', { body }))
+    const first = await s.stage(staging('One'))
+    expect(first.status, JSON.stringify(first.body)).toBe(200)
+    const old = first.body.workspace as string
+    const before = await s.whole(old)
+    const node = { version: '0.1.0', revision: '0' }
+    const failing = spyOn(DocumentRepository.prototype, 'make').mockImplementation(async () => {
+      throw new WriteRejectedError(node, { version: '9.0.0', revision: '0' })
+    })
+    try {
+      expect((await s.stage(staging('Two'))).status).toBe(503)
+    } finally {
+      failing.mockRestore()
+    }
+    expect(await s.whole(old)).toEqual(before)
+    const second = await s.stage(staging('Two'))
+    expect(second.status, JSON.stringify(second.body)).toBe(200)
+    expect(await s.workspaces.byKey(old)).toBeUndefined()
+    expect(await s.field(news, 'body', second.body.workspace as string)).toBe('Two')
   }, 120_000)
 
   test('a staging from before the upgrade, which kept no order, is measured from all the same', async () => {

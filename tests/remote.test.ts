@@ -9,7 +9,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { join } from 'node:path'
 import { DEVICE_CODE_GRANT, REMOTE_CLIENT_ID } from '@crombolo/auth'
 import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
-import { DbDate, RemoteJobRepository } from '@crombolo/data'
+import { DbDate, pauseWrites, RemoteJobRepository } from '@crombolo/data'
 import {
   type CromboloConfig,
   exportSite,
@@ -589,6 +589,38 @@ describe(`pushing (${dialectUnderTest})`, () => {
     const made = (await (await push(going, file)).json()) as Job
     expect(await settle(made.id)).toMatchObject({ state: 'done' })
     expect(await now()).toBe('Home')
+  })
+
+  test('a push while editing is paused is refused before a job is made, and one under way ends so (story 860)', async () => {
+    const { h } = await remoteSite({ protected: true, approvals: true }, { secretKey: SECRET_KEY })
+    const file = await pushFile(h)
+    const mine = client(h, await tokenFor(h))
+    const colleague = await signInAsGroup(h, 'admin', 'colleague@example.test')
+    open.push(colleague)
+    const waiting = (await (await push(mine.api, file)).json()) as Job
+    const jobs = async () =>
+      (await h.server.db.q.selectFrom('remote_job').select('id').execute()).length
+    expect(await jobs()).toBe(1)
+
+    await pauseWrites(h.server.db, { reason: 'a restore' })
+    const said = {
+      status: 503,
+      code: 'editing-paused',
+      title: 'Editing is paused, so nothing was changed',
+      detail: 'a restore',
+    }
+    const refused = await push(mine.api, file)
+    expect(refused.status).toBe(503)
+    expect(await refused.json()).toMatchObject(said)
+    expect(await jobs()).toBe(1)
+
+    await colleague.call(`${REMOTE_API_PATH}/jobs/${waiting.id}/approve`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    })
+    const { status: _status, ...problem } = said
+    expect(await mine.settle(waiting.id)).toMatchObject({ state: 'refused', problem })
   })
 
   test('a push can be checked first: what it would recycle and remove, nothing written', async () => {

@@ -30,6 +30,7 @@ import {
   type ImportToStage,
 } from './import-staging.ts'
 import { any, type Gate, type Params, routeTable } from './route-table.ts'
+import { StagingUnavailable } from './staging-unavailable.ts'
 
 export interface PendingTransferView {
   bundleId: string
@@ -277,6 +278,11 @@ async function transferAction(
         { status: 409 },
       )
     if (error instanceof CommandError) return unreadable(error)
+    if (error instanceof StagingUnavailable)
+      return Response.json(
+        { ok: false, code: error.code, message: error.message },
+        { status: error.status },
+      )
     if (error instanceof ImportStagingRefused)
       return Response.json(
         { ok: false, message: error.message, detail: error.items },

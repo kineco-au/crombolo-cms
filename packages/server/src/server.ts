@@ -493,6 +493,7 @@ import { PublicFiles } from './site-public.ts'
 import type { TablesSource } from './site-tables.ts'
 import { signerTrusted } from './site-trust.ts'
 import { openStaged } from './staged-media.ts'
+import { assertMayStage, StagingUnavailable } from './staging-unavailable.ts'
 import { createSynonyms, SYNONYMS } from './synonyms.ts'
 import { SiteTailwind, TAILWIND_PATH, tailwindClassesResponse, tailwindPlace } from './tailwind.ts'
 import {
@@ -1183,6 +1184,10 @@ export async function createServer(
     changed: () => events.broadcast('notify', [BUNDLES_CHANGED_EVENT]),
   })
   const applyExtensionContent = async (packageName: string): Promise<ContentOutcome> => {
+    const unavailable = await assertMayStage(db, schema.nodeState).catch((error: unknown) => error)
+    if (unavailable instanceof StagingUnavailable)
+      return { applied: false, message: `Its content was not applied: ${unavailable.message}` }
+    if (unavailable) throw unavailable
     // A package from the marketplace is for anyone, so nothing in it can be
     // sealed; one that is is refused rather than half applied.
     const result = await installBundleContent(db, config, {
@@ -3666,6 +3671,8 @@ export async function createServer(
           message: body.title,
           ...(body.detail ? { detail: body.detail } : {}),
           ...(body.items ? { refusals: body.items } : {}),
+          // Story 860: one to try again says which it is.
+          ...(status === 503 ? { code: body.code } : {}),
         },
         { status },
       ),
@@ -3888,6 +3895,11 @@ export async function createServer(
         ).catch((error: unknown) => {
           const inTheWay = inTheWayResponse(error)
           if (inTheWay) return inTheWay
+          if (error instanceof StagingUnavailable)
+            return Response.json(
+              { code: error.code, message: error.message },
+              { status: error.status },
+            )
           const busy = busyResponse(error)
           if (!busy) throw error
           if (classifyContention(error) === 'pool')

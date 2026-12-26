@@ -28,6 +28,8 @@ import {
   type AffectedItems,
   type Arrival,
   appliedWith,
+  assertNodeMayWrite,
+  BASELINE_NODE_STATE,
   type ChangeApproval,
   ChangeRepository,
   ChangeSourceRepository,
@@ -40,10 +42,12 @@ import {
   type DocumentRepositoryOptions,
   fromDbBool,
   grouped,
+  InvalidParentError,
   inChunks,
   isDatabaseFile,
   isWorkspaceMember,
   LEFT_OUT_PREFIX,
+  Locks,
   type MediaTypesHere,
   mediaTypesHere,
   type Named,
@@ -58,6 +62,7 @@ import {
   type PagePlace,
   PLACE_PREFIX,
   PublicAccessRepository,
+  PublishBlockedError,
   pageAccess,
   ReadAhead,
   SCHEDULE_PREFIX,
@@ -65,12 +70,16 @@ import {
   SIBLINGS_PREFIX,
   SiteFileRepository,
   type StagedChange,
+  StaleRevisionError,
   type TransferChange,
   TransferRunRepository,
+  UnknownPropertyError,
   type Workspace,
   WorkspaceFileRepository,
+  WorkspaceRefusedError,
   WorkspaceRepository,
   type WorkspaceScope,
+  WriteRejectedError,
 } from '@crombolo/data'
 import { parseDefinition, typeKeyFor } from '@crombolo/schema'
 import {
@@ -122,8 +131,14 @@ import { logger } from './logging.ts'
 import type { MediaFileStore } from './media-files.ts'
 import { groupLackingAt, groupsNotLookedUp, openPageSaid } from './members-remote.ts'
 import type { WorkspaceMerging } from './node-operations.ts'
-import { holdStaged, openStaged, sweepStaged } from './staged-media.ts'
+import { type FilesHeld, filesHeld, openStaged, sweepStaged } from './staged-media.ts'
 import { ordersLeft, stageAgain } from './staging-again.ts'
+import {
+  asStagingUnavailable,
+  assertMayStage,
+  errorKind,
+  StagingUnavailable,
+} from './staging-unavailable.ts'
 import { readUdt, type UdtItem } from './udt.ts'
 import { fileName } from './workspace-marks.ts'
 import { changeFileProblem, MEMBER_TYPE_PLACE, WORKFLOW_PLACE } from './workspace-schema.ts'
@@ -263,6 +278,21 @@ export class StagingStopped extends Error {
     super(conflicts.map((c) => c.says).join(' '))
   }
 }
+
+/** Story 860: a staging in a transaction was refused, so all it wrote is undone with it. */
+class StagedNothing extends Error {
+  constructor(readonly outcome: unknown) {
+    super('nothing was staged')
+  }
+}
+
+/** A page's write refused by one of the CMS's own rules, said by the conflict it becomes. */
+const isRefusal = (error: unknown) =>
+  error instanceof PublishBlockedError ||
+  error instanceof InvalidParentError ||
+  error instanceof WorkspaceRefusedError ||
+  error instanceof UnknownPropertyError ||
+  error instanceof StaleRevisionError
 
 /** Story 434: the step staging a page was at, said when it fails. */
 type StagingStep =
@@ -624,8 +654,23 @@ export type ApplyOutcome =
       workspace: string | null
     }
 
+/** Puts changes into a workspace, as `createChangeTransfer`'s `stage` does. */
+export interface Stages {
+  stage(
+    bundles: ReadonlyArray<{ change: ChangeBundle; media: CarriedMedia }>,
+    principal: Principal,
+    into?: Workspace,
+    quiet?: boolean,
+    refuseWaiting?: boolean,
+    refuseTakenName?: boolean,
+    linking?: boolean | 'again' | 'anew',
+  ): Promise<StageOutcome>
+}
+
 export interface ChangeTransferOptions {
   db: Db
+  /** Story 860: `db` is the transaction all of a staging is in, which lets go of these files. */
+  within?: FilesHeld
   repository: DocumentRepositoryOptions
   /** What this site calls itself, written into what it exports. */
   siteName: () => string
@@ -916,6 +961,8 @@ interface StagingSays {
   waits: boolean
   /** Story 834: all or nothing: a page that cannot be staged stops it, its transaction spoilt. */
   whole: boolean
+  /** The change's key, for the log. */
+  change: string
 }
 
 export function createChangeTransfer(options: ChangeTransferOptions) {
@@ -1597,9 +1644,85 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
    * Puts changes into a workspace on this site: each file with the change's
    * before as its base, so the merge goes three ways against this site's now;
    * each page with only the fields the change altered, a field this site
-   * changed since being a conflict.
+   * changed since being a conflict. Into a workspace that was there before, it is all in one
+   * transaction, so that one refused part way leaves that workspace as it was (story 860).
    */
-  async function stage(
+  async function stage(...asked: Parameters<Stages['stage']>): Promise<StageOutcome> {
+    const [bundles, , into, , , , linking] = asked
+    if (into && !options.within && linking !== 'again')
+      return wholly((transfer) => transfer.stage(...asked))
+    await assertWritable()
+    const made: { undo?: () => Promise<void> } = {}
+    try {
+      return await stageInto(made, ...asked)
+    } catch (error) {
+      const refused = asStagingUnavailable(error)
+      if (refused instanceof StagingUnavailable) {
+        log.warning('Staging {changes} stopped part way and was undone: {code}', {
+          changes: bundles.map((b) => b.change.key).join(', '),
+          code: refused.code,
+        })
+        await made.undo?.()
+      }
+      throw refused
+    }
+  }
+
+  /** Refuses a staging where this server may not write now, before anything is made. */
+  async function assertWritable(): Promise<void> {
+    await assertMayStage(db, options.repository.nodeState).catch((error: unknown) => {
+      if (error instanceof StagingUnavailable)
+        log.warning('A staging was refused: {code}', { code: error.code })
+      throw error
+    })
+  }
+
+  /** Runs a staging in one transaction, under the locks a publish takes: refused, it writes nothing. */
+  async function wholly<T extends { refused?: boolean }>(
+    run: (transfer: Stages, tx: Db) => Promise<T>,
+  ): Promise<T> {
+    const store = options.media.store
+    let held = filesHeld(store)
+    let outcome: T
+    try {
+      outcome = await db.locks.withLock(Locks.Schema, () =>
+        db.locks.withLock(Locks.MediaTree, () =>
+          new DocumentRepository(db, options.repository).atomically(async (_all, tx) => {
+            // Begun again after another write was in its way.
+            await held.letGo()
+            held = filesHeld(store)
+            const done = await run(createChangeTransfer({ ...options, db: tx, within: held }), tx)
+            if (done.refused) throw new StagedNothing(done)
+            return done
+          }),
+        ),
+      )
+    } catch (error) {
+      await held.letGo()
+      if (error instanceof StagedNothing) return error.outcome as T
+      throw error
+    }
+    await sweepStaged(db, store)
+    return outcome
+  }
+
+  /** Inside a transaction, undoes what `run` wrote where it fails, and nothing else. */
+  async function undoingAlone<T>(run: () => Promise<T>): Promise<T> {
+    if (!options.within) return run()
+    await db.exec('SAVEPOINT staging')
+    try {
+      const done = await run()
+      await db.exec('RELEASE SAVEPOINT staging')
+      return done
+    } catch (error) {
+      await db.exec('ROLLBACK TO SAVEPOINT staging')
+      await db.exec('RELEASE SAVEPOINT staging')
+      throw error
+    }
+  }
+
+  async function stageInto(
+    made: { undo?: () => Promise<void> },
     bundles: ReadonlyArray<{ change: ChangeBundle; media: CarriedMedia }>,
     principal: Principal,
     into?: Workspace,
@@ -1734,40 +1857,21 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           })),
         }
       workspace = await workspaces.open({ name, ownerKey: principal.id, quiet })
-      await options.schema()?.snapshot(workspace.id, ...(linking === 'anew' ? [db] : []))
+      await options
+        .schema()
+        ?.snapshot(workspace.id, ...(options.within || linking === 'anew' ? [db] : []))
     }
     const store = new WorkspaceFileRepository(db)
-    /** Story 550: each file as `into` held it before this staging touched it, to put back. */
-    const before = new Map<
-      string,
-      { base: string | null; text: string | null; class: string | null } | undefined
-    >()
-    const keep = async (path: string) => {
-      if (!into || before.has(path)) return
-      const held = await store.held(workspace.id, path)
-      const changed = held
-        ? (await store.changes(workspace.id, path)).find((c) => c.path === path)
-        : undefined
-      before.set(
-        path,
-        held &&
-          (changed
-            ? { base: changed.base, text: changed.now, class: changed.class }
-            : { base: held.text, text: held.text, class: null }),
-      )
-    }
-    /** Story 550: a refused staging leaves nothing behind, as the other refusals do. */
+    const heldFiles = options.within ?? filesHeld(options.media.store)
+    /** Story 550: a refused staging leaves nothing behind; one `into` a workspace is a transaction's. */
     const undo = async () => {
-      if (!into) {
-        await store.discard(workspace.id)
-        await workspaces.discard(workspace.id, principal.id, { quiet: true })
-        return
-      }
-      for (const [path, was] of before) {
-        await store.rebase(workspace.id, path, was?.base ?? null, was?.text ?? null)
-        if (was?.class) await store.write(workspace.id, path, was.text, was.class)
-      }
+      if (options.within) return
+      await heldFiles.letGo()
+      if (into) return
+      await store.discard(workspace.id)
+      await workspaces.discard(workspace.id, principal.id, { quiet: true })
     }
+    made.undo = undo
     // Story 458: what the changes staged here carry of this site's own, sent back and settled
     // where they were made. An item this site last changed by one of them is not a conflict.
     const included = new Set(
@@ -1803,7 +1907,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       basesOf.set(change.key, bases)
       const filing = filingOf(change)
       filedOf.set(change.key, filing.filed)
-      const held = (pageKey: string, field: string, base: unknown) => {
+      const differs = (pageKey: string, field: string, base: unknown) => {
         const key = normaliseUuid(pageKey)
         bases[key] = { ...bases[key], [field]: base ?? null }
       }
@@ -1840,7 +1944,6 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           now === file.before
             ? (await store.changes(workspace.id, file.path)).find((c) => c.path === file.path)
             : undefined
-        await keep(file.path)
         await store.rebase(
           workspace.id,
           file.path,
@@ -1859,6 +1962,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           )
         } catch (error) {
           if (!(error instanceof DefinitionsRefused)) throw error
+          // One behind its database may not read the definitions either.
+          await assertNodeMayWrite(db, options.repository.nodeState ?? BASELINE_NODE_STATE)
           // Story 550: definitions that do not hold together here are refused, naming why.
           log.warning('The change {change} was refused: {problems}', {
             change: change.key,
@@ -1898,7 +2003,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       each.change = change
       // Story 659: held under the workspace's own key; nothing live changes until the merge,
       // and a change staged only to see what it would do holds none.
-      if (linking !== 'anew') await sweepStaged(db, options.media.store)
+      if (!options.within && linking !== 'anew') await sweepStaged(db, options.media.store)
       const carried = namedByChange(change)
       if (!quiet)
         for (const [url, file] of media) {
@@ -1912,7 +2017,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
             await undo()
             throw error
           }
-          await holdStaged(options.media.store, workspace.key, key, bytes)
+          await heldFiles.hold(workspace.key, key, bytes)
         }
       // Story 430: a branch is binned whole, so a page it deletes goes before those below it.
       const deleted = new Map(
@@ -1939,11 +2044,12 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       const says: StagingSays = {
         conflict,
         moved,
-        differs: held,
+        differs,
         excused: (page) => excused({ page: page.key }),
         accept: (id) => accept.push(id),
         waits: missing.length > 0,
         whole,
+        change: change.key,
       }
       for (let at = 0; at < ordered.length; at++) {
         at += await stageTogether(workspace, await job.together(ordered, at, filing), job, says)
@@ -1952,21 +2058,34 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         const step: { at: StagingStep } = { at: 'read' }
         let failed = false
         try {
-          await stagePage(
-            workspace,
-            page,
-            job,
-            conflict,
-            moved,
-            step,
-            held,
-            () => excused({ page: page.key }),
-            (id) => accept.push(id),
-            filing,
+          await undoingAlone(() =>
+            stagePage(
+              workspace,
+              page,
+              job,
+              conflict,
+              moved,
+              step,
+              differs,
+              () => excused({ page: page.key }),
+              (id) => accept.push(id),
+              filing,
+            ),
           )
         } catch (error) {
+          // Story 860: nothing is wrong with the page where nothing may be written.
+          if (error instanceof WriteRejectedError) throw error
           failed = true
-          if (whole) log.warning('Staging again stopped: {error}', { error: String(error) })
+          if (!isRefusal(error))
+            log.error(
+              '{page} of the change {change} could not be staged, at {step}: {kind} {where}',
+              {
+                page: normaliseUuid(page.key),
+                change: change.key,
+                step: step.at,
+                ...errorKind(error),
+              },
+            )
           // Story 421: a page that cannot be staged is a conflict naming it, never a 500.
           // Story 434: saying which step failed, "here already" only for making it.
           const label = `"${page.after?.name ?? page.before?.name ?? page.key}"`
@@ -2066,6 +2185,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           if (await excused({ file: file.path }))
             await store.rebase(workspace.id, file.path, await sharedText(file.path), file.now)
     }
+    // Story 860: one with no page left to write was never told so by a write.
+    await assertNodeMayWrite(db, options.repository.nodeState ?? BASELINE_NODE_STATE)
     // Story 458: sent back to where a change staged here was made, it is worked in here.
     await workspaces.setStaged(
       workspace.id,
@@ -2474,45 +2595,67 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       const set = run.slice(0, count)
       const said: Array<() => void> = []
       const sorted = new Map<string | null, string[]>()
+      const step: { at: StagingStep } = { at: 'read' }
       let done = 0
       const undo = job.mark()
+      const together = repo((set[0] as ChangeBundlePage).kind, workspace.id, {
+        settled: job.settled,
+      })
       try {
-        await repo((set[0] as ChangeBundlePage).kind, workspace.id, {
-          settled: job.settled,
-        }).onPages(
-          set.flatMap((p) => [p.key, ...(p.parentKey ? [p.parentKey] : [])]).map(normaliseUuid),
-          async (pages) => {
-            for (const page of set) {
-              await stagePage(
-                workspace,
-                page,
-                job,
-                (item, text) => said.push(() => says.conflict(item, text)),
-                (item) => {
-                  said.push(() => says.moved(item))
-                  return says.waits
-                },
-                undefined,
-                (key, field, base) => said.push(() => says.differs(key, field, base)),
-                () => says.excused(page),
-                (finding) => said.push(() => says.accept(finding)),
-                undefined,
-                { pages, sorted },
-              )
-              done++
-            }
-            for (const [parentKey, keys] of sorted)
-              await pages.sort(
-                parentKey,
-                keys.map((key, sortOrder) => ({ key, sortOrder })),
-              )
-          },
+        await undoingAlone(() =>
+          together.onPages(
+            set.flatMap((p) => [p.key, ...(p.parentKey ? [p.parentKey] : [])]).map(normaliseUuid),
+            async (pages) => {
+              for (const page of set) {
+                await stagePage(
+                  workspace,
+                  page,
+                  job,
+                  (item, text) => said.push(() => says.conflict(item, text)),
+                  (item) => {
+                    said.push(() => says.moved(item))
+                    return says.waits
+                  },
+                  step,
+                  (key, field, base) => said.push(() => says.differs(key, field, base)),
+                  () => says.excused(page),
+                  (finding) => said.push(() => says.accept(finding)),
+                  undefined,
+                  { pages, sorted },
+                )
+                done++
+              }
+              for (const [parentKey, keys] of sorted)
+                await pages.sort(
+                  parentKey,
+                  keys.map((key, sortOrder) => ({ key, sortOrder })),
+                )
+            },
+          ),
         )
       } catch (error) {
+        if (error instanceof WriteRejectedError) throw error
         undo()
+        const page = set[Math.min(done, count - 1)] as ChangeBundlePage
+        if (!isRefusal(error)) {
+          const facts = {
+            page: normaliseUuid(page.key),
+            change: says.change,
+            step: step.at,
+            ...errorKind(error),
+          }
+          if (says.whole)
+            log.error(
+              '{page} of the change {change} could not be staged, at {step}: {kind} {where}',
+              facts,
+            )
+          else
+            log.warning(
+              'Pages of the change {change} are staged again apart: {page} failed among them, at {step}: {kind} {where}',
+              facts,
+            )
+        }
         if (says.whole) {
-          log.warning('Staging again stopped: {error}', { error: String(error) })
-          const page = set[Math.min(done, count - 1)] as ChangeBundlePage
           const label = `"${page.after?.name ?? page.key}"`
           throw new StagingStopped([
             {
@@ -3104,8 +3247,22 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         conflicts: staged.conflicts,
         workspace: workspace.key,
       }
+    /** Story 860: published at once, it is refused whole where nothing may be written since. */
+    const orNothing = async <T>(work: () => Promise<T>): Promise<T> => {
+      try {
+        return await work()
+      } catch (error) {
+        const refused = asStagingUnavailable(error)
+        if (refused instanceof StagingUnavailable) {
+          await new WorkspaceFileRepository(db).discard(workspace.id)
+          await new WorkspaceRepository(db).discard(workspace.id, principal.id, { quiet: true })
+          await sweepStaged(db, options.media.store)
+        }
+        throw refused
+      }
+    }
     // Story 695: what a workflow covers here goes through it, rather than being refused.
-    const sent = await options.sendStaged?.(workspace, principal)
+    const sent = await orNothing(async () => options.sendStaged?.(workspace, principal))
     if (sent)
       return {
         ok: true,
@@ -3116,7 +3273,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         ...(sent.notSent ? { notSent: sent.notSent } : {}),
         ...(staged.notes ? { notes: staged.notes } : {}),
       }
-    const merged = await mergeStaged(workspace, principal, run, staged.skipped)
+    const merged = await orNothing(() => mergeStaged(workspace, principal, run, staged.skipped))
     return merged.ok && staged.notes
       ? { ...merged, notes: [...staged.notes, ...(merged.notes ?? [])] }
       : merged
@@ -3602,7 +3759,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       try {
         return await run()
       } catch (error) {
-        if (!(error instanceof BlobChangedError)) throw error
+        if (!(error instanceof BlobChangedError)) throw asStagingUnavailable(error)
         return refused(
           400,
           'not-a-site',
@@ -3611,6 +3768,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         )
       }
     }
+    await assertWritable()
     await options.schema()?.reconcile?.()
     const loaded = loadedAgain(input.dir, input.opened?.loaded)
     if (!loaded.set || loaded.problems.length > 0)
@@ -4110,10 +4268,11 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         ).filter((w): w is Workspace => w !== undefined)
     let into = named?.state === 'open' ? named : undefined
     const besides: ChangeConflict[] = []
+    const replacing: Workspace[] = []
     if (keeping) besides.push(...keeping.besides)
     else if (earlier.length > 0 && (!into || earlier.some((w) => w.id === into?.id))) {
       for (const before of earlier)
-        if (discardable(before)) await workspaces.discard(before.id, principal.id)
+        if (discardable(before)) replacing.push(before)
         else if (!besides.length)
           besides.push({
             change: change.key,
@@ -4122,7 +4281,15 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           })
       into = undefined
     }
-    const outcome = await asChecked(() => stage([{ change, media }], principal, into))
+    const outcome = await asChecked(() =>
+      replacing.length === 0
+        ? stage([{ change, media }], principal, into)
+        : wholly(async (transfer, tx) => {
+            for (const before of replacing)
+              await new WorkspaceRepository(tx).discard(before.id, principal.id)
+            return transfer.stage([{ change, media }], principal)
+          }),
+    )
     if ('ok' in outcome) return outcome
     if (outcome.workspace) {
       if (!into) await workspaces.rename(outcome.workspace.id, named?.name ?? input.into)
@@ -4270,6 +4437,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     linkedConflicts: async (workspace: Workspace) =>
       (await previewWorkspaceMerge(db, options.repository, workspace)).linked ?? [],
     exportSince,
+    assertWritable,
+    wholly,
     stage,
     stageSite,
     apply,

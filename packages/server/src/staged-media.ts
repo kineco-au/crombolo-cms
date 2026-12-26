@@ -25,6 +25,29 @@ export async function holdStaged(
   await store.put(stagedKey(workspaceKey, key), bytes)
 }
 
+/** Files held as one staging goes, so that what it held can be put back as it was. */
+export interface FilesHeld {
+  hold(workspaceKey: string, key: string, bytes: Uint8Array): Promise<void>
+  /** Each file held is gone again, or as it was before. */
+  letGo(): Promise<void>
+}
+
+export function filesHeld(store: MediaStore): FilesHeld {
+  const held: Array<{ workspaceKey: string; key: string; was: Uint8Array | undefined }> = []
+  return {
+    async hold(workspaceKey, key, bytes) {
+      const was = await openStaged(store, workspaceKey, key)
+      held.push({ workspaceKey, key, was: was && new Uint8Array(await was.bytes()) })
+      await holdStaged(store, workspaceKey, key, bytes)
+    },
+    async letGo() {
+      for (const { workspaceKey, key, was } of held.splice(0).reverse())
+        if (was) await holdStaged(store, workspaceKey, key, was)
+        else await store.delete(stagedKey(workspaceKey, key))
+    },
+  }
+}
+
 /** The keys a workspace holds staged files for, as they will be live. */
 export async function stagedKeys(store: MediaStore, workspaceKey: string): Promise<string[]> {
   const prefix = prefixOf(workspaceKey)
