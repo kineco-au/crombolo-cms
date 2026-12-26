@@ -128,14 +128,35 @@ what is told where; `crombolo slack link` for one's own account and `unlink` for
 Build it in the CMS, off until a site connects it, in four steps that are each worth having alone: told, then approvals, then releases, then
 comments. The first is a third of the work and shows whether people use it. Keep comments in both directions for last.
 
-One thing to settle before any of it: **Slack's terms.** Its 2025 change to them names the Marketplace as the place for commercial apps, and counts
-giving customers a ready-made app to create as distributing one. Whether that covers an open-source CMS whose owner
-creates an app for their own company is not clear from its docs. Ask Slack first.
+**Decided** (maintainer, 2026-12-26): the first version is notifications and approvals, steps 1 to 5 below. Releases made in Slack and
+comments in both directions come after, if at all.
+
+One thing to settle before any of it: **Slack's terms**, below.
+
+## The Marketplace, or an app of each company's own
+
+[Slack's API terms](https://slack.com/terms-of-service/api) (in force since 2025-10-10) forbid distributing an app commercially without a separate agreement,
+which usually means its Marketplace. They count as commercial a free app that connects to a paid product, and a template given to customers to make their own
+app, which is what this proposes. They don't mention open source or software people run themselves. If nobody could pay for anything, the
+definition seems not to apply; paid hosting, support or features would probably bring it in. Only Slack can say.
+
+| | Each company's own app | One app in the Marketplace |
+|---|---|---|
+| Connecting | About ten minutes, by a Slack administrator | One press |
+| What passes through us | Nothing | Every approval and reply, of every site |
+| What we run | Nothing | A service that must always be up: Slack calls one address for an app, so it has to pass each call to the right site |
+| A site on a private network | Works | Needs a connection of its own out to that service |
+| Listing | None | Ten active Slack workspaces first; a review of up to ten weeks, and up to six for each change of features or permissions; no fee |
+| We also need | Slack's word on its terms | A privacy policy, a support page answered in two working days, a page for the app, and a security review |
+| Comments in both directions | Allowed by the app's owner | At risk: apps that export message data are refused, and broad reading of channels is restricted |
+
+The review's times and conditions are from its [guidelines](https://docs.slack.dev/slack-marketplace/slack-marketplace-app-guidelines-and-requirements) and
+[review guide](https://docs.slack.dev/slack-marketplace/slack-marketplace-review-guide), read 2026-12-26.
 
 ## Open decisions
 
 1. **Where it lives.** a. In the CMS, off until connected (recommended). b. An extension, once extensions may do what it needs.
-2. **How far the first release goes.** a. Told, and approvals (recommended). b. Told only. c. All four at once.
+2. **How far the first release goes.** Decided: told, and approvals.
 3. **Approving in Slack.** a. On for every workflow once connected, with a switch on each to turn it off (recommended). b. Off until a workflow
    allows it. c. Told in Slack, decided only in the back office.
 4. **Publishing a release from Slack.** a. Yes, asking first (recommended). b. Schedule only. c. Neither.
@@ -144,7 +165,9 @@ creates an app for their own company is not clear from its docs. Ask Slack first
 6. **What a channel is shown** unless changed. a. Names only (recommended). b. Names and comments.
 7. **How someone is linked.** a. By themselves, signed in to the back office (recommended). b. An administrator may also link people, for a site where
    everyone signs in through one provider.
-8. **Teams.** a. Slack alone, with what isn't Slack's kept apart so that Teams can follow (recommended). b. Both designed together.
+8. **Which app,** if Slack says a template needs an agreement. a. Ask for one (recommended). b. The Marketplace, with a service of ours in the middle. c. Leave
+   Slack to webhooks.
+9. **Teams.** a. Slack alone, with what isn't Slack's kept apart so that Teams can follow (recommended). b. Both designed together.
 
 ## Outline of the work
 
