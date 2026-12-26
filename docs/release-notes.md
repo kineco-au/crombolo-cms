@@ -25,6 +25,22 @@ point at `docs/stories/`.
   *Upgrading:* delete a language only once every server is on this release. On a site whose files can't be written, take it
   out of `schema/languages.ts` too, or the next deploy adds it back, empty.
 
+- **Media can be rolled back to an earlier file (846).** Replacing or clearing a media item's file used to delete the old
+  one. It now stays with the version that had it. A media item has a *History* tab in place of the box on *Info*: each
+  version's picture, who saved it and when, and one beside the current one. *Restore* brings back its file, crops, focal
+  point, name and words, for one language or all, and *Delete this version* deletes it for good, with its file where nothing
+  else has it, for someone who may delete the item. Undoing a workspace or an import puts the file back too. An earlier file
+  is not served to visitors or members, only to someone signed in who may open the item. `crombolo media history`,
+  `media history compare`, `media rollback` and `media history delete` do the same, here and with `--profile`, and
+  `media storage` says how much earlier files take. No migration. `docs/data-model.md`, "A media item's history".
+
+  *Upgrading:* media takes more disk space from now on, as replaced files stay until their version goes. Version clean-up is
+  off unless `CROMBOLO_VERSION_CLEANUP` is `true`; when it is on it now removes media's old versions too, with their files, by
+  the same days as pages'. A file replaced before this release is gone, and its version says so. While an older server runs
+  beside this one it still deletes the files it replaces, and still serves earlier ones to visitors. A store with a public
+  address, such as a bucket behind a CDN, goes on answering at an earlier file's address: where a file must not be reachable,
+  delete its version. Code that relied on a replaced file being deleted has to delete the version.
+
 - **An approver accepts what a workspace takes away (842).** A workspace that removes a property, a type or a language can be
   sent for approval, and an approver accepts each thing it takes away. It used to be refused until whoever sent it accepted
   them. The request lists each under *To accept*, "12 pages lose their subtitle, 2 edited, 2 deleted", and the number opens

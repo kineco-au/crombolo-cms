@@ -484,6 +484,28 @@ crombolo media find --name logo --under /Brand --type Image -o json</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>path</code></td><td>The folder, as /Gallery/2026. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr><tr><td><code>--accept</code></td><td>Scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>scheduled</code>.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo media folder new /Gallery/2026/Spring</code></pre>
+<h2 id="media-history"><code>crombolo media history</code></h2>
+<p>A media item's versions, newest first: when, who, what each changed, and its file. Changes nothing.</p>
+<pre><code>crombolo media history &lt;item&gt; [--culture &lt;culture&gt;] [--workspace &lt;workspace&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>item</code></td><td>The media item: a path or a uuid. Required.</td></tr><tr><td><code>--culture</code></td><td>Follow one language.</td></tr><tr><td><code>--workspace</code></td><td>In this open workspace, by its name or key.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo media history /Gallery/hero.jpg
+crombolo media history /Gallery/hero.jpg --culture de-DE
+crombolo media history /Gallery/hero.jpg --profile production -o json</code></pre>
+<h2 id="media-history-compare"><code>crombolo media history compare</code></h2>
+<p>Two of a media item's versions compared, or one with the current. Changes nothing.</p>
+<pre><code>crombolo media history compare &lt;item&gt; &lt;from&gt; [&lt;to&gt;] [--culture &lt;culture&gt;] [--all] [--workspace &lt;workspace&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>item</code></td><td>The media item: a path or a uuid. Required.</td></tr><tr><td><code>from</code></td><td>The earlier version: its key, or \`previous\`. Required.</td></tr><tr><td><code>to</code></td><td>The later version; the current one when left out.</td></tr><tr><td><code>--culture</code></td><td>Compare one language.</td></tr><tr><td><code>--all</code></td><td>List what is the same too, not only what differs.</td></tr><tr><td><code>--workspace</code></td><td>In this open workspace, by its name or key.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo media history compare /Gallery/hero.jpg previous
+crombolo media history compare /Gallery/hero.jpg 1040 1042 --culture de-DE</code></pre>
+<h2 id="media-history-delete"><code>crombolo media history delete</code></h2>
+<p>Delete one earlier version of a media item for good, with its file. Each run acts again.</p>
+<pre><code>crombolo media history delete &lt;item&gt; &lt;version&gt; [--yes] [--dry-run] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--accept &lt;accept&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>item</code></td><td>The media item: a path or a uuid. Required.</td></tr><tr><td><code>version</code></td><td>The version: its key, or \`previous\`. Required.</td></tr><tr><td><code>--yes</code></td><td>Don't ask.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, and change nothing.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--accept</code></td><td>Scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>scheduled</code>.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo media history delete /Gallery/hero.jpg 1040
+crombolo media history delete /Gallery/hero.jpg previous --yes --profile production</code></pre>
 <h2 id="media-import"><code>crombolo media import</code></h2>
 <p>Import a file, or a folder of files keeping its folders, into the media library. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo media import &lt;path&gt; [--under &lt;under&gt;] [--name &lt;name&gt;] [--alt &lt;alt&gt;] [--focal &lt;focal&gt;] [--culture &lt;culture&gt;] [--dry-run] [--workspace &lt;workspace&gt;] [--accept &lt;accept&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
@@ -506,6 +528,14 @@ crombolo media list --type Image --skip 25 --profile production</code></pre>
 <p>For example:</p>
 <pre><code>crombolo media move /Images/Logo.png --to /Brand
 crombolo media move /Uploads/a.jpg /Uploads/b.jpg --to /Gallery --dry-run</code></pre>
+<h2 id="media-rollback"><code>crombolo media rollback</code></h2>
+<p>Restore one of a media item's versions: its file, crops, focal point, name and words. Each run acts again.</p>
+<pre><code>crombolo media rollback &lt;item&gt; &lt;version&gt; [--culture &lt;culture&gt;] [--dry-run] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--workspace &lt;workspace&gt;] [--accept &lt;accept&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>item</code></td><td>The media item: a path or a uuid. Required.</td></tr><tr><td><code>version</code></td><td>The version: its key, or \`previous\`. Required.</td></tr><tr><td><code>--culture</code></td><td>Restore this language alone.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, and change nothing.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr><tr><td><code>--accept</code></td><td>Scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>scheduled</code>.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo media rollback /Gallery/hero.jpg previous
+crombolo media rollback /Gallery/hero.jpg 1040 --dry-run
+crombolo media rollback /Gallery/hero.jpg 1040 --culture de-DE --profile production</code></pre>
 <h2 id="media-show"><code>crombolo media show</code></h2>
 <p>One media item: its type, folder, file, size, alternative text, focal point and who can see it. Changes nothing.</p>
 <pre><code>crombolo media show &lt;item&gt; [--culture &lt;culture&gt;] [--references] [--skip &lt;skip&gt;] [--take &lt;take&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
@@ -513,6 +543,13 @@ crombolo media move /Uploads/a.jpg /Uploads/b.jpg --to /Gallery --dry-run</code>
 <p>For example:</p>
 <pre><code>crombolo media show /Gallery/hero.jpg
 crombolo media show /Gallery/hero.jpg --references --profile production</code></pre>
+<h2 id="media-storage"><code>crombolo media storage</code></h2>
+<p>How much the files of earlier media versions take. Changes nothing.</p>
+<pre><code>crombolo media storage [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo media storage
+crombolo media storage --profile production -o json</code></pre>
 <h2 id="media-update"><code>crombolo media update</code></h2>
 <p>Change a media item's name, alternative text, focal point or file, keeping what uses it working. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo media update &lt;item&gt; [--name &lt;name&gt;] [--alt &lt;alt&gt;] [--focal &lt;focal&gt;] [--file &lt;file&gt;] [--culture &lt;culture&gt;] [--set &lt;set&gt;] [--remove] [--dry-run] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--workspace &lt;workspace&gt;] [--accept &lt;accept&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
@@ -1309,6 +1346,28 @@ crombolo media find --name logo --under /Brand --type Image -o json</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>path</code></td><td>The folder, as /Gallery/2026. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr><tr><td><code>--accept</code></td><td>Scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>scheduled</code>.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo media folder new /Gallery/2026/Spring</code></pre>
+<h2 id="media-history"><code>crombolo media history</code></h2>
+<p>A media item's versions, newest first: when, who, what each changed, and its file. Changes nothing.</p>
+<pre><code>crombolo media history &lt;item&gt; [--culture &lt;culture&gt;] [--workspace &lt;workspace&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>item</code></td><td>The media item: a path or a uuid. Required.</td></tr><tr><td><code>--culture</code></td><td>Follow one language.</td></tr><tr><td><code>--workspace</code></td><td>In this open workspace, by its name or key.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo media history /Gallery/hero.jpg
+crombolo media history /Gallery/hero.jpg --culture de-DE
+crombolo media history /Gallery/hero.jpg --profile production -o json</code></pre>
+<h2 id="media-history-compare"><code>crombolo media history compare</code></h2>
+<p>Two of a media item's versions compared, or one with the current. Changes nothing.</p>
+<pre><code>crombolo media history compare &lt;item&gt; &lt;from&gt; [&lt;to&gt;] [--culture &lt;culture&gt;] [--all] [--workspace &lt;workspace&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>item</code></td><td>The media item: a path or a uuid. Required.</td></tr><tr><td><code>from</code></td><td>The earlier version: its key, or \`previous\`. Required.</td></tr><tr><td><code>to</code></td><td>The later version; the current one when left out.</td></tr><tr><td><code>--culture</code></td><td>Compare one language.</td></tr><tr><td><code>--all</code></td><td>List what is the same too, not only what differs.</td></tr><tr><td><code>--workspace</code></td><td>In this open workspace, by its name or key.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo media history compare /Gallery/hero.jpg previous
+crombolo media history compare /Gallery/hero.jpg 1040 1042 --culture de-DE</code></pre>
+<h2 id="media-history-delete"><code>crombolo media history delete</code></h2>
+<p>Delete one earlier version of a media item for good, with its file. Each run acts again.</p>
+<pre><code>crombolo media history delete &lt;item&gt; &lt;version&gt; [--yes] [--dry-run] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--accept &lt;accept&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>item</code></td><td>The media item: a path or a uuid. Required.</td></tr><tr><td><code>version</code></td><td>The version: its key, or \`previous\`. Required.</td></tr><tr><td><code>--yes</code></td><td>Don't ask.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, and change nothing.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--accept</code></td><td>Scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>scheduled</code>.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo media history delete /Gallery/hero.jpg 1040
+crombolo media history delete /Gallery/hero.jpg previous --yes --profile production</code></pre>
 <h2 id="media-import"><code>crombolo media import</code></h2>
 <p>Import a file, or a folder of files keeping its folders, into the media library. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo media import &lt;path&gt; [--under &lt;under&gt;] [--name &lt;name&gt;] [--alt &lt;alt&gt;] [--focal &lt;focal&gt;] [--culture &lt;culture&gt;] [--dry-run] [--workspace &lt;workspace&gt;] [--accept &lt;accept&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
@@ -1331,6 +1390,14 @@ crombolo media list --type Image --skip 25 --profile production</code></pre>
 <p>For example:</p>
 <pre><code>crombolo media move /Images/Logo.png --to /Brand
 crombolo media move /Uploads/a.jpg /Uploads/b.jpg --to /Gallery --dry-run</code></pre>
+<h2 id="media-rollback"><code>crombolo media rollback</code></h2>
+<p>Restore one of a media item's versions: its file, crops, focal point, name and words. Each run acts again.</p>
+<pre><code>crombolo media rollback &lt;item&gt; &lt;version&gt; [--culture &lt;culture&gt;] [--dry-run] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--workspace &lt;workspace&gt;] [--accept &lt;accept&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>item</code></td><td>The media item: a path or a uuid. Required.</td></tr><tr><td><code>version</code></td><td>The version: its key, or \`previous\`. Required.</td></tr><tr><td><code>--culture</code></td><td>Restore this language alone.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, and change nothing.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr><tr><td><code>--accept</code></td><td>Scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>scheduled</code>.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo media rollback /Gallery/hero.jpg previous
+crombolo media rollback /Gallery/hero.jpg 1040 --dry-run
+crombolo media rollback /Gallery/hero.jpg 1040 --culture de-DE --profile production</code></pre>
 <h2 id="media-show"><code>crombolo media show</code></h2>
 <p>One media item: its type, folder, file, size, alternative text, focal point and who can see it. Changes nothing.</p>
 <pre><code>crombolo media show &lt;item&gt; [--culture &lt;culture&gt;] [--references] [--skip &lt;skip&gt;] [--take &lt;take&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
@@ -1338,6 +1405,13 @@ crombolo media move /Uploads/a.jpg /Uploads/b.jpg --to /Gallery --dry-run</code>
 <p>For example:</p>
 <pre><code>crombolo media show /Gallery/hero.jpg
 crombolo media show /Gallery/hero.jpg --references --profile production</code></pre>
+<h2 id="media-storage"><code>crombolo media storage</code></h2>
+<p>How much the files of earlier media versions take. Changes nothing.</p>
+<pre><code>crombolo media storage [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo media storage
+crombolo media storage --profile production -o json</code></pre>
 <h2 id="media-update"><code>crombolo media update</code></h2>
 <p>Change a media item's name, alternative text, focal point or file, keeping what uses it working. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo media update &lt;item&gt; [--name &lt;name&gt;] [--alt &lt;alt&gt;] [--focal &lt;focal&gt;] [--file &lt;file&gt;] [--culture &lt;culture&gt;] [--set &lt;set&gt;] [--remove] [--dry-run] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--workspace &lt;workspace&gt;] [--accept &lt;accept&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>

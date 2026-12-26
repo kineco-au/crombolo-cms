@@ -14,7 +14,7 @@ An entry is only ever added, read or aged out. No endpoint edits or deletes one.
 | --- | --- |
 | `occurred_at` | when |
 | `category` | `content`, `media`, `member`, `schema`, `settings`, `user`, `permission`, `sign-in`, `system` |
-| `action` | what was done: `Create`, `Save`, `Publish`, `Trash`, `SetUserGroups`, `SignInFailed`… |
+| `action` | what was done: `Create`, `Save`, `Publish`, `Trash`, `DeleteVersion`, `SetUserGroups`, `SignInFailed`… |
 | `user_key`, `user_name` | who; the name is copied in, so the entry still reads after the user is deleted |
 | `entity_type`, `entity_key`, `entity_name` | what it was done to, named the same way |
 | `source` | `request`, `cli` or `job` |

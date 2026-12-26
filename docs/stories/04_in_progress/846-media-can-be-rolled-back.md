@@ -22,16 +22,30 @@ clean-up is off by default, so files stay until it is turned on.
 ## Acceptance criteria
 
 - [x] The design is approved: a media item's history and its *Restore*.
-- [ ] Replacing or clearing a file keeps the old one while any version names it. It goes when the last such version is
+- [x] Replacing or clearing a file keeps the old one while any version names it. It goes when the last such version is
       cleaned up, or the item is deleted for good.
-- [ ] The history shows each version's picture, who and when, and which language. Rolling back puts back the file, crops,
+- [x] The history shows each version's picture, who and when, and which language. Rolling back puts back the file, crops,
       focal point, names and words, for one language or all.
-- [ ] Undoing a change or an import puts the file back.
-- [ ] A file replaced before this release is shown as no longer held, and its words can still be put back.
-- [ ] An earlier file is not served to visitors at its old address, and someone signed in who may open the item can see it.
-- [ ] One earlier version can be deleted for good, with its file, by someone who may delete the item.
-- [ ] The command line says how much earlier files take, and version clean-up removes them in batches.
-- [ ] `crombolo media history`, `media rollback` and the deleting of a version, here and with `--profile`, with `-o json`,
+- [x] Undoing a change or an import puts the file back.
+- [x] A file replaced before this release is shown as no longer held, and its words can still be put back.
+- [x] An earlier file is not served to visitors at its old address, and someone signed in who may open the item can see it.
+- [x] One earlier version can be deleted for good, with its file, by someone who may delete the item.
+- [x] The command line says how much earlier files take, and version clean-up removes them in batches.
+- [x] `crombolo media history`, `media rollback` and the deleting of a version, here and with `--profile`, with `-o json`,
       each run by a test.
-- [ ] A workspace, a site export and staging carry the current file alone, as now.
+- [x] A workspace, a site export and staging carry the current file alone, as now.
 - [ ] `docs/data-model.md` and `docs/operations.md` say so, with tests on SQLite and Postgres and release notes.
+
+## Implementation
+
+- **Files:** `filesNotNeeded` (`packages/data/src/repositories/media-access.ts`) counts every version in Main, and an open
+  workspace's current values. `media_file` remembers a replaced one, so it still goes with its item.
+- **Versions:** `packages/server/src/media-history.ts` reads the history, compares two, counts what earlier files take and
+  removes those nothing names. `media-operations.ts` restores and deletes a version, and removes files after the commit.
+- **Addresses:** `/crombolo/api/media-history/<item>/…` for the back office, `media-items/{item}/…` and `media-storage` with the
+  capability `media-history` for the remote protocol, answered by the same code (`media-history-routes.ts`).
+- **Serving:** `MediaByUrl.current` says whether the item shows the file now. An earlier one needs `mayOpen`.
+- **Screen:** `media-history-tab.js` and `media-history-model.js`; the restore buttons are in the bar pages use.
+- **Choices:** a workspace keeps its current file alone. A version is deleted in Main only, never the current one or one an open
+  workspace started from. Nothing in the recycle bin is restored or has a version deleted.
+- **Not seen yet:** Postgres and the browser test (`tests/browser/media-history.browser.ts`) run in CI.

@@ -116,7 +116,8 @@ down notices (story 365).
     (see below).
   - `media-library` and `media-access` mean media can be listed, found, shown
     with what uses it, changed and given folders, and who may see an item read
-    and set; `content-show` means a page can be read as `content show` gives it
+    and set; `media-history` that an item's versions can be read, restored and deleted, and
+    what earlier files take asked for (story 846); `content-show` means a page can be read as `content show` gives it
     (see below).
   - `content-inspect` means what drew a page can be asked for (story 799, see below).
   - `schema-files` and `schema-edit` mean the site's schema files can be read,
@@ -1395,7 +1396,7 @@ told apart by discovery rather than by a 405.
   `ci-cannot-read-activity`); without the section, 403 `forbidden`. Reading it is
   not itself audited.
 
-## The media library (`media-library`, `media-access`, `content-show`, optional)
+## The media library (`media-library`, `media-history`, `media-access`, `content-show`, optional)
 
 Story 355. Media already in the library as the Media section shows and changes it,
 who may see an item as its Permissions dialog sets it, and a page as `content show`
@@ -1407,7 +1408,14 @@ confused with `media/{key}`, a push's or a pull's file.
 | `GET <api>/environments/{id}/media-items[?under&type&name&culture&skip&take]` | `{ total, items }`, each with the `languages` it is in, and its name and size in `culture` where given (story 581): with `name`, the items whose names hold it anywhere below `under`; without, the items in `under`, or at the top |
 | `GET <api>/environments/{id}/media-items/{item}[?culture&references=true&skip&take]` | one item, in `culture` or the default language, with `languages: [{ culture, name, file }]`: type, folder, file and its address, size, width, height, alternative text, focal point, and `access`, the dialog's summary; with `references`, what uses it |
 | `PATCH <api>/environments/{id}/media-items/{item}` | `{ culture?, name?, alt?, focal?: "x,y", set?: { property: value }, remove?: true, dryRun? }`; answers `{ key, name, path, culture, changed }`. `culture` is the language changed, added where the item is not in it; `remove` takes that language away. A site without the capability `media-languages` knows neither, nor `set`: the command line does not send them there |
-| `PUT <api>/environments/{id}/media-items/{item}/file[?culture&dryRun=true]` | a new file, for `culture` where given, streamed as a push's media is, its name in `Crombolo-File-Name` (URI-encoded); the key is kept and the old file removed. Answers as `PATCH` does, with `references` |
+| `PUT <api>/environments/{id}/media-items/{item}/file[?culture&dryRun=true]` | a new file, for `culture` where given, streamed as a push's media is, its name in `Crombolo-File-Name` (URI-encoded); the key is kept, and the old file stays with its version. Answers as `PATCH` does, with `references` |
+| `GET <api>/environments/{id}/media-items/{item}/history[?show=<culture>&skip&take]` | its versions, newest first, as `history` gives a page's, each with `files: [{ culture, src, name, kept }]`; and `may: { restore, delete }` (story 846) |
+| `GET <api>/environments/{id}/media-items/{item}/compare?from=<version>[&to=<version>&show=<culture>]` | the two side by side, or `from` and the current: `{ rows: [{ property, name, culture, from, to, same }] }`, a file as `{ src, name, kept }` |
+| `GET <api>/environments/{id}/media-items/{item}/versions/{version}` | `{ version, files: [{ src, goes }] }`: the files it shows, and which would go with it |
+| `DELETE <api>/environments/{id}/media-items/{item}/versions/{version}` | deletes it for good: `{ version, removed }`, the files that went |
+| `GET <api>/environments/{id}/media-items/{item}/versions/{version}/plan[?culture=<code>…]` | what restoring it would do, as a page's plan; `notRestored` gives `file-gone` for a file no longer held |
+| `POST <api>/environments/{id}/media-items/{item}/versions/{version}/rollback` | `{ cultures?: [code] }`: restores it, every language without; answers the plan |
+| `GET <api>/environments/{id}/media-storage` | `{ earlier: { files, bytes } }`: what files kept for earlier versions alone take |
 | `POST <api>/environments/{id}/media-items/folders` | `{ path }`: makes the folders along it that are missing; `{ key, path, made }` |
 | `GET <api>/environments/{id}/media-items/{item}/access` | `{ key, name, path, summary, form, state }`: the dialog's summary and form, and everything it reads |
 | `PUT <api>/environments/{id}/media-items/{item}/access` | `{ see?: "anyone" \| "back-office", groups?: [name], level?: "read" \| "change" \| "none", inherit?: boolean }`; answers as `GET` does |
@@ -1438,8 +1446,8 @@ confused with `media/{key}`, a push's or a pull's file.
 - **The level:** a change needs `content` (403 `access-level`).
 - **The audit log** records a change to an item or a folder made as the back office's
   are, `Save` and `Create` of `Media`, and a change to who may see it as
-  `SetPermissions` of `MediaAccess`, with the summary it came to; each as the person,
-  with their address.
+  `SetPermissions` of `MediaAccess`, with the summary it came to; a version restored is
+  `Rollback`, and one deleted `DeleteVersion`; each as the person, with their address.
 
 ## What drew a page (`content-inspect`, optional)
 

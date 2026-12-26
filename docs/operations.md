@@ -1446,7 +1446,12 @@ permissions are checked, and each is audited as theirs.
 | `crombolo media list [--under <folder>] [--type <alias>] [--culture <code>]` | the items in a folder, or at the top: type, size, place and the languages each is in, by name; with `--culture`, their names and sizes in that language |
 | `crombolo media find --name <text> [--under <folder>] [--type <alias>] [--culture <code>]` | items whose names, in the default language or `--culture`'s, hold the text, anywhere below `--under` |
 | `crombolo media show <item> [--references] [--culture <code>]` | its type, folder, file and address, size, dimensions, alternative text, focal point and who can see it; with `--references` the pages, Library items and media that use it |
-| `crombolo media update <item> [--name] [--alt] [--focal <x,y>] [--file <path>] [--set <property>=<value>] [--culture <code>] [--remove] [--dry-run]` | changes what is named, in `--culture`'s language or the default, a language the item is not in being added; `--culture <code> --remove` takes one away with its file. A new file goes into the same item, so what uses it keeps working; the old file is removed |
+| `crombolo media update <item> [--name] [--alt] [--focal <x,y>] [--file <path>] [--set <property>=<value>] [--culture <code>] [--remove] [--dry-run]` | changes what is named, in `--culture`'s language or the default, a language the item is not in being added; `--culture <code> --remove` takes one away with its file. A new file goes into the same item, so what uses it keeps working; the old file stays with its version |
+| `crombolo media history <item> [--culture <code>] [--workspace <name>]` | its versions, newest first: when, who, what each changed, and its file, marked where it is no longer kept |
+| `crombolo media history compare <item> <version> [<version>] [--all] [--culture <code>] [--workspace <name>]` | two versions, or one and the current: file, crops, focal point and words |
+| `crombolo media rollback <item> <version> [--culture <code>] [--dry-run] [--workspace <name>]` | restores a version, its file with it, in every language or those named |
+| `crombolo media history delete <item> <version> [--dry-run] [--yes]` | deletes one earlier version for good, and its file where nothing else has it |
+| `crombolo media storage` | how many files are kept for earlier versions alone, and how much they take |
 | `crombolo media folder new <path>` | makes the folders along the path that are missing, and nothing when they are all there |
 | `crombolo media access show\|set <item>` | who can see and change it, as its Permissions dialog does ([`rendering.md`](rendering.md#protected-media)) |
 | `crombolo content show <page> --references` | what uses a page |
@@ -1464,7 +1469,11 @@ permissions are checked, and each is audited as theirs.
 - **A replaced file keeps working everywhere**: pickers and links name the item, and an
   image in rich text is shown from its item's file when the page renders
   ([`rendering.md`](rendering.md)).
-- **On a hosted site** these need the `media-library`, `media-access` and
+- **Earlier files take disk space** (story 846). A replaced file stays until its version goes, and
+  version clean-up is off unless `CROMBOLO_VERSION_CLEANUP` is `true`, so a library whose files are
+  replaced often grows. `media storage` says by how much. To free it, turn clean-up on, which covers
+  pages too, or delete versions one at a time ([`data-model.md`](data-model.md#a-media-items-history)).
+- **On a hosted site** these need the `media-library`, `media-history`, `media-access` and
   `content-show` capabilities ([`remote-protocol.md`](remote-protocol.md)); one from
   before them is refused, saying it needs a newer crombolo. CI cannot do any of this,
   as each acts for a person.

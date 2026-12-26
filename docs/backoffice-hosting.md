@@ -707,12 +707,17 @@ workspace header.
 
 A page's and a Library item's History tab (story 592) is `history-tab.js`, a `workspaceView`
 on `Umb.Workspace.Document` and `Umb.Workspace.Element`; `history-views.js` excludes
-Umbraco's History box from both Info views, so media keeps its own. The tab reads
+Umbraco's History box from their Info views and media's. The tab reads
 `<backoffice>/crombolo/api/history/`, the remote protocol's history routes mounted for the
 back office's session (`createUndoRoutes`, `remote-undo.ts`): a page's or item's history by
 language, a compare, and a restore. It reads the whole history and pages it itself, five entries
 a page, a publish being one (story 714). Its workings, the list, the word diff and what a
 restore sends and warns of, are `history-model.js`, tested on their own.
+
+A media item's (story 846) is `media-history-tab.js`, with `media-history-model.js`, on
+`Umb.Workspace.Media`. It reads `<backoffice>/crombolo/api/media-history/<item>/`, the remote
+protocol's routes for one item, and draws a picture for each version. An open workspace's own
+picture is served on the workspace's site alone, so there the tab draws an icon in its place.
 
 Its restore buttons are in the workspace's footer. The open tab says what they are in
 `history-bar.js`, by the item's key; the workspace action `history-actions.js` draws them; and

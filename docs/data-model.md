@@ -208,6 +208,32 @@ having been there if any item of the type held a value for it by then.
 Undoing a change (`crombolo revert`) asks for the page exactly as it was, so it empties what
 was added since.
 
+## A media item's history
+
+Story 846. Media keeps its versions as a page does, each with its file, and an earlier one can be
+restored or deleted for good.
+
+- **A file is kept while anything in Main names it**: any version of any item, in any language, or an
+  open workspace's current value (`filesNotNeeded`). It goes, after the commit, when the last version
+  with it is deleted or cleaned up, or its item is deleted for good. `media_file` lists the files an
+  item answers for beside the one in `content.file_url`.
+- **Restoring** writes a new version with the old one's file, crops, focal point, size, name and words,
+  for one language or all. Restoring all takes away a language added since, unless it is one every item
+  must have. A file no longer held is left out, and the item keeps the one it has (`file-gone`). Nothing
+  in the recycle bin is restored this way.
+- **A file replaced before 0.114.0** was deleted then. Its version is still listed, marked, and its words
+  can be restored. The upgrade writes nothing.
+- **An earlier file is no visitor's.** Its address answers 404 except to someone signed in to the back
+  office who may open the item, `private, no-store`, whatever the item's own access: a member who may
+  read the item reads its current file alone. In a bucket or behind a CDN with a public address, that
+  address still answers whoever has it, as for [protected media](rendering.md#protected-media).
+- **One version is deleted** in Main by someone who may delete the item. The current version stays, as
+  does one an open workspace started from. The values later versions still read from it move to the next.
+- **Clean-up** covers media when it is on, by the same days as pages. A version a recorded change needs
+  to be undone stays, as a page's does. The files left with nothing naming them then go, 200 at a time.
+- **A workspace keeps its current file alone**: one replaced inside it goes at once, and its own earlier
+  version shows no file. Selections, site exports and staging carry current files alone.
+
 ## Media by language
 
 Story 581. A media type varies by language only where its file says `variesByCulture: true`, and
@@ -223,9 +249,7 @@ within it only the properties that say so too; every other has one value for all
   the default language's name, file, words and crops together (false, the default), or nothing.
 - **A save** writes the languages it names and leaves the rest. A blank name takes a language away
   with its values and file. A new item needs every mandatory language.
-- **A replaced file is deleted,** even where an earlier version names it: rolled back that far, an
-  item has its words and no file. One is kept while another item, another language or an open
-  workspace holds it, or a language kept while its type does not vary.
+- **A replaced file stays** with the versions that had it ("A media item's history", below).
 - **A type starting to vary** gives its items the default language; one that stops shows the
   default's and keeps the others for its return. Deleting a language takes those with it.
 - **A language in use is not deleted** (story `838`): `409`, or a refusal from `crombolo languages remove`, saying how many

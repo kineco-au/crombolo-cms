@@ -5203,6 +5203,136 @@ crombolo media folder new /Gallery/2026/Spring
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `unavailable`.
 
+### `crombolo media history`
+
+A media item's versions, newest first: when, who, what each changed, and its file. Changes nothing.
+
+```
+crombolo media history <item> [--culture <culture>] [--workspace <workspace>] [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `item` | string | The media item: a path or a uuid. Required. |
+| `--culture` | string | Follow one language. |
+| `--workspace` | string | In this open workspace, by its name or key. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo media history /Gallery/hero.jpg
+crombolo media history /Gallery/hero.jpg --culture de-DE
+crombolo media history /Gallery/hero.jpg --profile production -o json
+```
+
+**Output** (bounded, with `-o json`):
+
+- `page` (object)
+  - `key` (string)
+  - `name` (string)
+  - `kind` (string)
+- `varies` (boolean)
+- `languages` (array of object)
+- `versions` (array of object)
+  - `id` (string)
+  - `date` (string)
+  - `kind` (string)
+  - `by` (object)
+  - `draft` (boolean)
+  - `changes` (array of object)
+    - `property` (string)
+    - `name` (string)
+    - `culture` (string)
+  - `files` (array of object)
+    - `culture` (string)
+    - `src` (string)
+    - `name` (string)
+    - `kept` (boolean)
+- `removed` (array of object)
+- `total` (integer)
+
+**Fails with:** `usage`, `internal`, `not_found`, `refused`, `unavailable`.
+
+### `crombolo media history compare`
+
+Two of a media item's versions compared, or one with the current. Changes nothing.
+
+```
+crombolo media history compare <item> <from> [<to>] [--culture <culture>] [--all] [--workspace <workspace>] [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `item` | string | The media item: a path or a uuid. Required. |
+| `from` | string | The earlier version: its key, or `previous`. Required. |
+| `to` | string | The later version; the current one when left out. |
+| `--culture` | string | Compare one language. |
+| `--all` | boolean | List what is the same too, not only what differs. |
+| `--workspace` | string | In this open workspace, by its name or key. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo media history compare /Gallery/hero.jpg previous
+crombolo media history compare /Gallery/hero.jpg 1040 1042 --culture de-DE
+```
+
+**Output** (single, with `-o json`):
+
+- `page` (object)
+- `from` (string)
+- `to` (string)
+- `rows` (array of object)
+  - `property` (string)
+  - `name` (string)
+  - `culture` (string)
+  - `from` (string)
+  - `to` (string)
+  - `same` (boolean)
+
+**Fails with:** `usage`, `internal`, `not_found`, `refused`, `unavailable`.
+
+### `crombolo media history delete`
+
+Delete one earlier version of a media item for good, with its file. Each run acts again.
+
+```
+crombolo media history delete <item> <version> [--yes] [--dry-run] [--profile <profile>] [--env <env>] [--accept <accept>] [--without-approval] [--reason <reason>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `item` | string | The media item: a path or a uuid. Required. |
+| `version` | string | The version: its key, or `previous`. Required. |
+| `--yes` | boolean | Don't ask. |
+| `--dry-run` | boolean | Say what it would do, and change nothing. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+| `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
+
+For example:
+
+```
+crombolo media history delete /Gallery/hero.jpg 1040
+crombolo media history delete /Gallery/hero.jpg previous --yes --profile production
+```
+
+**Output** (single, with `-o json`):
+
+- `key` (string)
+- `name` (string)
+- `version` (string)
+- `files` (array of string)
+- `changed` (boolean)
+
+**Fails with:** `usage`, `internal`, `confirmation_required`, `not_found`, `refused`, `unavailable`.
+
 ### `crombolo media import`
 
 Import a file, or a folder of files keeping its folders, into the media library. Safe to run again: a second run changes nothing more.
@@ -5320,6 +5450,46 @@ crombolo media move /Uploads/a.jpg /Uploads/b.jpg --to /Gallery --dry-run
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
 
+### `crombolo media rollback`
+
+Restore one of a media item's versions: its file, crops, focal point, name and words. Each run acts again.
+
+```
+crombolo media rollback <item> <version> [--culture <culture>] [--dry-run] [--profile <profile>] [--env <env>] [--workspace <workspace>] [--accept <accept>] [--without-approval] [--reason <reason>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `item` | string | The media item: a path or a uuid. Required. |
+| `version` | string | The version: its key, or `previous`. Required. |
+| `--culture` | string[] | Restore this language alone. |
+| `--dry-run` | boolean | Say what it would do, and change nothing. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
+
+For example:
+
+```
+crombolo media rollback /Gallery/hero.jpg previous
+crombolo media rollback /Gallery/hero.jpg 1040 --dry-run
+crombolo media rollback /Gallery/hero.jpg 1040 --culture de-DE --profile production
+```
+
+**Output** (single, with `-o json`):
+
+- `key` (string)
+- `name` (string)
+- `version` (string)
+- `cultures` (array of string)
+- `notRestored` (array of object)
+- `changed` (boolean)
+
+**Fails with:** `usage`, `internal`, `not_found`, `refused`, `unavailable`.
+
 ### `crombolo media show`
 
 One media item: its type, folder, file, size, alternative text, focal point and who can see it. Changes nothing.
@@ -5384,6 +5554,34 @@ crombolo media show /Gallery/hero.jpg --references --profile production
     - `type` (string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `unavailable`.
+
+### `crombolo media storage`
+
+How much the files of earlier media versions take. Changes nothing.
+
+```
+crombolo media storage [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo media storage
+crombolo media storage --profile production -o json
+```
+
+**Output** (single, with `-o json`):
+
+- `earlier` (object)
+  - `files` (integer)
+  - `bytes` (integer)
+
+**Fails with:** `usage`, `internal`, `refused`, `unavailable`.
 
 ### `crombolo media update`
 

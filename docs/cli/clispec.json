@@ -13159,6 +13159,367 @@
       "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
     },
     {
+      "name": "media history",
+      "description": "a media item's versions, newest first: when, who, what each changed, and its file",
+      "effects": "read_only",
+      "cardinality": "bounded",
+      "output_fields": [
+        {
+          "name": "page",
+          "type": "object",
+          "description": "the item",
+          "fields": [
+            {
+              "name": "key",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            },
+            {
+              "name": "kind",
+              "type": "string",
+              "enum": ["media"]
+            }
+          ]
+        },
+        {
+          "name": "varies",
+          "type": "boolean",
+          "description": "whether it varies by language"
+        },
+        {
+          "name": "languages",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "versions",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "id",
+                "type": "string"
+              },
+              {
+                "name": "date",
+                "type": "string"
+              },
+              {
+                "name": "kind",
+                "type": "string",
+                "enum": ["save", "publish", "rollback", "migrate"]
+              },
+              {
+                "name": "by",
+                "type": "object",
+                "nullable": true,
+                "description": "null for the command line or the site itself"
+              },
+              {
+                "name": "draft",
+                "type": "boolean",
+                "description": "the current version"
+              },
+              {
+                "name": "changes",
+                "type": "array",
+                "description": "what it changed from the version before it; `@name`, `@crops` and `@focalPoint` beside its properties",
+                "items": {
+                  "type": "object",
+                  "fields": [
+                    {
+                      "name": "property",
+                      "type": "string"
+                    },
+                    {
+                      "name": "name",
+                      "type": "string"
+                    },
+                    {
+                      "name": "culture",
+                      "type": "string",
+                      "nullable": true
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "files",
+                "type": "array",
+                "description": "its file, one for each language where it varies",
+                "items": {
+                  "type": "object",
+                  "fields": [
+                    {
+                      "name": "culture",
+                      "type": "string",
+                      "nullable": true
+                    },
+                    {
+                      "name": "src",
+                      "type": "string"
+                    },
+                    {
+                      "name": "name",
+                      "type": "string"
+                    },
+                    {
+                      "name": "kept",
+                      "type": "boolean",
+                      "description": "whether the site still has it"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "removed",
+          "type": "array",
+          "description": "versions deleted or cleaned up: a record of each, not restorable",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "total",
+          "type": "integer"
+        }
+      ],
+      "args": [
+        {
+          "name": "item",
+          "type": "string",
+          "required": true,
+          "description": "the media item: a path or a uuid"
+        },
+        {
+          "name": "--culture",
+          "type": "string",
+          "description": "follow one language"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this open workspace, by its name or key"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+    },
+    {
+      "name": "media history compare",
+      "description": "two of a media item's versions compared, or one with the current",
+      "effects": "read_only",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "page",
+          "type": "object",
+          "description": "the item"
+        },
+        {
+          "name": "from",
+          "type": "string"
+        },
+        {
+          "name": "to",
+          "type": "string",
+          "description": "the later version, or `draft` for the current"
+        },
+        {
+          "name": "rows",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "property",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "culture",
+                "type": "string",
+                "nullable": true
+              },
+              {
+                "name": "from",
+                "type": "string",
+                "nullable": true,
+                "description": "the value as shown; a file as { src, name, kept }"
+              },
+              {
+                "name": "to",
+                "type": "string",
+                "nullable": true,
+                "description": "as `from`"
+              },
+              {
+                "name": "same",
+                "type": "boolean"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "item",
+          "type": "string",
+          "required": true,
+          "description": "the media item: a path or a uuid"
+        },
+        {
+          "name": "from",
+          "type": "string",
+          "required": true,
+          "description": "the earlier version: its key, or `previous`"
+        },
+        {
+          "name": "to",
+          "type": "string",
+          "description": "the later version; the current one when left out"
+        },
+        {
+          "name": "--culture",
+          "type": "string",
+          "description": "compare one language"
+        },
+        {
+          "name": "--all",
+          "type": "boolean",
+          "description": "list what is the same too, not only what differs"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this open workspace, by its name or key"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+    },
+    {
+      "name": "media history delete",
+      "description": "delete one earlier version of a media item for good, with its file",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "key",
+          "type": "string"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "version",
+          "type": "string"
+        },
+        {
+          "name": "files",
+          "type": "array",
+          "description": "the addresses of the files that go with it",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "changed",
+          "type": "boolean"
+        }
+      ],
+      "confirmation_bypass_arg": "--yes",
+      "args": [
+        {
+          "name": "item",
+          "type": "string",
+          "required": true,
+          "description": "the media item: a path or a uuid"
+        },
+        {
+          "name": "version",
+          "type": "string",
+          "required": true,
+          "description": "the version: its key, or `previous`"
+        },
+        {
+          "name": "--yes",
+          "type": "boolean",
+          "description": "don't ask"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "say what it would do, and change nothing"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        },
+        {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
+        }
+      ],
+      "errors": [
+        "usage",
+        "internal",
+        "confirmation_required",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
+    },
+    {
       "name": "media import",
       "description": "import a file, or a folder of files keeping its folders, into the media library",
       "effects": "idempotent",
@@ -13434,6 +13795,102 @@
       "errors": ["usage", "internal", "not_found", "refused"]
     },
     {
+      "name": "media rollback",
+      "description": "restore one of a media item's versions: its file, crops, focal point, name and words",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "key",
+          "type": "string"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "version",
+          "type": "string"
+        },
+        {
+          "name": "cultures",
+          "type": "array",
+          "description": "the languages it changes",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "notRestored",
+          "type": "array",
+          "description": "values not brought back, each with its reason: `file-gone` for a file no longer held",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "changed",
+          "type": "boolean"
+        }
+      ],
+      "args": [
+        {
+          "name": "item",
+          "type": "string",
+          "required": true,
+          "description": "the media item: a path or a uuid"
+        },
+        {
+          "name": "version",
+          "type": "string",
+          "required": true,
+          "description": "the version: its key, or `previous`"
+        },
+        {
+          "name": "--culture",
+          "type": "string[]",
+          "description": "restore this language alone"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "say what it would do, and change nothing"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
+        }
+      ],
+      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+    },
+    {
       "name": "media show",
       "description": "one media item: its type, folder, file, size, alternative text, focal point and who can see it",
       "effects": "read_only",
@@ -13658,6 +14115,42 @@
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+    },
+    {
+      "name": "media storage",
+      "description": "how much the files of earlier media versions take",
+      "effects": "read_only",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "earlier",
+          "type": "object",
+          "description": "files only earlier versions have",
+          "fields": [
+            {
+              "name": "files",
+              "type": "integer"
+            },
+            {
+              "name": "bytes",
+              "type": "integer"
+            }
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "refused", "unavailable"]
     },
     {
       "name": "media update",
