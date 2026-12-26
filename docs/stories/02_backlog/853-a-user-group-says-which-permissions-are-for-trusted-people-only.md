@@ -39,14 +39,17 @@ A CI job acts as user groups too, chosen with `crombolo remote trust add --group
    - **Members:** "They can read members' personal details, and change or delete their accounts." Added the same day.
    - **Custom tables** (`855`): "They can read rows that may hold personal details." Added the same day.
    - **Releases** (`856`): "They can choose what goes live together, and when." Added the same day.
-2. The words and the amber mark on the *Access* tab.
-3. The same words from the command line, and in `docs/permissions.md`.
+2. *Insights*, unmarked, is described as "The site's analytics: its most viewed pages, and what visitors search for." It says only
+   "What visitors search the site for." today, which leaves out *Top pages*. Asked for on 2026-12-26.
+3. The words and the amber mark on the *Access* tab.
+4. The same words from the command line, and in `docs/permissions.md`.
 
 ## Acceptance criteria
 
 - [ ] The design and its words are approved before the build.
 - [ ] A group's *Access* tab says what *Settings*, *Code*, *Form entries*, *Members*, *Custom tables* and *Releases* let
       someone do, whether each is on or off, and marks them.
+- [ ] *Insights* is described by its new line on the *Access* tab, in `users groups sections` and in `docs/permissions.md`.
 - [ ] The mark is not by colour alone, and a screen reader is told it.
 - [ ] `crombolo users groups sections` says the same of *Settings*, *Code*, *Members*, *Custom tables* and *Releases*, the
       permissions list of form entries, and `-o json` gives which are marked.
