@@ -76,7 +76,7 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
     why: "a published page's type: Main's only, workspace_id IS NULL",
   },
   'packages/data/src/repositories/content-types.ts': {
-    count: 15,
+    count: 17,
     why: 'types; whether a parent is a File or a Product catalogue, which its own type key says alike in every copy',
   },
   'packages/data/src/repositories/data-types.ts': {
@@ -113,7 +113,10 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
     why: 'byKey and byKeys rank by scope; children and siblings hide Main copies; types by key',
   },
   'packages/data/src/repositories/public-access.ts': { count: 2, why: "Main's first" },
-  'packages/data/src/repositories/references.ts': { count: 3, why: "Main's first" },
+  'packages/data/src/repositories/references.ts': {
+    count: 2,
+    why: "hides Main's copy where the workspace has its own; every copy of the item itself, Main's and its own",
+  },
   'packages/data/src/repositories/templates.ts': { count: 1, why: 'templates' },
   'packages/data/src/repositories/users.ts': {
     count: 3,

@@ -20,12 +20,25 @@ Found while building `892`, 2026-12-26. The maintainer asked for every bug found
 
 ## Acceptance criteria
 
-- [ ] A test shows each first, or the story says why it isn't one.
-- [ ] A data type kept values still need is retired: it is in no list, picker or answer, in Main or in a workspace, and goes for good once nothing needs it.
-- [ ] A page type, element type, media type or member type whose removal is published goes from Main: from every list and picker, and nothing can be made of it. One with items keeps to what the
+- [x] A test shows each first, or the story says why it isn't one.
+- [x] A data type kept values still need is retired: it is in no list, picker or answer, in Main or in a workspace, and goes for good once nothing needs it.
+- [x] A page type, element type, media type or member type whose removal is published goes from Main: from every list and picker, and nothing can be made of it. One with items keeps to what the
       person accepted, *its pages keep their values*, and is retired in the same way.
-- [ ] A publish never answers that it removed something that is still there: one test goes through every kind of definition a workspace can delete, publishes it, and looks in Main and in a new workspace.
-- [ ] One made again with the name or key of a retired one works, and so does undoing the delete.
-- [ ] One a type still uses is refused as today, naming the type.
-- [ ] `crombolo types remove` and a sync end the same way as the back office. No new command.
-- [ ] The docs say so, with tests on SQLite and Postgres and release notes.
+- [x] A publish never answers that it removed something that is still there: one test goes through every kind of definition a workspace can delete, publishes it, and looks in Main and in a new workspace.
+- [x] One made again with the name or key of a retired one works, and so does undoing the delete.
+- [x] One a type still uses is refused as today, naming the type.
+- [x] `crombolo types remove` and a sync end the same way as the back office. No new command.
+- [x] The docs say so, with tests on SQLite and Postgres and release notes.
+
+## Implementation
+
+- **Shown first:** `tests/types-gone.test.ts`, some thirty failures on the code before. All four are faults; the third, from reading only, is real: a sync after `types remove` left the data type in Main.
+- **Cause:** retiring a type or data type marked its row, and nothing that lists, searches or picks looked at the mark. A data type's delete removed the row even where a removed field still named it.
+- **Lists:** `NodeRepository` leaves out retired types and data types from children, siblings, search and counts. A folder holding only deleted ones can be deleted.
+- **A data type** named by any field, removed or not, is retired on delete; otherwise its row goes at once. `packages/data/src/repositories/retired.ts` takes retired ones away once no field names them, on a data type's delete, a type's delete and a purge.
+- **A type** a publish or a sync removes stays retired until `crombolo types purge`, which now also takes away retired types nothing needs. Its items keep opening: they still find the type, and their fields' data types, by key.
+- **Nothing is made of a deleted type:** pages, Library items, media and members are refused with the reason, where it was a 500 or was allowed. The system's own acts, such as an undo, are not.
+- **Made again:** one with the alias, name or key of a retired one is that one brought back. It keeps the retired one's key, and the API answers with that key.
+- **A sync** takes away a data type with no file, unless it is built in or a type uses it, and says so. A publish leaves it to the sync, so both end the same way.
+- **In use:** the refusal to delete a data type now names the types that use it.
+- No migration: `retired_at` was already there.
