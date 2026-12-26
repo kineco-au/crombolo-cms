@@ -152,6 +152,11 @@ export function createWorkspaceFilePort(
     const parts = path.split('/').filter(Boolean)
     return parts.length > 1 ? `/${parts.slice(0, -1).join('/')}` : null
   }
+  /** `/shared`, however the folder is written; empty for the top. */
+  const folderPath = (path: string | null) => {
+    const trimmed = path?.replace(/^\/+|\/+$/g, '')
+    return trimmed ? `/${trimmed}` : ''
+  }
   const nameOf = (name: string): string | 'InvalidName' | 'InvalidFileExtension' => {
     const trimmed = name.trim()
     if (!trimmed || trimmed.startsWith('.') || INVALID.test(trimmed)) return 'InvalidName'
@@ -169,7 +174,7 @@ export function createWorkspaceFilePort(
     return problem ? { ok: false, status: 'DoesNotCompile', detail: problem } : undefined
   }
   const entriesUnder = async (parentPath: string | null): Promise<FileEntry[]> => {
-    const parent = parentPath ? parentPath.replace(/\/+$/, '') : ''
+    const parent = folderPath(parentPath)
     const out = new Map<string, FileEntry>()
     for (const key of (await files()).keys()) {
       const path = toPath(key)
@@ -214,7 +219,7 @@ export function createWorkspaceFilePort(
       const stored = nameOf(name)
       if (stored === 'InvalidName' || stored === 'InvalidFileExtension')
         return { ok: false, status: stored }
-      const path = `${parentPath ? parentPath.replace(/\/+$/, '') : ''}/${stored}`
+      const path = `${folderPath(parentPath)}/${stored}`
       // Story 654: a file is kept only in one place inside the workspace's area.
       if (!isPlainKey(keyOf(path))) return { ok: false, status: 'InvalidName' }
       if ((await files()).has(keyOf(path))) return { ok: false, status: 'AlreadyExists' }
@@ -248,8 +253,8 @@ export function createWorkspaceFilePort(
         return { ok: false, status: stored }
       const target = `${folderOf(`/${path.replace(/^\/+/, '')}`) ?? ''}/${stored}`
       if (!isPlainKey(keyOf(target))) return { ok: false, status: 'InvalidName' }
-      if (target !== `/${path.replace(/^\/+/, '')}` && all.has(keyOf(target)))
-        return { ok: false, status: 'AlreadyExists' }
+      if (keyOf(target) === keyOf(path)) return { ok: true, path: target }
+      if (all.has(keyOf(target))) return { ok: false, status: 'AlreadyExists' }
       await store.write(workspaceId, keyOf(target), content, 'breaking')
       await store.write(workspaceId, keyOf(path), null, 'breaking')
       return { ok: true, path: target }
