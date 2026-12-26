@@ -196,7 +196,8 @@ language, and disable, enable, unlock and remove them. Changing how someone sign
 sign in as that person, so it needs everything that person has (story `857`):
 
 - **What it covers:** setting or resetting their password, changing their e-mail address or user name,
-  resetting their two-factor, and sending their invitation again.
+  resetting their two-factor, and sending their invitation again. From the command line, also making a
+  user with a password, and inviting one, as the link is printed for whoever runs it (story `166`).
 - **What is compared:** what their groups give them, against what yours give you: areas, permissions,
   languages, start nodes, page exceptions and protected fields, and also the groups they may add people
   to, the workflow stages they approve and whether they see sensitive data. What can't be compared
@@ -204,7 +205,8 @@ sign in as that person, so it needs everything that person has (story `857`):
 - **Who else may:** an administrator, and a client named in `users.managedBy`. Only an administrator
   changes another administrator.
 - **Asking with less:** a token, or *View as*, is held to what it has, not to what the person behind it
-  has. A CI job may do none of it.
+  has. A CI job may do none of it, make no user, and neither see nor change what a group may do on a
+  page or an API client.
 
 It is the same in the back office, which does not offer what would be refused, in the Management API,
 from the command line and on a live site changed from another copy. Importing a users file, and undoing
@@ -214,6 +216,18 @@ A person who has forgotten their password uses *Forgot password*, and only they 
 that sends no e-mail, an administrator resets it.
 
 The comparison is `coversAccess` in `packages/server/src/access-compared.ts`.
+
+### On one page
+
+A group may be given other permissions on a page (story `166` from the command line): they are the whole
+of what it may do there and on the pages below, in place of what it may do elsewhere. A page below with
+its own keeps them. Someone in several groups may do what any of them allows. Only an administrator
+sets them, on the group's screen or with `crombolo users groups access`.
+
+### API clients
+
+Only an administrator lists, makes or removes an API client, or gives it a new secret: in Settings, or
+with `crombolo api-client` (story `166`). A client may do what its account's groups allow.
 
 ### A CI job's
 

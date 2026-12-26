@@ -1225,12 +1225,17 @@ own, and is refused `users groups new|update|remove`, which are an administrator
 | `crombolo users disable <who>` / `enable <who>` | stops someone signing in, ending their sessions, and lets them again |
 | `crombolo users reset-password <who> [--stdin]` | a generated password, printed, or one piped in; their sessions end |
 | `crombolo users reset-2fa <who>` | removes their second factors, for a lost authenticator |
-| `crombolo users invite <email> --group <alias>` | creates the user and prints the link they set a password with, for a site with no e-mail |
-| `crombolo api-client rotate [--client <id>] [--old-stops now\|day\|week]` | a new secret for the seeded API client, printed once; put it in `CROMBOLO_API_CLIENT_SECRET`. With `day` or `week` the old one works until then (story 433) |
+| `crombolo users new <email> --group <alias>… [--name] [--password \| --stdin]` | a user who can sign in at once: `--password` makes a password and prints it once, alone on stdout, `--stdin` reads one. With neither, only on a site with an identity provider to sign in with (story 166) |
+| `crombolo users invite <email> --group <alias>…` | creates the user and prints the link they set a password with, for a site with no e-mail |
+| `crombolo users groups access show\|set\|clear <group> <page>` | what a group may do on a page and those below, in place of what it may do elsewhere (story 166); see below |
+| `crombolo api-client list` | the API clients: the account and groups of each, when it was last used, and what the site's settings use it for (story 166) |
+| `crombolo api-client new <id> --group <alias>…` | a client with an account of its own; its secret is printed once, alone on stdout |
+| `crombolo api-client rotate [--client <id>] [--old-stops now\|day\|week]` | a new secret for a client, the seeded one when none is named, printed once, alone on stdout; the seeded one's goes in `CROMBOLO_API_CLIENT_SECRET`. With `day` or `week` the old one works until then (story 433) |
+| `crombolo api-client remove <id>` | removes a client, ending its sign-ins. Its account is disabled when it has no other, and stays for the audit log. One the settings use is refused |
 
 `<who>` is an e-mail address, a username or a key, in any case.
 
-`reset-password`, `reset-2fa`, and `update` with a new e-mail address are refused to someone without
+`reset-password`, `reset-2fa`, `invite`, `new` with a password, and `update` with a new e-mail address are refused to someone without
 everything that person has (story 857, `docs/permissions.md`, "Changing how someone signs in").
 
 **Nobody leaves the site without an administrator** (story 356). The user ports refuse a
@@ -1257,7 +1262,23 @@ screen's own save (`placeGroup`, `packages/server/src/user-admin.ts`):
 - `users groups update` with only these flags works on a group made in the back office too;
 - `users groups show` shows each, and where each is kept.
 
-With `--profile`, `users update|remove|sessions|sessions end` and `users groups update` act
+**A group on one page** (story 166, `packages/server/src/group-page-access.ts`) is what the group
+screen sets there, saved through the same save, for administrators alone:
+
+- `set <group> <page> --permission <name>`… takes the whole list, and `--permission none` allows
+  nothing. It takes the permissions of a page, `pages:read` to `pages:public-access`; those on
+  single fields stay in the back office.
+- It holds for the page and those below, up to one with permissions of its own, which keeps them.
+  `show` and `set` name those pages, and `show` says which page above sets what holds.
+- `clear` takes it off the page, which then goes by the nearest page above, or by the group's own.
+
+**API clients** (story 166, `packages/server/src/api-clients.ts`) are the service accounts of
+[`backoffice-hosting.md`](backoffice-hosting.md#service-accounts), for administrators alone. An id
+begins `crombolo-back-office-`, put before it when it is left out. The client
+`CROMBOLO_API_CLIENT_ID` names is not removed, as the next start would make it again.
+
+With `--profile`, `users new|invite|update|remove|sessions|sessions end`, `users groups update`,
+`users groups access` and `api-client` act
 on a hosted site through the remote protocol's `users` routes, as the person signed in to
 it; CI is refused. On a hosted site `users groups update` takes only the start node and
 owner flags, since a group's name, sections, permissions and languages are in the site's
@@ -1398,7 +1419,9 @@ back office's.
   (`members-held/members/link`, for a principal with Members there), and
   prints the report it answers; each link is in that site's audit as the person.
 - **Member groups** change the database: each environment has its own.
-  A renamed group keeps the pages and media it opens (story 850). The site's own code and
+  `members groups rename <name> <new name>` renames one, as the back office does (story 166). It keeps
+  its members and the pages and media it opens (story 850). Where another site holds the members and would leave its own
+  pages naming the old name, it says so and asks first, unless `--yes`. The site's own code and
   settings are not rewritten: `crombolo health --group Content` names what still has a name no
   group has, and `members.groups` in the config must be changed before the next restart.
   A page's rule names a group by its name, so removing a group drops it from every

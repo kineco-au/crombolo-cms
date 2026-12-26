@@ -1242,6 +1242,7 @@ person.
 | `DELETE <api>/environments/{id}/members/{key}` | removes them; the member as they were |
 | `GET <api>/environments/{id}/member-groups` | `{ groups }`: each `{ key, name, members, pages }` |
 | `POST <api>/environments/{id}/member-groups` `{ name }` | a new group; 201 `{ key, name }` |
+| `PATCH <api>/environments/{id}/member-groups/{name}` `{ name, dryRun?, confirmed? }` | renames it, with `member-groups-rename` (story 166); `{ key, name, was, members, pages, changed, leftAt }` |
 | `DELETE <api>/environments/{id}/member-groups/{name}[?confirmed=true]` | removes it; its members stay |
 | `GET <api>/environments/{id}/content/{key}/access` | who may see the page |
 | `PUT <api>/environments/{id}/content/{key}/access` `{ groups?, members?, loginPage?, noAccessPage? }` | makes it for those groups or members; the access as it is then |
@@ -1308,6 +1309,27 @@ the signed-in person through the same rules.
   "kind": "Default", "state": "Active", "groups": ["editor"], "uiLanguage": null,
   "lastSignIn": "2026-11-15T09:12:00.000Z", "failedLoginAttempts": 0 }
 ```
+
+With `users-new`, `user-groups-access` and `api-clients` (story 166):
+
+| | |
+| --- | --- |
+| `POST <api>/environments/{id}/users` `{ email, name?, groups, password? \| invite?, dryRun? }` | a new user; 201 `{ user, link }`, `link` an invitation's, a path where the site does not know its address |
+| `GET <api>/environments/{id}/user-groups/{alias}/access?page=<path or key>` | what the group may do there: `{ group, page, rule, setOn, permissions, elsewhere, below }` |
+| `PUT` the same `{ page, permissions, newOwner?, dryRun? }` | the whole list, `["none"]` for nothing; `{ access, was, changed }` |
+| `DELETE` the same `{ page, newOwner?, dryRun? }` | takes it off the page; as `PUT` |
+| `GET <api>/environments/{id}/api-clients` | `{ items }`: each client, never its secret |
+| `POST <api>/environments/{id}/api-clients` `{ id, groups, dryRun? }` | a new one; 201 `{ client, secret }` |
+| `POST <api>/environments/{id}/api-clients/{id}/secret` `{ oldStops?, dryRun? }` | a new secret; `{ client, secret }` |
+| `DELETE <api>/environments/{id}/api-clients/{id}` `{ dryRun? }` | removes it; `{ client, accountDisabled }` |
+
+- **What is shown once** (a link, a secret) is answered `cache-control: no-store`, and is in no log.
+  A password sent is never answered.
+- **Who may:** the rules of the Users section. A password or a link also needs everything the new
+  person would have (story 857), and is refused with nobody made. Pages and API clients are an
+  administrator's.
+- **A sign-in exchanged from another service** (story 364) makes no user, client or secret: 403
+  `exchange-cannot-make-sign-in`.
 
 - **The list** (capability `users-list`, story 577) is the Users section's own search:
   `group` a group's alias or name (an unknown one 404 `not-found`), `search` text in a

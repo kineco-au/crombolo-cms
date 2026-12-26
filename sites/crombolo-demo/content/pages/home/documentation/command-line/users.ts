@@ -26,6 +26,25 @@ export default page(contentPage, {
 <p>For example:</p>
 <pre><code>crombolo users export --out users.tgz
 crombolo users export --group editor --anonymise --out test-users.tgz</code></pre>
+<h2 id="users-groups-access-clear"><code>crombolo users groups access clear</code></h2>
+<p>Take off a page what a user group may do there. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo users groups access clear &lt;group&gt; &lt;page&gt; [--new-owner &lt;new-owner&gt;] [--dry-run] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>group</code></td><td>The group's alias. Required.</td></tr><tr><td><code>page</code></td><td>The page: a path or a uuid. Required.</td></tr><tr><td><code>--new-owner</code></td><td>Who takes the open workspaces of the group's people the change takes rights from.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo users groups access clear writers /Home/News</code></pre>
+<h2 id="users-groups-access-set"><code>crombolo users groups access set</code></h2>
+<p>Set what a user group may do on a page and those below it. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo users groups access set &lt;group&gt; &lt;page&gt; --permission &lt;permission&gt; [--new-owner &lt;new-owner&gt;] [--dry-run] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>group</code></td><td>The group's alias. Required.</td></tr><tr><td><code>page</code></td><td>The page: a path or a uuid. Required.</td></tr><tr><td><code>--permission</code></td><td>A permission it has there, such as pages:update; none for nothing. Required.</td></tr><tr><td><code>--new-owner</code></td><td>Who takes the open workspaces of the group's people the change takes rights from.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo users groups access set writers /Home/News --permission pages:read --permission pages:update
+crombolo users groups access set writers /Home/Legal --permission none</code></pre>
+<h2 id="users-groups-access-show"><code>crombolo users groups access show</code></h2>
+<p>What a user group may do on a page, and where that is set. Changes nothing.</p>
+<pre><code>crombolo users groups access show &lt;group&gt; &lt;page&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>group</code></td><td>The group's alias. Required.</td></tr><tr><td><code>page</code></td><td>The page: a path or a uuid. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo users groups access show writers /Home/News</code></pre>
 <h2 id="users-groups-export"><code>crombolo users groups export</code></h2>
 <p>Make a group made in the back office one of the site's own. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo users groups export &lt;alias&gt; [--dry-run] [--no-apply]</code></pre>
@@ -86,10 +105,11 @@ crombolo users groups update writers --start-at /Home/Blog --media-start-at root
 crombolo users import users.tgz --update --profile production</code></pre>
 <h2 id="users-invite"><code>crombolo users invite</code></h2>
 <p>Create a user and print the link they set their password with. Each run acts again.</p>
-<pre><code>crombolo users invite &lt;email&gt; [--group &lt;group&gt;] [--name &lt;name&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>email</code></td><td>Their e-mail address. Required.</td></tr><tr><td><code>--group</code></td><td>A user group, by alias; repeatable.</td></tr><tr><td><code>--name</code></td><td>Their name; the address when not given.</td></tr></tbody></table>
+<pre><code>crombolo users invite &lt;email&gt; [--group &lt;group&gt;] [--name &lt;name&gt;] [--dry-run] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>email</code></td><td>Their e-mail address. Required.</td></tr><tr><td><code>--group</code></td><td>A user group, by alias; repeatable.</td></tr><tr><td><code>--name</code></td><td>Their name; the address when not given.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <p>For example:</p>
-<pre><code>crombolo users invite editor@example.com --group editor --name &quot;Ada Lovelace&quot;</code></pre>
+<pre><code>crombolo users invite editor@example.com --group editor --name &quot;Ada Lovelace&quot;
+crombolo users invite editor@example.com --group editor --profile production</code></pre>
 <h2 id="users-list"><code>crombolo users list</code></h2>
 <p>The back-office users: who, their groups, their state and last sign-in. Changes nothing.</p>
 <pre><code>crombolo users list [--group &lt;group&gt;] [--find &lt;find&gt;] [--state &lt;state&gt;] [--limit &lt;limit&gt;] [--offset &lt;offset&gt;] [--fields &lt;fields&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
@@ -97,6 +117,13 @@ crombolo users import users.tgz --update --profile production</code></pre>
 <p>For example:</p>
 <pre><code>crombolo users list --group editor
 crombolo users list --state LockedOut --profile production</code></pre>
+<h2 id="users-new"><code>crombolo users new</code></h2>
+<p>Make a user who can sign in at once. Each run acts again.</p>
+<pre><code>crombolo users new &lt;email&gt; --group &lt;group&gt; [--name &lt;name&gt;] [--password] [--stdin] [--dry-run] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>email</code></td><td>Their e-mail address. Required.</td></tr><tr><td><code>--group</code></td><td>A user group they join, by alias. Required.</td></tr><tr><td><code>--name</code></td><td>Their name; the address when not given.</td></tr><tr><td><code>--password</code></td><td>Make them a password, printed once.</td></tr><tr><td><code>--stdin</code></td><td>Read their password from stdin.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo users new ada@example.com --name &quot;Ada Lovelace&quot; --group editor --password
+printf %s &quot;$PASSWORD&quot; | crombolo users new ada@example.com --group editor --stdin</code></pre>
 <h2 id="users-remove"><code>crombolo users remove</code></h2>
 <p>Remove a user who has never signed in. Each run acts again.</p>
 <pre><code>crombolo users remove &lt;user&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
@@ -185,6 +212,12 @@ crombolo members export --group Subscribers --anonymise --out test-members.tgz</
 <p>Remove a member group; its members stay, out of it. Each run acts again.</p>
 <pre><code>crombolo members groups remove &lt;name&gt; [--yes] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>Its name. Required.</td></tr><tr><td><code>--yes</code></td><td>Remove it even when pages name it.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<h2 id="members-groups-rename"><code>crombolo members groups rename</code></h2>
+<p>Rename a member group; its members and the pages for it stay with it. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo members groups rename &lt;name&gt; &lt;new-name&gt; [--yes] [--dry-run] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>Its name. Required.</td></tr><tr><td><code>new-name</code></td><td>Its new name. Required.</td></tr><tr><td><code>--yes</code></td><td>Rename it even where another site keeps the old name.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo members groups rename Subscribers Readers</code></pre>
 <h2 id="members-import"><code>crombolo members import</code></h2>
 <p>Apply a members file: add its members, and update them with --update. Each run acts again.</p>
 <pre><code>crombolo members import &lt;file&gt; [--update] [--dry-run] [--send-reset] [--resolve &lt;resolve&gt;] [--resolve-all &lt;resolve-all&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
@@ -268,10 +301,31 @@ crombolo members update ana@example.com --group Staff --remove-group Subscribers
 <p>For example:</p>
 <pre><code>crombolo admin reset-password
 printf %s &quot;$PASSWORD&quot; | crombolo admin reset-password --stdin</code></pre>
+<h2 id="api-client-list"><code>crombolo api-client list</code></h2>
+<p>The API clients, their groups and when each was last used. Changes nothing.</p>
+<pre><code>crombolo api-client list [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo api-client list --profile production</code></pre>
+<h2 id="api-client-new"><code>crombolo api-client new</code></h2>
+<p>Make an API client, and print its secret once. Each run acts again.</p>
+<pre><code>crombolo api-client new &lt;id&gt; --group &lt;group&gt; [--dry-run] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>id</code></td><td>Its id; crombolo-back-office- is put before it when it is not there. Required.</td></tr><tr><td><code>--group</code></td><td>A user group it is in, by alias. Required.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo api-client new stock-feed --group editor</code></pre>
+<h2 id="api-client-remove"><code>crombolo api-client remove</code></h2>
+<p>Remove an API client: it can no longer sign in. Each run acts again.</p>
+<pre><code>crombolo api-client remove &lt;id&gt; [--dry-run] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>id</code></td><td>Its id, as \`api-client list\` shows it. Required.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo api-client remove stock-feed</code></pre>
 <h2 id="api-client-rotate"><code>crombolo api-client rotate</code></h2>
-<p>Issue a new secret for the API client, and print it once. Each run acts again.</p>
-<pre><code>crombolo api-client rotate [--client &lt;client&gt;] [--old-stops &lt;old-stops&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--client</code></td><td>The client id; CROMBOLO_API_CLIENT_ID when not given.</td></tr><tr><td><code>--old-stops</code></td><td>When the old secret stops working, so whatever uses it can move with no gap. One of <code>now</code>, <code>day</code>, <code>week</code>. Default <code>now</code>.</td></tr></tbody></table>
+<p>Issue a new secret for an API client, and print it once. Each run acts again.</p>
+<pre><code>crombolo api-client rotate [--client &lt;client&gt;] [--old-stops &lt;old-stops&gt;] [--dry-run] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--client</code></td><td>The client id; here, CROMBOLO_API_CLIENT_ID when not given.</td></tr><tr><td><code>--old-stops</code></td><td>When the old secret stops working, so whatever uses it can move with no gap. One of <code>now</code>, <code>day</code>, <code>week</code>. Default <code>now</code>.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo api-client rotate --old-stops day
+crombolo api-client rotate --client stock-feed --profile production</code></pre>
 <h2 id="tokens-list"><code>crombolo tokens list</code></h2>
 <p>Your command-line tokens, or with --user someone else’s. Changes nothing.</p>
 <pre><code>crombolo tokens list [--user &lt;user&gt;] [--profile &lt;profile&gt;]</code></pre>
@@ -335,6 +389,25 @@ crombolo audit stream --follow --after 41812 | vector --config ship.yaml</code><
 <p>For example:</p>
 <pre><code>crombolo users export --out users.tgz
 crombolo users export --group editor --anonymise --out test-users.tgz</code></pre>
+<h2 id="users-groups-access-clear"><code>crombolo users groups access clear</code></h2>
+<p>Take off a page what a user group may do there. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo users groups access clear &lt;group&gt; &lt;page&gt; [--new-owner &lt;new-owner&gt;] [--dry-run] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>group</code></td><td>The group's alias. Required.</td></tr><tr><td><code>page</code></td><td>The page: a path or a uuid. Required.</td></tr><tr><td><code>--new-owner</code></td><td>Who takes the open workspaces of the group's people the change takes rights from.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo users groups access clear writers /Home/News</code></pre>
+<h2 id="users-groups-access-set"><code>crombolo users groups access set</code></h2>
+<p>Set what a user group may do on a page and those below it. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo users groups access set &lt;group&gt; &lt;page&gt; --permission &lt;permission&gt; [--new-owner &lt;new-owner&gt;] [--dry-run] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>group</code></td><td>The group's alias. Required.</td></tr><tr><td><code>page</code></td><td>The page: a path or a uuid. Required.</td></tr><tr><td><code>--permission</code></td><td>A permission it has there, such as pages:update; none for nothing. Required.</td></tr><tr><td><code>--new-owner</code></td><td>Who takes the open workspaces of the group's people the change takes rights from.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo users groups access set writers /Home/News --permission pages:read --permission pages:update
+crombolo users groups access set writers /Home/Legal --permission none</code></pre>
+<h2 id="users-groups-access-show"><code>crombolo users groups access show</code></h2>
+<p>What a user group may do on a page, and where that is set. Changes nothing.</p>
+<pre><code>crombolo users groups access show &lt;group&gt; &lt;page&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>group</code></td><td>The group's alias. Required.</td></tr><tr><td><code>page</code></td><td>The page: a path or a uuid. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo users groups access show writers /Home/News</code></pre>
 <h2 id="users-groups-export"><code>crombolo users groups export</code></h2>
 <p>Make a group made in the back office one of the site's own. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo users groups export &lt;alias&gt; [--dry-run] [--no-apply]</code></pre>
@@ -395,10 +468,11 @@ crombolo users groups update writers --start-at /Home/Blog --media-start-at root
 crombolo users import users.tgz --update --profile production</code></pre>
 <h2 id="users-invite"><code>crombolo users invite</code></h2>
 <p>Create a user and print the link they set their password with. Each run acts again.</p>
-<pre><code>crombolo users invite &lt;email&gt; [--group &lt;group&gt;] [--name &lt;name&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>email</code></td><td>Their e-mail address. Required.</td></tr><tr><td><code>--group</code></td><td>A user group, by alias; repeatable.</td></tr><tr><td><code>--name</code></td><td>Their name; the address when not given.</td></tr></tbody></table>
+<pre><code>crombolo users invite &lt;email&gt; [--group &lt;group&gt;] [--name &lt;name&gt;] [--dry-run] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>email</code></td><td>Their e-mail address. Required.</td></tr><tr><td><code>--group</code></td><td>A user group, by alias; repeatable.</td></tr><tr><td><code>--name</code></td><td>Their name; the address when not given.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <p>For example:</p>
-<pre><code>crombolo users invite editor@example.com --group editor --name &quot;Ada Lovelace&quot;</code></pre>
+<pre><code>crombolo users invite editor@example.com --group editor --name &quot;Ada Lovelace&quot;
+crombolo users invite editor@example.com --group editor --profile production</code></pre>
 <h2 id="users-list"><code>crombolo users list</code></h2>
 <p>The back-office users: who, their groups, their state and last sign-in. Changes nothing.</p>
 <pre><code>crombolo users list [--group &lt;group&gt;] [--find &lt;find&gt;] [--state &lt;state&gt;] [--limit &lt;limit&gt;] [--offset &lt;offset&gt;] [--fields &lt;fields&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
@@ -406,6 +480,13 @@ crombolo users import users.tgz --update --profile production</code></pre>
 <p>For example:</p>
 <pre><code>crombolo users list --group editor
 crombolo users list --state LockedOut --profile production</code></pre>
+<h2 id="users-new"><code>crombolo users new</code></h2>
+<p>Make a user who can sign in at once. Each run acts again.</p>
+<pre><code>crombolo users new &lt;email&gt; --group &lt;group&gt; [--name &lt;name&gt;] [--password] [--stdin] [--dry-run] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>email</code></td><td>Their e-mail address. Required.</td></tr><tr><td><code>--group</code></td><td>A user group they join, by alias. Required.</td></tr><tr><td><code>--name</code></td><td>Their name; the address when not given.</td></tr><tr><td><code>--password</code></td><td>Make them a password, printed once.</td></tr><tr><td><code>--stdin</code></td><td>Read their password from stdin.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo users new ada@example.com --name &quot;Ada Lovelace&quot; --group editor --password
+printf %s &quot;$PASSWORD&quot; | crombolo users new ada@example.com --group editor --stdin</code></pre>
 <h2 id="users-remove"><code>crombolo users remove</code></h2>
 <p>Remove a user who has never signed in. Each run acts again.</p>
 <pre><code>crombolo users remove &lt;user&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
@@ -494,6 +575,12 @@ crombolo members export --group Subscribers --anonymise --out test-members.tgz</
 <p>Remove a member group; its members stay, out of it. Each run acts again.</p>
 <pre><code>crombolo members groups remove &lt;name&gt; [--yes] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>Its name. Required.</td></tr><tr><td><code>--yes</code></td><td>Remove it even when pages name it.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<h2 id="members-groups-rename"><code>crombolo members groups rename</code></h2>
+<p>Rename a member group; its members and the pages for it stay with it. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo members groups rename &lt;name&gt; &lt;new-name&gt; [--yes] [--dry-run] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>Its name. Required.</td></tr><tr><td><code>new-name</code></td><td>Its new name. Required.</td></tr><tr><td><code>--yes</code></td><td>Rename it even where another site keeps the old name.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo members groups rename Subscribers Readers</code></pre>
 <h2 id="members-import"><code>crombolo members import</code></h2>
 <p>Apply a members file: add its members, and update them with --update. Each run acts again.</p>
 <pre><code>crombolo members import &lt;file&gt; [--update] [--dry-run] [--send-reset] [--resolve &lt;resolve&gt;] [--resolve-all &lt;resolve-all&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
@@ -577,10 +664,31 @@ crombolo members update ana@example.com --group Staff --remove-group Subscribers
 <p>For example:</p>
 <pre><code>crombolo admin reset-password
 printf %s &quot;$PASSWORD&quot; | crombolo admin reset-password --stdin</code></pre>
+<h2 id="api-client-list"><code>crombolo api-client list</code></h2>
+<p>The API clients, their groups and when each was last used. Changes nothing.</p>
+<pre><code>crombolo api-client list [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo api-client list --profile production</code></pre>
+<h2 id="api-client-new"><code>crombolo api-client new</code></h2>
+<p>Make an API client, and print its secret once. Each run acts again.</p>
+<pre><code>crombolo api-client new &lt;id&gt; --group &lt;group&gt; [--dry-run] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>id</code></td><td>Its id; crombolo-back-office- is put before it when it is not there. Required.</td></tr><tr><td><code>--group</code></td><td>A user group it is in, by alias. Required.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo api-client new stock-feed --group editor</code></pre>
+<h2 id="api-client-remove"><code>crombolo api-client remove</code></h2>
+<p>Remove an API client: it can no longer sign in. Each run acts again.</p>
+<pre><code>crombolo api-client remove &lt;id&gt; [--dry-run] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>id</code></td><td>Its id, as \`api-client list\` shows it. Required.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo api-client remove stock-feed</code></pre>
 <h2 id="api-client-rotate"><code>crombolo api-client rotate</code></h2>
-<p>Issue a new secret for the API client, and print it once. Each run acts again.</p>
-<pre><code>crombolo api-client rotate [--client &lt;client&gt;] [--old-stops &lt;old-stops&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--client</code></td><td>The client id; CROMBOLO_API_CLIENT_ID when not given.</td></tr><tr><td><code>--old-stops</code></td><td>When the old secret stops working, so whatever uses it can move with no gap. One of <code>now</code>, <code>day</code>, <code>week</code>. Default <code>now</code>.</td></tr></tbody></table>
+<p>Issue a new secret for an API client, and print it once. Each run acts again.</p>
+<pre><code>crombolo api-client rotate [--client &lt;client&gt;] [--old-stops &lt;old-stops&gt;] [--dry-run] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--client</code></td><td>The client id; here, CROMBOLO_API_CLIENT_ID when not given.</td></tr><tr><td><code>--old-stops</code></td><td>When the old secret stops working, so whatever uses it can move with no gap. One of <code>now</code>, <code>day</code>, <code>week</code>. Default <code>now</code>.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo api-client rotate --old-stops day
+crombolo api-client rotate --client stock-feed --profile production</code></pre>
 <h2 id="tokens-list"><code>crombolo tokens list</code></h2>
 <p>Your command-line tokens, or with --user someone else’s. Changes nothing.</p>
 <pre><code>crombolo tokens list [--user &lt;user&gt;] [--profile &lt;profile&gt;]</code></pre>

@@ -223,6 +223,18 @@ Tried beside 0.113.1.
   before was not recorded. A server still on 0.113 beside this one goes on showing every column. `crombolo upgrade check --fix`
   rewrites the names in the site's group files.
 
+- **People and access from the command line (166).** `crombolo users new` makes a user who can sign in at once, with a
+  password it makes and prints once, or one piped in. `crombolo users groups access show|set|clear` is what a group may do
+  on a page and those below, `crombolo members groups rename` renames a member group with its members and pages, and
+  `crombolo api-client list|new|remove` looks after API clients. These, `users invite` and `api-client rotate` take
+  `--profile` and `--dry-run`. Each needs the rights the back office asks for, and a CI job may do none of them on a live
+  site. No migration. `docs/operations.md`, "Running a site from the command line".
+
+  *Upgrading:* `crombolo users invite` prints a link that signs in as the person, so someone who is no administrator can now
+  invite only people who would have no more access than they have. `crombolo api-client rotate` prints the secret alone on
+  stdout, and its words on stderr: a script that read the second line of its output should read the first, or `secret` in
+  `-o json`. An older live site says it needs a newer crombolo.
+
 ## v0.113.1 — 2026-12-26
 
 Tried beside 0.113.0 and 0.112.0.

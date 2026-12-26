@@ -1144,8 +1144,273 @@
       "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
     },
     {
+      "name": "api-client list",
+      "description": "the API clients, their groups and when each was last used",
+      "effects": "read_only",
+      "cardinality": "bounded",
+      "output_fields": [
+        {
+          "name": "items",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "id",
+                "type": "string",
+                "description": "the client id"
+              },
+              {
+                "name": "account",
+                "type": "string",
+                "description": "the key of the account it signs in as"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "enabled",
+                "type": "boolean"
+              },
+              {
+                "name": "groups",
+                "type": "array",
+                "description": "by alias",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "name": "added",
+                "type": "string"
+              },
+              {
+                "name": "lastUsed",
+                "type": "string",
+                "nullable": true
+              },
+              {
+                "name": "oldSecretUntil",
+                "type": "string",
+                "nullable": true,
+                "description": "when the secret before this one stops, where it still works"
+              },
+              {
+                "name": "usedFor",
+                "type": "array",
+                "description": "what the site's settings use it for",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "refused", "unavailable"]
+    },
+    {
+      "name": "api-client new",
+      "description": "make an API client, and print its secret once",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "id",
+          "type": "string",
+          "description": "the client id"
+        },
+        {
+          "name": "account",
+          "type": "string",
+          "description": "the key of the account it signs in as"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "enabled",
+          "type": "boolean"
+        },
+        {
+          "name": "groups",
+          "type": "array",
+          "description": "by alias",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "added",
+          "type": "string"
+        },
+        {
+          "name": "lastUsed",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "oldSecretUntil",
+          "type": "string",
+          "nullable": true,
+          "description": "when the secret before this one stops, where it still works"
+        },
+        {
+          "name": "usedFor",
+          "type": "array",
+          "description": "what the site's settings use it for",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "secret",
+          "type": "string",
+          "nullable": true,
+          "description": "null with --dry-run"
+        },
+        {
+          "name": "dryRun",
+          "type": "boolean"
+        }
+      ],
+      "args": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "its id; crombolo-back-office- is put before it when it is not there"
+        },
+        {
+          "name": "--group",
+          "type": "string[]",
+          "required": true,
+          "description": "a user group it is in, by alias"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "say what would change, and change nothing"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "not_found", "conflict", "refused", "unavailable"]
+    },
+    {
+      "name": "api-client remove",
+      "description": "remove an API client: it can no longer sign in",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "id",
+          "type": "string",
+          "description": "the client id"
+        },
+        {
+          "name": "account",
+          "type": "string",
+          "description": "the key of the account it signs in as"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "enabled",
+          "type": "boolean"
+        },
+        {
+          "name": "groups",
+          "type": "array",
+          "description": "by alias",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "added",
+          "type": "string"
+        },
+        {
+          "name": "lastUsed",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "oldSecretUntil",
+          "type": "string",
+          "nullable": true,
+          "description": "when the secret before this one stops, where it still works"
+        },
+        {
+          "name": "usedFor",
+          "type": "array",
+          "description": "what the site's settings use it for",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "accountDisabled",
+          "type": "boolean"
+        },
+        {
+          "name": "dryRun",
+          "type": "boolean"
+        }
+      ],
+      "args": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "its id, as `api-client list` shows it"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "say what would change, and change nothing"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+    },
+    {
       "name": "api-client rotate",
-      "description": "issue a new secret for the API client, and print it once",
+      "description": "issue a new secret for an API client, and print it once",
       "effects": "non_idempotent",
       "cardinality": "single",
       "output_fields": [
@@ -1155,14 +1420,26 @@
         },
         {
           "name": "secret",
-          "type": "string"
+          "type": "string",
+          "nullable": true,
+          "description": "null with --dry-run"
+        },
+        {
+          "name": "oldSecretUntil",
+          "type": "string",
+          "nullable": true,
+          "description": "when the old secret stops; null for at once"
+        },
+        {
+          "name": "dryRun",
+          "type": "boolean"
         }
       ],
       "args": [
         {
           "name": "--client",
           "type": "string",
-          "description": "the client id; CROMBOLO_API_CLIENT_ID when not given"
+          "description": "the client id; here, CROMBOLO_API_CLIENT_ID when not given"
         },
         {
           "name": "--old-stops",
@@ -1170,9 +1447,24 @@
           "default": "now",
           "enum": ["now", "day", "week"],
           "description": "when the old secret stops working, so whatever uses it can move with no gap"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "say what would change, and change nothing"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found"]
+      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
     },
     {
       "name": "approvals approve",
@@ -14898,6 +15190,108 @@
       ]
     },
     {
+      "name": "members groups rename",
+      "description": "rename a member group; its members and the pages for it stay with it",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "key",
+          "type": "string"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "was",
+          "type": "string",
+          "description": "what it was called"
+        },
+        {
+          "name": "members",
+          "type": "integer",
+          "description": "how many are in it"
+        },
+        {
+          "name": "pages",
+          "type": "array",
+          "description": "the pages whose access names it",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "path",
+                "type": "string"
+              }
+            ]
+          }
+        },
+        {
+          "name": "leftAt",
+          "type": "string",
+          "nullable": true,
+          "description": "the site whose own pages go on naming the old name, if one does"
+        },
+        {
+          "name": "changed",
+          "type": "boolean"
+        },
+        {
+          "name": "dryRun",
+          "type": "boolean"
+        }
+      ],
+      "confirmation_bypass_arg": "--yes",
+      "args": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "its name"
+        },
+        {
+          "name": "new-name",
+          "type": "string",
+          "required": true,
+          "description": "its new name"
+        },
+        {
+          "name": "--yes",
+          "type": "boolean",
+          "description": "rename it even where another site keeps the old name"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "say what would change, and change nothing"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "conflict",
+        "confirmation_required",
+        "refused",
+        "unavailable"
+      ]
+    },
+    {
       "name": "members import",
       "description": "apply a members file: add its members, and update them with --update",
       "effects": "non_idempotent",
@@ -27254,6 +27648,424 @@
       "errors": ["usage", "internal", "refused", "io"]
     },
     {
+      "name": "users groups access clear",
+      "description": "take off a page what a user group may do there",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "group",
+          "type": "object",
+          "fields": [
+            {
+              "name": "key",
+              "type": "string"
+            },
+            {
+              "name": "alias",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "page",
+          "type": "object",
+          "fields": [
+            {
+              "name": "key",
+              "type": "string"
+            },
+            {
+              "name": "path",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "rule",
+          "type": "string",
+          "enum": ["own", "ancestor", "none"],
+          "description": "where it is set: on the page, on one above it, or nowhere"
+        },
+        {
+          "name": "setOn",
+          "type": "object",
+          "nullable": true,
+          "fields": [
+            {
+              "name": "key",
+              "type": "string"
+            },
+            {
+              "name": "path",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "permissions",
+          "type": "array",
+          "description": "what the group may do there; empty for nothing",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "elsewhere",
+          "type": "array",
+          "description": "what it may do where nothing is set",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "below",
+          "type": "array",
+          "description": "the pages below with permissions of their own, which they keep",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "path",
+                "type": "string"
+              }
+            ]
+          }
+        },
+        {
+          "name": "was",
+          "type": "array",
+          "description": "what it could do there before",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "changed",
+          "type": "boolean"
+        },
+        {
+          "name": "dryRun",
+          "type": "boolean"
+        }
+      ],
+      "args": [
+        {
+          "name": "group",
+          "type": "string",
+          "required": true,
+          "description": "the group's alias"
+        },
+        {
+          "name": "page",
+          "type": "string",
+          "required": true,
+          "description": "the page: a path or a uuid"
+        },
+        {
+          "name": "--new-owner",
+          "type": "string",
+          "description": "who takes the open workspaces of the group's people the change takes rights from"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "say what would change, and change nothing"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+    },
+    {
+      "name": "users groups access set",
+      "description": "set what a user group may do on a page and those below it",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "group",
+          "type": "object",
+          "fields": [
+            {
+              "name": "key",
+              "type": "string"
+            },
+            {
+              "name": "alias",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "page",
+          "type": "object",
+          "fields": [
+            {
+              "name": "key",
+              "type": "string"
+            },
+            {
+              "name": "path",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "rule",
+          "type": "string",
+          "enum": ["own", "ancestor", "none"],
+          "description": "where it is set: on the page, on one above it, or nowhere"
+        },
+        {
+          "name": "setOn",
+          "type": "object",
+          "nullable": true,
+          "fields": [
+            {
+              "name": "key",
+              "type": "string"
+            },
+            {
+              "name": "path",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "permissions",
+          "type": "array",
+          "description": "what the group may do there; empty for nothing",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "elsewhere",
+          "type": "array",
+          "description": "what it may do where nothing is set",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "below",
+          "type": "array",
+          "description": "the pages below with permissions of their own, which they keep",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "path",
+                "type": "string"
+              }
+            ]
+          }
+        },
+        {
+          "name": "was",
+          "type": "array",
+          "description": "what it could do there before",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "changed",
+          "type": "boolean"
+        },
+        {
+          "name": "dryRun",
+          "type": "boolean"
+        }
+      ],
+      "args": [
+        {
+          "name": "group",
+          "type": "string",
+          "required": true,
+          "description": "the group's alias"
+        },
+        {
+          "name": "page",
+          "type": "string",
+          "required": true,
+          "description": "the page: a path or a uuid"
+        },
+        {
+          "name": "--permission",
+          "type": "string[]",
+          "required": true,
+          "description": "a permission it has there, such as pages:update; none for nothing"
+        },
+        {
+          "name": "--new-owner",
+          "type": "string",
+          "description": "who takes the open workspaces of the group's people the change takes rights from"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "say what would change, and change nothing"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+    },
+    {
+      "name": "users groups access show",
+      "description": "what a user group may do on a page, and where that is set",
+      "effects": "read_only",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "group",
+          "type": "object",
+          "fields": [
+            {
+              "name": "key",
+              "type": "string"
+            },
+            {
+              "name": "alias",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "page",
+          "type": "object",
+          "fields": [
+            {
+              "name": "key",
+              "type": "string"
+            },
+            {
+              "name": "path",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "rule",
+          "type": "string",
+          "enum": ["own", "ancestor", "none"],
+          "description": "where it is set: on the page, on one above it, or nowhere"
+        },
+        {
+          "name": "setOn",
+          "type": "object",
+          "nullable": true,
+          "fields": [
+            {
+              "name": "key",
+              "type": "string"
+            },
+            {
+              "name": "path",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "permissions",
+          "type": "array",
+          "description": "what the group may do there; empty for nothing",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "elsewhere",
+          "type": "array",
+          "description": "what it may do where nothing is set",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "below",
+          "type": "array",
+          "description": "the pages below with permissions of their own, which they keep",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "path",
+                "type": "string"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "group",
+          "type": "string",
+          "required": true,
+          "description": "the group's alias"
+        },
+        {
+          "name": "page",
+          "type": "string",
+          "required": true,
+          "description": "the page: a path or a uuid"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+    },
+    {
       "name": "users groups export",
       "description": "make a group made in the back office one of the site's own",
       "effects": "idempotent",
@@ -28117,7 +28929,8 @@
       "output_fields": [
         {
           "name": "id",
-          "type": "string"
+          "type": "string",
+          "description": "empty with --dry-run"
         },
         {
           "name": "email",
@@ -28132,7 +28945,12 @@
         },
         {
           "name": "link",
-          "type": "string"
+          "type": "string",
+          "description": "empty with --dry-run"
+        },
+        {
+          "name": "dryRun",
+          "type": "boolean"
         }
       ],
       "args": [
@@ -28151,9 +28969,24 @@
           "name": "--name",
           "type": "string",
           "description": "their name; the address when not given"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "say what would change, and change nothing"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "conflict", "refused"]
+      "errors": ["usage", "internal", "not_found", "conflict", "refused", "unavailable"]
     },
     {
       "name": "users list",
@@ -28255,6 +29088,107 @@
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+    },
+    {
+      "name": "users new",
+      "description": "make a user who can sign in at once",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "key",
+          "type": "string"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "email",
+          "type": "string"
+        },
+        {
+          "name": "userName",
+          "type": "string"
+        },
+        {
+          "name": "state",
+          "type": "string"
+        },
+        {
+          "name": "groups",
+          "type": "array",
+          "description": "by alias",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "uiLanguage",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "lastSignIn",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "password",
+          "type": "string",
+          "nullable": true,
+          "description": "with --password, the one made; null otherwise"
+        },
+        {
+          "name": "dryRun",
+          "type": "boolean"
+        }
+      ],
+      "args": [
+        {
+          "name": "email",
+          "type": "string",
+          "required": true,
+          "description": "their e-mail address"
+        },
+        {
+          "name": "--group",
+          "type": "string[]",
+          "required": true,
+          "description": "a user group they join, by alias"
+        },
+        {
+          "name": "--name",
+          "type": "string",
+          "description": "their name; the address when not given"
+        },
+        {
+          "name": "--password",
+          "type": "boolean",
+          "description": "make them a password, printed once"
+        },
+        {
+          "name": "--stdin",
+          "type": "boolean",
+          "description": "read their password from stdin"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "say what would change, and change nothing"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "not_found", "conflict", "refused", "unavailable"]
     },
     {
       "name": "users remove",

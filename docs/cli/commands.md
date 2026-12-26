@@ -11084,6 +11084,144 @@ crombolo users export --group editor --anonymise --out test-users.tgz
 
 **Fails with:** `usage`, `internal`, `refused`, `io`.
 
+### `crombolo users groups access clear`
+
+Take off a page what a user group may do there. Safe to run again: a second run changes nothing more.
+
+```
+crombolo users groups access clear <group> <page> [--new-owner <new-owner>] [--dry-run] [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `group` | string | The group's alias. Required. |
+| `page` | string | The page: a path or a uuid. Required. |
+| `--new-owner` | string | Who takes the open workspaces of the group's people the change takes rights from. |
+| `--dry-run` | boolean | Say what would change, and change nothing. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo users groups access clear writers /Home/News
+```
+
+**Output** (single, with `-o json`):
+
+- `group` (object)
+  - `key` (string)
+  - `alias` (string)
+  - `name` (string)
+- `page` (object)
+  - `key` (string)
+  - `path` (string)
+- `rule` (string)
+- `setOn` (object)
+  - `key` (string)
+  - `path` (string)
+- `permissions` (array of string)
+- `elsewhere` (array of string)
+- `below` (array of object)
+  - `key` (string)
+  - `path` (string)
+- `was` (array of string)
+- `changed` (boolean)
+- `dryRun` (boolean)
+
+**Fails with:** `usage`, `internal`, `not_found`, `refused`, `unavailable`.
+
+### `crombolo users groups access set`
+
+Set what a user group may do on a page and those below it. Safe to run again: a second run changes nothing more.
+
+```
+crombolo users groups access set <group> <page> --permission <permission> [--new-owner <new-owner>] [--dry-run] [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `group` | string | The group's alias. Required. |
+| `page` | string | The page: a path or a uuid. Required. |
+| `--permission` | string[] | A permission it has there, such as pages:update; none for nothing. Required. |
+| `--new-owner` | string | Who takes the open workspaces of the group's people the change takes rights from. |
+| `--dry-run` | boolean | Say what would change, and change nothing. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo users groups access set writers /Home/News --permission pages:read --permission pages:update
+crombolo users groups access set writers /Home/Legal --permission none
+```
+
+**Output** (single, with `-o json`):
+
+- `group` (object)
+  - `key` (string)
+  - `alias` (string)
+  - `name` (string)
+- `page` (object)
+  - `key` (string)
+  - `path` (string)
+- `rule` (string)
+- `setOn` (object)
+  - `key` (string)
+  - `path` (string)
+- `permissions` (array of string)
+- `elsewhere` (array of string)
+- `below` (array of object)
+  - `key` (string)
+  - `path` (string)
+- `was` (array of string)
+- `changed` (boolean)
+- `dryRun` (boolean)
+
+**Fails with:** `usage`, `internal`, `not_found`, `refused`, `unavailable`.
+
+### `crombolo users groups access show`
+
+What a user group may do on a page, and where that is set. Changes nothing.
+
+```
+crombolo users groups access show <group> <page> [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `group` | string | The group's alias. Required. |
+| `page` | string | The page: a path or a uuid. Required. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo users groups access show writers /Home/News
+```
+
+**Output** (single, with `-o json`):
+
+- `group` (object)
+  - `key` (string)
+  - `alias` (string)
+  - `name` (string)
+- `page` (object)
+  - `key` (string)
+  - `path` (string)
+- `rule` (string)
+- `setOn` (object)
+  - `key` (string)
+  - `path` (string)
+- `permissions` (array of string)
+- `elsewhere` (array of string)
+- `below` (array of object)
+  - `key` (string)
+  - `path` (string)
+
+**Fails with:** `usage`, `internal`, `not_found`, `refused`, `unavailable`.
+
 ### `crombolo users groups export`
 
 Make a group made in the back office one of the site's own. Safe to run again: a second run changes nothing more.
@@ -11431,7 +11569,7 @@ crombolo users import users.tgz --update --profile production
 Create a user and print the link they set their password with. Each run acts again.
 
 ```
-crombolo users invite <email> [--group <group>] [--name <name>]
+crombolo users invite <email> [--group <group>] [--name <name>] [--dry-run] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -11439,11 +11577,15 @@ crombolo users invite <email> [--group <group>] [--name <name>]
 | `email` | string | Their e-mail address. Required. |
 | `--group` | string[] | A user group, by alias; repeatable. |
 | `--name` | string | Their name; the address when not given. |
+| `--dry-run` | boolean | Say what would change, and change nothing. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
 
 For example:
 
 ```
 crombolo users invite editor@example.com --group editor --name "Ada Lovelace"
+crombolo users invite editor@example.com --group editor --profile production
 ```
 
 **Output** (single, with `-o json`):
@@ -11452,8 +11594,9 @@ crombolo users invite editor@example.com --group editor --name "Ada Lovelace"
 - `email` (string)
 - `groups` (array of string)
 - `link` (string)
+- `dryRun` (boolean)
 
-**Fails with:** `usage`, `internal`, `not_found`, `conflict`, `refused`.
+**Fails with:** `usage`, `internal`, `not_found`, `conflict`, `refused`, `unavailable`.
 
 ### `crombolo users list`
 
@@ -11494,6 +11637,47 @@ crombolo users list --state LockedOut --profile production
 - `lastLoginDate` (string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `unavailable`.
+
+### `crombolo users new`
+
+Make a user who can sign in at once. Each run acts again.
+
+```
+crombolo users new <email> --group <group> [--name <name>] [--password] [--stdin] [--dry-run] [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `email` | string | Their e-mail address. Required. |
+| `--group` | string[] | A user group they join, by alias. Required. |
+| `--name` | string | Their name; the address when not given. |
+| `--password` | boolean | Make them a password, printed once. |
+| `--stdin` | boolean | Read their password from stdin. |
+| `--dry-run` | boolean | Say what would change, and change nothing. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo users new ada@example.com --name "Ada Lovelace" --group editor --password
+printf %s "$PASSWORD" | crombolo users new ada@example.com --group editor --stdin
+```
+
+**Output** (single, with `-o json`):
+
+- `key` (string)
+- `name` (string)
+- `email` (string)
+- `userName` (string)
+- `state` (string)
+- `groups` (array of string)
+- `uiLanguage` (string)
+- `lastSignIn` (string)
+- `password` (string)
+- `dryRun` (boolean)
+
+**Fails with:** `usage`, `internal`, `not_found`, `conflict`, `refused`, `unavailable`.
 
 ### `crombolo users remove`
 
@@ -11995,6 +12179,44 @@ crombolo members groups remove <name> [--yes] [--profile <profile>] [--env <env>
 
 **Fails with:** `usage`, `internal`, `not_found`, `confirmation_required`, `refused`, `unavailable`.
 
+### `crombolo members groups rename`
+
+Rename a member group; its members and the pages for it stay with it. Safe to run again: a second run changes nothing more.
+
+```
+crombolo members groups rename <name> <new-name> [--yes] [--dry-run] [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `name` | string | Its name. Required. |
+| `new-name` | string | Its new name. Required. |
+| `--yes` | boolean | Rename it even where another site keeps the old name. |
+| `--dry-run` | boolean | Say what would change, and change nothing. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo members groups rename Subscribers Readers
+```
+
+**Output** (single, with `-o json`):
+
+- `key` (string)
+- `name` (string)
+- `was` (string)
+- `members` (integer)
+- `pages` (array of object)
+  - `key` (string)
+  - `path` (string)
+- `leftAt` (string)
+- `changed` (boolean)
+- `dryRun` (boolean)
+
+**Fails with:** `usage`, `internal`, `not_found`, `conflict`, `confirmation_required`, `refused`, `unavailable`.
+
 ### `crombolo members import`
 
 Apply a members file: add its members, and update them with --update. Each run acts again.
@@ -12453,25 +12675,146 @@ printf %s "$PASSWORD" | crombolo admin reset-password --stdin
 
 **Fails with:** `usage`, `internal`, `not_found`.
 
-### `crombolo api-client rotate`
+### `crombolo api-client list`
 
-Issue a new secret for the API client, and print it once. Each run acts again.
+The API clients, their groups and when each was last used. Changes nothing.
 
 ```
-crombolo api-client rotate [--client <client>] [--old-stops <old-stops>]
+crombolo api-client list [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `--client` | string | The client id; CROMBOLO_API_CLIENT_ID when not given. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo api-client list --profile production
+```
+
+**Output** (bounded, with `-o json`):
+
+- `items` (array of object)
+  - `id` (string)
+  - `account` (string)
+  - `name` (string)
+  - `enabled` (boolean)
+  - `groups` (array of string)
+  - `added` (string)
+  - `lastUsed` (string)
+  - `oldSecretUntil` (string)
+  - `usedFor` (array of string)
+
+**Fails with:** `usage`, `internal`, `refused`, `unavailable`.
+
+### `crombolo api-client new`
+
+Make an API client, and print its secret once. Each run acts again.
+
+```
+crombolo api-client new <id> --group <group> [--dry-run] [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `id` | string | Its id; crombolo-back-office- is put before it when it is not there. Required. |
+| `--group` | string[] | A user group it is in, by alias. Required. |
+| `--dry-run` | boolean | Say what would change, and change nothing. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo api-client new stock-feed --group editor
+```
+
+**Output** (single, with `-o json`):
+
+- `id` (string)
+- `account` (string)
+- `name` (string)
+- `enabled` (boolean)
+- `groups` (array of string)
+- `added` (string)
+- `lastUsed` (string)
+- `oldSecretUntil` (string)
+- `usedFor` (array of string)
+- `secret` (string)
+- `dryRun` (boolean)
+
+**Fails with:** `usage`, `internal`, `not_found`, `conflict`, `refused`, `unavailable`.
+
+### `crombolo api-client remove`
+
+Remove an API client: it can no longer sign in. Each run acts again.
+
+```
+crombolo api-client remove <id> [--dry-run] [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `id` | string | Its id, as `api-client list` shows it. Required. |
+| `--dry-run` | boolean | Say what would change, and change nothing. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo api-client remove stock-feed
+```
+
+**Output** (single, with `-o json`):
+
+- `id` (string)
+- `account` (string)
+- `name` (string)
+- `enabled` (boolean)
+- `groups` (array of string)
+- `added` (string)
+- `lastUsed` (string)
+- `oldSecretUntil` (string)
+- `usedFor` (array of string)
+- `accountDisabled` (boolean)
+- `dryRun` (boolean)
+
+**Fails with:** `usage`, `internal`, `not_found`, `refused`, `unavailable`.
+
+### `crombolo api-client rotate`
+
+Issue a new secret for an API client, and print it once. Each run acts again.
+
+```
+crombolo api-client rotate [--client <client>] [--old-stops <old-stops>] [--dry-run] [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `--client` | string | The client id; here, CROMBOLO_API_CLIENT_ID when not given. |
 | `--old-stops` | string | When the old secret stops working, so whatever uses it can move with no gap. One of `now`, `day`, `week`. Default `now`. |
+| `--dry-run` | boolean | Say what would change, and change nothing. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo api-client rotate --old-stops day
+crombolo api-client rotate --client stock-feed --profile production
+```
 
 **Output** (single, with `-o json`):
 
 - `client` (string)
 - `secret` (string)
+- `oldSecretUntil` (string)
+- `dryRun` (boolean)
 
-**Fails with:** `usage`, `internal`, `not_found`.
+**Fails with:** `usage`, `internal`, `not_found`, `refused`, `unavailable`.
 
 ### `crombolo tokens list`
 
