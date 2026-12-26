@@ -63,7 +63,21 @@ document.cookie = '_ga=GA1.1.1.1; path=/';
 })();
 `
 
-export function serveGoogle(publicKey: string, port = 0, ownProperty = GOOGLE_PROPERTY) {
+/** A path with its views and visitors, and its views in the period before. */
+export type PageFigures = [path: string, views: number, visitors: number, before: number]
+
+const PAGES: PageFigures[] = [
+  ['/', 120, 80, 50],
+  ['/ferry', 60, 50, 40],
+  ['/products/gift-box', 20, 15, 10],
+]
+
+export function serveGoogle(
+  publicKey: string,
+  port = 0,
+  ownProperty = GOOGLE_PROPERTY,
+  pages: readonly PageFigures[] = PAGES,
+) {
   const asked: GoogleReport[] = []
   const requests: string[] = []
   const assertions: string[] = []
@@ -96,9 +110,9 @@ export function serveGoogle(publicKey: string, port = 0, ownProperty = GOOGLE_PR
       const before = report.metrics.length === 1
       return [
         row(['(not set)', '(other)'], before ? [500] : [500, 400]),
-        row(['localhost', '/'], before ? [50] : [120, 80]),
-        row(['localhost', '/ferry'], before ? [40] : [60, 50]),
-        row(['localhost', '/products/gift-box'], before ? [10] : [20, 15]),
+        ...pages.map(([path, views, visitors, viewsBefore]) =>
+          row(['localhost', path], before ? [viewsBefore] : [views, visitors]),
+        ),
       ].slice(0, report.limit)
     }
     return []

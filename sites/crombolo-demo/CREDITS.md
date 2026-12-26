@@ -21,7 +21,7 @@ The five of approvals, from `approvals-inbox.jpg` to `approvals-sent-back.jpg`, 
 were taken on 20 December 2026 in the same way, with a workflow, its reviewers and their workspaces
 made up for the pictures.
 
-`insights.jpg` was taken on 26 December 2026 in the same way, from the bakery the walkthroughs make, with
+`insights.jpg` was taken on 27 December 2026 in the same way, from a made-up bakery, with
 figures made up for the picture.
 
 Those named `shop-` were taken on 16 December 2026 from the Harbourstone demo, selling
