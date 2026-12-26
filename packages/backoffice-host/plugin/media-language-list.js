@@ -11,7 +11,7 @@ import { followLanguage } from './language-shown.js'
 
 const MISSING = css`
   .missing {
-    opacity: 0.75;
+    color: var(--umb-document-tree-item-draft-color);
   }
 `
 

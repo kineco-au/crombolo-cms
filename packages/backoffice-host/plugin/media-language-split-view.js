@@ -41,23 +41,12 @@ class CromboloMediaVariantSelectorElement extends UmbWorkspaceSplitViewVariantSe
     if (name) name.required = this._activeVariant?.language?.isMandatory !== false
   }
 
-  // Umbraco's names are white on the menu's white, and its button shows only under the pointer.
+  // The line below a name says it is read-only.
   static styles = [
     ...[UmbWorkspaceSplitViewVariantSelectorElement.styles].flat(),
     css`
-      .switch-button {
-        color: var(--uui-color-text);
-        font-family: inherit;
-      }
       .variant-name uui-tag {
         display: none;
-      }
-      .variant > .split-view {
-        display: flex;
-        flex: none;
-        position: static;
-        align-self: center;
-        margin-right: var(--uui-size-space-4);
       }
     `,
   ]

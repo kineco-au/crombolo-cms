@@ -70,6 +70,10 @@
   --crombolo-side-attention: #fdf1d6;
   --crombolo-side-attention-text: #5c4600;
   --crombolo-side-attention-line: transparent;
+  --crombolo-tag-shared: #3a3047;
+  --crombolo-tag-shared-text: #dccdf0;
+  --crombolo-tag-varies: #26382a;
+  --crombolo-tag-varies-text: #b9dcb4;
   --crombolo-section-sidebar-background: var(--crombolo-night-surface);
   --crombolo-card-shadow: none;
   --crombolo-card-header-background: #3a2c23;
