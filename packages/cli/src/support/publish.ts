@@ -2,18 +2,19 @@
  * What `content publish`, `unpublish` and `unschedule` take and say; the work is done by
  * `@crombolo/server/content-commands`.
  */
+
+import { looksLikeKey } from '@crombolo/data'
 import {
   type Published as PublishDone,
-  publishContent,
   scheduleTimes,
   type Unscheduled,
-  unscheduleContent,
 } from '@crombolo/server/content-commands'
 import { Args, Flags } from '@oclif/core'
+import type { BaseCommand } from '../base.ts'
 import { CliError } from '../errors.ts'
-import { chooseSite } from '../profiles/choose.ts'
 import { acceptFlag } from './accept.ts'
-import { type AskedFlags, askedHere } from './asked.ts'
+import type { AskedFlags } from './asked.ts'
+import { type ContentSite, contentSite } from './content-site.ts'
 import { many } from './flags.ts'
 import {
   heldIn,
@@ -23,11 +24,11 @@ import {
   workspaceField,
   workspaceFlag,
 } from './in-workspace.ts'
-import { needSection, refersToLibrary } from './library.ts'
+import { libraryPath, needSection, refersToLibrary } from './library.ts'
 import {
   dryRunAtOnce,
   type PublishingRequest,
-  pageKeyInMain,
+  pageInMain,
   refuseLibraryToMain,
   withPublishAtOnce,
 } from './merge-at-once.ts'
@@ -85,15 +86,6 @@ export const publishSpec = {
 const FOR_APPROVAL_RETIRED =
   '--for-approval is retired: make the change with --workspace <name>, then send it with `crombolo workspace send <name>`.'
 
-/** Story 240: a hosted site is never published directly from here. */
-function refuseHostedPublish(flags: { profile?: string }) {
-  const site = chooseSite(flags, { mayDefault: false })
-  if (site?.kind === 'hosted')
-    throw new CliError('usage', 'A hosted site is not published from here.', {
-      hint: 'Publish it in its back office.',
-    })
-}
-
 /** A page's schedule, as it was set. */
 export function sayScheduled(
   io: Io,
@@ -140,17 +132,34 @@ interface PublishFlags {
   reason?: string
   workspace?: string
   profile?: string
+  env?: string
+}
+
+/** Whether a page or a Library item is named; a hosted site is asked of a key that is no page. */
+async function inLibraryOf(site: ContentSite, ref: string): Promise<boolean> {
+  if (!site.hosted) return refersToLibrary(ref)
+  if (libraryPath(ref) !== undefined) return true
+  if (!looksLikeKey(ref.trim())) return false
+  const asked = { ref, publishing: true, descendants: false, cultures: [], dryRun: true }
+  return pageInMain(site, ref).then(
+    () => false,
+    () =>
+      site.publishContent(asked).then(
+        ({ library }) => library,
+        () => false,
+      ),
+  )
 }
 
 /** `content publish` and `content unpublish`. */
 export async function publishAsked(
-  io: Io,
+  command: BaseCommand,
   publishing: boolean,
   ref: string,
   flags: PublishFlags,
 ): Promise<object> {
   if (flags['for-approval']) throw new CliError('usage', FOR_APPROVAL_RETIRED)
-  refuseHostedPublish(flags)
+  const site = await contentSite(command, flags)
   const run = async (io: Io, workspace: string | undefined) => {
     const input = {
       ref,
@@ -165,7 +174,7 @@ export async function publishAsked(
       for (const page of done.pages) sayScheduled(io, page.name, done.publishAt, done.unpublishAt)
     }
     const done = await saying(
-      publishContent(askedHere({ ...flags, workspace }), input),
+      site.in(workspace).publishContent(input),
       (done) => {
         if (done.scheduled) scheduled(done)
         else if (!done.library) sayPublished(io, publishing, done.pages, done.cultures)
@@ -189,24 +198,27 @@ export async function publishAsked(
     return { ...published, workspace: place }
   }
   if (flags['to-main'] || flags['dry-run']) {
-    if (await refersToLibrary(ref)) refuseLibraryToMain(flags['to-main'])
+    site.hosted?.needs('content-publish')
+    if (await inLibraryOf(site, ref)) refuseLibraryToMain(flags['to-main'])
     else {
       needSection(false)
-      const request = () => publishRequest(publishing, ref, flags)
+      const request = () => publishRequest(site, publishing, ref, flags)
       return flags['dry-run']
-        ? dryRunAtOnce(io, flags, request, publishing ? 'publish' : 'take down')
-        : withPublishAtOnce(io, flags, pagesRun, request)
+        ? dryRunAtOnce(command, site, flags, request, publishing ? 'publish' : 'take down')
+        : withPublishAtOnce(command, site, flags, pagesRun, request)
     }
   }
-  const { library, published, workspace } = await run(io, flags.workspace)
+  const { library, published, workspace } = await run(command, flags.workspace)
   return library ? published : { ...published, workspace, published: null }
 }
 
 /** `content unschedule`: a page's times cleared. */
 export async function unscheduleAsked(
-  io: Io,
+  io: BaseCommand,
   ref: string,
   flags: AskedFlags & {
+    profile?: string
+    env?: string
     descendants: boolean
     culture: string[]
     only?: string
@@ -220,8 +232,9 @@ export async function unscheduleAsked(
           `  ${flags['dry-run'] ? 'would clear' : 'cleared'} ${name}${entry.culture ? ` (${entry.culture})` : ''}${entry.publishAt ? `  publish ${entry.publishAt}` : ''}${entry.unpublishAt ? `  unpublish ${entry.unpublishAt}` : ''}`,
         )
   }
+  const site = await contentSite(io, flags)
   const done = await saying(
-    unscheduleContent(askedHere(flags), {
+    site.unscheduleContent({
       ref,
       descendants: flags.descendants,
       cultures: flags.culture,
@@ -241,6 +254,7 @@ export async function unscheduleAsked(
  * asks them, said as they are said done in a workspace.
  */
 export async function publishRequest(
+  site: ContentSite,
   publishing: boolean,
   ref: string,
   flags: { descendants: boolean; culture: string[]; at?: string; until?: string },
@@ -253,7 +267,7 @@ export async function publishRequest(
   return {
     action: scheduled ? 'schedule' : publishing ? 'publish' : 'unpublish',
     body: {
-      page: await pageKeyInMain(ref),
+      page: (await pageInMain(site, ref)).key,
       cultures: cultures.length > 0 ? cultures : null,
       below: flags.descendants,
       ...(publishAt ? { publishAt } : {}),

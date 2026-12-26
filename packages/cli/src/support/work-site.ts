@@ -121,11 +121,17 @@ export async function personNamed(server: ServerHandle, login: string): Promise<
 }
 
 /** The flags that name the same site again, for a command suggested. */
-const sameSite = (flags: ProfileFlagValues) =>
+export const sameSite = (flags: ProfileFlagValues) =>
   (flags.profile ? ` --profile ${flags.profile}` : '') + (flags.env ? ` --env ${flags.env}` : '')
 
 /** What a proxy answers when the site behind it has not yet. */
 const GATEWAY_TIMEOUTS = new Set([504, 524])
+
+/** Whether an answer, or the lack of one, leaves open what became of a request. */
+export const isCutOff = (answer: unknown): boolean =>
+  answer instanceof Response
+    ? GATEWAY_TIMEOUTS.has(answer.status)
+    : ['ECONNRESET', 'ConnectionClosed'].includes(String((answer as { code?: string }).code))
 
 /**
  * Story 607: staging and publishing go on at the site after the connection closes, so one cut
@@ -153,11 +159,10 @@ export async function orCutOff(
   try {
     answered = await send()
   } catch (error) {
-    if (['ECONNRESET', 'ConnectionClosed'].includes(String((error as { code?: string }).code)))
-      throw cutOff()
+    if (isCutOff(error)) throw cutOff()
     throw error
   }
-  if (GATEWAY_TIMEOUTS.has(answered.status)) throw cutOff()
+  if (isCutOff(answered)) throw cutOff()
   return answered
 }
 

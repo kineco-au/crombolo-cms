@@ -1,7 +1,6 @@
-import { newContent } from '@crombolo/server/content-commands'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
-import { askedHere } from '../../support/asked.ts'
+import { contentSite } from '../../support/content-site.ts'
 import { workspaceField } from '../../support/in-workspace.ts'
 import { draftNote } from '../../support/library.ts'
 import { pageFlags, sayNamed, saySaved, setsOf } from '../../support/pages.ts'
@@ -59,11 +58,13 @@ export default class ContentNew extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(ContentNew)
-    const made = await newContent(askedHere(flags), {
+    const sets = setsOf(flags.set, flags['set-file'])
+    const site = await contentSite(this, flags)
+    const made = await site.newContent({
       path: args.path,
       type: flags.type,
       blueprint: flags.blueprint,
-      sets: setsOf(flags.set, flags['set-file']),
+      sets,
       culture: flags.culture,
       publish: flags.publish,
       dryRun: flags['dry-run'],

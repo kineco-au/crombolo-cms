@@ -23,6 +23,7 @@ import {
   withoutApprovalFlag,
   workspaceFlag,
 } from './in-workspace.ts'
+import { profileFlags } from './remote.ts'
 import type { Io } from './site.ts'
 
 export {
@@ -101,6 +102,7 @@ export const pageFlags = {
   reason: reasonFlag,
   'dry-run': Flags.boolean({ summary: 'say what would change, and change nothing' }),
   workspace: workspaceFlag,
+  ...profileFlags,
 }
 
 interface ShownBlock {

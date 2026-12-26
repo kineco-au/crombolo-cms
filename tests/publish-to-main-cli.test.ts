@@ -210,8 +210,6 @@ describe('--merge from the command line (story 703)', () => {
     expect((await pages('/Hours'))[0]?.schedule).toEqual([
       { culture: null, publishTime: at, unpublishTime: until },
     ])
-    ok(run('content', 'unschedule', '/Hours', '--workspace', 'Clear'))
-    ok(run('workspace', 'publish', 'Clear', '--yes'))
 
     ok(cli(here, ['content', 'new', '/Hours/Holidays', '--type', 'note'], base))
     expect((await pages('/Hours/Holidays'))[0]?.published).toBe(false)

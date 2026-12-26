@@ -1,10 +1,10 @@
-import { bringBack } from '@crombolo/server/content-commands'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
-import { askedHere } from '../../support/asked.ts'
+import { contentSite } from '../../support/content-site.ts'
 import { many } from '../../support/flags.ts'
 import { heldIn, workspaceField } from '../../support/in-workspace.ts'
 import { publishArgs } from '../../support/publish.ts'
+import { profileFlags } from '../../support/remote.ts'
 
 /** A page taken down brought back in a workspace (story 793). */
 export default class ContentBringBack extends BaseCommand {
@@ -25,6 +25,7 @@ export default class ContentBringBack extends BaseCommand {
       required: true,
     }),
     culture: many('only this culture; repeatable', '<iso>'),
+    ...profileFlags,
   }
   static override access = 'site' as const
   static override section = ['site', 'library'] as const
@@ -42,7 +43,9 @@ export default class ContentBringBack extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(ContentBringBack)
-    const { library, key, name, path, cultures, workspace } = await bringBack(askedHere(flags), {
+    const { library, key, name, path, cultures, workspace } = await (
+      await contentSite(this, flags)
+    ).bringBack({
       ref: args.page,
       cultures: flags.culture,
     })

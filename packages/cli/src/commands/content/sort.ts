@@ -1,10 +1,10 @@
-import { sortContent } from '@crombolo/server/content-commands'
 import { Args } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { acceptFlag } from '../../support/accept.ts'
-import { askedHere } from '../../support/asked.ts'
+import { contentSite } from '../../support/content-site.ts'
 import { dryRun } from '../../support/flags.ts'
 import { workspaceField, workspaceFlag } from '../../support/in-workspace.ts'
+import { profileFlags } from '../../support/remote.ts'
 import { positionals, saySorted } from '../../support/tree.ts'
 
 export default class ContentSort extends BaseCommand {
@@ -28,7 +28,12 @@ export default class ContentSort extends BaseCommand {
       description: 'a page under it, by name, path or uuid; name more after it',
     }),
   }
-  static override flags = { accept: acceptFlag, 'dry-run': dryRun, workspace: workspaceFlag }
+  static override flags = {
+    accept: acceptFlag,
+    'dry-run': dryRun,
+    workspace: workspaceFlag,
+    ...profileFlags,
+  }
   static override access = 'site' as const
   static override section = 'site' as const
   static override spec = {
@@ -64,10 +69,11 @@ export default class ContentSort extends BaseCommand {
   async run() {
     const { argv, flags } = await this.parse(ContentSort)
     const [parent, ...children] = positionals(argv)
+    const site = await contentSite(this, flags)
     return saySorted(
       this,
       flags['dry-run'],
-      sortContent(askedHere(flags), {
+      site.sortContent({
         parent: parent as string,
         children,
         dryRun: flags['dry-run'],

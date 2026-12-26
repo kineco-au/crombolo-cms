@@ -1,7 +1,5 @@
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
-import { CliError } from '../../errors.ts'
-import { chooseSite } from '../../profiles/choose.ts'
 import { acceptFlag } from '../../support/accept.ts'
 import { many } from '../../support/flags.ts'
 import {
@@ -20,7 +18,7 @@ export default class ContentUnschedule extends BaseCommand {
   static override summary = "clear a page's scheduled publish and unpublish"
   static override description = [
     '`content show` lists what is scheduled. Both times go, in every language, unless --culture or --only names which.',
-    'It follows the rules a publish does: who may publish the page and edit the language, and its approvals. A hosted site’s schedule is changed in its back office.',
+    'It follows the rules a publish does: who may publish the page and edit the language, and its approvals.',
   ].join('\n\n')
   static override examples = [
     '<%= config.bin %> content unschedule /Home/Offers',
@@ -81,9 +79,6 @@ export default class ContentUnschedule extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(ContentUnschedule)
-    // Story 240: a hosted site is published only through its workflow.
-    if (chooseSite(flags, { mayDefault: false })?.kind === 'hosted')
-      throw new CliError('refused', 'A hosted site’s schedule is changed in its back office.')
     needSection(false)
     const result = await unscheduleAsked(this, args.page, flags)
     if (!result.changed) this.changedNothing = true

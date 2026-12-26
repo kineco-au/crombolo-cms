@@ -9,16 +9,18 @@
 
 import { MAIN_MERGE_ONLY_WORDS } from '@crombolo/content'
 import { ObjectTypes } from '@crombolo/core'
-import { describeRefFailure, resolveNodeRef } from '@crombolo/data'
+import { describeRefFailure } from '@crombolo/data'
 import { bootstrapDatabase } from '@crombolo/server'
+import { resolveWithin } from '@crombolo/server/content-commands'
 import { Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
 import { problemOf } from '../remote/client.ts'
 import { SCHEDULED_CHANGE } from './accept.ts'
-import { approvalHint } from './acting.ts'
+import { approvalHint, signedInPerson } from './acting.ts'
+import { type ContentSite, quoted } from './content-site.ts'
 import { refusalWords } from './in-workspace.ts'
 import { type Io, siteConfig } from './site.ts'
-import { workSite } from './work-site.ts'
+import { type WorkSite, workSite } from './work-site.ts'
 
 export const toMainFlags = {
   'to-main': Flags.boolean({
@@ -99,26 +101,49 @@ export function refuseLibraryToMain(toMain: boolean | undefined): void {
   if (toMain) throw new CliError('usage', '--to-main is for pages, not Library items.')
 }
 
-/** The page's key in Main, by its path or key. */
-export async function pageKeyInMain(ref: string): Promise<string> {
+/** A page of Main's, by its path or key; a hosted site's without its path is this folder's. */
+export async function pageInMain(
+  { hosted }: ContentSite,
+  ref: string,
+): Promise<{ key: string; path?: string }> {
+  if (hosted) {
+    const path = `content-items/${encodeURIComponent(ref)}`
+    return hosted.read(await hosted.send({ method: 'GET', path, again: true, nothing: true }))
+  }
   const { db } = await bootstrapDatabase(await siteConfig())
   try {
-    const resolved = await resolveNodeRef(db, [ObjectTypes.Document], ref)
+    const resolved = await resolveWithin(db, signedInPerson(), [ObjectTypes.Document], ref)
     if (!resolved.ok) throw new CliError('not_found', describeRefFailure(ref, resolved))
-    return resolved.node.key
+    return { key: resolved.node.key }
   } finally {
     await db.close()
   }
 }
 
-/** Asks this folder's site for one publishing action, as the signed-in person. */
-export async function askPublishing(
+/** Whether Main takes changes only from a workspace there. */
+async function mainWorkspaceOnly({ hosted }: ContentSite): Promise<boolean> {
+  if (!hosted) return (await siteConfig()).mainWorkspaceOnly === true
+  const asked = { method: 'GET', path: 'workspaces/mine', again: true, nothing: true }
+  const answer = await hosted.send(asked)
+  // Without workspaces, or at a level that takes none: what is asked next says so itself.
+  if (answer.status === 404 || answer.status === 403) return false
+  return (await hosted.read<{ mainWorkspaceOnly?: boolean }>(answer)).mainWorkspaceOnly === true
+}
+
+/** Asks the site for one publishing action, as the signed-in person. */
+async function askPublishing(
+  { hosted }: ContentSite,
   action: string,
   body: Record<string, unknown>,
 ): Promise<PublishingAnswer> {
-  const site = await workSite({})
+  const here = hosted ? undefined : await workSite({})
   try {
-    const response = await site.call('POST', `publishing/${action}`, body)
+    const path = `publishing/${action}`
+    const dry = body.dryRun === true
+    const look = `content show ${quoted(String(body.page))}`
+    const response = hosted
+      ? await hosted.send({ method: 'POST', path, body, again: dry, nothing: dry, look })
+      : await (here as WorkSite).call('POST', path, body)
     const problem = response.ok ? undefined : await problemOf(response.clone())
     if (problem?.problem.code === SCHEDULED_CHANGE) throw problem
     const answer = (await response.json().catch(() => ({}))) as Record<string, unknown>
@@ -129,7 +154,7 @@ export async function askPublishing(
       )
     return answer as PublishingAnswer
   } finally {
-    await site.close()
+    await here?.close()
   }
 }
 
@@ -190,6 +215,7 @@ export function sayRoute(io: Io, answer: PublishingAnswer): void {
  */
 export async function withMergeAtOnce<T extends object>(
   io: Io,
+  site: ContentSite,
   flags: {
     'to-main'?: boolean
     workspace?: string
@@ -199,18 +225,18 @@ export async function withMergeAtOnce<T extends object>(
   request: () => Promise<PublishingRequest<T>>,
 ): Promise<T & { publishedToMain: PublishedToMain | null }> {
   if (!flags['to-main']) return { ...(await work(io, flags.workspace)), publishedToMain: null }
-  const config = await siteConfig()
-  if (!config.mainWorkspaceOnly) return { ...(await work(io, undefined)), publishedToMain: null }
+  if (!(await mainWorkspaceOnly(site)))
+    return { ...(await work(io, undefined)), publishedToMain: null }
   const asked = await request()
   const body = { ...asked.body, ifCovered: 'refuse' }
   if (flags['dry-run']) {
-    const answer = await askPublishing(asked.action, { ...body, dryRun: true })
+    const answer = await askPublishing(site, asked.action, { ...body, dryRun: true })
     if (answer.outcome === 'refused') throw refusedError(answer)
     const done = await work(io, undefined)
     sayRoute(io, answer)
     return { ...done, publishedToMain: null }
   }
-  const answer = await askPublishing(asked.action, body)
+  const answer = await askPublishing(site, asked.action, body)
   if (answer.outcome === 'refused') throw refusedError(answer)
   if (answer.outcome !== 'done' || !answer.workspace)
     throw new CliError('refused', 'It was not published.')
@@ -236,19 +262,20 @@ export async function withPublishAtOnce<T extends object>(
  */
 export async function dryRunAtOnce<T extends object>(
   io: Io,
+  site: ContentSite,
   flags: { 'to-main'?: boolean },
   request: () => Promise<PublishingRequest<T>>,
   verb: string,
 ): Promise<{ pages: Array<{ key: string; name: string }>; published: null; dryRun: true }> {
-  const config = await siteConfig()
-  const atOnce = flags['to-main'] === true && config.mainWorkspaceOnly === true
-  if (config.mainWorkspaceOnly && !atOnce)
+  const only = await mainWorkspaceOnly(site)
+  const atOnce = flags['to-main'] === true && only
+  if (only && !atOnce)
     throw new CliError(
       'refused',
       `Nothing was changed: ${refusalWords({ kind: 'covered', reason: MAIN_MERGE_ONLY_WORDS })}`,
     )
   const asked = await request()
-  const answer = await askPublishing(asked.action, {
+  const answer = await askPublishing(site, asked.action, {
     ...asked.body,
     ...(atOnce ? { ifCovered: 'refuse' } : {}),
     dryRun: true,

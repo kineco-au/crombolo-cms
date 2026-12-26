@@ -1,11 +1,12 @@
-import { needChange, plannedUpdate, updateContent } from '@crombolo/server/content-commands'
+import { needChange } from '@crombolo/server/content-commands'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
-import { askedHere } from '../../support/asked.ts'
+import { contentSite } from '../../support/content-site.ts'
 import { workspaceField } from '../../support/in-workspace.ts'
-import { draftNote, needSection, refersToLibrary } from '../../support/library.ts'
+import { draftNote, libraryPath, needSection, refersToLibrary } from '../../support/library.ts'
 import {
   type PublishingDone,
+  pageInMain,
   publishedToMainField,
   refuseLibraryToMain,
   toMainFlags,
@@ -77,6 +78,7 @@ export default class ContentUpdate extends BaseCommand {
       publish: flags.publish,
       dryRun: flags['dry-run'],
     }
+    const site = await contentSite(this, flags)
     const say = (io: Io, did: string, path: string) => {
       io.say(`  ${did}  ${path}`)
       for (const [alias] of input.sets) io.say(`    ${alias}`)
@@ -84,7 +86,7 @@ export default class ContentUpdate extends BaseCommand {
       if (flags.name !== undefined) io.say(`    named "${flags.name}"`)
     }
     const update = async (io: Io, into: string | undefined) => {
-      const done = await updateContent(askedHere({ ...flags, workspace: into }), input)
+      const done = await site.in(into).updateContent(input)
       if (done.folder)
         io.say(`  ${done.changed ? 'renamed' : 'would rename'}  ${done.was}  to "${flags.name}"`)
       else say(io, done.changed ? 'saved' : 'would save', done.was)
@@ -104,10 +106,13 @@ export default class ContentUpdate extends BaseCommand {
       return library ? updated : { ...updated, workspace, publishedToMain: null }
     }
     needChange(input)
-    if (await refersToLibrary(args.page)) refuseLibraryToMain(true)
+    site.hosted?.needs('content-changes')
+    if (site.hosted ? libraryPath(args.page) !== undefined : await refersToLibrary(args.page))
+      refuseLibraryToMain(true)
     needSection(false)
     return withMergeAtOnce(
       this,
+      site,
       flags,
       async (io, into) => {
         const { updated, workspace } = await update(io, into)
@@ -115,7 +120,7 @@ export default class ContentUpdate extends BaseCommand {
       },
       // Story 785: what is set is read here and the site does the rest in one request.
       async () => {
-        const { key, path, values, variants } = await plannedUpdate(askedHere(), input)
+        const { key, path, values, variants } = await site.in(undefined).plannedUpdate(input)
         return {
           action: flags.publish ? ('publish' as const) : ('save-draft' as const),
           body: { page: key, values: { values, variants } },
@@ -128,7 +133,9 @@ export default class ContentUpdate extends BaseCommand {
               path:
                 flags.name === undefined
                   ? path
-                  : await withPages((main) => pagePath(main, key), { reading: true }),
+                  : site.hosted
+                    ? ((await pageInMain(site, key)).path ?? path)
+                    : await withPages((main) => pagePath(main, key), { reading: true }),
               ...(flags.name === undefined ? {} : { name: flags.name }),
               changed: true,
               published: flags.publish === true,
