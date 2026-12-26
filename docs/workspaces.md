@@ -1005,6 +1005,7 @@ The routes are crombolo's own, at `<backoffice>/crombolo/api/workspaces`
 | `GET /{key}/records` `?kind=` · `DELETE /{key}/records` | the temporary records the person's own visits made on its site: `{ total, kinds: [{ kind, count }], items: [{ kind, key, name, detail, state, madeAt }] }`, `kind` one kind (400 for one it does not know); the delete destroys them, answering `{ cleared }` (story 734, above) |
 | `DELETE /{key}/changes` `{ page \| path }` | puts one page (by key or path) or file (by its path as `files` shows it) back as Main has it; one made in the workspace goes. Answers `{ undone: { page \| path, name } }` (story 677, below). `DELETE /{key}/changes/{page}` does the same for a page and answers 204 |
 | `GET /{key}/publish` | what a publish would do: each page and the fields it takes, whether it goes live (`publish`), comes down (`unpublish`), stays down (`stays`, with `arrives` for one new here) or waits for its own time (`scheduled`), what waits, conflicts, those with its copy on another site under `linked` (story 730), findings, and what the caller may not do; in a staged workspace each conflict, a page's or a file's, names the change here that last changed it as `lastChange` (story 458). `files.items` is each change to the types and files, with `accept` and how many items it affects (story 832) |
+| `GET /{key}/losing` `?item=&skip=&take=` | the pages one thing to accept takes something from (story [`842`](workflows.md#what-a-workspace-takes-away-story-842)) |
 | `POST /{key}/publish` `{ accept?, rehearse? }` | publishes it (see below); `rehearse` runs it all and undoes it |
 | `POST /publish` `{ workspaces, accept? }` | publishes several as one |
 | `GET /{key}/link` `?agreed=true` | its copy on another site (story 730, above): `{ workspace, link }`, `link` `{ site: { name, address, environment }, workspace, name, revision, toSend, toBring, conflicts, agreedAt }` or null; `ended: { how, … }` once this end is published or discarded and the other has not been told; with `agreed=true`, what the two agreed, to a member |
@@ -1532,15 +1533,16 @@ straight away; what each workflow does with it is in
 [workflows](workflows.md#a-workspace-sent-for-approval-story-664).
 
 - **Sending rehearses the publish** as whoever sends it, by the rules above: what they may
-  not change, a conflict, a pending change that cannot go and a finding not accepted each
-  refuse it, in the publish's words. A workspace no workflow covers is not sent: it is published;
+  not change, a conflict and a pending change that cannot go each refuse it, in the publish's
+  words; what it takes away is left to its approvers
+  ([workflows](workflows.md#what-a-workspace-takes-away-story-842)). A workspace no workflow covers is not sent: it is published;
   one a workflow covers is never published directly. Only someone working in it sends it.
 - **The approval stands in for Publish** (story 665): a page a covering workflow approves
   needs no Publish of its sender, its schedules included, nor Unpublish where the workflow
   covers take-downs; nor of anyone working in the workspace who brings it back, schedules it or
   takes it down there. A page only scheduled in it counts as covered ([permissions](permissions.md#sending-a-workspace-for-approval-story-665)).
   `check: true` (`crombolo workspace send --dry-run`) makes every check sending makes and
-  sends nothing, answering `{ workflows }`.
+  sends nothing, answering `{ workflows, toAccept, asksSender }`.
 - **While it waits it is read only,** as a staged change is: every route that changes it is
   refused, *Waiting for approval, so it can't be changed.* Its own `state` stays `open`; the view's `sent` is
   `true`, and `mayPublish` is `false`. Looking at it, sharing it, copying out of it and
@@ -1591,7 +1593,8 @@ workspace's page at Workspaces.
   `GET /{key}/request`, read only for a workspace sent or covered).
 - **Sending is a view, not a dialog,** at Workspaces (`?workspace=<key>&view=send`,
   `workspace-request.js`): *Send for approval*, *Who is asked* (each covering workflow with what
-  it covers there, "4 pages", "2 files"), *Note*, and *Go live*: *When approved*, *At a
+  it covers there, "5 pages, 1 new, 2 edited, 2 deleted"), *For an approver to accept* (what it takes
+  away, story 842; *To accept*, each with a box to tick, where the sender is asked), *Note*, and *Go live*: *When approved*, *At a
   scheduled time* with a time picker, or *Hold once approved*; *Cancel* and *Send*. It asks the check first (`check: true`) and again as
   the time changes; a refusal is listed in the view, its reason and each thing to settle, and
   *Send* stays off until it is settled. Story 671: a workflow its sender may skip has *Skip
@@ -1642,7 +1645,8 @@ it live.
   covers as the publish has them now, each with `where` and a cell per stage: its mark
   (`accepted` or `rejected`, with who, when and the note), else `passed` at a stage approved,
   `not-yet` at one waiting, `to-come` otherwise. Then `uncovered`: what no workflow asked
-  covers. Reading it costs a publish preview; a publish that cannot be read leaves the items out.
+  covers, and `toAccept`: what it takes away, each with who accepted or rejected it (story 842).
+  Reading it costs a publish preview; a publish that cannot be read leaves the items out.
 - **Who reads it:** the route's own rule: whoever works in the workspace, an approver of its
   waiting request (story 666) and an administrator. Anyone else, an editor it is shown to
   included, is answered *There is no such workspace.*
@@ -1655,7 +1659,8 @@ it live.
   has approved. Below, a table of its items with a column per stage: "✓ Accepted" or
   "✕ Rejected" with who and when, "✓ Passed", "Not yet" or "–". A rejected item has a line under
   it with each approver's note and, once sent back, *Undo change* (story 677; refused while it
-  waits, so not offered then). An item's name opens it. Then *Under no workflow*.
+  waits, so not offered then). An item's name opens it. Then *Under no workflow*. Above them all,
+  *To accept*: what it takes away, its number opening the pages, with *Undo change* on a rejected one sent back.
 - **From the command line:** `crombolo workspace status` adds the same, while it waits or once
   sent back: *Approvals* and the request's state, each workflow's stages in order with their
   state and approver (or "n of m approved", "waits for …", who sent it back and why), and each
@@ -2052,7 +2057,8 @@ published is checked together by `changes check --since <change>` (story `406`,
 - **Every command says where it acts** first, `<site> › <env> › workspace <name>` or `… (main)`,
   and its `-o json` carries it as `where`. Nothing asks: `--yes` does what a dry run shows.
 - **What is to be accepted** (story `832`): `status` lists each, and `publish --dry-run` those already accepted,
-  with how many pages each affects and how many are live. `toAccept` in `-o json` has the numbers.
+  with the pages it takes something from, the first 20 of them. `toAccept` in `-o json` has the numbers, and the
+  pages in `losing`, up to 1,000 (story `842`).
 - **Exit codes say why:** 22 conflicts present, 20 a check failed, 23 a lossy change not
   accepted, beside the CLI's usual ones.
 - **A profile names a site;** `--env` names the environment, required where it has more than
@@ -2254,6 +2260,6 @@ published is checked together by `changes check --since <change>` (story `406`,
   whether it was changed, made here or removed, each with *Undo change* (story 677); a page's
   Info sets its fields against Main's.
 - **The publish screen:** what it brings, each conflict with Keep mine and Keep theirs, the
-  lossy changes to accept, with how many pages each affects (story `832`), and where a workflow covers it, that it is sent for approval
+  lossy changes to accept, each number opening the pages it counts (stories `832`, `842`), and where a workflow covers it, that it is sent for approval
   rather than published.
 

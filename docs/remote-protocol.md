@@ -794,6 +794,22 @@ standing. While any item is rejected at a stage, approving it is refused, 409 `c
 standing on the workspace. 403 `forbidden` an item under no workflow the reader decides; 404
 `not-found` an item the workspace does not change; 400 `invalid` a mark that is none of those.
 
+A site offering `workspace-losses` (story 842, [workflows](workflows.md#what-a-workspace-takes-away-story-842)) has an
+approver accept what a workspace takes away:
+
+- `GET <api>/environments/{id}/approvals/workspaces/{workspace}` also answers `toAccept`, each `{ id, kind, title, says,
+  loses?, pages, media, members, libraryItems, does?, undo?, accepted, rejected, mine, was }`, and `stillToAccept`.
+  `accepted` and `rejected` are `{ by, at, note }` or null, `was` what it came to when accepted, where it has grown.
+- `GET …/approvals/workspaces/{workspace}/losing?item=<id>&skip=&take=` answers the pages: `{ total, hidden, items }`, 100
+  at a time unless `take` asks for up to 1,000. `GET …/workspaces/{key}/losing` answers the same for one not sent.
+- `POST …/approve` takes `accept`, ids or kinds. While any is left it is 409 `conflict`, *N still to accept*, each in `items`.
+  `mark` takes an `id` as its `item`.
+- `POST …/workspaces/{key}/send` no longer refuses what was not accepted, except where nobody else is asked. Its
+  refusals, and the check, have `toAccept` and `asksSender`.
+
+An older command line approving such a workspace gets that 409. The command line given `--accept` for a site without
+the capability sends nothing and says the site needs a newer crombolo.
+
 A site offering `workflows-switch` (story 687) also answers, needing Settings to read:
 
 | | |
@@ -1558,12 +1574,13 @@ level is `content`:
   `{ note?, at?, hold?, accept?, check? }` sends it as one request, 201 with the request (as
   [page approvals](#a-workspace-sent-for-approval-workspace-approvals-story-664) answer it);
   with `check: true` (story 665) nothing is sent: every check sending makes is made, refused
-  the same way, and 200 answers `{ workflows: [{ alias, name }] }`, the workflows it would go to;
+  the same way, and 200 answers `{ workflows: [{ alias, name }], toAccept, asksSender }`, the workflows it would go to and what it takes away;
   `POST …/workspaces/{key}/withdraw` takes it back, its sender only; `GET …/workspaces/{key}/request`
   is `{ request, past }`. Only someone working in it sends it. The publish is rehearsed first,
   as at the last approval, needing no Publish or Unpublish where a covering workflow approves
   them ([permissions](permissions.md#sending-a-workspace-for-approval-story-665)): what the person may not change is 403,
-  a conflict or a finding not accepted 409, each in `items`; one no workflow covers is 409, to
+  a conflict 409, each in `items` (story 842: what it takes away only where the sender is asked);
+  one no workflow covers is 409, to
   publish instead. `at` (ISO) is when what it publishes goes live. While it waits every route
   changing the workspace is 409 `conflict`, *Waiting for approval, so it can't be changed.*; the
   workspace's `sent` is `true`. `crombolo workspace send|withdraw` send them.

@@ -669,6 +669,42 @@ being sent on its own at its publish.
   waiting, each stage's last visit in the run that ended it — a visit counts unless a stage
   before it ran again after it — and `sentBack` on the stage that sent it back.
 
+## What a workspace takes away (story 842)
+
+A property, type or language removed, a page's draft in Main published over, a schedule changed, an
+address gone: whatever a publish asks to be accepted by name ([what a change
+costs](schema-as-code.md#what-a-change-costs-and-what-is-accepted-by-name-story-382)) is accepted by an approver. The
+sender sends the workspace without accepting it; a conflict or a refusal still stops the send.
+`packages/server/src/workspace-acceptance.ts` weighs it.
+
+- **What is listed.** Each has an `id` (`property-retired:page.subtitle`), a `title` ("Subtitle removed from Article")
+  and what goes with it, `loses` ("12 pages lose their subtitle, 2 edited, 2 deleted", or "No pages"). A page the workspace
+  deletes is decided with its own row where a workflow asked covers it, and is listed here where none does.
+- **Approve waits** until each is accepted: *N still to accept* (`409`), from the Inbox, the command line and the remote
+  protocol. Any approver the request waits on may accept or reject any of them, whichever workflow covers it, or none.
+- **Accepted once.** Later stages and the other workflows see who accepted it and when, and are not asked again. It
+  stands for the next round too, as an item's mark does.
+- **Worked out again** at each approval and before the publish. An acceptance keeps the numbers it was given for
+  (pages, media items, members and Library items). It stands while none has grown; once one has, it is asked again,
+  showing what it was ("Was 12 pages"). Something new is asked too.
+- **Rejected,** it works as an item rejected: the stage that rejected it can't approve, and the workspace goes back only by
+  *Send back*. The note is optional. The rejection goes once a number has fallen. The same stage's acceptance replaces it.
+- **Sent back,** the sender sees each with who accepted or rejected it and when. *Undo change* on a rejected one undoes every
+  change to the type, the languages, the file or the page it comes from, and asks first.
+- **The sender is asked** where nobody else will be: every workflow skipped, or a send that would publish at once
+  because the sender approves it themselves. An administrator publishing without approval accepts what no approver has.
+- **At a set time** what was accepted is used, and the publish stops where more would be lost by then. A
+  release and a held workspace do the same.
+- **From the command line** a sender may accept with `--accept-lossy`; that stands, and the approvers see it accepted.
+- **The pages** are read from `losing?item=<id>&skip=&take=`, under `workspaces/{key}`, `approvals/workspace/{request}` and, on
+  the remote, `approvals/workspaces/{workspace}`: `{ total, hidden, items }`, those the workspace changes first. `hidden` counts
+  those the reader may not open, which are not named. An item has its `name`, `where`, what the workspace does to it
+  (`does`: `new`, `edited`, `deleted`, `moved`, `taken-down`) and why it was not live (`was`: `down`, `never-published`,
+  `in-recycle-bin`). Only pages are listed: media items, members and Library items are counted.
+- **Where it is kept.** A mark is a `workspace_mark` of kind `loss`, its version the numbers it was given for. What the
+  sender accepted is on the request, as `<id>@p12.m0.u0.l0`; a plain id or kind accepts whatever it comes to. A server of
+  0.113 or before running beside does not know either, and so asks again rather than publishing.
+
 ## Held once approved (story 787)
 
 A workspace's request can be held, so its last approval does not publish it: it is `approved`,
@@ -695,7 +731,7 @@ waiting to be published by hand, and still read only.
   rights are checked again, and a sender who can no longer sign in stops it. The change records
   each workflow and who approved it. The audit log's *Published on approval* names who pressed it.
 - **Refused, it stays approved.** The publish is rehearsed against Main as it is then. A conflict, a
-  finding not accepted at the send, or a right lost writes nothing and is answered in words. It
+  loss nobody accepted (story 842), or a right lost writes nothing and is answered in words. It
   runs on the approvals it has: a workflow changed or turned off since asks nothing more.
 - **Opened to change** (`POST workspaces/{key}/reopen`), by anyone working in it: the request ends
   `withdrawn`, *Opened to change by <name>.*, its approvals with it, and it is sent from the
@@ -816,8 +852,9 @@ typed reason, always recorded, and the approvers passed over are told.
   (`publishWithoutApproval`). Off, it is not offered and every way in is refused.
 - **On a workspace.** `POST workspaces/{key}/without-approval` with `{ reason, accept?,
   rehearse? }` publishes a waiting workspace, or one a workflow covers not yet sent. It rehearses
-  first, as any publish: a conflict or a finding not accepted refuses it (`409`, *It cannot be
-  published as it is.*, with each thing to settle) and the request keeps waiting. It publishes as the
+  first, as any publish: a conflict refuses it (`409`, *It cannot be published as it is.*, with
+  each thing to settle), as does what nobody has accepted (`409`, *N still to accept*, in
+  `toAccept`; story 842), and the request keeps waiting. It publishes as the
   administrator, keeping the request's time and accepted findings. The request ends `published`,
   each workflow still waiting a part `not-approved` (history `not-approved`, the reason its
   comment), its outcome *Not approved: published by <name>. Reason: <reason>*. Workflows already
@@ -879,18 +916,19 @@ typed reason, always recorded, and the approvers passed over are told.
   with the review bar on each page (story 667, [workspaces](workspaces.md#what-was-accepted-and-rejected-story-667)). A card for each
   covering workflow says its stage and state: *Yours to decide*, *Waiting*, or *Approved* with
   who and when. Below, each workflow's changes are grouped under it, each with where it is,
-  what happens to it (*Publish*, *New, publish*, *Take down*, *Changed*) and *Compare*, which
+  what happens to it (*New*, *Edited*, *Deleted*, *Moved*, *Taken down*) and *Compare*, which
   shows its fields beside Main's (`workspaces/{key}/changes/diff`, read by whoever decides it
   while it waits); then *Under no workflow*, what rides along. On a workflow the reader decides
   each item has *Accept* and *Reject*, and a rejected one a *Note*; another workflow's items
-  are shown with its state and cannot be marked.
+  are shown with its state and cannot be marked. Above the groups, *To accept* lists [what it takes
+  away](#what-a-workspace-takes-away-story-842), each with *Accept* and *Reject*, its number opening the pages.
   - **A mark is the stage's:** one per item per stage (`workspace_mark`, migration 142), seen by
     every approver there, the latest standing, pressing it again taking it away. It is kept
     against the workspace with the item's version, a fingerprint of what the workspace holds of
     it (`CoveredItem.version`), so it survives leaving the page and carries to the next round;
     one made on an item changed since is `changedSince` and refuses nothing; the row shows the
     old mark beside *Changed since* (story 667).
-  - **Marks are optional:** Approve needs none. Any rejection at the stage disables *Approve*,
+  - **An item's marks are optional:** Approve needs none, only what it takes away accepted (story 842). Any rejection at the stage disables *Approve*,
     makes *Send back* the main button and says *N rejected: the whole workspace goes back*;
     the server refuses the approval in the same words (409), whoever of the stage's approvers
     asks, from the Inbox, the command line or the remote protocol.
@@ -901,8 +939,9 @@ typed reason, always recorded, and the approvers passed over are told.
     item marked, rejected first with why, *Undo change* on a rejected one, and *Open*. Story
     667 shows them in its list, trees and pages.
   - Routes: `<backoffice>/crombolo/api/approvals/workspace/{request}` (GET, the request with
-    `groups`, `uncovered` and `rejected`), and `…/mark` `{ item, mark, note?, workflow? }`,
-    `…/approve` and `…/send-back` `{ note?, workflow? }`. Read by whoever decides or decided
+    `groups`, `uncovered`, `rejected`, `toAccept` and `stillToAccept`), `…/losing`, and `…/mark`
+    `{ item, mark, note?, workflow? }`, `…/approve` `{ note?, workflow?, accept? }` and
+    `…/send-back` `{ note?, workflow? }`. Read by whoever decides or decided
     it, sent it, works in it, or an administrator.
 - **Who sees it** — Admin, Editors and Writers have Approvals; any group can be given it. Its
   area is `approvals`, shown in the group editor as *Approvals* under *Inbox*, beside
@@ -966,7 +1005,8 @@ signed in (`crombolo login`):
 - `crombolo workspace send <workspace> [--note] [--at] [--hold] [--accept-lossy]` sends a
   workspace for approval, and `crombolo workspace withdraw <workspace>` takes it back (story 664).
   `--without-approval <workflow>`, repeatable, skips a workflow that lets the person signed in
-  skip it (story 671); with every one skipped it is published at once. `content new|update|publish|
+  skip it (story 671); with every one skipped it is published at once, and what it takes away is
+  accepted with `--accept-lossy`, which is otherwise left to the approvers (story 842). `content new|update|publish|
   unpublish|unschedule` and `content block …` take `--without-approval` for a covered change in
   Main.
 - `crombolo workflows off|on [<workflow>]` turns them all, or one, off and on (story 687),
@@ -978,6 +1018,9 @@ signed in (`crombolo login`):
   `crombolo workspace publish <workspace>` publishes it, and `crombolo workspace reopen <workspace>
   --yes` opens it to change. `workspace list` says since when it is approved, and
   `workspace status` who holds it and what Main changed since.
+- `crombolo approvals approve <workspace> --accept <item>`, repeatable, accepts what the workspace takes away as it
+  approves (story 842), by its id, or its kind for all of that kind. Without it, what is left is listed and nothing is
+  approved.
 - `crombolo approvals approve|send-back <workspace> [--workflow] [--stage] [--note]` decides a
   workspace's request by its name or key, `--workflow` choosing where the reader may decide
   several, and `crombolo approvals withdraw <workspace>` takes it back, as `workspace
@@ -987,8 +1030,10 @@ signed in (`crombolo login`):
 - `crombolo workflows check` names each stage nobody could approve (story 676, above).
 - `crombolo approvals show <workspace>` lists what the Inbox shows of it (story 666): each
   covering workflow with its stage and state, its items with what happens to each and the mark
-  at the reader's stage, and *Under no workflow*. `crombolo approvals mark <workspace> <item>
-  --accept|--reject [--note] [--workflow]` sets one item's mark, by its name or key.
+  at the reader's stage, *To accept* with the pages each takes something from, the first 20
+  (1,000 in `-o json`), and *Under no workflow*. `crombolo approvals mark <workspace> <item>
+  --accept|--reject [--note] [--workflow]` sets one item's mark, by its name or key,
+  or something to accept, by its id.
 
 Each acts on this folder's site, or on a hosted one with `--profile`. Both reach the
 same routes (`approval-requests`, [remote protocol](remote-protocol.md)), so they answer

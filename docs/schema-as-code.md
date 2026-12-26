@@ -1184,15 +1184,16 @@ still lists each. A change that only adds needs nothing accepted.
 
 **How many it affects** (story `832`, `countAffected` in `@crombolo/data`): a type or property removed, a
 property purged, a data type removed, an editor changed, a property no longer varying by language or by
-environment, and a language removed each say "12 pages, 9 live. 140 media items.", or "No pages.". The plan's
+environment, and a language removed each say what goes, "12 pages lose their subtitle, 2 edited, 2 deleted", or "No pages"
+(story `842`): how many of the pages the workspace makes, edits, deletes, moves or takes down, each counted once. The plan's
 item has the numbers: `pages`, `livePages`, `media`, `members`, `libraryItems` and `liveLibraryItems`.
 
 - An item counts once, however many languages or blocks hold the value. A value in a block, at any depth, counts
   for the page, media item, member or Library item whose value holds the block.
 - They are Main's items as they are before the publish: those the same change deletes count, and so do those in
   the recycle bin, which are never live. Blueprints and other workspaces' pages do not count.
-- What an item holds is its latest saved value, and it is live when it is published: a page published with a
-  value that its draft has since cleared does not count.
+- An item counts for its latest saved value or its live one: a page published with a value that its draft has since
+  cleared counts (story `842`).
 - A property no longer varying counts the items that lose text: those whose languages differ, or which hold an
   environment's own value. A language counts the items with a name or a value in it. A type counts its own
   items, those holding a block of it, and those with a value of its properties through a composition.

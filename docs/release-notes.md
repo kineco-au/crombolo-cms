@@ -29,6 +29,21 @@ point at `docs/stories/`.
   language, and disables, enables, unlocks and removes them. People reset their own password with *Forgot password*; where the
   site sends no e-mail, and for a lost authenticator, an administrator does it. To see whether *Users* was used this way, look
   in the audit log for *Reset password* and *Changed password* by people who are not administrators.
+- **An approver accepts what a workspace takes away (842).** A workspace that removes a property, a type or a language can be
+  sent for approval, and an approver accepts each thing it takes away. It used to be refused until whoever sent it accepted
+  them. The request lists each under *To accept*, "12 pages lose their subtitle, 2 edited, 2 deleted", and the number opens
+  the list of those pages. *Approve* waits until each is accepted. Accepted once, it is not asked again at a later stage,
+  unless more pages would lose something by then. Rejected, the workspace is sent back, and *Undo change* undoes every change
+  to that type, or to the languages. Where every approval is skipped, whoever sends it is asked. A page counts when its live
+  version loses something, even if its draft does not. `crombolo approvals approve --accept <item>` does the same,
+  `approvals show`, `workspace status` and `workspace publish --dry-run` list the pages, and `crombolo workspace send` no
+  longer needs `--accept-lossy`. No migration. `docs/workflows.md`, "What a workspace takes away".
+
+  *Upgrading:* a request already waiting asks its approvers for anything its sender did not accept. A script that runs
+  `crombolo approvals approve` on a workspace that takes something away is refused, *N still to accept*, until it names each with
+  `--accept`. While an older server runs beside this one, it may refuse to publish what an approver accepted here: approve
+  again once every server is on this release. A script that reads the words of what is to accept, "12 pages, 9 live", should
+  read the numbers in `-o json`.
 
 ## v0.113.1 — 2026-12-26
 
