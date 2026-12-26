@@ -100,7 +100,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `272` | Shared Library elements inside block editors | should | L | ready | 027, 277, 345 |
 | `274` | Who else is editing a page | could | L | ready | 172 |
 | `826` | The preview follows as you type | should | L | ready | 582 |
-| `869` | People are mentioned by a handle | should | M | ready | 870 |
+| `869` | People are mentioned by a handle | should | M | in progress | 870 |
 
 ### Epic D — Members and identity
 
