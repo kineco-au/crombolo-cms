@@ -3,15 +3,17 @@
  * opens: those the workspace changes first, then the rest in the order they were made.
  */
 import { mayDocumentAt, type Principal } from '@crombolo/api-management/domain'
-import { DocumentPermissions, normaliseUuid } from '@crombolo/core'
+import { DocumentPermissions, normaliseUuid, ObjectTypes } from '@crombolo/core'
 import {
   type AffectedItem,
   type Db,
   doingIn,
   eachAffected,
   fromDbBool,
+  goesWith,
   inChunks,
   type WorkspaceDoing,
+  WorkspaceRepository,
 } from '@crombolo/data'
 import { DOING, takenAway } from './workspace-losses.ts'
 
@@ -64,6 +66,41 @@ export async function losingPages(
   const order = new Map(DOING.map(([doing], n) => [doing, n]))
   const rank = (page: LosingPage) => (page.does ? (order.get(page.does) ?? 0) : DOING.length)
   return pages.sort((a, b) => rank(a) - rank(b) || a.nodeId - b.nodeId)
+}
+
+export const PAGE_DELETED = 'page-deleted:'
+
+/** Story 913: the pages that go with one a workspace deletes; undefined where it deletes no such page. */
+export async function deletedPages(
+  db: Db,
+  workspaceId: number,
+  key: string,
+): Promise<LosingPages | undefined> {
+  const pending = await new WorkspaceRepository(db).pending(workspaceId)
+  const going = pending.find(
+    (p) => p.key === normaliseUuid(key) && (p.kind === 'trash' || p.kind === 'delete'),
+  )
+  if (!going) return undefined
+  const below = (await goesWith(db, workspaceId, pending)).get(going.nodeId) ?? []
+  const doingOf = await doingIn(db, workspaceId)
+  const pages: LosingPage[] = []
+  for (const some of inChunks(new Set(below)))
+    for (const row of await db.q
+      .selectFrom('node')
+      .innerJoin('document', 'document.node_id', 'node.id')
+      .select(['node.id', 'node.path', 'document.published'])
+      .where('node.id', 'in', some)
+      .where('node.node_object_type', 'in', [ObjectTypes.Document, ObjectTypes.WorkspaceDocument])
+      .execute()) {
+      const item = { nodeId: Number(row.id), path: String(row.path) }
+      pages.push({
+        ...item,
+        counts: 'pages',
+        live: fromDbBool(row.published),
+        does: doingOf(item) ?? 'deleted',
+      })
+    }
+  return pages.sort((a, b) => a.nodeId - b.nodeId)
 }
 
 const idsIn = (path: string) =>

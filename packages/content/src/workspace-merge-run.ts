@@ -18,6 +18,7 @@ import {
   DocumentRepository,
   type DocumentRepositoryOptions,
   FolderRepository,
+  goesWith,
   keepMergedComments,
   LinkedWorkspaceRepository,
   Locks,
@@ -57,7 +58,10 @@ import type { Actor } from './actor.ts'
 import type { DocumentEvent, EventSink } from './events.ts'
 import { mergedPages, type PageOutcome, scheduledOutcomes } from './merged-pages.ts'
 import {
+  acceptedIn,
+  changedInBin,
   fieldWords,
+  IN_RECYCLE_BIN,
   type LinkedMergeConflict,
   type LossCounts,
   livenessSettled,
@@ -359,6 +363,9 @@ function oncePerPage(pages: readonly PageChange[]): PageChange[] {
   return [...out.values()]
 }
 
+/** Asked of a workspace again once those published before it are in Main. */
+const ASKED_AGAIN: ReadonlySet<string> = new Set([IN_RECYCLE_BIN, 'page-deleted'])
+
 class Rehearsed extends Error {}
 
 /** Main's definitions, the merge's files laid over them, refuse what the merge would write. */
@@ -479,11 +486,16 @@ async function planFor(
         head: await reader.ofKind(kind).sharedHeadEvent(node.id),
       })
   }
+  const below = await goesWith(db, workspace.id, pending)
   const plan = settlePlan(
-    planWorkspaceMerge(pages, pending, where, workspace.asPublished ? { asPublished: true } : {}),
+    planWorkspaceMerge(pages, pending, where, {
+      ...(workspace.asPublished ? { asPublished: true } : {}),
+      goesWith: new Map([...below].map(([id, items]) => [id, items.length])),
+    }),
     settled,
     where,
   )
+  plan.findings.push(...changedInBin(plan))
   plan.findings.push(...(await sharedNoLongerFits(reader, db, plan)))
   plan.findings.push(...(await stillBeside(shared, workspace, plan)))
   plan.findings.push(...(await accessFindings(db, workspace.id, plan)))
@@ -1000,7 +1012,16 @@ export async function runWorkspaceMerge(
               : await planFor(shared, workspaces, workspace, tx, options.answers?.get(workspace.id))
           if (n > 0)
             refusals.push(
-              ...(await accessBlockers(plan.findings)).map((b) => `In "${workspace.name}": ${b}`),
+              ...[
+                ...(await accessBlockers(plan.findings)),
+                // Story 913: one before it put these in the bin, or more beneath what it deletes.
+                ...plan.findings.flatMap((f) =>
+                  ASKED_AGAIN.has(f.id.split(':')[0] as string) &&
+                  !acceptedIn(plan, f, options.accepted ?? [])
+                    ? [f.says]
+                    : [],
+                ),
+              ].map((b) => `In "${workspace.name}": ${b}`),
             )
           if (refusals.length > 0) break
           const writer = shared.reading({

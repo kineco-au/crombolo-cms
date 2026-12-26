@@ -771,6 +771,16 @@ export const toAccept = (plan) =>
     ...(plan.files?.items ?? []).filter((item) => item.accept),
   ]
 
+/** What is sent for those ticked: each as it was shown, so that it is asked again once more goes with it. Pure. */
+export const agreedOf = (plan, accepted) =>
+  toAccept(plan).flatMap((f) => (accepted.has(f.id) ? [f.accept ?? f.id] : []))
+
+/** Those ticked that a plan read again still asks for as they were. Pure. */
+export const stillTicked = (was, plan) => {
+  const agreed = new Set(was ? agreedOf(was.plan, was.accepted) : [])
+  return new Set(toAccept(plan).flatMap((f) => (agreed.has(f.accept ?? f.id) ? [f.id] : [])))
+}
+
 const ask = callerOf('workspaces')
 const changing = new Set()
 

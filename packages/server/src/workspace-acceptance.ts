@@ -5,6 +5,7 @@
  */
 import {
   draftAgreement,
+  IN_RECYCLE_BIN,
   type LossCounts,
   lossAccepted,
   lossVersion,
@@ -28,6 +29,8 @@ export interface Loss extends Partial<AffectedItems> {
   loses?: string
   /** What puts it back as Main has it: every change to its file, or to its page. */
   undo?: { path?: string; page?: string; name: string }
+  /** What accepting it as it is now is sent as: its id alone accepts it whatever goes with it. */
+  accept?: string
   /** The sentence the command line and a refusal say it in. */
   says: string
 }
@@ -44,6 +47,19 @@ export interface WeighedLoss extends Loss {
 
 /** The `kind` an approver's mark of a loss is kept under, beside the items' own. */
 export const LOSS_MARK = 'loss'
+
+/** "12 pages, 1 media item"; empty for none. */
+const countWords = ({ pages, media, members, libraryItems }: LossCounts): string =>
+  (
+    [
+      [pages, 'page', 'pages'],
+      [media, 'media item', 'media items'],
+      [members, 'member', 'members'],
+      [libraryItems, 'Library item', 'Library items'],
+    ] as const
+  )
+    .flatMap(([n, one, many]) => (n ? [`${n} ${n === 1 ? one : many}`] : []))
+    .join(', ')
 
 /** The key a mark of it is kept under, within the column's length. */
 export const lossKey = (id: string): string =>
@@ -70,7 +86,21 @@ const OF_PAGES: ReadonlySet<string> = new Set([
   SCHEDULE_CHANGED,
   'unpublished-since',
   'gone',
+  IN_RECYCLE_BIN,
 ])
+
+const OF_ITEM: Partial<Record<string, (name: string) => string>> = {
+  'page-deleted': (name) => `${name} deleted`,
+  [IN_RECYCLE_BIN]: (name) => `${name} is in the recycle bin`,
+}
+
+/** Story 913: "12 pages go with it"; nothing where none do. */
+function goingWords(counts: LossCounts): { loses?: string } {
+  const said = countWords(counts)
+  if (said === '') return {}
+  const one = counts.pages + counts.media + counts.libraryItems === 1
+  return { loses: `${said} ${one ? 'goes' : 'go'} with it` }
+}
 
 const withoutAccept = (says: string) => says.replace(/ Accept "[^"]*"(?: or "[^"]*")? to .*$/s, '')
 
@@ -128,10 +158,15 @@ export function lossesOf(
     out.push({
       id: f.id,
       kind,
-      title: kind === 'page-deleted' ? `${f.name} deleted` : titleOf({ says }),
+      title: OF_ITEM[kind]?.(f.name) ?? titleOf({ says }),
       says,
       ...(page ? { undo: { page, name: f.name } } : {}),
-      version: draft === undefined || draft === null ? '' : String(draft),
+      ...(f.counts ? { ...f.counts, ...goingWords(f.counts) } : {}),
+      version: f.counts
+        ? lossVersion(f.counts)
+        : draft === undefined || draft === null
+          ? ''
+          : String(draft),
       ...(kind === 'page-deleted' && page ? { deletes: page } : {}),
     })
   }
@@ -217,16 +252,9 @@ export interface LossShown extends Loss {
 }
 
 const wasWords = (version: string): string => {
-  const [pages, media, members, library] = version.match(/\d+/g)?.map(Number) ?? []
-  const some = (
-    [
-      [pages, 'page', 'pages'],
-      [media, 'media item', 'media items'],
-      [members, 'member', 'members'],
-      [library, 'Library item', 'Library items'],
-    ] as const
-  ).flatMap(([n, one, many]) => (n ? [`${n} ${n === 1 ? one : many}`] : []))
-  return some.length > 0 ? some.join(', ') : 'No pages'
+  const [pages = 0, media = 0, members = 0, libraryItems = 0] =
+    version.match(/\d+/g)?.map(Number) ?? []
+  return countWords({ pages, media, members, libraryItems }) || 'No pages'
 }
 
 /** Marks and what was sent, read as each loss's state. */
@@ -294,7 +322,9 @@ export function agreedByAll(
       )
       .map((m) => agreementTo(loss, m.version)),
   )
-  const decided = losses.flatMap((l) => (l.deletes && deleted.has(l.deletes) ? [l.id] : []))
+  const decided = losses.flatMap((l) =>
+    l.deletes && deleted.has(l.deletes) ? [agreementTo(l, l.version)] : [],
+  )
   // A draft agreed to again since it was sent is agreed to as it is now.
   const again = (a: string) =>
     namesDraft(a) && marked.some((m) => namesDraft(m) && m.split('@')[0] === a.split('@')[0])

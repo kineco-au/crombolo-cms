@@ -28,6 +28,7 @@ import { lostRoutes } from './routes-model.js'
 import { changeApproved } from './workspace-approved.js'
 import { switchWorkspace } from './workspace-choosing.js'
 import {
+  agreedOf,
   colourOf,
   controlsFor,
   fileLink,
@@ -39,6 +40,7 @@ import {
   mergeSections,
   PALETTE,
   PALETTE_NAMES,
+  stillTicked,
   toAccept,
   whoSees,
   workspaceFacts,
@@ -409,9 +411,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
         key: view.key,
         plan,
         diff,
-        accepted: new Set(
-          [...(was?.accepted ?? [])].filter((id) => toAccept(plan).some((f) => f.id === id)),
-        ),
+        accepted: stillTicked(was, plan),
         settled: was?.settled ?? [],
         says: was?.says ?? '',
         done: false,
@@ -527,7 +527,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     const { plan, diff } = this._merge
     const chosen = await askPublish(view.name, plan, diff.files, diff.routes)
     if (!chosen) return
-    const accept = [...this._merge.accepted, ...chosen.accept]
+    const accept = [...agreedOf(plan, this._merge.accepted), ...chosen.accept]
     if (chosen.at) return this.#schedule(view, chosen.at, accept)
     this._merge = { ...this._merge, says: 'Publishing…' }
     this.#mergingKey = view.key
@@ -557,6 +557,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
         ...this._merge,
         says: [error.message, ...(error.body?.blockers ?? [])].join(' '),
       }
+      await this.#plan(view)
     }
   }
 

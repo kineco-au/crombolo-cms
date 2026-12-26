@@ -118,7 +118,7 @@ import { lockedWrite } from './locked-writes.ts'
 import { GROUPS_DEFINED_OUTSIDE } from './managed-users.ts'
 import { groupLackingAt, groupsNotLookedUp, openPageSaid } from './members-remote.ts'
 import type { WorkspaceMerging } from './node-operations.ts'
-import { namesJoined, namesTold, openable, problemsTold } from './openable.ts'
+import { HIDDEN_ITEM, namesJoined, namesTold, openable, problemsTold } from './openable.ts'
 import type { PageComments } from './page-comments.ts'
 import type { PersonalDetailsGuard } from './personal-details.ts'
 import { createPublishing } from './publishing.ts'
@@ -131,7 +131,13 @@ import { kindCounts, kindsOf, listedRecord } from './scratch-listed.ts'
 import { originOf } from './seo.ts'
 import type { SharedCheckResult } from './shared-check.ts'
 import { mayDraftInMain, type Told, withoutApprovalRefused } from './without-approval.ts'
-import { acceptedWith, agreedNow, lossesOf, shownLoss } from './workspace-acceptance.ts'
+import {
+  acceptedWith,
+  agreedNow,
+  agreementTo,
+  lossesOf,
+  shownLoss,
+} from './workspace-acceptance.ts'
 import { approverIn, inAWorkflow } from './workspace-approvers.ts'
 import {
   type PageResult,
@@ -1217,6 +1223,7 @@ function readsOf(
         ...plan.pages.map((p) => p.page.key),
         ...plan.pending.map((p) => p.pending.key),
         ...plan.conflicts.map((c) => c.key),
+        ...plan.findings.map((f) => f.key),
       ]
       await learn(keys.filter((key) => key !== null))
       const may = (key: string | null) => key === null || known.get(normaliseUuid(key)) !== false
@@ -1225,6 +1232,15 @@ function readsOf(
         pages: plan.pages.filter((p) => may(p.page.key)),
         pending: plan.pending.filter((p) => may(p.pending.key)),
         conflicts: plan.conflicts.filter((c) => may(c.key)),
+        findings: plan.findings.map((f) =>
+          may(f.key)
+            ? f
+            : {
+                ...f,
+                name: HIDDEN_ITEM,
+                says: f.says.replaceAll(`"${f.name}"`, () => HIDDEN_ITEM),
+              },
+        ),
       }
     },
     /** Whether the item with this key is one they may read; anything else is (story 662). */
@@ -4961,7 +4977,7 @@ export function createWorkspacesApi(
               plan,
               files?.items ?? [],
               await schedulesChanged(db, { nodeState: options.nodeState }, found.id),
-            ).map(shownLoss),
+            ).map((loss) => ({ ...shownLoss(loss), accept: agreementTo(loss, loss.version) })),
             mayPublish:
               (mayMerge(found, principal, mayApply) && !covered) ||
               mayMergeApproved(found, principal, mayApply),

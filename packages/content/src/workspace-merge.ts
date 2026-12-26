@@ -50,6 +50,8 @@ export interface MergeFinding {
   says: string
   /** Named, but not accepted: it stands in the way until the workspace settles it. */
   blocking?: boolean
+  /** Story 913: how many items go with it, by kind: what is accepted, and asked again once there are more. */
+  counts?: LossCounts
   /** Story 816: the pages `says` does not name, for whoever may open them (`findingsFor`). */
   using?: readonly PageUsing[]
 }
@@ -77,6 +79,8 @@ export interface MergePlanOptions {
    */
   asPublished?: boolean
   now?: Date
+  /** Story 913: how many items go with each it deletes, by its node. */
+  goesWith?: ReadonlyMap<number, number>
 }
 
 /** What waits for the merge, and whether it can go. */
@@ -305,6 +309,60 @@ const draftPublished = (page: WorkspacePageMerge, cultures: readonly string[] | 
           cultures.some((iso) => iso.toLowerCase() === c.iso.toLowerCase()),
       )
 
+const BELOW = {
+  document: ['pages', 'page', 'pages'],
+  media: ['media', 'media item', 'media items'],
+  element: ['libraryItems', 'Library item', 'Library items'],
+} as const
+
+/** Story 913: a deletion in words, with how many items go with it. */
+function deletedWith(
+  { name, kind, objectKind }: WorkspacePending,
+  below: number,
+): Pick<MergeFinding, 'says' | 'counts'> {
+  const [counts, one, many] = BELOW[objectKind as keyof typeof BELOW] ?? BELOW.document
+  const does = kind === 'trash' ? 'moved to the recycle bin' : 'deleted'
+  const along =
+    below === 0
+      ? ''
+      : below === 1
+        ? `, with the ${one} below it`
+        : `, with the ${below} ${many} below it`
+  return {
+    says: `"${name}" is ${does}${along}. Accept "page-deleted" to go ahead.`,
+    counts: { pages: 0, media: 0, members: 0, libraryItems: 0, [counts]: below },
+  }
+}
+
+/** Accepting that changes to an item in Main's recycle bin are kept with it there. */
+export const IN_RECYCLE_BIN = 'in-recycle-bin'
+
+/** Story 913: what the workspace changed that Main has since put in its recycle bin, and that stays there. */
+export function changedInBin(
+  plan: Pick<MergePlan, 'pages' | 'pending' | 'conflicts'>,
+): MergeFinding[] {
+  const stays = goingBy(plan.pending.map((p) => p.pending).filter((p) => p.kind === 'move'))
+  const goes = goingBy(
+    plan.pending.map((p) => p.pending).filter((p) => p.kind === 'trash' || p.kind === 'delete'),
+  )
+  return plan.pages.flatMap(({ page, name, take }) =>
+    page.trashed &&
+    !page.made &&
+    stays(page) &&
+    !goes({ ...page, trashed: false }) &&
+    (take.length > 0 || plan.conflicts.some((c) => c.key === page.key))
+      ? [
+          {
+            id: `${IN_RECYCLE_BIN}:${page.key}`,
+            key: page.key,
+            name,
+            says: `"${name}" is in the recycle bin in Main; the workspace's changes to it are kept there. Accept "${IN_RECYCLE_BIN}" to go ahead.`,
+          },
+        ]
+      : [],
+  )
+}
+
 /**
  * The merge's plan. `shared` is where each pending page is in Main now: its
  * parent and its latest event.
@@ -357,7 +415,7 @@ export function planWorkspaceMerge(
         id: `page-deleted:${p.pending.key ?? p.pending.nodeId}`,
         key: p.pending.key,
         name: p.pending.name,
-        says: `"${p.pending.name}" is ${p.pending.kind === 'trash' ? 'moved to the recycle bin' : 'deleted'}. Accept "page-deleted" to go ahead.`,
+        ...deletedWith(p.pending, options.goesWith?.get(p.pending.nodeId) ?? 0),
       })
   for (const p of pendingPlans)
     if (p.pending.kind === 'gone')
@@ -523,7 +581,7 @@ export function acceptedIn(plan: MergePlan, f: MergeFinding, accepted: readonly 
     if (named.length > 0)
       return named.includes(draftAgreement(f.key, page?.page.sharedHead ?? null))
   }
-  return accepted.includes(f.id) || accepted.includes(f.id.split(':')[0] as string)
+  return lossAccepted({ id: f.id, kind: f.id.split(':')[0] as string, counts: f.counts }, accepted)
 }
 
 /**

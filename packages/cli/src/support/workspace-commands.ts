@@ -261,6 +261,8 @@ export interface ToAccept {
   /** Story 842: what goes in a few words, and what goes with it. */
   title?: string
   loses?: string
+  /** What accepts it as it is now, and is asked again once more goes with it. */
+  accept?: string
   /** What the workspace itself does to those items, by kind. */
   does?: Record<string, Record<string, number>>
   pages?: number
@@ -293,7 +295,14 @@ export const toAcceptField = {
         name: 'loses',
         type: 'string',
         optional: true,
-        description: 'how many pages lose it, and what the workspace does to them',
+        description:
+          'how many pages lose it, and what the workspace does to them; how many items go with one deleted',
+      },
+      {
+        name: 'accept',
+        type: 'string',
+        optional: true,
+        description: 'what accepts it as it is now, asked again once more goes with it',
       },
       {
         name: 'does',
@@ -321,14 +330,18 @@ export const toAcceptField = {
 } as const
 
 export interface AcceptPlan {
+  /** All of it as it is asked, in few words; absent from an older site. */
+  toAccept?: ToAccept[]
   findings?: Array<{ id: string; says: string }>
-  files?: { items?: Array<ToAccept & { accept: boolean }> }
+  files?: { items?: Array<Omit<ToAccept, 'accept'> & { accept: boolean }> }
 }
 
 /** What a plan asks to be accepted: of its pages, then of the site's types and files. */
 export function toAcceptOf(plan: AcceptPlan): ToAccept[] {
+  const asked = (id: string) => plan.toAccept?.find((one) => one.id === id)
   return [
     ...(plan.findings ?? []).map(({ id, says }) => ({
+      ...asked(id),
       id,
       kind: id.split(':')[0] as string,
       says,
@@ -339,6 +352,7 @@ export function toAcceptOf(plan: AcceptPlan): ToAccept[] {
         id: item.id,
         kind: item.kind,
         says: item.says,
+        ...(asked(item.id)?.accept ? { accept: asked(item.id)?.accept } : {}),
         ...(item.title === undefined ? {} : { title: item.title }),
         ...(item.loses === undefined ? {} : { loses: item.loses }),
         ...(item.does === undefined ? {} : { does: item.does }),

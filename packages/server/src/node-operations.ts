@@ -88,7 +88,12 @@ import type { WebhookService } from './webhooks.ts'
 import { mayDraftInMain } from './without-approval.ts'
 import { countsOf, LOSS_MARK, lossesOf, lossKey, type WeighedLoss } from './workspace-acceptance.ts'
 import { type ConflictWatch, createConflictWatch } from './workspace-conflicts.ts'
-import { type LosingPages, losingPages } from './workspace-loss-pages.ts'
+import {
+  deletedPages,
+  type LosingPages,
+  losingPages,
+  PAGE_DELETED,
+} from './workspace-loss-pages.ts'
 import {
   coveredInMain,
   mergeOnlyInMain,
@@ -654,6 +659,8 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       )
     },
     async pagesOf(workspace, id) {
+      if (id.startsWith(PAGE_DELETED))
+        return deletedPages(db, workspace.id, id.slice(PAGE_DELETED.length))
       const items = (await workspaceSchema?.plan(workspace.id))?.items ?? []
       return losingPages(db, items, id, workspace.id)
     },
