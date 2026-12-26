@@ -222,6 +222,15 @@ point at `docs/stories/`.
   *Upgrading:* a publish that would have gone through leaving something out is now refused, saying what to change. In a workspace,
   delete the pages of a type before the type. A data type a workspace deleted in an earlier release is still in Main: delete it there.
 
+- **A type or editor is saved in a workspace whatever someone else is publishing (901).** A save made while another workspace that
+  added a type and a page of it was being published could fail with an error naming that type and page. It now waits for the publish
+  and is made against Main as it is after. The same holds for page, element and media types, data types, languages, moving a type to
+  a folder, and opening or updating a workspace, on several servers too. Where the two really don't go together, the answer is a 409
+  that says to update the workspace from Main and try again. Types that can't be used are refused with the reason, no longer as a
+  server error. No migration. `docs/workspaces.md`, "It follows Main's types".
+
+  *Upgrading:* nothing to do.
+
 ### Security
 
 - **Someone limited to some languages is held to them when they name none (887).** Their groups' languages were checked only

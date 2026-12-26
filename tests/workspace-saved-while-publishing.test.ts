@@ -277,6 +277,13 @@ const SAVES: Record<string, (s: Site, workspace: string) => Promise<() => Promis
       { alias: 'contentPage', folder: 'site' },
       w,
     ),
+  "a type's template": async (s, w) => () =>
+    s.send(
+      'PUT',
+      `${BACKOFFICE}/crombolo/api/types/${s.pageKey}/template`,
+      { content: 'export default () => <main>Mine</main>\n' },
+      w,
+    ),
   'a workspace updated from Main': async (s, w) => () =>
     s.send('POST', `${WORKSPACES}/${w}/update`, {}),
   'a workspace opened': async (s) => () => s.send('POST', WORKSPACES, { name: 'Third' }),

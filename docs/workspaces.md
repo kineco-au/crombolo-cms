@@ -161,6 +161,15 @@ wrote it.
   chosen over hooking every place Main's types change (a publish, a sync, a back-office
   save, an applied change, another node): following on use needs no hook, reads the
   database every node shares, and reuses the build "update from Main" runs.
+- **A save waits for a publish that is running, then follows it (story 901).** A publish holds the schema lock, and
+  so does everything that builds a workspace's rows from its files (`rebuilt` in `workspace-schema.ts`): a save of a type,
+  data type or language, a move to a folder, opening, updating from Main, settling a file, an undo. Each brings what the
+  workspace has not changed to Main's again once it has the lock, since the request's own `follow` ran before it. The lock
+  is taken before any transaction, and nothing that holds it waits for a publish, so neither can block the other. Where
+  Main's do not build with the workspace's, it is built without them as before; if that is refused because Main's pages
+  use a type the workspace has not got, the save is a 409, `MainChanged`: *Main has changed. Update the workspace from
+  Main, then try again.* Any other definitions refused are a 409, `InvalidDefinitions`, with why
+  (`definitions-refused.ts`); a type still in use is named, and its pages are not.
 - **A change from the command line starts from Main as it is now (story 876).** `types …`, `components new`
   and `assets new` with `--workspace` work out a change from Main's files, and `edit` in `workspace-schema.ts` writes it:
   a file the workspace has not changed is brought to Main's first, so removing a field Main gained after it opened is

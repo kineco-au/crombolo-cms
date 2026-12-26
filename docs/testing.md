@@ -1558,6 +1558,7 @@ files, where the database plays no part.
 | `tests/integration/server-roles.integration.ts` | a worker applies no bundle, starts with no site, and answers health alone | postgres | a worker needs Postgres, and is refused on SQLite, as the row above shows |
 | `tests/integration/upgrade.integration.ts` | restoring the backup puts the database back before the upgrade | sqlite | a SQLite backup is a file to copy back; a Postgres one is the operator's own dump, restored with their own tools |
 | `tests/integration/cli-site.integration.ts` | Run on Postgres: the site moved in place serves the same page | postgres | the walkthrough moves a SQLite site onto a Postgres server, which only the Postgres run has to move it to |
+| `tests/workspace-saved-while-publishing.test.ts` | a save on another server (postgres) | postgres | two servers sharing one database and its advisory locks; SQLite's schema lock is one process's, and the same saves on one server are proven on both |
 
 ## Running the tests
 
