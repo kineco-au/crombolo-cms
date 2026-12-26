@@ -2,6 +2,7 @@ import { Args } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
 import { approvalSiteFlags, onApprovals } from '../../support/approvals.ts'
+import { withPages } from '../../support/losses.ts'
 import { whereField } from '../../support/site-flags.ts'
 import {
   requestCall,
@@ -14,7 +15,7 @@ import {
 export default class ApprovalsShow extends BaseCommand {
   static override summary = 'a workspace waiting for approval, with each item and its mark'
   static override description =
-    'Who sent it, when and their note; each covering workflow with its stage and state, and the changes it covers, each with what happens to it and its mark at a stage you decide; then what no workflow covers. The workspace is named by its name or key; you need not be in it to decide it.'
+    'Who sent it, when and their note; what it takes away, with the pages that lose it and who accepted it; each covering workflow with its stage and state, and the changes it covers, each with what happens to it and its mark at a stage you decide; then what no workflow covers. The workspace is named by its name or key; you need not be in it to decide it.'
   static override examples = [
     '<%= config.bin %> approvals show "Spring campaign"',
     '<%= config.bin %> approvals show "Spring campaign" -o json',
@@ -48,8 +49,13 @@ export default class ApprovalsShow extends BaseCommand {
         'GET',
         `approvals/workspaces/${encodeURIComponent(args.workspace)}`,
       )
-      for (const line of requestInFullLines(shown)) this.say(line)
-      return shown
+      const toAccept = await withPages(
+        site,
+        `approvals/workspaces/${encodeURIComponent(args.workspace)}`,
+        shown.toAccept ?? [],
+      )
+      for (const line of requestInFullLines({ ...shown, toAccept })) this.say(line)
+      return shown.toAccept ? { ...shown, toAccept } : shown
     })
   }
 }

@@ -270,19 +270,14 @@ describe('a workspace sent for approval from the command line (story 664)', () =
       send('Rehearsal', '--dry-run', '-o', 'json'),
     )
     expect(shown.workflows.map((w) => w.workflow.name)).toEqual(['Policy sign-off'])
-    // A finding not accepted is refused as sending is, and listed.
-    const refused = run('workspace', 'send', 'Rehearsal', '--dry-run', '-o', 'json')
-    expect(refused.code).toBe(ERROR_KINDS.conflict.exitCode)
-    const envelope = JSON.parse(refused.err.trim().split('\n').at(-1) as string) as {
-      error: { message: string; details: string[] }
-    }
-    expect(envelope.error.message).toContain('It cannot be sent as it is.')
-    expect(envelope.error.details).toEqual([
-      'Publishing "Refunds" also publishes changes made to it in Main that were not published.',
-    ])
+    // Story 842: what is not accepted is an approver's to accept, and is listed.
+    const left = json<{ toAccept: Array<{ kind: string; accepted: unknown }> }>(
+      run('workspace', 'send', 'Rehearsal', '--dry-run', '-o', 'json'),
+    )
+    expect(left.toAccept).toMatchObject([{ kind: 'publishes-shared-draft', accepted: null }])
     const words = run('workspace', 'send', 'Rehearsal', '--dry-run')
-    expect(words.code).toBe(ERROR_KINDS.conflict.exitCode)
-    expect(words.err).toContain('Publishing "Refunds" also publishes changes')
+    expect(words.out).toContain('For an approver to accept')
+    expect(words.out).toContain('Publishing "Refunds" also publishes changes')
     // Nothing was sent: it is sent now.
     expect(send('Rehearsal').code).toBe(0)
   }, 120_000)

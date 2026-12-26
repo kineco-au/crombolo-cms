@@ -2383,20 +2383,38 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         coverage,
         asked.turningOff && waiting ? askedOf(parts) : approved,
       )
+      const marks = waiting ? await new WorkspaceMarkRepository(db).forWorkspace(workspace.id) : []
       const accepted = acceptedAgain(
-        agreedByAll(
-          all,
-          waiting?.accepted ?? [],
-          waiting ? await new WorkspaceMarkRepository(db).forWorkspace(workspace.id) : [],
-          deleted,
-        ),
+        agreedByAll(all, waiting?.accepted ?? [], marks, deleted),
         asked.accept ?? [],
       )
-      const rehearsed = await options.rehearse(workspace, principal, accepted, unapproved)
+      const rehearsed = await options.rehearse(
+        workspace,
+        principal,
+        [...accepted, ...all.map((l) => l.id)],
+        unapproved,
+      )
       if (rehearsed.refusals.length > 0)
         throw new RequestRefused(SAID.sendRefused, 403, rehearsed.refusals)
       if (rehearsed.blockers.length > 0)
         throw new RequestRefused(SAID.mergeBlocked, 409, rehearsed.blockers)
+      const left = all.filter((l) => !acceptedWith(l, accepted))
+      if (left.length > 0)
+        throw Object.assign(
+          new RequestRefused(toAcceptWords(left.length), 409, left.map(acceptLine)),
+          {
+            asksSender: true,
+            toAccept: await statesOf(
+              {
+                sentBy: waiting?.sentBy ?? principal.id,
+                sentAt: waiting?.sentAt ?? new Date(),
+                accepted,
+              },
+              left,
+              marks,
+            ),
+          },
+        )
       const names = passedOver.map((w) => w.name)
       if (asked.rehearse) return { workflows: names, request: null }
       if (waiting && stuck) {

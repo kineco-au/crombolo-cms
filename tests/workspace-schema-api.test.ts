@@ -446,7 +446,7 @@ describe(`a merge that removes or loses (${dialectUnderTest})`, () => {
         members: 0,
         libraryItems: 0,
         liveLibraryItems: 0,
-        says: '"Summary" is removed from "Page"; its values are kept, and it can be brought back. 1 page, not live.',
+        says: '"Summary" is removed from "Page"; its values are kept, and it can be brought back. 1 page loses its summary.',
       }),
     ])
     const refused = await send('POST', `${WORKSPACES}/${sale.key}/publish`, {})
@@ -496,7 +496,7 @@ describe(`a merge that removes or loses (${dialectUnderTest})`, () => {
     expect(refused.status).toBe(409)
     const blockers = ((await refused.json()) as { blockers: string[] }).blockers
     expect(blockers.join(' ')).toContain(
-      'values that cannot convert are lost. 2 pages, none live. Accept',
+      'values that cannot convert are lost. 2 pages may lose their summary. Accept',
     )
   })
 

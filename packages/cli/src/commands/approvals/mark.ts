@@ -14,9 +14,10 @@ import {
 export default class ApprovalsMark extends BaseCommand {
   static override summary = 'accept or reject one item of a workspace waiting for approval'
   static override description =
-    "At the stage you decide in the workflow covering the item: the mark is the stage's, seen by everyone who decides it, the latest standing. Any rejection at a stage refuses its approval, so the workspace is sent back. --note says why an item is rejected; --workflow chooses where you decide the item in several."
+    "At the stage you decide in the workflow covering the item: the mark is the stage's, seen by everyone who decides it, the latest standing. What the workspace takes away is accepted or rejected the same way, named by its id or title, at any stage you decide. Any rejection at a stage refuses its approval, so the workspace is sent back. --note says why an item is rejected; --workflow chooses where you decide the item in several."
   static override examples = [
     '<%= config.bin %> approvals mark "Spring campaign" "Summer opening hours" --accept',
+    '<%= config.bin %> approvals mark "Spring campaign" property-retired:article.subtitle --accept',
     '<%= config.bin %> approvals mark "Spring campaign" "Our story" --reject --note "The opening year is 1987."',
   ]
   static override args = {
@@ -24,7 +25,10 @@ export default class ApprovalsMark extends BaseCommand {
       required: true,
       description: 'the workspace sent for approval, by its name or key',
     }),
-    item: Args.string({ required: true, description: 'the item, by its name or key' }),
+    item: Args.string({
+      required: true,
+      description: 'the item, by its name or key, or something to accept, by its id or title',
+    }),
   }
   static override flags = {
     ...approvalSiteFlags,

@@ -6,11 +6,14 @@
 import { Args, Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
 import { problemOf } from '../remote/client.ts'
+import { itemsAccepted } from './accept.ts'
 import { profileFlags } from './remote.ts'
 import type { Io } from './site.ts'
 import type { WorkSite } from './work-site.ts'
 import {
   needsHolds,
+  needsLosses,
+  requestCall,
   type ShownWorkspaceRequest,
   workspaceRequestLines,
 } from './workspace-requests.ts'
@@ -101,7 +104,14 @@ export async function decide(
   site: WorkSite,
   subject: string,
   verb: 'approve' | 'send-back' | 'withdraw',
-  flags: { stage?: string; comment?: string; note?: string; workflow?: string; hold?: boolean },
+  flags: {
+    stage?: string
+    comment?: string
+    note?: string
+    workflow?: string
+    hold?: boolean
+    accept?: string[]
+  },
 ): Promise<object> {
   if (flags.comment !== undefined)
     throw new CliError('usage', '--comment is gone: say it with --note.')
@@ -111,7 +121,10 @@ export async function decide(
       'This site needs a newer crombolo to decide a workspace from the command line.',
     )
   if (flags.hold) needsHolds(site)
-  const done = await site.json<ShownWorkspaceRequest>(
+  const accept = itemsAccepted(flags.accept)
+  if (accept.length > 0) needsLosses(site)
+  const done = await requestCall<ShownWorkspaceRequest>(
+    site,
     'POST',
     `approvals/workspaces/${encodeURIComponent(subject)}/${verb}`,
     {
@@ -119,6 +132,7 @@ export async function decide(
       ...(flags.stage ? { stage: flags.stage } : {}),
       ...(flags.note ? { note: flags.note } : {}),
       ...(flags.hold ? { hold: true } : {}),
+      ...(accept.length > 0 ? { accept } : {}),
     },
   )
   for (const line of workspaceRequestLines(done)) io.say(line)

@@ -4,8 +4,9 @@
  */
 import { CliError } from '../errors.ts'
 import { problemOf } from '../remote/client.ts'
+import { type LosingPages, lossLines, type ShownLoss } from './losses.ts'
 import type { WorkSite } from './work-site.ts'
-import { minute } from './workspace-commands.ts'
+import { minute, toAcceptField } from './workspace-commands.ts'
 
 /** A workspace's request as the site's routes answer it. */
 export interface ShownWorkspaceRequest {
@@ -93,6 +94,16 @@ export function needsHolds(site: WorkSite): void {
     throw new CliError(
       'refused',
       'This site needs a newer crombolo to hold a workspace once approved.',
+      { hint: `${site.site} has to be upgraded first.` },
+    )
+}
+
+/** Refused where the site would not know what an approver accepts. */
+export function needsLosses(site: WorkSite): void {
+  if (!site.offers('workspace-losses'))
+    throw new CliError(
+      'refused',
+      'This site needs a newer crombolo to accept what a workspace takes away.',
       { hint: `${site.site} has to be upgraded first.` },
     )
 }
@@ -213,6 +224,9 @@ export interface ShownRequestInFull extends ShownWorkspaceRequest {
   }>
   uncovered: ShownRequestItem[]
   rejected: number
+  /** Story 842: absent from a site of before it. */
+  toAccept?: Array<ShownLoss & { losing?: LosingPages }>
+  stillToAccept?: number
 }
 
 export const requestInFullFields = [
@@ -226,6 +240,16 @@ export const requestInFullFields = [
   },
   { name: 'uncovered', type: 'array', items: { type: 'object' }, description: 'under no workflow' },
   { name: 'rejected', type: 'integer', description: 'items rejected at a stage you decide' },
+  {
+    ...toAcceptField,
+    description:
+      'what publishing it takes away (story 842), each with accepted and rejected (by, at, note), and was, what it was when it was accepted',
+  },
+  {
+    name: 'stillToAccept',
+    type: 'integer',
+    description: 'how many of those nobody has accepted as they are now',
+  },
 ] as const
 
 /** What a change does to an item, as the request says it: "New, publish", "Take down". Pure. */
@@ -250,6 +274,23 @@ export function itemLine(item: ShownRequestItem): string {
   return `      ${item.name}${where}  ${doesWords(item.does)}${mark}`
 }
 
+/** Story 842: what a request must have accepted, as lines. Pure. */
+export function toAcceptLines(request: ShownRequestInFull): string[] {
+  const losses = request.toAccept ?? []
+  if (losses.length === 0) return []
+  const said = (loss: ShownLoss) => {
+    const mark = loss.rejected ?? loss.accepted
+    if (mark)
+      return `${loss.rejected ? 'Rejected' : 'Accepted'} by ${mark.by.name}, ${minute(mark.at)}${mark.note ? `: ${mark.note}` : ''}`
+    return loss.was ? `Was ${loss.was}` : ''
+  }
+  const left = request.stillToAccept ?? 0
+  return [
+    `    To accept${left > 0 ? `  ${left} still to accept` : ''}`,
+    ...losses.flatMap((loss) => lossLines(loss, '      ', said(loss))),
+  ]
+}
+
 /** Story 666: a request with its items grouped under each workflow, and what none covers. Pure. */
 export function requestInFullLines(request: ShownRequestInFull): string[] {
   const parts = new Map(request.workflows.map((w) => [w.key, w]))
@@ -258,6 +299,7 @@ export function requestInFullLines(request: ShownRequestInFull): string[] {
     ...(request.note ? [`    ${request.note}`] : []),
     ...(request.publishAt ? [`    goes live at ${minute(request.publishAt)}`] : []),
     ...heldLines(request),
+    ...toAcceptLines(request),
     ...request.groups.flatMap((group) => {
       const part = parts.get(group.key)
       return [

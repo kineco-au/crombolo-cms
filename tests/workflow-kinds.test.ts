@@ -391,12 +391,10 @@ async function site(workflows: Record<string, string>, config: Record<string, un
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       }),
     )
-  const approve = async (who: string, key: string) =>
-    (await (
-      await ok(
-        await remote(people[who] as Harness, 'POST', `approvals/workspaces/${key}/approve`, {}),
-      )
-    ).json()) as Shown
+  const asked = (who: string, key: string, accept?: string[]) =>
+    remote(people[who] as Harness, 'POST', `approvals/workspaces/${key}/approve`, { accept })
+  const approve = async (who: string, key: string, accept?: string[]) =>
+    (await (await ok(await asked(who, key, accept))).json()) as Shown
   const inFull = async (who: string, key: string) =>
     (await (
       await ok(await remote(people[who] as Harness, 'GET', `approvals/workspaces/${key}`))
@@ -418,6 +416,7 @@ async function site(workflows: Record<string, string>, config: Record<string, un
     covers,
     send,
     approve,
+    asked,
     inFull,
   }
 }
@@ -545,14 +544,11 @@ describe(`a workspace changing a kind a workflow covers (${dialectUnderTest}, st
     const answers = async (path: string) =>
       (await s.admin.server.fetch(new Request(`${ORIGIN}${path}`))).status
     expect((await s.call('POST', `${WORKSPACES}/${key}/publish`, {})).status).toBe(409)
-    // Sent without accepting that /api/one goes, it is refused.
-    expect((await s.call('POST', `${WORKSPACES}/${key}/send`, {})).status).toBe(409)
-    await s.ok(
-      await s.call('POST', `${WORKSPACES}/${key}/send`, { accept: ['route-removed:/api/one'] }),
-      201,
-    )
+    // Story 842: that /api/one goes is for its approver to accept.
+    await s.ok(await s.call('POST', `${WORKSPACES}/${key}/send`, {}), 201)
     expect(await answers('/api/two')).toBe(404)
-    expect((await s.approve('code', key)).state).toBe('published')
+    expect((await s.asked('code', key)).status).toBe(409)
+    expect((await s.approve('code', key, ['route-removed:/api/one'])).state).toBe('published')
     expect([await answers('/api/one'), await answers('/api/two')]).toEqual([404, 200])
   })
 

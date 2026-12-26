@@ -107,7 +107,7 @@ import { kindCounts, kindsOf, listedRecord } from './scratch-listed.ts'
 import { originOf } from './seo.ts'
 import type { SharedCheckResult } from './shared-check.ts'
 import { mayDraftInMain, type Told, withoutApprovalRefused } from './without-approval.ts'
-import { agreedNow, lossesOf, shownLoss } from './workspace-acceptance.ts'
+import { acceptedWith, agreedNow, lossesOf, shownLoss } from './workspace-acceptance.ts'
 import { approverIn, inAWorkflow } from './workspace-approvers.ts'
 import {
   type PageResult,
@@ -1841,6 +1841,9 @@ export function createWorkspacesApi(
         ...(files?.problems ?? []),
         ...(files?.refusals ?? []),
         ...mergeBlockers(await merging.preview(one), accepted),
+        ...lossesOf({ pages: [], pending: [], conflicts: [], findings: [] }, files?.items ?? [])
+          .filter((loss) => !acceptedWith(loss, accepted))
+          .map((loss) => loss.says),
         ...((await merging.waiting?.(one)) ?? []),
       ]
     },

@@ -739,6 +739,8 @@ describe(`approval stands in for Publish when a workspace is sent (${dialectUnde
       message: string
       blockers?: string[]
       workflows?: unknown[]
+      asksSender?: boolean
+      toAccept?: unknown[]
     }
     return { status: response.status, ...said }
   }
@@ -775,6 +777,8 @@ describe(`approval stands in for Publish when a workspace is sent (${dialectUnde
           maySkip: false,
         },
       ],
+      asksSender: false,
+      toAccept: [expect.objectContaining({ kind: 'publishes-shared-draft' })],
     })
     expect(await sent(s, key)).toBe(false)
 
@@ -812,6 +816,8 @@ describe(`approval stands in for Publish when a workspace is sent (${dialectUnde
       status: 403,
       message: 'You may not make every change it holds.',
       blockers: ['You can’t publish Memo'],
+      asksSender: false,
+      toAccept: [expect.any(Object), expect.any(Object)],
       // Story 668: who it would go to, beside what to settle; Memo is no workflow's.
       workflows: [
         {
@@ -823,7 +829,10 @@ describe(`approval stands in for Publish when a workspace is sent (${dialectUnde
       ],
     })
     // The check answers the same.
-    expect(await refusalOf(await sendAs(s, w.who, key, { check: true }))).toEqual(refused)
+    expect(await refusalOf(await sendAs(s, w.who, key, { check: true }))).toEqual({
+      ...refused,
+      toAccept: [expect.any(Object), expect.any(Object)],
+    })
     expect(await sent(s, key)).toBe(false)
 
     // Someone starting at Privacy may not change Cookies at all.
@@ -896,6 +905,8 @@ describe(`approval stands in for Publish when a workspace is sent (${dialectUnde
     await inWorkspace(s, w.who, key).schedule(privacy, { publishTime: at.toISOString() })
     const checked = await s.ok(await sendAs(s, w.who, key, { check: true }))
     expect(await checked.json()).toEqual({
+      asksSender: false,
+      toAccept: [],
       workflows: [
         {
           alias: 'legalReview',

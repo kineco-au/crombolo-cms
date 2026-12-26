@@ -398,7 +398,9 @@ describe(`removing what the site's data holds (${dialectUnderTest})`, () => {
     expect(saved.status, await saved.clone().text()).toBe(200)
     const asked = await send('POST', `${WORKSPACES}/${one.key}/publish`, {})
     expect(asked.status).toBe(409)
-    expect(await asked.text()).toContain("only one language's value is kept. 1 page, not live.")
+    expect(await asked.text()).toContain(
+      "only one language's value is kept. 1 page loses its title in other languages.",
+    )
     const merged = await send('POST', `${WORKSPACES}/${one.key}/publish`, {
       accept: ['property-made-invariant:news.title'],
     })
@@ -420,7 +422,7 @@ describe(`removing what the site's data holds (${dialectUnderTest})`, () => {
     const said = await blockers(refused)
     expect(said).toContain('language-values-dropped:da-DK')
     // The page's title is shared now, and it has a name in Danish still, as the other has.
-    expect(said).toContain('Its values go with it. 2 pages, none live.')
+    expect(said).toContain('Its values go with it. 2 pages lose Danish.')
   }, 30_000)
 })
 

@@ -83,6 +83,7 @@ export function lossesOf(
   schedules: ReadonlyArray<{ name: string }> = [],
 ): WeighedLoss[] {
   const out: WeighedLoss[] = []
+  const conflicted = new Set(plan.conflicts.map((c) => normaliseUuid(c.key)))
   for (const item of items) {
     if (!item.accept) continue
     const counts = countsOf(item)
@@ -108,6 +109,8 @@ export function lossesOf(
     const kind = f.id.split(':')[0] as string
     const says = withoutAccept(f.says)
     const page = f.key === null ? undefined : normaliseUuid(f.key)
+    // Settled first, a draft of Main's is taken or replaced by that.
+    if (kind === SHARED_DRAFT && page && conflicted.has(page)) continue
     const draft =
       kind === SHARED_DRAFT && page
         ? plan.pages.find((p) => normaliseUuid(p.page.key) === page)?.page.sharedHead

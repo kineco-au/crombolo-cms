@@ -258,6 +258,11 @@ export interface ToAccept {
   id: string
   kind: string
   says: string
+  /** Story 842: what goes in a few words, and what goes with it. */
+  title?: string
+  loses?: string
+  /** What the workspace itself does to those items, by kind. */
+  does?: Record<string, Record<string, number>>
   pages?: number
   livePages?: number
   media?: number
@@ -278,6 +283,32 @@ export const toAcceptField = {
       { name: 'id', type: 'string' },
       { name: 'kind', type: 'string' },
       { name: 'says', type: 'string' },
+      {
+        name: 'title',
+        type: 'string',
+        optional: true,
+        description: 'what goes, in a few words (story 842)',
+      },
+      {
+        name: 'loses',
+        type: 'string',
+        optional: true,
+        description: 'how many pages lose it, and what the workspace does to them',
+      },
+      {
+        name: 'does',
+        type: 'object',
+        optional: true,
+        description:
+          'of those items, by kind, how many it makes, edits, deletes, moves or takes down',
+      },
+      {
+        name: 'losing',
+        type: 'object',
+        optional: true,
+        description:
+          'the pages: total, hidden (those you may not open), and items, each with key, name, where, does and was',
+      },
       counted('pages', 'the pages it affects; absent, as each number is, where not counted'),
       counted('livePages', 'how many of them are live'),
       counted('media', 'the media items it affects'),
@@ -308,6 +339,9 @@ export function toAcceptOf(plan: AcceptPlan): ToAccept[] {
         id: item.id,
         kind: item.kind,
         says: item.says,
+        ...(item.title === undefined ? {} : { title: item.title }),
+        ...(item.loses === undefined ? {} : { loses: item.loses }),
+        ...(item.does === undefined ? {} : { does: item.does }),
         ...(item.pages === undefined
           ? {}
           : {

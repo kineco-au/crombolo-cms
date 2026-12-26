@@ -1,6 +1,7 @@
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { acceptFlag } from '../../support/accept.ts'
+import { type LosingPages, losingLines, withPages } from '../../support/losses.ts'
 import type { WorkSite } from '../../support/work-site.ts'
 import { workspaceNamed } from '../../support/work-site.ts'
 import {
@@ -182,7 +183,7 @@ export default class WorkspacePublish extends BaseCommand {
     keys: string[],
     flags: { 'dry-run'?: boolean; yes?: boolean; 'accept-lossy'?: string[] },
   ) {
-    const toAccept: ToAccept[] = []
+    const toAccept: Array<ToAccept & { losing?: LosingPages }> = []
     const routes: ChangedRoutes = []
     const middleware: ChangedMiddleware = []
     const actions: ChangedActions = []
@@ -201,7 +202,7 @@ export default class WorkspacePublish extends BaseCommand {
         const plan = await site
           .json<AcceptPlan>('GET', `workspaces/${key}/publish`)
           .catch(() => undefined)
-        toAccept.push(...toAcceptOf(plan ?? {}))
+        toAccept.push(...(await withPages(site, `workspaces/${key}`, toAcceptOf(plan ?? {}))))
       }
     }
     sayRoutes(this, routes)
@@ -209,8 +210,14 @@ export default class WorkspacePublish extends BaseCommand {
     sayActions(this, actions)
     // One not accepted is said by the refusal.
     const accepted = flags['accept-lossy'] ?? []
-    for (const { id, kind, says } of toAccept)
-      if (accepted.includes(id) || accepted.includes(kind)) this.say(`  accept  ${says}`)
+    for (const { id, kind, says, title, losing } of toAccept)
+      if (accepted.includes(id) || accepted.includes(kind)) {
+        this.say(`  accept  ${says}`)
+        for (const line of losingLines(losing, '    ')) this.say(line)
+      } else if (losing) {
+        this.say(`  ${title ?? says}`)
+        for (const line of losingLines(losing, '    ')) this.say(line)
+      }
     return { toAccept, routes, middleware, actions }
   }
 }

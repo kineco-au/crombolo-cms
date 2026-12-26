@@ -14,7 +14,7 @@ import { type LocalSite, localSite, serveSite } from './support/local-site.ts'
 import { writeFiles } from './support/schema-files.ts'
 
 const SAID =
-  '"Summary" is removed from "Page"; its values are kept, and it can be brought back. 3 pages, 2 live.'
+  '"Summary" is removed from "Page"; its values are kept, and it can be brought back. 3 pages lose their summary.'
 const COUNTED = {
   id: 'property-retired:contentPage.summary',
   kind: 'property-retired',

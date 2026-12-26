@@ -1,5 +1,6 @@
 import { BaseCommand } from '../../base.ts'
 import { linkReader, standingWords } from '../../support/linked-workspaces.ts'
+import { losingLines, withPages } from '../../support/losses.ts'
 import {
   type AcceptPlan,
   goesFields,
@@ -116,7 +117,7 @@ export default class WorkspaceStatus extends BaseCommand {
           notes?: Array<{ says: string }>
         }
       >('GET', `workspaces/${key}/publish`)
-      const toAccept = toAcceptOf(plan)
+      const toAccept = await withPages(site, `workspaces/${key}`, toAcceptOf(plan))
       const notes = (plan.notes ?? []).map((n) => n.says)
       // Story 667: what the reviews left on each change, once it was sent.
       const marks = await site
@@ -130,7 +131,10 @@ export default class WorkspaceStatus extends BaseCommand {
       const goes = goesOfPlan(plan.pages ?? [])
       sayGoes(this, goes)
       this.say(`  ${plan.conflicts.length} conflict(s), ${toAccept.length} to accept`)
-      for (const { says } of toAccept) this.say(`  accept  ${says}`)
+      for (const { says, losing } of toAccept) {
+        this.say(`  accept  ${says}`)
+        for (const line of losingLines(losing, '    ')) this.say(line)
+      }
       for (const says of notes) this.say(`  note  ${says}`)
       for (const c of changedInMain) this.say(`  Changed in Main  ${c.name}`)
       // Story 697: where its approvals stand, while it waits or is approved, or once it is sent back.

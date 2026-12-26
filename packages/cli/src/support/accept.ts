@@ -9,6 +9,18 @@ export const acceptFlag = Flags.string({
   helpValue: SCHEDULED,
 })
 
+/** Story 842: `--accept <item>` beside `--accept scheduled`, where a command accepts what goes. */
+export const acceptItemsFlag = Flags.string({
+  summary:
+    'something it takes away, by its id or kind, or scheduled: go ahead with a change in the way of a scheduled workspace; repeatable',
+  multiple: true,
+  helpValue: '<item>',
+})
+
+/** What is accepted of it, without `scheduled`. Pure. */
+export const itemsAccepted = (accept: readonly string[] | undefined): string[] =>
+  (accept ?? []).filter((item) => item !== SCHEDULED)
+
 let accepted = false
 
 /** Reads the flag before the command does: what it writes and what it sends both ask. */
