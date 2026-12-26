@@ -94,9 +94,9 @@ crombolo types property update tableBooking guests --min 1 --max 12
 crombolo types property update tableBooking company --show-always
 crombolo types property update delivery postcode --set country=GB</code></pre>
 <h2 id="types-purge"><code>crombolo types purge</code></h2>
-<p>Delete properties and types retired more than N days ago, with their values. Safe to run again: a second run changes nothing more.</p>
+<p>Delete properties, types and data types retired more than N days ago, with their values. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo types purge --older-than &lt;older-than&gt; [--backup-taken]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--older-than</code></td><td>How long, in days, a property or type must have been retired. Required.</td></tr><tr><td><code>--backup-taken</code></td><td>A backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP.</td></tr></tbody></table>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--older-than</code></td><td>How long, in days, a property, type or data type must have been retired. Required.</td></tr><tr><td><code>--backup-taken</code></td><td>A backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP.</td></tr></tbody></table>
 <h2 id="types-remove"><code>crombolo types remove</code></h2>
 <p>Remove a type or data type the site no longer needs. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo types remove &lt;alias&gt; [--retire] [--kind &lt;kind&gt;] [--dry-run] [--no-apply] [--to &lt;to&gt;] [--env &lt;env&gt;] [--force] [--all] [--yes] [--workspace &lt;workspace&gt;] [--accept &lt;accept&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
@@ -402,9 +402,9 @@ crombolo types property update tableBooking guests --min 1 --max 12
 crombolo types property update tableBooking company --show-always
 crombolo types property update delivery postcode --set country=GB</code></pre>
 <h2 id="types-purge"><code>crombolo types purge</code></h2>
-<p>Delete properties and types retired more than N days ago, with their values. Safe to run again: a second run changes nothing more.</p>
+<p>Delete properties, types and data types retired more than N days ago, with their values. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo types purge --older-than &lt;older-than&gt; [--backup-taken]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--older-than</code></td><td>How long, in days, a property or type must have been retired. Required.</td></tr><tr><td><code>--backup-taken</code></td><td>A backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP.</td></tr></tbody></table>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--older-than</code></td><td>How long, in days, a property, type or data type must have been retired. Required.</td></tr><tr><td><code>--backup-taken</code></td><td>A backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP.</td></tr></tbody></table>
 <h2 id="types-remove"><code>crombolo types remove</code></h2>
 <p>Remove a type or data type the site no longer needs. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo types remove &lt;alias&gt; [--retire] [--kind &lt;kind&gt;] [--dry-run] [--no-apply] [--to &lt;to&gt;] [--env &lt;env&gt;] [--force] [--all] [--yes] [--workspace &lt;workspace&gt;] [--accept &lt;accept&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>

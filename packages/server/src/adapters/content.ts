@@ -459,7 +459,7 @@ export function createContentTypePort(
     key: string,
     aggregate: ContentTypeAggregate,
     principal: Principal,
-  ): Promise<{ ok: true } | PortFailure> => {
+  ): Promise<{ ok: true; key: string } | PortFailure> => {
     if (await aliasTaken(aggregate.alias, key)) {
       return { ok: false as const, reason: `The alias '${aggregate.alias}' is already in use.` }
     }
@@ -497,7 +497,7 @@ export function createContentTypePort(
       } else if (after)
         await recordEdit(db, principal.id, after.path, fileBefore?.text ?? null, after.text)
     }
-    return { ok: true as const }
+    return { ok: true as const, key }
   }
 
   return underSchemaLock(
@@ -755,7 +755,7 @@ export function createContentTypePort(
             reason: saved.reason,
             ...(saved.status ? { code: saved.status } : {}),
           }
-        return { status: 'ok', key: aggregate.key }
+        return { status: 'ok', key: saved.key }
       },
 
       async jsonSchema(key) {
