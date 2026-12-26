@@ -101,7 +101,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `274` | Who else is editing a page | could | L | ready | 172 |
 | `826` | The preview follows as you type | should | L | ready | 582 |
 | `827` | Click to edit on a separate front end (0.114.0) | should | L | ready | 582 |
-| `846` | Media can be rolled back to an earlier file (0.114.0) | should | L | ready | 581 |
+| `846` | Media can be rolled back to an earlier file (0.114.0) | should | L | in progress | 581 |
 | `847` | The header reads well in High contrast (0.114.0) | should | S | ready | — |
 | `858` | A notice's link is one to follow (0.115.0) | should | S | ready | — |
 
@@ -166,7 +166,7 @@ requests, only server-side and build-time front ends can call it.
 | `779` | Servers sharing a components cache leave each other's copies alone | should | S | backlog | — |
 | `850` | A renamed member group keeps the pages it opens (0.114.0) | must | S | ready | — |
 | `853` | A user group says which permissions are for trusted people only (0.114.0) | should | S | backlog | 854, 855, 856, 857 |
-| `854` | Types and forms, and Approvals, stop being permissions (0.114.0) | should | L | ready | — |
+| `854` | Types and forms, and Approvals, stop being permissions (0.114.0) | should | L | in progress | — |
 | `856` | Releases says who creates and schedules a release (0.114.0) | should | S | ready | — |
 
 ### Epic J — Forms
@@ -315,7 +315,7 @@ it.
 | `840` | Undo says what it can't put back, and keeps a new page as a draft (0.114.0) | should | M | ready | 833 |
 | `841` | A tab goes back to Main when its workspace has gone (0.114.0) | should | S | ready | — |
 | `843` | `--keep-edits` replaces a workspace nobody has opened (0.114.0) | should | S | ready | 834 |
-| `849` | A rejection is a conversation (0.114.0) | should | M | backlog | 675, 842 |
+| `849` | A rejection is a conversation (0.114.0) | should | M | in progress | 675, 842 |
 | `851` | A page's history says no draft in a workspace (0.114.0) | could | S | ready | 714, 793 |
 
 ### Epic T — Types and templates
