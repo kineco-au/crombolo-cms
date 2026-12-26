@@ -1,4 +1,4 @@
-import { LISTED_PERMISSION_NAMES } from '@crombolo/core'
+import { LISTED_PERMISSION_NAMES, trustedLine } from '@crombolo/core'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../../base.ts'
 
@@ -30,6 +30,7 @@ export default class UsersGroupsPermissions extends BaseCommand {
             { name: 'area', type: 'string' },
             { name: 'verb', type: 'string' },
             { name: 'says', type: 'string' },
+            { name: 'trustedOnly', type: 'boolean' },
           ],
         },
       },
@@ -44,9 +45,15 @@ export default class UsersGroupsPermissions extends BaseCommand {
       if (p.area !== area) {
         this.say(`${area ? '\n' : ''}${p.area}`)
         area = p.area
+        if (p.trusted) this.say(`  ${trustedLine(p.trusted)}`)
       }
       this.say(`  ${p.name.padEnd(32)} ${p.says}${flags.verbs ? `   (${p.verb})` : ''}`)
     }
-    return { items: LISTED_PERMISSION_NAMES.map(({ deprecated: _, ...p }) => p) }
+    return {
+      items: LISTED_PERMISSION_NAMES.map(({ deprecated: _, ...p }) => ({
+        ...p,
+        trustedOnly: p.trusted !== undefined,
+      })),
+    }
   }
 }

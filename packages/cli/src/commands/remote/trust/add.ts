@@ -8,6 +8,7 @@ import {
   MAY,
   mayAsNow,
   type TrustRuleView,
+  trustedLines,
 } from '../../../remote/trust.ts'
 import { connectSite, hostedFlags } from '../../../support/remote.ts'
 
@@ -94,6 +95,12 @@ export default class RemoteTrustAdd extends BaseCommand {
       ...(flags.group ? { groups: flags.group } : {}),
     })
     this.say(`  added  ${describeRule(rule)}`)
-    return { key: rule.key, name: rule.name, groups: rule.groups ?? [] }
+    for (const line of trustedLines(rule)) this.say(`  ${line}`)
+    return {
+      key: rule.key,
+      name: rule.name,
+      groups: rule.groups ?? [],
+      ...(rule.trusted ? { trusted: rule.trusted } : {}),
+    }
   }
 }

@@ -20,7 +20,7 @@ const SETTINGS = 'Umb.Section.Settings'
 /**
  * The areas of the back office, as Access lists them, by section alias. The
  * places under Content (stories 385, 419), what a workspace holds, each need Content as
- * well: `under` says so. Form entries is permissions rather than an area: a switch, with
+ * well: `under` says so. `trusted` is what someone with a marked one can do (story 853). Form entries is permissions rather than an area: a switch, with
  * what is below it (story 854).
  */
 export const AREAS = [
@@ -57,45 +57,56 @@ export const AREAS = [
     section: 'Crombolo.Section.Code',
     label: 'Code',
     line: 'Types, forms, templates, components, stylesheets, scripts and workflows.',
+    trusted: 'What they write runs on the server and can reach everything on it.',
     under: CONTENT,
   },
   {
     kind: 'forms',
     label: 'Form entries',
     line: "What visitors send through the site's forms.",
+    trusted: 'They can read names, email addresses and other personal details.',
   },
   {
     section: 'Crombolo.Section.Insights',
     label: 'Insights',
-    line: 'What visitors search the site for.',
+    line: "The site's analytics: its most viewed pages, and what visitors search for.",
   },
   {
     section: 'Crombolo.Section.Releases',
     label: 'Releases',
     line: 'Workspaces that go live together.',
+    trusted: 'They can choose what goes live together, and when.',
   },
   {
     section: 'Umb.Section.Members',
     label: 'Members',
     line: 'People who sign in to the site itself, their groups and types.',
+    trusted: "They can read members' personal details, and change or delete their accounts.",
   },
   {
     section: 'Crombolo.Section.Tables',
     label: 'Custom tables',
     line: "Rows kept by the site's own code and its extensions, such as orders or bookings. To read only.",
+    trusted: 'They can read rows that may hold personal details.',
   },
   {
     section: SETTINGS,
     label: 'Settings',
     line: "Redirects, logs, webhooks, extensions and the site's other tools.",
+    trusted:
+      'They can hide the site from search engines, redirect visitors, and see who signed in and from where.',
   },
   {
     section: 'Umb.Section.Users',
     label: 'Users',
     line: 'The people who use the back office, and their groups.',
+    trusted: "They can see everyone's email address, and reset their passwords.",
     under: SETTINGS,
   },
 ]
+
+/** The mark on an area for trusted people only (story 853). */
+export const TRUSTED_ONLY = 'Trusted people only'
 
 /**
  * The sections a site or an extension declares (story 431), as Access lists them after

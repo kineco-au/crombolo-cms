@@ -1,4 +1,4 @@
-import { SECTION_ALIASES, SECTION_NAMES } from '@crombolo/core'
+import { SECTION_ALIASES, SECTION_NAMES, trustedLine } from '@crombolo/core'
 import { BaseCommand } from '../../../base.ts'
 
 /** The sections a group may open, and what each holds (story 254). */
@@ -21,6 +21,7 @@ export default class UsersGroupsSections extends BaseCommand {
           fields: [
             { name: 'name', type: 'string' },
             { name: 'says', type: 'string' },
+            { name: 'trustedOnly', type: 'boolean' },
           ],
         },
       },
@@ -34,8 +35,13 @@ export default class UsersGroupsSections extends BaseCommand {
       name: s.name,
       says: s.says,
       alias: SECTION_ALIASES[s.name],
+      trustedOnly: s.trusted !== undefined,
+      ...(s.trusted ? { trusted: s.trusted } : {}),
     }))
-    for (const s of items) this.say(`  ${s.name.padEnd(14)} ${s.says}`)
+    for (const s of items) {
+      this.say(`  ${s.name.padEnd(14)} ${s.says}`)
+      if (s.trusted) this.say(`${' '.repeat(17)}${trustedLine(s.trusted)}`)
+    }
     this.say('\nA section a bundle adds is named by its own alias, such as Acme.Section.Reports.')
     return { items }
   }

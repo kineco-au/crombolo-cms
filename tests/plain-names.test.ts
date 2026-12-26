@@ -96,8 +96,32 @@ describe('the commands', () => {
       area: 'media',
       verb: 'Crombolo.Media.Update',
       says: 'Change media',
+      trustedOnly: false,
     })
-    expect(ok('users', 'groups', 'sections').out).toContain('Images, documents and other files')
+    const sections = ok('users', 'groups', 'sections').out
+    expect(sections).toContain('Images, documents and other files')
+    // What is for trusted people only is said beneath each (story 853).
+    const code = 'What they write runs on the server and can reach everything on it.'
+    expect(sections).toContain(
+      `workflows\n${' '.repeat(17)}Trusted people only: w${code.slice(1)}\n  insights`,
+    )
+    expect(permissions).toContain(
+      'form-entries\n  Trusted people only: they can read names, email addresses and other personal details.\n',
+    )
+    const items = JSON.parse(ok('users', 'groups', 'sections', '-o', 'json').out).items
+    expect(items).toContainEqual(
+      expect.objectContaining({ name: 'code', trustedOnly: true, trusted: code }),
+    )
+    expect(
+      items
+        .filter((s: { trustedOnly: boolean }) => s.trustedOnly)
+        .map((s: { name: string }) => s.name),
+    ).toEqual(['code', 'releases', 'tables', 'members', 'users', 'settings'])
+    expect(
+      json.items
+        .filter((p: { trustedOnly: boolean }) => p.trustedOnly)
+        .map((p: { area: string }) => p.area),
+    ).toEqual(['form-entries', 'form-entries', 'form-entries'])
     const events = ok('webhooks', 'events').out
     expect(events).toContain('content-published')
     expect(JSON.parse(ok('webhooks', 'events', '-o', 'json').out).items).toContainEqual({

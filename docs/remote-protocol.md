@@ -245,6 +245,8 @@ trust` and `PUT|DELETE trust/{key}` and `POST trust/{key}/disable|enable`.
 A rule's `groups` are user groups by alias or key, shown by alias; a `PUT`
 without them keeps the rule's own. `crombolo remote trust add --group`
 names them, and `crombolo remote trust groups` changes them.
+A rule's `trusted` lists which of its groups hold what is for trusted people only, as
+`{ group, areas }` (`permissions.md`); a site before 0.114.0 sends none.
 The reference server's Settings screen is **CI access**.
 
 [RFC 8693]: https://www.rfc-editor.org/rfc/rfc8693

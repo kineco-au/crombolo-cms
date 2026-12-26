@@ -32,6 +32,7 @@ import {
   TABLES_PERSONAL,
   TABS,
   TRANSFER,
+  TRUSTED_ONLY,
   VERB_WORDS,
   withLevel,
   withVerb,
@@ -212,15 +213,41 @@ export default class CromboloGroupEditorElement extends UmbLitElement {
     )
   }
 
-  #renderSwitch(on, label, toggle) {
+  #renderSwitch(on, label, toggle, describedBy) {
     return html`<button
       type="button"
       role="switch"
       class="switch ${on ? 'on' : ''}"
       aria-checked=${on ? 'true' : 'false'}
       aria-label=${`${label}: ${on ? 'on' : 'off'}`}
+      aria-describedby=${describedBy ?? nothing}
       ?disabled=${this.#permissionsLocked}
       @click=${() => toggle(!on)}><span></span></button>`
+  }
+
+  /** An area's switch, name and line, with the mark on one for trusted people only (story 853). */
+  #renderAreaHead(on, { section, kind, label, line, trusted }, toggle) {
+    const id = `trusted-${(section ?? kind).replaceAll('.', '-')}`
+    return html`<div class="area-head">
+      ${this.#renderSwitch(on, label, toggle, trusted ? id : undefined)}
+      <div class="area-text">
+        <div class="area-name">
+          <h2>${label}</h2>
+          ${
+            trusted
+              ? html`<span class="trusted"><uui-icon name="icon-alert" aria-hidden="true"></uui-icon>${TRUSTED_ONLY}</span>`
+              : nothing
+          }
+        </div>
+        <p>${line}</p>
+        ${
+          trusted
+            ? html`<p class="may" id=${id}><span class="sr">${TRUSTED_ONLY}: </span>${trusted}</p>`
+            : nothing
+        }
+      </div>
+      <span class="state">${on ? 'On' : 'Off'}</span>
+    </div>`
   }
 
   #renderWhere(label, root, node, rootKey, nodeKey, picker) {
@@ -337,15 +364,8 @@ export default class CromboloGroupEditorElement extends UmbLitElement {
         const on = this.#hasArea(area.section)
         const settings = on ? this.#renderAreaSettings(area.section) : nothing
         const without = needsContent(area, this._group.sections ?? [])
-        return html`<uui-box class="area ${on ? '' : 'off'} ${area.under ? 'place' : ''}">
-          <div class="area-head">
-            ${this.#renderSwitch(on, area.label, (value) => this.#toggleArea(area.section, value))}
-            <div class="area-text">
-              <h2>${area.label}</h2>
-              <p>${area.line}</p>
-            </div>
-            <span class="state">${on ? 'On' : 'Off'}</span>
-          </div>
+        return html`<uui-box class="area ${on ? '' : 'off'} ${area.under ? 'place' : ''} ${area.trusted ? 'marked' : ''}">
+          ${this.#renderAreaHead(on, area, (value) => this.#toggleArea(area.section, value))}
           ${
             without
               ? html`<p class="needs-content" role="alert">
@@ -366,18 +386,11 @@ export default class CromboloGroupEditorElement extends UmbLitElement {
   }
 
   /** Form entries (story 854): a switch for reading them, with what each further level adds below. */
-  #renderFormEntries({ kind, label, line }) {
+  #renderFormEntries(area) {
     const { on, sensitive, review } = formEntriesOf(this.#verbs, this.#alias)
-    const set = (level) => this.#setVerbs(withLevel(this.#verbs, kind, level))
-    return html`<uui-box class="area ${on ? '' : 'off'}">
-      <div class="area-head">
-        ${this.#renderSwitch(on, label, (value) => set(value ? 'see' : 'none'))}
-        <div class="area-text">
-          <h2>${label}</h2>
-          <p>${line}</p>
-        </div>
-        <span class="state">${on ? 'On' : 'Off'}</span>
-      </div>
+    const set = (level) => this.#setVerbs(withLevel(this.#verbs, area.kind, level))
+    return html`<uui-box class="area ${on ? '' : 'off'} marked">
+      ${this.#renderAreaHead(on, area, (value) => set(value ? 'see' : 'none'))}
       ${
         on
           ? html`<div class="area-body">
@@ -805,6 +818,11 @@ export default class CromboloGroupEditorElement extends UmbLitElement {
       .area-text { flex: 1; min-width: 0; }
       .area-text h2, .kind-head h2 { margin: 0; font-size: var(--uui-type-default-size); }
       .area-text p { margin: 2px 0 0; color: var(--uui-color-text-alt); font-size: 13px; }
+      .area-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--uui-size-space-4); }
+      .area-text p.may { color: var(--uui-color-text); }
+      .area.marked { border: 1px solid var(--uui-color-warning-standalone, var(--uui-color-warning)); }
+      .trusted { display: inline-flex; align-items: center; gap: 6px; padding: 2px 12px; border-radius: 999px; background: var(--uui-color-warning, #fbe7b8); color: var(--uui-color-warning-contrast, #5c4200); font-size: 13px; font-weight: 700; }
+      .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
       .area.off h2 { color: var(--uui-color-text-alt); }
       .state { font-size: 13px; color: var(--uui-color-text-alt); }
       .area.place { margin-left: var(--uui-size-layout-2); }

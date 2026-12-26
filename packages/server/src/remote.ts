@@ -26,6 +26,7 @@ import {
   managementApiPath,
   RemotePermissions,
   type RemoteVerb,
+  trustedAreasOf,
 } from '@crombolo/core'
 import {
   AuditLog,
@@ -40,6 +41,7 @@ import {
   TransferRunRepository,
   type TrustRule,
   type TrustRuleInput,
+  type UserGroupRecord,
   UserGroupRepository,
   type Workspace,
   WorkspaceRepository,
@@ -814,8 +816,8 @@ export function createRemote(options: RemoteOptions): Remote {
       }),
   })
 
-  /** A rule as the trust endpoints show it, its groups by alias. */
-  const ruleView = (rule: TrustRule, groupAliases: ReadonlyMap<string, string>) => ({
+  /** A rule as the trust endpoints show it, its groups by alias, with what of theirs is for trusted people only. */
+  const ruleView = (rule: TrustRule, groups: ReadonlyMap<string, UserGroupRecord>) => ({
     key: rule.key,
     name: rule.name,
     issuer: rule.issuer,
@@ -823,7 +825,12 @@ export function createRemote(options: RemoteOptions): Remote {
     refKind: rule.refKind,
     refValue: rule.refValue,
     permissions: rule.permissions,
-    groups: rule.groups.map((key) => groupAliases.get(key) ?? key),
+    groups: rule.groups.map((key) => groups.get(key)?.alias ?? key),
+    trusted: rule.groups.flatMap((key) => {
+      const group = groups.get(key)
+      const areas = group ? trustedAreasOf(group) : []
+      return group && areas.length > 0 ? [{ group: group.alias, areas }] : []
+    }),
     disabled: rule.disabled,
     createdBy: rule.createdBy,
     createDate: rule.createDate.toISOString(),
@@ -831,10 +838,10 @@ export function createRemote(options: RemoteOptions): Remote {
   })
 
   const viewsOf = async (rules: readonly TrustRule[]) => {
-    const aliases = new Map(
-      (await new UserGroupRepository(db).all()).map((g) => [g.key, g.alias] as const),
+    const groups = new Map(
+      (await new UserGroupRepository(db).all()).map((g) => [g.key, g] as const),
     )
-    return rules.map((rule) => ruleView(rule, aliases))
+    return rules.map((rule) => ruleView(rule, groups))
   }
 
   /**

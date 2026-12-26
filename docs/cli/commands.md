@@ -11230,6 +11230,7 @@ crombolo users groups permissions --verbs
   - `area` (string)
   - `verb` (string)
   - `says` (string)
+  - `trustedOnly` (boolean)
 
 **Fails with:** `usage`, `internal`.
 
@@ -11285,6 +11286,7 @@ crombolo users groups sections
 - `items` (array of object)
   - `name` (string)
   - `says` (string)
+  - `trustedOnly` (boolean)
 
 **Fails with:** `usage`, `internal`.
 

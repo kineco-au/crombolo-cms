@@ -27604,6 +27604,10 @@
               {
                 "name": "says",
                 "type": "string"
+              },
+              {
+                "name": "trustedOnly",
+                "type": "boolean"
               }
             ]
           }
@@ -27712,6 +27716,10 @@
               {
                 "name": "says",
                 "type": "string"
+              },
+              {
+                "name": "trustedOnly",
+                "type": "boolean"
               }
             ]
           }

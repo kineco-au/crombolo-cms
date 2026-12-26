@@ -11,6 +11,8 @@ export interface TrustRuleView {
   permissions: string[]
   /** Story 655: the user groups it acts as, by alias; absent from a site before 0.105.0. */
   groups?: string[]
+  /** Story 853: which of those hold what is for trusted people only; absent from a site before 0.114.0. */
+  trusted?: Array<{ group: string; areas: string[] }>
   disabled: boolean
   createdBy: string | null
   createDate: string
@@ -65,3 +67,10 @@ export function describeRule(rule: TrustRuleView): string {
   const groups = rule.groups?.length ? `; as ${rule.groups.join(', ')}` : ''
   return `${rule.name}: ${provider} ${rule.repository} ${rule.refKind} ${rule.refValue}; may ${rule.permissions.map(named).join(', ')}${groups}; ${rule.disabled ? 'disabled' : used}`
 }
+
+/** A line for each of a rule's groups that holds what is for trusted people only (story 853). */
+export const trustedLines = (rule: TrustRuleView): string[] =>
+  (rule.trusted ?? []).map(
+    ({ group, areas }) =>
+      `${group} has ${new Intl.ListFormat('en-GB').format(areas)}, which ${areas.length === 1 ? 'is' : 'are'} for trusted people only.`,
+  )

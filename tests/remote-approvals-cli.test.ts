@@ -288,6 +288,9 @@ describe('remote trust', () => {
       'writer',
     )
     expect(added.out).toContain('may apply-changes; as editor, writer;')
+    // Said of the group that holds some of what is for trusted people only (story 853).
+    expect(added.out).toMatch(/\n {2}editor has .*Form entries.* for trusted people only\.\n/)
+    expect(added.out).not.toContain('writer has')
     const listed = await ok('remote', 'trust', 'list')
     expect(listed.out).toContain('as editor, writer')
     const admin = await cli([
@@ -321,6 +324,23 @@ describe('remote trust', () => {
     )
     expect(regrouped.out).toContain('changed  Content:')
     expect(regrouped.out).toContain('; as editor;')
+    expect(regrouped.out).toContain('  editor has ')
+    const json = await ok(
+      'remote',
+      'trust',
+      'groups',
+      content.key,
+      '--group',
+      'editor',
+      '--group',
+      'writer',
+      '-o',
+      'json',
+    )
+    expect(JSON.parse(json.out)).toMatchObject({
+      groups: ['editor', 'writer'],
+      trusted: [{ group: 'editor', areas: expect.arrayContaining(['Form entries']) }],
+    })
     const refusedAdmin = await cli(['remote', 'trust', 'groups', content.key, '--group', 'admin'])
     expect(refusedAdmin.code).toBe(ERROR_KINDS.refused.exitCode)
     expect(refusedAdmin.err).toContain('A CI job cannot act as an administrator')

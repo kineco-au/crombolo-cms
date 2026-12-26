@@ -28,6 +28,8 @@ export interface PermissionName {
   says: string
   /** Story 650: still read where a group names it, but nothing checks it. */
   deprecated?: true
+  /** Story 853: for trusted people only, and what someone with it can do. */
+  trusted?: string
 }
 
 const kebab = (text: string) =>
@@ -48,6 +50,9 @@ const area = (
     verb,
     says: says[key] ?? key,
   }))
+
+/** What someone holding any permission of form entries can do (story 853). */
+const FORM_ENTRIES_TRUSTED = 'They can read names, email addresses and other personal details.'
 
 export const PERMISSION_NAMES: readonly PermissionName[] = [
   ...area('pages', DocumentPermissions, {
@@ -88,7 +93,7 @@ export const PERMISSION_NAMES: readonly PermissionName[] = [
       EntriesSensitive: 'See the answers a form marks sensitive',
     },
     'Entries',
-  ),
+  ).map((p) => ({ ...p, trusted: FORM_ENTRIES_TRUSTED })),
   ...area('tables', TablesPermissions, { Personal: 'See personal details in custom tables' }),
   ...area('remote', RemotePermissions, {
     Pull: "Pull a site's content",
@@ -143,7 +148,14 @@ export const permissionName = (verb: string): string => {
   return PERMISSION_NAMES.find((p) => p.verb === current)?.name ?? verb
 }
 
-export const SECTION_NAMES: ReadonlyArray<{ name: keyof typeof SECTION_ALIASES; says: string }> = [
+export interface SectionName {
+  name: keyof typeof SECTION_ALIASES
+  says: string
+  /** Story 853: for trusted people only, and what someone with it can do. */
+  trusted?: string
+}
+
+export const SECTION_NAMES: readonly SectionName[] = [
   {
     name: 'site',
     says: 'The places under Content, what a workspace holds: each of the next five is one',
@@ -152,17 +164,74 @@ export const SECTION_NAMES: ReadonlyArray<{ name: keyof typeof SECTION_ALIASES; 
   { name: 'media', says: 'Images, documents and other files' },
   { name: 'library', says: 'Items kept once and used on many pages' },
   { name: 'translation', says: 'Dictionary items and languages: the words the site shows in each' },
-  { name: 'code', says: 'Types, forms, templates, components, stylesheets, scripts and workflows' },
-  { name: 'insights', says: 'What visitors search the site for' },
-  { name: 'releases', says: 'Workspaces that go live together' },
-  { name: 'tables', says: "Rows kept by the site's own code and its extensions, to read only" },
-  { name: 'members', says: 'The people who sign in to the site, their groups and types' },
-  { name: 'users', says: 'The people who work in the back office, and their groups' },
+  {
+    name: 'code',
+    says: 'Types, forms, templates, components, stylesheets, scripts and workflows',
+    trusted: 'What they write runs on the server and can reach everything on it.',
+  },
+  {
+    name: 'insights',
+    says: "The site's analytics: its most viewed pages, and what visitors search for",
+  },
+  {
+    name: 'releases',
+    says: 'Workspaces that go live together',
+    trusted: 'They can choose what goes live together, and when.',
+  },
+  {
+    name: 'tables',
+    says: "Rows kept by the site's own code and its extensions, to read only",
+    trusted: 'They can read rows that may hold personal details.',
+  },
+  {
+    name: 'members',
+    says: 'The people who sign in to the site, their groups and types',
+    trusted: "They can read members' personal details, and change or delete their accounts.",
+  },
+  {
+    name: 'users',
+    says: 'The people who work in the back office, and their groups',
+    trusted: "They can see everyone's email address, and reset their passwords.",
+  },
   {
     name: 'settings',
-    says: 'Redirects, logs, health, extensions, webhooks and the rest of the setup',
+    says: "Redirects, logs, webhooks, extensions and the site's other tools",
+    trusted:
+      'They can hide the site from search engines, redirect visitors, and see who signed in and from where.',
   },
 ]
+
+/** The seven for trusted people only (story 853), in the order they are said, as the back office labels them. */
+const TRUSTED_AREAS: ReadonlyArray<{ area: SectionName['name'] | 'form-entries'; label: string }> =
+  [
+    { area: 'settings', label: 'Settings' },
+    { area: 'code', label: 'Code' },
+    { area: 'form-entries', label: 'Form entries' },
+    { area: 'members', label: 'Members' },
+    { area: 'tables', label: 'Custom tables' },
+    { area: 'releases', label: 'Releases' },
+    { area: 'users', label: 'Users' },
+  ]
+
+/** The labels of what a group holds that is for trusted people only; any permission of form entries counts. */
+export function trustedAreasOf(group: {
+  sections: readonly string[]
+  permissions: readonly string[]
+}): string[] {
+  const held = new Set<string | undefined>(group.sections.map(areaName))
+  if (
+    group.permissions.some((verb) => {
+      const current = currentVerb(verb)
+      return PERMISSION_NAMES.some((p) => p.area === 'form-entries' && p.verb === current)
+    })
+  )
+    held.add('form-entries')
+  return TRUSTED_AREAS.filter(({ area }) => held.has(area)).map(({ label }) => label)
+}
+
+/** What a marked area or permission lets someone do, as the command line says it. */
+export const trustedLine = (trusted: string): string =>
+  `Trusted people only: ${trusted.charAt(0).toLowerCase()}${trusted.slice(1)}`
 
 const AREA_NAMES_BY_ALIAS = new Map(
   Object.entries(SECTION_ALIASES).map(([name, alias]) => [alias.toLowerCase(), name]),

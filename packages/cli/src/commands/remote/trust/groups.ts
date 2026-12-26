@@ -2,7 +2,7 @@ import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../../base.ts'
 import { CliError } from '../../../errors.ts'
 import { chooseSite, refuseNamed } from '../../../profiles/choose.ts'
-import { describeRule, type TrustRuleView } from '../../../remote/trust.ts'
+import { describeRule, type TrustRuleView, trustedLines } from '../../../remote/trust.ts'
 import { connectSite, hostedFlags } from '../../../support/remote.ts'
 
 export default class RemoteTrustGroups extends BaseCommand {
@@ -65,6 +65,12 @@ export default class RemoteTrustGroups extends BaseCommand {
       }),
     })
     this.say(`  changed  ${describeRule(changed)}`)
-    return { key: changed.key, name: changed.name, groups: changed.groups ?? [] }
+    for (const line of trustedLines(changed)) this.say(`  ${line}`)
+    return {
+      key: changed.key,
+      name: changed.name,
+      groups: changed.groups ?? [],
+      ...(changed.trusted ? { trusted: changed.trusted } : {}),
+    }
   }
 }
