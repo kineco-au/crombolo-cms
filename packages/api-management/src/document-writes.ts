@@ -172,6 +172,7 @@ export const WORKSPACE_OPERATIONS: ReadonlySet<string> = new Set([
   'PutElementByIdUnpublish',
   'PutElementByIdMove',
   'PutElementByIdMoveToRecycleBin',
+  'DeleteElementById',
   'GetElementById',
   'GetItemElement',
   'GetTreeElementRoot',

@@ -270,7 +270,8 @@ export function createUndoRoutes(options: UndoRouteOptions) {
     const version = await pageVersion(db, id)
     if (!version || !(await maySee(principal, version.page.key, 'document')))
       return notHere('There is no such version')
-    await new DocumentRepository(db).setPreventCleanup(id, keeping)
+    const repo = new DocumentRepository(db, { workspace: workspace() })
+    if (!(await repo.setPreventCleanup(id, keeping))) return notHere('There is no such version')
     return Response.json({ version: id, kept: keeping })
   }
 

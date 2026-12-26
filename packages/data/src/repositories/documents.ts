@@ -1015,6 +1015,11 @@ export class DocumentRepository {
     )
   }
 
+  /** Story 890: whether a node was made in a workspace other than this one: from Main, in any. */
+  #madeElsewhere(node: NodeRow): boolean {
+    return (node.workspaceId ?? null) !== null && node.workspaceId !== this.#workspace
+  }
+
   /** The workspace's row for a page, as it is held. */
   async #workspaceRow(nodeId: number) {
     const workspace = this.#workspace
@@ -4395,7 +4400,8 @@ export class DocumentRepository {
       .executeTakeFirst()
     if (!target || !this.#mayReadEvent(target.workspace_id)) return undefined
     const node = await this.#nodes.byId(Number(target.node_id))
-    if (!node || (this.#workspace !== undefined && !this.sees(node))) return undefined
+    if (!node || this.#madeElsewhere(node)) return undefined
+    if (this.#workspace !== undefined && !this.sees(node)) return undefined
     const plan = await this.#rollbackRows(node.id, Number(versionId), scope, target.workspace_id)
     const languages = await this.#languages()
     const iso = (id: number) => languages.find((l) => l.id === id)?.isoCode ?? String(id)
@@ -4841,7 +4847,8 @@ export class DocumentRepository {
       const target = rows[0]
       if (!target || !repo.#mayReadEvent(target.workspace_id)) return undefined
       const node = await repo.nodes.byId(Number(target.node_id))
-      if (!node || (repo.#workspace !== undefined && !repo.sees(node))) return undefined
+      if (!node || repo.#madeElsewhere(node)) return undefined
+      if (repo.#workspace !== undefined && !repo.sees(node)) return undefined
       await repo.#assertRevision(node.id, expectedRevision)
       const contentTypeNodeId = await repo.#contentTypeNodeId(node.id)
       if (!contentTypeNodeId) return undefined
@@ -4996,9 +5003,16 @@ export class DocumentRepository {
 
   async setPreventCleanup(versionId: string, prevent: boolean): Promise<boolean> {
     const rows = await this.#db.q
-      .selectFrom('content_version')
-      .select('id')
-      .where('id', '=', Number(versionId))
+      .selectFrom('content_version as v')
+      .innerJoin('node as n', 'n.id', 'v.node_id')
+      .select('v.id')
+      .where('v.id', '=', Number(versionId))
+      .where((eb) =>
+        eb.or([
+          eb('n.workspace_id', 'is', null),
+          eb('n.workspace_id', '=', this.#workspace ?? null),
+        ]),
+      )
       .execute()
     if (!rows[0]) return false
     await this.#db.q
@@ -5022,7 +5036,7 @@ export class DocumentRepository {
       this.#db.transaction(async (tx) => {
         const repo = this.#child(tx)
         const node = await repo.nodes.byKey(key)
-        if (!node) return false
+        if (!node || repo.#madeElsewhere(node)) return false
         if (node.parentId === bin) return true
         if (!options.accessChecked) await repo.#assertAccess('trash', [node])
         // Read before the move, while the branch's paths are still under the node's own.
@@ -5262,7 +5276,7 @@ export class DocumentRepository {
   async #delete(key: string, options: RemovalOptions): Promise<boolean> {
     return this.#db.transaction(async (tx) => {
       const node = await new NodeRepository(tx).byKey(key)
-      if (!node) return false
+      if (!node || this.#madeElsewhere(node)) return false
       if (!options.accessChecked) await this.#child(tx).#assertAccess('delete', [node])
       const { rules } = await deleteNodeRows(tx, { branch: node })
       if (rules) await this.#publicAccessChanged(tx)
