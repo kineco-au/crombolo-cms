@@ -558,7 +558,7 @@ export function describePageAccess(access: GroupPageAccess): string[] {
     `  may        ${listed(permissions)}`,
     `             ${from}`,
     ...(rule === 'none' ? [] : [`  elsewhere  ${listed(elsewhere)}`]),
-    ...below.map((p) => `  not below  ${p.path}, which has permissions of its own`),
+    ...below.map((p) => `  except     ${p.path}, which has permissions of its own`),
   ]
 }
 

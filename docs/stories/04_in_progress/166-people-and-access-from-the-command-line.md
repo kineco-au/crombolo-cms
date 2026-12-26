@@ -34,18 +34,18 @@ files (story `162`, abandoned). What is left is what only the back office can do
 
 ## Acceptance criteria
 
-- [ ] `crombolo users new <email> --name --group` makes a user who can sign in at once. `--password` makes a password and
+- [x] `crombolo users new <email> --name --group` makes a user who can sign in at once. `--password` makes a password and
       prints it once, `--stdin` reads one; it is never an argument, and the site's password rules hold.
-- [ ] `crombolo users invite` takes `--profile`.
-- [ ] `crombolo users groups access show|set|clear <group> <page>`: what the group may do on that page and those below, in
+- [x] `crombolo users invite` takes `--profile`.
+- [x] `crombolo users groups access show|set|clear <group> <page>`: what the group may do on that page and those below, in
       place of what it may do elsewhere. `set` takes the whole list.
-- [ ] `crombolo members groups rename <name> <new name>` keeps its members, and the pages whose access names it.
-- [ ] `crombolo api-client list`, `new <id> --group` and `remove <id>`, and `rotate` with `--profile`. `new` and `rotate` print
+- [x] `crombolo members groups rename <name> <new name>` keeps its members, and the pages whose access names it.
+- [x] `crombolo api-client list`, `new <id> --group` and `remove <id>`, and `rotate` with `--profile`. `new` and `rotate` print
       the secret once, and nothing else does. `remove` is refused while the site's settings use the client.
-- [ ] Each takes `--profile`, `--dry-run` where it changes something, and `-o json`, and writes an audit entry.
-- [ ] Each needs the rights the back office asks for, and can't give anyone more than the person running it may give.
-- [ ] A CI job is refused on a live site, as for users now, and an older live site says it needs a newer crombolo.
-- [ ] The last administrator can't lose the rights by any of them, as now.
+- [x] Each takes `--profile`, `--dry-run` where it changes something, and `-o json`, and writes an audit entry.
+- [x] Each needs the rights the back office asks for, and can't give anyone more than the person running it may give.
+- [x] A CI job is refused on a live site, as for users now, and an older live site says it needs a newer crombolo.
+- [x] The last administrator can't lose the rights by any of them, as now.
 - [ ] Each is run by a test, on SQLite and Postgres. `docs/permissions.md` and the release notes say so.
 
 ## Implementation
