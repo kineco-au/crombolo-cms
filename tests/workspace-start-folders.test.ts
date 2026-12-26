@@ -2,188 +2,25 @@
  * Story 890: a start folder and a page's own permissions hold in a workspace as in Main, for what
  * was made or moved there, and what a workspace made is nobody's to change from outside it.
  */
-import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { describe, expect, test } from 'bun:test'
 import { type Principal, WORKSPACE_OPERATIONS } from '@crombolo/api-management'
 import { createElementOperations, userActor } from '@crombolo/content'
 import { listOperations, loadSpec } from '@crombolo/contracts'
-import {
-  DocumentPermissions as D,
-  ElementPermissions as E,
-  MediaPermissions as M,
-  ROOT_ACCESS,
-  SYSTEM_MEDIA_TYPE_KEYS,
-  typeTemplateKey,
-} from '@crombolo/core'
-import {
-  ContentTypeRepository,
-  NodeRepository,
-  type NodeRow,
-  WorkspaceRepository,
-} from '@crombolo/data'
+import { DocumentPermissions as D, ElementPermissions as E, ROOT_ACCESS } from '@crombolo/core'
+import { NodeRepository, type NodeRow, WorkspaceRepository } from '@crombolo/data'
 import { createElementPort } from '../packages/server/src/adapters/elements.ts'
 import { reachOf } from '../packages/server/src/content-commands/reach.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
-import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
+import { BACKOFFICE, V1 } from './support/harness.ts'
+import {
+  closeSites,
+  KINDS,
+  type Kind,
+  WORKSPACES,
+  workspaceSite,
+} from './support/workspace-site.ts'
 
-const open: Harness[] = []
-const dirs: string[] = []
-afterEach(async () => {
-  while (open.length > 0)
-    await open
-      .pop()
-      ?.db.close()
-      .catch(() => {})
-  while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
-})
-
-const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
-const KINDS = ['document', 'element', 'media', 'document-blueprint'] as const
-type Kind = (typeof KINDS)[number]
-const START: Record<Kind, string> = {
-  document: 'document',
-  element: 'element',
-  media: 'media',
-  'document-blueprint': 'documentBlueprint',
-}
-
-const PAGE = `import { pageType } from '@crombolo/crombolo/schema'
-
-export const contentPage = pageType({
-  name: 'Page',
-  allowAtRoot: true,
-  get allowChildren() {
-    return [contentPage]
-  },
-})
-`
-const PROMO = `import { blockType } from '@crombolo/crombolo/schema'
-
-export const promo = blockType({ name: 'Promo', allowInLibrary: true })
-`
-
-async function site() {
-  mkdirSync(join(process.cwd(), 'output'), { recursive: true })
-  const root = mkdtempSync(join(process.cwd(), 'output', 'workspace-start-folders-'))
-  dirs.push(root)
-  writeFiles(root, {
-    'schema/schema.ts': SCHEMA_TS,
-    'components/content-types/contentPage.type.ts': PAGE,
-    'components/content-types/contentPage.tsx': 'export default () => <main />\n',
-    'components/content-types/promo.type.ts': PROMO,
-  })
-  const h = await signedInServer({
-    config: {
-      siteDir: root,
-      schemaDir: join(root, 'schema'),
-      componentsDir: join(root, 'components'),
-      componentsCacheDir: join(root, '.cache', 'components'),
-      mediaDir: join(root, 'media'),
-      schemaWritable: true,
-      workspaces: true,
-    },
-  })
-  open.push(h)
-  const types = new ContentTypeRepository(h.server.db)
-  const page = (await types.byAlias('contentPage'))?.key as string
-  const promo = (await types.byAlias('promo'))?.key as string
-  const send = (who: Harness, method: string, path: string, body?: unknown, workspace?: string) =>
-    who.call(path, {
-      method,
-      headers: {
-        'content-type': 'application/json',
-        ...(workspace ? { 'crombolo-workspace': workspace } : {}),
-      },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    })
-  const status = async (...asked: Parameters<typeof send>) => (await send(...asked)).status
-  const body = (kind: Kind, name: string, parent: string | null) => ({
-    ...(kind === 'media'
-      ? { mediaType: { id: SYSTEM_MEDIA_TYPE_KEYS.Folder } }
-      : { documentType: { id: kind === 'element' ? promo : page } }),
-    ...(kind === 'document' ? { template: { id: typeTemplateKey(page) } } : {}),
-    parent: parent ? { id: parent } : null,
-    values: [],
-    variants: [{ culture: null, segment: null, name }],
-  })
-  const make = async (
-    kind: Kind,
-    name: string,
-    parent: string | null,
-    workspace?: string,
-    id?: string,
-  ) => {
-    const made = await send(
-      h,
-      'POST',
-      `${V1}/${kind}`,
-      { ...body(kind, name, parent), ...(id ? { id } : {}) },
-      workspace,
-    )
-    expect(made.status, `${kind} ${name}: ${await made.clone().text()}`).toBe(201)
-    return made.headers.get('umb-generated-resource') as string
-  }
-  /** Something of the kind's to start at: a folder, or for pages and media an item. */
-  const folder = async (kind: Kind, name: string) => {
-    if (kind === 'document' || kind === 'media') return make(kind, name, null)
-    const made = await h.post(`${V1}/${kind}/folder`, { name, parent: null })
-    expect(made.status, await made.clone().text()).toBe(201)
-    return made.headers.get('umb-generated-resource') as string
-  }
-  const workspace = async (name: string) =>
-    ((await (await send(h, 'POST', WORKSPACES, { name })).json()) as { key: string }).key
-  /** Someone with every permission but for what `group` says, in the workspaces named. */
-  const person = async (
-    alias: string,
-    workspaces: readonly string[],
-    group: Record<string, unknown> = {},
-  ) => {
-    const made = await h.post(`${V1}/user-group`, {
-      name: alias,
-      alias,
-      sections: [
-        'Umb.Section.Content',
-        'Crombolo.Section.Pages',
-        'Umb.Section.Media',
-        'Umb.Section.Library',
-      ],
-      languages: [],
-      hasAccessToAllLanguages: true,
-      documentRootAccess: true,
-      documentStartNode: null,
-      mediaRootAccess: true,
-      mediaStartNode: null,
-      elementRootAccess: true,
-      elementStartNode: null,
-      documentBlueprintRootAccess: true,
-      documentBlueprintStartNode: null,
-      fallbackPermissions: [...Object.values(D), ...Object.values(E), ...Object.values(M)],
-      permissions: [],
-      ...group,
-    })
-    expect(made.status, await made.clone().text()).toBe(201)
-    const who = await signInAsGroup(h, alias)
-    open.push(who)
-    for (const key of workspaces)
-      expect(
-        await status(h, 'POST', `${WORKSPACES}/${key}/members`, { email: `${alias}@example.com` }),
-      ).toBe(200)
-    return who
-  }
-  const startingAt = (kind: Kind, id: string) => ({
-    [`${START[kind]}RootAccess`]: false,
-    [`${START[kind]}StartNode`]: { id },
-  })
-  const nameOf = async (kind: Kind, key: string, where?: string) => {
-    const read = await send(h, 'GET', `${V1}/${kind}/${key}`, undefined, where)
-    return read.status === 200
-      ? ((await read.json()) as { variants: Array<{ name: string }> }).variants[0]?.name
-      : read.status
-  }
-  return { h, send, status, body, make, folder, workspace, person, startingAt, nameOf }
-}
+closeSites()
 
 /** The workspace's operations on one item of a kind, by its key. */
 const operationsOn = (kind: Kind) =>
@@ -196,7 +33,7 @@ const operationsOn = (kind: Kind) =>
 describe(`a start folder in a workspace (${dialectUnderTest})`, () => {
   for (const kind of KINDS)
     test(`${kind}: every operation on one made outside it is refused, and changes nothing`, async () => {
-      const s = await site()
+      const s = await workspaceSite()
       const inside = await s.folder(kind, 'Inside')
       const outside = await s.folder(kind, 'Outside')
       const sale = await s.workspace('Sale')
@@ -230,7 +67,7 @@ describe(`a start folder in a workspace (${dialectUnderTest})`, () => {
 
   for (const kind of KINDS)
     test(`${kind}: inside it they work as they did, on what they made there too`, async () => {
-      const s = await site()
+      const s = await workspaceSite()
       const inside = await s.folder(kind, 'Inside')
       const sale = await s.workspace('Sale')
       const who = await s.person('limited', [sale], s.startingAt(kind, inside))
@@ -263,7 +100,7 @@ describe(`a start folder in a workspace (${dialectUnderTest})`, () => {
 
   for (const kind of ['document', 'element', 'media'] as const)
     test(`${kind}: one moved there is judged by where it is there, and to change it, in Main too`, async () => {
-      const s = await site()
+      const s = await workspaceSite()
       const inside = await s.folder(kind, 'Inside')
       const outside = await s.folder(kind, 'Outside')
       const out = await s.make(kind, 'Moved out', inside)
@@ -289,7 +126,7 @@ describe(`a start folder in a workspace (${dialectUnderTest})`, () => {
     }, 60_000)
 
   test('a workspace’s own copy of a page is judged before Main’s of the same key', async () => {
-    const s = await site()
+    const s = await workspaceSite()
     const inside = await s.folder('document', 'Inside')
     const outside = await s.folder('document', 'Outside')
     const sale = await s.workspace('Sale')
@@ -301,7 +138,7 @@ describe(`a start folder in a workspace (${dialectUnderTest})`, () => {
   }, 60_000)
 
   test('publishing carries nothing taken from outside', async () => {
-    const s = await site()
+    const s = await workspaceSite()
     const inside = await s.folder('element', 'Inside')
     const outside = await s.folder('element', 'Outside')
     const sale = await s.workspace('Sale')
@@ -319,7 +156,7 @@ describe(`a page’s own permissions in a workspace (${dialectUnderTest})`, () =
   })
 
   test('are those of the branch it was made on', async () => {
-    const s = await site()
+    const s = await workspaceSite()
     const branch = await s.folder('document', 'Branch')
     const sale = await s.workspace('Sale')
     const page = await s.make('document', 'Page', branch, sale)
@@ -333,7 +170,7 @@ describe(`a page’s own permissions in a workspace (${dialectUnderTest})`, () =
   }, 60_000)
 
   test('of a page made or moved in beneath one hold the whole branch back', async () => {
-    const s = await site()
+    const s = await workspaceSite()
     const top = await s.folder('document', 'Top')
     const closed = await s.folder('document', 'Closed')
     const sale = await s.workspace('Sale')
@@ -357,7 +194,7 @@ describe(`a page’s own permissions in a workspace (${dialectUnderTest})`, () =
 
 describe(`from outside a workspace (${dialectUnderTest})`, () => {
   test('what it made is not there, named or not, and stays as it was', async () => {
-    const s = await site()
+    const s = await workspaceSite()
     const sale = await s.workspace('Sale')
     const other = await s.workspace('Other')
     const inside = await s.folder('element', 'Inside')
@@ -390,7 +227,7 @@ describe(`from outside a workspace (${dialectUnderTest})`, () => {
   }, 60_000)
 
   test('a Library item deleted in one is deleted in Main when it is published', async () => {
-    const s = await site()
+    const s = await workspaceSite()
     const promo = await s.make('element', 'Promo', null)
     const sale = await s.workspace('Sale')
     expect(await s.status(s.h, 'DELETE', `${V1}/element/${promo}`, undefined, sale)).toBe(200)
@@ -405,7 +242,7 @@ describe(`from outside a workspace (${dialectUnderTest})`, () => {
 
 describe(`Crombolo’s own routes (${dialectUnderTest})`, () => {
   test('an item’s history is for who may open it', async () => {
-    const s = await site()
+    const s = await workspaceSite()
     const sale = await s.workspace('Sale')
     const at = {
       document: (key: string) => `${BACKOFFICE}/crombolo/api/history/content/${key}/history`,
@@ -428,7 +265,7 @@ describe(`Crombolo’s own routes (${dialectUnderTest})`, () => {
   }, 60_000)
 
   test('a Library item is checked as it is written, and as a command finds it', async () => {
-    const s = await site()
+    const s = await workspaceSite()
     const db = s.h.server.db
     const inside = await s.folder('element', 'Inside')
     const outside = await s.folder('element', 'Outside')
