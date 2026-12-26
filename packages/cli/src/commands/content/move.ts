@@ -1,17 +1,11 @@
+import { moveContent } from '@crombolo/server/content-commands'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { acceptFlag } from '../../support/accept.ts'
+import { askedHere } from '../../support/asked.ts'
 import { dryRun } from '../../support/flags.ts'
 import { workspaceField, workspaceFlag } from '../../support/in-workspace.ts'
-import { libraryInWorkspace, needSection, oneKind, refersToLibrary } from '../../support/library.ts'
-import { moveLibrary } from '../../support/library-content.ts'
-import {
-  itemsArg,
-  moveItems,
-  placeField,
-  positionals,
-  selectionFields,
-} from '../../support/tree.ts'
+import { itemsArg, placeField, positionals, sayMoved, selectionFields } from '../../support/tree.ts'
 
 export default class ContentMove extends BaseCommand {
   static override summary =
@@ -51,15 +45,7 @@ export default class ContentMove extends BaseCommand {
 
   async run() {
     const { argv, flags } = await this.parse(ContentMove)
-    const refs = positionals(argv)
-    const kinds = await Promise.all(
-      refs.map(async (ref) => ({ ref, library: await refersToLibrary(ref) })),
-    )
-    if (oneKind(kinds)) {
-      libraryInWorkspace(flags.workspace)
-      return moveLibrary(this, refs, flags.to, flags['dry-run'])
-    }
-    needSection(false)
-    return moveItems(this, 'content', refs, flags.to, flags['dry-run'], flags.workspace)
+    const input = { refs: positionals(argv), to: flags.to, dryRun: flags['dry-run'] }
+    return sayMoved(this, 'content', input.dryRun, moveContent(askedHere(flags), input))
   }
 }

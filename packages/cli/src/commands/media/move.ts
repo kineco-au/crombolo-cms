@@ -1,15 +1,11 @@
+import { moveMedia } from '@crombolo/server/content-commands'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { acceptFlag } from '../../support/accept.ts'
+import { askedHere } from '../../support/asked.ts'
 import { dryRun } from '../../support/flags.ts'
 import { workspaceFlag } from '../../support/in-workspace.ts'
-import {
-  itemsArg,
-  moveItems,
-  placeField,
-  positionals,
-  selectionFields,
-} from '../../support/tree.ts'
+import { itemsArg, placeField, positionals, sayMoved, selectionFields } from '../../support/tree.ts'
 
 export default class MediaMove extends BaseCommand {
   static override summary = 'move media items, and what is inside them, into another folder'
@@ -44,6 +40,7 @@ export default class MediaMove extends BaseCommand {
 
   async run() {
     const { argv, flags } = await this.parse(MediaMove)
-    return moveItems(this, 'media', positionals(argv), flags.to, flags['dry-run'], flags.workspace)
+    const input = { refs: positionals(argv), to: flags.to, dryRun: flags['dry-run'] }
+    return sayMoved(this, 'media', input.dryRun, moveMedia(askedHere(flags), input))
   }
 }

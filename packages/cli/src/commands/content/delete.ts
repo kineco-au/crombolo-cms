@@ -1,10 +1,10 @@
+import { deleteContent } from '@crombolo/server/content-commands'
 import { BaseCommand } from '../../base.ts'
 import { acceptFlag } from '../../support/accept.ts'
+import { askedHere } from '../../support/asked.ts'
 import { dryRun } from '../../support/flags.ts'
 import { workspaceField, workspaceFlag } from '../../support/in-workspace.ts'
-import { libraryInWorkspace, needSection, oneKind, refersToLibrary } from '../../support/library.ts'
-import { trashLibrary } from '../../support/library-content.ts'
-import { itemsArg, positionals, selectionFields, trashItems } from '../../support/tree.ts'
+import { itemsArg, positionals, sayDeleted, selectionFields } from '../../support/tree.ts'
 
 export default class ContentDelete extends BaseCommand {
   static override summary = 'move pages, and the pages below them, to the recycle bin'
@@ -33,15 +33,7 @@ export default class ContentDelete extends BaseCommand {
 
   async run() {
     const { argv, flags } = await this.parse(ContentDelete)
-    const refs = positionals(argv)
-    const kinds = await Promise.all(
-      refs.map(async (ref) => ({ ref, library: await refersToLibrary(ref) })),
-    )
-    if (oneKind(kinds)) {
-      libraryInWorkspace(flags.workspace)
-      return trashLibrary(this, refs, flags['dry-run'])
-    }
-    needSection(false)
-    return trashItems(this, 'content', refs, flags['dry-run'], flags.workspace)
+    const input = { refs: positionals(argv), dryRun: flags['dry-run'] }
+    return sayDeleted(this, input.dryRun, deleteContent(askedHere(flags), input))
   }
 }

@@ -1,15 +1,11 @@
+import { copyContent } from '@crombolo/server/content-commands'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { acceptFlag } from '../../support/accept.ts'
+import { askedHere } from '../../support/asked.ts'
 import { dryRun } from '../../support/flags.ts'
-import {
-  refuseLibraryInWorkspace,
-  workspaceField,
-  workspaceFlag,
-} from '../../support/in-workspace.ts'
-import { needSection, refersToLibrary } from '../../support/library.ts'
-import { copyElement } from '../../support/library-content.ts'
-import { copyPage, placeField } from '../../support/tree.ts'
+import { workspaceField, workspaceFlag } from '../../support/in-workspace.ts'
+import { placeField, sayCopied } from '../../support/tree.ts'
 
 export default class ContentCopy extends BaseCommand {
   static override summary = 'copy a page under another page; --descendants for the branch below it'
@@ -55,15 +51,16 @@ export default class ContentCopy extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(ContentCopy)
-    if (await refersToLibrary(args.page)) {
-      refuseLibraryInWorkspace(flags.workspace)
-      return copyElement(this, args.page, flags.to, flags['dry-run'])
-    }
-    needSection(false)
-    return copyPage(this, args.page, flags.to, {
-      descendants: flags.descendants,
-      dryRun: flags['dry-run'],
-      workspace: flags.workspace,
-    })
+    const { to, descendants } = flags
+    return sayCopied(
+      this,
+      flags,
+      copyContent(askedHere(flags), {
+        ref: args.page,
+        to,
+        descendants,
+        dryRun: flags['dry-run'],
+      }),
+    )
   }
 }

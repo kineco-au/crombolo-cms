@@ -1,11 +1,11 @@
+import { sortContent } from '@crombolo/server/content-commands'
 import { Args } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
-import { CliError } from '../../errors.ts'
 import { acceptFlag } from '../../support/accept.ts'
+import { askedHere } from '../../support/asked.ts'
 import { dryRun } from '../../support/flags.ts'
 import { workspaceField, workspaceFlag } from '../../support/in-workspace.ts'
-import { refersToLibrary } from '../../support/library.ts'
-import { positionals, sortChildren } from '../../support/tree.ts'
+import { positionals, saySorted } from '../../support/tree.ts'
 
 export default class ContentSort extends BaseCommand {
   static override summary = 'put the pages under a page in order'
@@ -64,11 +64,14 @@ export default class ContentSort extends BaseCommand {
   async run() {
     const { argv, flags } = await this.parse(ContentSort)
     const [parent, ...children] = positionals(argv)
-    for (const ref of [parent as string, ...children])
-      if (await refersToLibrary(ref))
-        throw new CliError('refused', 'The Library keeps no order of its own.', {
-          hint: 'Its items are listed by name; a menu keeps the order of its items: `crombolo content menu move`.',
-        })
-    return sortChildren(this, parent as string, children, flags['dry-run'], flags.workspace)
+    return saySorted(
+      this,
+      flags['dry-run'],
+      sortContent(askedHere(flags), {
+        parent: parent as string,
+        children,
+        dryRun: flags['dry-run'],
+      }),
+    )
   }
 }

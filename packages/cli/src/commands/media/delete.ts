@@ -1,8 +1,10 @@
+import { deleteMedia } from '@crombolo/server/content-commands'
 import { BaseCommand } from '../../base.ts'
 import { acceptFlag } from '../../support/accept.ts'
+import { askedHere } from '../../support/asked.ts'
 import { dryRun } from '../../support/flags.ts'
 import { workspaceFlag } from '../../support/in-workspace.ts'
-import { itemsArg, positionals, selectionFields, trashItems } from '../../support/tree.ts'
+import { itemsArg, positionals, sayDeleted, selectionFields } from '../../support/tree.ts'
 
 export default class MediaDelete extends BaseCommand {
   static override summary = 'move media items, and what is inside them, to the recycle bin'
@@ -29,6 +31,7 @@ export default class MediaDelete extends BaseCommand {
 
   async run() {
     const { argv, flags } = await this.parse(MediaDelete)
-    return trashItems(this, 'media', positionals(argv), flags['dry-run'], flags.workspace)
+    const input = { refs: positionals(argv), dryRun: flags['dry-run'] }
+    return sayDeleted(this, input.dryRun, deleteMedia(askedHere(flags), input))
   }
 }
