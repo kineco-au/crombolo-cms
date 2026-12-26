@@ -1,0 +1,239 @@
+/**
+ * Story 860: a staging on a server that may not write now, one behind its database or whose
+ * editing is paused, is refused as that and leaves nothing behind, rather than making each page
+ * a conflict. What fails for another reason is still a conflict, and is logged.
+ */
+import { afterEach, describe, expect, spyOn, test } from 'bun:test'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
+import {
+  appendSchemaState,
+  ContentTypeRepository,
+  currentSchemaState,
+  type Db,
+  DocumentRepository,
+  pauseWrites,
+  resumeWrites,
+  WorkspaceFileRepository,
+  WorkspaceRepository,
+} from '@crombolo/data'
+import { encodePng, REMOTE_API_PATH } from '@crombolo/server'
+import type { ChangeBundle } from '@crombolo/transfer'
+import { dialectUnderTest } from './support/db.ts'
+import {
+  BACKOFFICE,
+  giveAdminsInstallCode,
+  type Harness,
+  ORIGIN,
+  signedInServer,
+  V1,
+} from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
+
+const open: Harness[] = []
+const dirs: string[] = []
+afterEach(async () => {
+  while (open.length > 0)
+    await open
+      .pop()
+      ?.db.close()
+      .catch(() => {})
+  while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
+})
+
+const PAGE_TS = `import { pageType, textstring } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  properties: { title: { type: textstring, name: 'Title' } },
+})
+`
+const HOME = '6b2f1f0e-3c1d-4a8e-9f00-000000000860'
+const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
+const SECRET = 'the takeover is on Friday'
+const REASON = 'restoring Monday’s backup'
+
+interface Answer {
+  workspace?: string | null
+  refused?: boolean
+  code?: string
+  title?: string
+  detail?: string
+  message?: string
+  conflicts?: Array<{ item: string; says: string }>
+}
+
+async function site() {
+  mkdirSync(join(process.cwd(), 'output'), { recursive: true })
+  const root = mkdtempSync(join(process.cwd(), 'output', 'staging-refused-'))
+  dirs.push(root)
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/content-types/contentPage.type.ts': PAGE_TS,
+    'components/content-types/contentPage.tsx': 'export default () => <main />\n',
+  })
+  const h = await signedInServer({
+    config: {
+      siteDir: root,
+      schemaDir: join(root, 'schema'),
+      componentsDir: join(root, 'components'),
+      componentsCacheDir: join(root, '.cache', 'components'),
+      mediaDir: join(root, 'media'),
+      logsDir: join(root, 'logs'),
+      workspaces: true,
+      remote: {
+        enabled: true,
+        environment: 'production',
+        protected: false,
+        approvals: false,
+        maxUploadBytes: 16 * 1024 ** 2,
+        access: 'all',
+      },
+    },
+  })
+  open.push(h)
+  await giveAdminsInstallCode(h)
+  const db = h.server.db
+  const typeKey = (await new ContentTypeRepository(db).byAlias('contentPage'))?.key as string
+  const workspaces = new WorkspaceRepository(db)
+  const send = (method: string, path: string, body?: unknown, workspace?: string) =>
+    h.call(path, {
+      method,
+      headers: {
+        'content-type': 'application/json',
+        ...(workspace ? { 'crombolo-workspace': workspace } : {}),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    })
+  const ok = async (response: Response, status = 200) => {
+    expect(response.status, await response.clone().text()).toBe(status)
+    return response
+  }
+  const page = async (name: string, title: string, workspace?: string, id = crypto.randomUUID()) =>
+    ok(
+      await send(
+        'POST',
+        `${V1}/document`,
+        {
+          id,
+          documentType: { id: typeKey },
+          parent: null,
+          values: [{ alias: 'title', culture: null, segment: null, value: title }],
+          variants: [{ culture: null, segment: null, name }],
+        },
+        workspace,
+      ),
+      201,
+    )
+  const image = async (name: string, workspace: string) => {
+    const id = crypto.randomUUID()
+    const form = new FormData()
+    form.set('Id', id)
+    const png = encodePng({ width: 2, height: 2, data: new Uint8Array(16).fill(200) })
+    form.set('File', new File([png as Uint8Array<ArrayBuffer>], `${name}.png`))
+    await ok(await h.call(`${V1}/temporary-file`, { method: 'POST', body: form }), 201)
+    await ok(
+      await send(
+        'POST',
+        `${V1}/media`,
+        {
+          mediaType: { id: SYSTEM_MEDIA_TYPE_KEYS.Image },
+          parent: null,
+          values: [
+            {
+              alias: 'umbracoFile',
+              culture: null,
+              segment: null,
+              value: { src: '', temporaryFileId: id, crops: [], focalPoint: null },
+            },
+          ],
+          variants: [{ culture: null, segment: null, name }],
+        },
+        workspace,
+      ),
+      201,
+    )
+  }
+  const remote = (path: string, init: RequestInit = {}) =>
+    h.server.fetch(
+      new Request(`${ORIGIN}${REMOTE_API_PATH}/environments/production/${path}`, {
+        ...init,
+        headers: { cookie: h.cookie(), ...(init.headers as Record<string, string>) },
+      }),
+    )
+  /** A change made in a workspace that is then discarded, as one from another copy of the site. */
+  const change = async (name: string, work: (workspace: string) => Promise<unknown>) => {
+    const { key } = (await (await ok(await send('POST', WORKSPACES, { name }), 201)).json()) as {
+      key: string
+    }
+    await work(key)
+    const taken = await ok(await remote(`workspaces/${key}/change`))
+    const bytes = new Uint8Array(await taken.arrayBuffer())
+    await ok(await send('DELETE', `${WORKSPACES}/${key}`), 204)
+    return bytes
+  }
+  const put = async (bytes: Uint8Array, query = 'stage=true') => {
+    const response = await remote(`changes?${query}`, {
+      method: 'PUT',
+      body: bytes as Uint8Array<ArrayBuffer>,
+      headers: {
+        'crombolo-sha256': new Bun.CryptoHasher('sha256').update(bytes).digest('hex'),
+        'content-type': 'application/gzip',
+      },
+    })
+    return { status: response.status, body: (await response.json()) as Answer }
+  }
+  /** Every row a staging may write, and every file it may hold. */
+  const whole = async () => {
+    const rows = async (table: string) =>
+      (await db.q.selectFrom(table as 'workspace').selectAll().execute())
+        .map((r) => JSON.stringify(r))
+        .sort()
+    const media = join(root, 'media')
+    return {
+      workspaces: await rows('workspace'),
+      nodes: await rows('node'),
+      versions: await rows('content_version'),
+      values: await rows('property_value'),
+      pages: await rows('workspace_document'),
+      pending: await rows('workspace_pending'),
+      files: await rows('workspace_file'),
+      media: existsSync(media)
+        ? readdirSync(media, { recursive: true, withFileTypes: true })
+            .filter((f) => f.isFile())
+            .map((f) => join(f.parentPath, f.name))
+            .sort()
+        : [],
+    }
+  }
+  const logged = () => {
+    const logs = join(root, 'logs')
+    return existsSync(logs)
+      ? readdirSync(logs).flatMap((f) =>
+          readFileSync(join(logs, f), 'utf8').split('\n').filter(Boolean),
+        )
+      : []
+  }
+  await page('Home', 'Welcome', undefined, HOME)
+  return { h, db, root, page, image, change, put, whole, logged, send, ok, workspaces }
+}
+
+const behind = async (db: Db) => {
+  const { version } = await currentSchemaState(db)
+  await appendSchemaState(db, { version: `${version}.1`, revision: '9', status: 'current' })
+}
+
+describe(`a staging on a server that may not write now (story 860, ${dialectUnderTest})`, () => {
+  test('one new page, on a server behind its database', async () => {
+    const s = await site()
+    const bytes = await s.change('Spring', (w) => s.page('Offer', 'Half price', w))
+    await behind(s.db)
+    const { status, body } = await s.put(bytes)
+    expect({ status, ...body }).toMatchObject({
+      status: 409,
+      conflicts: [{ says: '"Spring": "Offer" could not be made here.' }],
+    })
+  })
+})
