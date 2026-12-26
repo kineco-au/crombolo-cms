@@ -395,11 +395,12 @@ describe('changing one in the back office', () => {
       await s.save('region.ts', marks('X')),
       await s.send('DELETE', s.file('region.ts')),
       await s.move('Region', 'up'),
-      await s.send('POST', `${API}/folders`, { path: 'x' }),
     ])
       expect(response.status).toBeGreaterThanOrEqual(400)
     expect(existsSync(s.at('x.ts'))).toBe(false)
     expect(s.text('region.ts')).toBe(before)
+    // Story 906: folders are the site's, so Main takes one.
+    expect((await s.send('POST', `${API}/folders`, { path: 'x' })).ok).toBe(true)
     expect((await s.turn('Region', false)).status).toBe(200)
     expect(await s.ran()).toBe('Old shop')
   })
