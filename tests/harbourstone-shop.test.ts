@@ -282,6 +282,9 @@ describe('Harbourstone sells its bottlings', () => {
           { context: { culture: 'en-AU' }, signal },
         )
         expect(products).toHaveLength(catalogue.products.length)
+        // `crombolo commerce stock catalogue.ts`, as Connect Shopify has it: nothing to change.
+        const stocked = await made.shop().stock?.(catalogue, { dryRun: true }, { signal })
+        expect(stocked?.products.flatMap((p) => p.changed)).toEqual([])
         for (const product of products) {
           const url = product.images[0]?.url ?? ''
           if (product.handle === 'harbourstone-glass') {

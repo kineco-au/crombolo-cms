@@ -294,10 +294,12 @@ const COFFEE: readonly SampleProduct[] = [
 
 const productId = (handle: string) => `sample:product:${handle}`
 const collectionId = (handle: string) => `sample:collection:${handle}`
+/** Whether the sample can show an image: an address, not a file. */
+const isShown = (src: string | undefined): src is string =>
+  src !== undefined && /^(https?:|\/|data:)/.test(src)
 /** A plain square with the product's name on it, so the sample needs no image host. */
 const imageOf = (handle: string, title: string, src?: string) => {
-  if (src && /^(https?:|\/|data:)/.test(src))
-    return { url: src, alt: title, width: 1200, height: 1200 }
+  if (isShown(src)) return { url: src, alt: title, width: 1200, height: 1200 }
   const hue = [...handle].reduce((sum, c) => sum + c.charCodeAt(0), 0) % 360
   const name = title.replace(/[&<>"]/g, '')
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200"><rect width="1200" height="1200" fill="hsl(${hue} 35% 82%)"/><text x="600" y="620" font-family="sans-serif" font-size="64" text-anchor="middle" fill="hsl(${hue} 40% 25%)">${name}</text></svg>`
@@ -951,6 +953,10 @@ export function sampleCommerce(options: SampleCommerceOptions = {}): CommerceCon
 const sameList = (a: readonly string[] = [], b: readonly string[] = []) =>
   [...a].sort().join('\n') === [...b].sort().join('\n')
 
+/** The image a stocked product has: none, or a file the sample can't show, replaces no address. */
+const stockedImage = (kept: SampleProduct | undefined, wanted: CatalogueProduct) =>
+  isShown(kept?.image) && !isShown(wanted.image) ? kept.image : wanted.image
+
 /** What differs between a product the sample keeps and the catalogue's, stock aside. */
 function productChanges(kept: SampleProduct, wanted: CatalogueProduct): string[] {
   const changed: string[] = []
@@ -960,7 +966,7 @@ function productChanges(kept: SampleProduct, wanted: CatalogueProduct): string[]
   if (!sameList(kept.tags, wanted.tags)) changed.push('tags')
   if ((kept.status ?? 'active') !== (wanted.status ?? 'active')) changed.push('status')
   if ((kept.option ?? '') !== (wanted.option ?? '')) changed.push('option')
-  if ((kept.image ?? '') !== (wanted.image ?? '')) changed.push('image')
+  if ((kept.image ?? '') !== (stockedImage(kept, wanted) ?? '')) changed.push('image')
   const variant = (v: CatalogueVariant) => `${v.sku}|${v.title}`
   if (!sameList(kept.variants.map(variant), wanted.variants.map(variant))) changed.push('variants')
   const price = (v: CatalogueVariant) => `${v.sku}|${v.price}|${v.compareAt ?? ''}`
@@ -1021,8 +1027,10 @@ function stockInto(
         ? 'updated'
         : 'unchanged'
     if (write && (outcome !== 'unchanged' || variants.some((v) => v.stock === 'set'))) {
+      const image = stockedImage(kept, wanted)
       const next: SampleProduct = {
         ...wanted,
+        ...(image ? { image } : {}),
         tags: [...(wanted.tags ?? [])],
         created: kept?.created ?? wanted.created ?? now(),
         variants: wanted.variants.map((v, i) => {
@@ -1043,7 +1051,12 @@ function stockInto(
       changed,
       variants,
       ...(wanted.image
-        ? { image: kept?.image === wanted.image ? ('kept' as const) : ('uploaded' as const) }
+        ? {
+            image:
+              kept?.image === stockedImage(kept, wanted)
+                ? ('kept' as const)
+                : ('uploaded' as const),
+          }
         : {}),
     })
   }

@@ -11,6 +11,7 @@ import { join } from 'node:path'
 import { sampleCommerce } from '@crombolo/commerce-sample'
 import {
   type Catalogue,
+  type CatalogueProduct,
   type CommerceCall,
   catalogueProblems,
   commerceConnectorConformance,
@@ -171,6 +172,26 @@ describe('the sample, stocked', () => {
     expect(reset.products[0]?.variants[0]).toEqual({ sku: 'HM-700', stock: 'set', file: 0 })
     const [soldOut] = await shop.products([{ kind: 'product', handle: 'harbour-malt' }], call())
     expect(soldOut?.available).toBe(false)
+  })
+
+  test('a picture it shows is kept when the file names none, or a file on disk', async () => {
+    const [malt, glass] = CATALOGUE.products as [CatalogueProduct, CatalogueProduct]
+    const shown = { ...CATALOGUE, products: [malt, glass].map((p) => ({ ...p, image: '/a.jpg' })) }
+    const shop = sampleCommerce({ catalogue: shown })
+    const report = await shop.stock?.(priced(CATALOGUE, 'HM-700', 95), {}, { signal: signal() })
+    expect(report?.products.map((p) => p.changed)).toEqual([['price'], []])
+    const pictures = async () =>
+      (
+        await shop.products(
+          [malt, glass].map(({ handle }) => ({ kind: 'product' as const, handle })),
+          call(),
+        )
+      ).map((p) => p.images[0]?.url)
+    expect(await pictures()).toEqual(['/a.jpg', '/a.jpg'])
+    const moved = { ...CATALOGUE, products: [{ ...malt, image: '/b.jpg' }, glass] }
+    const again = await shop.stock?.(moved, {}, { signal: signal() })
+    expect(again?.products[0]?.changed).toContain('image')
+    expect(await pictures()).toEqual(['/b.jpg', '/a.jpg'])
   })
 
   test('a dry run says what it would do and changes nothing', async () => {

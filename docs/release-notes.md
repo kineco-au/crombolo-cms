@@ -19,7 +19,8 @@ Tried beside 0.113.0 and 0.112.0.
   *Upgrading:* until every server is on this release, delete no language that media is in: its files can't be brought back.
 - **The Harbourstone demo's shop shows its bottles (848).** On a site made from any of its three templates and not joined to a
   Shopify store, every product was a coloured square. Each now has a picture, and so has its line in a cart. What is sent to a
-  Shopify store is unchanged. No migration.
+  Shopify store is unchanged. `crombolo commerce stock` on the sample shop, as on Shopify, leaves a product's picture alone
+  when the catalogue names none. No migration.
 
   *Upgrading:* a site made before keeps its squares. Copy `shop.ts` from a new one over its own, and for the single-page
   template `web/components/shop.tsx` too.
