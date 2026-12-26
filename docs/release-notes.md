@@ -27,6 +27,8 @@ point at `docs/stories/`.
   opened their own page under Users; that is now reached from Settings, Users. No migration. `docs/backoffice-hosting.md`,
   "Your profile".
 
+  *Upgrading:* with several servers, *Your profile* opens once every server is on this release.
+
 ## v0.115.0 — 2026-12-26
 
 Tried beside 0.114.0.
