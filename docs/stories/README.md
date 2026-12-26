@@ -101,7 +101,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `274` | Who else is editing a page | could | L | ready | 172 |
 | `826` | The preview follows as you type | should | L | ready | 582 |
 | `827` | Click to edit on a separate front end (0.114.0) | should | L | ready | 582 |
-| `844` | The language screens are as they were drawn (0.114.0) | should | S | ready | 581 |
+| `844` | The language screens are as they were drawn (0.114.0) | should | S | in progress | 581 |
 | `846` | Media can be rolled back to an earlier file (0.114.0) | should | L | ready | 581 |
 | `847` | The header reads well in High contrast (0.114.0) | should | S | ready | — |
 
@@ -316,7 +316,7 @@ it.
 | `835` | The code a workspace needs goes in as it is published | should | XL | ready | — |
 | `840` | Undo says what it can't put back, and keeps a new page as a draft (0.114.0) | should | M | ready | 833 |
 | `841` | A tab goes back to Main when its workspace has gone (0.114.0) | should | S | ready | — |
-| `842` | An approver accepts what a workspace takes away (0.114.0) | must | M | ready | 832 |
+| `842` | An approver accepts what a workspace takes away (0.114.0) | must | M | in progress | 832 |
 | `843` | `--keep-edits` replaces a workspace nobody has opened (0.114.0) | should | S | ready | 834 |
 | `849` | A rejection is a conversation (0.114.0) | should | M | backlog | 675, 842 |
 | `851` | A page's history says no draft in a workspace (0.114.0) | could | S | ready | 714, 793 |
