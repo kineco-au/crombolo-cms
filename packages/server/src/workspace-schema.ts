@@ -1990,6 +1990,10 @@ export function createWorkspaceSchema(
               await store.write(workspace.id, key, text, RANK[was] > RANK[cls] ? was : cls)
             }
             if (
+              if (held && main === null && next === null) {
+                await store.write(workspace.id, key, null, cls)
+                continue
+              }
               files.some(({ key }) => isDefinitionKey(key)) &&
               (await new WorkspaceRepository(tx).schemaBuilt(workspace.id))
             )

@@ -11,6 +11,7 @@ import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
 import { here } from '../../support/describe.ts'
+import { withFilesWhere } from '../../support/forms.ts'
 import { kindFlags, writeFileWhere } from '../../support/kinds.ts'
 import { choose, chooseSome, interactive } from '../../support/prompt.ts'
 import { siteConfig } from '../../support/site.ts'
@@ -63,20 +64,22 @@ export default class FormsNew extends BaseCommand {
     const { args, flags } = await this.parse(FormsNew)
     const config = await siteConfig()
     needSchemaDir(config)
-    const place: FormsPlace = {
-      loaded: loadTypes(config),
-      componentsDir: config.componentsDir,
-      files: componentSources(config.componentsDir),
-    }
-    const asked =
-      flags.type === undefined
-        ? await askWhich(place)
-        : { type: flags.type, fields: flags.field, action: flags.action }
-    const made = newSiteForm(place, {
-      alias: args.alias,
-      name: flags.name ?? sentence(nameFor(args.alias)),
-      folder: flags.folder,
-      ...asked,
+    const made = await withFilesWhere(config, flags.workspace, async (own) => {
+      const place: FormsPlace = {
+        loaded: loadTypes(own),
+        componentsDir: own.componentsDir,
+        files: componentSources(own.componentsDir),
+      }
+      const asked =
+        flags.type === undefined
+          ? await askWhich(place)
+          : { type: flags.type, fields: flags.field, action: flags.action }
+      return newSiteForm(place, {
+        alias: args.alias,
+        name: flags.name ?? sentence(nameFor(args.alias)),
+        folder: flags.folder,
+        ...asked,
+      })
     })
     if (!made.ok)
       this.fail(

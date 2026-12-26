@@ -46,6 +46,28 @@ export async function workspaceHere(
   }
 }
 
+/** The open workspace a name or key names, opening none: undefined for `main` and for one still to open. */
+export async function workspaceUnopened(
+  db: Db,
+  config: CromboloConfig,
+  named: string,
+): Promise<{ workspace: Workspace | undefined }> {
+  let toOpen = false
+  const asker: WorkspaceAsker = {
+    person: signedInPerson(),
+    async open(name) {
+      toOpen = true
+      return { name } as Workspace
+    },
+  }
+  try {
+    const found = await workspaceAsked(db, config, named, asker)
+    return { workspace: toOpen ? undefined : found }
+  } catch (error) {
+    throw asCliError(error)
+  }
+}
+
 /** Whoever is at this command line, as naming a workspace asks for them (story 669). */
 export const askerHere = (db: Db, config: CromboloConfig): WorkspaceAsker => ({
   person: signedInPerson(),

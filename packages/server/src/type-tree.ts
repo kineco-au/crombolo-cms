@@ -36,7 +36,8 @@ import {
   typeKindOf,
 } from '@crombolo/schema'
 import { recordEdit } from './adapters/change-recording.ts'
-import type { SchemaFiles } from './adapters/schema-files.ts'
+import { type SchemaFiles, schemaFiles } from './adapters/schema-files.ts'
+import type { CromboloConfig } from './config.ts'
 import {
   createFolder,
   deleteFolder,
@@ -496,3 +497,20 @@ export async function inWorkspaceTypes<T>(
     tree.close()
   }
 }
+
+/** Reads the site's definitions and components as a workspace has them: `use` is given their folders. */
+export const readingWorkspaceFiles = <T>(
+  db: Db,
+  config: CromboloConfig,
+  workspace: WorkspaceScope,
+  use: (own: CromboloConfig) => Promise<T>,
+): Promise<T> =>
+  inWorkspaceTypes(
+    db,
+    workspace,
+    schemaFiles(config),
+    config.siteDir,
+    ({ schemaDir, componentsDir = config.componentsDir }) =>
+      use({ ...config, schemaDir, componentsDir }),
+    async () => {},
+  )

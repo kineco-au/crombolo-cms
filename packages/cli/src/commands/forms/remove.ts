@@ -3,7 +3,7 @@ import { componentSources, formUsers } from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
-import { formOf, formUsage } from '../../support/forms.ts'
+import { formOf, formUsage, withFilesWhere } from '../../support/forms.ts'
 import { kindFlags } from '../../support/kinds.ts'
 import { siteConfig } from '../../support/site.ts'
 import { commitFileEdits, localOnly } from '../../support/type-edit.ts'
@@ -42,9 +42,19 @@ export default class FormsRemove extends BaseCommand {
     const { args, flags } = await this.parse(FormsRemove)
     const config = await siteConfig()
     needSchemaDir(config)
-    const form = formOf(config, args.alias)
-    const { pages = 0, elements = 0 } = (await formUsage(config, form)) ?? {}
-    const drawn = formUsers(componentSources(config.componentsDir), form.file)
+    const {
+      form,
+      pages = 0,
+      elements = 0,
+      drawn,
+    } = await withFilesWhere(config, flags.workspace, async (own, workspace) => {
+      const form = formOf(own, args.alias)
+      return {
+        form,
+        ...(await formUsage(config, form, workspace)),
+        drawn: formUsers(componentSources(own.componentsDir), form.file),
+      }
+    })
     if (pages + elements + drawn.length > 0)
       throw new CliError('refused', `"${form.name}" is in use, so it was not removed.`, {
         details: [

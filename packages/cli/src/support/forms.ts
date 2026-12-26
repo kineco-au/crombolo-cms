@@ -12,8 +12,9 @@ import {
   ObjectTypes,
 } from '@crombolo/data'
 import { siteFormsIn } from '@crombolo/schema'
-import type { CromboloConfig } from '@crombolo/server'
+import { bootstrapDatabase, type CromboloConfig, readingWorkspaceFiles } from '@crombolo/server'
 import { CliError } from '../errors.ts'
+import { workspaceUnopened } from './in-workspace.ts'
 import { loadTypes } from './types.ts'
 
 /** The site's forms, and what is wrong with any that cannot be read. */
@@ -44,7 +45,11 @@ export interface FormUsage {
   entries: number
 }
 
-async function usageIn(db: Db, form: Pick<SiteForm, 'key' | 'alias'>): Promise<FormUsage> {
+async function usageIn(
+  db: Db,
+  form: Pick<SiteForm, 'key' | 'alias'>,
+  workspace?: number,
+): Promise<FormUsage> {
   const t = db.dialect.boolValue(true) as boolean
   const f = db.dialect.boolValue(false) as boolean
   const id = (form.key ?? form.alias).toLowerCase()
@@ -57,9 +62,52 @@ async function usageIn(db: Db, form: Pick<SiteForm, 'key' | 'alias'>): Promise<F
     .innerJoin('node as n', 'n.id', 'pv.node_id')
     .select((eb) => eb.fn.count<number>('pv.node_id').distinct().as('n'))
     .where('dt.editor_alias', '=', 'Crombolo.FormPicker')
-    .where('pv.is_current', '=', t)
     .where('n.trashed', '=', f)
-    .where('n.node_object_type', '=', ObjectTypes.Document)
+    .where('n.node_object_type', 'in', [
+      ObjectTypes.Document,
+      ...(workspace === undefined ? [] : [ObjectTypes.WorkspaceDocument]),
+    ])
+    .where((eb) => {
+      const main = eb('pv.is_current', '=', t)
+      if (workspace === undefined) return main
+      // As the workspace has it: its latest value over Main's, without the pages it deletes.
+      const later = eb
+        .selectFrom('property_value as own')
+        .select('own.id')
+        .whereRef('own.node_id', '=', 'pv.node_id')
+        .whereRef('own.property_type_id', '=', 'pv.property_type_id')
+        .where('own.workspace_id', '=', workspace)
+        .where((w) =>
+          w.and([
+            w(
+              w.fn.coalesce('own.language_id', w.lit(0)),
+              '=',
+              w.fn.coalesce('pv.language_id', w.lit(0)),
+            ),
+            w(w.fn.coalesce('own.segment', w.val('')), '=', w.fn.coalesce('pv.segment', w.val(''))),
+            w(
+              w.fn.coalesce('own.environment', w.val('')),
+              '=',
+              w.fn.coalesce('pv.environment', w.val('')),
+            ),
+          ]),
+        )
+        .where((w) => w.or([w('pv.workspace_id', 'is', null), w('own.id', '>', w.ref('pv.id'))]))
+      const gone = eb
+        .selectFrom('workspace_pending as wp')
+        .innerJoin('node as g', 'g.id', 'wp.node_id')
+        .select('wp.id')
+        .where('wp.workspace_id', '=', workspace)
+        .where('wp.kind', 'in', ['trash', 'delete'])
+        .where((w) =>
+          w.or([w('g.id', '=', w.ref('n.id')), w('n.path', 'like', w('g.path', '||', ',%'))]),
+        )
+      return eb.and([
+        eb.or([main, eb('pv.workspace_id', '=', workspace)]),
+        eb.not(eb.exists(later)),
+        eb.not(eb.exists(gone)),
+      ])
+    })
     .where((eb) => {
       const quoted = ids.map((value) => JSON.stringify(value))
       return eb.or(
@@ -78,6 +126,7 @@ async function usageIn(db: Db, form: Pick<SiteForm, 'key' | 'alias'>): Promise<F
 export async function formUsage(
   config: CromboloConfig,
   form: Pick<SiteForm, 'key' | 'alias'>,
+  workspace?: number,
 ): Promise<FormUsage | undefined> {
   if (
     config.dialect === 'sqlite' &&
@@ -92,9 +141,29 @@ export async function formUsage(
     return undefined
   }
   try {
-    return await usageIn(db, form)
+    return await usageIn(db, form, workspace)
   } catch {
     return undefined
+  } finally {
+    await db.close()
+  }
+}
+
+/**
+ * The site's files a form command reads: with `--workspace`, those of the open workspace it
+ * names. One still to be opened, by the command's own write, has Main's.
+ */
+export async function withFilesWhere<T>(
+  config: CromboloConfig,
+  named: string | undefined,
+  use: (own: CromboloConfig, workspace?: number) => Promise<T>,
+): Promise<T> {
+  if (named === undefined) return use(config)
+  const { db } = await bootstrapDatabase(config)
+  try {
+    const { workspace } = await workspaceUnopened(db, config, named)
+    if (!workspace) return await use(config)
+    return await readingWorkspaceFiles(db, config, workspace, (own) => use(own, workspace.id))
   } finally {
     await db.close()
   }

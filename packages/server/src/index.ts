@@ -422,6 +422,7 @@ export { TRANSLATION, TRANSLATION_NAMED, TRANSLATION_SERVICE } from './translati
 export * from './trusted-signers-admin.ts'
 export * from './two-factor.ts'
 export * from './type-template-rename.ts'
+export { readingWorkspaceFiles } from './type-tree.ts'
 export * from './udt.ts'
 export * from './undo.ts'
 export * from './upgrade-holding.ts'
