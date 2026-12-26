@@ -111,7 +111,9 @@ describe('crombolo entries add (story 743)', () => {
     await keepSignIn(here, await sessionFor(here, 'reader@example.com'))
     const refused = run('jobApplication', 'name=Ada', 'email=ada@example.test')
     expect(refused.code).toBe(ERROR_KINDS.refused.exitCode)
-    expect(refused.err).toContain('You may not add form entries here')
+    expect(refused.err).toContain(
+      'You may not add form entries without seeing sensitive answers here',
+    )
   }, 60_000)
 
   test('converted and checked by the type, a file and several choices included, and audited', async () => {

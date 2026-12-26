@@ -691,9 +691,8 @@ list (`media-language-split-view.js`), its file (`media-language-file.js`), the 
 An item missing from the language shows its default language's name in brackets.
 
 **A member type's sensitive field (story 854)** is drawn read only for whoever is outside the *Sensitive data* group.
-The client has no hook on a field in its design editor, so `sensitive-fields.js` wraps the `render` of
-`umb-content-type-design-editor-property`; which fields is `sensitive-fields-model.js`. The server refuses the change
-whatever it shows.
+The fork's design editor asks `umbCromboloHooks.keptPropertyTypes` (`sensitive-fields.js`) which fields and why; they are
+those of `sensitive-fields-model.js`. The server refuses the change whatever it shows.
 
 Forms is a node in Components, below Data Types: a `menuItem` whose element is
 `definition-tree.js`, told which tree by `meta.kind`. It lists the forms by their

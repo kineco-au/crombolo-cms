@@ -148,7 +148,7 @@ describe('the commands', () => {
     expect(bare.out).toContain('"publish" needs its area: pages:publish, library:publish')
     const unknown = cli('users', 'groups', 'update', 'writers', '--section', 'kitchen')
     expect(unknown.code).toBe(ERROR_KINDS.refused.exitCode)
-    expect(unknown.out).toContain('one of site, pages, types, code, media')
+    expect(unknown.out).toContain('one of site, pages, code, media')
   }, 60_000)
 
   test('a webhook by plain event names', () => {
