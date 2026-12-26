@@ -1231,7 +1231,7 @@ own, and is refused `users groups new|update|remove`, which are an administrator
 | Command | What it does |
 |---|---|
 | `crombolo users list` | everyone the person may see, the built-in administrator too with nobody signed in: groups, state, last sign-in |
-| `crombolo users update <who> [--name] [--email] [--group <alias>]… [--remove-group <alias>]… [--ui-language <iso>] [--picture <file> \| --no-picture]` | changes what it names and keeps the rest; a username that was the old e-mail follows a new one where usernames are e-mail addresses. A picture is kept as the square in its middle, without what the file says of the photo. Says what changed, or "no change" |
+| `crombolo users update <who> [--name] [--email] [--group <alias>]… [--remove-group <alias>]… [--ui-language <iso>] [--handle <letters>] [--picture <file> \| --no-picture]` | changes what it names and keeps the rest; a username that was the old e-mail follows a new one where usernames are e-mail addresses. A picture is kept as the square in its middle, without what the file says of the photo. Says what changed, or "no change" |
 | `crombolo users remove <who>` | removes someone who has never signed in. Someone who has is disabled instead; yourself, the built-in administrator and the last administrator are refused |
 | `crombolo users sessions [<who>]` | the browsers and terminals signed in as you, or as someone else for an administrator: an id, when it signed in, when it was last used and the address. The sign-in this command line uses is marked "this terminal". With nobody signed in, name whose |
 | `crombolo users sessions end <id>` | ends one, by the eight characters listed or more; ending this terminal's own is allowed, and `crombolo logout` is the way next time |
@@ -1239,8 +1239,8 @@ own, and is refused `users groups new|update|remove`, which are an administrator
 | `crombolo users disable <who>` / `enable <who>` | stops someone signing in, ending their sessions, and lets them again |
 | `crombolo users reset-password <who> [--stdin]` | a generated password, printed, or one piped in; their sessions end |
 | `crombolo users reset-2fa <who>` | removes their second factors, for a lost authenticator |
-| `crombolo users new <email> --group <alias>… [--name] [--password \| --stdin]` | a user who can sign in at once: `--password` makes a password and prints it once, alone on stdout, `--stdin` reads one. With neither, only on a site with an identity provider to sign in with (story 166) |
-| `crombolo users invite <email> --group <alias>…` | creates the user and prints the link they set a password with, for a site with no e-mail |
+| `crombolo users new <email> --group <alias>… [--name] [--handle <letters>] [--password \| --stdin]` | a user who can sign in at once: `--password` makes a password and prints it once, alone on stdout, `--stdin` reads one. With neither, only on a site with an identity provider to sign in with (story 166) |
+| `crombolo users invite <email> --group <alias>… [--handle <letters>]` | creates the user and prints the link they set a password with, for a site with no e-mail |
 | `crombolo users groups access show\|set\|clear <group> <page>` | what a group may do on a page and those below, in place of what it may do elsewhere (story 166); see below |
 | `crombolo api-client list` | the API clients: the account and groups of each, when it was last used, and what the site's settings use it for (story 166) |
 | `crombolo api-client new <id> --group <alias>…` | a client with an account of its own; its secret is printed once, alone on stdout |

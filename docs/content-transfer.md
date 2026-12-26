@@ -196,6 +196,9 @@ What a users file can do to a site is held tighter than a members file:
   `revert` are an administrator's on a local site that asks for a sign-in, as they are over
   the remote protocol. The Users section alone is not enough: a users file can make an
   administrator, and carry their password hashes.
+- **Handles are carried** (story 869), and nobody's is taken: a file from an older release, with none, leaves the ones here,
+  and one that somebody else has here stays theirs, the person in the file keeping their own or being given the next.
+  `--anonymise` leaves them out.
 - **An enabled administrator is always left.** An import that would leave the
   Administrators group with no enabled user is refused before anything is written
   (`no-administrator`).

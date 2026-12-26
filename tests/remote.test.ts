@@ -284,6 +284,8 @@ describe(`discovery (${dialectUnderTest})`, () => {
         // Story 600: translation jobs back for review in the Inbox.
         'inbox-translations',
         'comments',
+        // Story 869: people mentioned by their handle.
+        'comment-handles',
         // Story 849: a workspace's threads, its rejections' too.
         'workspace-comments',
         // Story 585: pages sent for translation.
@@ -314,6 +316,8 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'users-new',
         // Story 868: a person's picture set and removed.
         'users-picture',
+        // Story 869: the handle a person is mentioned by.
+        'users-handle',
         'user-groups-access',
         'api-clients',
         // Story 359: background jobs, listed and a failed one run again.

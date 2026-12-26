@@ -711,7 +711,13 @@ export async function runConformance(options: ConformanceOptions): Promise<Confo
       // Finding and changing users needs the Users section, which the caller may not have.
       if (found.status === 403) return
       assert(found.status === 200, `finding the caller answered ${found.status}`)
-      assert(((await found.json()) as Json).key === me, 'the user found is not the caller')
+      const caller = (await found.json()) as Json
+      assert(caller.key === me, 'the user found is not the caller')
+      if (capabilities.includes('users-handle'))
+        assert(
+          caller.handle === null || /^[a-z]{2,30}$/.test(String(caller.handle)),
+          'the handle is not 2 to 30 letters',
+        )
       const missing = await api(`${env}/users?find=${crypto.randomUUID()}`)
       assert(missing.status === 404, `an unknown user answered ${missing.status}`)
       assert(isProblem(missing), 'not application/problem+json')

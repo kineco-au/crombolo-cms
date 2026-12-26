@@ -992,8 +992,8 @@ it is. Writes need access level `content`.
 | | |
 | --- | --- |
 | `GET <api>/environments/{id}/comments?page=<key or path>` | `{ page, workspace, open, threads }`, oldest first |
-| `POST <api>/environments/{id}/comments` `{ page, text, property?, culture?, mentions? }` | starts a thread and answers it; `culture` for a property with a value in each language; `mentions` by key, sign-in name or e-mail |
-| `GET <api>/environments/{id}/comments/people?page&q` | `{ items: [{ key, name }] }`: up to ten people who can be mentioned there |
+| `POST <api>/environments/{id}/comments` `{ page, text, property?, culture?, mentions? }` | starts a thread and answers it; `culture` for a property with a value in each language; `mentions` by key, handle, sign-in name or e-mail |
+| `GET <api>/environments/{id}/comments/people?page&q` | `{ items: [{ key, name, handle }] }`: up to ten people who can be mentioned there, by handle or any part of their name |
 | `GET <api>/environments/{id}/comments/counts` | `{ pages: { <page key>: n } }`: each page's comments in the workspace `Crombolo-Workspace` names, resolved too (story 675) |
 | `GET <api>/environments/{id}/comments/published?page=<key or path>[&skip&take]` | `{ page, total, threads }`: the threads publishes kept with the page, read only, newest publish first, each with its `workspace: { id, name, at, by }` (story 675) |
 | `GET <api>/environments/{id}/comments/threads/{thread}` | `{ page, workspace, thread }` |
@@ -1008,7 +1008,13 @@ it is. Writes need access level `content`.
 
 A thread is `{ id, item { kind, key, name }, rejection, property { alias, name } | null, culture,
 resolved { by, at } | null, comments }`, each comment `{ id, author { key, name }, text, at, editedAt,
-mentions, unread, mayEdit, mayDelete }`. Refusals: 400 `invalid`, 403 `forbidden`, 404 `not-found`, which is
+mentions, unread, mayEdit, mayDelete }`.
+
+With `comment-handles` (story 869) a handle in `text` mentions its person, picked in `mentions` or not, and each of `mentions` is
+`{ key, name, handle }`, `handle` null in a comment from before. A text naming someone who can't open the item is a 400 `invalid`
+and nothing is posted.
+
+Refusals: 400 `invalid`, 403 `forbidden`, 404 `not-found`, which is
 also the answer for a page, item or workspace the person may not open.
 
 A site offering `workspace-comments` (story 849) has a thread for each rejection
@@ -1422,6 +1428,9 @@ With `users-picture` (story 868):
 | --- | --- |
 | `PUT <api>/environments/{id}/users/{key}/picture` the image, at most 5 MB | sets their picture, kept as a plain square; `{ changed: true }`; 400 `bad-request` for what can't be read, 413 `too-large` |
 | `DELETE` the same | takes it away; `{ changed }`, false where they had none |
+
+With `users-handle` (story 869) a user has `handle`, what they are mentioned by, null for a service account; `POST` and `PATCH` take
+`handle`, `users/{who}` and `find` take one after an `@`, and one that is held is a 409, one that isn't 2 to 30 letters a 400.
 
 With `users-new`, `user-groups-access` and `api-clients` (story 166):
 

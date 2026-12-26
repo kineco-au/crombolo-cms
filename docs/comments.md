@@ -71,7 +71,21 @@ a type, a file, or something the workspace takes away (`workflows.md`, "What a w
 
 ## Mentions and replies
 
-Only someone who may open the page in that workspace can be mentioned. A mention, and a
+A person is mentioned by their handle, `@adalovelace` (story 869): *a* to *z*, 2 to 30 letters, no two alike, made
+from their name and theirs to change ([`data-model.md`](data-model.md), "A person's handle"). Typing `@`
+in the back office offers people by handle and by any part of their name; a handle typed by hand counts as much, there,
+with `--text` and over the remote protocol. Service accounts and groups can't be mentioned.
+
+- **What counts:** an `@` that starts a word, followed by somebody's handle, in any case. An `@` inside an e-mail
+  address or a web address, or before something that is nobody's handle, is text.
+- **Only someone who may open the item there** can be mentioned. A comment naming anyone else isn't posted, and says so by the
+  handle that was typed and no more.
+- **The mention is the person's,** kept by their key. The text shows the handle they have now, so changing it
+  leaves earlier comments with them, and whoever takes the old one gets none. The same holds for a rejection's note.
+- **Someone deleted** leaves the handle they last had, as plain words that show nobody and are never anyone else's.
+- **Comments from before** handles name people as they did, `@Ada Lovelace`, and keep that when edited.
+
+In the back office a handle shows its person's picture and name when it is pointed at or reached with the keyboard. A mention, and a
 reply in a thread someone wrote in, go to their Inbox (`workflows.md`, "In the backoffice"),
 in *For you*, and count on its tab until read. Opening one switches to its workspace and
 opens the page at the thread. One on a rejection opens the request at it: in the Inbox for an approver, at
@@ -104,7 +118,8 @@ Umbraco's *History* and *Links* boxes are not shown: the History tab takes the f
   `page_comment_thread`, `page_comment`, `page_comment_told` (who heard of a comment, why,
   and when they read it) and `page_comment_email`.
 - `packages/server/src/page-comments.ts`: every rule above, for the back office, the remote
-  protocol and the Inbox alike. `page-comments-routes.ts` is the one route table, at
+  protocol and the Inbox alike. `comment-mentions.ts` works out whom a text mentions, for all of them, from the
+  text and what was picked beside it. `page-comments-routes.ts` is the one route table, at
   `<backoffice>/crombolo/api/comments` and in the protocol
   ([`remote-protocol.md`](remote-protocol.md), "Comments").
 - Migration 143 (`AddMergedComments`) gives `page_comment_thread` a `change_id`: the publish's
@@ -122,16 +137,19 @@ Umbraco's *History* and *Links* boxes are not shown: the History tab takes the f
   ([`remote-protocol.md`](remote-protocol.md)).
 - `packages/server/src/page-changes.ts`: a page's changes over the protocol, its publishes and the
   versions Main saved outside them, at `content/{key}/changes`.
+- Migration 176 (`AddUserHandles`) adds `page_comment_told.handle`: the handle as it is written in the text, null in one
+  from before. `wordsNow` (`packages/data/src/handles.ts`) puts in the one the person has as the text is read.
 - Every change appends an `inbox` cache instruction, so each node tells its open back
   offices, and an open panel reads its page again.
 - In the plugin, `comments-state.js` holds the page open and its threads, and what is said in the workspace a
   screen shows; `comments-count.js` is an item's count or *Comment*;
   `comments-panel.js` is a side panel; `comments.js` gives the mark beside each field,
-  through the fork's `umbCromboloHooks.propertyMark`.
+  through the fork's `umbCromboloHooks.propertyMark`; `mention.js` is a handle in a text and what it shows.
 
 ## From the command line
 
-Each takes `--profile` and `--env`, and acts as the person signed in.
+Each takes `--profile` and `--env`, and acts as the person signed in. `--mention` takes a handle, e-mail address, sign-in
+name or key; a handle in `--text` needs none.
 
 - `crombolo content comments <page> [--open] [--property] [--workspace]` lists threads;
   `--published` lists those publishes kept with the page, newest publish first, by `--limit` and

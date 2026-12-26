@@ -447,6 +447,20 @@ existing Umbraco databases, **use argon2id** (Bun has `Bun.password`), and keep
 the `password_config` JSON marker column so the algorithm is recorded per row and
 can be rotated. Table shape is unchanged.
 
+### A person's handle
+
+Migration 176 (story 869) adds `user_account.handle`, what a person is mentioned by in a comment: *a* to *z*, small
+letters, 2 to 30. The unique index `ux_user_account_handle` holds that no two are alike, so two people made at once
+with one name both get one: the second insert finds it taken and tries the next. A service account's is null.
+
+- **Made from the name:** its letters without accents, `Ada Lovelace` to `adalovelace`, the next one `adalovelaceb`, then
+  `…c` to `…z`, `…aa`. A name with no such letters takes it from the sign-in name, without an e-mail's domain, and one with none
+  either is `someone`.
+- **Accounts there already** are given theirs in the migration, in the order they were made, so it comes out the same on SQLite and
+  Postgres. It gives one only where there is none, so it can be run again.
+- **An older server beside this one** makes accounts without. They are given one by the hourly background job, or sooner:
+  when people are listed, looked up or offered for a mention, or a comment with an `@` is posted.
+
 ### A person's picture
 
 Migration 175 (story 868) adds to `user_account`, beside the `avatar` Umbraco has:

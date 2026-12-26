@@ -57,3 +57,20 @@ Nobody has a handle today: an account has a name, a sign-in name, often an e-mai
 - [ ] Users and invitations carry the handle: the Users screens, the users file, and the remote protocol.
 - [ ] `crombolo users new`, `update`, `show` and `list` take and give it, and `--mention` takes one, here and with `--profile`.
 - [ ] The docs say so, with tests on SQLite and Postgres and release notes.
+
+## Implementation
+
+- **The handle** (`packages/data/src/handles.ts`) is `user_account.handle`, migration 176, with a unique index. Everyone there already is
+  given one in the migration, by the order they were made. One made by an older server gets theirs from the hourly job, or as
+  people are listed or mentioned.
+- **Whom a text mentions** is worked out in one place, `packages/server/src/comment-mentions.ts`, for the back office, `--text`,
+  `--mention`, the remote protocol and a rejection's note.
+- **Kept by key.** `page_comment_told` has the person and the handle as written; the text is read with the one they have now. Someone
+  deleted leaves theirs as words. Comments from before keep the name.
+- **Refused by the handle typed:** "@gracehopper can't open this page. Take it out to post."
+- **Changing one:** `crombolo/api/handle`, for oneself, and for anyone by an administrator. `handle-field.js` is in *Your
+  profile* and in a box of its own under Users, where `user-details.js` stands in for the client's view.
+- **What is shown:** `mention.js`, with `crombolo-person` and the handle inside it.
+- **Users files, the protocol and the command line** carry it: `users-handle` and `comment-handles` tell an older site apart.
+- **Tests:** `user-handles`, `comment-handles`, `handle-api`, `comments-model`, `rejection-comments`, `users-cli`, `comments-cli`,
+  `users-file`, `users-managed`, `remote`, and in the browser `comments` and `your-profile`.

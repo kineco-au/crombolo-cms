@@ -1358,7 +1358,8 @@ the side is not used. The client is unchanged; the plugin does it:
   first card, both registered as they were for the panel.
 - **The picture at the top right** (`Crombolo.HeaderApp.Profile`, `plugin/profile-menu.js`) opens
   the menu: *Your profile*, *View as* for an administrator, and *Sign out*.
-- **The language waits for Save,** and leaving before it asks first. The picture, the theme and
+- **The handle** (story 869) is checked as it is typed, by `handle-field.js`, and *Save* waits until it is right.
+- **The handle and the language wait for Save,** and leaving before then asks first. The picture, the theme and
   whether comments are e-mailed take effect as they are chosen.
 - **Name and e-mail** are read there, and changed in Settings, Users.
 
@@ -1383,6 +1384,15 @@ The client's own Users screens keep its avatar.
   site whatever `media.publicUrl` says, and the remote protocol's media routes don't name it.
 - **`GET crombolo/api/my-picture`** says which picture is the reader's and whether a sign-in
   service has one; `POST …/my-picture/service` goes back to that.
+
+### People's handles
+
+What a person is mentioned by (story 869, [`comments.md`](comments.md)) is read, checked and changed at `crombolo/api/handle`,
+for the reader, or with `?user=` for someone else: `GET` gives `{ handle, mayChange }`, `GET …/check?handle=` a `{ problem }` in
+words or null, and `PUT { handle }` keeps it. An administrator may change anyone's, also where the site's users are managed
+elsewhere, and nobody else may. On the Users screens it is a box of its own with its own *Save*
+(`user-handle.js`), since such a site has none for the rest. For it, `user-details.js` stands in for the client's
+*Details* view, with the client's own boxes.
 
 ### Viewing as a group
 

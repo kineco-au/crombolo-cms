@@ -126,6 +126,20 @@ point at `docs/stories/`.
   what a workspace takes away and, from the command line, rejecting a change and answering a comment. *A site in several languages*
   shows the dictionary. No migration.
 
+- **People are mentioned by a handle (869).** Everyone who signs in to the back office has one, letters only, made from their name:
+  Ada Lovelace is `@adalovelace`. Typing `@` in a comment offers people by handle and by any part of their name, and a handle
+  typed by hand counts as well, in the back office, with `--text` and over the remote protocol. A comment shows the handle, and the
+  person's picture and name when it is pointed at. Naming someone who can't open the item stops the comment, says who, and keeps
+  what was written. A person changes theirs on *Your profile*, and an administrator anyone's under Users, also where users are managed
+  elsewhere. Earlier mentions stay with the right person, and comments from before are as they were. `crombolo users new`,
+  `invite` and `update` take `--handle`, `show` and `list` give it, and `--mention` takes one. Migration 176 adds the
+  handle to `user_account` and `page_comment_told`, and gives everyone theirs. `docs/comments.md`, "Mentions and replies".
+
+  *Upgrading:* nothing to do. A user that an older server makes beside this one is given a handle within the hour, or when next
+  listed or mentioned. A users file from an older release leaves the handles here as they are. An older live site says it needs a
+  newer crombolo for `--handle` and for a mention by one. A rejection's note that names somebody's handle now mentions them.
+  For people who host Crombolo: the remote protocol has `users-handle` and `comment-handles`.
+
 ### Security
 
 - **Someone limited to some languages is held to them when they name none (887).** Their groups' languages were checked only
