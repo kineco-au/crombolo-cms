@@ -473,6 +473,49 @@ export function createMediaSource(
   }
 }
 
+/**
+ * A workspace's site, which holds each page as last saved there, with those it saved and does not
+ * publish: what an app previewing in the workspace reads (story 827).
+ */
+export function createWorkspaceDraftSource(
+  db: Db,
+  options: DocumentRepositoryOptions & { workspace: number },
+): PublishedContentSource {
+  const site = createPublishedContentSource(db, options)
+  return {
+    ...site,
+    async loadPublished() {
+      const nodes = await site.loadPublished()
+      const there = new Set(nodes.map(({ key }) => key.toLowerCase()))
+      const saved = await db.q
+        .selectFrom('workspace_document as wd')
+        .innerJoin('node as n', 'n.id', 'wd.node_id')
+        .select('n.unique_id')
+        .where('wd.workspace_id', '=', options.workspace)
+        .where('n.trashed', '=', db.dialect.boolValue(false) as boolean)
+        .where((eb) =>
+          eb.not(
+            eb.exists(
+              eb
+                .selectFrom('workspace_pending as wp')
+                .select('wp.id')
+                .whereRef('wp.node_id', '=', 'n.id')
+                .where('wp.workspace_id', '=', options.workspace)
+                .where('wp.kind', 'in', ['trash', 'delete']),
+            ),
+          ),
+        )
+        .execute()
+      for (const row of saved) {
+        if (there.has(String(row.unique_id).toLowerCase())) continue
+        const draft = await loadDraftNode(db, String(row.unique_id), options)
+        if (draft) nodes.push(draft)
+      }
+      return nodes.sort((a, b) => a.level - b.level || a.sortOrder - b.sortOrder || a.id - b.id)
+    },
+  }
+}
+
 /** A document's current draft in the shape the renderer takes, for preview. */
 export async function loadDraftNode(
   db: Db,

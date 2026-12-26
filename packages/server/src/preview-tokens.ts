@@ -18,6 +18,8 @@ export interface PreviewTokenClaims {
   stamp: string
   /** Milliseconds since the epoch. */
   expires: number
+  /** Story 827: the workspace whose drafts it reads; absent, Main's. */
+  workspace?: string
 }
 
 /** The per-site signing key, created once and shared by every node through the database. */
@@ -64,7 +66,8 @@ export function readPreviewToken(
     if (
       typeof claims.user !== 'number' ||
       typeof claims.stamp !== 'string' ||
-      typeof claims.expires !== 'number'
+      typeof claims.expires !== 'number' ||
+      (claims.workspace !== undefined && typeof claims.workspace !== 'string')
     )
       return undefined
     return claims.expires > now ? claims : undefined

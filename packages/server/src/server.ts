@@ -250,7 +250,11 @@ import {
   writeCreatedBundlePackage,
   writeSchemaPicks,
 } from './adapters/bundles.ts'
-import { createPublishedContentSource, loadDraftNode } from './adapters/documents.ts'
+import {
+  createPublishedContentSource,
+  createWorkspaceDraftSource,
+  loadDraftNode,
+} from './adapters/documents.ts'
 import { type SchemaFiles, schemaFiles } from './adapters/schema-files.ts'
 import { createTypeTemplateFiles } from './adapters/type-templates.ts'
 import { type AfterAsker, Afters, askingAfter, requestReference } from './after.ts'
@@ -779,7 +783,7 @@ import {
 } from './workspace-routes.ts'
 import { createWorkspaceSchema, fileAreasOf, filesOfArea } from './workspace-schema.ts'
 import { answerService, queryNames, type ServiceCall } from './workspace-services.ts'
-import { createWorkspaceSites } from './workspace-sites.ts'
+import { createWorkspaceSites, workspaceRevision } from './workspace-sites.ts'
 import {
   createWorkspaceScope,
   createWorkspacesApi,
@@ -975,6 +979,8 @@ export async function createServer(
   // and a template error says which components were rendering.
   const live = config.liveReload ? createLiveReload() : undefined
   let drafts: { cache: PublishedCache; version: number } | undefined
+  /** Story 827: the same for each workspace an app previews in, by its key, the last used last. */
+  const workspaceDrafts = new Map<string, { cache: PublishedCache; version: string }>()
   // Story 636: what this server answers while it stands aside for an upgrade.
   let holdingCopy: HoldingCopy | undefined
   // Set once they exist: a Postgres notification can wake the poller before then,
@@ -999,6 +1005,7 @@ export async function createServer(
     onSiteFiles: (change) => siteFilesChanged?.(change),
     onCacheInvalidate: () => {
       drafts = undefined
+      workspaceDrafts.clear()
       live?.changed('content')
     },
     onViewsSwap: () => {
@@ -1617,6 +1624,35 @@ export async function createServer(
     if (drafts?.version !== version)
       drafts = { cache: new PublishedCache(draftSource, cacheOptions), version }
     return drafts.cache
+  }
+  /** Story 827: every page as a workspace's preview shows it. */
+  const draftCacheIn = async (workspace: { id: number; key: string }): Promise<PublishedCache> => {
+    const version = `${await workspaceRevision(db, workspace.id)}|${await latestContentVersionId(db)}`
+    const kept = workspaceDrafts.get(workspace.key)
+    const current =
+      kept?.version === version
+        ? kept
+        : {
+            cache: new PublishedCache(
+              createWorkspaceDraftSource(db, {
+                nodeState: schema.nodeState,
+                environment: config.environment,
+                workspace: workspace.id,
+              }),
+              cacheOptions,
+            ),
+            version,
+          }
+    workspaceDrafts.delete(workspace.key)
+    workspaceDrafts.set(workspace.key, current)
+    for (const [key] of [...workspaceDrafts].slice(0, -config.workspaceSites))
+      workspaceDrafts.delete(key)
+    return current.cache
+  }
+  /** The drafts a preview here shows: the workspace's where it is in one. */
+  const draftsHere = (): Promise<PublishedCache> => {
+    const site = workspaceSiteScope.getStore()
+    return site?.drafts && site.workspace ? draftCacheIn(site.workspace) : draftCache()
   }
   // Story 214: a save under components/ swaps the views now rather than at the
   // next render, and each swap checks the types again in the background.
@@ -2415,13 +2451,30 @@ export async function createServer(
   // Preview tokens (story 053): an app in the browser reads drafts for the
   // editor who pressed Preview, checked again on every request.
   const previewSecret = await previewSigningSecret(db)
-  const previewEditor = async (token: string): Promise<Principal | undefined> => {
+  const previewEditor = async (
+    token: string,
+  ): Promise<{ principal: Principal; workspace?: string } | undefined> => {
     const claims = readPreviewToken(previewSecret, token)
     if (!claims) return undefined
     const standing = await previewUser(db, { id: claims.user })
     if (standing?.stamp !== claims.stamp) return undefined
     const identity = await auth.identityOf(claims.user)
-    return identity && principalFrom(identity)
+    if (!identity) return undefined
+    return {
+      principal: await principalFrom(identity),
+      ...(claims.workspace ? { workspace: claims.workspace } : {}),
+    }
+  }
+
+  /** Story 827: the workspace a preview token reads, while its editor may preview there. */
+  async function previewTokenPlace(request: Request): Promise<Workspace | undefined> {
+    const token = isPreview(request) ? request.headers.get('preview-token') : null
+    const editor = token ? await previewEditor(token) : undefined
+    if (!editor?.workspace) return undefined
+    const workspace = await new WorkspaceRepository(db).byKey(editor.workspace)
+    return workspace?.state === 'open' && (await mayPreviewIn(workspace, editor.principal))
+      ? workspace
+      : undefined
   }
 
   /** Where a page previews in the app, with a token for this editor in the address. */
@@ -2429,8 +2482,12 @@ export async function createServer(
     key: string,
     culture: string | null,
     principal: Principal,
+    workspace: { id: number; key: string } | undefined = currentWorkspace(),
   ): Promise<{ url: string } | { message: string }> {
-    const page = await (await draftCache()).byKey(key, culture)
+    const page = await (await (workspace ? draftCacheIn(workspace) : draftCache())).byKey(
+      key,
+      culture,
+    )
     if (!page) return { message: 'Save the page, then preview it in the app.' }
     const template = previewUrlFor(deliverySettings, page.contentType.alias)
     if (!template)
@@ -2444,6 +2501,7 @@ export async function createServer(
       user: standing.id,
       stamp: standing.stamp,
       expires: Date.now() + deliverySettings.preview.tokenMinutes * 60_000,
+      ...(workspace ? { workspace: workspace.key } : {}),
     })
     const path = /^https?:\/\//i.test(page.url) ? new URL(page.url).pathname : page.url
     return { url: fillPreviewUrl(template, { path, id: key, culture, token }) }
@@ -2523,13 +2581,15 @@ export async function createServer(
             return found && { key: found.content.key, culture: found.culture }
           },
           preview: async (request, keyed) => {
-            if (keyed) return { cache: await draftCache() }
+            if (keyed) return { cache: await draftsHere() }
             const token = request.headers.get('preview-token')
             const editor = token ? await previewEditor(token) : undefined
-            if (!editor) return undefined
+            // One for a workspace that is gone, or no longer theirs, reads nothing.
+            if (!editor || (editor.workspace && editor.workspace !== servingWorkspace()?.key))
+              return undefined
             return {
-              cache: await draftCache(),
-              mayRead: (chain) => canReadDocumentAt(editor, chain),
+              cache: await draftsHere(),
+              mayRead: (chain) => canReadDocumentAt(editor.principal, chain),
             }
           },
           protection: () => new PublicAccessRepository(db).allRules(servingWorkspace()?.id),
@@ -4878,6 +4938,11 @@ export async function createServer(
     if (isPreflight(request) && isDeliveryPath(path)) return next()
     const hosts = workspaceHostsOf()
     const named = hosts?.parse(url.host)
+    // Story 827: an app's read in a workspace's preview, as its token says.
+    if (!named && isDeliveryPath(path) && !request.headers.has(WORKSPACE_LINK_HEADER)) {
+      const workspace = await previewTokenPlace(request)
+      if (workspace) return inWorkspaceOf(workspace, path, next, { drafts: true })
+    }
     // Story 721: a preview in a workspace, at the site's own address, shows its drafts.
     if (!named) {
       const place = await previewPlaceOf(request)
