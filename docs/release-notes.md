@@ -181,6 +181,22 @@ Tried beside 0.113.1.
   A CI job that makes or publishes one needs a group with *Releases*: `crombolo remote trust groups`. A server still on 0.113
   beside this one goes by the old rule.
 
+- **Media is imported to and exported from a hosted site (845).** `crombolo media import` and `crombolo media export` take
+  `--profile`, so a folder of photos goes straight to a site elsewhere, and its library comes back as files in folders, with no
+  local copy of the site. Every option works as it does here, files named for a language included. An import asks the site about
+  each file first and sends only what it has not got, one at a time, so run again after a stop it goes on from there. A file
+  over the site's upload limit is listed, and the rest go on. Where Main takes changes only from a workspace, or a workflow
+  covers media, add `--workspace <name>`. What the person may do and the folder they start at hold, and an export has only what
+  they may open. A site too old for it is told apart before anything is sent. No migration. `docs/operations.md`, "Media in
+  bulk".
+
+  *Upgrading:* on this site too, both commands now do as the back office does:
+  - An import runs as whoever is signed in, held to their permissions and start folder, and each item is in the audit log and
+    tells webhooks. Links in the folder are listed under `links` in `-o json` and no longer followed, and a file type the back
+    office refuses is listed under `unsupported`.
+  - An export fetches only what is missing or differs, with `skipped` in `-o json`. Two items of one name are both written, the
+    second as `hero-2.jpg`, where the later one used to take the place of the first.
+
 ### Security
 
 - **A sensitive field of a member type is the Sensitive data group's to change (854).** Someone who could change member types

@@ -13377,6 +13377,11 @@
           "type": "integer"
         },
         {
+          "name": "skipped",
+          "type": "integer",
+          "description": "files already there with the same bytes"
+        },
+        {
           "name": "missing",
           "type": "array",
           "description": "items whose file is not in the store",
@@ -13401,9 +13406,19 @@
           "name": "--culture",
           "type": "string",
           "description": "only the files in this language"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found"]
+      "errors": ["usage", "internal", "not_found", "io", "refused", "auth", "unavailable"]
     },
     {
       "name": "media fetch",
@@ -13998,6 +14013,22 @@
           }
         },
         {
+          "name": "tooLarge",
+          "type": "array",
+          "description": "files larger than the site takes",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "links",
+          "type": "array",
+          "description": "links, left",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
           "name": "changed",
           "type": "boolean"
         }
@@ -14040,6 +14071,16 @@
           "description": "say what it would do, and change nothing"
         },
         {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        },
+        {
           "name": "--workspace",
           "type": "string",
           "description": "in this workspace, by its name or key, opened if there is none; main for the site"
@@ -14061,7 +14102,16 @@
           "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "io", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "io",
+        "refused",
+        "auth",
+        "conflict",
+        "unavailable"
+      ]
     },
     {
       "name": "media list",

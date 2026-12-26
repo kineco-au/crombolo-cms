@@ -5118,7 +5118,7 @@ crombolo media delete /Uploads/a.jpg /Uploads/b.jpg --dry-run
 Write media files back out as a folder tree. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo media export [<folder>] --out <out> [--culture <culture>]
+crombolo media export [<folder>] --out <out> [--culture <culture>] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -5126,12 +5126,15 @@ crombolo media export [<folder>] --out <out> [--culture <culture>]
 | `folder` | string | A media folder, as a path or uuid; everything when not given. |
 | `--out` | string | The folder to write into. Required. |
 | `--culture` | string | Only the files in this language. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
 
 For example:
 
 ```
 crombolo media export /Gallery --out ./gallery
 crombolo media export /Gallery --culture de-DE --out ./gallery-de
+crombolo media export /Gallery --out ./gallery --profile production
 ```
 
 **Output** (bounded, with `-o json`):
@@ -5139,9 +5142,10 @@ crombolo media export /Gallery --culture de-DE --out ./gallery-de
 - `out` (string)
 - `files` (integer)
 - `bytes` (integer)
+- `skipped` (integer)
 - `missing` (array of string)
 
-**Fails with:** `usage`, `internal`, `not_found`.
+**Fails with:** `usage`, `internal`, `not_found`, `io`, `refused`, `auth`, `unavailable`.
 
 ### `crombolo media fetch`
 
@@ -5368,7 +5372,7 @@ crombolo media history delete /Gallery/hero.jpg previous --yes --profile product
 Import a file, or a folder of files keeping its folders, into the media library. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo media import <path> [--under <under>] [--name <name>] [--alt <alt>] [--focal <focal>] [--culture <culture>] [--dry-run] [--workspace <workspace>] [--accept <accept>] [--without-approval] [--reason <reason>]
+crombolo media import <path> [--under <under>] [--name <name>] [--alt <alt>] [--focal <focal>] [--culture <culture>] [--dry-run] [--profile <profile>] [--env <env>] [--workspace <workspace>] [--accept <accept>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -5380,6 +5384,8 @@ crombolo media import <path> [--under <under>] [--name <name>] [--alt <alt>] [--
 | `--focal` | string | One image: the point a crop keeps, each from 0 to 1. |
 | `--culture` | string | One file: the language it is for. |
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
 | `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
@@ -5391,6 +5397,7 @@ For example:
 crombolo media import ./photos --under /Gallery --dry-run
 crombolo media import ./hero.jpg --under /Gallery --alt "The harbour at dawn" --focal 0.4,0.6
 crombolo media import ./hero-de.jpg --under /Gallery --name hero.jpg --culture de-DE
+crombolo media import ./photos --under /Gallery --profile production
 ```
 
 **Output** (bounded, with `-o json`):
@@ -5401,9 +5408,11 @@ crombolo media import ./hero-de.jpg --under /Gallery --name hero.jpg --culture d
 - `updated` (integer)
 - `differs` (array of string)
 - `unsupported` (array of string)
+- `tooLarge` (array of string)
+- `links` (array of string)
 - `changed` (boolean)
 
-**Fails with:** `usage`, `internal`, `not_found`, `io`, `refused`.
+**Fails with:** `usage`, `internal`, `not_found`, `io`, `refused`, `auth`, `conflict`, `unavailable`.
 
 ### `crombolo media list`
 

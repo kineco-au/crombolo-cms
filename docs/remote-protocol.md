@@ -119,6 +119,8 @@ down notices (story 365).
     and set; `media-history` that an item's versions can be read, restored and deleted, and
     what earlier files take asked for (story 846); `content-show` means a page can be read as `content show` gives it
     (see below).
+  - `media-transfer` means files can be imported into the media library and exported from it
+    (story 845, see below).
   - `content-inspect` means what drew a page can be asked for (story 799, see below).
   - `schema-files` and `schema-edit` mean the site's schema files can be read,
     and changed by the definition (see below).
@@ -1492,6 +1494,43 @@ confused with `media/{key}`, a push's or a pull's file.
   `SetPermissions` of `MediaAccess`, with the summary it came to; a version restored is
   `Rollback`, and one deleted `DeleteVersion`; each as the person, with their address.
 
+## Files in and out of the media library (`media-transfer`, optional)
+
+Story 845. What `media import` and `media export` ask, a folder or a file at a time. They are not
+`media/{key}`, a push's or a pull's file, which keeps keys and writes whatever the push may.
+
+| | |
+| --- | --- |
+| `POST <api>/environments/{id}/media-import` | `{ name, under?, culture? }`: where an import of `name` goes; answers `{ parent, culture, languages }`, `parent` null for the top. Refused here where the person may make nothing there, or Main takes none |
+| `POST <api>/environments/{id}/media-import/folder` | `{ parent, name, shown?, dryRun?, below? }`: the folder of that name in `parent`, made where there is none; `{ key, made }`, `key` null on a dry run |
+| `POST <api>/environments/{id}/media-import/owner` | `{ parent, name, beside, below? }`: `{ of: { owner, culture } }` where `name` is a language's file of the item `owner`, one of the names `beside` it or already there; else `{ of: null }` |
+| `POST <api>/environments/{id}/media-import/file` | `{ parent, name, fileName, size, sha256, culture?, alt?, focal?: "x,y", shown?, dryRun?, below? }`; answers `{ action, type?, send? }` |
+| `PUT <api>/environments/{id}/media-import/file` | the bytes of a file the site has asked for, with the same JSON in `Crombolo-Media-Item` (URI-encoded); answers as `POST` does |
+| `GET <api>/environments/{id}/media-files[?item\|under&culture&skip&take]` | `{ total, culture, items: [{ key, name, main, files: [{ culture, extension }] }] }`: one item, what is directly in a folder, or the top as the person sees it. A folder has no `files`; `main` is the language its plain name is for |
+| `GET <api>/environments/{id}/media-files/{key}[?culture&size&sha256]` | the file, its size in `Crombolo-File-Size`; 204 where `size` and `sha256` are those of the same bytes |
+
+- **An import** asks about each file before sending it. `action` is `created` or `updated`, with `send: true` where
+  nothing is written until the bytes come; `skipped`, where the item has them; `differs`, where it has others, which
+  stay; `unsupported`, where the site takes no such file; or `too-large`. So an import run again sends only what is
+  missing.
+- **The hash is a claim.** The site hashes what arrives and refuses bytes that are not the ones described, 400
+  `hash-mismatch`. It compares a hash only with the file of the item named, in a folder the person may open: any other is
+  403 `forbidden`, whatever is there.
+- **Limits:** a file over the upload limit is `too-large` before it is sent, and 413 `too-large` where more comes than was
+  said. Files are streamed on both sides, never held whole.
+- **Names** are one part of a path: no `/`, `\`, control character or leading dot (400 `bad-request`).
+- **Main or a workspace:** `Crombolo-Workspace` names the workspace an import goes into. Without it, where a workflow covers
+  media or Main takes changes only from a workspace, `media-import` answers 409 `covered`.
+- **An item goes where the back office would let it:** its type allowed in that folder, and the person's permissions and start
+  folder. `below`, on a dry run only, is a folder not made yet.
+- **An export** gives a file from the site itself, never a redirect to where it is stored. A client does not follow one, as
+  its sign-in goes with every request. 404 `file-missing` is a file the store has lost.
+- **What a site calls its files is not a path.** `media export` makes each name plain, keeps two that differ only in case
+  apart, and writes under a name of its own until the file is whole.
+- **Who:** a person with the Media section, as for `media-items`; never CI (403 `ci-cannot-change-media`).
+- **The level:** an import needs `content` (403 `access-level`) and a site whose content is not locked; an export needs `read`.
+- **The audit log** records each folder and item an import makes or changes, `Create` or `Save` of `Media`, as the person, with their address.
+
 ## What drew a page (`content-inspect`, optional)
 
 Story 799. The components that drew a page's draft, as `content inspect` prints them.
@@ -1990,7 +2029,8 @@ The suite is read-only unless `--push` is given. It covers:
 - every form's entries listed, one read, and an unknown one not found, when
   `form-entry-reads` is offered;
 - media listed and one shown with what uses it, an unknown item not found, and its
-  name changed and changed back; an item's access read and a change it cannot read
+  name changed and changed back; files listed and one given, one already held not given
+  again, and an import asked about with nothing made, when `media-transfer` is offered; an item's access read and a change it cannot read
   refused; and a page shown, when offered and the token may;
 - a level of the published tree, paged, a page as published, an unknown one not found
   and a POST refused, when `published-items` is offered and the token may;
