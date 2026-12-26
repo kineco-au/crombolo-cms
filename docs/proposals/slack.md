@@ -1,6 +1,6 @@
 # Slack: approve, release and comment without leaving it
 
-**Status:** proposed · **Date:** 2026-12-26
+**Status:** accepted, stories `878`–`882` (notifications and approvals); the rest proposed · **Date:** 2026-12-26
 
 Connect a site to a Slack workspace, so the people who work on the site are told there what waits on them, and can answer there:
 approve or reject a workspace, make and schedule a release, and take part in comments. Everything done in Slack is done by the site, as
@@ -139,7 +139,7 @@ One risk to accept before any of it: **Slack's terms**, below.
 which usually means its Marketplace. They count as commercial a free app that connects to a paid product, and a template given to customers to make their own
 app, which is what this proposes. They don't mention open source or software people run themselves. If nobody could pay for anything, the
 definition seems not to apply; paid hosting, support or features would probably bring it in. Nothing technical
-stands in the way of an app of each company's own: what is left is the risk that Slack reads its terms that way.
+stands in the way of an app of each company's own: what is left is the risk that Slack reads its terms that way, which the maintainer accepted 2026-12-26.
 
 | | Each company's own app | One app in the Marketplace |
 |---|---|---|

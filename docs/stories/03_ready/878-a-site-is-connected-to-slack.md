@@ -1,0 +1,46 @@
+# 878 — A site is connected to Slack
+
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** L · **Release:** the one after 0.116.0
+**Depends on:** —
+
+## Story
+
+As an administrator, I want to connect my site to my company's Slack, so that people can be told there what waits on them.
+
+## Context
+
+Accepted by the maintainer, 2026-12-26, from [the proposal](../../proposals/slack.md), which has the design, Slack's rules and the alternatives.
+
+**Decided** (2026-12-26):
+
+- **The app is the company's own,** private to its Slack workspace. No Marketplace listing, and no service of ours in between.
+- **The first version is notifications and approvals:** this story and `879` to `882`. Releases made in Slack, and comments answered there, are not in it.
+
+## To decide
+
+1. Whether it is part of the CMS or an extension.
+2. Whether the app is described for the administrator, ready to create, or in written steps they follow. Slack's terms are about
+   giving out a template (the proposal, "The Marketplace, or an app of each company's own").
+3. What a channel is shown unless someone changes it: names only, or names and notes.
+
+## Plan
+
+1. **A trial,** kept out of the product: the connection the site opens itself, and Slack calling the site, with two servers. It settles whether an app
+   may update its own message late.
+2. **The design board,** for this story, `879`, `880` and `881` together.
+3. **The connection:** opened by the site unless it has a public address and is told to be called there. Kept with its keys, encrypted.
+4. **The screen, the commands, the docs.**
+
+## Acceptance criteria
+
+- [ ] The design is approved.
+- [ ] Someone with Settings connects the site, sees which Slack workspace it is, sends a test message, and takes the connection off, which forgets its keys.
+- [ ] It works for a site with no public address.
+- [ ] Called by Slack, a request with a wrong signature, or older than five minutes, is refused.
+- [ ] A press or message that Slack sends twice is done once, with several servers too.
+- [ ] The keys can be set in the environment instead. They are encrypted, and never shown, logged, exported or carried to another site.
+- [ ] A copy of a site posts nothing as the original, and neither does a preview or a rehearsal.
+- [ ] Not connected, nothing of it shows but its screen, and nothing calls Slack.
+- [ ] `crombolo slack connect`, `status`, `test` and `disconnect`, here and with `--profile`, each run by a test. No key is given as an argument.
+- [ ] No test calls Slack itself.
+- [ ] The docs say so, with tests on SQLite and Postgres and release notes.
