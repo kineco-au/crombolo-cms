@@ -15,13 +15,13 @@ Accepted by the maintainer, 2026-12-26, from [the proposal](../../proposals/slac
 
 - **The app is the company's own,** private to its Slack workspace. No Marketplace listing, and no service of ours in between.
 - **It is part of the CMS,** off until a site connects it. An extension would need the right to approve for someone who isn't there.
+- **It comes ready to create:** *Connect* opens Slack with everything filled in, and what is left is to approve it, install it and paste its keys back.
+  Written steps were thought too technical. The maintainer accepted what Slack's terms say of templates.
 - **The first version is notifications and approvals:** this story, `879` to `882` and `885`. Releases made in Slack, and comments answered there, are not in it.
 
 ## To decide
 
-1. Whether the app is described for the administrator, ready to create, or in written steps they follow. Slack's terms are about
-   giving out a template (the proposal, "The Marketplace, or an app of each company's own").
-2. What a channel is shown unless someone changes it: names only, or names and notes.
+1. What a channel is shown unless someone changes it: names only, or names and notes.
 
 ## Plan
 
@@ -35,6 +35,8 @@ Accepted by the maintainer, 2026-12-26, from [the proposal](../../proposals/slac
 
 - [ ] The design is approved.
 - [ ] Someone with Settings connects the site, sees which Slack workspace it is, sends a test message, and takes the connection off, which forgets its keys.
+- [ ] *Connect* opens Slack with the app filled in: nobody types a permission, an address or an event. The screen shows where each key is found, and one
+      that is wrong, or in the other's place, is said as it is pasted.
 - [ ] It works for a site with no public address.
 - [ ] Called by Slack, a request with a wrong signature, or older than five minutes, is refused.
 - [ ] A press or message that Slack sends twice is done once, with several servers too.
