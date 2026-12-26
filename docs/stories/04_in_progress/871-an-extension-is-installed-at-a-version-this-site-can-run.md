@@ -22,12 +22,30 @@ installs `@crombolo/simple-redirects` is given 0.114.0 and refused, though 0.113
 
 ## Acceptance criteria
 
-- [ ] With no version asked for, or a range, the newest stable version whose `@crombolo/crombolo` range admits the running CMS is
+- [x] With no version asked for, or a range, the newest stable version whose `@crombolo/crombolo` range admits the running CMS is
       installed. The same holds for an update, from the back office and the command line, and where the site's host installs it.
-- [ ] The version, permissions and contents shown before agreeing are that version's.
-- [ ] A newer version that needs a later CMS is mentioned as such, and not offered as an update.
-- [ ] Where none fits, it is refused before anything is downloaded, naming the CMS release the newest one needs.
-- [ ] An exact version asked for is taken as it is, and refused if it doesn't fit.
-- [ ] A version that names no CMS range is treated as now.
-- [ ] No new command: `crombolo extension install` and `upgrade` do this.
-- [ ] Covering tests, and release notes.
+- [x] The version, permissions and contents shown before agreeing are that version's.
+- [x] A newer version that needs a later CMS is mentioned as such, and not offered as an update.
+- [x] Where none fits, it is refused before anything is downloaded, naming the CMS release the newest one needs.
+- [x] An exact version asked for is taken as it is, and refused if it doesn't fit.
+- [x] A version that names no CMS range is treated as now.
+- [x] No new command: `crombolo extension install` and `upgrade` do this.
+- [x] Covering tests, and release notes.
+
+## Implementation
+
+- **The fault, seen with the tests' registry:** a version for a later Crombolo was not only chosen but installed and granted, and then
+  not started. `bun add` was given the bare name or the range, so it could also take another version than the one read.
+- **One choice for every way in:** `chooseVersion` in `packages/server/src/extension-install.ts`, used by the Marketplace's list, check
+  and install, the command line, the remote protocol, a site's host and `installExtension`. `docs/bundles.md`, "Which version".
+- **With no version asked for, nothing after the publisher's `latest`** is taken, so a version held back stays so. A trial version is
+  taken only where no stable one will do.
+- **The version read is the version installed:** it is named exactly to `bun add` and to the host. The command line sends the version
+  it read; the back office sends the one on the card; `needsGrant` carries it.
+- **A hosted site chooses for itself** through `extension-offer` in the remote protocol, as this machine knows neither its Crombolo nor
+  its registry. An older site is asked as before, and still takes the latest.
+- **A locked site** reads the version its content site has, so what the command line shows there is what is installed.
+- **`extension upgrade` never goes back,** and with nothing newer changes nothing.
+- **`installExtension`** goes by the site's own copy of Crombolo where the site's folder resolves one, else by its own.
+- **Gaps:** a packed file is installed whatever Crombolo it names, as before. An older hosted site has no such check. No browser test
+  was added; the Marketplace was looked at in a throwaway site.

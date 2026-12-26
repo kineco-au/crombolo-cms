@@ -1666,6 +1666,14 @@ The bundles the environment depends on, managed as its Settings → Extensions d
 - **The audit log** records `Install`, `Uninstall`, `Disable` and `Enable`
   against the bundle, as the back office does.
 
+### Which version it would install (`extension-offer`)
+
+`GET <api>/environments/{id}/extension-offer?name=&version=` answers what an install of that name, at that
+version, range or none, would take (story 871): `{ ok: true, version, permissions, server, content, extensions,
+provenance, newer? }`, or `{ ok: false, message }`. `newer` is `{ version, needs }`, a newer one that needs a later
+Crombolo. It installs nothing, and needs what installing needs. Send its `version` with the install, so
+that what was shown is what is installed.
+
 ### Extension jobs (`extension-jobs`)
 
 Where the site installs through its host (story 824, [`bundles.md`](bundles.md#the-marketplace-through-the-host)), an

@@ -9091,7 +9091,7 @@ crombolo extension upgrade <name> [--accept <accept>] [--version <version>] [--y
 | --- | --- | --- |
 | `name` | string | The installed package name. Required. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
-| `--version` | string | The version to install; the latest otherwise. |
+| `--version` | string | The version to install; the newest the site can run otherwise. |
 | `--yes` | boolean | Go ahead without being asked. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |

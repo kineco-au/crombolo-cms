@@ -11648,7 +11648,7 @@
         {
           "name": "--version",
           "type": "string",
-          "description": "the version to install; the latest otherwise"
+          "description": "the version to install; the newest the site can run otherwise"
         },
         {
           "name": "--yes",

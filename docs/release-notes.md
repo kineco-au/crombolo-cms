@@ -6,6 +6,19 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **An extension is installed at a version this site can run (871).** With no version asked for, or a range, the newest stable
+  version made for the site's own Crombolo is installed or upgraded to: in the Marketplace, by `crombolo extension install` and
+  `upgrade`, and through a site's host. The latest was taken before, whatever it needed. The version, what it asks for and what it
+  adds are that version's, and it is the one installed, even if another is published meanwhile. A newer version that needs a later
+  Crombolo is named, and isn't offered. Where none fits, or an exact version asked for doesn't, it is refused before
+  anything is downloaded, naming the Crombolo it needs. No migration. `docs/bundles.md`, "Which version".
+
+  *Upgrading:* `crombolo extension upgrade` with nothing newer to go to now changes nothing and says so, where it installed the
+  same version again; `crombolo extension install` still does. An extension's own `package.json` names its exact version, not a
+  range. `crombolo extension install --dry-run --profile` asks the site, so it needs signing in to it. For people who
+  host Crombolo: `installExtension` refuses a version that isn't for the site's Crombolo, and the remote protocol has
+  `extension-offer`. An older hosted site still chooses the latest.
+
 ## v0.115.0 — 2026-12-26
 
 Tried beside 0.114.0.

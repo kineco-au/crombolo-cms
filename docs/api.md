@@ -259,7 +259,9 @@ the record's format. Nothing is removed.
 | `INSTALLED_AS_DEPENDENCY` | what the boot says of an extension the site lists as a dependency |
 | `InstallExtensionOptions`, `InstallExtensionResult`, `RecordedExtension`, `ExtensionRecord`, `BundleCodeRoot` | their types |
 
-`installExtension` takes the latest version when none is given, or a packed
+`installExtension` takes the newest version the site's CMS can run when none is
+given, or the newest of a range; an exact one that needs another CMS is refused
+([`bundles.md`](bundles.md#which-version)). It takes a packed
 `.tgz` as `file`, which it keeps in the site's `bundles/`. It checks the
 signature against the site's `CROMBOLO_BUNDLE_SIGNATURES` and
 `CROMBOLO_BUNDLE_SOURCES` unless a `policy` is passed in their place; a

@@ -644,9 +644,9 @@ an install button.
 
 It is fed by a server-side proxy rather than a browser fetch: it works where the
 browser cannot reach npm, keeps the backoffice making same-origin requests only,
-caches briefly, and keeps the keyword in config. A hit is listed only when its
-latest version's manifest validates, and each card says what the bundle adds:
-screens, content, server features. `marketplaceUrl` from
+caches briefly, and keeps the keyword in config. Each card shows the version this
+site can run ([Which version](#which-version)) and what it adds: screens, content,
+server features. A hit is listed only when that version's manifest validates. `marketplaceUrl` from
 `GetPackageConfiguration` stays in the contract and points at that view, so a
 site that wants the Umbraco marketplace back can set it.
 
@@ -669,8 +669,7 @@ Then discovery is invalidated and the next manifest read picks the extension up.
 No restart.
 
 **Only a bundle, and only with its grant** (stories 194, 308). Before `bun add`,
-the install reads the registry's manifest for the version asked for: the exact
-version, the highest a range admits, or the latest.
+the install reads the registry's manifest for [the version it takes](#which-version).
 - A package that is not a valid bundle is refused, so the endpoint never
   installs an arbitrary package. Neither is a site package, nor a version written
   for bundle schema 3.
@@ -682,9 +681,28 @@ version, the highest a range admits, or the latest.
   ([Permissions](#permissions)).
 - After `bun add`, the installed package's own manifest is checked again. A
   version that asks for more than was granted is removed, and the install is
-  refused. This catches a `latest` that moved between the listing and the
-  install. Otherwise the grant is recorded against the version that landed, for
+  refused. Otherwise the grant is recorded against the version that landed, for
   every extension, since a grant is what lets one run (story 309).
+
+### Which version
+
+`chooseVersion` (`server/src/extension-install.ts`, story 871) chooses for every way in: the
+Marketplace, the command line, the remote protocol, a site's host and `installExtension`.
+
+- **None asked for, or a range:** the newest stable version whose
+  `peerDependencies["@crombolo/crombolo"]` admits the running CMS. With none asked for, nothing after the
+  one its publisher marks `latest`, so a version held back stays so. A trial version is taken only where no
+  stable one will do: the one marked `latest`, or one the range itself admits.
+- **An exact version, or another tag's,** is taken as it is, and refused if it isn't for this CMS.
+- **None fits:** refused before anything is downloaded, naming what the newest needs. The Marketplace still
+  lists it, with no Install button.
+- **A newer version that needs a later CMS** is named in the card and by the command line, *2.0.0 needs
+  Crombolo 0.117.0 or later.*, and is never offered as an update. Nor is a version older than the one installed.
+- **A version that names no CMS** is not a valid bundle, and is refused as one.
+- **What is shown is what is installed.** The version read is named exactly to `bun add` or the host, so one
+  published meanwhile is never taken. The back office and the command line send back the version they showed;
+  a refusal with `needsGrant` carries it as `version`.
+- **A packed file** is installed as it is, whatever CMS it names.
 
 The Marketplace asks for the grant in the extension's own card:
 - **Install** opens a panel listing each permission with its reason, and asks
@@ -767,6 +785,8 @@ implementation serves Settings → Extensions, the remote protocol and the CLI
   else. A newer version that asks for more is refused until the script grants
   it, so a script never grants something new without someone changing it.
   `--dry-run` reads the registry and says what would be installed and granted.
+- **On a hosted site, the site chooses the version** (`extension-offer`, story 871), as it knows its own CMS and
+  registry. One from before that chooses when it installs, as it did.
 - **A bundle from a file is kept in the site** (story 245). `extension install
   ./acme-crm-1.2.0.tgz` copies the file, byte for byte, to
   `bundles/<name>-<version>.tgz` (`@acme/crm` 1.2.0 is
