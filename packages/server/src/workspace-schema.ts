@@ -1392,19 +1392,21 @@ export function createWorkspaceSchema(
      * kept. A node behind the database has not taken the latest files yet, so its disk is
      * not brought into the list first (story 558).
      */
-    async snapshot(workspaceId: number): Promise<void> {
+    async snapshot(workspaceId: number, handle: Db = db): Promise<void> {
       const behind = compareStates(boot.nodeState, await currentSchemaState(db)) < 0
-      const kept = behind
-        ? (await new SiteFileRepository(db).currentTree()) !== undefined
-        : await reconcile()
+      // In a transaction the files are read as they are: reconciling writes beside it.
+      const kept =
+        behind || handle !== db
+          ? (await new SiteFileRepository(db).currentTree()) !== undefined
+          : await reconcile()
       if (kept) {
         const listed = await new SiteFileRepository(db).list()
         for (const path of [...listed.keys()])
           if (isDatabaseFile(path) || isWorkflowKey(path)) listed.delete(path)
-        await new WorkspaceFileRepository(db).snapshotListed(workspaceId, listed)
+        await new WorkspaceFileRepository(handle).snapshotListed(workspaceId, listed)
         return
       }
-      await new WorkspaceFileRepository(db).snapshot(workspaceId, await sharedCopied())
+      await new WorkspaceFileRepository(handle).snapshot(workspaceId, await sharedCopied())
     },
 
     /** Builds the workspace's rows the first time it changes its schema. */

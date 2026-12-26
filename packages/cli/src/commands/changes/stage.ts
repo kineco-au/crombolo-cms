@@ -10,7 +10,7 @@ export default class ChangesStage extends BaseCommand {
   static override description = [
     "The site works out what changed since the source's base, what was published from it last, and stages that into the workspace, three ways against Main, to be looked at and published there. It never publishes.",
     'The first staging from a source names its base: --base now for the site as it is, or --base <change key> for the site as that change left it. Nothing is deleted unless --prune.',
-    'Staged again from the same source, it replaces the workspace it was staged into before. With --keep-edits that workspace is updated instead, and what was edited there is kept. Where both changed the same thing, or the workspace is locked, waiting for approval, approved or scheduled, nothing is staged and each conflict is listed.',
+    'Staged again from the same source, it replaces the workspace it was staged into before. With --keep-edits that workspace is updated instead, and what was edited there is kept; one nobody has opened to work in has nothing to keep and is replaced. Where both changed the same thing, or the workspace is waiting for approval, approved or scheduled, or is locked and holds anything else, nothing is staged and each conflict is listed.',
   ].join('\n\n')
   static override examples = [
     '<%= config.bin %> changes stage ./site --into "CI" --source ci/main --base now --profile riverside --env staging',
@@ -58,6 +58,8 @@ export default class ChangesStage extends BaseCommand {
       { name: 'workspace', type: 'string', nullable: true },
       // Story 834: with --keep-edits, whether it opened a workspace, and what kept its edits.
       { name: 'opened', type: 'boolean', nullable: true },
+      // Story 843: whether it replaced one nobody had opened; null from a site before 0.114.0.
+      { name: 'replaced', type: 'boolean', nullable: true },
       { name: 'kept', type: 'array', items: { type: 'object' } },
       { name: 'pages', type: 'array', items: { type: 'object' } },
       { name: 'files', type: 'array', items: { type: 'object' } },
@@ -108,6 +110,7 @@ export default class ChangesStage extends BaseCommand {
       const body = (await answered.json().catch(() => ({}))) as {
         workspace?: string | null
         opened?: boolean
+        replaced?: boolean
         kept?: Array<{ kind: string; key: string; name: string }>
         pages?: Array<{ name: string; action: string }>
         files?: Array<{ path: string; class: string }>
@@ -151,19 +154,26 @@ export default class ChangesStage extends BaseCommand {
         this.say(`  left out: ${(body.leftOut ?? []).join(', ')}`)
       if ((body.conflicts ?? []).length > 0) this.outcome = 'conflicts_found'
       const at = `${flags.into}${body.workspace ? ` (${body.workspace})` : ''}`
-      const would = body.opened ? `it opens ${flags.into}` : `it updates ${flags.into}`
+      const would = body.replaced
+        ? `it replaces ${flags.into}, which nobody has opened`
+        : body.opened
+          ? `it opens ${flags.into}`
+          : `it updates ${flags.into}`
       this.say(
         nothing
           ? '  Nothing was staged.'
           : flags['dry-run']
             ? `  Nothing was staged: without --dry-run ${flags['keep-edits'] ? would : 'it is'}.`
-            : flags['keep-edits'] && !body.opened
-              ? `  updated ${at}`
-              : `  staged into ${at}`,
+            : body.replaced
+              ? `  replaced ${at}, which nobody had opened`
+              : flags['keep-edits'] && !body.opened
+                ? `  updated ${at}`
+                : `  staged into ${at}`,
       )
       return {
         workspace: body.workspace ?? null,
         opened: body.opened ?? null,
+        replaced: body.replaced ?? null,
         kept: body.kept ?? [],
         pages: body.pages ?? [],
         files: body.files ?? [],

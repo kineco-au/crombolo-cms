@@ -123,7 +123,7 @@ import type { MediaFileStore } from './media-files.ts'
 import { groupLackingAt, groupsNotLookedUp, openPageSaid } from './members-remote.ts'
 import type { WorkspaceMerging } from './node-operations.ts'
 import { holdStaged, openStaged, sweepStaged } from './staged-media.ts'
-import { orderShown, stageAgain } from './staging-again.ts'
+import { ordersLeft, stageAgain } from './staging-again.ts'
 import { readUdt, type UdtItem } from './udt.ts'
 import { fileName } from './workspace-marks.ts'
 import { changeFileProblem, MEMBER_TYPE_PLACE, WORKFLOW_PLACE } from './workspace-schema.ts'
@@ -202,6 +202,8 @@ export interface SiteSnapshot {
    * in and the order staging left there; absent before 0.113.0.
    */
   orders?: Record<string, { came: string[]; left: string[] }>
+  /** Story 843: its workspace was opened for it, so held nothing else; absent before 0.114.0. */
+  alone?: true
 }
 
 /** Story 710: a bundle's content as opened with its passphrase: its set, and its media files' bytes. */
@@ -236,6 +238,8 @@ export type SiteStageOutcome =
       workflows: string[]
       /** Story 834: whether it opened a workspace, or changed the one that was there. */
       opened?: boolean
+      /** Story 843: whether it replaced one nobody had opened. */
+      replaced?: boolean
       /** Story 834: nothing was staged, or would be: `conflicts` says why. */
       refused?: boolean
       /** Story 834: the pages and files edited in the workspace, which kept those edits. */
@@ -628,7 +632,8 @@ export interface ChangeTransferOptions {
   media: MediaFileStore
   schema: () =>
     | {
-        snapshot(workspaceId: number): Promise<void>
+        /** In the transaction `handle` is, when given. */
+        snapshot(workspaceId: number, handle?: Db): Promise<void>
         build(workspace: WorkspaceScope, handle?: Db, deleting?: readonly string[]): Promise<void>
         /** Story 399: a file as Main has it now, and every file it has. */
         textNow?(key: string): Promise<string | null>
@@ -1608,11 +1613,12 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
      * Story 730: brought by the link between two workspaces, so never skipped as held; `into`
      * takes it however it stands, and keeps being locked or open to work in. Story 834: `again`,
      * the same for a source staged again, all or nothing in the transaction it is called in.
+     * Story 843: `anew`, all or nothing too, into a workspace it opens in that transaction.
      */
-    linking: boolean | 'again' = false,
+    linking: boolean | 'again' | 'anew' = false,
   ): Promise<StageOutcome> {
-    const again = linking === 'again'
-    const linked = linking !== false
+    const whole = linking === 'again' || linking === 'anew'
+    const linked = linking === true || linking === 'again'
     const changes = new ChangeRepository(db)
     const keys = bundles.map((b) => b.change.key)
     // Story 421: a change staged into this workspace already counts as here, as one held does.
@@ -1728,7 +1734,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           })),
         }
       workspace = await workspaces.open({ name, ownerKey: principal.id, quiet })
-      await options.schema()?.snapshot(workspace.id)
+      await options.schema()?.snapshot(workspace.id, ...(linking === 'anew' ? [db] : []))
     }
     const store = new WorkspaceFileRepository(db)
     /** Story 550: each file as `into` held it before this staging touched it, to put back. */
@@ -1892,7 +1898,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       each.change = change
       // Story 659: held under the workspace's own key; nothing live changes until the merge,
       // and a change staged only to see what it would do holds none.
-      await sweepStaged(db, options.media.store)
+      if (linking !== 'anew') await sweepStaged(db, options.media.store)
       const carried = namedByChange(change)
       if (!quiet)
         for (const [url, file] of media) {
@@ -1937,7 +1943,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         excused: (page) => excused({ page: page.key }),
         accept: (id) => accept.push(id),
         waits: missing.length > 0,
-        whole: again,
+        whole,
       }
       for (let at = 0; at < ordered.length; at++) {
         at += await stageTogether(workspace, await job.together(ordered, at, filing), job, says)
@@ -1960,7 +1966,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           )
         } catch (error) {
           failed = true
-          if (again) log.warning('Staging again stopped: {error}', { error: String(error) })
+          if (whole) log.warning('Staging again stopped: {error}', { error: String(error) })
           // Story 421: a page that cannot be staged is a conflict naming it, never a 500.
           // Story 434: saying which step failed, "here already" only for making it.
           const label = `"${page.after?.name ?? page.before?.name ?? page.key}"`
@@ -1970,7 +1976,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
               ? `${label} is here already under its key, so it could not be made again.`
               : `${label} could not be ${STEP_WORDS[step.at]} here.`,
           )
-          if (again) throw new StagingStopped(conflicts)
+          if (whole) throw new StagingStopped(conflicts)
         }
         await job.staged(page, failed)
       }
@@ -4029,6 +4035,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const keeping = input.keepEdits
       ? await keepingIn(input.source, input.into, principal)
       : undefined
+    const discardable = (w: Workspace) =>
+      principal.isAdmin || w.ownerKey === normaliseUuid(principal.id)
     const again = keeping?.workspace
     if (keeping && again) {
       const outcome = await asChecked(() =>
@@ -4051,6 +4059,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
             return difference({ ...snapshot, files }, prune)
           },
           principal,
+          mayReplace: discardable(again),
           check: input.check === true,
         }),
       )
@@ -4063,7 +4072,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         ok: true,
         ...outcome,
         notes: notes.length > 0 ? notes : undefined,
-        opened: false,
+        opened: outcome.replaced,
         ...told,
       }
     }
@@ -4077,7 +4086,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         ...outcome,
         workspace: undefined,
         ...(notes.length > 0 ? { notes } : {}),
-        ...(keeping ? { opened: true, kept: [] } : {}),
+        ...(keeping ? { opened: true, replaced: false, kept: [] } : {}),
         ...told,
       }
     }
@@ -4087,8 +4096,6 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     // its owner or an administrator.
     const yours = (w: Workspace | undefined) =>
       w && isWorkspaceMember(w, principal.id, principal.groupKeys ?? []) ? w : undefined
-    const discardable = (w: Workspace) =>
-      principal.isAdmin || w.ownerKey === normaliseUuid(principal.id)
     const named = /^[0-9a-f-]{36}$/i.test(input.into)
       ? yours(await workspaces.byKey(input.into))
       : (await workspaces.forUser(principal.id, principal.groupKeys)).find(
@@ -4128,7 +4135,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
               ...remembered,
               change: change.key,
               prune: input.prune === true,
-              orders: await ordersLeft(outcome.workspace, change),
+              orders: await ordersLeft(db, options.repository, outcome.workspace, change),
+              ...(into ? {} : { alone: true as const }),
             } satisfies SiteSnapshot),
       )
     }
@@ -4137,7 +4145,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       ok: true,
       ...outcome,
       ...(notes.length > 0 ? { notes } : {}),
-      ...(keeping ? { opened: outcome.workspace !== undefined, kept: [] } : {}),
+      ...(keeping ? { opened: outcome.workspace !== undefined, replaced: false, kept: [] } : {}),
       ...told,
     }
   }
@@ -4250,20 +4258,6 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           ]
         : []
     return { workspace, besides }
-  }
-
-  /** Story 834: the order the pages it placed are left in, by the page above them. */
-  async function ordersLeft(workspace: Workspace, change: Pick<ChangeBundle, 'pages'>) {
-    const out: NonNullable<SiteSnapshot['orders']> = {}
-    for (const page of change.pages) {
-      const parent = page.parentKey ? normaliseUuid(page.parentKey) : ''
-      if (!page.siblings || out[parent]) continue
-      out[parent] = {
-        came: page.siblings.map(normaliseUuid),
-        left: await orderShown(db, options.repository, parent || null, workspace),
-      }
-    }
-    return out
   }
 
   return {

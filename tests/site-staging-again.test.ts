@@ -4,6 +4,7 @@
  * the source no longer changes goes back to Main's, and one conflict refuses it whole.
  */
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { RemotePermissions, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
@@ -82,6 +83,7 @@ const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
 interface Staged {
   workspace: string | null
   opened?: boolean
+  replaced?: boolean
   refused?: boolean
   kept?: Array<{ kind: string; key: string; name: string }>
   conflicts: Array<{ says: string; page?: string; field?: string; file?: string }>
@@ -920,14 +922,12 @@ describe(`a source staged again, keeping edits (story 834, ${dialectUnderTest})`
     expect(body.conflicts).toHaveLength(1)
   }, 120_000)
 
-  test('a workspace locked, sent for approval, approved or scheduled is refused, saying which', async () => {
+  test('a workspace sent for approval, approved or scheduled is refused, saying which', async () => {
     const s = await site()
     const bytes = s.bundle((c) => c.value(HOME, 'body', 'From CI'))
     const staged = await s.stage(bytes)
     const workspace = staged.body.workspace as string
     const next = s.bundle((c) => c.value(HOME, 'body', 'Next'))
-    expect(says(await refused(s, workspace, next))[0]).toContain('"CI" is locked')
-    await s.editable(workspace)
     const id = await s.idOf(workspace)
     const by = (await s.workspaces.byKey(workspace))?.ownerKey as string
     const goLive = new WorkspaceGoLiveRepository(s.db)
@@ -1176,4 +1176,261 @@ test('a page is placed after the nearest before it that is there, else before th
   expect(placedIn(['a', 'c'], 'b', ['a', 'b', 'c'])).toEqual(['a', 'b', 'c'])
   expect(placedIn(['c'], 'b', ['a', 'b', 'c'])).toEqual(['b', 'c'])
   expect(placedIn(['x'], 'b', ['a', 'b', 'c'])).toBeUndefined()
+})
+
+describe(`a source staged again where nobody has opened its workspace (story 843, ${dialectUnderTest})`, () => {
+  test('it is replaced, as without the option, and stays locked, each time', async () => {
+    const s = await site()
+    const [news, photo] = [key(), await s.image('Photo')]
+    await s.rebase()
+    const one = (c: Checkout) => {
+      c.value(HOME, 'body', 'From CI')
+      c.add(news, 'News')
+      c.files.set(VIEW, view(['// zero', ...LINES]))
+      c.image(photo, key(), 'Banner', 'ci00/banner.png', 'one')
+    }
+    const first = await s.again(s.bundle(one))
+    expect(first.status, JSON.stringify(first.body)).toBe(200)
+    expect(first.body).toMatchObject({ opened: true, replaced: false })
+    const old = first.body.workspace as string
+    // Main has moved on beside what it holds, which a merge into it would refuse.
+    await s.edit(HOME, 'title', 'In Main', undefined, 'en-US')
+
+    const two = (c: Checkout) => {
+      c.value(HOME, 'body', 'From CI again')
+      c.add(news, 'News again')
+    }
+    const before = await s.whole(old)
+    const checked = await s.again(s.bundle(two), '&check=true')
+    expect(checked.status, JSON.stringify(checked.body)).toBe(200)
+    expect(checked.body).toMatchObject({ workspace: null, opened: true, replaced: true, kept: [] })
+    expect(await s.whole(old)).toEqual(before)
+
+    let last = old
+    for (let time = 0; time < 2; time++) {
+      const done = await s.again(s.bundle(two))
+      expect(done.status, JSON.stringify(done.body)).toBe(200)
+      expect(done.body).toMatchObject({ opened: true, replaced: true, kept: [] })
+      const now = done.body.workspace as string
+      expect(now).not.toBe(last)
+      expect(await s.workspaces.byKey(last)).toBeUndefined()
+      expect(await s.heldMedia(last)).toEqual({})
+      expect(await s.workspaces.byKey(now)).toMatchObject({ name: 'CI', stagedAsCame: true })
+      expect(await s.field(HOME, 'body', now)).toBe('From CI again')
+      expect((await s.read(news, now))?.variants[0]?.name).toBe('News again')
+      expect(await s.textOf(now, VIEW)).toBe(view())
+      last = now
+    }
+
+    // Opened, the next is merged, measured from the one that replaced it.
+    await s.editable(last)
+    await s.edit(news, 'title', 'Nyheder', last, 'da-DK')
+    const merged = await updated(
+      s,
+      last,
+      s.bundle((c) => {
+        two(c)
+        c.value(HOME, 'body', 'A third time')
+      }),
+    )
+    expect(merged).toMatchObject({ replaced: false, kept: [{ key: news }] })
+    expect(await s.field(HOME, 'body', last)).toBe('A third time')
+    expect(await s.field(news, 'title', last, 'da-DK')).toBe('Nyheder')
+  }, 120_000)
+
+  test('one opened between the check and the write is never replaced', async () => {
+    const s = await site()
+    const bytes = s.bundle((c) => c.value(HOME, 'body', 'From CI'))
+    const conflicting = s.bundle((c) => {
+      c.value(HOME, 'body', 'Next')
+      c.value(HOME, 'title', 'Theirs', 'en-US')
+    })
+    const workspace = (await s.stage(bytes)).body.workspace as string
+    /** The workspace opened, and edited, once staging again has found it as it came. */
+    const openedMeanwhile = async (edited: string) => {
+      const forUser = WorkspaceRepository.prototype.forUser
+      const outside = AsyncLocalStorage.snapshot()
+      const spy = spyOn(WorkspaceRepository.prototype, 'forUser')
+      spy.mockImplementation(async function (this: WorkspaceRepository, ...args) {
+        const found = await forUser.apply(this, args)
+        spy.mockRestore()
+        expect(found.find((w) => w.key === workspace)?.stagedAsCame).toBe(true)
+        await outside(async () => {
+          await s.editable(workspace)
+          await s.edit(HOME, 'title', edited, workspace, 'en-US')
+        })
+        return found
+      })
+      return spy
+    }
+
+    const spy = await openedMeanwhile('Edited')
+    const merged = await s.again(s.bundle((c) => c.value(HOME, 'body', 'Next')))
+    spy.mockRestore()
+    expect(merged.status, JSON.stringify(merged.body)).toBe(200)
+    expect(merged.body).toMatchObject({
+      workspace,
+      opened: false,
+      replaced: false,
+      kept: [{ key: HOME }],
+    })
+    expect(await s.field(HOME, 'title', workspace, 'en-US')).toBe('Edited')
+    expect(await s.field(HOME, 'body', workspace)).toBe('Next')
+
+    // Locked again, and opened as before: what was edited clashes, and it is refused.
+    const held = await s.workspaces.byKey(workspace)
+    await s.workspaces.setStaged(held?.id as number, held?.stagedChanges ?? [], true)
+    const other = await openedMeanwhile('Mine')
+    const refusedNow = await s.again(conflicting)
+    other.mockRestore()
+    expect(refusedNow.status, JSON.stringify(refusedNow.body)).toBe(409)
+    expect(refusedNow.body).toMatchObject({ workspace: null, refused: true, replaced: false })
+    expect(await s.field(HOME, 'title', workspace, 'en-US')).toBe('Mine')
+  }, 120_000)
+
+  test('one being opened as it is replaced is said to be gone', async () => {
+    const s = await site()
+    const workspace = (await s.stage(s.bundle((c) => c.value(HOME, 'body', 'From CI')))).body
+      .workspace as string
+    const outside = AsyncLocalStorage.snapshot()
+    const discard = WorkspaceRepository.prototype.discard
+    let opening: Promise<Response> | undefined
+    const spy = spyOn(WorkspaceRepository.prototype, 'discard')
+    spy.mockImplementation(async function (this: WorkspaceRepository, ...args) {
+      spy.mockRestore()
+      opening = outside(() => s.send('POST', `${WORKSPACES}/${workspace}/editable`, {}))
+      await discard.apply(this, args)
+    })
+    const done = await s.again(s.bundle((c) => c.value(HOME, 'body', 'Next')))
+    spy.mockRestore()
+    expect(done.body, JSON.stringify(done.body)).toMatchObject({ replaced: true })
+    expect((await opening)?.status).toBe(404)
+    expect(await s.workspaces.byKey(done.body.workspace as string)).toMatchObject({
+      stagedAsCame: true,
+    })
+  }, 60_000)
+
+  test('one that may hold somebody’s work is refused, and left as it was', async () => {
+    const s = await site()
+    const next = s.bundle((c) => c.value(HOME, 'body', 'Next'))
+    const staged = async (into: string) => {
+      const done = await s.stage(
+        s.bundle((c) => c.value(HOME, 'body', 'From CI')),
+        '',
+        undefined,
+        into,
+      )
+      expect(done.status, JSON.stringify(done.body)).toBe(200)
+      return done.body.workspace as string
+    }
+    const locked = async (workspace: string) => says(await refused(s, workspace, next))[0]
+
+    // Sent back by an approver: still locked, with what was decided about it.
+    let workspace = await staged('CI')
+    const requests = new WorkspaceRequestRepository(s.db)
+    const sent = await requests.create({
+      workspaceId: await s.idOf(workspace),
+      sentBy: (await s.workspaces.byKey(workspace))?.ownerKey as string,
+      note: null,
+      publishAt: null,
+      accepted: [],
+    })
+    await requests.finish(sent.id, 'sent-back', 'Not this one')
+    expect(await s.workspaces.byKey(workspace)).toMatchObject({ stagedAsCame: true })
+    expect(await locked(workspace)).toStartWith(
+      '"CI" is locked and was sent for approval before, so nothing was staged.',
+    )
+    expect((await requests.forWorkspace(await s.idOf(workspace)))[0]?.state).toBe('sent-back')
+
+    // Commented on.
+    workspace = await staged('CI')
+    await new PageCommentRepository(s.db).start({
+      nodeId: Number((await (await s.inside(workspace)).nodes.byKey(HOME))?.id),
+      workspaceId: await s.idOf(workspace),
+      author: { key: key(), name: 'Someone' },
+      text: 'Not yet',
+      property: null,
+      languageId: null,
+      told: [],
+    })
+    expect(await locked(workspace)).toStartWith('"CI" is locked and has comments')
+
+    // Staged into one that somebody worked in already, which locked it.
+    workspace = await staged('CI')
+    await s.workspaces.discard(await s.idOf(workspace))
+    const made = await s.ok(await s.send('POST', WORKSPACES, { name: 'CI' }), 201)
+    workspace = ((await made.json()) as { key: string }).key
+    await s.edit(HOME, 'title', 'Mine', workspace, 'en-US')
+    expect(await staged('CI')).toBe(workspace)
+    expect(await s.workspaces.byKey(workspace)).toMatchObject({ stagedAsCame: true })
+    expect(await locked(workspace)).toStartWith('"CI" is locked and holds other changes')
+    expect(await s.field(HOME, 'title', workspace, 'en-US')).toBe('Mine')
+  }, 120_000)
+
+  test('a staging that cannot be made leaves the one before it there', async () => {
+    const s = await site()
+    const workspace = (await s.stage(s.bundle((c) => c.value(HOME, 'body', 'From CI')))).body
+      .workspace as string
+    await refused(
+      s,
+      workspace,
+      s.bundle((c) => {
+        c.value(HOME, 'body', 'Next')
+        c.files.set(TYPE, typeText("\n    broken: { type: 'nothing', name: 'Broken' },"))
+      }),
+    )
+    expect(
+      (await s.workspaces.forUser((await s.workspaces.byKey(workspace))?.ownerKey as string))
+        .length,
+    ).toBe(1)
+  }, 60_000)
+
+  test('one staged before 0.114.0 is replaced where it holds only what was staged', async () => {
+    const s = await site()
+    const older = async (workspace: string) => {
+      const sources = new ChangeSourceRepository(s.db)
+      const id = await s.idOf(workspace)
+      const last = JSON.parse((await sources.stagedIn(id))?.snapshot as string)
+      expect(last.alone).toBe(true)
+      const { alone: _, ...rest } = last
+      await sources.staged(id, 'ci', JSON.stringify(rest))
+    }
+    const news = key()
+    const one = (c: Checkout) => {
+      c.value(HOME, 'body', 'From CI')
+      c.add(news, 'News')
+    }
+    const next = s.bundle((c) => {
+      one(c)
+      c.value(HOME, 'body', 'Next')
+    })
+    const workspace = (await s.stage(s.bundle(one))).body.workspace as string
+    await older(workspace)
+    const done = await s.again(next)
+    expect(done.body, JSON.stringify(done.body)).toMatchObject({ replaced: true })
+    const now = done.body.workspace as string
+    await older(now)
+    await s.write(now, VIEW, view(['// mine', ...LINES]))
+    expect(says(await refused(s, now, next))[0]).toContain('holds other changes')
+  }, 60_000)
+
+  test('someone who shares it and does not own it can’t replace it', async () => {
+    const s = await site()
+    const workspace = (await s.stage(s.bundle((c) => c.value(HOME, 'body', 'From CI')))).body
+      .workspace as string
+    const groups = new UserGroupRepository(s.db)
+    const editors = await groups.byAlias('editor')
+    await groups.save({
+      ...(editors as NonNullable<typeof editors>),
+      permissions: [...(editors?.permissions ?? []), RemotePermissions.ApplyChanges],
+    })
+    const member = await signInAsGroup(s.h, 'editor')
+    const { id } = await member.json<{ id: string }>(`${V1}/user/current`)
+    await s.workspaces.addMember(await s.idOf(workspace), id)
+    const next = s.bundle((c) => c.value(HOME, 'body', 'Next'))
+    const answered = await s.again(next, '', await member.bearer())
+    expect(answered.status, JSON.stringify(answered.body)).toBe(409)
+    expect(says(answered.body)[0]).toStartWith('"CI" is locked, so nothing was staged.')
+    expect(await s.field(HOME, 'body', workspace)).toBe('From CI')
+  }, 60_000)
 })

@@ -500,6 +500,7 @@ describe('workspaces from the command line', () => {
     interface Answer {
       workspace: string | null
       opened: boolean | null
+      replaced: boolean | null
       kept: Array<{ name: string }>
       conflicts: Array<{ says: string; field?: string }>
     }
@@ -526,13 +527,26 @@ describe('workspaces from the command line', () => {
     )
     const first = packed('first')
     const opened = answer(stage(siteF, first, '--base', 'now', '--keep-edits', '-o', 'json'))
-    expect(opened).toMatchObject({ opened: true, kept: [] })
-    const workspace = opened.workspace as string
+    expect(opened).toMatchObject({ opened: true, replaced: false, kept: [] })
 
-    // As it came, it is locked: said, and nothing is staged.
-    const locked = stage(siteF, first, '--base', 'now', '--keep-edits')
-    expect(locked.code, locked.all).toBe(CONFLICTS)
-    expect(locked.all).toContain('"CI 834" is locked, so nothing was staged.')
+    // Story 843: nobody has opened it, so it is replaced, and says so.
+    const over = [first, '--base', 'now', '--keep-edits'] as const
+    const would = stage(siteF, ...over, '--dry-run')
+    expect(would.code, would.all).toBe(0)
+    expect(would.out).toContain('it replaces CI 834, which nobody has opened.')
+    const said = stage(siteF, ...over)
+    expect(said.code, said.all).toBe(0)
+    expect(said.out).toContain('replaced CI 834 (')
+    expect(
+      answer(stage(siteE, ...over, '--profile', 'f', '--dry-run', '-o', 'json')),
+    ).toMatchObject({
+      workspace: null,
+      replaced: true,
+    })
+    const replaced = answer(stage(siteE, ...over, '--profile', 'f', '-o', 'json'))
+    expect(replaced).toMatchObject({ opened: true, replaced: true, kept: [] })
+    const workspace = replaced.workspace as string
+    expect(workspace).not.toBe(opened.workspace)
     const db = await connect({ dialect: 'sqlite', file: join(siteF, 'site.sqlite') })
     try {
       const workspaces = new WorkspaceRepository(db)
@@ -561,7 +575,7 @@ describe('workspaces from the command line', () => {
     expect(title('/About')).toBe('One')
     // By its profile, from another site's folder.
     const there = answer(stage(siteE, second, ...again, '--profile', 'f', '-o', 'json'))
-    expect(there).toMatchObject({ workspace, opened: false, conflicts: [] })
+    expect(there).toMatchObject({ workspace, opened: false, replaced: false, conflicts: [] })
     expect(there.kept.map((k) => k.name)).toEqual(['Home'])
     expect([title('/About'), title('/Home')]).toEqual(['Two', 'Edited'])
     const here = stage(siteF, second, ...again)

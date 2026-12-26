@@ -73,6 +73,7 @@ import {
   type Workspace,
   WorkspaceFileRepository,
   type WorkspaceGoLive,
+  WorkspaceGoLiveRepository,
   WorkspaceRefusedError,
   WorkspaceRepository,
 } from '@crombolo/data'
@@ -4377,8 +4378,18 @@ export function createWorkspacesApi(
         if (!found.stagedChanges)
           return refused('It holds no staged change: it is one to work in.', 409)
         if (!mayApply(principal)) return refused(APPLY_REFUSED, 403)
-        if (found.stagedReadOnly) await workspaces.setStaged(found.id, found.stagedChanges, false)
-        return json(viewOf((await workspaces.byKey(found.key)) ?? found, principal, 0, mayApply))
+        // Story 843: in a transaction, so never while its source replaces it, which it then has.
+        const now = await db.transaction(async (tx) => {
+          const held = new WorkspaceRepository(tx)
+          await new WorkspaceGoLiveRepository(tx).locked(found.id)
+          const one = await held.byId(found.id)
+          if (one?.state === 'open' && one.stagedReadOnly)
+            await held.setStaged(one.id, one.stagedChanges, false)
+          return held.byId(found.id)
+        })
+        return now
+          ? json(viewOf(now, principal, 0, mayApply))
+          : refused('There is no such workspace.', 404)
       }),
     ),
     write(

@@ -22,6 +22,7 @@ import {
   WorkspaceFileRepository,
   WorkspaceGoLiveRepository,
   WorkspaceRepository,
+  WorkspaceRequestRepository,
 } from '@crombolo/data'
 import type { ChangeBundle, ChangeBundlePage, ChangePageState } from '@crombolo/transfer'
 import {
@@ -55,7 +56,7 @@ import {
   reconcile,
   SCHEDULE,
 } from './linked-state.ts'
-import { holdStaged, openStaged, stagedKey, stagedKeys } from './staged-media.ts'
+import { holdStaged, openStaged, stagedKey, stagedKeys, sweepStaged } from './staged-media.ts'
 import { createEnds } from './workspace-end.ts'
 import { STAGED_WHOLE, sentWords } from './workspaces.ts'
 
@@ -76,8 +77,13 @@ export interface AgainInput {
   /** What a snapshot changes, measured from the same base. */
   difference(snapshot: SiteSnapshot, prune: boolean): Difference
   principal: Principal
+  /** Whether the person may discard the workspace, to replace one nobody opened. */
+  mayReplace: boolean
   check: boolean
 }
+
+/** What staging again did: merged into the workspace, or replaced one nobody had opened. */
+type Again = StageOutcome & { kept: KeptEdit[]; replaced: boolean }
 
 /** Something edited in the workspace since the source was staged there. */
 interface Edit {
@@ -167,6 +173,41 @@ export async function orderShown(
     .map((n) => n.key)
 }
 
+/** The order the pages a change placed are left in, by the page above them. */
+export async function ordersLeft(
+  db: Db,
+  repository: ChangeTransferOptions['repository'],
+  workspace: Workspace,
+  change: Pick<ChangeBundle, 'pages'>,
+) {
+  const out: NonNullable<SiteSnapshot['orders']> = {}
+  for (const page of change.pages) {
+    const parent = page.parentKey ? normaliseUuid(page.parentKey) : ''
+    if (!page.siblings || out[parent]) continue
+    out[parent] = {
+      came: page.siblings.map(normaliseUuid),
+      left: await orderShown(db, repository, parent || null, workspace),
+    }
+  }
+  return out
+}
+
+const OTHER_CHANGES = 'holds other changes'
+
+/** What a workspace nobody opened holds beside what `source` staged there: someone's work, or nothing. */
+async function heldBeside(
+  db: Db,
+  workspace: Workspace,
+  source: string,
+): Promise<string | undefined> {
+  const last = await new ChangeSourceRepository(db).stagedIn(workspace.id)
+  if (last?.source !== source || workspace.stagedChanges?.length !== 1) return OTHER_CHANGES
+  if ((await new WorkspaceRequestRepository(db).forWorkspace(workspace.id, 1)).length > 0)
+    return 'was sent for approval before'
+  if ((await new PageCommentRepository(db).countsIn(workspace.id)).size > 0) return 'has comments'
+  return workspace.release ? 'is in a release' : undefined
+}
+
 /** The keys in one order that the other has too. */
 const shared = (keys: readonly string[], other: readonly string[]) => {
   const there = new Set(other)
@@ -176,7 +217,7 @@ const shared = (keys: readonly string[], other: readonly string[]) => {
 export async function stageAgain(
   options: ChangeTransferOptions,
   input: AgainInput,
-): Promise<StageOutcome & { kept: KeptEdit[] }> {
+): Promise<Again> {
   const { media } = input
   const refusal = (conflicts: ChangeConflict[]) => ({
     workspace: undefined,
@@ -184,9 +225,10 @@ export async function stageAgain(
     refused: true,
     conflicts: conflicts.map((c) => ({ ...c, change: input.change.key })),
     kept: [],
+    replaced: false,
   })
   const store = options.media.store
-  let done: (StageOutcome & { kept: KeptEdit[] }) | undefined
+  let done: Again | undefined
   let replacing: Array<[key: string, bytes: Uint8Array]> = []
   let held: string[] = []
   const letGo = async () => {
@@ -203,6 +245,11 @@ export async function stageAgain(
             if (input.check) {
               done = staged
               throw new Undone()
+            }
+            if (staged.replaced) {
+              const { delta: _, ...outcome } = staged
+              done = outcome
+              return
             }
             // A file under a key the workspace lacks is held before the commit, one it has after,
             // but every one is read before: a file changed since the check undoes it all.
@@ -232,13 +279,16 @@ export async function stageAgain(
       ),
     )
   } catch (error) {
-    if (error instanceof StagingStopped) return refusal(error.conflicts)
     if (error instanceof Undone && done) return { ...done, workspace: undefined }
     await letGo()
+    // What a workspace that was not opened after all holds staged.
+    if (input.workspace.stagedAsCame) await sweepStaged(options.db, store)
+    if (error instanceof StagingStopped) return refusal(error.conflicts)
     throw error
   }
+  if (done?.replaced) await sweepStaged(options.db, store)
   for (const [key, bytes] of replacing) await holdStaged(store, input.workspace.key, key, bytes)
-  return done as StageOutcome & { kept: KeptEdit[] }
+  return done as Again
 }
 
 /** The staging itself, in the transaction `db` is: it throws `StagingStopped` to undo it. */
@@ -246,7 +296,7 @@ async function stageOn(
   options: ChangeTransferOptions,
   db: Db,
   input: AgainInput,
-): Promise<StageOutcome & { kept: KeptEdit[]; delta: Difference }> {
+): Promise<Again & { delta: Difference }> {
   const { source, change, prune } = input
   const workspaces = new WorkspaceRepository(db)
   const files = new WorkspaceFileRepository(db)
@@ -269,13 +319,18 @@ async function stageOn(
     return stop([
       { item: 'workspace', says: `${sentWords(workspace)}, so nothing was staged into it.` },
     ])
-  if (workspace.stagedAsCame)
-    return stop([
+  const locked = (and = '') =>
+    stop([
       {
         item: 'workspace',
-        says: `"${workspace.name}" is locked, so nothing was staged. ${STAGED_WHOLE}`,
+        says: `"${workspace.name}" is locked${and}, so nothing was staged. ${STAGED_WHOLE}`,
       },
     ])
+  if (workspace.stagedAsCame) {
+    if (!input.mayReplace) return locked()
+    const holds = await heldBeside(db, workspace, source)
+    if (holds) return locked(` and ${holds}`)
+  }
 
   const inTx = { ...options, db }
   const transfer = createChangeTransfer(inTx)
@@ -409,6 +464,11 @@ async function stageOn(
   }
 
   const edits = editsOf(own, asked)
+  if (workspace.stagedAsCame) {
+    // One staged before 0.114.0 does not say whether it held work already.
+    if (!before?.alone && edits.length > 0) return locked(` and ${OTHER_CHANGES}`)
+    return replaced(workspace)
+  }
   const pending = await workspaces.pending(workspace.id)
   const nodes = pagesOf('document', workspace).nodes
 
@@ -662,7 +722,44 @@ async function stageOn(
     workspace: (await workspaces.byId(workspace.id)) as Workspace,
     ...(notes.length > 0 ? { notes } : { notes: undefined }),
     kept: [...kept.values()],
+    replaced: false,
     delta,
+  }
+
+  /** Story 843: one nobody opened is discarded, and the source staged into a new one in its place. */
+  async function replaced(old: Workspace): Promise<Again & { delta: Difference }> {
+    const { principal, check, media } = input
+    await workspaces.discard(old.id, principal.id, { quiet: check })
+    const outcome = await transfer.stage(
+      [{ change, media }],
+      principal,
+      undefined,
+      check,
+      false,
+      false,
+      'anew',
+    )
+    if (outcome.refused || !outcome.workspace) return stop(outcome.conflicts)
+    const { id } = outcome.workspace
+    await workspaces.rename(id, old.name)
+    await sources.staged(
+      id,
+      source,
+      JSON.stringify({
+        ...input.came,
+        change: normaliseUuid(change.key),
+        prune,
+        orders: await ordersLeft(db, options.repository, outcome.workspace, change),
+        alone: true,
+      } satisfies SiteSnapshot),
+    )
+    return {
+      ...outcome,
+      workspace: (await workspaces.byId(id)) as Workspace,
+      kept: [],
+      replaced: true,
+      delta: { files: [], pages: [] },
+    }
   }
 
   /** A page put live or taken down in the workspace, whole or by language. */
