@@ -836,6 +836,57 @@ export async function runConformance(options: ConformanceOptions): Promise<Confo
     },
   )
 
+  await check(
+    'media-transfer: files listed and given, one already held not given again, an import asked and nothing made',
+    async () => {
+      const capabilities = (state.discovery?.capabilities as string[] | undefined) ?? []
+      if (!capabilities.includes('media-transfer') || !state.may?.mediaLibrary) return 'skip'
+      const env = `environments/${state.environment}`
+      const listed = await api(`${env}/media-files?take=5`)
+      assert(listed.status === 200, `the list answered ${listed.status}`)
+      const page = (await listed.json()) as { items?: Json[]; total?: unknown }
+      assert(Array.isArray(page.items), 'items is missing')
+      assert(typeof page.total === 'number', 'total is missing')
+      const missing = await api(`${env}/media-files/${crypto.randomUUID()}`)
+      assert(missing.status === 404, `an unknown item answered ${missing.status}`)
+      assert(isProblem(missing), 'not application/problem+json')
+      const first = (page.items ?? []).find(
+        (item) => ((item.files as Json[] | undefined) ?? []).length > 0,
+      )
+      const file = (first?.files as Json[] | undefined)?.[0]
+      if (first && file) {
+        const query = new URLSearchParams(file.culture ? { culture: String(file.culture) } : {})
+        const given = await api(`${env}/media-files/${first.key}?${query}`)
+        // A file the store has lost is said to be missing.
+        if (given.status !== 404) {
+          assert(given.status === 200, `a file answered ${given.status}`)
+          const bytes = new Uint8Array(await given.arrayBuffer())
+          assert(
+            given.headers.get('crombolo-file-size') === String(bytes.length),
+            'crombolo-file-size is not the size given',
+          )
+          query.set('size', String(bytes.length))
+          query.set('sha256', new Bun.CryptoHasher('sha256').update(bytes).digest('hex'))
+          const again = await api(`${env}/media-files/${first.key}?${query}`)
+          assert(again.status === 204, `a file already held answered ${again.status}`)
+        }
+      }
+      const post = (path: string, body: Json) =>
+        api(`${env}/${path}`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        })
+      const wrong = await post('media-import/file', { name: 'conformance.txt' })
+      // A site that takes no changes refuses it first.
+      if (wrong.status === 403 && ((await wrong.json()) as Json).code === 'access-level') return
+      assert(wrong.status === 400, `a file not described answered ${wrong.status}`)
+      assert(isProblem(wrong), 'not application/problem+json')
+      const climbing = await post('media-import/folder', { name: '../up', dryRun: true })
+      assert(climbing.status === 400, `a name with a path in it answered ${climbing.status}`)
+    },
+  )
+
   await check('media-access: who may see an item reads back, with its summary', async () => {
     const capabilities = (state.discovery?.capabilities as string[] | undefined) ?? []
     if (!capabilities.includes('media-access') || !state.may?.mediaLibrary) return 'skip'
