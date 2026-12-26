@@ -903,7 +903,7 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
     if (elsewhere) {
       // Story 444: another site holds the members; this one keeps none.
       deps.memberGroups = createRemoteMemberGroupPort(elsewhere.client, {
-        renames: rulesFollowRenames(options.db, () => operations?.documents),
+        renames: rulesFollowRenames(options.db, () => options.cache?.invalidate()),
         onChange: () => elsewhere.forgetGroups(),
       })
       deps.members = createRemoteMemberPort(elsewhere.client, { validate: ownMembers.validate })

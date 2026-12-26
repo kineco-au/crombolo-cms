@@ -151,6 +151,7 @@ import { logger } from './logging.ts'
 import { MediaFileStore } from './media-files.ts'
 import { mediaStoreFromEnvironment } from './media-store.ts'
 import { unknownClaimProperties } from './member-claims.ts'
+import { liveGroupsFollowed } from './member-group-names.ts'
 import { membersSourceFor } from './members-remote.ts'
 import { createNodeOperations } from './node-operations.ts'
 import { OutboundRefused, pinnedFetch } from './outbound-address.ts'
@@ -1486,7 +1487,12 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     )
   // Story 545: one client for the live site, which holds the members and their groups (444).
   const liveSite = liveSiteFor(config)
-  const membersSource = membersSourceFor(config, { client: liveSite?.client })
+  const membersSource = membersSourceFor(config, {
+    client: liveSite?.client,
+    onGroups: liveGroupsFollowed(db, (error) =>
+      log.warning('The live site’s renamed member groups were not followed: {error}', { error }),
+    ),
+  })
   const noGroups = membersSource ? [] : await unknownMemberGroups(db, config.members?.groups)
   if (noGroups.length > 0)
     throw new Error(

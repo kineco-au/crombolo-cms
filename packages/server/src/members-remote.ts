@@ -20,12 +20,12 @@ import {
   type Principal,
   type SaveMember,
 } from '@crombolo/api-management/domain'
-import { type DocumentOperations, systemActor } from '@crombolo/content'
 import { normaliseUuid, type Page, problemDetails, problemResponse } from '@crombolo/core'
 import { type AuditActor, type Db, PublicAccessRepository } from '@crombolo/data'
 import { type CromboloConfig, namedLiveSite } from './config.ts'
 import type { DeliveryMemberSecurity } from './delivery-members.ts'
 import type { MemberAuth } from './member-auth.ts'
+import { followLiveRename, type GroupRename } from './member-group-names.ts'
 import type { MemberLinkOutcome } from './member-links.ts'
 import { REMOTE_DISCOVERY_PATH } from './site-public.ts'
 
@@ -168,6 +168,8 @@ export interface MembersClient {
    * route, or its discovery where it has none; never throws for an answer it gives.
    */
   status(): Promise<LiveSiteOutcome>
+  /** Whether the other site offers a capability; false, too, while it can't be asked. */
+  offers(capability: string): Promise<boolean>
   /** Story 547: notes how many entries wait there, as a call other than `status` learned it. */
   heardToReview(count: number): void
   /** The same client, sharing its token and what it has heard, saying things in other words. */
@@ -450,6 +452,11 @@ export function createMembersClient(options: MembersClientOptions): MembersClien
       if (Number.isInteger(count) && count >= 0) toReview = count
     },
     speaking,
+    offers: (capability) =>
+      offering(capability, words).then(
+        (site) => site.capabilities.has(capability),
+        () => false,
+      ),
     async remote(capability, method, path, call = {}) {
       const site = await offering(capability, words)
       if (!site.capabilities.has(capability))
@@ -564,6 +571,9 @@ export type RemoteResetLink = { sent: boolean; link?: string } | { refused: 'pro
 
 /** Story 542: a call to the routes the other site keeps its members for this one under. */
 export const MEMBERS_HELD = 'members-held'
+
+/** Story 850: offered beside it where a group renamed there keeps what that site's rules open. */
+export const MEMBER_GROUPS_FOLLOWED = 'member-groups-followed'
 const membersHeld =
   (client: MembersClient) =>
   (method: string, path: string, options?: CallOptions): Promise<Response> =>
@@ -731,7 +741,7 @@ export interface NamedGroup {
 
 /** What a rename here does to this site's own rules, after the other site has answered. */
 export interface GroupRenames {
-  renamed(from: string, to: string, principal: Principal | undefined): Promise<void>
+  renamed(group: { key: string } & GroupRename): Promise<void>
 }
 
 /** The member group port over the other site. A rename rewrites this site's rules naming the group. */
@@ -794,7 +804,7 @@ export function createRemoteMemberGroupPort(
       if (await duplicate(response)) return 'duplicate-name'
       if (!response.ok) return refusedRead(response)
       options.onChange?.()
-      if (before.name !== name) await options.renames?.renamed(before.name, name, principal)
+      if (before.name !== name) await options.renames?.renamed({ key, from: before.name, to: name })
       return 'ok'
     },
     async remove(key, principal): Promise<MemberGroupStatus> {
@@ -814,35 +824,12 @@ export async function pagesNamingGroup(db: Db, name: string): Promise<number> {
   return (await new PublicAccessRepository(db).namingGroup(name)).length
 }
 
-/**
- * Rewrites this site's rules naming a group the other site renamed, through the
- * document operations, so the next change carries them as any rule change.
- */
-export function rulesFollowRenames(
-  db: Db,
-  documents: () => DocumentOperations | undefined,
-): GroupRenames {
+/** What this site names the group in, renamed with it. */
+export function rulesFollowRenames(db: Db, onChange?: () => void): GroupRenames {
   return {
-    async renamed(from, to, principal) {
-      const operations = documents()
-      if (!operations) return
-      const actor = systemActor('Member group renamed', {
-        source: 'request',
-        ...(principal ? { user: { id: principal.id, name: principal.name } } : {}),
-        note: `the member group "${from}" renamed to "${to}"`,
-      })
-      for (const entry of await new PublicAccessRepository(db).namingGroup(from))
-        await operations.setPublicAccess(
-          actor,
-          entry.nodeKey,
-          {
-            loginDocumentKey: entry.loginNodeKey,
-            errorDocumentKey: entry.errorNodeKey,
-            memberGroupNames: entry.memberGroupNames.map((group) => (group === from ? to : group)),
-            memberUserNames: entry.memberUserNames,
-          },
-          'set',
-        )
+    async renamed({ key, from, to }) {
+      await followLiveRename(db, key, { from, to })
+      onChange?.()
     },
   }
 }
@@ -900,7 +887,7 @@ export interface MembersSource {
 
 export function createMembersSource(
   client: MembersClient,
-  options: { now?: () => number } = {},
+  options: { now?: () => number; onGroups?: ((groups: NamedGroup[]) => void) | undefined } = {},
 ): MembersSource {
   const now = options.now ?? Date.now
   let kept: { groups: NamedGroup[]; until: number } | undefined
@@ -940,6 +927,7 @@ export function createMembersSource(
       if (kept && kept.until > now()) return kept.groups
       const groups = await all()
       kept = { groups, until: now() + GROUPS_FOR_MS }
+      options.onGroups?.(groups)
       return groups
     },
     forgetGroups() {
@@ -954,7 +942,12 @@ export function createMembersSource(
  */
 export function membersSourceFor(
   config: Pick<CromboloConfig, 'liveSite'>,
-  options: { fetch?: typeof fetch; client?: MembersClient } = {},
+  options: {
+    fetch?: typeof fetch
+    client?: MembersClient
+    /** Story 850: told of its groups each time they are listed. */
+    onGroups?: (groups: NamedGroup[]) => void
+  } = {},
 ): MembersSource | undefined {
   const live = namedLiveSite(config)
   if (!live) return undefined
@@ -966,6 +959,7 @@ export function membersSourceFor(
         fetch: options.fetch,
         timeoutMs: live.timeoutMs,
       }),
+    { onGroups: options.onGroups },
   )
 }
 
@@ -1053,6 +1047,7 @@ export function createMembersSourceApi(
             name: group.name,
             pages: await pagesNamingGroup(db, group.name),
             rewritten: Boolean(source),
+            ...(source ? { followed: await source.client.offers(MEMBER_GROUPS_FOLLOWED) } : {}),
           },
           { headers: noStore },
         )

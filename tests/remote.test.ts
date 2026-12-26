@@ -285,6 +285,8 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'public-access-workspaces',
         // Story 542: members, for a site whose members this one holds.
         'members-held',
+        // Story 850: a group renamed there keeps what that site's rules open.
+        'member-groups-followed',
         // Stories 477, 479: a members file and a users file to and from it.
         'members-file',
         'users-file',

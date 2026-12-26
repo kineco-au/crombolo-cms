@@ -17,7 +17,7 @@ import type { Db } from '@crombolo/data'
 import { recordAudit } from './adapters/audit.ts'
 import type { MemberPorts } from './member-admin.ts'
 import { linkMembersByProperty } from './member-links.ts'
-import { MEMBERS_HELD } from './members-remote.ts'
+import { MEMBER_GROUPS_FOLLOWED, MEMBERS_HELD } from './members-remote.ts'
 import type { RemoteContext } from './remote-context.ts'
 import { any, type Gate, type Params, routeTable } from './route-table.ts'
 
@@ -313,7 +313,7 @@ export function createMembersHeldRoutes(options: MembersHeldOptions) {
   ])
 
   return {
-    capabilities: [MEMBERS_HELD],
+    capabilities: [MEMBERS_HELD, MEMBER_GROUPS_FOLLOWED],
 
     routes,
 

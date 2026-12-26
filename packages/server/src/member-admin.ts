@@ -50,6 +50,7 @@ import {
   type MembersSource,
   MembersSourceError,
   membersSourceFor,
+  rulesFollowRenames,
 } from './members-remote.ts'
 import {
   type SchemaLookup,
@@ -157,6 +158,7 @@ export async function siteMemberPorts(
       ...shared,
       members: createRemoteMemberPort(source.client, { validate: own.validate }),
       groups: createRemoteMemberGroupPort(source.client, {
+        renames: rulesFollowRenames(db),
         onChange: () => source.forgetGroups(),
       }),
       memberLookup: remoteMemberLookup(source),

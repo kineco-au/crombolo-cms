@@ -1,4 +1,5 @@
 /** Everything kept that names a member group follows its new name (story 850). docs/data-model.md, "Public access". */
+import { AsyncLocalStorage } from 'node:async_hooks'
 import type { MemberGroupStatus } from '@crombolo/api-management/domain'
 import { previewWorkspaceMerge, valueHash } from '@crombolo/content'
 import { normaliseUuid, ObjectTypes } from '@crombolo/core'
@@ -227,9 +228,11 @@ async function renameForSignIn(tx: Db, now: Renamer): Promise<void> {
     .where('key', 'like', 'crombolo:identity-provider:member:%')
     .execute()) {
     if (!row.value) continue
-    const held = JSON.parse(row.value) as {
-      groupMap?: Record<string, string>
-      defaultGroups?: string[]
+    let held: { groupMap?: Record<string, string>; defaultGroups?: string[] }
+    try {
+      held = JSON.parse(row.value)
+    } catch {
+      continue
     }
     const value = JSON.stringify({
       ...held,
@@ -390,6 +393,18 @@ export async function followLiveGroups(
     await writeKeyValue(tx, LIVE_GROUPS, listed)
     return renames.length > 0
   })
+}
+
+/**
+ * Follows the live site's groups each time they are listed, beside the request that listed them
+ * and outside any transaction of its own.
+ */
+export function liveGroupsFollowed(
+  db: Db,
+  failed: (error: unknown) => void,
+): (groups: ReadonlyArray<{ key: string; name: string }>) => void {
+  const outside = AsyncLocalStorage.snapshot()
+  return (groups) => outside(() => void followLiveGroups(db, groups).catch(failed))
 }
 
 /** A group of the live site's renamed from here. */

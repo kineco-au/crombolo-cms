@@ -1,10 +1,10 @@
 /**
  * Story 444: a site whose members another site holds. The Members section says where
  * they are kept. Renaming a member group first warns how many of this site's pages have
- * rules naming it: those rules are rewritten here, and reach the other site with the next
- * change. While that site isn't answering, the live side's one page stands in for the
- * section (story 545, `live-site-away.js`). docs/configuration.md, "Members held by
- * another site".
+ * rules naming it, where that site is on a release before 0.115.0, which leaves its own
+ * rules as they were. While that site isn't answering, the live side's one page stands in
+ * for the section (story 545, `live-site-away.js`). docs/configuration.md, "Members held
+ * by another site".
  */
 import { callerOf } from './api.js'
 

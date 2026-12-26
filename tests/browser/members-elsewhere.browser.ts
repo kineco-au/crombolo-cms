@@ -138,7 +138,7 @@ test('the Members section lists and changes the members another site holds', asy
     .toBe(`${name} renamed`)
 })
 
-test('renaming a member group warns how many pages’ rules name it, then renames it there', async ({
+test('renaming a member group renames it there, and the pages here that name it follow (850)', async ({
   page,
 }) => {
   await signIn(page)
@@ -175,9 +175,6 @@ test('renaming a member group warns how many pages’ rules name it, then rename
   await settle(page)
   await page.locator('umb-workspace-header-name-editable uui-input input').fill(`${groupName} plus`)
   await page.getByRole('button', { name: 'Save', exact: true }).click()
-  const warning = page.locator('umb-confirm-modal')
-  await expect(warning).toContainText(`1 page here has a rule naming "${groupName}"`)
-  await warning.getByRole('button', { name: 'Rename anyway' }).click()
   await settle(page)
   await expect
     .poll(async () => (await (await page.request.get(`${API}/member-group/${group}`)).json()).name)
