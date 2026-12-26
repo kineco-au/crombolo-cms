@@ -66,7 +66,7 @@ reply box under each item, one on the send screen, and one thread for the whole 
 
 How it works is in [`comments.md`](../../comments.md#a-rejections-thread-story-849).
 
-- **Built:** migration 176 lets a comment thread be on any item of a workspace. `page-comments.ts` holds its rules, and
+- **Built:** migration 174 lets a comment thread be on any item of a workspace. `page-comments.ts` holds its rules, and
   `workspace-requests.ts` starts, closes and opens it as an item is marked, sent or undone. The routes are
   `comments/workspace`, offered as `workspace-comments`. In the back office, `comments-count.js` is an item's count or
   *Comment*, and the Comments panel lists a workspace's threads where no page is open.

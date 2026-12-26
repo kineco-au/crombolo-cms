@@ -750,6 +750,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `834` | A site bundle staged again keeps edits made in its workspace | should | L | done | — |
 | `833` | Whoever may publish a change may undo it | should | L | done | — |
 | `842` | An approver accepts what a workspace takes away (0.114.0) | must | M | done | 832 |
+| `849` | A rejection is a conversation (0.114.0) | should | M | done | 675, 842 |
 
 
 ### Epic T — Types and templates

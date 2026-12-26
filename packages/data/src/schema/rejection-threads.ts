@@ -1,5 +1,5 @@
 /**
- * Migration 176 — a rejection's thread (story 849): a thread may be on any item of a workspace
+ * Migration 174 — a rejection's thread (story 849): a thread may be on any item of a workspace
  * sent for approval, one an item, with `node_id` 0 where the item is no page; a mark names the
  * comment its note is. Each note made before starts its item's thread.
  * docs/comments.md, "A rejection's thread".
@@ -10,7 +10,7 @@ import { threadNotes } from '../rejection-notes.ts'
 import { schemaOps } from '../schema-ops.ts'
 import { STATE_TABLE_NAMES } from './table-names.ts'
 
-export const STATE_REJECTION_THREADS = '{2f7c4e91-0176-4a3d-b8e5-90c16d5a0176}'
+export const STATE_REJECTION_THREADS = '{2f7c4e91-0174-4a3d-b8e5-90c16d5a0174}'
 
 export const rejectionThreadsMigration: Migration = {
   from: STATE_TABLE_NAMES,

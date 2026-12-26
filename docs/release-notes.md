@@ -67,7 +67,7 @@ point at `docs/stories/`.
   workspace is as it was. `crombolo workspace comments` lists a workspace's comments and `crombolo workspace comment` answers a
   rejection, here and with `--profile`; `crombolo approvals mark --reject --note` starts one. `docs/comments.md`, "A
   rejection's thread".
-- **Migration 176** (`AddRejectionThreads`) only adds: `item_kind`, `item_key` and `item_name` on `page_comment_thread`, and
+- **Migration 174** (`AddRejectionThreads`) only adds: `item_kind`, `item_key` and `item_name` on `page_comment_thread`, and
   `comment_id` on `workspace_mark`. Each note already on a rejection becomes the first comment of its thread, by whoever made
   it, when they made it.
 

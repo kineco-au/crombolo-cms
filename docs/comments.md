@@ -110,7 +110,7 @@ Umbraco's *History* and *Links* boxes are not shown: the History tab takes the f
 - Migration 143 (`AddMergedComments`) gives `page_comment_thread` a `change_id`: the publish's
   run that kept it. `keepMergedComments` stamps it as the publish records its change, and the
   page-wide routes leave such threads out; `mergedOf` reads them.
-- Migration 176 (`AddRejectionThreads`) lets a thread be on any item: `item_kind`, `item_key` and `item_name`, unique
+- Migration 174 (`AddRejectionThreads`) lets a thread be on any item: `item_kind`, `item_key` and `item_name`, unique
   in a workspace, with `node_id` 0 where the item is no page. It starts the thread of each note made before, by
   whoever made it, when they made it. A server of the release before may still write one beside this one: `threadNotes`
   (`packages/data/src/rejection-notes.ts`) starts its thread as the workspace's comments are next read.
