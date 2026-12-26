@@ -1,3 +1,5 @@
+import type { UmbLitElement } from '@umbraco-cms/backoffice/lit-element';
+
 /**
  * Crombolo's seams in the back office: the places Crombolo's plugin plugs in
  * behaviour of its own, set at start-up. Each is optional, and unset leaves
@@ -61,6 +63,11 @@ export interface UmbCromboloSides {
 }
 
 export interface UmbCromboloHooks {
+	/**
+	 * The fields of the content type being edited that whoever is looking may not change, by their ids,
+	 * and why: shown read only on its Design tab. Told again as either changes.
+	 */
+	keptPropertyTypes?(host: UmbLitElement, tell: (uniques: ReadonlySet<string>, why: string) => void): void;
 	/** The two sides, where the site names its live site. Unset, every section is this site's. */
 	sides?: UmbCromboloSides;
 	/** How much waits in a section on a side, shown on its tab above 0. Announced by `crombolo:section-counts`. */

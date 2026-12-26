@@ -10,6 +10,7 @@ import { UMB_EDIT_PROPERTY_TYPE_WORKSPACE_PATH_PATTERN } from '@umbraco-cms/back
 import type { UUIInputEvent } from '@umbraco-cms/backoffice/external/uui';
 import type { UmbInputWithAliasElement } from '@umbraco-cms/backoffice/components';
 import { umbBindToValidation } from '@umbraco-cms/backoffice/validation';
+import { umbCromboloHooks } from '@umbraco-cms/backoffice/extension-registry';
 
 /**
  *  @element umb-content-type-design-editor-property
@@ -94,6 +95,21 @@ export class UmbContentTypeDesignEditorPropertyElement extends UmbLitElement {
 	@state()
 	private _dataTypeName?: string;
 
+	/** The fields kept from whoever is looking, and why (`umbCromboloHooks.keptPropertyTypes`). */
+	@state()
+	private _kept?: { uniques: ReadonlySet<string>; why: string };
+
+	constructor() {
+		super();
+		umbCromboloHooks.keptPropertyTypes?.(this, (uniques, why) => {
+			this._kept = { uniques, why };
+		});
+	}
+
+	#keptBecause(): string | undefined {
+		return this._property && this._kept?.uniques.has(this._property.unique) ? this._kept.why : undefined;
+	}
+
 	async #checkInherited() {
 		if (this._propertyStructureHelper && this._property) {
 			// We can first match with something if we have a name [NL]
@@ -163,7 +179,9 @@ export class UmbContentTypeDesignEditorPropertyElement extends UmbLitElement {
 
 	override render() {
 		// TODO: Only show alias on label if user has access to DocumentType within settings: [NL]
-		return this._inherited || this.readonly ? this.#renderReadOnlyProperty() : this.#renderEditableProperty();
+		return this._inherited || this.readonly || this.#keptBecause()
+			? this.#renderReadOnlyProperty()
+			: this.#renderEditableProperty();
 	}
 
 	#renderReadOnlyProperty() {
@@ -179,6 +197,7 @@ export class UmbContentTypeDesignEditorPropertyElement extends UmbLitElement {
 				</div>
 				<div id="editor">
 					${this.#renderPropertyName()} ${this.#renderPropertyTags()}
+					${this.#keptBecause() ? html`<p class="kept">${this.#keptBecause()}</p>` : nothing}
 					${this._inherited
 						? html`<uui-tag look="default" class="inherited">
 								<uui-icon name="icon-merge"></uui-icon>
@@ -484,6 +503,13 @@ export class UmbContentTypeDesignEditorPropertyElement extends UmbLitElement {
 				position: absolute;
 				top: var(--uui-size-space-2);
 				right: var(--uui-size-space-2);
+			}
+
+			.kept {
+				position: absolute;
+				top: var(--uui-size-space-3);
+				right: var(--uui-size-space-4);
+				font-size: var(--uui-type-small-size);
 			}
 
 			.types {
