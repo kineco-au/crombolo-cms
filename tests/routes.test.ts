@@ -272,13 +272,13 @@ describe("a route's signal once it has answered (story 224)", () => {
 
   test('ends when the answer is read, and lets go of what a listener held', async () => {
     let seen: AbortSignal | undefined
-    let held: WeakRef<object> | undefined
+    const held: Array<WeakRef<object>> = []
     const { call } = pipeline([
       route('/listens', {
         GET: (_r, { signal }) => {
           seen = signal
           const big = { payload: new Array(10_000).fill('x') }
-          held = new WeakRef(big)
+          held.push(new WeakRef(big))
           // Never removed, as a cancellable job or a stream reader leaves it.
           signal.addEventListener('abort', () => void big.payload.length)
           return ok('done')
@@ -290,12 +290,16 @@ describe("a route's signal once it has answered (story 224)", () => {
     expect(await response.json()).toBe('done')
     expect(seen?.aborted).toBe(true)
     expect(String(seen?.reason?.message)).toBe(ANSWERED)
+    // A collection may keep any one of them a while; a leak keeps them all.
+    for (let i = 0; i < 19; i++) await (await call('/listens')).json()
     seen = undefined
-    for (let i = 0; i < 5 && held?.deref(); i++) {
+    const kept = () => held.filter((ref) => ref.deref()).length
+    for (let i = 0; i < 5 && kept() > 5; i++) {
       Bun.gc(true)
       await Bun.sleep(10)
     }
-    expect(held?.deref()).toBeUndefined()
+    expect(held.length).toBe(20)
+    expect(kept()).toBeLessThanOrEqual(5)
   })
 
   test('a streamed body that reads from the signal is read to its end before the signal ends', async () => {
