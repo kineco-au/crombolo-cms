@@ -6,12 +6,12 @@ import {
   fileAddress,
   ObjectTypes,
 } from '@crombolo/core'
-import { blocksNameLanguage } from '../block-languages.ts'
+import { blocksNameLanguage, withoutBlockLanguage } from '../block-languages.ts'
 import type { Db } from '../database.ts'
 import { fromDbBool } from '../dialect.ts'
 import { inChunks } from '../read-ahead.ts'
 import { WORKSPACE_DICTIONARY, WorkspaceFileRepository } from './workspace-files.ts'
-import { stagedOf, WorkspaceRepository } from './workspaces.ts'
+import { type StagedChange, stagedOf, WorkspaceRepository } from './workspaces.ts'
 
 const PAGES: readonly string[] = [
   ObjectTypes.Document,
@@ -337,6 +337,44 @@ export const dictionaryWithout = (text: string, isoCode: string): string =>
     })
     .join('\n')
 
+export const entriesWithout = <T extends { culture: string | null }>(
+  entries: readonly T[],
+  iso: string,
+) => entries.filter((entry) => !sameIso(entry.culture, iso))
+
+/** Whether a field of a page, as a merge names it, is one language's: its name or a value. */
+const fieldIn = (field: string, iso: string) =>
+  sameIso(field.startsWith('@name:') ? field.slice('@name:'.length) : field.split('|')[1], iso)
+
+/** What a change staged from another site keeps beside its items, without one language. Pure. */
+export function stagedWithout(change: StagedChange, iso: string): StagedChange {
+  return {
+    ...change,
+    ...(change.schedules
+      ? {
+          schedules: change.schedules.map((page) => ({
+            ...page,
+            entries: entriesWithout(page.entries, iso),
+          })),
+        }
+      : {}),
+    ...(change.bases
+      ? {
+          bases: Object.fromEntries(
+            Object.entries(change.bases).map(([page, fields]) => [
+              page,
+              Object.fromEntries(
+                Object.entries(fields).flatMap(([field, value]) =>
+                  fieldIn(field, iso) ? [] : [[field, withoutBlockLanguage(value, iso)]],
+                ),
+              ),
+            ]),
+          ),
+        }
+      : {}),
+  }
+}
+
 /** The open workspaces sent for approval or scheduled that hold anything in a language. */
 export async function languageHeldBy(
   db: Db,
@@ -397,8 +435,8 @@ export async function languageHeldBy(
       .where('id', '=', id)
       .executeTakeFirst()
     for (const change of stagedOf(row?.staged_changes).stagedChanges ?? [])
-      for (const page of change.schedules ?? [])
-        if (page.entries.some((entry) => sameIso(entry.culture, language.isoCode))) held.add(id)
+      if (JSON.stringify(stagedWithout(change, language.isoCode)) !== JSON.stringify(change))
+        held.add(id)
   }
   return sent
     .filter((w) => held.has(w.id))

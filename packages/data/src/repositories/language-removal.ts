@@ -10,13 +10,16 @@ import { ApprovalRepository } from './approvals.ts'
 import {
   BY_LANGUAGE,
   dictionaryWithout,
+  entriesWithout,
   type LanguageHoldings,
   sameIso,
   sharedBlockRows,
+  stagedWithout,
 } from './language-use.ts'
 import { dropLanguageComments } from './page-comments.ts'
 import { WORKSPACE_DICTIONARY, WorkspaceFileRepository } from './workspace-files.ts'
-import { type StagedChange, stagedOf, WorkspaceRepository } from './workspaces.ts'
+import type { MainThen } from './workspace-go-live.ts'
+import { stagedOf, WorkspaceRepository } from './workspaces.ts'
 
 interface Gone {
   id: number
@@ -126,8 +129,10 @@ async function dropFromBlocks(tx: Db, language: Gone): Promise<number[]> {
   return rows.map((row) => Number(row.node_id))
 }
 
-const entriesWithout = <T extends { culture: string | null }>(entries: readonly T[], iso: string) =>
-  entries.filter((entry) => !sameIso(entry.culture, iso))
+const scheduleWithout = (text: string, iso: string): string | null => {
+  const kept = entriesWithout(JSON.parse(text) as Array<{ culture: string | null }>, iso)
+  return kept.length > 0 ? JSON.stringify(kept) : null
+}
 
 /** What open workspaces keep outside their items: schedules, staged changes and their dictionary. */
 async function dropFromWorkspaces(tx: Db, language: Gone): Promise<void> {
@@ -156,10 +161,11 @@ async function dropFromWorkspaces(tx: Db, language: Gone): Promise<void> {
     const { stagedChanges, stagedReadOnly } = stagedOf(row.staged_changes)
     const changes = stagedChanges?.map((change) => stagedWithout(change, iso))
     const set = {
-      ...(changes && JSON.stringify(changes) !== JSON.stringify(stagedChanges)
+      // One sent holds nothing of it, or it would have refused the delete: it stays as approved.
+      ...(changes && !sent.has(id) && JSON.stringify(changes) !== JSON.stringify(stagedChanges)
         ? { staged_changes: JSON.stringify({ readOnly: stagedReadOnly, changes }) }
         : {}),
-      ...(row.go_live_main ? { go_live_main: mainWithout(row.go_live_main, iso) } : {}),
+      ...(row.go_live_main ? { go_live_main: mainWithout(row.go_live_main, language) } : {}),
     }
     if (Object.keys(set).length > 0)
       await tx.q.updateTable('workspace').set(set).where('id', '=', id).execute()
@@ -172,22 +178,17 @@ async function dropFromWorkspaces(tx: Db, language: Gone): Promise<void> {
   }
 }
 
-function stagedWithout(change: StagedChange, iso: string): StagedChange {
-  if (!change.schedules) return change
-  return {
-    ...change,
-    schedules: change.schedules.map((page) => ({
-      ...page,
-      entries: entriesWithout(page.entries, iso),
-    })),
-  }
-}
-
 /** Main as a scheduled workspace rests on it: the language going is no reason to hold it back. */
-function mainWithout(text: string, iso: string): string {
-  const main = JSON.parse(text) as { items?: Record<string, { cultures?: string[] }> }
-  for (const item of Object.values(main.items ?? {}))
-    if (item.cultures) item.cultures = item.cultures.filter((c) => !sameIso(c, iso))
+function mainWithout(text: string, language: Gone): string {
+  const main = JSON.parse(text) as MainThen
+  for (const item of Object.values(main.items ?? {})) {
+    if (item.cultures) item.cultures = item.cultures.filter((c) => !sameIso(c, language.isoCode))
+    if (!item.schedule) continue
+    const times = (JSON.parse(item.schedule) as Array<[number | null, ...unknown[]]>).filter(
+      ([id]) => id !== language.id,
+    )
+    item.schedule = times.length > 0 ? JSON.stringify(times) : null
+  }
   return JSON.stringify(main)
 }
 
@@ -209,7 +210,7 @@ async function dropWaiting(tx: Db, language: Gone): Promise<void> {
   const approvals = new ApprovalRepository(tx)
   for (const row of await tx.q
     .selectFrom('approval_request')
-    .select(['id', 'cultures'])
+    .select(['id', 'cultures', 'schedule'])
     .where('state', 'in', ['waiting', 'scheduled'])
     .where('cultures', 'is not', null)
     .execute()) {
@@ -220,7 +221,10 @@ async function dropWaiting(tx: Db, language: Gone): Promise<void> {
     else
       await tx.q
         .updateTable('approval_request')
-        .set({ cultures: JSON.stringify(kept) })
+        .set({
+          cultures: JSON.stringify(kept),
+          ...(row.schedule ? { schedule: scheduleWithout(row.schedule, language.isoCode) } : {}),
+        })
         .where('id', '=', Number(row.id))
         .execute()
   }
