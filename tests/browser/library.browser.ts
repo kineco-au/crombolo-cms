@@ -6,7 +6,7 @@
  * a type there only when it is an element type allowed in the Library, which
  * `apps/site`'s `quote.type.ts` is.
  */
-import { BLOCK_ONLY_ELEMENT_TYPE, expect, signIn, test } from './fixtures.ts'
+import { BLOCK_ONLY_ELEMENT_TYPE, expect, signIn, test, workspaceSwitch } from './fixtures.ts'
 
 test('Create offers the site element types, not just Folder, and one saves and publishes', async ({
   page,
@@ -53,6 +53,36 @@ test('Create offers the site element types, not just Folder, and one saves and p
   await expect(page.locator('uui-toast-notification').filter({ hasText: /publish/i })).toBeVisible()
   // It lands in the Library tree, which is the thing that was empty before.
   await expect(page.locator('umb-menu-item-tree-default').filter({ hasText: NAME })).toBeVisible()
+})
+
+test('in a workspace Create offers no Folder, which Main alone takes (story 906)', async ({
+  page,
+}) => {
+  await signIn(page)
+  const workspaces = '/crombolo/crombolo/api/workspaces'
+  const opened = await page.request.post(workspaces, { data: { name: 'Library shelves' } })
+  expect(opened.status()).toBe(201)
+  const { key } = (await opened.json()) as { key: string }
+  try {
+    await page.goto('/crombolo/section/content/library')
+    await workspaceSwitch(page).click()
+    await page
+      .locator('crombolo-workspace-switch')
+      .getByRole('menuitem', { name: /Library shelves/ })
+      .click()
+    await expect(workspaceSwitch(page)).toContainText('Library shelves', { timeout: 30_000 })
+    const dialog = page.locator('umb-element-create-options-modal')
+    await expect(async () => {
+      await page
+        .getByRole('button', { name: /Create item for Elements/i })
+        .click({ force: true, timeout: 2_000 })
+      await expect(dialog).toBeVisible({ timeout: 2_000 })
+    }).toPass({ timeout: 15_000 })
+    await expect(dialog).toContainText('Quote')
+    await expect(dialog).not.toContainText('Folder')
+  } finally {
+    await page.request.delete(`${workspaces}/${key}`)
+  }
 })
 
 test('the workspace hints that an element type is not in the Library until that flag is on', async ({
