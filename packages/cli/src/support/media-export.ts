@@ -225,6 +225,8 @@ async function writeWhole(
     return got
   } catch (error) {
     sink.destroy()
+    // Until it is closed it may still be being made, and would be there after its removal.
+    if (!sink.closed) await new Promise<void>((done) => sink.once('close', () => done()))
     await rm(part, { force: true })
     throw error
   }
