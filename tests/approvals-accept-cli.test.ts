@@ -1,0 +1,281 @@
+/**
+ * Story 842 from the command line: a workspace that takes a field away is sent without
+ * accepting it, and `approvals show`, `mark` and `approve --accept` list and accept it, in the
+ * site's own folder and with `--profile`, in words and in JSON.
+ */
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { ContentTypeRepository, UserGroupRepository } from '@crombolo/data'
+import { CliError, ERROR_KINDS } from '../packages/cli/src/errors.ts'
+import { itemsAccepted } from '../packages/cli/src/support/accept.ts'
+import { losingLines } from '../packages/cli/src/support/losses.ts'
+import type { WorkSite } from '../packages/cli/src/support/work-site.ts'
+import { needsLosses } from '../packages/cli/src/support/workspace-requests.ts'
+import { commandBeside } from './support/command.ts'
+import { ADMIN, BACKOFFICE, type Harness, signInAsGroup, V1 } from './support/harness.ts'
+import {
+  keepSignIn,
+  type LocalSite,
+  localSite,
+  serveSite,
+  sessionFor,
+} from './support/local-site.ts'
+import { writeFiles } from './support/schema-files.ts'
+
+const API = `${BACKOFFICE}/crombolo/api`
+const LEGAL = 'legal@example.com'
+const SUMMARY = 'property-retired:policy.summary'
+
+const type = (alias: string, name: string) =>
+  `import { pageType, textstring } from '@crombolo/crombolo/schema'
+
+export const ${alias} = pageType({
+  name: '${name}',
+  allowAtRoot: true,
+  properties: {
+    title: { type: textstring, name: 'Title' },
+    summary: { type: textstring, name: 'Summary' },
+  },
+})
+`
+
+const WORKFLOW = `import { workflow } from '@crombolo/crombolo/schema'
+import { policy } from '../../components/content-types/policy.type.ts'
+
+export const policySignOff = workflow({
+  name: 'Policy sign-off',
+  appliesTo: { contentTypes: [policy] },
+  publishersMaySkip: true,
+  stages: [{ alias: 'legal', name: 'Legal', approvers: ['legal'], sendBack: 'editor' }],
+})
+`
+
+describe('what a workspace takes away, from the command line (story 842)', () => {
+  let here: LocalSite
+  let h: Harness
+  let listening: ReturnType<typeof Bun.serve>
+  let pages: string[]
+  let typeKey: string
+
+  beforeAll(async () => {
+    here = localSite('approvals-accept-cli')
+    writeFiles(here.dir, {
+      'components/content-types/policy.type.ts': type('policy', 'Policy'),
+      'components/workflows/policySignOff.ts': WORKFLOW,
+    })
+    h = await serveSite(
+      here,
+      {
+        workspaces: true,
+        schemaWritable: true,
+        remote: {
+          enabled: true,
+          environment: 'production',
+          protected: false,
+          approvals: false,
+          maxUploadBytes: 1024 ** 2,
+          access: 'content',
+        },
+      },
+      { asBefore669: true },
+    )
+    listening = Bun.serve({ port: 0, fetch: (request) => h.server.fetch(request) })
+    mkdirSync(join(here.dir, 'elsewhere'))
+    writeFileSync(
+      join(here.dir, 'profiles'),
+      `[prod]\nurl = "http://localhost:${listening.port}"\n`,
+    )
+    const groups = new UserGroupRepository(h.server.db)
+    const writer = (await groups.byAlias('writer')) as NonNullable<
+      Awaited<ReturnType<typeof groups.byAlias>>
+    >
+    await groups.save({
+      ...writer,
+      key: crypto.randomUUID(),
+      alias: 'legal',
+      name: 'legal',
+      sections: [...writer.sections, 'approvals'],
+    })
+    await signInAsGroup(h, 'legal', LEGAL)
+    typeKey = (await new ContentTypeRepository(h.server.db).byAlias('policy'))?.key as string
+    pages = []
+    for (const name of ['One', 'Two', 'Three']) {
+      const made = await h.post(`${V1}/document`, {
+        documentType: { id: typeKey },
+        template: null,
+        parent: null,
+        values: [{ alias: 'summary', culture: null, segment: null, value: name }],
+        variants: [{ culture: null, segment: null, name }],
+      })
+      expect(made.status, await made.clone().text()).toBe(201)
+      const key = made.headers.get('umb-generated-resource') as string
+      pages.push(key)
+      if (name === 'Three') continue
+      const published = await h.put(`${V1}/document/${key}/publish`, {
+        publishSchedules: [{ culture: null }],
+      })
+      expect(published.status, await published.clone().text()).toBe(200)
+    }
+  }, 60_000)
+  afterAll(async () => {
+    await listening?.stop(true)
+    await h?.db.close()
+    rmSync(here.dir, { recursive: true, force: true })
+  })
+
+  /** A workspace that changes One and takes the summary from every policy. */
+  const taking = async (name: string) => {
+    const opened = await h.post(`${API}/workspaces`, { name })
+    const { key } = (await opened.json()) as { key: string }
+    const save = async (path: string, change: (own: Record<string, unknown>) => unknown) => {
+      const headers = { 'content-type': 'application/json', 'crombolo-workspace': key }
+      const own = (await (await h.call(path, { method: 'GET', headers })).json()) as Record<
+        string,
+        unknown
+      >
+      const saved = await h.call(path, {
+        method: 'PUT',
+        headers,
+        body: JSON.stringify(change(own)),
+      })
+      expect(saved.status, await saved.clone().text()).toBe(200)
+    }
+    await save(`${V1}/document/${pages[0]}`, () => ({
+      template: null,
+      values: [{ alias: 'title', culture: null, segment: null, value: name }],
+      variants: [{ culture: null, segment: null, name: 'One' }],
+    }))
+    await save(`${V1}/document-type/${typeKey}`, (own) => ({
+      ...own,
+      properties: (own.properties as Array<{ alias: string }>).filter((p) => p.alias !== 'summary'),
+    }))
+  }
+
+  // Not waited for in step: the server a profile reaches is in this process.
+  const inFolder = async (login: string, ...args: string[]) => {
+    await keepSignIn(here, await sessionFor(here, login))
+    return commandBeside(args, {
+      cwd: here.dir,
+      env: here.env({ CROMBOLO_WORKSPACES: 'true', CROMBOLO_CLI_ACCESS: 'sign-in' }),
+    })
+  }
+  const byProfile = async (login: string, ...args: string[]) =>
+    commandBeside([...args, '--profile', 'prod'], {
+      cwd: join(here.dir, 'elsewhere'),
+      env: {
+        ...process.env,
+        CROMBOLO_PROFILES_FILE: join(here.dir, 'profiles'),
+        CROMBOLO_TOKEN: (await sessionFor(here, login)).accessToken,
+      },
+    })
+
+  for (const [where, run, name] of [
+    ["in the site's own folder", inFolder, 'Tidy here'],
+    ['with --profile', byProfile, 'Tidy there'],
+  ] as const)
+    test(`it is sent, listed and accepted ${where}`, async () => {
+      await taking(name)
+      const json = async (login: string, ...args: string[]) => {
+        const done = await run(login, ...args, '-o', 'json')
+        expect(done.code, done.out + done.err).toBe(0)
+        return JSON.parse(done.out)
+      }
+      const LOST = '3 pages lose their summary, 1 edited'
+      const losing = {
+        total: 3,
+        hidden: 0,
+        items: [
+          { name: 'One', does: 'edited', was: null },
+          { name: 'Two', does: null, was: null },
+          { name: 'Three', does: null, was: 'never-published' },
+        ],
+      }
+
+      const checked = await run(ADMIN.username, 'workspace', 'send', name, '--dry-run')
+      expect(checked.code, checked.out + checked.err).toBe(0)
+      expect(checked.out).toContain('For an approver to accept')
+      expect(checked.out).toContain(`Summary removed from Policy  ${LOST}`)
+      expect(checked.out).toContain('One  Edited')
+      expect(checked.out).toContain('Three  Never published')
+      const sent = await json(ADMIN.username, 'workspace', 'send', name)
+      expect(sent).toMatchObject({
+        state: 'waiting',
+        toAccept: [{ id: SUMMARY, loses: LOST, accepted: null, losing }],
+      })
+
+      const shown = await run(LEGAL, 'approvals', 'show', name)
+      expect(shown.code, shown.out + shown.err).toBe(0)
+      expect(shown.out).toContain('To accept  1 still to accept')
+      expect(shown.out).toContain('One  Edited')
+      expect(await json(LEGAL, 'approvals', 'show', name)).toMatchObject({
+        stillToAccept: 1,
+        toAccept: [{ id: SUMMARY, title: 'Summary removed from Policy', losing }],
+      })
+
+      const refused = await run(LEGAL, 'approvals', 'approve', name)
+      expect(refused.code).toBe(ERROR_KINDS.conflict.exitCode)
+      expect(refused.err).toContain('1 still to accept')
+      expect(refused.err).toContain(SUMMARY)
+      const asJson = await run(LEGAL, 'approvals', 'approve', name, '-o', 'json')
+      const { error } = JSON.parse(asJson.err.trim().split('\n').at(-1) as string) as {
+        error: { message: string; details: string[] }
+      }
+      expect(error.message).toContain('1 still to accept')
+      expect(error.details.join()).toContain(`Accept "${SUMMARY}"`)
+
+      expect(await json(LEGAL, 'approvals', 'mark', name, SUMMARY, '--reject')).toMatchObject({
+        rejected: 1,
+        toAccept: [{ mine: 'rejected' }],
+      })
+      const marked = await run(LEGAL, 'approvals', 'mark', name, SUMMARY, '--accept')
+      expect(marked.out).toContain('Accepted by')
+      if (where === 'with --profile') {
+        const done = await run(LEGAL, 'approvals', 'approve', name)
+        expect(done.code, done.out + done.err).toBe(0)
+        expect(done.out).toContain('approved and published')
+        return
+      }
+      // Taken back, and accepted as it is approved; the other test publishes the same change.
+      const back = await run(LEGAL, 'approvals', 'send-back', name)
+      expect(back.code, back.err).toBe(0)
+      const again = await taking('Again').then(() =>
+        json(ADMIN.username, 'workspace', 'send', 'Again'),
+      )
+      expect(again.state).toBe('waiting')
+      expect(
+        await json(
+          LEGAL,
+          'approvals',
+          'approve',
+          'Again',
+          '--accept',
+          'property-retired',
+          '--hold',
+        ),
+      ).toMatchObject({ state: 'approved' })
+    }, 60_000)
+
+  test('a site that does not know it refuses, and --accept scheduled still means what it did', () => {
+    expect(itemsAccepted(['scheduled', SUMMARY])).toEqual([SUMMARY])
+    expect(itemsAccepted(undefined)).toEqual([])
+    const site = (offers: boolean) => ({ site: 'prod', offers: () => offers }) as never as WorkSite
+    expect(() => needsLosses(site(false))).toThrow(CliError)
+    expect(() => needsLosses(site(true))).not.toThrow()
+  })
+
+  test('a long list is cut short, and pages that may not be opened are counted', () => {
+    const items = Array.from({ length: 30 }, (_, n) => ({
+      key: String(n),
+      name: `Page ${n}`,
+      where: ['Home', 'Menus'],
+      does: n === 0 ? ('taken-down' as const) : null,
+      was: n === 1 ? ('in-recycle-bin' as const) : null,
+    }))
+    const lines = losingLines({ total: 34, hidden: 4, items }, '')
+    expect(lines).toHaveLength(22)
+    expect(lines[0]).toBe('Page 0  Home › Menus  Taken down')
+    expect(lines[1]).toBe('Page 1  Home › Menus  In the recycle bin')
+    expect(lines.slice(-2)).toEqual(['10 more', '4 you can’t open'])
+  })
+})

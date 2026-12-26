@@ -4367,7 +4367,7 @@ crombolo approvals approve <workspace> [--accept <accept>] [--profile <profile>]
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `workspace` | string | The workspace sent for approval, by its name or key. Required. |
-| `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
+| `--accept` | string[] | Something it takes away, by its id or kind, or scheduled: go ahead with a change in the way of a scheduled workspace; repeatable. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 | `--workflow` | string | The workflow you decide it in, where you may decide several. |
@@ -4380,6 +4380,7 @@ For example:
 ```
 crombolo approvals approve "Spring sale"
 crombolo approvals approve "Spring sale" --hold
+crombolo approvals approve "Spring sale" --accept property-retired:article.subtitle
 crombolo approvals approve "Spring sale" --workflow "Legal review" --note "Looks right"
 ```
 
@@ -4448,7 +4449,7 @@ crombolo approvals mark <workspace> <item> [--profile <profile>] [--env <env>] [
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `workspace` | string | The workspace sent for approval, by its name or key. Required. |
-| `item` | string | The item, by its name or key. Required. |
+| `item` | string | The item, by its name or key, or something to accept, by its id or title. Required. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 | `--accept` | boolean | Accept it. |
@@ -4460,6 +4461,7 @@ For example:
 
 ```
 crombolo approvals mark "Spring campaign" "Summer opening hours" --accept
+crombolo approvals mark "Spring campaign" property-retired:article.subtitle --accept
 crombolo approvals mark "Spring campaign" "Our story" --reject --note "The opening year is 1987."
 ```
 
@@ -4481,6 +4483,21 @@ crombolo approvals mark "Spring campaign" "Our story" --reject --note "The openi
 - `groups` (array of object)
 - `uncovered` (array of object)
 - `rejected` (integer)
+- `toAccept` (array of object)
+  - `id` (string)
+  - `kind` (string)
+  - `says` (string)
+  - `title` (string)
+  - `loses` (string)
+  - `does` (object)
+  - `losing` (object)
+  - `pages` (integer)
+  - `livePages` (integer)
+  - `media` (integer)
+  - `members` (integer)
+  - `libraryItems` (integer)
+  - `liveLibraryItems` (integer)
+- `stillToAccept` (integer)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
 
@@ -4556,6 +4573,21 @@ crombolo approvals show "Spring campaign" -o json
 - `groups` (array of object)
 - `uncovered` (array of object)
 - `rejected` (integer)
+- `toAccept` (array of object)
+  - `id` (string)
+  - `kind` (string)
+  - `says` (string)
+  - `title` (string)
+  - `loses` (string)
+  - `does` (object)
+  - `losing` (object)
+  - `pages` (integer)
+  - `livePages` (integer)
+  - `media` (integer)
+  - `members` (integer)
+  - `libraryItems` (integer)
+  - `liveLibraryItems` (integer)
+- `stillToAccept` (integer)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
 
@@ -9378,6 +9410,10 @@ crombolo workspace publish "Recall notice" --without-approval --reason "Product 
   - `id` (string)
   - `kind` (string)
   - `says` (string)
+  - `title` (string)
+  - `loses` (string)
+  - `does` (object)
+  - `losing` (object)
   - `pages` (integer)
   - `livePages` (integer)
   - `media` (integer)
@@ -9700,6 +9736,20 @@ crombolo workspace send "Spring sale" --without-approval "Editorial review"
 - `approvedAt` (string)
 - `passedAt` (string)
 - `workflows` (array of object)
+- `toAccept` (array of object)
+  - `id` (string)
+  - `kind` (string)
+  - `says` (string)
+  - `title` (string)
+  - `loses` (string)
+  - `does` (object)
+  - `losing` (object)
+  - `pages` (integer)
+  - `livePages` (integer)
+  - `media` (integer)
+  - `members` (integer)
+  - `libraryItems` (integer)
+  - `liveLibraryItems` (integer)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
 
@@ -9781,6 +9831,10 @@ crombolo workspace status "Spring sale"
   - `id` (string)
   - `kind` (string)
   - `says` (string)
+  - `title` (string)
+  - `loses` (string)
+  - `does` (object)
+  - `losing` (object)
   - `pages` (integer)
   - `livePages` (integer)
   - `media` (integer)

@@ -1214,9 +1214,8 @@
         },
         {
           "name": "--accept",
-          "type": "string",
-          "enum": ["scheduled"],
-          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+          "type": "string[]",
+          "description": "something it takes away, by its id or kind, or scheduled: go ahead with a change in the way of a scheduled workspace; repeatable"
         },
         {
           "name": "--profile",
@@ -1457,6 +1456,83 @@
           "name": "rejected",
           "type": "integer",
           "description": "items rejected at a stage you decide"
+        },
+        {
+          "name": "toAccept",
+          "type": "array",
+          "description": "what publishing it takes away (story 842), each with accepted and rejected (by, at, note), and was, what it was when it was accepted",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "id",
+                "type": "string"
+              },
+              {
+                "name": "kind",
+                "type": "string"
+              },
+              {
+                "name": "says",
+                "type": "string"
+              },
+              {
+                "name": "title",
+                "type": "string",
+                "description": "what goes, in a few words (story 842)"
+              },
+              {
+                "name": "loses",
+                "type": "string",
+                "description": "how many pages lose it, and what the workspace does to them"
+              },
+              {
+                "name": "does",
+                "type": "object",
+                "description": "of those items, by kind, how many it makes, edits, deletes, moves or takes down"
+              },
+              {
+                "name": "losing",
+                "type": "object",
+                "description": "the pages: total, hidden (those you may not open), and items, each with key, name, where, does and was"
+              },
+              {
+                "name": "pages",
+                "type": "integer",
+                "description": "the pages it affects; absent, as each number is, where not counted"
+              },
+              {
+                "name": "livePages",
+                "type": "integer",
+                "description": "how many of them are live"
+              },
+              {
+                "name": "media",
+                "type": "integer",
+                "description": "the media items it affects"
+              },
+              {
+                "name": "members",
+                "type": "integer",
+                "description": "the members it affects"
+              },
+              {
+                "name": "libraryItems",
+                "type": "integer",
+                "description": "the Library items it affects"
+              },
+              {
+                "name": "liveLibraryItems",
+                "type": "integer",
+                "description": "how many of them are live"
+              }
+            ]
+          }
+        },
+        {
+          "name": "stillToAccept",
+          "type": "integer",
+          "description": "how many of those nobody has accepted as they are now"
         }
       ],
       "args": [
@@ -1470,7 +1546,7 @@
           "name": "item",
           "type": "string",
           "required": true,
-          "description": "the item, by its name or key"
+          "description": "the item, by its name or key, or something to accept, by its id or title"
         },
         {
           "name": "--profile",
@@ -1661,6 +1737,83 @@
           "name": "rejected",
           "type": "integer",
           "description": "items rejected at a stage you decide"
+        },
+        {
+          "name": "toAccept",
+          "type": "array",
+          "description": "what publishing it takes away (story 842), each with accepted and rejected (by, at, note), and was, what it was when it was accepted",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "id",
+                "type": "string"
+              },
+              {
+                "name": "kind",
+                "type": "string"
+              },
+              {
+                "name": "says",
+                "type": "string"
+              },
+              {
+                "name": "title",
+                "type": "string",
+                "description": "what goes, in a few words (story 842)"
+              },
+              {
+                "name": "loses",
+                "type": "string",
+                "description": "how many pages lose it, and what the workspace does to them"
+              },
+              {
+                "name": "does",
+                "type": "object",
+                "description": "of those items, by kind, how many it makes, edits, deletes, moves or takes down"
+              },
+              {
+                "name": "losing",
+                "type": "object",
+                "description": "the pages: total, hidden (those you may not open), and items, each with key, name, where, does and was"
+              },
+              {
+                "name": "pages",
+                "type": "integer",
+                "description": "the pages it affects; absent, as each number is, where not counted"
+              },
+              {
+                "name": "livePages",
+                "type": "integer",
+                "description": "how many of them are live"
+              },
+              {
+                "name": "media",
+                "type": "integer",
+                "description": "the media items it affects"
+              },
+              {
+                "name": "members",
+                "type": "integer",
+                "description": "the members it affects"
+              },
+              {
+                "name": "libraryItems",
+                "type": "integer",
+                "description": "the Library items it affects"
+              },
+              {
+                "name": "liveLibraryItems",
+                "type": "integer",
+                "description": "how many of them are live"
+              }
+            ]
+          }
+        },
+        {
+          "name": "stillToAccept",
+          "type": "integer",
+          "description": "how many of those nobody has accepted as they are now"
         }
       ],
       "args": [
@@ -29935,6 +30088,26 @@
                 "type": "string"
               },
               {
+                "name": "title",
+                "type": "string",
+                "description": "what goes, in a few words (story 842)"
+              },
+              {
+                "name": "loses",
+                "type": "string",
+                "description": "how many pages lose it, and what the workspace does to them"
+              },
+              {
+                "name": "does",
+                "type": "object",
+                "description": "of those items, by kind, how many it makes, edits, deletes, moves or takes down"
+              },
+              {
+                "name": "losing",
+                "type": "object",
+                "description": "the pages: total, hidden (those you may not open), and items, each with key, name, where, does and was"
+              },
+              {
                 "name": "pages",
                 "type": "integer",
                 "description": "the pages it affects; absent, as each number is, where not counted"
@@ -30710,6 +30883,78 @@
           "items": {
             "type": "object"
           }
+        },
+        {
+          "name": "toAccept",
+          "type": "array",
+          "description": "what publishing it takes away, for an approver to accept",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "id",
+                "type": "string"
+              },
+              {
+                "name": "kind",
+                "type": "string"
+              },
+              {
+                "name": "says",
+                "type": "string"
+              },
+              {
+                "name": "title",
+                "type": "string",
+                "description": "what goes, in a few words (story 842)"
+              },
+              {
+                "name": "loses",
+                "type": "string",
+                "description": "how many pages lose it, and what the workspace does to them"
+              },
+              {
+                "name": "does",
+                "type": "object",
+                "description": "of those items, by kind, how many it makes, edits, deletes, moves or takes down"
+              },
+              {
+                "name": "losing",
+                "type": "object",
+                "description": "the pages: total, hidden (those you may not open), and items, each with key, name, where, does and was"
+              },
+              {
+                "name": "pages",
+                "type": "integer",
+                "description": "the pages it affects; absent, as each number is, where not counted"
+              },
+              {
+                "name": "livePages",
+                "type": "integer",
+                "description": "how many of them are live"
+              },
+              {
+                "name": "media",
+                "type": "integer",
+                "description": "the media items it affects"
+              },
+              {
+                "name": "members",
+                "type": "integer",
+                "description": "the members it affects"
+              },
+              {
+                "name": "libraryItems",
+                "type": "integer",
+                "description": "the Library items it affects"
+              },
+              {
+                "name": "liveLibraryItems",
+                "type": "integer",
+                "description": "how many of them are live"
+              }
+            ]
+          }
         }
       ],
       "args": [
@@ -30979,6 +31224,26 @@
               {
                 "name": "says",
                 "type": "string"
+              },
+              {
+                "name": "title",
+                "type": "string",
+                "description": "what goes, in a few words (story 842)"
+              },
+              {
+                "name": "loses",
+                "type": "string",
+                "description": "how many pages lose it, and what the workspace does to them"
+              },
+              {
+                "name": "does",
+                "type": "object",
+                "description": "of those items, by kind, how many it makes, edits, deletes, moves or takes down"
+              },
+              {
+                "name": "losing",
+                "type": "object",
+                "description": "the pages: total, hidden (those you may not open), and items, each with key, name, where, does and was"
               },
               {
                 "name": "pages",
