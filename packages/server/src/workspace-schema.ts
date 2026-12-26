@@ -74,6 +74,7 @@ import {
 import { WORKSPACE_SCHEMA_PREFIX } from './adapters/schema-files.ts'
 import { applyDictionaryLines, WORKSPACE_DICTIONARY } from './adapters/workspace-dictionary.ts'
 import { WORKSPACE_FILE_LIMIT } from './adapters/workspace-file-port.ts'
+import { mainLanguagesFile, WORKSPACE_LANGUAGES } from './adapters/workspace-languages.ts'
 import { checkComponents } from './components.ts'
 import { type CromboloConfig, contentFilesLocked, contentLocked } from './config.ts'
 import {
@@ -822,7 +823,8 @@ export function createWorkspaceSchema(
 
   /**
    * Each written file's change against Main before it: a definition by what it says,
-   * whichever form it is in (story 505), and any other file as a file.
+   * whichever form it is in (story 505), and any other file as a file. Languages Main has
+   * no file of are compared with those it has (story 861).
    */
   async function describeWrites(
     handle: Db,
@@ -853,6 +855,8 @@ export function createWorkspaceSchema(
       return out
     }
     const shared = await sharedDefinitions(handle)
+    const unfiled = typed.includes(WORKSPACE_LANGUAGES) && beforeOf(WORKSPACE_LANGUAGES) === null
+    if (unfiled) shared.set(WORKSPACE_LANGUAGES, await mainLanguagesFile(handle))
     const merged = new Map(shared)
     for (const [key, text] of Object.entries(writes))
       if (isDefinitionKey(key)) {
@@ -871,7 +875,8 @@ export function createWorkspaceSchema(
             out.set(key, asFiles(key, text, from))
             continue
           }
-          const before = beforeOf(from) === null ? null : saidOf(was, from)
+          const known = beforeOf(from) !== null || (unfiled && key === WORKSPACE_LANGUAGES)
+          const before = known ? saidOf(was, from) : null
           const after = text === null ? null : saidOf(now, key)
           if (before === undefined || after === undefined || (!before && !after)) {
             out.set(key, asFiles(key, text, from))

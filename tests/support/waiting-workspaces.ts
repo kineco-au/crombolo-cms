@@ -75,7 +75,7 @@ export async function another(root: string, sqliteFile: string) {
   return admin
 }
 
-export async function site(options: { sqliteFile?: string } = {}) {
+export async function site(options: { sqliteFile?: string; files?: Record<string, string> } = {}) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'workspace-waits-'))
   dirs.push(root)
@@ -89,6 +89,7 @@ export async function site(options: { sqliteFile?: string } = {}) {
     'components/content-types/note.tsx': 'export default () => <main />\n',
     'components/workflows/legalReview.ts': workflow('legalReview', 'Legal', 'policy', 'legal'),
     'components/workflows/brandReview.ts': workflow('brandReview', 'Brand', 'notice', 'brand'),
+    ...options.files,
   })
   const emails: EmailMessage[] = []
   const admin = await signedInServer(

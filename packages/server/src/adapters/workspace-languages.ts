@@ -4,7 +4,7 @@
  * Shared with the other definitions. docs/workspaces.md.
  */
 import type { LanguageInput, LocalizationPort } from '@crombolo/api-management/domain'
-import { type Db, WorkspaceFileRepository } from '@crombolo/data'
+import { type Db, LanguageRepository, WorkspaceFileRepository } from '@crombolo/data'
 import { type SchemaLanguage, setupText } from '@crombolo/schema'
 import {
   languagesFileOf,
@@ -31,6 +31,12 @@ export const writeLanguagesFile = (languages: readonly LanguageInput[], current?
     current,
     { kind: 'languages', languages: languages.map(toSchema) },
     { schemaDir: PLACE.schemaDir },
+  )
+
+/** Main's languages as the file they would be written as, for a site with none (story 861). */
+export const mainLanguagesFile = async (db: Db): Promise<string> =>
+  writeLanguagesFile(
+    (await new LanguageRepository(db).all()).map(({ cultureName: name, ...l }) => ({ ...l, name })),
   )
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
