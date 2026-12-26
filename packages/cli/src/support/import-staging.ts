@@ -4,7 +4,7 @@
  * words, and the stager a command in the site's folder uses.
  */
 
-import type { CromboloConfig, ServerHandle } from '@crombolo/server'
+import type { CromboloConfig, FilesDeleted, FileToDelete, ServerHandle } from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
 import { importStager } from '../operations/import-stager.ts'
@@ -32,6 +32,55 @@ export const importWorkspaceFlags = {
     summary: 'open the workspace the import goes into to work in, rather than locked',
   }),
 }
+
+/** Story 837: the files an import into a workspace deletes. */
+export const deleteFileFlag = Flags.string({
+  summary:
+    'with --workspace: delete this file under components/ too, unless it was changed there since; =<sha256> says what you last sent; repeatable',
+  helpValue: '<path>[=<sha256>]',
+  multiple: true,
+})
+
+/** What `--delete-file` named, refused without a workspace to delete them in. */
+export function filesNamed(flags: {
+  'delete-file'?: string[]
+  workspace?: string
+  'skip-workflows'?: boolean
+}): FileToDelete[] {
+  const named = flags['delete-file'] ?? []
+  if (named.length === 0) return []
+  if (!flags.workspace || flags['skip-workflows'])
+    throw new CliError('usage', '--delete-file is for an import into a workspace.', {
+      hint: 'Name one with --workspace, and leave out --skip-workflows.',
+    })
+  return named.map((one) => {
+    const [path = '', hash, ...rest] = one.split('=')
+    if (!path || rest.length > 0 || (hash !== undefined && !/^[0-9a-f]{64}$/i.test(hash)))
+      throw new CliError('usage', `"${one}" is not <path> or <path>=<sha256>.`)
+    return { path, ...(hash ? { hash } : {}) }
+  })
+}
+
+/** Each file deleted, kept or gone, on a line. */
+export function sayDeletes(io: Io, deletes: FilesDeleted | null | undefined): void {
+  for (const path of deletes?.deleted ?? []) io.say(`  deletes  ${path}`)
+  for (const { says } of deletes?.kept ?? []) io.warning(`  ${says}`)
+  for (const path of deletes?.gone ?? []) io.say(`  gone     ${path}`)
+}
+
+/** Story 837: what became of the files `--delete-file` named; null without it. */
+export const deletesField = {
+  name: 'deletes',
+  type: 'object',
+  nullable: true,
+  description:
+    'with --delete-file: the files deleted, kept (each with why: changed, unknown or pages, and how many pages) and already gone',
+  fields: [
+    { name: 'deleted', type: 'array', items: { type: 'string' } },
+    { name: 'kept', type: 'array', items: { type: 'object' } },
+    { name: 'gone', type: 'array', items: { type: 'string' } },
+  ],
+} as const
 
 /** The workspace an import went into, and the request it was sent as. */
 export const stagedFields = [

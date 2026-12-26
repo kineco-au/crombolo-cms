@@ -1,9 +1,10 @@
 import { basename } from 'node:path'
 import { TransferRunRepository } from '@crombolo/data'
-import { bootstrapDatabase } from '@crombolo/server'
+import { bootstrapDatabase, type FilesDeleted, type FileToDelete } from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import * as ops from '../../operations/commands.ts'
+import { type HostedSite, hostedOrHere } from '../../profiles/choose.ts'
 import { acceptFlag } from '../../support/accept.ts'
 import {
   counted,
@@ -16,10 +17,14 @@ import {
 } from '../../support/describe.ts'
 import { backupTaken } from '../../support/flags.ts'
 import {
+  deleteFileFlag,
+  deletesField,
+  filesNamed,
   importWorkspaceFlags,
   localStager,
   orStagingRefused,
   sayCovered,
+  sayDeletes,
   sayStaged,
   sharedServer,
   skipWorkflowsFlag,
@@ -28,6 +33,8 @@ import {
   toMainFlag,
 } from '../../support/import-staging.ts'
 import { confirm, passphraseForPeople, passphraseToOpen } from '../../support/prompt.ts'
+import { profileFlags } from '../../support/remote.ts'
+import { applyToRemote } from '../../support/remote-apply.ts'
 import { siteConfig } from '../../support/site.ts'
 
 /**
@@ -39,11 +46,13 @@ export default class SiteImport extends BaseCommand {
   static override summary = 'replace this site with a whole-site package; says what first'
   static override description = [
     "Changes nothing without a mode. --replace recycles the content and media the file lacks; --replace-all deletes them (typed confirmation, or --yes). Neither touches this site's members or users: they move with `members import` and `users import`.",
+    'With --workspace and --delete-file it replaces nothing: the file goes into the workspace, and only the files named are deleted there. That alone can go to another site, with --profile.',
     'Domains, the secret key and settings always stay. Undone with `site revert --last`.',
   ].join('\n\n')
   static override examples = [
     '<%= config.bin %> site import site.tgz',
     '<%= config.bin %> site import site.tgz --replace',
+    '<%= config.bin %> site import site.tgz --workspace "Deploy" --delete-file components/routes/old.ts',
   ]
   static override args = {
     file: Args.string({
@@ -67,6 +76,8 @@ export default class SiteImport extends BaseCommand {
     'skip-workflows': skipWorkflowsFlag,
     ...importWorkspaceFlags,
     'to-main': toMainFlag,
+    'delete-file': deleteFileFlag,
+    ...profileFlags,
   }
   static override audit = { category: 'content', action: 'Import', entityType: 'Bundle' } as const
   static override access = 'site' as const
@@ -92,6 +103,7 @@ export default class SiteImport extends BaseCommand {
           "the site's own data the file carried: tables and rows written, what was skipped",
       },
       ...stagedFields,
+      deletesField,
     ],
     errors: ['usage', 'confirmation_required', 'refused', 'auth', 'not_found'],
   } as const
@@ -103,6 +115,23 @@ export default class SiteImport extends BaseCommand {
         'usage',
         'The Umbraco importer has left the CMS.',
         'Older releases keep `crombolo import umbraco`.',
+      )
+    const deleteFiles = filesNamed(flags)
+    const hosted = hostedOrHere(flags)
+    if (deleteFiles.length > 0) {
+      if (flags.replace || flags['replace-all'])
+        this.fail(
+          'usage',
+          '--delete-file is for an import that replaces nothing.',
+          'A replace deletes everything the file lacks: leave out one or the other.',
+        )
+      return this.#intoWorkspace(args.file, hosted, { ...flags, deleteFiles })
+    }
+    if (hosted)
+      this.fail(
+        'usage',
+        `Only an import with --delete-file goes to ${hosted.name}.`,
+        `Send a package there with \`crombolo site apply ${args.file} --profile ${hosted.name}\`.`,
       )
     const config = await siteConfig()
     const replace: ops.ReplaceMode | undefined = flags['replace-all']
@@ -160,6 +189,7 @@ export default class SiteImport extends BaseCommand {
       runId: null as string | null,
       backup: null as string | null,
       ...stagedResult(null),
+      deletes: null as FilesDeleted | null,
     }
 
     if (!replace)
@@ -250,6 +280,86 @@ export default class SiteImport extends BaseCommand {
       runId: imported.runId,
       backup: imported.backup.path ?? null,
       siteData: imported.siteData ?? null,
+    }
+  }
+
+  /** Story 837: into a workspace here or at another site, replacing nothing, with the files it deletes. */
+  async #intoWorkspace(
+    file: string,
+    hosted: HostedSite | undefined,
+    flags: {
+      deleteFiles: FileToDelete[]
+      workspace?: string
+      editable?: boolean
+      'to-main'?: boolean
+      'allow-missing-media'?: boolean
+    },
+  ) {
+    const answer = <C, B>(bundle: B, brings: C) => ({
+      bundle,
+      brings,
+      leaving: {},
+      restoring: {},
+      filesRemoved: [] as string[],
+      runId: null as string | null,
+      backup: null as string | null,
+      siteData: null,
+    })
+    if (hosted) {
+      if (flags['allow-missing-media'])
+        this.fail('usage', `--allow-missing-media can't be used with ${hosted.name}.`)
+      const { result } = await applyToRemote(this, hosted, file, {
+        resolve: [],
+        'allow-missing-blobs': false,
+        publish: false,
+        'no-schema': false,
+        'no-files': false,
+        'replace-files': false,
+        ...flags,
+      })
+      return {
+        ...answer(result.bundle, result.counts),
+        ...stagedResult(result),
+        deletes: result.deletes,
+      }
+    }
+    const config = await siteConfig()
+    const dir = await ops.unpackBundle(file, config.siteDir)
+    const stager = localStager(config, {
+      workspace: flags.workspace,
+      editable: flags.editable,
+      toMain: flags['to-main'],
+    })
+    const imported = await orStagingRefused(async () =>
+      ops.contentImport(config, {
+        ...(await sharedServer(config, stager)),
+        bundle: dir,
+        expects: 'site',
+        passphrase: await passphraseToOpen(dir, config),
+        allowMissingBlobs: flags['allow-missing-media'],
+        label: basename(file),
+        deleteFiles: flags.deleteFiles,
+        stage: stager.stage,
+      }),
+    ).finally(() => stager.close())
+    for (const problem of imported.problems) this.warning(`  ${problem}`)
+    if (imported.staged === undefined) {
+      printTransferFindings(this, imported.check)
+      this.fail(
+        'refused',
+        'import refused. Nothing was changed.',
+        undefined,
+        findingsOf(imported.check.outstanding),
+      )
+    }
+    describeBundle(this, imported.bundle)
+    sayCovered(this, imported.covered ?? [], false)
+    sayDeletes(this, imported.deletes)
+    sayStaged(this, { workspace: null, request: null, ...imported.staged })
+    return {
+      ...answer(imported.bundle, imported.check.counts),
+      ...stagedResult(imported.staged),
+      deletes: imported.deletes ?? null,
     }
   }
 }

@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { describeProvenance } from '@crombolo/server'
+import { describeProvenance, type FileToDelete } from '@crombolo/server'
 import { RESOLUTIONS_FILE, writeResolutions } from '@crombolo/transfer'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand, type CommandAccess } from '../../base.ts'
@@ -19,11 +19,15 @@ import {
 } from '../../support/describe.ts'
 import { backupTaken, dryRun, transferFlags, transferInput } from '../../support/flags.ts'
 import {
+  deleteFileFlag,
+  deletesField,
+  filesNamed,
   importWorkspaceFlags,
   localStager,
   maySkipWorkflows,
   orStagingRefused,
   sayCovered,
+  sayDeletes,
   sayStaged,
   sharedServer,
   skipWorkflowsFlag,
@@ -63,6 +67,7 @@ export default class SiteApply extends BaseCommand {
     'dry-run': dryRun,
     'skip-workflows': skipWorkflowsFlag,
     ...importWorkspaceFlags,
+    'delete-file': deleteFileFlag,
     'to-main': toMainFlag,
     save: Flags.boolean({ summary: 'with --dry-run: write the answers into the package' }),
     ...profileFlags,
@@ -88,6 +93,7 @@ export default class SiteApply extends BaseCommand {
       { name: 'saved', type: 'string', nullable: true },
       { name: 'remote', type: 'string', nullable: true },
       ...stagedFields,
+      deletesField,
     ],
     errors: ['refused', 'auth', 'usage', 'not_found', 'unavailable'],
     outcomes: ['blocked'],
@@ -95,10 +101,14 @@ export default class SiteApply extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(SiteApply)
+    const deleteFiles = filesNamed(flags)
     const remote = hostedOrHere(flags)
     if (!remote) maySkipWorkflows(flags['skip-workflows'])
     if (remote) {
-      const sent = await applyToRemote(this, remote, args.bundle ?? '.', flags)
+      const sent = await applyToRemote(this, remote, args.bundle ?? '.', {
+        ...flags,
+        deleteFiles,
+      })
       if (sent.dryRun) this.changedNothing = true
       if (sent.blocked) this.outcome = 'blocked'
       return sent.result
@@ -112,6 +122,7 @@ export default class SiteApply extends BaseCommand {
       return withSeedPackage(build, (dir) =>
         this.#apply(config, dir, {
           ...flags,
+          deleteFiles,
           local: true,
           'no-schema': true,
           'no-files': true,
@@ -120,7 +131,7 @@ export default class SiteApply extends BaseCommand {
         }),
       )
     }
-    return this.#apply(config, source, flags)
+    return this.#apply(config, source, { ...flags, deleteFiles })
   }
 
   async #apply(
@@ -135,6 +146,7 @@ export default class SiteApply extends BaseCommand {
       editable?: boolean
       'to-main'?: boolean
       save?: boolean
+      deleteFiles: FileToDelete[]
       /** The site's own content files, built here (story 060). */
       local?: boolean
     },
@@ -142,11 +154,19 @@ export default class SiteApply extends BaseCommand {
     const input = {
       ...transferInput(bundle, flags),
       passphrase: await passphraseToOpen(bundle, config),
+      ...(flags.deleteFiles.length > 0 ? { deleteFiles: flags.deleteFiles } : {}),
     }
+    const stager = localStager(config, {
+      workspace: flags.workspace,
+      editable: flags.editable,
+      toMain: flags['to-main'],
+    })
     const vouch = flags.local ? ({ vouchedBy: 'site' } as const) : undefined
     if (flags['dry-run']) {
       this.changedNothing = true
-      const result = await ops.contentCheck(config, input, vouch)
+      const result = await orStagingRefused(() =>
+        ops.contentCheck(config, { ...input, stage: stager.stage }, vouch),
+      ).finally(() => stager.close())
       for (const problem of result.problems) this.warning(`  ${problem}`)
       printSitePackage(this, result.sitePackage)
       describeBundle(this, result.bundle)
@@ -158,6 +178,7 @@ export default class SiteApply extends BaseCommand {
         this.say(
           `  code     ${result.code.length} file(s) would change; live after \`crombolo restart\``,
         )
+      sayDeletes(this, result.deletes)
       printTransferFindings(this, result.check)
       for (const refusal of result.publishRefusals)
         this.say(`  would not publish  ${refusal.key}: ${refusal.reason}`)
@@ -202,14 +223,10 @@ export default class SiteApply extends BaseCommand {
         saved,
         remote: null,
         ...stagedResult(null),
+        deletes: result.deletes ?? null,
       }
     }
 
-    const stager = localStager(config, {
-      workspace: flags.workspace,
-      editable: flags.editable,
-      toMain: flags['to-main'],
-    })
     const result = await orStagingRefused(async () =>
       ops.contentImport(
         config,
@@ -230,6 +247,7 @@ export default class SiteApply extends BaseCommand {
     if (result.staged !== undefined) {
       describeBundle(this, result.bundle)
       sayCovered(this, result.covered ?? [], false)
+      sayDeletes(this, result.deletes)
       sayStaged(this, {
         workspace: result.staged?.workspace ?? null,
         request: result.staged?.request ?? null,
@@ -249,6 +267,7 @@ export default class SiteApply extends BaseCommand {
         saved: null,
         remote: null,
         ...stagedResult(result.staged),
+        deletes: result.deletes ?? null,
       }
     }
     if (result.backup.path) this.progress(`  backup   ${result.backup.path}`)
@@ -307,6 +326,7 @@ export default class SiteApply extends BaseCommand {
       saved: null,
       remote: null,
       ...stagedResult(null),
+      deletes: null,
     }
   }
 }

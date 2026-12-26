@@ -13,6 +13,8 @@ import { join, relative, resolve } from 'node:path'
 import {
   buildBundleFromDirectory,
   describeProvenance,
+  type FilesDeleted,
+  type FileToDelete,
   type ProvenanceResult,
   type SitePackageChanges,
   type TarEntry,
@@ -27,6 +29,7 @@ import {
   type Covered,
   type StagedAnswer,
   sayCovered,
+  sayDeletes,
   sayStaged,
   stagedResult,
 } from './import-staging.ts'
@@ -43,6 +46,8 @@ type ApplyFlags = TransferFlagValues & {
   'to-main'?: boolean
   structure?: boolean
   label?: string
+  /** Story 837: the files it deletes there. */
+  deleteFiles?: readonly FileToDelete[]
 }
 
 interface RemoteReport extends Partial<StagedAnswer> {
@@ -53,6 +58,8 @@ interface RemoteReport extends Partial<StagedAnswer> {
   /** Story 695: staged into a workspace there and sent for approval. */
   staged?: boolean
   structural: boolean
+  /** Story 837: what became of the files named to be deleted. */
+  deletes?: FilesDeleted
   provenance?: ProvenanceResult
   code?:
     | Array<{ path: string; action: string }>
@@ -71,6 +78,16 @@ interface RemoteReport extends Partial<StagedAnswer> {
   problems?: string[]
   published?: number
 }
+
+/** A server takes 16 KB of headers in all; the rest is left for the others. */
+const MOST_ASKED = 12_000
+
+/** What is asked, as a header holds it: a letter outside ASCII written as its escape. */
+const headerJson = (asked: object): string =>
+  JSON.stringify(asked).replace(
+    /[\u007f-\uffff]/g,
+    (one) => `\\u${one.charCodeAt(0).toString(16).padStart(4, '0')}`,
+  )
 
 /** Every file under `dir`, as tarball entries. */
 function entriesOf(dir: string): TarEntry[] {
@@ -124,33 +141,50 @@ export async function applyToRemote(
   const env = needEnvironment(environment, discovery)
   if (flags['to-main'] && !discovery.capabilities.includes(SAYS_PUBLISH))
     throw siteTooOld(site.name)
+  const deleteFiles = flags.deleteFiles ?? []
+  if (deleteFiles.length > 0 && !discovery.capabilities.includes('import-deletes-files'))
+    throw new CliError(
+      'refused',
+      `${site.name} needs a newer crombolo for --delete-file, or has workspaces turned off, so nothing was sent.`,
+    )
   const formats = bundleFormatProblem(discovery, 'send')
   if (formats) throw new CliError('refused', formats)
   const input = transferInput(source, flags)
+  const asked = headerJson({
+    dryRun: flags['dry-run'] === true,
+    publish: flags.publish === true,
+    replaceFiles: flags['replace-files'] === true,
+    allowDowngrade: flags['allow-downgrade'] === true,
+    skipWorkflows: flags['skip-workflows'] === true,
+    ...(flags.workspace ? { workspace: flags.workspace } : {}),
+    editable: flags.editable === true,
+    ...(flags['to-main'] ? { toMain: true } : {}),
+    label: flags.label,
+    resolutions: input.resolutions,
+    resolveAll: input.resolveAll,
+    ...(deleteFiles.length > 0 ? { deleteFiles } : {}),
+  })
+  if (deleteFiles.length > 0 && asked.length > MOST_ASKED)
+    throw new CliError(
+      'refused',
+      `${deleteFiles.length} files are too many to delete at once, so nothing was sent.`,
+      { hint: 'Name some of them, then the rest in another import into the same workspace.' },
+    )
   bytes ??= await packed(source, flags.structure === true)
   const response = await client.api(`environments/${env}/bundles`, {
     method: 'PUT',
     headers: {
       'content-type': 'application/gzip',
       'crombolo-sha256': createHash('sha256').update(bytes).digest('hex'),
-      'crombolo-options': JSON.stringify({
-        dryRun: flags['dry-run'] === true,
-        publish: flags.publish === true,
-        replaceFiles: flags['replace-files'] === true,
-        allowDowngrade: flags['allow-downgrade'] === true,
-        skipWorkflows: flags['skip-workflows'] === true,
-        ...(flags.workspace ? { workspace: flags.workspace } : {}),
-        editable: flags.editable === true,
-        ...(flags['to-main'] ? { toMain: true } : {}),
-        label: flags.label,
-        resolutions: input.resolutions,
-        resolveAll: input.resolveAll,
-      }),
+      'crombolo-options': asked,
     },
     body: new Blob([bytes as Uint8Array<ArrayBuffer>]),
   })
   if (!response.ok && response.status !== 409) throw await problemOf(response)
+  const answered = response.clone()
   const report = (await response.json()) as RemoteReport
+  // A bundle refused answers a report; one that could not be staged, or sent at all, a problem.
+  if (!response.ok && !report.counts) throw await problemOf(answered)
   for (const problem of report.problems ?? []) io.warning(`  ${problem}`)
   printSitePackage(io, report.sitePackage ?? undefined)
   printMediaReplaced(io, report.mediaReplaced)
@@ -162,6 +196,7 @@ export async function applyToRemote(
     report.dryRun || report.staged ? (report.covered ?? []) : (report.withoutApproval ?? []),
     !report.dryRun && !report.staged ? true : skip,
   )
+  sayDeletes(io, report.deletes)
   const c = report.counts
   if (report.staged) {
     sayStaged(io, {
@@ -213,6 +248,7 @@ export async function applyToRemote(
     saved: null,
     remote: site.name,
     ...stagedResult(report.staged ? (report as StagedAnswer) : null),
+    deletes: report.deletes ?? null,
   }
   return { result, dryRun: report.dryRun, blocked: report.dryRun && report.outstanding > 0 }
 }

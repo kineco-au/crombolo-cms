@@ -29,6 +29,7 @@ const REMOTE_CODES: Record<string, ErrorKind> = {
   'ci-identity-unavailable': 'auth',
   'ci-sign-in-unsupported': 'auth',
   'host-refused': 'refused',
+  'not-staged': 'refused',
   'insecure-remote': 'usage',
   unreachable: 'unavailable',
   'not-a-remote': 'not_found',
