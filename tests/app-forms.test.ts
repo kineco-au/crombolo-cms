@@ -904,7 +904,7 @@ describe(`an app's form off the live site (story 748, ${dialectUnderTest})`, () 
     const s = await site()
     const page = await s.page('Home', BOOKINGS_KEY)
     const { url } = await s.h.json<{ url: string }>(
-      `${V1}/document/${page}/preview-url?providerAlias=cromboloAppPreview&culture=`,
+      `${V1}/document/${page}/preview-url?providerAlias=cromboloAppPreviewTab&culture=`,
     )
     const token = new URL(url).searchParams.get('token') as string
     for (const headers of [

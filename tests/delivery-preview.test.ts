@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import {
   type DeliveryApiOptions,
   fillPreviewUrl,
+  previewOrigins,
   previewProblems,
   previewUrlFor,
   resolveDeliveryApiSettings,
@@ -408,6 +409,7 @@ describe('preview tokens and settings', () => {
       preview: { url: 'https://app.example.com/{path}', urls: { news: 'app.example.com/news' } },
     })
     expect(settings.preview.tokenMinutes).toBe(60)
+    expect(previewOrigins(settings)).toEqual(['https://app.example.com'])
     expect(previewProblems(settings)).toEqual([
       'The preview.urls.news "app.example.com/news" is ignored: it must start with the app\'s address, such as https://app.example.com.',
     ])

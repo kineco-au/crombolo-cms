@@ -14,6 +14,7 @@ import {
   DeliveryError,
   isExpanded,
   memoryConditionalStore,
+  placePageTools,
 } from '@crombolo/delivery-client'
 import { buildDeliveryClient, builtManifest } from '../scripts/delivery-client.ts'
 import { type Manifest, ROOT } from '../scripts/packages.ts'
@@ -301,7 +302,9 @@ describe('the published package', () => {
         'decodeEntities',
         'isExpanded',
         'memoryConditionalStore',
+        'pageToolsScript',
         'placeAnalytics',
+        'placePageTools',
         'walkRichText',
       ])
     } finally {
@@ -316,6 +319,32 @@ describe('the published package', () => {
       files: ['dist', 'NOTICE'],
     })
     expect(existsSync(join(dir, 'dist'))).toBe(false)
+  })
+
+  test('placePageTools adds the back office’s script once, in a frame alone (story 827)', () => {
+    const scripts: Array<{ src: string }> = []
+    const global = globalThis as Record<string, unknown>
+    const had = { document: global.document, window: global.window }
+    global.document = {
+      scripts,
+      createElement: () => ({ src: '', async: false }),
+      head: { appendChild: (script: { src: string }) => scripts.push(script) },
+    }
+    const window: Record<string, unknown> = {}
+    window.parent = window
+    global.window = window
+    try {
+      placePageTools('https://cms.example.com')
+      expect(scripts).toEqual([])
+      window.parent = {}
+      placePageTools('https://cms.example.com')
+      placePageTools('https://cms.example.com/')
+      expect(scripts).toEqual([
+        { src: 'https://cms.example.com/crombolo/page-tools.js', async: true } as { src: string },
+      ])
+    } finally {
+      Object.assign(global, had)
+    }
   })
 
   test('depends on nothing, so it runs wherever an app does', () => {
