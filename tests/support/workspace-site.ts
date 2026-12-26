@@ -182,5 +182,6 @@ export async function workspaceSite(files: Record<string, string> = {}) {
       ? ((await read.json()) as { variants: Array<{ name: string }> }).variants[0]?.name
       : read.status
   }
-  return { h, send, status, body, make, folder, workspace, person, startingAt, nameOf }
+  const typeKey = async (alias: string) => (await types.byAlias(alias))?.key as string
+  return { h, typeKey, send, status, body, make, folder, workspace, person, startingAt, nameOf }
 }
