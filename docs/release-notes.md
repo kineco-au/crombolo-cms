@@ -261,6 +261,19 @@ point at `docs/stories/`.
   than refused, so the exit code and the status differ. `content inspect` of a page someone may not read is *not found* too: 404,
   where it was 403.
 
+- **Conflicts and copies of a workspace keep to what someone may open (902).** Anyone working in a workspace could settle a conflict
+  on an item they may not change. That now needs what changing the item needs, in its language too, in the back office, on the command
+  line and with a workspace linked to another site. Answering one field of an item settles its others as the workspace has them, so all
+  of them have to be theirs to change. A conflict between two workspaces, in a release or beside a scheduled one, showed both values to
+  anyone who may open the workspaces; an item they may not open is now named, with no values. A member who may take changes could
+  take away a whole workspace, wherever its items are. Only someone who may open all of it can now push it, pull it, link it or
+  send it back. Anyone else is refused before anything is sent, and told what they may not open. No migration.
+  `docs/permissions.md`, "What a workspace holds, and who is shown it".
+
+  *Upgrading:* a push or pull is as it was for an administrator, and for a token whose groups may open everything. One whose groups
+  start at a folder can push only a workspace that keeps to it. Give it a group that may open the rest, or have someone who may
+  push it. An older site at the other end keeps to its own rules until it is upgraded.
+
 ## v0.115.0 — 2026-12-26
 
 Tried beside 0.114.0.

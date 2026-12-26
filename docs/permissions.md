@@ -402,6 +402,16 @@ Story 893:
   `GET /{key}/changes/diff` is refused. Administrators, and whoever decides its request, are given all of it.
 - **Someone looking round** one shown to every editor is not told of an item they could not open both there and in Main, of any kind.
 - **Files** are given to every member, but for people's details in a table's rows (story 855).
+- **Settling a conflict** (story 902) needs what changing the item needs, both where the workspace has it and where Main does: the
+  section, start folder and permission, the field's language, *shared fields* for one every language shares, and the property's own
+  permission on a page (`mayNotChange`, `packages/server/src/workspaces.ts`). An answer for one field of an item keeps the
+  workspace's values of the others in conflict, so all of them have to be the person's to change. It is the same for a conflict with
+  a copy on another site, for the fields answered, and between two workspaces, for the one a value is written into.
+- **A conflict between two workspaces,** in a release or beside a scheduled one, names an item the person may not open, marks it
+  `hidden`, and gives neither value.
+- **Taking a workspace away** is for administrators and members who may open all of it, there and in Main, people's details in a
+  table's rows included (`closedIn`). Anyone else is refused before anything is read, with the names of up to five things
+  they may not open. This holds for its export, a push or pull either way, what a linked pair agreed, and sending a staged one back.
 
 ## What a person is told of
 

@@ -278,7 +278,7 @@ Content section, only the remote's rights:
 | | |
 | --- | --- |
 | `GET <backoffice>/crombolo/api/changes/{id}/bundle` | a recorded change, as the tarball the remote gives, with `Crombolo-Sha256`. Needs *Pull* |
-| `GET <backoffice>/crombolo/api/workspaces/{key}/change` | an open workspace, as the change its publish will be. Needs *Pull*, and to be in it or an administrator; otherwise 404 (story `660`) |
+| `GET <backoffice>/crombolo/api/workspaces/{key}/change` | an open workspace, as the change its publish will be. Needs *Pull*, and to be in it or an administrator; otherwise 404 (story `660`). 403 to a member who may not open all it holds, naming what (story `902`) |
 | `PUT <backoffice>/crombolo/api/changes` | a change, with `?check`, `?stage`, `&into`, `&editable` and `?accept` as on the remote. Needs *Apply changes*, and *Install code* when it carries templates or the site's own code |
 
 - **The same limits:** `Crombolo-Sha256` is required and checked, and the body is

@@ -194,7 +194,8 @@ Story 394 adds `GET <backoffice>/crombolo/api/changes/{id}/bundle`,
 `PUT <backoffice>/crombolo/api/changes`: the remote's export and import of a change,
 for a sign-in token in `Authorization`, never a cookie. They need the remote's rights:
 *Pull* to export, *Apply changes* to check, stage or apply, and *Install code* for a
-change carrying code. `CROMBOLO_APPLY_CHANGES_BY=exchange` honours *Apply changes*
+change carrying code. A workspace is exported only by an administrator or a member who may
+open all it holds (story 902). `CROMBOLO_APPLY_CHANGES_BY=exchange` honours *Apply changes*
 only for a sign-in exchanged through a provider's `remoteExchange.applyAudience`.
 [`changes.md`](changes.md), "Moving a change without the remote", has the details.
 

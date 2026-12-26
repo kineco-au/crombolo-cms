@@ -1085,10 +1085,10 @@ The routes are crombolo's own, at `<backoffice>/crombolo/api/workspaces`
 | `GET /{key}/losing` `?item=&skip=&take=` | the pages one thing to accept takes something from (story [`842`](workflows.md#what-a-workspace-takes-away-story-842)) |
 | `POST /{key}/publish` `{ accept?, rehearse? }` | publishes it (see below); `rehearse` runs it all and undoes it |
 | `POST /publish` `{ workspaces, accept? }` | publishes several as one |
-| `GET /{key}/link` `?agreed=true` | its copy on another site (story 730, above): `{ workspace, link }`, `link` `{ site: { name, address, environment }, workspace, name, revision, toSend, toBring, conflicts, agreedAt }` or null; `ended: { how, … }` once this end is published or discarded and the other has not been told; with `agreed=true`, what the two agreed, to a member |
+| `GET /{key}/link` `?agreed=true` | its copy on another site (story 730, above): `{ workspace, link }`, `link` `{ site: { name, address, environment }, workspace, name, revision, toSend, toBring, conflicts, agreedAt }` or null; `ended: { how, … }` once this end is published or discarded and the other has not been told; with `agreed=true`, what the two agreed, to a member who may open all it holds (story 902) |
 | `PUT /{key}/link` `{ workspace, name, site, revision, agreed, toBring }` · `DELETE /{key}/link` | keeps what the other end answered, 409 for a workspace linked to another; and ends the link |
 | `GET /linked/ended` | `{ items: [{ key, name }] }`: the workspaces the person was in whose link ended here untold |
-| `POST /{key}/conflicts` `{ page, answers, linked? }` | answers a page's conflicts in the workspace, `mine` or `theirs` per field, with `linked: true` those with its copy on another site (story 730); refused (409) in a staged workspace not opened to work in (story 457) |
+| `POST /{key}/conflicts` `{ page, answers, linked? }` | answers a page's conflicts in the workspace, `mine` or `theirs` per field, with `linked: true` those with its copy on another site (story 730); 403 to someone who may not change what is settled (story 902); refused (409) in a staged workspace not opened to work in (story 457) |
 | `POST /{key}/editable` | opens a staged workspace to work in, for good, for someone who may publish: it is then settled and edited like any other, and nothing more is staged into it (story 457) |
 | `POST /{key}/send-back` | rejects a staged workspace not opened to work in and answers this site's changes behind its conflicts as one change bundle (`application/gzip`, `Crombolo-Sha256`), naming them in `includes`, for its owner or an administrator, holding *Apply changes* (story 650); 409 when there is nothing to send back, the workspace kept (story 458, [changes](changes.md#a-conflict-sent-back-story-458)) |
 | `DELETE /{key}/pending/{id}` | drops a pending move, reorder or delete, or a `gone` marker, so it does not go |
@@ -1456,7 +1456,7 @@ workspace publishes, in a language it publishes, in any field, as publishing the
 too (story `817`). Files (types, code, the dictionary, settings) clash where merging both would conflict.
 
 - **Scheduled after one it clashes with,** it is refused with 409 and `conflicts`: each has an `id`, both
-  values and whose the other is. The same request with `answers: { <id>: 'mine' | 'theirs' }` settles
+  values and whose the other is, or `hidden` and no value for an item the person may not open (story 902). The same request with `answers: { <id>: 'mine' | 'theirs' }` settles
   them. *Mine* replaces the other's at its time; *theirs* leaves that field alone. An answer stands while
   the other's value does: the `id` holds a fingerprint of it. When the other changes, is taken off its
   time, moves to a later one or is not published, the answers are looked at again within five minutes. While one no longer stands,
@@ -1543,6 +1543,7 @@ not at all. `packages/server/src/releases.ts` holds the rules, `release-routes.t
   same transaction as the release is made or the workspace added. The other loses its approval, if it had one. A
   conflict left, or one that comes up later, keeps the release from being published or scheduled. A scheduled release is
   unscheduled before it is settled. What can't be written so is said, *<item> can’t be settled here.*
+- **An item someone may not open** (story 902) is named in a conflict, its sides marked `hidden` and with no value.
 - **Seen by someone who may not open a workspace in it:** whose it is, how much it changes and where it stands, never
   its name or a value, in every answer, refusal, event, notice and job.
 - **Discarded** workspaces leave it. **Deleted,** its workspaces are as they were. A scheduled one is
@@ -2067,6 +2068,7 @@ and forth as one piece and publishes once. Nothing a push or a pull does publish
   three ways against Main there, its types and extensions are checked, and its media is held
   with the workspace until its publish (story `659`). It is taken whether the workspace is still
   locked or has been opened to work in, and stays as it was.
+- **Whoever pushes or pulls may open all of it** (story 902), at both ends: a workspace is never sent in part.
 - **A conflict is settled where it arrived,** in the workspace's own conflicts, beside those with
   Main and named for the other site: `GET /{key}/publish` lists it under `linked`, the publish view
   asks which to keep, and `workspace conflicts` names it `linked:<item>` for `workspace resolve`.
