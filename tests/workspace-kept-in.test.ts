@@ -7,6 +7,7 @@ import { DocumentPermissions as D } from '@crombolo/core'
 import { pageVersion } from '../packages/server/src/undo.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, V1 } from './support/harness.ts'
+import { remoteAs } from './support/remote-as.ts'
 import { closeSites, type Kind, WORKSPACES, workspaceSite } from './support/workspace-site.ts'
 
 closeSites()
@@ -69,6 +70,7 @@ const waysTo = (kind: 'document' | 'element' | 'media', key: string, version: st
   return [
     ['GET', `${V1}/${kind}-version/${version}`],
     ['GET', `${HISTORY}/${key}/compare?from=${version}`],
+    ['GET', `${HISTORY}/versions/${version}`],
     ['GET', `${HISTORY}/versions/${version}/rolls-back`],
     ['POST', `${HISTORY}/versions/${version}/plan`],
     ['POST', `${HISTORY}/versions/${version}/rollback`],
@@ -125,6 +127,37 @@ describe(`a version a workspace saved (${dialectUnderTest})`, () => {
           ).items.map((v) => v.id),
         ).not.toContain(version)
     }, 60_000)
+
+  test('is not found over the remote protocol, by a member either, from Main', async () => {
+    const s = await site()
+    const sale = await s.workspace('Sale')
+    const people = {
+      member: await remoteAs(await s.person('members', [sale])),
+      outsider: await remoteAs(await s.person('outsiders', [])),
+      administrator: await remoteAs(s.h),
+    }
+    const said: string[] = []
+    for (const kind of ['document', 'element', 'media'] as const) {
+      const key = await s.make(kind, 'In Main', null)
+      await s.edit(kind, key, 'Not out yet', 'secret', sale)
+      const version = await s.versionIn(kind, key, sale)
+      const at = `${kind === 'media' ? `media-items/${key}` : 'content'}/versions/${version}`
+      for (const [who, remote] of Object.entries(people))
+        for (const [method, path, body] of [
+          ['GET', at],
+          ...(kind === 'media' ? [] : ([['GET', `${at}?diff=true`]] as const)),
+          kind === 'media' ? ['GET', `${at}/plan`] : ['POST', `${at}/plan`, {}],
+          ['POST', `${at}/rollback`, {}],
+          kind === 'media' ? ['DELETE', at] : ['PUT', `${at}/keep`, { keep: true }],
+        ] as Array<[string, string, unknown?]>) {
+          const answer = await remote(path, method, body)
+          if (answer.status !== 404 || (await answer.text()).includes('Not out yet'))
+            said.push(`${who} ${kind} ${method} ${path}: ${answer.status}`)
+        }
+      expect(await s.nameOf(kind, key)).toBe('In Main')
+    }
+    expect(said).toEqual([])
+  }, 60_000)
 
   test('is read, compared and restored in it by whoever works there', async () => {
     const s = await site()

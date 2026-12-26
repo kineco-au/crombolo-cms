@@ -1167,8 +1167,8 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
   }
 
   /** Story 893: said in place of the values of an item this person may not open. */
-  #unseen(item) {
-    return html`<p class="hint">You may not see "${item.name}".</p>`
+  #unseen(item, style = 'hint') {
+    return html`<p class=${style}>You may not see "${item.name}".</p>`
   }
 
   /** Story 730: what the workspace and its copy on another site both changed, to choose which to keep. */
@@ -1411,7 +1411,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
                     </summary>
                     ${
                       held?.hidden
-                        ? this.#unseen(p)
+                        ? this.#unseen(p, 'says')
                         : fields.length === 0
                           ? html`<p class="says">${p.made ? 'A new page, with nothing in its fields yet.' : `${mergePageWords(p)}.`}</p>`
                           : html`<table>

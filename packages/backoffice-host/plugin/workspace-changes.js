@@ -258,12 +258,16 @@ export class CromboloWorkspaceChanges extends LitElement {
       </div>
       ${this._reviewed ? this.#box(row) : nothing}
       ${this._said ? html`<p class="said" role="alert">${this._said}</p>` : nothing}
-      <div class="view">
-        ${viewToggle(this._side, (side) => {
-          this._side = side
-          chooseSideBySide(side)
-        })}
-      </div>
+      ${
+        this._said && !this._diff
+          ? nothing
+          : html`<div class="view">
+              ${viewToggle(this._side, (side) => {
+                this._side = side
+                chooseSideBySide(side)
+              })}
+            </div>`
+      }
       <crombolo-change-cards
         .cards=${this._diff?.cards ?? []}
         ?side=${this._side}

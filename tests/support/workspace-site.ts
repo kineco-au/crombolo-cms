@@ -76,6 +76,13 @@ export async function workspaceSite(files: Record<string, string> = {}) {
       mediaDir: join(root, 'media'),
       schemaWritable: true,
       workspaces: true,
+      remote: {
+        enabled: true,
+        environment: 'production',
+        protected: false,
+        approvals: false,
+        maxUploadBytes: 16 * 1024 ** 2,
+      },
     },
   })
   open.push(h)

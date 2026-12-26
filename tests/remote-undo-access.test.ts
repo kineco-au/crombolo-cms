@@ -5,15 +5,11 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { DEVICE_CODE_GRANT, REMOTE_CLIENT_ID } from '@crombolo/auth'
 import { ContentTypeRepository, UserGroupRepository } from '@crombolo/data'
-import { REMOTE_API_PATH } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
-import { type Harness, ORIGIN, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+import { type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+import { remoteAs } from './support/remote-as.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
-
-const SECURITY = `${V1}/security/back-office`
-const ENV = `${REMOTE_API_PATH}/environments/production`
 
 const TYPE = `import { pageType, textarea } from '@crombolo/crombolo/schema'
 
@@ -26,38 +22,6 @@ export const contentPage = pageType({
 
 interface History {
   versions: Array<{ id: string }>
-}
-
-/** The remote API as the command line calls it, signed in as whoever `person` is. */
-async function remoteAs(person: Harness) {
-  const form = (fields: Record<string, string>) =>
-    person.server.fetch(
-      new Request(`${ORIGIN}${SECURITY}/${fields.grant_type ? 'token' : 'device'}`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams(fields).toString(),
-      }),
-    )
-  const codes = (await (await form({ client_id: REMOTE_CLIENT_ID })).json()) as {
-    device_code: string
-    user_code: string
-  }
-  await person.post(`${SECURITY}/device/decide`, { userCode: codes.user_code, approve: true })
-  const { access_token } = (await (
-    await form({
-      grant_type: DEVICE_CODE_GRANT,
-      device_code: codes.device_code,
-      client_id: REMOTE_CLIENT_ID,
-    })
-  ).json()) as { access_token: string }
-  return (path: string, method = 'GET', body?: unknown) =>
-    person.server.fetch(
-      new Request(`${ORIGIN}${ENV}/${path}`, {
-        method,
-        headers: { authorization: `Bearer ${access_token}`, 'content-type': 'application/json' },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      }),
-    )
 }
 
 describe(`history, versions and the bin for an editor held to a branch (${dialectUnderTest})`, () => {
