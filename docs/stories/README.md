@@ -100,8 +100,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `272` | Shared Library elements inside block editors | should | L | ready | 027, 277, 345 |
 | `274` | Who else is editing a page | could | L | ready | 172 |
 | `826` | The preview follows as you type | should | L | ready | 582 |
-| `911` | Clearing a schedule publishes nothing (0.116.0) | must | S | in progress | 874 |
-| `915` | Children are sorted by their name in the language asked for (0.116.0) | should | S | backlog | 911 |
+| `915` | Children are sorted by their name in the language asked for (0.116.0) | should | S | ready | 911 |
 
 ### Epic D — Members and identity
 

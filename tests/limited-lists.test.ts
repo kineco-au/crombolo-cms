@@ -307,6 +307,24 @@ describe(`what someone may not open is counted, not named (${dialectUnderTest})`
         own,
       ),
     )
+    type Shown = { id: string; allowedDocumentTypes: object[] }
+    const inOwn = async (path: string) =>
+      (await done(await send(site.h, 'GET', `${V1}${path}`, undefined, own))).json()
+    const news = (await inOwn(`/document/${keys['/Home/News']}`)) as { documentType: Shown }
+    const holds = (await inOwn(`/document-type/${news.documentType.id}`)) as Shown
+    const allowed = [
+      ...holds.allowedDocumentTypes,
+      { documentType: { id: article }, sortOrder: holds.allowedDocumentTypes.length },
+    ]
+    await done(
+      await send(
+        site.h,
+        'PUT',
+        `${V1}/document-type/${holds.id}`,
+        { ...holds, allowedDocumentTypes: allowed },
+        own,
+      ),
+    )
     const items = [
       await pageIn(own, 'Ours', '/Home/News', article),
       await pageIn(own, 'Hush', '/Home/Secret', article),
