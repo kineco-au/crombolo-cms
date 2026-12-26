@@ -2,4 +2,5 @@
 export * from './asked.ts'
 export * from './blueprints.ts'
 export * from './library.ts'
+export * from './menus.ts'
 export * from './pages.ts'

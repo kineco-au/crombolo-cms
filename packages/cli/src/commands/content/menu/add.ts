@@ -1,15 +1,14 @@
+import { addMenuItem } from '@crombolo/server/content-commands'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../../base.ts'
-import { needLibraryVerb, withLibrary } from '../../../support/library.ts'
+import { askedHere } from '../../../support/asked.ts'
 import {
-  findMenu,
+  changedJson,
   menuArgs,
   menuWriteFlags,
   menuWriteSpec,
-  newItem,
   placeFlags,
-  placeItem,
-  saveMenu,
+  sayChanged,
 } from '../../../support/menus.ts'
 
 /** An item added to a menu (story 361): a page, a media item, an address or a heading. */
@@ -51,26 +50,17 @@ export default class ContentMenuAdd extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(ContentMenuAdd)
-    needLibraryVerb('save')
-    return withLibrary(async (site) => {
-      const menu = await findMenu(site, args.alias)
-      const entry = await newItem(site, menu, args.link, flags.label, flags.target)
-      const under = placeItem(menu, entry, flags)
-      const changed = await saveMenu(
-        this,
-        site,
-        menu,
-        flags,
-        `added "${entry.label}"${under ? ` under "${under}"` : ''}`,
-      )
-      return {
-        key: menu.key,
-        alias: menu.alias,
-        path: menu.path,
-        item: changed ? (entry.layout.contentKey as string) : null,
-        changed,
-        published: changed && flags.publish === true,
-      }
+    const { under, first, before, after } = flags
+    const added = await addMenuItem(askedHere(), {
+      menu: args.alias,
+      link: args.link,
+      label: flags.label,
+      target: flags.target,
+      place: { under, first, before, after },
+      publish: flags.publish,
+      dryRun: flags['dry-run'],
     })
+    sayChanged(this, added, `added "${added.label}"${added.under ? ` under "${added.under}"` : ''}`)
+    return changedJson(added)
   }
 }

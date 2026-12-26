@@ -1,17 +1,15 @@
+import { moveMenuItem } from '@crombolo/server/content-commands'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../../base.ts'
-import { CliError } from '../../../errors.ts'
-import { needLibraryVerb, withLibrary } from '../../../support/library.ts'
+import { askedHere } from '../../../support/asked.ts'
 import {
-  countOf,
-  findItem,
-  findMenu,
+  andBelow,
+  changedJson,
   menuArgs,
   menuWriteFlags,
   menuWriteSpec,
   placeFlags,
-  placeItem,
-  saveMenu,
+  sayChanged,
 } from '../../../support/menus.ts'
 
 /** An item put elsewhere in a menu (story 361), with the items below it. */
@@ -43,35 +41,16 @@ export default class ContentMenuMove extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(ContentMenuMove)
-    if (
-      flags.under === undefined &&
-      !flags.top &&
-      !flags.first &&
-      flags.before === undefined &&
-      flags.after === undefined
-    )
-      throw new CliError('usage', 'Say where: --under, --top, --first, --before or --after.')
-    needLibraryVerb('save')
-    return withLibrary(async (site) => {
-      const menu = await findMenu(site, args.alias)
-      const moving = findItem(menu, args.item)
-      const under = placeItem(menu, moving.entry, flags, moving)
-      const below = countOf(moving.entry) - 1
-      const changed = await saveMenu(
-        this,
-        site,
-        menu,
-        flags,
-        `moved "${moving.path}"${below > 0 ? ` and the ${below} item(s) below it` : ''}${under ? ` under "${under}"` : flags.top ? ' to the top' : ''}`,
-      )
-      return {
-        key: menu.key,
-        alias: menu.alias,
-        path: menu.path,
-        item: moving.entry.layout.contentKey as string,
-        changed,
-        published: changed && flags.publish === true,
-      }
+    const { under, top, first, before, after } = flags
+    const moved = await moveMenuItem(askedHere(), {
+      menu: args.alias,
+      item: args.item,
+      place: { under, top, first, before, after },
+      publish: flags.publish,
+      dryRun: flags['dry-run'],
     })
+    const where = moved.under ? ` under "${moved.under}"` : flags.top ? ' to the top' : ''
+    sayChanged(this, moved, `moved "${moved.label}"${andBelow(moved.below)}${where}`)
+    return changedJson(moved)
   }
 }

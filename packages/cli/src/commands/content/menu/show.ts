@@ -1,6 +1,7 @@
+import { showMenu } from '@crombolo/server/content-commands'
 import { BaseCommand } from '../../../base.ts'
-import { needLibraryVerb, withLibrary } from '../../../support/library.ts'
-import { findMenu, itemsJson, menuArgs, sayItems } from '../../../support/menus.ts'
+import { askedHere } from '../../../support/asked.ts'
+import { menuArgs, sayItems } from '../../../support/menus.ts'
 
 const STATES: Record<string, string> = {
   Draft: 'a draft, not published',
@@ -31,24 +32,11 @@ export default class ContentMenuShow extends BaseCommand {
 
   async run() {
     const { args } = await this.parse(ContentMenuShow)
-    needLibraryVerb('read')
-    return withLibrary(async (site) => {
-      const menu = await findMenu(site, args.alias)
-      const state = menu.doc.variants[0]?.state ?? 'Draft'
-      this.say(`${menu.name}  (${menu.alias})  ${menu.path}`)
-      this.say(`  ${STATES[state] ?? state}`)
-      if (menu.items.entries.length === 0) this.say('  It has no items yet.')
-      else sayItems(this, menu.items)
-      return {
-        key: menu.key,
-        alias: menu.alias,
-        name: menu.name,
-        path: menu.path,
-        state,
-        published: state !== 'Draft',
-        changes: state !== 'Published',
-        items: itemsJson(menu.items),
-      }
-    })
+    const menu = await showMenu(askedHere(), { menu: args.alias })
+    this.say(`${menu.name}  (${menu.alias})  ${menu.path}`)
+    this.say(`  ${STATES[menu.state] ?? menu.state}`)
+    if (menu.items.length === 0) this.say('  It has no items yet.')
+    else sayItems(this, menu.items)
+    return menu
   }
 }

@@ -1,14 +1,14 @@
+import { removeMenuItem } from '@crombolo/server/content-commands'
 import { Args } from '@oclif/core'
 import { BaseCommand } from '../../../base.ts'
-import { needLibraryVerb, withLibrary } from '../../../support/library.ts'
+import { askedHere } from '../../../support/asked.ts'
 import {
-  countOf,
-  findItem,
-  findMenu,
+  andBelow,
+  changedJson,
   menuArgs,
   menuWriteFlags,
   menuWriteSpec,
-  saveMenu,
+  sayChanged,
 } from '../../../support/menus.ts'
 
 /** An item taken out of a menu (story 361), with the items below it. */
@@ -40,28 +40,14 @@ export default class ContentMenuRemove extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(ContentMenuRemove)
-    needLibraryVerb('save')
-    return withLibrary(async (site) => {
-      const menu = await findMenu(site, args.alias)
-      const found = findItem(menu, args.item)
-      const below = countOf(found.entry) - 1
-      found.list.entries.splice(found.list.entries.indexOf(found.entry), 1)
-      const changed = await saveMenu(
-        this,
-        site,
-        menu,
-        flags,
-        `removed "${found.path}"${below > 0 ? ` and the ${below} item(s) below it` : ''}`,
-      )
-      return {
-        key: menu.key,
-        alias: menu.alias,
-        path: menu.path,
-        item: found.entry.layout.contentKey as string,
-        removed: below + 1,
-        changed,
-        published: changed && flags.publish === true,
-      }
+    const removed = await removeMenuItem(askedHere(), {
+      menu: args.alias,
+      item: args.item,
+      publish: flags.publish,
+      dryRun: flags['dry-run'],
     })
+    sayChanged(this, removed, `removed "${removed.label}"${andBelow(removed.below)}`)
+    const { changed, published, ...rest } = changedJson(removed)
+    return { ...rest, removed: removed.below + 1, changed, published }
   }
 }
