@@ -256,6 +256,8 @@ describe(`migrations (${dialectUnderTest})`, () => {
       'AddMediaLanguages',
       // Reads the notes rejections have, to start their threads (story 849).
       'AddRejectionThreads',
+      // Gives everyone there a handle (story 869).
+      'AddUserHandles',
     ])
     expect(steps[2]?.statements?.some((sql) => /CREATE TABLE property_value/.test(sql))).toBe(true)
     // Nothing ran

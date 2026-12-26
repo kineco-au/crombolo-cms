@@ -283,7 +283,8 @@ describe(`a users file (${dialectUnderTest}, story 479)`, () => {
     const b = await site()
     const users = new UserRepository(b.h.server.db)
     const here = async (key: string) => (await users.byKey(key))?.handle
-    await users.setHandle(SUPER_USER_KEY, 'queen')
+    const cat = await b.addUser('cat@example.test')
+    await users.setHandle(cat, 'queen')
     const taken = async (from: string, update = false) =>
       (
         await importUsers(b.h.server.db, b.h.server.config, {
@@ -293,11 +294,7 @@ describe(`a users file (${dialectUnderTest}, story 479)`, () => {
         })
       ).outstanding
     expect(await taken(file)).toEqual([])
-    expect([await here(ann), await here(bea), await here(SUPER_USER_KEY)]).toEqual([
-      'annlee',
-      'bea',
-      'queen',
-    ])
+    expect([await here(ann), await here(bea), await here(cat)]).toEqual(['annlee', 'bea', 'queen'])
     await users.setHandle(ann, 'anna')
     expect(await taken(older, true)).toEqual([])
     expect(await here(ann)).toBe('anna')

@@ -101,18 +101,33 @@ export async function giveHandles(db: Db): Promise<number> {
     .where('handle', 'is not', null)
     .execute()
   const give = handleGiver(new Set(held.map((row) => String(row.handle))))
-  let given = 0
-  for (const row of without) {
-    const result = await db.q
-      .updateTable('user_account')
-      .set({ handle: give(String(row.user_name), String(row.login)) })
-      .where('id', '=', Number(row.id))
-      .where('handle', 'is', null)
-      .executeTakeFirst()
-    given += Number(result.numUpdatedRows)
+  const set = async (row: (typeof without)[number]): Promise<number> => {
+    const handle = give(String(row.user_name), String(row.login))
+    try {
+      const result = await db.q
+        .updateTable('user_account')
+        .set({ handle })
+        .where('id', '=', Number(row.id))
+        .where('handle', 'is', null)
+        .executeTakeFirst()
+      return Number(result.numUpdatedRows)
+    } catch (error) {
+      // Taken since `held` was read: they have the next.
+      if (await isHeld(db, handle)) return set(row)
+      throw error
+    }
   }
+  let given = 0
+  for (const row of without) given += await set(row)
   return given
 }
+
+const isHeld = async (db: Db, handle: string) =>
+  (await db.q
+    .selectFrom('user_account')
+    .select('id')
+    .where('handle', '=', handle)
+    .executeTakeFirst()) !== undefined
 
 // An @ in an e-mail address or a web address follows, or leads to, more of it.
 const WRITTEN =
@@ -147,42 +162,57 @@ export async function wordsNow(
   const named = comments.filter((comment) => comment.text.includes('@')).map((c) => c.id)
   if (named.length === 0) return words
   const rows = await db.q
-    .selectFrom('page_comment_told as t')
-    .innerJoin('user_account as u', 'u.key', 't.user_key')
-    .select(['t.comment_id', 't.handle as written', 'u.handle'])
-    .where('t.reason', '=', 'mention')
-    .where('t.comment_id', 'in', named)
-    .whereRef('t.handle', '!=', 'u.handle')
+    .selectFrom('page_comment_told')
+    .select(['comment_id', 'user_key', 'handle'])
+    .where('reason', '=', 'mention')
+    .where('comment_id', 'in', named)
+    .where('handle', 'is not', null)
     .execute()
+  if (rows.length === 0) return words
+  const people = await db.q
+    .selectFrom('user_account')
+    .select(['key', 'handle'])
+    .where('key', 'in', [...new Set(rows.map((row) => normaliseUuid(String(row.user_key))))])
+    .where('handle', 'is not', null)
+    .execute()
+  const handles = new Map(people.map((p) => [normaliseUuid(String(p.key)), String(p.handle)]))
   const changed = new Map<string, Map<string, string>>()
   for (const row of rows) {
+    const now = handles.get(normaliseUuid(String(row.user_key)))
+    if (now === undefined || now === row.handle) continue
     const id = String(row.comment_id)
-    const people = changed.get(id) ?? new Map<string, string>()
-    people.set(String(row.written), String(row.handle))
-    changed.set(id, people)
+    const written = changed.get(id) ?? new Map<string, string>()
+    written.set(String(row.handle), now)
+    changed.set(id, written)
   }
-  for (const [id, people] of changed)
+  for (const [id, written] of changed)
     words.set(
       id,
-      eachHandle(words.get(id) ?? '', (handle) => people.get(handle)),
+      eachHandle(words.get(id) ?? '', (handle) => written.get(handle)),
     )
   return words
 }
 
 /** Writes a person's handle into what mentions them, as they leave: it is only words from then. */
 export async function leaveHandle(tx: Db, userKey: string): Promise<void> {
+  const person = await tx.q
+    .selectFrom('user_account')
+    .select('handle')
+    .where('key', '=', normaliseUuid(userKey))
+    .executeTakeFirst()
+  const theirs = person?.handle
+  if (!theirs) return
   const rows = await tx.q
     .selectFrom('page_comment as c')
     .innerJoin('page_comment_told as t', 't.comment_id', 'c.id')
-    .innerJoin('user_account as u', 'u.key', 't.user_key')
-    .select(['c.id', 'c.text', 't.handle as written', 'u.handle'])
+    .select(['c.id', 'c.text', 't.handle as written'])
     .where('t.user_key', '=', normaliseUuid(userKey))
     .where('t.reason', '=', 'mention')
-    .whereRef('t.handle', '!=', 'u.handle')
+    .where('t.handle', '!=', theirs)
     .execute()
   for (const row of rows) {
     const now = (text: string) =>
-      eachHandle(text, (handle) => (handle === row.written ? String(row.handle) : undefined))
+      eachHandle(text, (handle) => (handle === row.written ? theirs : undefined))
     const id = String(row.id)
     const text = now(String(row.text))
     await tx.q.updateTable('page_comment').set({ text }).where('id', '=', id).execute()
