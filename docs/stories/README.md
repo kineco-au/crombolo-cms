@@ -166,7 +166,7 @@ requests, only server-side and build-time front ends can call it.
 | `839` | A language is deleted with what it holds, once someone has seen what goes (0.114.0) | should | M | ready | 838 |
 | `850` | A renamed member group keeps the pages it opens (0.114.0) | must | S | ready | — |
 | `853` | A user group says what Settings and Code let someone do (0.114.0) | should | S | backlog | 854 |
-| `854` | Types and forms is part of Code, and member types of Members (0.114.0) | should | M | ready | — |
+| `854` | Types and forms, and Approvals, stop being permissions (0.114.0) | should | L | ready | — |
 
 ### Epic J — Forms
 

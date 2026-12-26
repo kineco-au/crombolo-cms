@@ -1,12 +1,13 @@
-# 854 — Types and forms is part of Code, and member types of Members
+# 854 — Types and forms, and Approvals, stop being permissions
 
-**Epic:** I — Hardening · **Priority:** should · **Size:** M · **Release:** 0.114.0
+**Epic:** I — Hardening · **Priority:** should · **Size:** L · **Release:** 0.114.0
 **Depends on:** —
 
 ## Story
 
 As an administrator setting up a user group, I want one permission for the site's code, forms and types included, and one for
-its members, member types included, so that each does what its name says.
+its members, member types included, and approvers to find what waits on them with no permission to remember, so that each
+permission does what its name says.
 
 ## Context
 
@@ -23,12 +24,19 @@ someone who also has *Types and forms*. Where a live site is named it is a card 
 group (`packages/server/src/adapters/members.ts`). Found by reading, not tried: nothing stops someone who may change the type
 from taking the mark off, then reading the field. Today that takes *Types and forms* and *Members*; it would take *Members* alone.
 
+**Approvals.** A workflow says who approves, by naming people and groups. The *Approvals* area only decides whether requests are
+listed in someone's Inbox (`packages/server/src/inbox.ts`, `workspacesShown` and `may.approval`); deciding one asks for *Site* or
+*Approvals*. Found by reading, not tried: someone a workflow names, whose group has *Site* and not *Approvals*, may decide a
+request that neither their Inbox nor its count ever shows. And someone with it can list every request on the site.
+
 **Decided** (2026-12-26):
 
 - *Types and forms* goes. What it opened, *Code* opens; *Library* still opens blueprints too.
 - Member types are changed with *Members*.
 - **No group is given *Code* or *Members* for having held *Types and forms*:** *Code* runs on the server. The upgrade names the
   groups that lose something.
+- *Approvals* goes. A request is shown to whoever it involves: who is asked to decide it, decided it, sent it or works in its
+  workspace, and administrators. *Form entries* stays, under *Inbox*.
 
 ## What becomes of each group
 
@@ -37,6 +45,8 @@ from taking the mark off, then reading the field. Today that takes *Types and fo
 | *Types and forms* and *Code* | The same, but member types need *Members* |
 | *Code* alone | Changes types and forms as well |
 | *Members* | Changes member types as well |
+| *Approvals* | Sees the requests that involve them, no longer every one |
+| Neither *Approvals* nor *Site*, named by a workflow | Finds the request in the Inbox, and may decide it |
 | *Types and forms* alone | Loses types, forms and member types; keeps what else it holds |
 
 ## Plan
@@ -47,7 +57,9 @@ from taking the mark off, then reading the field. Today that takes *Types and fo
    upgrade to name. The blueprint start place is kept.
 4. The back office: the *Access* tab, the Components tab, *Member types* shown to whoever has *Members*, and a sensitive field
    read only to whoever may not change it.
-5. Old names: `types`, `structure` and their section aliases are read and dropped with a warning, never read as `code`.
+5. *Approvals*: the Inbox's list and count by who a request involves (`mayRead` in `workspace-requests.ts`), its section shown
+   to whoever has something to find there, and the area taken from every group in the same migration.
+6. Old names: `types`, `structure`, `approvals`, `workflow` and their section aliases are read and dropped with a warning, never read as `code`.
 
 ## Acceptance criteria
 
@@ -58,13 +70,21 @@ from taking the mark off, then reading the field. Today that takes *Types and fo
 - [ ] Only someone in the *Sensitive data* group may change, delete or unmark a sensitive field of a member type, or delete a type
       or remove a composition that has one. Anyone else is told so, and may change the rest. The same holds from the command
       line and for a CI job.
+- [ ] Whoever a workflow names finds the request in their Inbox, its count and `crombolo inbox`, whatever their group holds, and
+      may decide it there, by link and with `crombolo approvals`.
+- [ ] A request is listed, in the back office and by `crombolo inbox` and `approvals list`, only to whoever it involves and to
+      administrators. Who may approve is unchanged.
+- [ ] The Inbox is shown to whoever has *Site*, may read form entries, or has a request that involves them. *Form entries* and
+      *See sensitive answers* stay on the *Access* tab, under *Inbox*.
 - [ ] The upgrade gives no group a permission it did not hold, and `crombolo upgrade` and the release notes name what a group
       may lose. The groups that did are listed by name.
 - [ ] A server on the release before, still running beside an upgraded one, gives nobody more than it did.
-- [ ] A group file, bundle, command or extension naming `types` or `structure` is still read; the area is dropped, and it is said.
-- [ ] `users groups new`, `update` and `sections` no longer offer `types`. `crombolo types` and `crombolo forms` ask for *Code*,
+- [ ] A group file, bundle, command or extension naming `types`, `structure`, `approvals` or `workflow` is still read; the area is dropped, and
+      it is said.
+- [ ] `users groups new`, `update` and `sections` no longer offer `types` or `approvals`. `crombolo types` and `crombolo forms` ask for *Code*,
       and for a member type *Members*. No new command.
-- [ ] An extension screen shown to people with *Types and forms* is shown to those with *Code*.
+- [ ] An extension screen shown to people with *Types and forms* is shown to those with *Code*, and one shown to those
+      with *Approvals* to those who see the Inbox.
 - [ ] `docs/permissions.md`, the guides and the release notes follow, with the migration.
 - [ ] Tested on SQLite and Postgres, with a group of each kind in the table above.
 
