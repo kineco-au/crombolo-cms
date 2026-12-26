@@ -55,7 +55,7 @@ async function site() {
     Object.fromEntries(
       values.map((v) => [`${v.alias}${v.culture ? `@${v.culture}` : ''}`, v.value]),
     )
-  const docs = new DocumentRepository(db)
+  const docs = new DocumentRepository(db, { nodeState: opened.h.server.schema.nodeState })
   const draft = async (workspace?: number) =>
     said(
       (await (workspace === undefined ? docs : docs.inWorkspace(workspace)).byKey(key))?.values ??
@@ -64,7 +64,7 @@ async function site() {
   const live = async () => said((await docs.byKeyPublished(key))?.values ?? [])
   const as = (person: Principal | undefined, workspace?: string) =>
     askedOf(opened, person, workspace)
-  return { ...opened, db, key, input, operations, draft, live, as }
+  return { ...opened, db, key, input, operations, draft, live, as, docs }
 }
 
 const german = (over: Parameters<typeof someone>[0] = {}) => someone({ languages: [DE], ...over })
@@ -155,7 +155,7 @@ describe(`a page updated in one language (${dialectUnderTest})`, () => {
   })
 
   test('in a workspace, which holds that language alone', async () => {
-    const { as, live, key, db } = await site()
+    const { as, live, key, db, docs } = await site()
     const person = as(german(), 'Spring')
     const done = await updateContent(person, { ref: key, culture: DE, sets: [['title', 'Neu']] })
     expect(done).toMatchObject({ workspace: 'Spring', published: false, cultures: [] })
@@ -174,7 +174,7 @@ describe(`a page updated in one language (${dialectUnderTest})`, () => {
       .select('id')
       .where('name', '=', 'Spring')
       .executeTakeFirstOrThrow()
-    const page = await new DocumentRepository(db).inWorkspace(Number(row.id)).byKey(key)
+    const page = await docs.inWorkspace(Number(row.id)).byKey(key)
     const title = (culture: string) =>
       page?.values.find((v) => v.alias === 'title' && v.culture === culture)?.value
     expect([title(EN), title(DE)]).toEqual(['English draft', 'Neu'])

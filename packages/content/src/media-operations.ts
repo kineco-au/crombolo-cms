@@ -48,12 +48,12 @@ import { branchKeys } from './bin-keys.ts'
 import { guardedByKind, type KindGate, type KindWriteTable } from './kind-gate.ts'
 import type { Refusal, Result, SelectionResult } from './operations.ts'
 import {
-  canonical,
   deniedSharedWrite,
   mayChangeMedia,
   mayUseCultures,
   rollbackRefusal,
   SHARED_REFUSAL,
+  withoutUntouched,
 } from './policy.ts'
 
 /** A media item as a save sends it. */
@@ -323,48 +323,6 @@ function refusalFrom(error: unknown, extra?: (error: unknown) => string | undefi
   const reason = extra?.(error)
   if (reason) return refuse('invalid', 400, reason)
   throw error
-}
-
-/**
- * A save without what it says of a language its user may not edit and leaves as it was: their
- * back office sends the whole item. Pure.
- */
-function withoutUntouched(
-  actor: MediaActor,
-  input: Pick<MediaInput, 'values' | 'variants'>,
-  before: DocumentAggregate,
-): Pick<MediaInput, 'values' | 'variants'> {
-  if (actor.kind !== 'user') return input
-  const same = new Set<string>()
-  for (const { culture } of [...input.variants, ...input.values]) {
-    if (!culture || mayUseCultures(actor.principal, [culture])) continue
-    if (saidOf(input, culture, before) === saidOf(before, culture, before))
-      same.add(culture.toLowerCase())
-  }
-  const stays = (each: { culture: string | null }) => !same.has((each.culture ?? '').toLowerCase())
-  return { variants: input.variants.filter(stays), values: input.values.filter(stays) }
-}
-
-/** What a save, or an item, says of one language, as text to compare. */
-function saidOf(
-  of: {
-    variants: ReadonlyArray<{ culture: string | null; name: string }>
-    values: readonly DocumentValue[]
-  },
-  culture: string,
-  before: DocumentAggregate,
-): string {
-  const here = (each: { culture: string | null }) =>
-    each.culture?.toLowerCase() === culture.toLowerCase()
-  const values = of.values.filter(
-    (each) => here(each) && each.value !== null && each.value !== undefined && each.value !== '',
-  )
-  return canonical([
-    (of.variants.find(here) ?? before.variants.find(here))?.name ?? '',
-    values
-      .map((each) => [each.alias, each.segment ?? '', canonical(each.value)])
-      .sort((a, b) => ((a[0] as string) < (b[0] as string) ? -1 : 1)),
-  ])
 }
 
 export type MediaOperations = ReturnType<typeof createMediaOperations>
@@ -693,7 +651,8 @@ export function createMediaOperations(options: MediaOperationsOptions) {
   ): Promise<MediaSaved | undefined> => {
     const type = await tx.mediaTypeLanguages(of)
     if (!type) return undefined
-    const sent = before ? withoutUntouched(actor, input, before) : input
+    const sent =
+      before && actor.kind === 'user' ? withoutUntouched(actor.principal, input, before) : input
     const plan = () => {
       const saved = planMediaSave(type, sent, before)
       if ('refused' in saved) throw new MediaRefusedError(refuse('invalid', 400, saved.refused))

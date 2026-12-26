@@ -69,12 +69,28 @@ export function sayNamed(io: Io, named: readonly NameTaken[]): void {
   for (const taken of named) io.say(`  ${nameTakenWords(taken)}`)
 }
 
+/** The languages something was published in; nothing for one the same in each. */
+export const inLanguages = (cultures: readonly string[] = []): string =>
+  cultures.length > 0 ? ` in ${cultures.join(', ')}` : ''
+
+export const culturesField = {
+  name: 'cultures',
+  type: 'array',
+  items: { type: 'string' },
+  description: 'the languages published; empty for one that is the same in every language',
+} as const
+
 /** A draft saved in Main. */
 const DRAFT_HERE = '\nA draft: `crombolo content publish` takes it live.'
 
 /** What a page saved is now: live, a draft, or in a workspace waiting for its merge. */
-export function saySaved(io: Io, workspace: string | null, published: boolean): void {
-  if (published) io.say('  published')
+export function saySaved(
+  io: Io,
+  workspace: string | null,
+  published: boolean,
+  cultures: readonly string[] = [],
+): void {
+  if (published) io.say(`  published${inLanguages(cultures)}`)
   if (workspace !== null) io.say(heldIn({ name: workspace }))
   else if (!published) io.say(DRAFT_HERE)
 }
@@ -104,6 +120,11 @@ export const pageFlags = {
   workspace: workspaceFlag,
   ...profileFlags,
 }
+
+/** `--publish` on what is there already (story 862). */
+export const publishFlag = Flags.boolean({
+  summary: 'publish it too; with --culture, that language alone',
+})
 
 interface ShownBlock {
   type: string

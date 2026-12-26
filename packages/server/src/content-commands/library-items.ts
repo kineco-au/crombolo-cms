@@ -26,7 +26,7 @@ import {
   withLibrary,
 } from './library.ts'
 import { chosenKey, madeBefore, madeIn, makeOnce } from './made.ts'
-import { variantsNamed, withValuesSet } from './pages.ts'
+import { languageNamed, languagesPublished, variantsNamed, withValuesSet } from './pages.ts'
 import type { BroughtBack, PublishContent, Published } from './publish.ts'
 import { needTop, resolveWithin } from './reach.ts'
 import type { Copied, CopyContent, Moved, NodeNamed, Selected } from './tree.ts'
@@ -345,6 +345,7 @@ export async function updateElement(
       was: found.path,
       changed: input.dryRun !== true,
       published: false,
+      cultures: [],
       workspace: null,
       named: [],
     }
@@ -366,6 +367,7 @@ export async function updateElement(
       return { ...answer, folder: true }
     }
     const { doc, type } = found
+    const asCulture = input.culture === undefined ? undefined : languageNamed(site, input.culture)
     if (input.culture && !type.variesByCulture)
       throw new CommandRefusal(
         'refused',
@@ -377,23 +379,34 @@ export async function updateElement(
       doc.values,
       sets,
       unset,
-      input.culture ?? null,
+      asCulture ?? null,
     )
-    const culture = type.variesByCulture ? (input.culture ?? site.languages[0] ?? null) : null
+    const culture = type.variesByCulture ? (asCulture ?? site.languages[0] ?? null) : null
     if (input.dryRun) return { ...answer, folder: false }
+    const variants = variantsNamed(doc, culture, input.name)
     const element = {
       key: doc.key,
       contentTypeKey: doc.contentTypeKey,
       componentKey: null,
       parentKey: doc.parentKey,
       values,
-      variants: variantsNamed(doc, culture, input.name),
+      variants,
     }
     const saved = input.publish
-      ? await site.items.saveAndPublish(asked.libraryActor(), doc.key, element, null)
+      ? await site.items.saveAndPublish(
+          asked.libraryActor(),
+          doc.key,
+          element,
+          asCulture === undefined ? null : [asCulture],
+        )
       : await site.items.save(asked.libraryActor(), doc.key, element)
     if (!saved.ok) throw refusedInLibrary(saved)
-    return { ...answer, folder: false, published: input.publish === true }
+    return {
+      ...answer,
+      folder: false,
+      published: input.publish === true,
+      cultures: input.publish ? languagesPublished(type, variants, asCulture) : [],
+    }
   })
 }
 

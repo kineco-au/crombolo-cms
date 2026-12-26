@@ -99,6 +99,23 @@ export interface FoundPage {
 export const pagePath = async (site: PageSite, key: string): Promise<string> =>
   `/${(await namedPath(site.db, key, 'content', site.workspace?.id)) ?? ''}`
 
+/** A language as the site writes it, however it was typed. */
+export const languageNamed = (site: Pick<PageSite, 'languages'>, culture: string): string =>
+  site.languages.find((iso) => iso.toLowerCase() === culture.toLowerCase()) ?? culture
+
+/**
+ * The languages a publish takes live: the one named, or every one the page has; none for a
+ * page that is the same in each.
+ */
+export const languagesPublished = (
+  type: Pick<ContentTypeAggregate, 'variesByCulture'>,
+  variants: ReadonlyArray<{ culture: string | null }>,
+  culture: string | undefined,
+): string[] => {
+  if (!type.variesByCulture) return []
+  return culture === undefined ? variants.flatMap((v) => v.culture ?? []) : [culture]
+}
+
 /** The page a path or key names, with its type and its properties' editors. */
 export async function findPage(site: PageSite, ref: string): Promise<FoundPage> {
   notALibraryPath(ref)
@@ -233,8 +250,8 @@ export const kindOf = (kind: string) =>
 
 /**
  * A page saved, as the back office's Save does; with `publish`, saved and published in one step,
- * so a page that cannot be published is not changed. Answers the names it took for want of
- * those asked for.
+ * so a page that cannot be published is not changed: in the languages given, or all of them
+ * for none. Answers the names it took for want of those asked for.
  */
 export async function savePage(
   asked: ContentAsked,
@@ -242,11 +259,20 @@ export async function savePage(
   key: string,
   input: Parameters<DocumentOperations['save']>[2],
   publish: boolean,
+  cultures: string[] = [],
 ): Promise<NameTaken[]> {
   const actor = asked.actor()
   // Read and written in one go, so there is no older copy to check a revision against.
   const saved = publish
-    ? await site.operations.saveAndPublish(actor, key, input, null, { overwrite: true })
+    ? await site.operations.saveAndPublish(
+        actor,
+        key,
+        input,
+        cultures.length > 0 ? cultures : null,
+        {
+          overwrite: true,
+        },
+      )
     : await site.operations.save(actor, key, input, { overwrite: true })
   if (!saved.ok) throw refusedPage(saved)
   return saved.named ?? []

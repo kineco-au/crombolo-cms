@@ -12,7 +12,17 @@ import {
   toMainFlags,
   withMergeAtOnce,
 } from '../../support/merge-at-once.ts'
-import { pageFlags, pagePath, sayNamed, saySaved, setsOf, withPages } from '../../support/pages.ts'
+import {
+  culturesField,
+  inLanguages,
+  pageFlags,
+  pagePath,
+  publishFlag,
+  sayNamed,
+  saySaved,
+  setsOf,
+  withPages,
+} from '../../support/pages.ts'
 import type { Io } from '../../support/site.ts'
 
 /** A page's values and name changed from the command line (story 253). */
@@ -20,6 +30,7 @@ export default class ContentUpdate extends BaseCommand {
   static override summary = "change a page's or a Library element's values or its name"
   static override description = [
     'Saved as a draft, as the back office’s Save is: what is published stays until the page is published again, which --publish does.',
+    '--culture changes one language and leaves the others as they are; with --publish, only that one is published. Without it --publish publishes every language the page has.',
     'Values are given in the shorthand content files use. A value its property cannot take is refused with the reason, and nothing is saved.',
     '--workspace changes it in an open workspace, and the site stays as it is until that is published. The page goes live with it, so --publish is not for one there.',
     '--to-main, where Main takes changes only from a workspace, makes the change in a workspace named after the page and publishes that at once; refused, writing nothing, where a workflow covers it or you may not publish it.',
@@ -41,6 +52,7 @@ export default class ContentUpdate extends BaseCommand {
   }
   static override flags = {
     ...pageFlags,
+    publish: publishFlag,
     unset: Flags.string({ summary: 'take a value away', helpValue: '<property>', multiple: true }),
     name: Flags.string({ summary: "the page's name", helpValue: '<name>' }),
     ...toMainFlags,
@@ -61,6 +73,7 @@ export default class ContentUpdate extends BaseCommand {
       },
       { name: 'changed', type: 'boolean' },
       { name: 'published', type: 'boolean' },
+      culturesField,
       workspaceField,
       publishedToMainField,
     ],
@@ -92,12 +105,20 @@ export default class ContentUpdate extends BaseCommand {
       else say(io, done.changed ? 'saved' : 'would save', done.was)
       sayNamed(io, done.named)
       if (!done.changed) io.say('\nNothing was changed (--dry-run).')
-      else if (!done.library) saySaved(io, done.workspace, done.published)
-      else if (!done.folder) io.say(done.published ? '  published' : draftNote(done.path))
-      const { key, path, name, changed, published, workspace } = done
+      else if (!done.library) saySaved(io, done.workspace, done.published, done.cultures)
+      else if (!done.folder)
+        io.say(done.published ? `  published${inLanguages(done.cultures)}` : draftNote(done.path))
+      const { key, path, name, changed, published, cultures = [], workspace } = done
       return {
         library: done.library,
-        updated: { key, path, ...(name === undefined ? {} : { name }), changed, published },
+        updated: {
+          key,
+          path,
+          ...(name === undefined ? {} : { name }),
+          changed,
+          published,
+          cultures,
+        },
         workspace,
       }
     }
@@ -120,14 +141,22 @@ export default class ContentUpdate extends BaseCommand {
       },
       // Story 785: what is set is read here and the site does the rest in one request.
       async () => {
-        const { key, path, values, variants } = await site.in(undefined).plannedUpdate(input)
+        const planned = await site.in(undefined).plannedUpdate(input)
+        const { key, path, values, variants } = planned
+        // A site from before story 862 does not say, and publishes the language it is asked to.
+        const publishes = planned.publishes ?? (flags.culture ? [flags.culture] : [])
+        const cultures = flags.publish ? publishes : []
         return {
           action: flags.publish ? ('publish' as const) : ('save-draft' as const),
-          body: { page: key, values: { values, variants } },
+          body: {
+            page: key,
+            values: { values, variants },
+            ...(flags.publish && flags.culture !== undefined ? { cultures } : {}),
+          },
           done: async (io: Io, answer: PublishingDone) => {
             say(io, 'saved', path)
             for (const warning of answer.warnings) io.say(`  ${warning}`)
-            saySaved(io, null, flags.publish === true)
+            saySaved(io, null, flags.publish === true, cultures)
             return {
               key,
               path:
@@ -139,6 +168,7 @@ export default class ContentUpdate extends BaseCommand {
               ...(flags.name === undefined ? {} : { name: flags.name }),
               changed: true,
               published: flags.publish === true,
+              cultures,
               workspace: answer.workspace?.name ?? null,
             }
           },

@@ -17,7 +17,16 @@ import { BLOCK_ALIAS, typedValue } from '../seed/values.ts'
 import type { ContentAsked } from './asked.ts'
 import { needSection } from './library.ts'
 import { chosenKey } from './made.ts'
-import { type FoundPage, findPage, type PageSite, type Sets, savePage, withPages } from './pages.ts'
+import {
+  type FoundPage,
+  findPage,
+  languageNamed,
+  languagesPublished,
+  type PageSite,
+  type Sets,
+  savePage,
+  withPages,
+} from './pages.ts'
 
 type Data = Record<string, unknown>
 const isRecord = (value: unknown): value is Data =>
@@ -225,13 +234,30 @@ export interface BlocksChanged {
   key: string
   path: string
   changed: boolean
+  published: boolean
+  /** The languages published; none for a page the same in every language. */
+  cultures: string[]
   workspace: string | null
   /** The names the page took for want of its own. */
   named: NameTaken[]
 }
 
 const listFor = (site: PageSite, input: BlockWrite) =>
-  blockListOf(site, input.page, input.property, input.culture ?? null)
+  blockListOf(
+    site,
+    input.page,
+    input.property,
+    input.culture === undefined ? null : languageNamed(site, input.culture),
+  )
+
+const publishedOf = (site: PageSite, { page }: BlockList, input: BlockWrite) =>
+  input.publish
+    ? languagesPublished(
+        page.type,
+        page.doc.variants,
+        input.culture === undefined ? undefined : languageNamed(site, input.culture),
+      )
+    : []
 
 /** The list saved back into the page's values, and the page saved; a dry run saves nothing. */
 async function saveBlockList(
@@ -242,15 +268,23 @@ async function saveBlockList(
 ): Promise<BlocksChanged> {
   const { doc, path } = list.page
   const answer = { key: doc.key, path, workspace: site.place.name }
-  if (input.dryRun) return { ...answer, changed: false, named: [] }
+  if (input.dryRun) return { ...answer, changed: false, published: false, cultures: [], named: [] }
   const value = {
     ...list.value,
     layout: { ...list.value.layout, [list.editor]: list.layout },
   }
   const values: DocumentValue[] = doc.values
     .filter((v) => !(v.alias === list.property && v.culture === list.culture && v.segment === null))
-    .map(({ alias, culture, segment, value }) => ({ alias, culture, segment, value }))
+    .map(({ alias, culture, segment, environment, value }) => ({
+      alias,
+      culture,
+      segment,
+      ...(environment ? { environment } : {}),
+      value,
+    }))
   values.push({ alias: list.property, culture: list.culture, segment: null, value })
+  const publish = input.publish === true
+  const cultures = publishedOf(site, list, input)
   const named = await savePage(
     asked,
     site,
@@ -262,9 +296,10 @@ async function saveBlockList(
       values,
       variants: doc.variants.map(({ culture, segment, name }) => ({ culture, segment, name })),
     },
-    input.publish === true,
+    publish,
+    input.culture === undefined ? [] : cultures,
   )
-  return { ...answer, changed: true, named }
+  return { ...answer, changed: true, published: publish, cultures, named }
 }
 
 /** `content block add`: a block of a type the property offers, last unless the place says. */
@@ -303,6 +338,8 @@ export const addBlock = (
         key: page,
         path,
         changed: true,
+        published: input.publish === true,
+        cultures: publishedOf(site, list, input),
         workspace: site.place.name,
         named: [],
         block: { key, alias: typeof at.alias === 'string' ? at.alias : null },

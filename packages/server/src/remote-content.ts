@@ -28,6 +28,8 @@ export const CONTENT_CAPABILITIES = [
   'content-changes',
   'content-publish',
   'content-blocks',
+  // Story 862: `culture` with `publish` publishes that language alone.
+  'content-one-language',
   'content-menus',
   'content-blueprints',
   'content-check',

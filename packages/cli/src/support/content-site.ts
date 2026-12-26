@@ -279,6 +279,15 @@ const ROUTES: { [K in Name]: Route<Input<K>> } = {
   },
 }
 
+/** What saves a page that is there, and publishes it with `publish` (story 862). */
+const SAVES_AS_NAMED: ReadonlySet<Name> = new Set([
+  'updateContent',
+  'addBlock',
+  'moveBlock',
+  'removeBlock',
+  'updateBlock',
+])
+
 /** The content operations on the site the flags name. */
 export async function contentSite(
   command: BaseCommand,
@@ -378,6 +387,10 @@ async function hostedAt(
     async function ask(name: Name, input: object): Promise<unknown> {
       const route = ROUTES[name] as unknown as Route<object>
       needs(route.capability)
+      const { culture, publish } = input as { culture?: string; publish?: boolean }
+      // An older site publishes every language, whichever is named.
+      if (SAVES_AS_NAMED.has(name) && publish && culture !== undefined)
+        needs('content-one-language')
       const method = route.method ?? 'POST'
       const nothing =
         method === 'GET' ||

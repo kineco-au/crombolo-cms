@@ -4,7 +4,7 @@ import type { BlocksChanged } from '@crombolo/server/content-commands'
 import { Args, Flags } from '@oclif/core'
 import { acceptFlag } from './accept.ts'
 import { workspaceField } from './in-workspace.ts'
-import { pageFlags, sayNamed, saySaved } from './pages.ts'
+import { culturesField, pageFlags, publishFlag, sayNamed, saySaved } from './pages.ts'
 import { profileFlags } from './remote.ts'
 import type { Io } from './site.ts'
 
@@ -14,19 +14,20 @@ export function sayBlocks(
   done: BlocksChanged,
   property: string,
   said: string,
-  published: boolean,
+  publish: boolean,
 ) {
-  const { key, path, changed, workspace } = done
+  const { key, path, changed, workspace, cultures = [] } = done
+  const published = changed && publish
   const line = `${path}  ${property}: ${said}`
   if (changed) {
     io.say(`  changed  ${line}`)
     sayNamed(io, done.named)
-    saySaved(io, workspace, published)
+    saySaved(io, workspace, published, cultures)
   } else {
     io.say(`  would change  ${line}`)
     io.say('\nNothing was changed (--dry-run).')
   }
-  return { key, path, changed, workspace }
+  return { key, path, changed, published, cultures, workspace }
 }
 
 /** The blocks a command names, and how it saves them. */
@@ -52,7 +53,7 @@ export const placeFlags = {
 export const blockFlags = {
   accept: acceptFlag,
   culture: pageFlags.culture,
-  publish: pageFlags.publish,
+  publish: publishFlag,
   'skip-approval': pageFlags['skip-approval'],
   'without-approval': pageFlags['without-approval'],
   reason: pageFlags.reason,
@@ -73,6 +74,8 @@ export const blockSpec = {
     { name: 'key', type: 'string' },
     { name: 'path', type: 'string' },
     { name: 'changed', type: 'boolean' },
+    { name: 'published', type: 'boolean' },
+    culturesField,
     workspaceField,
   ],
   errors: ['not_found', 'usage', 'refused'],

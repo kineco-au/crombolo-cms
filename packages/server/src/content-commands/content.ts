@@ -12,6 +12,8 @@ import { newElement, updateElement } from './library-items.ts'
 import { chosenKey, madeBefore, madeIn, makeOnce } from './made.ts'
 import {
   findPage,
+  languageNamed,
+  languagesPublished,
   type PageSite,
   pagePath,
   refusedPage,
@@ -249,13 +251,17 @@ export interface ContentUpdated {
   /** False for a dry run. */
   changed: boolean
   published: boolean
+  /** The languages published; none for one the same in every language. */
+  cultures: string[]
   workspace: string | null
   /** The names it took for want of those asked for. */
   named: NameTaken[]
 }
 
 /** A page and what it becomes, checked as the place it is in reads them. */
-async function plannedIn(site: PageSite, input: UpdateContent) {
+async function plannedIn(site: PageSite, asked: UpdateContent) {
+  const input =
+    asked.culture === undefined ? asked : { ...asked, culture: languageNamed(site, asked.culture) }
   const page = await findPage(site, input.ref)
   const { doc, type } = page
   const values = await withValuesSet(
@@ -284,7 +290,8 @@ async function plannedIn(site: PageSite, input: UpdateContent) {
       `Nothing was changed: ${page.path} has no ${input.culture} version yet.`,
       'Give it a name in that language with --name.',
     )
-  return { page, values, variants, culture }
+  const publishes = languagesPublished(type, variants, input.culture)
+  return { page, values, variants, culture, publishes }
 }
 
 /** Refused where nothing is asked for. */
@@ -307,7 +314,7 @@ export async function updateContent(
   needSection(asked.person, false)
   refusePublishThere(asked, input.publish)
   return withPages(asked, async (site) => {
-    const { page, values, variants, culture } = await plannedIn(site, input)
+    const { page, values, variants, culture, publishes } = await plannedIn(site, input)
     const { doc, path } = page
     const answer = {
       library: false,
@@ -317,10 +324,19 @@ export async function updateContent(
       was: path,
       workspace: site.place.name,
     }
-    if (input.dryRun) return { ...answer, changed: false, published: false, named: [] }
+    if (input.dryRun)
+      return { ...answer, changed: false, published: false, cultures: [], named: [] }
     const { key, contentTypeKey, parentKey } = doc
     const next = { key, contentTypeKey, parentKey, values, variants }
-    const named = await savePage(asked, site, key, next, input.publish === true)
+    const publish = input.publish === true
+    const named = await savePage(
+      asked,
+      site,
+      key,
+      next,
+      publish,
+      input.culture === undefined ? [] : publishes,
+    )
     return {
       ...answer,
       ...(input.name === undefined
@@ -330,7 +346,8 @@ export async function updateContent(
             name: named.find((n) => n.culture === culture)?.name ?? input.name,
           }),
       changed: true,
-      published: input.publish === true,
+      published: publish,
+      cultures: publish ? publishes : [],
       named,
     }
   })
@@ -342,6 +359,8 @@ export interface PagePlanned {
   path: string
   values: DocumentValue[]
   variants: ReturnType<typeof variantsNamed>
+  /** The languages a publish of it takes live. */
+  publishes: string[]
 }
 
 export async function plannedUpdate(
@@ -351,8 +370,8 @@ export async function plannedUpdate(
   return withPages(
     asked,
     async (site) => {
-      const { page, values, variants } = await plannedIn(site, input)
-      return { key: page.doc.key, path: page.path, values, variants }
+      const { page, values, variants, publishes } = await plannedIn(site, input)
+      return { key: page.doc.key, path: page.path, values, variants, publishes }
     },
     { reading: true },
   )

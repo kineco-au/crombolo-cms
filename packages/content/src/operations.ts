@@ -50,6 +50,7 @@ import { branchKeys } from './bin-keys.ts'
 import { duplicateBlockAlias } from './block-aliases.ts'
 import { auditEntryFor, type DocumentEvent, type EventSink } from './events.ts'
 import {
+  deniedBlockLanguage,
   deniedPropertyWrite,
   deniedSharedWrite,
   mayAt,
@@ -58,6 +59,7 @@ import {
   SHARED_REFUSAL,
   WRITE_VERBS,
   type WriteKind,
+  withoutUntouched,
   writesEveryProperty,
 } from './policy.ts'
 
@@ -573,6 +575,47 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     ...new Set([...input.variants, ...input.values].flatMap((v) => (v.culture ? [v.culture] : []))),
   ]
 
+  /**
+   * A save by someone limited to some languages (story 862): `said`, what it says of theirs, and
+   * of no other unless it changes one; `whole`, the page it makes; `write`, what is stored,
+   * which keeps every other language as it is.
+   */
+  const inTheirLanguages = (
+    actor: Actor,
+    input: DocumentInput,
+    existing: Pick<DocumentAggregate, 'variants' | 'values'>,
+  ) => {
+    if (actor.kind !== 'user' || actor.principal.hasAccessToAllLanguages)
+      return { said: input, whole: input, write: input }
+    const said = withoutUntouched(actor.principal, input, existing)
+    const others = (each: { culture: string | null }) =>
+      each.culture !== null && !mayUseCultures(actor.principal, [each.culture])
+    const sent = new Set(input.variants.map((v) => v.culture?.toLowerCase()))
+    const variants = [
+      ...input.variants,
+      ...existing.variants
+        .filter((v) => others(v) && !sent.has(v.culture?.toLowerCase()))
+        .map(({ culture, segment, name }) => ({ culture, segment, name })),
+    ]
+    const kept = [...existing.variants, ...existing.values].filter(others)
+    return {
+      said,
+      whole: { ...input, variants, values: [...said.values, ...existing.values.filter(others)] },
+      write: {
+        ...input,
+        variants,
+        values: said.values,
+        keeps: { cultures: [...new Set(kept.map((e) => e.culture as string))], shared: false },
+      },
+    }
+  }
+
+  /** The languages a publish takes live: those named, or every one the page has. */
+  const culturesPublished = (
+    cultures: readonly string[] | null,
+    page: Pick<DocumentInput, 'variants'>,
+  ) => (cultures && cultures.length > 0 ? cultures : culturesSaved({ ...page, values: [] }))
+
   /** A page being made, as coverage reads it. */
   const made = (input: DocumentInput): CoveredWrite => ({
     parentKey: input.parentKey,
@@ -691,8 +734,10 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
   ): Refusal | undefined => {
     const denied =
       actor.kind === 'user' ? deniedSharedWrite(actor.principal, existing, after) : undefined
-    return denied
-      ? refuse('forbidden', 403, `You may not change "${denied}": every language shares it.`)
+    if (denied)
+      return refuse('forbidden', 403, `You may not change "${denied}": every language shares it.`)
+    return actor.kind === 'user' && deniedBlockLanguage(actor.principal, existing, after)
+      ? forbidden()
       : undefined
   }
   /** Whether a restore writes what every language shares, for a user who may not. */
@@ -1088,13 +1133,14 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     async save(
       actor: Actor,
       key: string,
-      input: DocumentInput,
+      sent: DocumentInput,
       precondition: Precondition = {},
     ): Promise<Result<{ revision?: string }>> {
       const existing = await repo.byKey(key)
       if (!existing) return refuse('notFound', 404, NOT_FOUND)
+      const { said, whole: input, write } = inTheirLanguages(actor, sent, existing)
       if (!(await permits(actor, 'save', key))) return forbidden()
-      if (!languagesAllowed(actor, culturesSaved(input))) return forbidden()
+      if (!languagesAllowed(actor, culturesSaved(said))) return forbidden()
       const covered = await draftOrCovered(actor, { key, does: 'change' })
       if (covered) return covered
       const unknown = await unknownRefusal({ key }, input.values)
@@ -1113,7 +1159,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       const unbased = revisionRefusal(actor, precondition)
       if (unbased) return unbased
       // Story 456: a draft may leave a field empty, but not hold blocks Umbraco refuses.
-      const blocked = await repo.validate({ ...input, key }, null, 'blocks')
+      const blocked = await repo.validate({ ...write, key }, null, 'blocks')
       if (blocked.length > 0) return validationRefusal(blocked)
       const check = await checked(input, key, existing.contentTypeKey, undefined)
       if (isRefusal(check)) return check
@@ -1124,7 +1170,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
           actor,
           names.by((tx) =>
             tx.update({
-              ...input,
+              ...write,
               key,
               // The content type never changes on a save.
               contentTypeKey: existing.contentTypeKey,
@@ -1207,16 +1253,17 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     async saveAndPublish(
       actor: Actor,
       key: string,
-      input: DocumentInput,
+      sent: DocumentInput,
       cultures: string[] | null,
       precondition: Precondition = {},
     ): Promise<Result<{ revision?: string }>> {
       const existing = await repo.byKey(key)
       if (!existing) return refuse('notFound', 404, NOT_FOUND)
+      const { said, whole: input, write } = inTheirLanguages(actor, sent, existing)
       if (!(await permits(actor, 'publish', key))) return forbidden()
       const inWhole = await wholeRefusal(key, 'publish')
       if (inWhole) return inWhole
-      if (!languagesAllowed(actor, cultures) || !languagesAllowed(actor, culturesSaved(input)))
+      if (!languagesAllowed(actor, [...culturesPublished(cultures, input), ...culturesSaved(said)]))
         return forbidden()
       const covered = await coveredRefusal(actor, { key, does: 'change' }, { key, does: 'publish' })
       if (covered) return covered
@@ -1257,7 +1304,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
           actor,
           names.by((tx) =>
             tx.updateAndPublish(
-              { ...input, key, userId, expectedRevision: precondition.expectedRevision },
+              { ...write, key, userId, expectedRevision: precondition.expectedRevision },
               cultures,
             ),
           ),

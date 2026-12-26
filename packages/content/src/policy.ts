@@ -6,6 +6,9 @@
  */
 import {
   type AreaName,
+  type BlockData,
+  type BlockValue,
+  blockShownIn,
   DocumentPermissions as D,
   ElementPermissions as E,
   fallbackPermissions,
@@ -226,6 +229,102 @@ function withoutPlaceKeys(layout: unknown): unknown {
       .filter(([name]) => !(name === 'key' && ('contentKey' in layout || 'items' in layout)))
       .map(([name, inner]) => [name, withoutPlaceKeys(inner)]),
   )
+}
+
+interface Said {
+  variants: ReadonlyArray<{ culture: string | null; name: string }>
+  values: readonly PropertyValueRef[]
+}
+
+/** What a save, or an item, says of one language, as text to compare. */
+function saidOf(of: Said, culture: string, before: Said): string {
+  const here = (each: { culture: string | null }) =>
+    each.culture?.toLowerCase() === culture.toLowerCase()
+  const values = of.values.filter(
+    (each) => here(each) && each.value !== null && each.value !== undefined && each.value !== '',
+  )
+  return canonical([
+    (of.variants.find(here) ?? before.variants.find(here))?.name ?? '',
+    values
+      .map((each) => [each.alias, each.segment ?? '', canonical(each.value)])
+      .sort((a, b) => ((a[0] as string) < (b[0] as string) ? -1 : 1)),
+  ])
+}
+
+/**
+ * A save without what it says of a language its user may not edit and leaves as it was: a
+ * whole item is sent to change one language. Pure.
+ */
+export function withoutUntouched<V extends Said['variants'][number], P extends PropertyValueRef>(
+  principal: ContentPrincipal,
+  input: { variants: V[]; values: P[] },
+  before: Said,
+): { variants: V[]; values: P[] } {
+  const same = new Set<string>()
+  for (const { culture } of [...input.variants, ...input.values]) {
+    if (!culture || mayUseCultures(principal, [culture])) continue
+    if (saidOf(input, culture, before) === saidOf(before, culture, before))
+      same.add(culture.toLowerCase())
+  }
+  const stays = (each: { culture: string | null }) => !same.has((each.culture ?? '').toLowerCase())
+  return { variants: input.variants.filter(stays), values: input.values.filter(stays) }
+}
+
+/** Every block a value holds, at any depth, with the blocks it is among. */
+function* blocksIn(value: unknown): Generator<{ among: BlockValue; block: BlockData }> {
+  let held = value
+  if (typeof value === 'string' && value.startsWith('{') && value.includes('"contentData"'))
+    try {
+      held = JSON.parse(value)
+    } catch {
+      return
+    }
+  if (typeof held !== 'object' || held === null) return
+  if (!Array.isArray(held)) {
+    const { contentData, settingsData } = held as Json
+    for (const block of [contentData, settingsData].flat())
+      if (isObject(block) && block.key)
+        yield { among: held as BlockValue, block: block as unknown as BlockData }
+  }
+  for (const inner of Object.values(held)) yield* blocksIn(inner)
+}
+
+/**
+ * Whether a save changes what a block every language shares holds for one its user may not
+ * edit: its words there, or whether it shows there. Pure.
+ */
+export function deniedBlockLanguage(
+  principal: ContentPrincipal,
+  before: Said,
+  after: readonly PropertyValueRef[],
+): boolean {
+  if (principal.hasAccessToAllLanguages) return false
+  const barred = (culture: string | null | undefined): culture is string =>
+    typeof culture === 'string' && !mayUseCultures(principal, [culture])
+  const languages = before.variants.flatMap((v) => (barred(v.culture) ? [v.culture] : []))
+  const held = (values: readonly PropertyValueRef[]) => {
+    const blocks = new Map<string, { words: string[]; shows: string[] }>()
+    for (const shared of values.filter((v) => !v.culture))
+      for (const { among, block } of blocksIn(shared.value)) {
+        const key = block.key.toLowerCase()
+        const words = (Array.isArray(block.values) ? block.values : [])
+          .filter((v) => barred(v.culture) && v.value !== null && v.value !== undefined)
+          .map((v) => canonical([v.alias, v.culture?.toLowerCase(), v.segment ?? '', v.value]))
+        blocks.set(key, {
+          words: [...(blocks.get(key)?.words ?? []), ...words].sort(),
+          shows: languages.filter((culture) => blockShownIn(among, block, culture)),
+        })
+      }
+    return blocks
+  }
+  const old = held(before.values)
+  return [...held(after)].some(([key, { words, shows }]) => {
+    const was = old.get(key)
+    return (
+      canonical(words) !== canonical(was?.words ?? []) ||
+      (was !== undefined && canonical(shows) !== canonical(was.shows))
+    )
+  })
 }
 
 /**
