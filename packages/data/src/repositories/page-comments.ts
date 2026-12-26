@@ -304,7 +304,7 @@ export class PageCommentRepository {
         .insertInto('page_comment_thread')
         .values({
           id: crypto.randomUUID(),
-          node_id: await nodeOfItem(tx, item),
+          node_id: await nodeOfItem(tx, item, workspaceId),
           workspace_id: workspaceId,
           property_alias: null,
           language_id: null,

@@ -9,7 +9,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { ObjectTypes, SystemNodes } from '@crombolo/core'
-import { type Db, NodeRepository, WorkspaceRepository } from '@crombolo/data'
+import { type Db, NodeRepository, PageCommentRepository, WorkspaceRepository } from '@crombolo/data'
 import { dialectUnderTest, migratedDb } from './support/db.ts'
 
 const dbs: Db[] = []
@@ -72,6 +72,10 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
     why: 'types; whether a parent is a File or a Product catalogue, which its own type key says alike in every copy',
   },
   'packages/data/src/repositories/data-types.ts': { count: 3, why: 'data types' },
+  'packages/data/src/rejection-notes.ts': {
+    count: 1,
+    why: "a rejected page: the workspace's own copy, else Main's",
+  },
   'packages/data/src/repositories/document-listing.ts': {
     count: 2,
     why: "Main's document type; people by key name either copy's creator",
@@ -249,6 +253,33 @@ describe(`a key in Main and in workspaces (${dialectUnderTest})`, () => {
       one.id,
     )
     expect(children.items.filter((n) => n.key === key).map((n) => n.id)).toEqual([mine.id])
+  })
+
+  test('a rejected page’s thread is on its workspace’s copy, else Main’s, never another’s', async () => {
+    const { db, one, key, shared, mine } = await twoCopies()
+    const third = await new WorkspaceRepository(db).open({
+      name: 'Three',
+      ownerKey: crypto.randomUUID(),
+    })
+    const comments = new PageCommentRepository(db)
+    const nodeOf = async (workspaceId: number) => {
+      const { thread } = await comments.onRejection({
+        workspaceId,
+        item: { kind: 'page', key, name: 'Page' },
+        author: { key: crypto.randomUUID(), name: 'Sam' },
+        text: 'Why',
+        told: [],
+      })
+      return (await comments.thread(thread))?.nodeId
+    }
+    expect(await nodeOf(one.id)).toBe(mine.id)
+    expect(await nodeOf(third.id)).toBe(shared.id)
+    await new NodeRepository(db).delete(shared.id)
+    const fourth = await new WorkspaceRepository(db).open({
+      name: 'Four',
+      ownerKey: crypto.randomUUID(),
+    })
+    expect(await nodeOf(fourth.id)).toBe(0)
   })
 
   test('Main never holds two under one key, nor a workspace two of its own', async () => {

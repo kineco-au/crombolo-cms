@@ -3,15 +3,20 @@ import { normaliseUuid } from '@crombolo/core'
 import type { Db } from './database.ts'
 import { DbDate } from './dialect.ts'
 
-/** A page's node, or 0 for an item that is no page. */
-export async function nodeOfItem(db: Db, item: { kind: string; key: string }): Promise<number> {
+/** A page's node, or 0 for an item that is no page: the workspace's own copy, else Main's. */
+export async function nodeOfItem(
+  db: Db,
+  item: { kind: string; key: string },
+  workspaceId: number,
+): Promise<number> {
   if (item.kind !== 'page' || !/^[0-9a-f-]{32,36}$/i.test(item.key)) return 0
-  const row = await db.q
+  const rows = await db.q
     .selectFrom('node')
-    .select('id')
+    .select(['id', 'workspace_id'])
     .where('unique_id', '=', normaliseUuid(item.key))
-    .executeTakeFirst()
-  return Number(row?.id ?? 0)
+    .where((eb) => eb.or([eb('workspace_id', 'is', null), eb('workspace_id', '=', workspaceId)]))
+    .execute()
+  return Number((rows.find((row) => row.workspace_id !== null) ?? rows[0])?.id ?? 0)
 }
 
 /**
@@ -66,7 +71,7 @@ export async function threadNotes(db: Db, workspaceId?: number): Promise<void> {
         .insertInto('page_comment_thread')
         .values({
           id: crypto.randomUUID(),
-          node_id: await nodeOfItem(tx, item),
+          node_id: await nodeOfItem(tx, item, workspace),
           workspace_id: workspace,
           property_alias: null,
           language_id: null,
