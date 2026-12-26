@@ -206,6 +206,11 @@ export function createChangesApi(
 ) {
   const changes = new ChangeRepository(db)
 
+  const personOf = async (key: string) => {
+    const found = await new UserRepository(db).byKey(key)
+    return found ? { key: found.key, name: found.name } : null
+  }
+
   /** Story 833: who undid a change, by name, and when. */
   async function undoneBy(id: string) {
     const revert = await changes.revertOf(id)
@@ -239,6 +244,7 @@ export function createChangesApi(
     const open = await openPagesOf(db, change)
     return {
       ...changeAnswered(change),
+      publishedBy: change.kind === 'merge' && change.madeBy ? await personOf(change.madeBy) : null,
       ...(change.status === 'reverted' ? { undone: await undoneBy(id) } : {}),
       pageEdits:
         change.kind === 'edit' && change.madeBy

@@ -22,6 +22,7 @@ import { LIVE_WORDS } from './workspace-bar-model.js'
 import { colourOf, tabWorkspace, workspacesApi } from './workspace-client.js'
 import { LOSS_WORDS, lossItem, lossRows } from './workspace-losses-model.js'
 import './workspace-losing-pages.js'
+import { personWhen } from './person.js'
 import { readMarks } from './workspace-marks.js'
 import {
   CHANGE_LABEL,
@@ -591,7 +592,7 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
         ${this.#back()}
         <div class="title">
           <div class="head">${this.#dot()}<h2>${shown.heading}</h2></div>
-          ${back ? html`<span class="hint">${shown.sentBack.line}</span>` : html`<span class="hint">${shown.sent}</span>`}
+          <span class="hint">${back ? personWhen(shown.sentBack.by) : html`Sent by ${personWhen(shown.sent)}`}</span>
           ${
             request.state === 'approved'
               ? html`<crombolo-approved-workspace .workspace=${this.workspace}></crombolo-approved-workspace>`
@@ -700,7 +701,7 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
                               (cell) =>
                                 html`<td>
                                   <span class=${`cell ${cell.says}`}>${cell.words}</span>
-                                  ${cell.by ? html`<div class="hint small">${cell.by}</div>` : nothing}
+                                  ${cell.by ? html`<div class="hint small by">${personWhen(cell.by)}</div>` : nothing}
                                 </td>`,
                             )}
                           </tr>
@@ -765,7 +766,7 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
             </span>
             <span class="said-of">
               ${talkLink(lossItem(loss))}
-              ${by && !(loss.rejectedBy && hasTalk(lossItem(loss))) ? html`<span class="hint">${by}</span>` : nothing}
+              ${by && !(loss.rejectedBy && hasTalk(lossItem(loss))) ? html`<span class="hint">${personWhen(by)}</span>` : nothing}
               <uui-tag look="secondary" color=${tag.color}>${tag.says}</uui-tag>
               ${
                 back && loss.rejectedBy && loss.undo
@@ -819,7 +820,7 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
           ${shown.rows.map(
             (row) =>
               html`<li class="row">
-                <span class="name"><strong>${row.name}</strong>${row.detail ? html`<span class="hint">${row.detail}</span>` : nothing}</span>
+                <span class="name"><strong>${row.name}</strong>${row.detail || row.by ? html`<span class="hint">${row.detail || personWhen(row.by)}</span>` : nothing}</span>
                 ${row.state ? html`<uui-tag look="secondary" color=${row.color}>${row.state}</uui-tag>` : nothing}
               </li>`,
           )}

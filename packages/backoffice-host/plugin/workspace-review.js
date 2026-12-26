@@ -20,6 +20,7 @@ import {
 import { switchWorkspace } from './workspace-choosing.js'
 import { tabWorkspace, workspacesApi } from './workspace-client.js'
 import './workspace-losing-pages.js'
+import { personOf, personWhen } from './person.js'
 import { lossItem } from './workspace-losses-model.js'
 import { itemPath, MARKED_WORDS } from './workspace-marked.js'
 import {
@@ -184,9 +185,9 @@ export class CromboloWorkspaceReview extends LitElement {
               ${row.was ? html`<uui-tag look="secondary" color="warning">${row.was}</uui-tag>` : nothing}
               ${
                 row.rejectedBy && !row.rejected
-                  ? html`<span class="hint">Rejected by ${row.rejectedBy}</span>`
+                  ? html`<span class="hint">Rejected by ${personWhen(row.rejectedBy)}</span>`
                   : row.acceptedBy && !row.accepted && !row.rejected
-                    ? html`<span class="hint">Accepted by ${row.acceptedBy}</span>`
+                    ? html`<span class="hint">Accepted by ${personWhen(row.acceptedBy)}</span>`
                     : nothing
               }
               ${talkLink(itemIn(row))}
@@ -220,7 +221,10 @@ export class CromboloWorkspaceReview extends LitElement {
         ${
           group?.mine && this._full.state === 'waiting'
             ? this.#marks(group, row, row.name)
-            : nothing
+            : row.marked
+              ? html`<span class="hint">${personOf(row.marked.by)}</span>
+                  <uui-tag look="secondary" color=${row.marked.tag.color}>${row.marked.tag.says}</uui-tag>`
+              : nothing
         }
       </div>
       ${
@@ -245,7 +249,7 @@ export class CromboloWorkspaceReview extends LitElement {
         <div class="title">
           <small>${shown.heading}</small>
           <h2>${shown.title}</h2>
-          <small>${shown.sent}</small>
+          <span class="hint">${personWhen(shown.sent)}</span>
           ${shown.note ? html`<p>${shown.note}</p>` : nothing}
         </div>
         ${
@@ -258,7 +262,7 @@ export class CromboloWorkspaceReview extends LitElement {
         ${shown.cards.map(
           (card) => html`<li class=${card.mine ? 'card mine' : 'card'}>
             <strong>${card.name}</strong>
-            ${card.detail ? html`<span class="hint">${card.detail}</span>` : nothing}
+            ${card.detail || card.by ? html`<span class="hint">${card.detail || personWhen(card.by)}</span>` : nothing}
             ${card.tag?.says ? html`<span><uui-tag look=${card.mine ? 'primary' : 'secondary'} color=${card.tag.color ?? 'default'}>${card.tag.says}</uui-tag></span>` : nothing}
           </li>`,
         )}

@@ -662,12 +662,9 @@ export function workspaceRows({ current, workspaces }) {
                 tag: w.approvedAt
                   ? { says: 'Approved', color: 'positive' }
                   : { says: 'Waiting for approval', color: 'default' },
-                about: [
-                  w.owner,
+                ...(w.owner ? { who: { key: w.ownerKey, name: w.owner } } : {}),
+                about:
                   w.changes === undefined ? '' : `${w.changes} change${w.changes === 1 ? '' : 's'}`,
-                ]
-                  .filter(Boolean)
-                  .join(' · '),
               }
             : {}),
       })),
@@ -739,7 +736,12 @@ export function workspaceFacts(
       ? `${view.conflicts} conflict${view.conflicts === 1 ? '' : 's'} with Main`
       : 'no conflicts'
   return [
-    { label: 'Created by', value: owner?.name ?? 'Its owner', note: when(view.createdAt) },
+    {
+      label: 'Created by',
+      value: owner?.name ?? 'Its owner',
+      ...(owner ? { who: { key: owner.key, name: owner.name } } : {}),
+      note: when(view.createdAt),
+    },
     {
       label: 'Last changed',
       value: when(view.updatedAt),

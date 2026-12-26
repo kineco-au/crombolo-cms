@@ -809,6 +809,8 @@ export interface RequestItem extends CoveredItem {
     /** Made on the item as it was before it was changed (story 667). */
     changedSince: boolean
   } | null
+  /** What another workflow's approver made of it as it is now, a rejection first. */
+  marked?: { mark: WorkspaceMark['mark']; by: { key: string; name: string } }
 }
 
 /** Story 666: a waiting request as its approvers decide it. */
@@ -1697,6 +1699,23 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
           : null,
       }
     }
+    const byOthers = (item: CoveredItem, workflow: string): Pick<RequestItem, 'marked'> => {
+      const found = marks
+        .filter(
+          (m) =>
+            m.workflow === workflow &&
+            m.itemKind === item.kind &&
+            m.itemKey === item.key &&
+            m.version === item.version,
+        )
+        .sort((a, b) => b.markedAt.getTime() - a.markedAt.getTime())
+      const last = found.find((m) => m.mark === 'rejected') ?? found[0]
+      if (!last) return {}
+      const key = last.markedBy
+      return {
+        marked: { mark: last.mark, by: { key, name: people.get(normaliseUuid(key)) ?? key } },
+      }
+    }
     let rejected = 0
     const groups = parts.map((part) => {
       const stages = decidable(part)
@@ -1708,7 +1727,10 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         key: part.key,
         workflow: { alias: part.workflow.alias, name: part.workflow.name },
         mine: stages.length > 0,
-        items: covered.map((item) => row(item, mine)),
+        items: covered.map((item) => ({
+          ...row(item, mine),
+          ...(stages.length > 0 ? {} : byOthers(item, part.workflow.alias)),
+        })),
       }
     })
     const onlyOthers = new Set(

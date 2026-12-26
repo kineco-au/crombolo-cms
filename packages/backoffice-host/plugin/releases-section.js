@@ -6,10 +6,12 @@ import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { actionButton } from './dialog-actions.js'
 import { INBOX_CHANGED } from './inbox-count.js'
+import { personOf } from './person.js'
 import {
   addWorkspaces,
   Choosing,
   deleteRelease,
+  memberLine,
   publishRelease,
   scheduleRelease,
   settleRelease,
@@ -24,7 +26,6 @@ import {
   comingActions,
   comingGroups,
   comingTag,
-  memberAbout,
   memberName,
   memberTag,
   publishedAbout,
@@ -226,6 +227,7 @@ export class CromboloReleasesSectionElement extends UmbLitElement {
   #coming(row) {
     return html`<li>
       <span class="words">${this.#named(row)}<span class="about">${comingAbout(row)}</span></span>
+      ${row.goLive ? html`<span class="who">${personOf(row.goLive.by)}</span>` : nothing}
       <span class="ends">
         ${tagged(comingTag(row))}
         ${comingActions(row).map(
@@ -265,6 +267,7 @@ export class CromboloReleasesSectionElement extends UmbLitElement {
             ${items.map(
               (row) => html`<li>
                 <span class="words">${this.#named(row)}<span class="about">${publishedAbout(row)}</span></span>
+                ${row.publishedBy ? html`<span class="who">${personOf(row.publishedBy)}</span>` : nothing}
               </li>`,
             )}
           </ul>`
@@ -377,7 +380,7 @@ export class CromboloReleasesSectionElement extends UmbLitElement {
                 ${about.line ? html`<div>${about.line}</div>` : nothing}
                 ${about.failed ? html`<div class="failed" role="status">${about.failed}</div>` : nothing}
                 ${about.warnings.map((line) => html`<div class="warning" role="status">${line}</div>`)}
-                ${about.by ? html`<div class="about">${about.by}</div>` : nothing}
+                ${about.by ? html`<div class="about by">${about.by.says} ${personOf(about.by.who)}</div>` : nothing}
               </div>`
             : nothing
         }
@@ -389,7 +392,7 @@ export class CromboloReleasesSectionElement extends UmbLitElement {
                   (member) => html`<li>
                     <span class="words">
                       <strong>${memberName(member)}</strong>
-                      <span class="about">${open ? memberAbout(member) : member.name ? member.owner : ''}</span>
+                      <span class="about">${memberLine(member, open)}</span>
                     </span>
                     ${open ? tagged(memberTag(member)) : nothing}
                     ${
@@ -523,6 +526,10 @@ export class CromboloReleasesSectionElement extends UmbLitElement {
     }
     .card .words {
       flex: 1 1 260px;
+    }
+    .who {
+      flex: 0 1 220px;
+      min-width: 0;
     }
     .card .about {
       font-size: 13px;

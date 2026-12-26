@@ -47,12 +47,13 @@ describe('a workspace with a time (story 788)', () => {
       line: 'Goes live Monday 4 January 2027, 08:00',
       warning: '',
       failed: '',
-      by: 'Scheduled by Sam Okafor · 10 changes',
+      by: { key: 's', name: 'Sam Okafor' },
+      changes: '10 changes',
     })
     expect(goLiveModel(goLive('cannot-publish', MAIN), 1, SYDNEY)).toMatchObject({
       line: 'Goes live Monday 4 January 2027, 08:00',
       warning: 'Can’t be published: Main has changed Prices since',
-      by: 'Scheduled by Sam Okafor · 1 change',
+      changes: '1 change',
     })
     expect(goLiveModel(goLive('not-published', 'the site was down'), 10, SYDNEY)).toMatchObject({
       line: '',
@@ -143,10 +144,15 @@ describe('a workspace with a time (story 788)', () => {
 
   test('its history says when it was published, and for when by whom', () => {
     expect(
-      publishedModel({ at: AT, by: { name: 'Sam Okafor' } }, '2027-01-03T21:20:00.000Z', SYDNEY),
+      publishedModel(
+        { at: AT, by: { key: 's', name: 'Sam Okafor' } },
+        '2027-01-03T21:20:00.000Z',
+        SYDNEY,
+      ),
     ).toEqual({
       published: 'published Monday 4 January 2027, 08:20',
-      scheduled: 'Scheduled for 08:00 by Sam Okafor',
+      scheduled: 'Scheduled for 08:00 by',
+      by: { key: 's', name: 'Sam Okafor' },
     })
   })
 
@@ -169,7 +175,7 @@ describe('a workspace with a time (story 788)', () => {
     expect(toldWords({ ...told, kind: 'not-published' }, SYDNEY)).toBe(
       'was not published at 08:00: Main has changed Prices since',
     )
-    expect(rowOf(told)).toMatchObject({ title: 'Spring sale', who: '' })
+    expect(rowOf(told)).toMatchObject({ title: 'Spring sale', who: undefined })
     expect(stateTag(told)).toEqual(['warning', 'Unread'])
     expect(itemNamed('not-published:7')).toEqual({ kind: 'not-published', key: '7' })
     expect(chosenIn('/crombolo/section/inbox/view/items', '?kind=not-published').kind).toBe(

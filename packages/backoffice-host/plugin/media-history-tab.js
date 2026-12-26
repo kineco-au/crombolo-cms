@@ -24,6 +24,7 @@ import {
   mediaRestoreNotes,
   pictureOf,
 } from './media-history-model.js'
+import { personOf } from './person.js'
 
 /** Asks before deleting a version for good; answers whether it went. */
 function askDelete(key, entry, files) {
@@ -300,7 +301,8 @@ export default class CromboloMediaHistoryTabElement extends UmbElementMixin(LitE
       (c) =>
         html`<span class="changes">${c.language && this._show === 'all' ? html`<b>${c.language}:</b> ` : nothing}${c.names}</span>`,
     )
-    if (!e.id) return html`<li class="record"><span>${e.when} · ${e.who}</span>${changes}</li>`
+    if (!e.id)
+      return html`<li class="record"><span>${e.when} · ${e.by ? personOf(e.by) : e.who}</span>${changes}</li>`
     const selected = e.id === this._picked
     return html`<li>
       <button
@@ -312,7 +314,7 @@ export default class CromboloMediaHistoryTabElement extends UmbElementMixin(LitE
         <span class="thumb">${e.thumb ? this.#picture(e.thumb, 112) : nothing}</span>
         <span class="words">
           <span class="title">${e.when}</span>
-          <span class="line">${e.who}</span>
+          <span class="line">${e.by ? personOf(e.by) : e.who}</span>
           ${
             e.current || e.gone || e.where
               ? html`<span class="tags"
@@ -336,7 +338,7 @@ export default class CromboloMediaHistoryTabElement extends UmbElementMixin(LitE
       <header>
         <div>
           <h2>${picked.when}</h2>
-          <span class="line">${picked.who}</span>
+          <span class="line">${picked.by ? personOf(picked.by) : picked.who}</span>
         </div>
         ${
           history.may.delete && !picked.current

@@ -8,6 +8,7 @@ import {
   conflictModel,
   memberAbout,
   memberName,
+  memberOwner,
   memberTag,
   picksFor,
   plansTogether,
@@ -96,7 +97,8 @@ describe('a release in the back office (story 790)', () => {
   })
 
   test('each workspace says whose it is, how much it changes, and where it stands', () => {
-    expect(memberAbout(member('Spring sale', 9))).toBe('Priya Nair · 9 changes')
+    expect(memberAbout(member('Spring sale', 9))).toBe('9 changes')
+    expect(memberOwner(member('Spring sale', 9))?.name).toBe('Priya Nair')
     expect(
       ['approved', 'waiting', 'needs-approval', 'no-approval'].map(
         (s) => memberTag(member('A', 1, s)).says,
@@ -107,6 +109,7 @@ describe('a release in the back office (story 790)', () => {
   test('one the reader may not open is named by whose it is', () => {
     expect(memberName(member(undefined, 3))).toBe('Priya Nair’s workspace')
     expect(memberAbout(member(undefined, 3))).toBe('3 changes')
+    expect(memberOwner(member(undefined, 3))).toBeUndefined()
   })
 
   test('what may be done follows where it stands and what the reader may do', () => {
@@ -132,7 +135,7 @@ describe('a release in the back office (story 790)', () => {
   test('its time, whose it is and what is in its way are said under its name', () => {
     expect(releaseLines(release('scheduled', { goLive: goLive() }), SYDNEY)).toMatchObject({
       line: 'Goes live Monday 4 January 2027, 08:00',
-      by: 'Scheduled by Priya Nair',
+      by: { says: 'Scheduled by', who: { name: 'Priya Nair' } },
       warnings: [],
     })
     const both = 'Spring sale and New pricing both change Home: Banner'
@@ -297,16 +300,12 @@ describe('what is coming up (story 791)', () => {
     expect(comingGroups([], SYDNEY, NOW)).toEqual([])
   })
 
-  test('says when, what is in it, and who scheduled it', () => {
-    expect(about(row('scheduled'))).toBe(
-      '08:00 · Spring sale, Footer links · 11 changes · scheduled by Priya Nair',
-    )
-    expect(about(workspace('scheduled'))).toBe(
-      '08:00 · Workspace · 4 changes · scheduled by Priya Nair',
-    )
+  test('says when, and what is in it', () => {
+    expect(about(row('scheduled'))).toBe('08:00 · Spring sale, Footer links · 11 changes')
+    expect(about(workspace('scheduled'))).toBe('08:00 · Workspace · 4 changes')
     const hidden = workspace('scheduled', { key: undefined, name: undefined, owner: 'Sam Okafor' })
     expect(memberName(hidden)).toBe('Sam Okafor’s workspace')
-    expect(about(hidden)).toBe('08:00 · 4 changes · scheduled by Priya Nair')
+    expect(about(hidden)).toBe('08:00 · 4 changes')
   })
 
   test('says why one is not published, and what one not scheduled waits for', () => {
@@ -341,13 +340,13 @@ describe('what is coming up (story 791)', () => {
       expect(labels(row(state, { mayPublish: false, mayUnschedule: false }))).toEqual([])
   })
 
-  test('what was published says when, how much, and who', () => {
+  test('what was published says when, and how much', () => {
     const was = { name: 'Gift cards', publishedAt: AT, publishedBy: by, changes: 5 }
     expect(publishedAbout({ ...was, kind: 'release', workspaces: 3 }, SYDNEY)).toBe(
-      'Monday 4 January 2027, 08:00 · 3 workspaces · 5 changes · Priya Nair',
+      'Monday 4 January 2027, 08:00 · 3 workspaces · 5 changes',
     )
     expect(publishedAbout({ ...was, kind: 'workspace' }, SYDNEY)).toBe(
-      'Monday 4 January 2027, 08:00 · Workspace · 5 changes · Priya Nair',
+      'Monday 4 January 2027, 08:00 · Workspace · 5 changes',
     )
   })
 })

@@ -37,6 +37,7 @@ import {
   when,
 } from './history-model.js'
 import { historyPages } from './history-pages.js'
+import { personIcon } from './person.js'
 import { tabWorkspace } from './workspace-client.js'
 
 export default class CromboloHistoryTabElement extends UmbElementMixin(LitElement) {
@@ -286,6 +287,11 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
     ></label>`
   }
 
+  /** Whoever did it; nothing in its place for the site itself. */
+  #icon(e) {
+    return e.by ? personIcon(e.by) : html`<span></span>`
+  }
+
   #entry(e) {
     const changes = e.changes?.length
       ? html`${e.changes.map(
@@ -295,11 +301,11 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
       : nothing
     if (e.type === 'event')
       return html`<li class="event">
-        <uui-icon name="icon-time"></uui-icon>
+        ${this.#icon(e)}
         <span><b>${e.text}</b>${e.detail ? ` · ${e.detail}` : ''}<br />${e.when} · ${e.who}</span>
       </li>`
     if (e.type === 'record')
-      return html`<li class="record"><span>${e.when} · ${e.who}</span>${changes}</li>`
+      return html`<li class="record">${this.#icon(e)}<span>${e.when} · ${e.who}${changes}</span></li>`
     const selected = e.id === this._picked
     return html`<li>
       <button
@@ -308,7 +314,9 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
         aria-pressed=${selected}
         @click=${() => this.#pick(e.id)}
       >
-        <span class="title">${e.title}</span>
+        ${this.#icon(e)}
+        <span class="words"
+          ><span class="title">${e.title}</span>
         <span class="line">${e.line}</span>
         <span class="tags"
           >${e.where ? html`<uui-tag look="secondary">${e.where}</uui-tag>` : nothing}
@@ -316,7 +324,7 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
           ${e.draft ? html`<uui-tag look="secondary">${this.#words.tag}</uui-tag>` : nothing}
           ${e.live ? html`<uui-tag color="positive">${e.live}</uui-tag>` : nothing}</span
         >
-        ${changes}
+        ${changes}</span>
       </button>
     </li>`
   }
@@ -326,10 +334,12 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
     if (!picked) return nothing
     const merge = picked.type === 'published-workspace'
     return html`<header>
+        ${picked.by ? personIcon(picked.by) : nothing}
+        <div>
         <h2>${picked.title}</h2>
         <span class="line"
           >${picked.line}${picked.goesLive ? ` · goes live ${picked.goesLive}` : ''}</span
-        >
+        ></div>
       </header>
       ${this._message ? html`<p class="refused" role="alert">${this._message}</p>` : nothing}
       ${
@@ -408,9 +418,12 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
                       </span>
                       ${thread.comments.map(
                         (comment) => html`<div class="comment">
-                          <strong>${comment.author.name}</strong>
-                          <time datetime=${comment.at}>${when(comment.at)}</time>
-                          <p>${comment.text}</p>
+                          ${personIcon(comment.author)}
+                          <div>
+                            <strong>${comment.author.name}</strong>
+                            <time datetime=${comment.at}>${when(comment.at)}</time>
+                            <p>${comment.text}</p>
+                          </div>
                         </div>`,
                       )}
                     </li>`,
@@ -446,8 +459,7 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
     }
     header {
       display: flex;
-      flex-direction: column;
-      gap: 2px;
+      gap: var(--uui-size-space-3);
       padding: var(--uui-size-space-5);
     }
     .part {
@@ -486,9 +498,9 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
       all: unset;
       box-sizing: border-box;
       width: 100%;
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
+      display: grid;
+      grid-template-columns: 32px minmax(0, 1fr);
+      gap: var(--uui-size-space-3);
       padding: var(--uui-size-space-3);
       border: 2px solid transparent;
       border-radius: var(--uui-border-radius);
@@ -503,6 +515,11 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
     .version.selected {
       border-color: var(--uui-color-selected);
       background: var(--uui-color-surface-alt);
+    }
+    .version .words {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
     }
     .title {
       font-weight: 700;
@@ -524,12 +541,8 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
     .record,
     .event {
       padding: var(--uui-size-space-2) var(--uui-size-space-3);
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-    }
-    .event {
-      flex-direction: row;
+      display: grid;
+      grid-template-columns: 32px minmax(0, 1fr);
       gap: var(--uui-size-space-3);
     }
     .head {
@@ -556,6 +569,11 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
     .on {
       display: flex;
       align-items: center;
+      gap: var(--uui-size-space-3);
+    }
+    .comment {
+      display: grid;
+      grid-template-columns: 32px minmax(0, 1fr);
       gap: var(--uui-size-space-3);
     }
     .comment p {

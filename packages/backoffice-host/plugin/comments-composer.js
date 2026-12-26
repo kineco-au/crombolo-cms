@@ -6,6 +6,7 @@ import { UmbElementMixin } from '@umbraco-cms/backoffice/element-api'
 import { css, html, LitElement, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { mentionAt, stillMentioned, withMention } from './comments-model.js'
 import { commentsApi, commentsState } from './comments-state.js'
+import { personOf } from './person.js'
 
 class CromboloCommentComposerElement extends UmbElementMixin(LitElement) {
   static properties = {
@@ -133,7 +134,7 @@ class CromboloCommentComposerElement extends UmbElementMixin(LitElement) {
                       event.preventDefault()
                       this.#mention(person)
                     }}>
-                    <uui-avatar name=${person.name}></uui-avatar>${person.name}
+                    ${personOf(person, '', 28)}
                   </li>`,
               )}
             </ul>`
@@ -188,7 +189,6 @@ class CromboloCommentComposerElement extends UmbElementMixin(LitElement) {
       cursor: pointer;
     }
     li[aria-selected='true'], li:hover { background: var(--uui-color-surface-emphasis); }
-    uui-avatar { font-size: 10px; }
     p { margin: 0; color: var(--uui-color-danger-standalone); }
     .actions { display: flex; justify-content: flex-end; gap: var(--uui-size-space-2); }
   `

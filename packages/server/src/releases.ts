@@ -116,6 +116,7 @@ export interface MemberView {
   key?: string
   name?: string
   owner: string
+  ownerKey: string
   /** Its number of changes. */
   changes: number
   state: MemberState
@@ -538,6 +539,7 @@ export function createReleases(options: ReleasesOptions) {
       list.push({
         ...(sees ? { key: one.key, name: one.name } : {}),
         owner: people.get(one.ownerKey) ?? '',
+        ownerKey: one.ownerKey,
         changes: open ? await changesOf(one) : 0,
         state: at.state,
         waitsFor: at.waitsFor,
@@ -1442,6 +1444,7 @@ export function createReleases(options: ReleasesOptions) {
           key: one.key,
           name: one.name,
           owner: people.get(one.ownerKey) ?? '',
+          ownerKey: one.ownerKey,
           changes: await changesOf(one),
           state: at.state,
           waitsFor: at.waitsFor,

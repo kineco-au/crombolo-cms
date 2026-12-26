@@ -12,6 +12,7 @@ import { ask } from './ask.js'
 import './comments-composer.js'
 import { itemPlaceOf, listed, partsOf, placeOf, startsThread } from './comments-model.js'
 import { COMMENTS_PANEL, commentsState } from './comments-state.js'
+import { personIcon } from './person.js'
 import { SIDE_PANEL_CONTEXT } from './side-panel/layout.js'
 
 /** How long no page may be open, as one gives way to the next, before the panel goes. */
@@ -127,7 +128,7 @@ export default class CromboloCommentsPanelElement extends UmbElementMixin(LitEle
           this._editing = undefined
         }}></crombolo-comment-composer>`
     return html`<div class="comment">
-      <uui-avatar name=${comment.author.name}></uui-avatar>
+      ${personIcon(comment.author)}
       <div>
         <strong>${comment.author.name}</strong>
         <time datetime=${comment.at}>${when(comment.at)}${comment.editedAt ? ', edited' : ''}</time>
@@ -327,7 +328,6 @@ export default class CromboloCommentsPanelElement extends UmbElementMixin(LitEle
     .comment { display: flex; gap: var(--uui-size-space-3); }
     .comment > div { min-width: 0; flex: 1; }
     .comment p { white-space: pre-wrap; overflow-wrap: anywhere; }
-    uui-avatar { flex: none; font-size: 12px; }
     time, .own, .more { font-size: var(--uui-type-small-size); }
     time { color: var(--uui-color-text-alt); }
     .own { display: flex; gap: var(--uui-size-space-4); }

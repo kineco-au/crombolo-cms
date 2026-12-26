@@ -104,7 +104,12 @@ describe('the list', () => {
       total: 4,
     })
     expect(entries.map((e) => e.type)).toEqual(['version', 'event', 'record', 'version'])
-    expect(entries[3]).toMatchObject({ kind: 'Published', live: 'Live in English, French' })
+    expect(entries[3]).toMatchObject({
+      kind: 'Published',
+      title: 'Published',
+      by,
+      live: 'Live in English, French',
+    })
     expect(entries[0]).toMatchObject({ draft: true, live: '' })
   })
 

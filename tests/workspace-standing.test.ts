@@ -139,7 +139,13 @@ describe('a workflow as its graph (story 697)', () => {
     expect(section?.rows[0]).toMatchObject({
       name: 'Privacy notice',
       where: 'Home › About',
-      cells: [{ says: 'rejected', words: '✕ Rejected', by: 'Kofi Mensah, 11:20' }],
+      cells: [
+        {
+          says: 'rejected',
+          words: '✕ Rejected',
+          by: { key: 'u', name: 'Kofi Mensah', when: '11:20' },
+        },
+      ],
       rejected: true,
     })
     expect(model.uncovered).toEqual([

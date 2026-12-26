@@ -1229,15 +1229,22 @@ describe('story 668: sending a workspace from its bar', () => {
     )
     expect(shown).toEqual({
       heading: 'Waiting for approval',
-      sent: 'Sent by Priya Nair, today 09:42',
+      sent: { ...sentBy, when: 'today 09:42' },
       publishes: 'Publishes Monday 21 December, 08:00',
       rows: [
-        { name: 'Legal review', state: 'Waiting', color: 'warning', detail: 'At Legal' },
+        {
+          name: 'Legal review',
+          state: 'Waiting',
+          color: 'warning',
+          detail: 'At Legal',
+          by: undefined,
+        },
         {
           name: 'Media review',
           state: 'Approved',
           color: 'positive',
-          detail: 'Tom Reyes, today 10:05',
+          detail: '',
+          by: { key: 't', name: 'Tom Reyes', when: 'today 10:05' },
         },
       ],
       sentBack: undefined,
@@ -1254,7 +1261,7 @@ describe('story 668: sending a workspace from its bar', () => {
         now,
         'UTC',
       ),
-    ).toMatchObject({ state: 'Skipped', detail: 'Priya Nair, today 09:42' })
+    ).toMatchObject({ state: 'Skipped', by: { ...sentBy, when: 'today 09:42' } })
   })
 
   test('sent back: who sent it back, through which workflow, when, and their note', () => {
@@ -1280,7 +1287,7 @@ describe('story 668: sending a workspace from its bar', () => {
     )
     expect(shown.heading).toBe('Sent back')
     expect(shown.sentBack).toEqual({
-      line: 'Jonas Berg, Editorial review, today 11:20',
+      by: { key: 'j', name: 'Jonas Berg', when: 'Editorial review, today 11:20' },
       note: 'Two things before Monday.',
     })
     expect(shown.rows.map((r) => [r.name, r.state])).toEqual([
@@ -1310,7 +1317,13 @@ describe('story 668: sending a workspace from its bar', () => {
         .mayPublishWithoutApproval,
     ).toBe(false)
     expect(notApprovedRows(waiting, now, 'UTC')).toEqual([
-      { name: 'Legal review', state: 'Waiting', color: 'warning', detail: 'At Legal' },
+      {
+        name: 'Legal review',
+        state: 'Waiting',
+        color: 'warning',
+        detail: 'At Legal',
+        by: undefined,
+      },
     ])
     expect(WITHOUT_APPROVAL_WORDS).toEqual({
       action: 'Publish without approval',
@@ -1331,7 +1344,11 @@ describe('story 668: sending a workspace from its bar', () => {
         now,
         'UTC',
       ),
-    ).toMatchObject({ state: 'Not approved', color: 'danger', detail: 'Ada, today 10:00' })
+    ).toMatchObject({
+      state: 'Not approved',
+      color: 'danger',
+      by: { name: 'Ada', when: 'today 10:00' },
+    })
   })
 })
 
@@ -1379,7 +1396,8 @@ describe('story 671: skipping a workflow on the send view', () => {
       name: 'Editorial review',
       state: 'Skipped',
       color: 'default',
-      detail: 'Priya Nair, today 09:42',
+      detail: '',
+      by: { name: 'Priya Nair', when: 'today 09:42' },
     })
   })
 })

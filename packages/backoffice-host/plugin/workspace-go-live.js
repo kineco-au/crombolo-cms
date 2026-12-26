@@ -5,6 +5,7 @@
 import { css, html, LitElement, nothing, render } from '@umbraco-cms/backoffice/external/lit'
 import { actionElement } from './dialog-actions.js'
 import { pageDialog } from './dialog-styles.js'
+import { personOf } from './person.js'
 import { lostContent } from './route-changes.js'
 import { lostRoutes } from './routes-model.js'
 import { publishLine } from './workspace-bar-model.js'
@@ -203,7 +204,7 @@ export class CromboloWorkspaceGoLive extends LitElement {
     return html`${shown.line ? html`<div>${shown.line}</div>` : nothing}
       ${shown.warning ? html`<div class="warning" role="status">${shown.warning}</div>` : nothing}
       ${shown.failed ? html`<div class="failed" role="status">${shown.failed}</div>` : nothing}
-      <div class="by">${shown.by}</div>`
+      <div class="by">Scheduled by ${personOf(shown.by, ` · ${shown.changes}`)}</div>`
   }
 
   static styles = css`

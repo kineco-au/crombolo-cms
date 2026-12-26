@@ -6,6 +6,7 @@
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { base, callerOf } from './api.js'
+import { personOf } from './person.js'
 
 const PAGE_SIZE = 50
 
@@ -287,7 +288,7 @@ export default class CromboloAuditDashboardElement extends UmbLitElement {
     const failed = entry.action === 'SignInFailed' || entry.action === 'LockedOut'
     return html`<uui-table-row>
       <uui-table-cell title=${when.toISOString()}>${when.toLocaleString()}</uui-table-cell>
-      <uui-table-cell>${entry.user?.name ?? (entry.source === 'job' ? 'Scheduled publishing' : entry.source === 'boot' ? "The site's code" : 'Unknown')}</uui-table-cell>
+      <uui-table-cell>${entry.user?.key ? personOf(entry.user) : (entry.user?.name ?? (entry.source === 'job' ? 'Scheduled publishing' : entry.source === 'boot' ? "The site's code" : 'Unknown'))}</uui-table-cell>
       <uui-table-cell>
         ${failed ? html`<uui-tag color="danger">${actionLabel(entry.action)}</uui-tag>` : actionLabel(entry.action)}
         ${entry.detail && entry.source !== 'cli' ? html`<small>${entry.detail}</small>` : nothing}

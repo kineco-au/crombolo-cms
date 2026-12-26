@@ -207,19 +207,19 @@ export const goLiveOf = (item) => item.release ?? item.workspace
 /** An item as a row of the list: what it is of, what it says, and who it is from. */
 export function rowOf(item) {
   if (item.kind === 'entry')
-    return { title: item.form.name, says: item.says || 'A form entry', who: '' }
+    return { title: item.form.name, says: item.says || 'A form entry', who: undefined }
   if (item.kind === 'comment')
-    return { title: item.page.name, says: commentSays(item), who: item.by.name }
+    return { title: item.page.name, says: commentSays(item), who: item.by }
   if (item.kind === 'translation')
-    return { title: item.name, says: translationSays(item), who: item.sentBy.name }
+    return { title: item.name, says: translationSays(item), who: item.sentBy }
   if (item.kind === 'workspace')
-    return { title: item.workspace.name, says: 'Workspace for approval', who: item.sentBy.name }
+    return { title: item.workspace.name, says: 'Workspace for approval', who: item.sentBy }
   if (item.kind === 'handover')
-    return { title: item.workspace.name, says: handoverSays(item), who: item.by?.name ?? '' }
-  if (item.kind === 'ready') return { title: item.workspace.name, says: READY_SAYS, who: '' }
+    return { title: item.workspace.name, says: handoverSays(item), who: item.by ?? undefined }
+  if (item.kind === 'ready') return { title: item.workspace.name, says: READY_SAYS, who: undefined }
   if (GO_LIVE_KINDS.includes(item.kind))
-    return { title: goLiveOf(item).name, says: toldWords(item), who: '' }
-  return { title: item.subject.name, says: notApprovedSays(item), who: item.by.name }
+    return { title: goLiveOf(item).name, says: toldWords(item), who: undefined }
+  return { title: item.subject.name, says: notApprovedSays(item), who: item.by }
 }
 
 /** An item as the address names it; a comment with its thread, which is what opens. */

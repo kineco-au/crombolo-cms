@@ -165,7 +165,7 @@ describe('a translation back for review (story 600)', () => {
     expect(rowOf(back)).toEqual({
       title: 'Bakery pages, German (Germany)',
       says: 'Back from DeepL to review: 3 pages, 1 text that did not fit',
-      who: 'Ada Lovelace',
+      who: { key: 'a', name: 'Ada Lovelace' },
     })
     expect(translationSays({ ...back, service: null, pages: 1, dictionary: 2, problems: 0 })).toBe(
       'Back to review: 1 page, 2 dictionary items',

@@ -155,10 +155,8 @@ export function standingModel(standing, now = new Date(), timeZone = undefined) 
           says: cell.says,
           words: CELLS[cell.says] ?? '',
           by: cell.by
-            ? [cell.by.name, cell.at ? shortWhen(cell.at, now, timeZone) : '']
-                .filter(Boolean)
-                .join(', ')
-            : '',
+            ? { ...cell.by, when: cell.at ? shortWhen(cell.at, now, timeZone) : '' }
+            : undefined,
         })),
         rejected: item.cells.some((cell) => cell.says === 'rejected'),
       })),

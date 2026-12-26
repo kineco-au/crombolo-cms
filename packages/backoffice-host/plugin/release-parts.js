@@ -6,12 +6,14 @@ import { html, nothing, render } from '@umbraco-cms/backoffice/external/lit'
 import { ask } from './ask.js'
 import { actionElement } from './dialog-actions.js'
 import { pageDialog } from './dialog-styles.js'
+import { personOf } from './person.js'
 import { releasesApi } from './releases-client.js'
 import {
   canSettle,
   conflictModel,
   counted,
   memberAbout,
+  memberOwner,
   memberTag,
   picksFor,
   plansTogether,
@@ -122,7 +124,7 @@ export class Choosing {
             ?disabled=${Boolean(one.release)}
             @change=${(event) => this.tick(one.key, event.currentTarget.checked)}
           />
-          <span class="words"><strong>${one.name}</strong> <span>${memberAbout(one)}</span></span>
+          <span class="words"><strong>${one.name}</strong> <span>${memberLine(one)}</span></span>
           ${one.release ? html`<span class="in">${inRelease(one.release)}</span>` : tagged(memberTag(one))}
         </label>`,
       )}
@@ -132,6 +134,13 @@ export class Choosing {
   settling() {
     return conflictChoices(this.conflicts, this.picks, (id, take) => this.pick(id, take))
   }
+}
+
+/** Whose a workspace in a release is, and how much it changes. */
+export const memberLine = (member, counts = true) => {
+  const owner = memberOwner(member)
+  const about = counts ? memberAbout(member) : ''
+  return owner ? personOf(owner, about && ` · ${about}`) : about
 }
 
 /** Each conflict with its two values, either to be picked by whoever may. */

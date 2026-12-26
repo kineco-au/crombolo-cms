@@ -58,6 +58,7 @@ import { askPublish, goLiveAction, goLiveTagged, publishReady } from './workspac
 import { goLiveButtons, publishedModel } from './workspace-go-live-model.js'
 import { lossRows } from './workspace-losses-model.js'
 import './workspace-losing-pages.js'
+import { personOf } from './person.js'
 import { readMarks } from './workspace-marks.js'
 import { recordToggles, recordWords, shownRecords } from './workspace-records-model.js'
 import {
@@ -673,8 +674,10 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
             ? html`<p class="hint">${undoneLine(change.undone, when)}</p>`
             : timed
               ? html`<p><strong>${name}</strong> ${timed.published}</p>
-                <p class="hint">${timed.scheduled}</p>`
-              : html`<p class="hint">Published ${when(change.finishedAt ?? change.startedAt)}</p>`
+                <p class="hint">${timed.scheduled} ${personOf(timed.by)}</p>`
+              : html`<p class="hint">
+                  Published ${when(change.finishedAt ?? change.startedAt)}${change.publishedBy ? html` by ${personOf(change.publishedBy)}` : nothing}
+                </p>`
         }
         <div class="chips">
           <span class="chip">${count(pages, 'page')}</span>
@@ -1090,7 +1093,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
           (fact) =>
             html`<div class="fact">
               <span class="hint">${fact.label}</span>
-              <strong>${fact.value}</strong>
+              <strong>${fact.who ? personOf(fact.who) : fact.value}</strong>
               <span class="hint">${fact.note}</span>
             </div>`,
         )}

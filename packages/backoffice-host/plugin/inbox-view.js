@@ -35,6 +35,7 @@ import { approvalsActive } from './workflow-client.js'
 import './inbox-entries-table.js'
 import './inbox-item.js'
 import './received-files-view.js'
+import { personOf } from './person.js'
 
 const STATES = [
   ['', 'Any state'],
@@ -411,7 +412,7 @@ export default class CromboloInboxElement extends UmbLitElement {
         <strong>${row.title}</strong>
         <span class="says">${row.says}</span>
         <span class="meta">
-          <span>${row.who}</span>
+          <span class="who">${row.who ? personOf(row.who) : nothing}</span>
           <span>
             ${item.spam ? html`<uui-tag color="danger" look="secondary">Spam</uui-tag>` : nothing}
             ${

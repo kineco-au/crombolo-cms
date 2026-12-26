@@ -65,9 +65,12 @@ export function memberTag(member) {
 /** Whose it is, to someone who may not open it. */
 export const memberName = (member) => member.name ?? `${member.owner}’s workspace`
 
-/** "Priya Nair · 9 changes". */
-export const memberAbout = (member) =>
-  [member.name ? member.owner : '', counted(member.changes, 'change')].filter(Boolean).join(' · ')
+/** Whose it is, where its name does not say so already. */
+export const memberOwner = (member) =>
+  member.name && member.owner ? { key: member.ownerKey, name: member.owner } : undefined
+
+/** "9 changes". */
+export const memberAbout = (member) => counted(member.changes, 'change')
 
 const changesOf = (release) =>
   counted(
@@ -98,7 +101,7 @@ const dayWords = (iso, timeZone, now) => {
 const joined = (parts) => parts.filter(Boolean).join(' · ')
 
 /**
- * A release or a workspace among what is coming up: when, what is in it, and who scheduled it, or
+ * A release or a workspace among what is coming up: when, what is in it, or
  * why it is not published (story 791).
  *
  * @param {any} row
@@ -110,13 +113,7 @@ export function comingAbout(row, timeZone, now = Date.now()) {
   const { goLive } = row
   const changes = counted(row.changes, 'change')
   const waits = row.waiting > 0 ? `waiting for ${counted(row.waiting, 'workspace')}` : ''
-  if (row.state === 'scheduled')
-    return joined([
-      clock(goLive.at, timeZone),
-      rowHolds(row),
-      changes,
-      `scheduled by ${goLive.by.name}`,
-    ])
+  if (row.state === 'scheduled') return joined([clock(goLive.at, timeZone), rowHolds(row), changes])
   if (!goLive) return joined([rowHolds(row), waits || changes])
   const what = row.state === 'not-published' ? 'not published' : 'can’t be published'
   const when = `${what} ${dayWords(goLive.at, timeZone, now)}, ${clock(goLive.at, timeZone)}`
@@ -170,7 +167,7 @@ export function comingGroups(rows, timeZone, now = Date.now()) {
 }
 
 /**
- * One that was published: when, what was in it, and who.
+ * One that was published: when, and what was in it.
  *
  * @param {any} row
  * @param {string} [timeZone]
@@ -180,7 +177,6 @@ export const publishedAbout = (row, timeZone) =>
     longMoment(row.publishedAt, timeZone),
     row.kind === 'release' ? counted(row.workspaces, 'workspace') : rowHolds(row),
     counted(row.changes, 'change'),
-    row.publishedBy?.name,
   ])
 
 /**
@@ -194,13 +190,13 @@ export function releaseLines(release, timeZone) {
   if (state === 'published')
     return {
       line: `Published ${longMoment(release.publishedAt, timeZone)}`,
-      by: release.publishedBy ? `Published by ${release.publishedBy.name}` : '',
+      by: release.publishedBy ? { says: 'Published by', who: release.publishedBy } : undefined,
       warnings: [],
     }
   const at = goLive ? longMoment(goLive.at, timeZone) : ''
   return {
     line: goLive && state !== 'not-published' ? `Goes live ${at}` : '',
-    by: goLive ? `Scheduled by ${goLive.by.name}` : '',
+    by: goLive ? { says: 'Scheduled by', who: goLive.by } : undefined,
     failed: state === 'not-published' ? `Not published ${at}: ${goLive.reason}` : '',
     warnings: [
       ...(state === 'cannot-publish' ? [`Can’t be published: ${goLive.reason}`] : []),

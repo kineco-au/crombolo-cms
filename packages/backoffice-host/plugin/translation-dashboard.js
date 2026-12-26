@@ -6,6 +6,7 @@ import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { ask } from './ask.js'
 import { downloadFile } from './download.js'
+import { personWhen } from './person.js'
 import {
   cancelJob,
   collectJob,
@@ -196,7 +197,7 @@ export default class CromboloTranslationsElement extends UmbLitElement {
         <button type="button" aria-expanded=${open} @click=${() => this.#open(job.id)}>
           <strong>${job.name}</strong>
           <span>${jobHolds(job)}</span>
-          <span>${job.sentBy.name}, ${this.localize.date(job.sentAt)}</span>
+          <span>${personWhen({ ...job.sentBy, when: this.localize.date(job.sentAt) })}</span>
         </button>
         ${
           opensWorkspace(job)

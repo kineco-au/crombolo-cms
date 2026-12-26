@@ -34,6 +34,7 @@ export function mediaEntries(history) {
     when: when(item.date),
     date: item.date,
     who: item.by?.name ?? 'The site',
+    by: item.by ?? undefined,
     changes: changeLines(item.changes, languages, varies),
   })
   return [

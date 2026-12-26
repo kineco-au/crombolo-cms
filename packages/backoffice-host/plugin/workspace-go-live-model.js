@@ -79,7 +79,7 @@ const counted = (n) => `${n} change${n === 1 ? '' : 's'}`
 /**
  * A workspace with a time, as its screen says it.
  *
- * @param {{ at: string, state: string, by: { name: string }, reason: string | null }} goLive
+ * @param {{ at: string, state: string, by: { key: string, name: string }, reason: string | null }} goLive
  * @param {number} [changes]
  * @param {string} [timeZone]
  */
@@ -89,7 +89,8 @@ export function goLiveModel(goLive, changes = 0, timeZone = undefined) {
     line: goLive.state === 'not-published' ? '' : `Goes live ${at}`,
     warning: goLive.state === 'cannot-publish' ? `Can’t be published: ${goLive.reason}` : '',
     failed: goLive.state === 'not-published' ? `Not published ${at}: ${goLive.reason}` : '',
-    by: `Scheduled by ${goLive.by.name} · ${counted(changes)}`,
+    by: goLive.by,
+    changes: counted(changes),
   }
 }
 
@@ -126,7 +127,8 @@ export const goLiveAbout = (goLive, changes, timeZone) =>
 /** What its history says of one published at its time, `published` being when it was. */
 export const publishedModel = (wentLive, published, timeZone) => ({
   published: `published ${longMoment(published, timeZone)}`,
-  scheduled: `Scheduled for ${clock(wentLive.at, timeZone)} by ${wentLive.by.name}`,
+  scheduled: `Scheduled for ${clock(wentLive.at, timeZone)} by`,
+  by: wentLive.by,
 })
 
 const WEEK_MS = 6 * 86_400_000

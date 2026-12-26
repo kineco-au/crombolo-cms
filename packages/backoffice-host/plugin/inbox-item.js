@@ -47,6 +47,7 @@ import { showRelease } from './releases-state.js'
 import { toldWords } from './workspace-go-live-model.js'
 import { showWorkspace } from './workspaces-state.js'
 import './workspace-review.js'
+import { personIcon, personWhen } from './person.js'
 
 const when = (at) =>
   new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
@@ -223,7 +224,7 @@ export class CromboloInboxItemElement extends UmbLitElement {
     if (GO_LIVE_KINDS.includes(full.kind))
       return this.#head(full.kind, goLiveOf(full).name, toldWords(full), stateTag(full))
     if (full.kind === 'not-approved')
-      return html`${this.#head('not-approved', full.subject.name, `${full.by.name}, ${when(full.at)}`, stateTag(full))}
+      return html`${this.#head('not-approved', full.subject.name, personWhen({ ...full.by, when: when(full.at) }), stateTag(full))}
         <p>${full.workflows.join(', ')}</p>
         <blockquote>${full.reason}</blockquote>`
     return full.kind === 'comment' ? this.#comment(full) : nothing
@@ -375,10 +376,13 @@ export class CromboloInboxItemElement extends UmbLitElement {
       [thread.rejection ? 'Rejected' : placeOf(thread), workspace?.name].filter(Boolean).join(', '),
     )}
       ${thread.comments.map(
-        (comment) => html`<article>
+        (comment) => html`<article class="comment">
+          ${personIcon(comment.author)}
+          <div>
           <strong>${comment.author.name}</strong>
           <small>${when(comment.at)}</small>
           <p>${partsOf(comment.text, comment.mentions).map((part) => (part.mention ? html`<b>${part.text}</b>` : part.text))}</p>
+          </div>
         </article>`,
       )}`
   }
@@ -510,6 +514,14 @@ export class CromboloInboxItemElement extends UmbLitElement {
         overflow-wrap: anywhere;
       }
       dd,
+      .comment {
+        display: flex;
+        gap: var(--uui-size-space-3);
+      }
+      .comment > div {
+        flex: 1;
+        min-width: 0;
+      }
       article p {
         white-space: pre-wrap;
         overflow-wrap: anywhere;

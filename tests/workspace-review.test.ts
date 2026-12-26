@@ -108,7 +108,7 @@ describe('story 666: a workspace’s request in the Inbox', () => {
     expect(rowOf(listed)).toEqual({
       title: 'Spring campaign',
       says: 'Workspace for approval',
-      who: 'Priya Nair',
+      who: sentBy,
     })
     expect(kindWord('workspace')).toBe('Approval')
     expect(itemId(listed)).toBe('workspace:r1')
@@ -169,10 +169,11 @@ describe('story 666: a workspace’s request in the Inbox', () => {
       ],
       1,
     )
+    const tom = { key: 't', name: 'Tom Reyes', when: 'today 10:05' }
     expect(later.losses.map((l) => [l.asks, l.accepted, l.acceptedBy, l.was])).toEqual([
-      [true, false, '', 'Was 12 pages'],
-      [false, false, 'Tom Reyes, today 10:05', ''],
-      [true, true, 'Tom Reyes, today 10:05', ''],
+      [true, false, undefined, 'Was 12 pages'],
+      [false, false, tom, ''],
+      [true, true, tom, ''],
     ])
     expect(later).toMatchObject({ blocked: true, rejects: false, blockedSays: '1 still to accept' })
     expect(asked([loss('a', { rejected: by, mine: 'rejected' }), loss('b')], 2, 1)).toMatchObject({
@@ -210,7 +211,7 @@ describe('story 666: a workspace’s request in the Inbox', () => {
     const shown = reviewModel(full(), now, 'UTC')
     expect(shown.heading).toBe('Workspace for approval')
     expect(shown.title).toBe('Spring campaign')
-    expect(shown.sent).toBe('Priya Nair, today 09:42')
+    expect(shown.sent).toEqual({ ...sentBy, when: 'today 09:42' })
     expect(shown.note).toBe('Ready for the launch on Monday.')
     expect(shown.cards.map((c) => [c.name, c.detail, c.tag.says])).toEqual([
       ['Editorial review', 'At Editor', REVIEW_WORDS.yours],
@@ -234,6 +235,23 @@ describe('story 666: a workspace’s request in the Inbox', () => {
     expect(shown.maySendBack).toBe(true)
     expect(shown.blocked).toBe(false)
     expect(shown.mayLook).toBe(true)
+  })
+
+  test('another workflow’s items say who accepted or rejected each (story 868)', () => {
+    const one = full()
+    const by = { key: 't', name: 'Tom Reyes' }
+    const legal = one.groups[1] as (typeof one.groups)[number]
+    const [first] = legal.items
+    legal.items = [
+      { ...first, marked: { mark: 'accepted', by } },
+      { ...first, key: 'f', marked: { mark: 'rejected', by } },
+    ] as unknown as typeof legal.items
+    const shown = reviewModel(one, now, 'UTC').groups[1]
+    expect([shown?.tally, shown?.tag]).toEqual(['1 of 2 accepted, 1 rejected', undefined])
+    expect(shown?.items.map((row) => [row.marked?.by, row.marked?.tag.says])).toEqual([
+      [by, 'Accepted'],
+      [by, 'Rejected'],
+    ])
   })
 
   test('a rejection holds Approve back and says why; a mark made before a change is none', () => {

@@ -34,10 +34,10 @@ const now = new Date('2027-01-05T16:00:00.000Z')
 const request = {
   key: 'r',
   state: 'approved',
-  sentBy: { name: 'Priya Nair' },
+  sentBy: { key: 'p', name: 'Priya Nair' },
   sentAt: '2027-01-05T14:01:00.000Z',
   publishAt: null,
-  heldBy: { name: 'Lena Fischer' },
+  heldBy: { key: 'l', name: 'Lena Fischer' },
   approvedAt: '2027-01-05T15:40:00.000Z',
   passedAt: null,
   changedInMain: [],
@@ -53,14 +53,14 @@ describe('story 787: an approved workspace, in its bar and on its screen', () =>
   test('says who approved it and when, and who holds it', () => {
     expect(approvedModel(request, 9, now, 'UTC')).toEqual({
       approved: 'Approved by Editorial review and Legal review, today 15:40',
-      held: 'Held by Lena Fischer · 9 changes',
+      held: { ...request.heldBy, changes: '9 changes' },
       warnings: [],
     })
     expect(
       approvedModel({ ...request, approvedAt: '2027-01-02T09:00:00.000Z' }, 1, now, 'UTC'),
     ).toMatchObject({
       approved: 'Approved by Editorial review and Legal review, 2 Jan',
-      held: 'Held by Lena Fischer · 1 change',
+      held: { ...request.heldBy, changes: '1 change' },
     })
     expect(requestModel(request, now, 'UTC').heading).toBe('Approved')
   })
@@ -79,7 +79,7 @@ describe('story 787: an approved workspace, in its bar and on its screen', () =>
         'UTC',
       ),
     ).toMatchObject({
-      held: '',
+      held: undefined,
       warnings: [
         'Main has changed since: Prices, Opening hours',
         'Its time has passed: 4 Jan 2027, 08:00',
@@ -118,16 +118,33 @@ describe('story 787: an approved workspace, in its bar and on its screen', () =>
   test('the lists tag it, with whose it is and how much it changes', () => {
     const at = { state: 'open', member: true, conflicts: 0, staged: false, sent: true }
     const workspaces = [
-      { ...at, key: 'a', name: 'Spring sale', owner: 'Priya Nair', changes: 9, approvedAt: 'x' },
-      { ...at, key: 'b', name: 'Footer links', owner: 'Tomás Ruiz', changes: 1, approvedAt: null },
+      {
+        ...at,
+        key: 'a',
+        name: 'Spring sale',
+        ownerKey: 'p',
+        owner: 'Priya Nair',
+        changes: 9,
+        approvedAt: 'x',
+      },
+      {
+        ...at,
+        key: 'b',
+        name: 'Footer links',
+        ownerKey: 't',
+        owner: 'Tomás Ruiz',
+        changes: 1,
+        approvedAt: null,
+      },
     ]
     const rows = workspaceRows({ current: null, workspaces } as never) as Array<{
       about?: string
+      who?: { key: string; name: string }
       tag?: { says: string }
     }>
-    expect(rows.slice(1).map((r) => [r.about, r.tag?.says])).toEqual([
-      ['Priya Nair · 9 changes', 'Approved'],
-      ['Tomás Ruiz · 1 change', 'Waiting for approval'],
+    expect(rows.slice(1).map((r) => [r.who, r.about, r.tag?.says])).toEqual([
+      [{ key: 'p', name: 'Priya Nair' }, '9 changes', 'Approved'],
+      [{ key: 't', name: 'Tomás Ruiz' }, '1 change', 'Waiting for approval'],
     ])
     const grid = mergeRows([
       { ...workspaces[0], conflicts: 2, mayPublish: true },
@@ -161,7 +178,9 @@ describe('story 787: holding it, and being told, in the Inbox', () => {
   }
   test('an approver may hold it, and one already held says by whom', () => {
     expect(reviewModel(full, now, 'UTC')).toMatchObject({ mayHold: true, held: '' })
-    expect(reviewModel({ ...full, heldBy: { name: 'Lena Fischer' } }, now, 'UTC')).toMatchObject({
+    expect(
+      reviewModel({ ...full, heldBy: { key: 'l', name: 'Lena Fischer' } }, now, 'UTC'),
+    ).toMatchObject({
       mayHold: false,
       held: 'Held once approved, by Lena Fischer',
     })
@@ -181,7 +200,7 @@ describe('story 787: holding it, and being told, in the Inbox', () => {
     expect(rowOf(item)).toEqual({
       title: 'Spring sale',
       says: 'is approved and ready to publish',
-      who: '',
+      who: undefined,
     })
     expect(stateTag(item)).toEqual(['warning', 'Unread'])
     expect(stateTag({ kind: 'workspace', state: 'approved' })).toEqual(['positive', 'Approved'])

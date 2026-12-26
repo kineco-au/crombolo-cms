@@ -236,7 +236,7 @@ const andList = (names) =>
  * @param {number} [changes]
  * @param {Date} [now]
  * @param {string} [timeZone]
- * @returns {{ approved: string, held: string, warnings: string[] }}
+ * @returns {{ approved: string, held?: { key: string, name: string, changes: string }, warnings: string[] }}
  */
 export function approvedModel(request, changes = 0, now = new Date(), timeZone = undefined) {
   const by = (request.workflows ?? [])
@@ -246,8 +246,8 @@ export function approvedModel(request, changes = 0, now = new Date(), timeZone =
   return {
     approved: `${APPROVED_LABEL}${by.length > 0 ? ` by ${andList(by)}` : ''}, ${shortDay(request.approvedAt, now, timeZone)}`,
     held: request.heldBy
-      ? `Held by ${request.heldBy.name} · ${counted(changes, 'change', 'changes')}`
-      : '',
+      ? { ...request.heldBy, changes: counted(changes, 'change', 'changes') }
+      : undefined,
     warnings: [
       ...(request.changedInMain?.length > 0
         ? [`Main has changed since: ${request.changedInMain.join(', ')}`]
@@ -263,8 +263,11 @@ export function approvedModel(request, changes = 0, now = new Date(), timeZone =
 
 const lastOf = (history, kind) => [...(history ?? [])].reverse().find((h) => h.kind === kind)
 
+/** @typedef {{ key?: string, name?: string, when: string }} PersonWhen */
+
+/** Who did it and when, as `personWhen` draws them. */
 const byWhen = (entry, now, timeZone) =>
-  entry ? [entry.by?.name, whenWords(entry.at, now, timeZone)].filter(Boolean).join(', ') : ''
+  entry ? { ...(entry.by ?? {}), when: whenWords(entry.at, now, timeZone) } : undefined
 
 /** Each part's state as it is said, and its colour beside the words. */
 const TAGS = {
@@ -311,17 +314,11 @@ export function reasonTyped(value) {
 export function partRow(part, now = new Date(), timeZone = undefined) {
   const tag = TAGS[part.state]
   const stages = (part.stages ?? []).filter((s) => s.state === 'waiting').map((s) => s.name)
-  const detail =
-    part.state === 'waiting'
-      ? stages.length > 0
-        ? `At ${stages.join(' and ')}`
-        : ''
-      : part.state === 'approved' || part.state === 'scheduled'
-        ? byWhen(lastOf(part.history, 'approved'), now, timeZone)
-        : tag
-          ? byWhen(lastOf(part.history, part.state), now, timeZone)
-          : ''
-  return { name: part.workflow?.name ?? '', state: tag?.says ?? '', color: tag?.color, detail }
+  const waiting = part.state === 'waiting'
+  const detail = waiting && stages.length > 0 ? `At ${stages.join(' and ')}` : ''
+  const did = part.state === 'scheduled' ? 'approved' : part.state
+  const by = tag && !waiting ? byWhen(lastOf(part.history, did), now, timeZone) : undefined
+  return { name: part.workflow?.name ?? '', state: tag?.says ?? '', color: tag?.color, detail, by }
 }
 
 /** Story 666: a mark's tag, as the sent-back view says it. */
@@ -362,7 +359,7 @@ export function markedRows(marks = []) {
  * @param {any} request
  * @param {Date} [now]
  * @param {string} [timeZone]
- * @returns {{ heading: string, sent: string, publishes: string, rows: Array<{ name: string, state: string, color?: string, detail: string }>, sentBack?: { line: string, note: string }, marked: ReturnType<typeof markedRows>, mayWithdraw: boolean, mayPublishWithoutApproval: boolean }}
+ * @returns {{ heading: string, sent: PersonWhen, publishes: string, rows: Array<{ name: string, state: string, color?: string, detail: string, by?: PersonWhen }>, sentBack?: { by: PersonWhen, note: string }, marked: ReturnType<typeof markedRows>, mayWithdraw: boolean, mayPublishWithoutApproval: boolean }}
  */
 export function requestModel(request, now = new Date(), timeZone = undefined) {
   const back = request.state === 'sent-back'
@@ -370,15 +367,18 @@ export function requestModel(request, now = new Date(), timeZone = undefined) {
   const by = part ? lastOf(part.history, 'sent-back') : undefined
   return {
     heading: back ? SENT_BACK_LABEL : request.state === 'approved' ? APPROVED_LABEL : WAITING_LABEL,
-    sent: `Sent by ${request.sentBy.name}, ${whenWords(request.sentAt, now, timeZone)}`,
+    sent: { ...request.sentBy, when: whenWords(request.sentAt, now, timeZone) },
     publishes:
       request.publishAt && !back ? `Publishes ${whenWords(request.publishAt, now, timeZone)}` : '',
     rows: request.workflows.map((w) => partRow(w, now, timeZone)),
     sentBack: back
       ? {
-          line: [by?.by?.name, part?.workflow.name, by ? whenWords(by.at, now, timeZone) : '']
-            .filter(Boolean)
-            .join(', '),
+          by: {
+            ...(by?.by ?? {}),
+            when: [part?.workflow.name, by ? whenWords(by.at, now, timeZone) : '']
+              .filter(Boolean)
+              .join(', '),
+          },
           note: by?.comment ?? '',
         }
       : undefined,

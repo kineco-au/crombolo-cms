@@ -4,7 +4,7 @@
  * stage, what no workflow covers, and whether a rejection holds Approve back. Pure.
  */
 import { LOSS_WORDS, lossRows, stillToAccept } from './workspace-losses-model.js'
-import { doingOf, HOLD_LABEL, partRow, whenWords } from './workspace-request-model.js'
+import { doingOf, HOLD_LABEL, MARK_TAGS, partRow, whenWords } from './workspace-request-model.js'
 
 export const REVIEW_WORDS = {
   heading: 'Workspace for approval',
@@ -37,8 +37,8 @@ export function tallyOf(items) {
 
 /**
  * @typedef {{ says: string, color?: string }} ReviewTag
- * @typedef {{ key: string, name: string, detail: string, mine: boolean, tag: ReviewTag }} ReviewCard
- * @typedef {{ key: string, kind: string, name: string, where: string, what: string, mine: boolean, accepted: boolean, rejected: boolean, since: string }} ReviewRow
+ * @typedef {{ key: string, name: string, detail: string, by?: import('./workspace-request-model.js').PersonWhen, mine: boolean, tag: ReviewTag }} ReviewCard
+ * @typedef {{ key: string, kind: string, name: string, where: string, what: string, mine: boolean, accepted: boolean, rejected: boolean, since: string, marked?: { by: { key: string, name: string }, tag: ReviewTag } }} ReviewRow
  * @typedef {{ key: string, workflow: { alias: string, name: string }, name: string, mine: boolean, tally: string, tag?: ReviewTag, items: ReviewRow[] }} ReviewGroup
  */
 
@@ -59,6 +59,9 @@ const rowOf = (item, mine) => {
     mine,
     accepted: mark?.mark === 'accepted',
     rejected: mark?.mark === 'rejected',
+    ...(item.marked && !mine
+      ? { marked: { by: item.marked.by, tag: MARK_TAGS[item.marked.mark] } }
+      : {}),
   }
 }
 
@@ -68,7 +71,7 @@ const rowOf = (item, mine) => {
  * @param {any} full
  * @param {Date} [now]
  * @param {string} [timeZone]
- * @returns {{ heading: string, title: string, sent: string, note: string, cards: ReviewCard[], groups: ReviewGroup[], uncovered: ReviewRow[], losses: ReturnType<typeof lossRows>, rejects: boolean, waiting: boolean, mayLook: boolean, blocked: boolean, blockedSays: string, held: string, mayHold: boolean, mayApprove: boolean, maySendBack: boolean }}
+ * @returns {{ heading: string, title: string, sent: import('./workspace-request-model.js').PersonWhen, note: string, cards: ReviewCard[], groups: ReviewGroup[], uncovered: ReviewRow[], losses: ReturnType<typeof lossRows>, rejects: boolean, waiting: boolean, mayLook: boolean, blocked: boolean, blockedSays: string, held: string, mayHold: boolean, mayApprove: boolean, maySendBack: boolean }}
  */
 export function reviewModel(full, now = new Date(), timeZone = undefined) {
   const groups = full.groups ?? []
@@ -81,6 +84,7 @@ export function reviewModel(full, now = new Date(), timeZone = undefined) {
       key: part.key,
       name: row.name,
       detail: row.detail,
+      by: row.by,
       mine,
       tag: mine
         ? { says: REVIEW_WORDS.yours, color: 'default' }
@@ -89,13 +93,19 @@ export function reviewModel(full, now = new Date(), timeZone = undefined) {
   })
   const shown = groups.map((group) => {
     const card = cards.find((c) => c.key === group.key)
+    const others = group.mine ? [] : group.items.filter((i) => i.marked)
     return {
       key: group.key,
       workflow: group.workflow,
       name: group.workflow.name,
       mine: group.mine,
-      tally: group.mine ? tallyOf(group.items) : '',
-      tag: group.mine ? undefined : card?.tag,
+      tally:
+        others.length > 0
+          ? tallyOf(group.items.map((i) => ({ mark: i.marked })))
+          : group.mine
+            ? tallyOf(group.items)
+            : '',
+      tag: group.mine || others.length > 0 ? undefined : card?.tag,
       items: group.items.map((item) => rowOf(item, group.mine)),
     }
   })
@@ -107,9 +117,7 @@ export function reviewModel(full, now = new Date(), timeZone = undefined) {
   return {
     heading: REVIEW_WORDS.heading,
     title: full.workspace?.name ?? '',
-    sent: [full.sentBy?.name, full.sentAt ? whenWords(full.sentAt, now, timeZone) : '']
-      .filter(Boolean)
-      .join(', '),
+    sent: { ...full.sentBy, when: full.sentAt ? whenWords(full.sentAt, now, timeZone) : '' },
     note: full.note ?? '',
     cards,
     groups: shown,

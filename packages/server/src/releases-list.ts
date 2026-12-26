@@ -29,6 +29,7 @@ export interface ListedWorkspace {
   key?: string
   name?: string
   owner: string
+  ownerKey: string
   changes: number
 }
 
@@ -39,6 +40,7 @@ export interface ListedRow {
   name?: string
   /** Whose workspace it is. */
   owner?: string
+  ownerKey?: string
   state: ReleaseView['state']
   changes: number
   /** A release's. */
@@ -57,6 +59,7 @@ export interface PublishedRow {
   key?: string
   name?: string
   owner?: string
+  ownerKey?: string
   publishedAt: string
   publishedBy: { key: string; name: string } | null
   changes: number
@@ -182,6 +185,7 @@ export function createReleasesList(options: ReleasesListOptions) {
       const listed = async (one: Workspace): Promise<ListedWorkspace> => ({
         ...((await mayOpen(db, one, reader)) ? { key: one.key, name: one.name } : {}),
         owner: people.get(one.ownerKey) ?? 'Its owner',
+        ownerKey: one.ownerKey,
         changes: counts.get(one.id) ?? 0,
       })
       const timeOf = (goLive: Timed & { by: string }, reason: string | null) => ({
@@ -301,6 +305,7 @@ export function createReleasesList(options: ReleasesListOptions) {
             kind,
             ...(sees ? { key: one.key, name: one.name } : {}),
             owner: people.get(one.ownerKey) ?? 'Its owner',
+            ownerKey: one.ownerKey,
             publishedAt: (one.mergedAt ?? one.updatedAt).toISOString(),
             publishedBy: by(one.mergedBy),
             changes: change?.changes ?? 0,

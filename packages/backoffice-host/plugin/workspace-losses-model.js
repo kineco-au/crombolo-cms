@@ -53,8 +53,8 @@ export function pagesShown({ total, hidden, items }, more = false) {
   }
 }
 
-const byWords = (mark, now, timeZone) =>
-  mark ? [mark.by?.name, whenWords(mark.at, now, timeZone)].filter(Boolean).join(', ') : ''
+const marker = (mark, now, timeZone) =>
+  mark?.by ? { ...mark.by, when: whenWords(mark.at, now, timeZone) } : undefined
 
 /**
  * Each thing to accept as a row of a request: pressed where the reader's stage marked it, and
@@ -77,8 +77,8 @@ export const lossRows = (losses = [], now = new Date(), timeZone = undefined) =>
       accepted,
       rejected,
       asks: accepted || rejected || !loss.accepted,
-      acceptedBy: byWords(loss.accepted, now, timeZone),
-      rejectedBy: byWords(loss.rejected, now, timeZone),
+      acceptedBy: marker(loss.accepted, now, timeZone),
+      rejectedBy: marker(loss.rejected, now, timeZone),
       was: loss.was ? `Was ${loss.was}` : '',
     }
   })

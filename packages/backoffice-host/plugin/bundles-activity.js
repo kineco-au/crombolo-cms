@@ -8,6 +8,7 @@ import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { activitySentence, countsLine, personWords } from './bundles-activity-words.js'
 import { activityCsvUrl, activityPage, activitySummary } from './bundles-client.js'
 import { downloadFile } from './download.js'
+import { personOf } from './person.js'
 
 const KINDS = [
   ['', 'Everything'],
@@ -125,7 +126,7 @@ export class CromboloBundlesActivityElement extends UmbLitElement {
                 (row) => row.id,
                 (row) => html`<uui-table-row class=${row.kind === 'refused' ? 'refused' : ''}>
                   <uui-table-cell>${new Date(row.occurredAt).toLocaleString()}</uui-table-cell>
-                  <uui-table-cell>${personWords(row)}</uui-table-cell>
+                  <uui-table-cell>${row.personKey ? personOf({ key: row.personKey, name: row.personName }) : personWords(row)}</uui-table-cell>
                   <uui-table-cell>${activitySentence(row)}</uui-table-cell>
                 </uui-table-row>`,
               )}

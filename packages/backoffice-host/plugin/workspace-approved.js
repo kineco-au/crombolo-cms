@@ -5,6 +5,7 @@
  */
 import { css, html, LitElement, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { ask } from './ask.js'
+import { personOf } from './person.js'
 import { heldIn, workspacesApi } from './workspace-client.js'
 import { readMarks } from './workspace-marks.js'
 import { approvedModel, CHANGE_LABEL } from './workspace-request-model.js'
@@ -55,7 +56,7 @@ export class CromboloApprovedWorkspace extends LitElement {
     if (!this._request) return nothing
     const shown = approvedModel(this._request, this._changes)
     return html`<div>${shown.approved}</div>
-      ${shown.held ? html`<div class="held">${shown.held}</div>` : nothing}
+      ${shown.held ? html`<div class="held">Held by ${personOf(shown.held, ` · ${shown.held.changes}`)}</div>` : nothing}
       ${shown.warnings.map((line) => html`<div class="warning" role="status">${line}</div>`)}`
   }
 
