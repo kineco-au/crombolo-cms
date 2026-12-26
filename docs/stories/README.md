@@ -312,7 +312,7 @@ it.
 | `885` | Slack tells of pages, form entries and problems (0.117.0) | should | M | backlog | 880, 883, 884 |
 | `896` | Two workspaces can each add a language | should | M | ready | 888 |
 | `898` | Pages are written in a language before it is published | should | L | backlog | 888, 896, 897 |
-| `907` | Answering one conflict settles no other (0.116.0) | must | S | ready | 902 |
+| `907` | Answering one conflict settles no other (0.116.0) | must | S | in progress | 902 |
 | `909` | A value for a field Main removed is asked about in every order (0.116.0) | must | S | ready | 892 |
 | `918` | A dictionary file is imported into a workspace | should | M | ready | 895 |
 | `919` | A page out of the recycle bin is published in no language (0.116.0) | must | S | ready | — |
