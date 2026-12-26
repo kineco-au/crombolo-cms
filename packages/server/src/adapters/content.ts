@@ -37,6 +37,7 @@ import {
   type NodeRepository,
   type NodeRow,
   WorkspaceFileRepository,
+  WorkspaceRepository,
   type WorkspaceScope,
 } from '@crombolo/data'
 import { aliasFromName } from '@crombolo/schema'
@@ -453,6 +454,16 @@ export function createContentTypePort(
           return 'in-workspace' as const
         // Items made of it, anywhere, keep it: a delete never takes them with it.
         if (!workspace && before && (await repo.contentCount(key)) > 0) return 'in-use' as const
+        // There, those it deletes too do not keep it (story 604).
+        if (workspace && before) {
+          const pending = await new WorkspaceRepository(db).pending(workspace.id)
+          const leaving = new Set(
+            pending.flatMap((p) =>
+              p.kind === 'trash' || p.kind === 'delete' ? (p.key ?? []) : [],
+            ),
+          )
+          if ((await repo.itemsStaying(key, leaving)).length > 0) return 'in-use' as const
+        }
         if (fileBefore)
           await filesInTheWay(db, [{ path: fileBefore.path, before: fileBefore.text, after: null }])
         const removed = await repo.delete(key)

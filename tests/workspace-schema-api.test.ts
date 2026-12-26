@@ -750,12 +750,15 @@ describe(`a Main delete of a type pages are made of (${dialectUnderTest})`, () =
 })
 
 describe(`a type deleted in a workspace (${dialectUnderTest})`, () => {
-  test('pages of it in Main refuse its merge, naming them', async () => {
+  test('pages of it refuse its delete, and those Main made since its merge, naming them', async () => {
     const { send, opened, typeKey, page, blockers, readType } = await site()
-    await page('Home', { title: 'Welcome' })
     const rebrand = await opened('Rebrand')
-    const deleted = await send('DELETE', `${V1}/document-type/${typeKey}`, undefined, rebrand.key)
-    expect(deleted.status).toBe(200)
+    const remove = () => send('DELETE', `${V1}/document-type/${typeKey}`, undefined, rebrand.key)
+    const own = await page('Draft', { title: 'Draft' }, rebrand.key)
+    expect((await remove()).status).toBe(409)
+    expect((await send('DELETE', `${V1}/document/${own}`, undefined, rebrand.key)).status).toBe(200)
+    expect((await remove()).status).toBe(200)
+    await page('Home', { title: 'Welcome' })
 
     const merged = await send('POST', `${WORKSPACES}/${rebrand.key}/publish`, {
       accept: ['type-retired'],
