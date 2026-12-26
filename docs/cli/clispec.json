@@ -5355,6 +5355,11 @@
                         {
                           "name": "name",
                           "type": "string"
+                        },
+                        {
+                          "name": "handle",
+                          "type": "string",
+                          "nullable": true
                         }
                       ]
                     }
@@ -5409,7 +5414,7 @@
         {
           "name": "--mention",
           "type": "string[]",
-          "description": "someone it is for, by e-mail, sign-in name or key"
+          "description": "someone it is for, by @handle, e-mail, sign-in name or key"
         },
         {
           "name": "--reply",
@@ -5595,6 +5600,11 @@
                         {
                           "name": "name",
                           "type": "string"
+                        },
+                        {
+                          "name": "handle",
+                          "type": "string",
+                          "nullable": true
                         }
                       ]
                     }
@@ -5635,7 +5645,7 @@
         {
           "name": "--mention",
           "type": "string[]",
-          "description": "everyone it mentions now, by e-mail, sign-in name or key; left out, as before"
+          "description": "everyone it mentions now, by @handle, e-mail, sign-in name or key; left out, as before"
         }
       ],
       "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
@@ -5781,6 +5791,11 @@
                         {
                           "name": "name",
                           "type": "string"
+                        },
+                        {
+                          "name": "handle",
+                          "type": "string",
+                          "nullable": true
                         }
                       ]
                     }
@@ -5956,6 +5971,11 @@
                         {
                           "name": "name",
                           "type": "string"
+                        },
+                        {
+                          "name": "handle",
+                          "type": "string",
+                          "nullable": true
                         }
                       ]
                     }
@@ -6152,6 +6172,11 @@
                           {
                             "name": "name",
                             "type": "string"
+                          },
+                          {
+                            "name": "handle",
+                            "type": "string",
+                            "nullable": true
                           }
                         ]
                       }
@@ -29631,6 +29656,12 @@
           "type": "string"
         },
         {
+          "name": "handle",
+          "type": "string",
+          "nullable": true,
+          "description": "what they are mentioned by, without its @; null from an older site"
+        },
+        {
           "name": "groups",
           "type": "array",
           "items": {
@@ -29663,6 +29694,11 @@
           "name": "--name",
           "type": "string",
           "description": "their name; the address when not given"
+        },
+        {
+          "name": "--handle",
+          "type": "string",
+          "description": "what they are mentioned by, 2 to 30 letters; made from their name when not given"
         },
         {
           "name": "--dry-run",
@@ -29705,6 +29741,12 @@
           "type": "string"
         },
         {
+          "name": "handle",
+          "type": "string",
+          "nullable": true,
+          "description": "what they are mentioned by, without its @; null from an older site"
+        },
+        {
           "name": "kind",
           "type": "string",
           "enum": ["Default", "Api"]
@@ -29745,7 +29787,7 @@
         {
           "name": "--find",
           "type": "string",
-          "description": "only those whose name or username holds this"
+          "description": "only those whose name, username or handle holds this"
         },
         {
           "name": "--state",
@@ -29804,6 +29846,12 @@
         {
           "name": "userName",
           "type": "string"
+        },
+        {
+          "name": "handle",
+          "type": "string",
+          "nullable": true,
+          "description": "what they are mentioned by, without its @; null from an older site"
         },
         {
           "name": "state",
@@ -29867,6 +29915,11 @@
           "description": "read their password from stdin"
         },
         {
+          "name": "--handle",
+          "type": "string",
+          "description": "what they are mentioned by, 2 to 30 letters; made from their name when not given"
+        },
+        {
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what would change, and change nothing"
@@ -29905,6 +29958,12 @@
         {
           "name": "userName",
           "type": "string"
+        },
+        {
+          "name": "handle",
+          "type": "string",
+          "nullable": true,
+          "description": "what they are mentioned by, without its @; null from an older site"
         },
         {
           "name": "state",
@@ -30322,6 +30381,12 @@
           "type": "string"
         },
         {
+          "name": "handle",
+          "type": "string",
+          "nullable": true,
+          "description": "what they are mentioned by, without its @; null from an older site"
+        },
+        {
           "name": "kind",
           "type": "string",
           "enum": ["Default", "Api"]
@@ -30352,7 +30417,7 @@
           "name": "user",
           "type": "string",
           "required": true,
-          "description": "their e-mail address, username or key"
+          "description": "their e-mail address, username, @handle or key"
         },
         {
           "name": "--profile",
@@ -30402,7 +30467,7 @@
     },
     {
       "name": "users update",
-      "description": "change a user's name, e-mail, groups, language or picture",
+      "description": "change a user's name, e-mail, handle, groups, language or picture",
       "effects": "idempotent",
       "cardinality": "single",
       "output_fields": [
@@ -30421,6 +30486,12 @@
         {
           "name": "userName",
           "type": "string"
+        },
+        {
+          "name": "handle",
+          "type": "string",
+          "nullable": true,
+          "description": "what they are mentioned by, without its @; null from an older site"
         },
         {
           "name": "state",
@@ -30450,7 +30521,7 @@
           "description": "what changed; empty when it was so already",
           "items": {
             "type": "string",
-            "enum": ["name", "email", "userName", "groups", "uiLanguage", "picture"]
+            "enum": ["name", "email", "userName", "handle", "groups", "uiLanguage", "picture"]
           }
         }
       ],
@@ -30459,7 +30530,7 @@
           "name": "user",
           "type": "string",
           "required": true,
-          "description": "their e-mail address, username or key"
+          "description": "their e-mail address, username, @handle or key"
         },
         {
           "name": "--name",
@@ -30470,6 +30541,11 @@
           "name": "--email",
           "type": "string",
           "description": "their new e-mail address"
+        },
+        {
+          "name": "--handle",
+          "type": "string",
+          "description": "what they are mentioned by, 2 to 30 letters"
         },
         {
           "name": "--group",
@@ -31980,6 +32056,11 @@
                         {
                           "name": "name",
                           "type": "string"
+                        },
+                        {
+                          "name": "handle",
+                          "type": "string",
+                          "nullable": true
                         }
                       ]
                     }
@@ -32026,7 +32107,7 @@
         {
           "name": "--mention",
           "type": "string[]",
-          "description": "someone it is for, by e-mail, sign-in name or key"
+          "description": "someone it is for, by @handle, e-mail, sign-in name or key"
         }
       ],
       "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
@@ -32198,6 +32279,11 @@
                           {
                             "name": "name",
                             "type": "string"
+                          },
+                          {
+                            "name": "handle",
+                            "type": "string",
+                            "nullable": true
                           }
                         ]
                       }

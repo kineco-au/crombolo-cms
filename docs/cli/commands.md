@@ -3046,7 +3046,7 @@ crombolo content comment [<page>] [--profile <profile>] [--env <env>] [--workspa
 | `--text` | string | What to say. Required. |
 | `--property` | string | The property it is about, by its alias. |
 | `--culture` | string | The language, for a property with a value in each. |
-| `--mention` | string[] | Someone it is for, by e-mail, sign-in name or key. |
+| `--mention` | string[] | Someone it is for, by @handle, e-mail, sign-in name or key. |
 | `--reply` | string | The thread it answers. |
 
 For example:
@@ -3087,6 +3087,7 @@ crombolo content comment --reply 3f2a… --text "Done"
     - `mentions` (array of object)
       - `key` (string)
       - `name` (string)
+      - `handle` (string)
     - `unread` (boolean)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
@@ -3132,7 +3133,7 @@ crombolo content comment edit <comment> [--profile <profile>] [--env <env>] --te
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 | `--text` | string | What it says now. Required. |
-| `--mention` | string[] | Everyone it mentions now, by e-mail, sign-in name or key; left out, as before. |
+| `--mention` | string[] | Everyone it mentions now, by @handle, e-mail, sign-in name or key; left out, as before. |
 
 For example:
 
@@ -3170,6 +3171,7 @@ crombolo content comment edit 3f2a… --text "Shorter, please"
     - `mentions` (array of object)
       - `key` (string)
       - `name` (string)
+      - `handle` (string)
     - `unread` (boolean)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
@@ -3224,6 +3226,7 @@ crombolo content comment reopen 3f2a…
     - `mentions` (array of object)
       - `key` (string)
       - `name` (string)
+      - `handle` (string)
     - `unread` (boolean)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
@@ -3278,6 +3281,7 @@ crombolo content comment resolve 3f2a…
     - `mentions` (array of object)
       - `key` (string)
       - `name` (string)
+      - `handle` (string)
     - `unread` (boolean)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
@@ -3344,6 +3348,7 @@ crombolo content comments /Home --published --limit 20
     - `mentions` (array of object)
       - `key` (string)
       - `name` (string)
+      - `handle` (string)
     - `unread` (boolean)
 - `total` (integer)
 - `offset` (integer)
@@ -9478,7 +9483,7 @@ crombolo workspace comment <workspace> <item> [--profile <profile>] [--env <env>
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 | `--text` | string | What to say. Required. |
-| `--mention` | string[] | Someone it is for, by e-mail, sign-in name or key. |
+| `--mention` | string[] | Someone it is for, by @handle, e-mail, sign-in name or key. |
 
 For example:
 
@@ -9517,6 +9522,7 @@ crombolo workspace comment "Spring sale" property-retired:article.subtitle --tex
     - `mentions` (array of object)
       - `key` (string)
       - `name` (string)
+      - `handle` (string)
     - `unread` (boolean)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
@@ -9578,6 +9584,7 @@ crombolo workspace comments "Spring sale" --profile riverside --env production -
     - `mentions` (array of object)
       - `key` (string)
       - `name` (string)
+      - `handle` (string)
     - `unread` (boolean)
 - `rejected` (array of object)
   - `kind` (string)
@@ -11708,7 +11715,7 @@ crombolo users import users.tgz --update --profile production
 Create a user and print the link they set their password with. Each run acts again.
 
 ```
-crombolo users invite <email> [--group <group>] [--name <name>] [--dry-run] [--profile <profile>] [--env <env>]
+crombolo users invite <email> [--group <group>] [--name <name>] [--handle <handle>] [--dry-run] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -11716,6 +11723,7 @@ crombolo users invite <email> [--group <group>] [--name <name>] [--dry-run] [--p
 | `email` | string | Their e-mail address. Required. |
 | `--group` | string[] | A user group, by alias; repeatable. |
 | `--name` | string | Their name; the address when not given. |
+| `--handle` | string | What they are mentioned by, 2 to 30 letters; made from their name when not given. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
@@ -11731,6 +11739,7 @@ crombolo users invite editor@example.com --group editor --profile production
 
 - `id` (string)
 - `email` (string)
+- `handle` (string)
 - `groups` (array of string)
 - `link` (string)
 - `dryRun` (boolean)
@@ -11748,7 +11757,7 @@ crombolo users list [--group <group>] [--find <find>] [--state <state>] [--limit
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `--group` | string | Only the members of this group. |
-| `--find` | string | Only those whose name or username holds this. |
+| `--find` | string | Only those whose name, username or handle holds this. |
 | `--state` | string[] | Only those in this state. One of `Active`, `Disabled`, `LockedOut`, `Invited`, `Inactive`. |
 | `--limit` | integer | How many to list. Default `50`. |
 | `--offset` | integer | How many to skip first. Default `0`. |
@@ -11769,6 +11778,7 @@ crombolo users list --state LockedOut --profile production
 - `name` (string)
 - `email` (string)
 - `userName` (string)
+- `handle` (string)
 - `kind` (string)
 - `state` (string)
 - `groups` (array of string)
@@ -11782,7 +11792,7 @@ crombolo users list --state LockedOut --profile production
 Make a user who can sign in at once. Each run acts again.
 
 ```
-crombolo users new <email> --group <group> [--name <name>] [--password] [--stdin] [--dry-run] [--profile <profile>] [--env <env>]
+crombolo users new <email> --group <group> [--name <name>] [--password] [--stdin] [--handle <handle>] [--dry-run] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -11792,6 +11802,7 @@ crombolo users new <email> --group <group> [--name <name>] [--password] [--stdin
 | `--name` | string | Their name; the address when not given. |
 | `--password` | boolean | Make them a password, printed once. |
 | `--stdin` | boolean | Read their password from stdin. |
+| `--handle` | string | What they are mentioned by, 2 to 30 letters; made from their name when not given. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
@@ -11809,6 +11820,7 @@ printf %s "$PASSWORD" | crombolo users new ada@example.com --group editor --stdi
 - `name` (string)
 - `email` (string)
 - `userName` (string)
+- `handle` (string)
 - `state` (string)
 - `groups` (array of string)
 - `uiLanguage` (string)
@@ -11844,6 +11856,7 @@ crombolo users remove ada@example.com
 - `name` (string)
 - `email` (string)
 - `userName` (string)
+- `handle` (string)
 - `state` (string)
 - `groups` (array of string)
 - `uiLanguage` (string)
@@ -12032,7 +12045,7 @@ crombolo users show <user> [--profile <profile>] [--env <env>]
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `user` | string | Their e-mail address, username or key. Required. |
+| `user` | string | Their e-mail address, username, @handle or key. Required. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -12049,6 +12062,7 @@ crombolo users show ana --profile production
 - `name` (string)
 - `email` (string)
 - `userName` (string)
+- `handle` (string)
 - `kind` (string)
 - `state` (string)
 - `groups` (array of string)
@@ -12080,17 +12094,18 @@ crombolo users unlock <user>
 
 ### `crombolo users update`
 
-Change a user's name, e-mail, groups, language or picture. Safe to run again: a second run changes nothing more.
+Change a user's name, e-mail, handle, groups, language or picture. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo users update <user> [--name <name>] [--email <email>] [--group <group>] [--remove-group <remove-group>] [--ui-language <ui-language>] [--picture <picture>] [--no-picture] [--new-owner <new-owner>] [--profile <profile>] [--env <env>]
+crombolo users update <user> [--name <name>] [--email <email>] [--handle <handle>] [--group <group>] [--remove-group <remove-group>] [--ui-language <ui-language>] [--picture <picture>] [--no-picture] [--new-owner <new-owner>] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `user` | string | Their e-mail address, username or key. Required. |
+| `user` | string | Their e-mail address, username, @handle or key. Required. |
 | `--name` | string | Their new name. |
 | `--email` | string | Their new e-mail address. |
+| `--handle` | string | What they are mentioned by, 2 to 30 letters. |
 | `--group` | string[] | A group they join. |
 | `--remove-group` | string[] | A group they leave. |
 | `--ui-language` | string | The language the back office shows them, such as en-US. |
@@ -12107,6 +12122,7 @@ crombolo users update ada@example.com --name "Ada King"
 crombolo users update ada@example.com --group editor --remove-group writer
 crombolo users update ada@example.com --remove-group writer --new-owner jonas@example.com
 crombolo users update ada@example.com --picture ada.jpg
+crombolo users update ada@example.com --handle adaking
 ```
 
 **Output** (single, with `-o json`):
@@ -12115,6 +12131,7 @@ crombolo users update ada@example.com --picture ada.jpg
 - `name` (string)
 - `email` (string)
 - `userName` (string)
+- `handle` (string)
 - `state` (string)
 - `groups` (array of string)
 - `uiLanguage` (string)
