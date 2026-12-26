@@ -616,7 +616,11 @@ export function createBundleAdmin(options: {
       return { ...outcome, job: jobView(job) }
     },
 
-    inspect: (name, version) => marketplace.inspect(name, version),
+    async inspect(name, version) {
+      const locked = await lock?.install({ name, version })
+      if (locked && !locked.ok) return locked
+      return marketplace.inspect(name, locked?.version ?? version)
+    },
 
     async upgradePreview(name) {
       const pkg = find(name)

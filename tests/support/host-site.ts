@@ -18,6 +18,10 @@ export interface ShopVersion {
   permissions?: Record<string, unknown>
   /** No server half: a menu entry alone. */
   screens?: boolean
+  /** The package's name, `@acme/shop` unless given. */
+  name?: string
+  /** The CMS it says it needs; this one unless given, and `null` says nothing. */
+  needs?: string | null
 }
 
 const SERVER = (version: string) => `import { route } from '@crombolo/common'
@@ -31,12 +35,21 @@ export function shop(settings) {
 }
 `
 
-export function shopPackage({ version, permissions, screens }: ShopVersion) {
+export function shopPackage({
+  version,
+  permissions,
+  screens,
+  needs,
+  name = '@acme/shop',
+}: ShopVersion) {
   const site = siteDeclaring('host-shop', {
-    '@acme/shop': {
+    [name]: {
       json: {
         version,
         ...(screens ? {} : { exports: './index.js' }),
+        ...(needs === undefined
+          ? {}
+          : { peerDependencies: needs === null ? {} : { '@crombolo/crombolo': needs } }),
         peerDependenciesMeta: { '@crombolo/crombolo': { optional: true } },
         crombolo: {
           id: 'shop',
@@ -62,7 +75,7 @@ export function shopPackage({ version, permissions, screens }: ShopVersion) {
     },
   })
   try {
-    const dir = fixtureDir(site, '@acme/shop')
+    const dir = fixtureDir(site, name)
     return {
       json: JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as {
         name: string
@@ -81,6 +94,10 @@ export function registryStub() {
     string,
     Map<string, { json: object; tarball: Uint8Array<ArrayBuffer> }>
   >()
+  /** What is asked of it, in order: a package's name, or a tarball's path. */
+  const asked: string[] = []
+  let marked: string | undefined
+  let afterRead: (() => void) | undefined
   const server = Bun.serve({
     port: 0,
     fetch(request) {
@@ -92,6 +109,7 @@ export function registryStub() {
             package: { name, version: [...versions.keys()].at(-1), description: `The ${name}` },
           })),
         })
+      asked.push(path)
       const file = /^-\/(.+)\/([^/]+)\.tgz$/.exec(path)
       if (file) {
         const found = packages.get(file[1] as string)?.get(file[2] as string)
@@ -99,9 +117,9 @@ export function registryStub() {
       }
       const versions = packages.get(path)
       if (!versions) return new Response('Not Found', { status: 404 })
-      return Response.json({
+      const answer = Response.json({
         name: path,
-        'dist-tags': { latest: [...versions.keys()].at(-1) },
+        'dist-tags': { latest: marked ?? [...versions.keys()].at(-1) },
         versions: Object.fromEntries(
           [...versions].map(([version, { json, tarball }]) => [
             version,
@@ -115,10 +133,30 @@ export function registryStub() {
           ]),
         ),
       })
+      afterRead?.()
+      return answer
     },
   })
   return {
     url: `http://localhost:${server.port}`,
+    asked,
+    /** Marks a version as the latest, as a publisher can; the last published otherwise. */
+    markLatest(version: string | undefined) {
+      marked = version
+    },
+    /** Runs once a package has been read, as someone publishing just then. */
+    onceRead(then: () => void) {
+      afterRead = () => {
+        afterRead = undefined
+        then()
+      }
+    },
+    clear() {
+      packages.clear()
+      asked.length = 0
+      marked = undefined
+      afterRead = undefined
+    },
     publish({ json, tarball }: ReturnType<typeof shopPackage>) {
       const versions = packages.get(json.name) ?? new Map()
       versions.set(json.version, { json, tarball })

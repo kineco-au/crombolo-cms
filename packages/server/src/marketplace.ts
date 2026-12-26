@@ -60,6 +60,8 @@ import {
   isValidVersion,
   keepInSite,
   layoutAsked,
+  type NeedsCms,
+  needsCmsMessage,
   type PackageInstaller,
   provenanceAt as provenanceAtRegistry,
   type RegistryDeclaration,
@@ -76,12 +78,14 @@ import {
   verifyPackage,
   verifyProvenance,
 } from './provenance.ts'
+import { VERSION } from './version.ts'
 
 export {
   bunInstaller,
   installCommand,
   isValidPackageName,
   isValidVersion,
+  type NeedsCms,
   type PackageInstaller,
 } from './extension-install.ts'
 
@@ -92,13 +96,20 @@ const CACHE_MS = 5 * 60 * 1000
 
 export interface MarketplaceListing {
   name: string
+  /** The newest this site can run; the newest there is when it can run none. */
   version: string
+  /** Whether this site can run that version. */
+  installable: boolean
+  /** A newer one, which needs a later CMS than this site runs. */
+  newer?: NeedsCms
   description: string
   publisher: string | null
   links: { npm: string; homepage: string | null; repository: string | null }
-  /** What the latest version carries; only a valid bundle is listed at all. */
+  /** What that version carries; only a valid bundle is listed at all. */
   carries: BundlePackage['carries']
   installedVersion: string | null
+  /** Whether that version is an update of the one installed. */
+  updates: boolean
 }
 
 /** A bundle the site depends on, as the Installed view lists it. */
@@ -146,6 +157,8 @@ export interface MarketplaceOptions {
   keyword: string
   marketplaceUrl: string
   extensions: ExtensionRegistry
+  /** The CMS versions are chosen for: this one, or null for a site whose own isn't known. */
+  cms?: string | null
   fetch?: typeof fetch
   /** The site's components, whose layouts an extension's page templates may sit in (story 312). */
   componentsDir?: string
@@ -214,6 +227,8 @@ export interface InstallOutcome {
    * install again with the grant.
    */
   needsGrant?: boolean
+  /** With `needsGrant`: the version that asks, to name when it is granted. */
+  version?: string
   /** With `needsGrant`: what it asks for, each with its sentence, its reason and its origins. */
   permissions?: {
     permission: string
@@ -295,6 +310,8 @@ export interface Marketplace {
         extensions: boolean
         permissions: string[]
         version: string
+        /** A newer one, which needs a later CMS than this site runs. */
+        newer?: NeedsCms
         provenance: ProvenanceResult
       }
     | { ok: false; message: string }
@@ -364,8 +381,21 @@ export function createMarketplace(options: MarketplaceOptions): Marketplace {
     options.extensions.bundles().bundles.find((bundle) => bundle.packageName === name)?.version ??
     null
 
-  const declaresAt = (name: string, wanted?: string) =>
-    declaresAtRegistry(options.registry, name, wanted, call)
+  /** What is installed here of one listed, asked fresh each time. */
+  const installedOf = (listing: { name: string; version: string; installable: boolean }) => {
+    const installed = installedVersion(listing.name)
+    return {
+      installedVersion: installed,
+      updates:
+        installed !== null &&
+        listing.installable &&
+        Bun.semver.order(listing.version, installed) > 0,
+    }
+  }
+
+  const cms = options.cms === undefined ? VERSION : options.cms
+  const declaresAt = (name: string, wanted?: string, forCms = cms) =>
+    declaresAtRegistry(options.registry, name, wanted, call, forCms)
   const verifyOnly = options.verify ?? ((dir: string) => verifyProvenance(dir))
   /** A signature with whether its signer is trusted, asked fresh each time, since the list changes. */
   const withTrust = async (result: ProvenanceResult): Promise<ProvenanceResult> =>
@@ -426,21 +456,30 @@ export function createMarketplace(options: MarketplaceOptions): Marketplace {
     return withTrust(result)
   }
 
-  /** What the registry says this package's latest version carries, when it is a valid bundle. */
-  const declares = async (name: string): Promise<BundlePackage['carries'] | undefined> => {
-    const declared = await declaresAt(name)
-    if (typeof declared === 'string' || 'refused' in declared) return undefined
-    const {
-      permissions: _,
-      version: _version,
-      dist: _dist,
-      id: _id,
-      screens: _screens,
-      title: _title,
-      secrets: _secrets,
-      ...carries
-    } = declared
-    return carries
+  /** What the Marketplace lists of a package, when it is a valid bundle. */
+  const listed = async (
+    name: string,
+  ): Promise<
+    | (Pick<MarketplaceListing, 'version' | 'installable' | 'carries' | 'newer'> & {
+        description?: string
+      })
+    | undefined
+  > => {
+    const chosen = await declaresAt(name)
+    const unfit = typeof chosen !== 'string' && 'unfit' in chosen ? chosen.unfit : undefined
+    // One this site can't run is still listed, as its newest version describes it.
+    const declared = unfit ? await declaresAt(name, unfit.version, null) : chosen
+    if (typeof declared === 'string' || 'refused' in declared || 'unfit' in declared)
+      return undefined
+    const { version, extensions, content, server, description } = declared
+    const newer = unfit ?? declared.newer
+    return {
+      version,
+      installable: !unfit,
+      carries: { extensions, content, server },
+      ...(newer ? { newer } : {}),
+      ...(description ? { description } : {}),
+    }
   }
 
   /** A bundle's permissions, who approved them, and whether it is disabled, for the listing. */
@@ -509,6 +548,11 @@ export function createMarketplace(options: MarketplaceOptions): Marketplace {
       }
     if (declared === 'site-package') return sitePackageRefused(name)
     if (declared === 'schema-3') return schema3Refused(name)
+    if ('unfit' in declared)
+      return {
+        ok: false,
+        message: `${name} was not installed: ${needsCmsMessage(declared.unfit, cms ?? VERSION)}`,
+      }
     if ('refused' in declared)
       return {
         ok: false,
@@ -518,6 +562,7 @@ export function createMarketplace(options: MarketplaceOptions): Marketplace {
       return grantNeeded(name, declared.permissions, '', layoutChoice(declared.layout), {
         id: declared.id,
         screens: declared.screens,
+        version: declared.version,
       })
     const provenance = await provenanceAt(name, declared.dist)
     const refused = refusedBySignature(`${name}@${declared.version}`, provenance)
@@ -537,7 +582,7 @@ export function createMarketplace(options: MarketplaceOptions): Marketplace {
       if (cached && cached.query === text && Date.now() - cached.at < CACHE_MS)
         return cached.listings.map((listing) => ({
           ...listing,
-          installedVersion: installedVersion(listing.name),
+          ...installedOf(listing),
         }))
 
       let objects: SearchObject[] = []
@@ -567,20 +612,19 @@ export function createMarketplace(options: MarketplaceOptions): Marketplace {
           )
           .map(async (pkg): Promise<MarketplaceListing | undefined> => {
             const name = pkg.name as string
-            const carries = await declares(name)
-            if (!carries) return undefined
+            const found = await listed(name)
+            if (!found) return undefined
             return {
               name,
-              version: pkg.version ?? '0.0.0',
-              description: pkg.description ?? '',
+              ...found,
+              description: found.description ?? pkg.description ?? '',
               publisher: pkg.publisher?.username ?? null,
               links: {
                 npm: pkg.links?.npm ?? `https://www.npmjs.com/package/${name}`,
                 homepage: pkg.links?.homepage ?? null,
                 repository: pkg.links?.repository ?? null,
               },
-              carries,
-              installedVersion: installedVersion(name),
+              ...installedOf({ name, ...found }),
             }
           }),
       )
@@ -619,13 +663,13 @@ export function createMarketplace(options: MarketplaceOptions): Marketplace {
       const checked = await check(name, version, request)
       if (!checked.ok) return checked
       const { declared, provenance } = checked
-      // Pinned to the version whose tarball was checked, when one was.
+      // The version that was read and checked, and no other published since.
       const outcome = await added(
         name,
-        version ? `${name}@${version}` : name,
-        version,
+        `${name}@${declared.version}`,
+        declared.version,
         request,
-        declared.dist?.tarball ? { version: declared.version } : undefined,
+        { version: declared.version },
         { id: declared.id ?? name, integrity: declared.dist?.integrity },
       )
       return { ...outcome, provenance }
@@ -641,6 +685,11 @@ export function createMarketplace(options: MarketplaceOptions): Marketplace {
         return { ok: false, message: `${name} is not an extension for this site.` }
       if (declared === 'site-package') return sitePackageRefused(name)
       if (declared === 'schema-3') return schema3Refused(name)
+      if ('unfit' in declared)
+        return {
+          ok: false,
+          message: `${name} ${needsCmsMessage(declared.unfit, cms ?? VERSION)}`,
+        }
       if ('refused' in declared)
         return {
           ok: false,
@@ -815,6 +864,7 @@ export function createMarketplace(options: MarketplaceOptions): Marketplace {
         declaredEntries(found),
         `${name}@${found.version} turned out to ask for more than was granted, so it was removed again.`,
         layoutChoice(layoutAsked(found.field)),
+        { version: found.version },
       )
     }
     const placed = await options.installProblem?.(found)
@@ -933,7 +983,7 @@ function grantNeeded(
   asked: readonly DeclaredPermission[],
   before = '',
   layout?: InstallOutcome['layout'],
-  about: { id?: string; screens?: number } = {},
+  about: { id?: string; screens?: number; version?: string } = {},
 ): InstallOutcome & { ok: false } {
   return {
     ok: false,
@@ -942,6 +992,7 @@ function grantNeeded(
     level: levelOf(asked.map((entry) => entry.permission)),
     groups: groupsOf(asked, { screens: about.screens }),
     ...(about.id ? { id: about.id } : {}),
+    ...(about.version ? { version: about.version } : {}),
     delegates: asked.some((entry) => entry.permission === USER_DELEGATE),
     ...(layout ? { layout } : {}),
     message: `${before ? `${before} ` : ''}${name} asks for these permissions. Grant them, each as it asks, to install it.`,

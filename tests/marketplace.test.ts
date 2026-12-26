@@ -364,11 +364,11 @@ describe('installing', () => {
     expect(install.message).not.toContain('bun add')
   })
 
-  test('installs without a version when none is given', async () => {
+  test('names the version it read when none is given (story 871)', async () => {
     const calls: Call[] = []
     const { market } = marketplace({ calls })
     await market.install('@acme/seo', undefined)
-    expect(calls[0]?.specifier).toBe('@acme/seo')
+    expect(calls[0]?.specifier).toBe('@acme/seo@1.2.3')
   })
 
   test('the next read sees it, because the install invalidates discovery', async () => {
@@ -402,7 +402,7 @@ describe('installing', () => {
 
   /** Stands in for `bun add` leaving a bundle that carries content behind. */
   const withContent = (root: string) => () => {
-    addPackage(root, '@acme/kit', true, '1.0.0', { content: true })
+    addPackage(root, '@acme/kit', true, '1.2.3', { content: true })
     writeFileSync(
       join(root, 'package.json'),
       JSON.stringify({ name: 'a-site', dependencies: { '@acme/kit': '^1.0.0' } }),
@@ -683,7 +683,7 @@ describe('a bundle that runs code on the server (story 194)', () => {
     expect(outcome.ok).toBe(false)
     expect(outcome.needsGrant).toBe(true)
     expect(outcome.message).toContain('so it was removed again')
-    expect(calls.map((c) => `${c.action} ${c.specifier}`)).toEqual(['add @acme/tasks'])
+    expect(calls.map((c) => `${c.action} ${c.specifier}`)).toEqual(['add @acme/tasks@1.2.3'])
   })
 
   test('the version asked for is the one checked, not the latest', async () => {

@@ -242,7 +242,7 @@ describe('installing from the registry (story 060)', () => {
     const installed = await optional.market.install(NAME, undefined)
     expect(installed.ok).toBe(true)
     expect(installed.provenance?.state).toBe('unsigned')
-    expect(optional.calls).toEqual([`add ${NAME}`])
+    expect(optional.calls).toEqual([`add ${NAME}@1.2.3`])
 
     const required = market({ bytes: tarball(), policy: { signatures: 'required', sources: [] } })
     const refused = await required.market.install(NAME, undefined)

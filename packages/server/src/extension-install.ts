@@ -12,11 +12,13 @@ import { join, relative, resolve, sep } from 'node:path'
 import {
   askedPermissions,
   type BundlePackage,
+  CORE_PACKAGE,
   type DeclaredPermission,
   extensionDialogProblems,
   extensionShapeProblems,
   forgetExtension,
   isSchema3Field,
+  isSemverRange,
   type PackageJson,
   packageInRoot,
   prepareRoot,
@@ -26,6 +28,7 @@ import {
   readRecord,
   readSettings,
   recordExtension,
+  resolvePackageDir,
   rootOf,
   SCHEMA_3_NOT_INSTALLED,
   validateBundlePackage,
@@ -42,6 +45,7 @@ import {
   verifyProvenance,
 } from './provenance.ts'
 import { extractTarball } from './tar.ts'
+import { VERSION } from './version.ts'
 
 /** Where a registry version's tarball is, and what it hashes to. */
 export interface Dist {
@@ -165,22 +169,124 @@ export type RegistryDeclaration = BundlePackage['carries'] & {
   title?: string
   /** Its settings that are kept secret, by key. */
   secrets?: string[]
+  description?: string
+  /** A newer one, which needs a later CMS than this site runs. */
+  newer?: NeedsCms
+}
+
+/** A version, and the Crombolo it needs, in words: `0.116.0 or later`. */
+export interface NeedsCms {
+  version: string
+  needs: string
+}
+
+const isSitePackage = (json: PackageJson | undefined): boolean =>
+  (json?.crombolo as { bundleType?: unknown } | undefined)?.bundleType === 'site'
+
+interface Packument {
+  'dist-tags'?: Record<string, string>
+  versions?: Record<string, PackageJson>
+}
+
+/** A range as the release it asks for; one that isn't a single release stays as written. Pure. */
+export function cmsNeeded(range: string): string {
+  const one = /^(>=|[~^=])?\s*v?(\d+(?:\.\d+){0,2}(?:-[0-9A-Za-z.-]+)?)$/.exec(range.trim())
+  if (!one) return range
+  return one[1] === '>=' ? `${one[2]} or later` : (one[2] as string)
+}
+
+/** Said where a version isn't for the CMS a site runs. Pure. */
+export const needsCmsMessage = (needed: NeedsCms, cms: string): string =>
+  `${needed.version} needs Crombolo ${needed.needs}, and this site runs ${cms}.`
+
+const newestOf = (versions: readonly string[]): string | undefined =>
+  [...versions].sort(Bun.semver.order).at(-1)
+
+const isStable = (version: string) => /^\d+\.\d+\.\d+(?:\+|$)/.test(version)
+
+/** Whether a range names a release after this one. */
+const namesLater = (range: string, cms: string): boolean =>
+  [...range.matchAll(/\d+(?:\.\d+){0,2}/g)].some(
+    ([version]) =>
+      Bun.semver.order([...version.split('.'), '0', '0'].slice(0, 3).join('.'), cms) > 0,
+  )
+
+/**
+ * The version an install takes: an exact one or a tag's as it is; of a range, or with none
+ * asked for, the newest stable one whose CMS range admits `cms`. With none asked for, nothing
+ * after the one the publisher marks `latest`. Without `cms`, the newest whatever it needs. Pure.
+ */
+export function chooseVersion(
+  packument: Packument,
+  wanted: string | undefined,
+  cms: string | undefined,
+): { version: string; newer?: NeedsCms } | { unfit: NeedsCms } | undefined {
+  const versions = packument.versions ?? {}
+  const tags = packument['dist-tags'] ?? {}
+  const all = Object.keys(versions)
+  const rangeOf = (version: string) => versions[version]?.peerDependencies?.[CORE_PACKAGE]
+  const fits = (version: string): boolean => {
+    const range = rangeOf(version)
+    // One that names no CMS is judged with the rest of its manifest.
+    if (cms === undefined || typeof range !== 'string' || range.trim() === '') return true
+    return (
+      range.startsWith('workspace:') || (isSemverRange(range) && Bun.semver.satisfies(cms, range))
+    )
+  }
+  const needed = (version: string): NeedsCms => ({
+    version,
+    needs: cmsNeeded(rangeOf(version) as string),
+  })
+
+  const open = wanted === undefined || (wanted === 'latest' && !all.includes(wanted))
+  const latest = tags.latest
+  if (!open) {
+    const exact = all.includes(wanted) ? wanted : tags[wanted]
+    if (exact !== undefined) {
+      if (!all.includes(exact)) return undefined
+      return fits(exact) ? { version: exact } : { unfit: needed(exact) }
+    }
+  } else if (latest === undefined || !all.includes(latest)) return undefined
+  const admitted = open
+    ? all.filter((version) => Bun.semver.order(version, latest as string) <= 0)
+    : all.filter((version) => Bun.semver.satisfies(version, wanted))
+  if (cms === undefined) {
+    const version = open ? latest : newestOf(admitted)
+    return version === undefined ? undefined : { version }
+  }
+  const stable = admitted.filter(isStable)
+  // A trial version only where no stable one will do: the one marked latest, or a range's own.
+  const version =
+    newestOf(stable.filter(fits)) ?? newestOf((open ? [latest as string] : admitted).filter(fits))
+  const newest = newestOf(stable) ?? newestOf(admitted)
+  if (newest === undefined) return undefined
+  if (version === undefined) return { unfit: needed(newest) }
+  const later = newestOf(
+    stable.filter(
+      (one) =>
+        Bun.semver.order(one, version) > 0 && !fits(one) && namesLater(rangeOf(one) as string, cms),
+    ),
+  )
+  return { version, ...(later === undefined ? {} : { newer: needed(later) }) }
 }
 
 /**
- * What the registry says a version carries: the version asked for (an exact
- * one, or the highest a range admits), or the latest. `not-a-bundle` when that
- * version is no valid bundle, `unreachable` when the registry could not say.
+ * What the registry says a version carries: the one `chooseVersion` takes for the CMS given,
+ * this one unless said, or whatever it needs where that is null. `unfit` when none is for it,
+ * `not-a-bundle` when that version is no valid bundle, `unreachable` when the registry could
+ * not say.
  */
 export async function declaresAt(
   registry: string,
   name: string,
   wanted?: string,
   call: typeof fetch = fetch,
+  cms: string | null = VERSION,
 ): Promise<
   | RegistryDeclaration
   | 'not-a-bundle'
   | { refused: string[] }
+  | { unfit: NeedsCms }
   | 'site-package'
   | 'schema-3'
   | 'unreachable'
@@ -190,25 +296,16 @@ export async function declaresAt(
       headers: { accept: 'application/json' },
     })
     if (!response.ok) return response.status === 404 ? 'not-a-bundle' : 'unreachable'
-    const packument = (await response.json()) as {
-      'dist-tags'?: Record<string, string>
-      versions?: Record<string, PackageJson>
+    const packument = (await response.json()) as Packument
+    const chosen = chooseVersion(packument, wanted, cms ?? undefined)
+    if (chosen && 'unfit' in chosen) {
+      const unfit = packument.versions?.[chosen.unfit.version]
+      return isSitePackage(unfit) ? 'site-package' : chosen
     }
-    const versions = packument.versions ?? {}
-    const resolved =
-      wanted === undefined
-        ? packument['dist-tags']?.latest
-        : wanted in versions
-          ? wanted
-          : (packument['dist-tags']?.[wanted] ??
-            Object.keys(versions)
-              .filter((v) => Bun.semver.satisfies(v, wanted))
-              .sort(Bun.semver.order)
-              .at(-1))
-    const version = resolved ? versions[resolved] : undefined
+    const resolved = chosen?.version
+    const version = resolved ? packument.versions?.[resolved] : undefined
     // A site package is never installed, whatever a registry offers (story 306).
-    if ((version?.crombolo as { bundleType?: unknown } | undefined)?.bundleType === 'site')
-      return 'site-package'
+    if (isSitePackage(version)) return 'site-package'
     if (!resolved || !version) return 'not-a-bundle'
     // Why it is not one, so its author knows what to change: a layout before 0.59 among them (story 320).
     const problems = [
@@ -239,7 +336,9 @@ export async function declaresAt(
       screens: screensOf(field),
       title: typeof field.name === 'string' ? field.name : name,
       secrets: secretsOf(field),
+      ...(typeof version.description === 'string' ? { description: version.description } : {}),
       ...(dist ? { dist } : {}),
+      ...(chosen?.newer ? { newer: chosen.newer } : {}),
     }
   } catch {
     return 'unreachable'
@@ -448,7 +547,7 @@ export async function installIntoRoot(
 export interface InstallExtensionOptions {
   /** Its npm package name. */
   name: string
-  /** A version, a range or a dist-tag; the latest when absent. */
+  /** A version, a range or a dist-tag; the newest the site's CMS can run when absent. */
   version?: string
   /** What its tarball must hash to; the registry's is recorded when absent. */
   integrity?: string
@@ -535,6 +634,12 @@ export async function installExtension(
     : installFromRegistry(siteDir, options, policy, registry)
 }
 
+/** The CMS a site runs: its own copy, where a host installs into it from elsewhere, or this one. */
+function cmsOf(siteDir: string): string {
+  const dir = resolvePackageDir(siteDir, CORE_PACKAGE)
+  return (dir && readPackageJson(join(dir, 'package.json'))?.version) || VERSION
+}
+
 async function installFromRegistry(
   siteDir: string,
   options: InstallExtensionOptions,
@@ -542,7 +647,8 @@ async function installFromRegistry(
   registry: string,
 ): Promise<InstallExtensionResult> {
   const { name } = options
-  const declared = await declaresAt(registry, name, options.version)
+  const cms = cmsOf(siteDir)
+  const declared = await declaresAt(registry, name, options.version, fetch, cms)
   if (declared === 'unreachable')
     return refused(
       `The package registry could not say what ${name} contains, so it was not installed.`,
@@ -552,6 +658,8 @@ async function installFromRegistry(
   if (declared === 'site-package') return refused(sitePackageRefused(name).message)
   if (declared === 'schema-3')
     return refused(`${name} was not installed: ${SCHEMA_3_NOT_INSTALLED}.`)
+  if ('unfit' in declared)
+    return refused(`${name} was not installed: ${needsCmsMessage(declared.unfit, cms)}`)
   if ('refused' in declared)
     return refused(
       `${name} is not an extension this site takes, so it was not installed: ${declared.refused.join('; ')}.`,

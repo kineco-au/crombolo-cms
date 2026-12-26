@@ -413,6 +413,7 @@ export interface BundlePackage {
 export interface PackageJson {
   name?: string
   version?: string
+  description?: string
   private?: boolean
   dependencies?: Record<string, string>
   peerDependencies?: Record<string, string>

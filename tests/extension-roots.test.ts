@@ -220,7 +220,7 @@ describe('installing and removing', () => {
     const calls: string[] = []
     const outcome = await market(dir, calls).install('@acme/kit', undefined, { isAdmin: true })
     expect(outcome.ok, outcome.message).toBe(true)
-    expect(calls).toEqual(['add @acme/kit in /extensions/acme-kit'])
+    expect(calls).toEqual(['add @acme/kit@1.0.0 in /extensions/acme-kit'])
     expect(readRecord(dir)).toEqual({
       'acme-kit': { name: '@acme/kit', version: '1.0.0', integrity: 'sha512-kit' },
     })
