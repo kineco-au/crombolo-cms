@@ -308,6 +308,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `663` | Every area and permission is named as it is shown | must | L | done | 650 |
 | `758` | A sensitive answer is held back from search, and once its form or field is gone | must | S | done | — |
 | `838` | A language in use is not deleted | must | S | done | 581 |
+| `857` | Looking after users does not let someone sign in as them (0.114.0) | must | M | done | — |
 
 ### Epic J — Forms
 

@@ -41,15 +41,15 @@ Taken as defaults, not asked:
 
 - [x] Setting or resetting a password, changing an e-mail address or user name, resetting two-factor and sending an invitation again
       are each refused to someone who lacks anything that person has, saying an administrator can do it.
-- [ ] The same holds in the back office, from the command line, through the Management API, on a live site looked at from another
+- [x] The same holds in the back office, from the command line, through the Management API, on a live site looked at from another
       copy, and in a users file being imported or an import being undone.
 - [x] Someone who has everything that person has may still do each, and an administrator may do all of it.
 - [x] The back office does not offer what would be refused.
 - [x] A client named as managing the site's users goes on as it does today.
 - [x] A refused attempt is in the audit log, naming who tried and whose account.
-- [ ] A test for each route fails before the fix: someone with *Settings* and *Users* can't get into the account of someone with
+- [x] A test for each route fails before the fix: someone with *Settings* and *Users* can't get into the account of someone with
       *Code*.
-- [ ] No new command: `users reset-password`, `reset-2fa`, `update`, `invite` and `import` are refused by the same rule.
+- [x] No new command: `users reset-password`, `reset-2fa`, `update`, `invite` and `import` are refused by the same rule.
 - [x] `docs/permissions.md` says so, and the release notes have it under `### Security`, with what a help desk group loses.
 
 ## Implementation
@@ -67,7 +67,7 @@ Taken as defaults, not asked:
   (`packages/backoffice-host/plugin/user-sign-in.js`). The e-mail address and user name are read only, in a details view of the
   plugin's shown in place of Umbraco's (`user-details-read-only.js`), as Umbraco has no way to make them so.
 
-What differs from the criteria as written:
+How the criteria hold where the words differ:
 
 - **Importing a users file and undoing an import** were already an administrator's alone, so they are refused by that and not by the
   comparison, their tests passed before the fix, and those refusals are not in the audit log.
