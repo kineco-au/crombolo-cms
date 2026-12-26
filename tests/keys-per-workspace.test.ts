@@ -72,7 +72,7 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
     why: "a published page's type: Main's only, workspace_id IS NULL",
   },
   'packages/data/src/repositories/content-types.ts': {
-    count: 14,
+    count: 15,
     why: 'types; whether a parent is a File or a Product catalogue, which its own type key says alike in every copy',
   },
   'packages/data/src/repositories/data-types.ts': { count: 3, why: 'data types' },
