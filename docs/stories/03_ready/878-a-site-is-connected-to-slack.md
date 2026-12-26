@@ -14,7 +14,7 @@ Accepted by the maintainer, 2026-12-26, from [the proposal](../../proposals/slac
 **Decided** (2026-12-26):
 
 - **The app is the company's own,** private to its Slack workspace. No Marketplace listing, and no service of ours in between.
-- **The first version is notifications and approvals:** this story and `879` to `882`. Releases made in Slack, and comments answered there, are not in it.
+- **The first version is notifications and approvals:** this story, `879` to `882` and `885`. Releases made in Slack, and comments answered there, are not in it.
 
 ## To decide
 
@@ -27,7 +27,7 @@ Accepted by the maintainer, 2026-12-26, from [the proposal](../../proposals/slac
 
 1. **A trial,** kept out of the product: the connection the site opens itself, and Slack calling the site, with two servers. It settles whether an app
    may update its own message late.
-2. **The design board,** for this story, `879`, `880` and `881` together.
+2. **The design board,** for this story, `879`, `880`, `881` and `885` together.
 3. **The connection:** opened by the site unless it has a public address and is told to be called there. Kept with its keys, encrypted.
 4. **The screen, the commands, the docs.**
 

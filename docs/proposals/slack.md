@@ -1,6 +1,6 @@
 # Slack: approve, release and comment without leaving it
 
-**Status:** accepted, stories `878`–`882` (notifications and approvals); the rest proposed · **Date:** 2026-12-26
+**Status:** accepted, stories `878`–`885` (notifications and approvals); the rest proposed · **Date:** 2026-12-26
 
 Connect a site to a Slack workspace, so the people who work on the site are told there what waits on them, and can answer there:
 approve or reject a workspace, make and schedule a release, and take part in comments. Everything done in Slack is done by the site, as

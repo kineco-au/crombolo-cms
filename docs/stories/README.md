@@ -172,6 +172,7 @@ requests, only server-side and build-time front ends can call it.
 |---|---|---|---|---|---|
 | `092` | Form entries are deleted on a schedule | should | S | ready | — |
 | `774` | New form joins an extension's type and function | could | M | backlog | 747, 750 |
+| `883` | A form entry raises an event | should | M | ready | — |
 
 ### Epic K — Moving content
 
@@ -191,6 +192,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `121` | Reads from a Postgres replica | could | M | ready | 174 |
 | `185` | Several API nodes behind one load balancer | should | L | ready | 187 |
 | `820` | A small site stops workspace processes sooner | should | S | ready | 818 |
+| `884` | A site says when something goes wrong | should | L | ready | — |
 
 ### Epic N — The assistant (closed with 179)
 
@@ -319,7 +321,8 @@ it.
 | `879` | A person links their Slack account | should | M | backlog | 870, 878 |
 | `880` | Slack says what waits and what went live | should | L | backlog | 878, 879 |
 | `881` | A workspace is approved or rejected in Slack | should | L | backlog | 879, 880 |
-| `882` | A guide to Slack | should | S | backlog | 881 |
+| `882` | A guide to Slack | should | S | backlog | 881, 885 |
+| `885` | Slack tells of pages, form entries and problems | should | M | backlog | 880, 883, 884 |
 
 ### Epic T — Types and templates
 

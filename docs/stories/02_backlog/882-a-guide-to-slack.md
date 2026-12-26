@@ -1,7 +1,7 @@
 # 882 — A guide to Slack
 
 **Epic:** S — Workspaces and changes · **Priority:** should · **Size:** S · **Release:** the one after 0.116.0
-**Depends on:** 881
+**Depends on:** 881, 885
 
 ## Story
 

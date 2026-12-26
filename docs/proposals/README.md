@@ -42,4 +42,4 @@ until a proposal is accepted.
 | [Scheduled releases: a workspace merged at a time, and several together](scheduled-releases.md) | accepted, stories `787`–`792`; decisions open in each | 2026-12-24 |
 | [Publishing from a site's own back-office code](publishing-in-back-office-code.md) | the calls accepted, story `785`; the rest proposed | 2026-12-24 |
 | [Debugging: breakpoints in a site's own code, on the developer's machine](debugging-a-site-locally.md) | parked, before its trial | 2026-12-24 |
-| [Slack: approve, release and comment without leaving it](slack.md) | accepted, stories `878`–`882`: notifications and approvals; the rest proposed | 2026-12-26 |
+| [Slack: approve, release and comment without leaving it](slack.md) | accepted, stories `878`–`885`: notifications and approvals; the rest proposed | 2026-12-26 |
