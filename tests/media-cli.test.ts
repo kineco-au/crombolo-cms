@@ -8,7 +8,7 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { randomUUID } from 'node:crypto'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { MediaPermissions, RemotePermissions } from '@crombolo/core'
 import { type Db, RemoteTrustRepository, SUPER_USER_KEY } from '@crombolo/data'
@@ -284,6 +284,8 @@ describe('in a site folder', () => {
       ['media', 'show', '/Gallery/hero'],
       ['media', 'update', '/Gallery/hero', '--alt', 'x'],
       ['media', 'folder', 'new', '/Elsewhere'],
+      ['media', 'import', 'crombolo.config.ts'],
+      ['media', 'export', '--out', 'out'],
     ]) {
       const refused = run(args, env)
       expect(refused.code, args.join(' ')).toBe(ERROR_KINDS.refused.exitCode)
@@ -298,10 +300,22 @@ describe('in a site folder', () => {
       ['media', 'show', '/Gallery/hero'],
       ['media', 'update', '/Gallery/hero', '--alt', 'x'],
       ['media', 'folder', 'new', '/Gallery/Mine'],
+      ['media', 'import', 'dawn.png'],
+      ['media', 'import', 'dawn.png', '--under', '/Gallery'],
+      ['media', 'export', '/Gallery', '--out', 'gallery'],
     ]) {
       const refused = run(args, env)
       expect(refused.code, args.join(' ')).toBe(ERROR_KINDS.refused.exitCode)
     }
+    // Story 845: files in and out start where the person does.
+    writeFileSync(join(here.dir, 'sign.png'), await png(9, 9))
+    const sign = ['media', 'import', 'sign.png', '--under', '/Brand', '-o', 'json']
+    expect(json<{ created: number }>(run(sign, env)).created).toBe(1)
+    expect(json<{ skipped: number }>(run(sign, env)).skipped).toBe(1)
+    const out = ['media', 'export', '--out', 'brand', '-o', 'json']
+    expect(json(run(out, env))).toMatchObject({ files: 2, skipped: 0 })
+    expect(json(run(out, env))).toMatchObject({ files: 0, skipped: 2 })
+    expect(readdirSync(join(here.dir, 'brand'))).toEqual(['brand'])
 
     await keepSignIn(here, await sessionFor(here, ADMIN.username))
     ok('media', 'update', '/Gallery/brochure', '--name', 'Brochure 2026')
@@ -503,6 +517,13 @@ describe('on a hosted site, with --profile', () => {
       ['POST', 'media-items/folders', 'Changing media needs a person'],
       ['GET', `media-items/${id}/access`, 'Reading media needs a person'],
       ['PUT', `media-items/${id}/access`, 'Changing media needs a person'],
+      ['POST', 'media-import', 'Changing media needs a person'],
+      ['POST', 'media-import/folder', 'Changing media needs a person'],
+      ['POST', 'media-import/owner', 'Changing media needs a person'],
+      ['POST', 'media-import/file', 'Changing media needs a person'],
+      ['PUT', 'media-import/file', 'Changing media needs a person'],
+      ['GET', 'media-files', 'Reading media needs a person'],
+      ['GET', `media-files/${id}`, 'Reading media needs a person'],
       ['GET', `content-items/${id}`, 'Reading pages needs a person'],
     ] as const) {
       const answer = await site.h.server.fetch(
@@ -545,6 +566,9 @@ describe('on a hosted site, with --profile', () => {
       [['media', 'folder', 'new', '/x'], 'list, show and change its media'],
       [['media', 'access', 'show', '/x'], 'show and set who may see its media'],
       [['media', 'access', 'set', '/x', '--anyone'], 'show and set who may see its media'],
+      [['media', 'import', 'profiles'], 'take files into its media'],
+      [['media', 'import', 'profiles', '--workspace', 'New'], 'take files into its media'],
+      [['media', 'export', '--out', 'out'], 'give the files of its media'],
       [['content', 'show', '/x'], 'show its pages'],
     ] as const) {
       const { err, code } = await commandBeside([...args, '--profile', 'old'], {
