@@ -63,6 +63,7 @@ import {
   canonicalUserGroup,
   type SchemaUserGroup,
   userGroupAsBefore,
+  userGroupBeforeTables,
   userGroupFromTable,
 } from './user-groups.ts'
 import { canonicalWorkflow, workflowFromTable } from './workflows.ts'
@@ -86,6 +87,8 @@ export interface LoadedSchema {
    * verb story 663 renamed: by the names from before, whichever its file gives.
    */
   hashByNamesBefore?: string
+  /** The hash 0.111 to 0.113 took, before story 855 renamed Data. */
+  hashBeforeTables?: string
   /**
    * Story 671: the hash an earlier release took of these definitions, where a workflow's file
    * does not say `publishersMaySkip`, which was `true` then.
@@ -395,6 +398,7 @@ export function loadSchemaDirectory(
   const namesBefore = userGroups.some((group, index) => group !== groupsBefore[index])
     ? { userGroups: groupsBefore }
     : undefined
+  const tablesBefore = userGroups.map(userGroupBeforeTables)
   const skipBefore = workflows.some((w, index) => w !== workflowsBefore[index])
     ? { workflows: workflowsBefore }
     : undefined
@@ -412,6 +416,9 @@ export function loadSchemaDirectory(
       : {}),
     ...(namesBefore
       ? { hashByNamesBefore: hashSchemaSet({ ...set, ...namesBefore, ...skipBefore }) }
+      : {}),
+    ...(userGroups.some((group, index) => group !== tablesBefore[index])
+      ? { hashBeforeTables: hashSchemaSet({ ...set, userGroups: tablesBefore }) }
       : {}),
     ...(skipBefore ? { hashBySkipBefore: hashSchemaSet({ ...set, ...skipBefore }) } : {}),
     problems,
@@ -445,7 +452,7 @@ export function hashSchemaSet092(
 /**
  * Whether `stored` is the hash an earlier release took of these very definitions: of their
  * files before they were converted as they are read, by the names their groups had before
- * story 663, or the one `upgradedFrom` records.
+ * stories 663 and 855, or the one `upgradedFrom` records.
  */
 export function storedByEarlier(
   stored: string | null | undefined,
@@ -453,15 +460,12 @@ export function storedByEarlier(
   hash = hashSchemaSet(loaded.set),
 ): boolean {
   if (!stored) return false
-  const { hashAsWritten, hashByNamesBefore, hashBySkipBefore, hashWithForms } = loaded
-  if ([hashAsWritten, hashByNamesBefore, hashBySkipBefore, hashWithForms].includes(stored))
-    return true
+  const { hashAsWritten, hashByNamesBefore, hashBeforeTables, hashBySkipBefore, hashWithForms } =
+    loaded
+  const earlier = [hashAsWritten, hashByNamesBefore, hashBeforeTables, hashBySkipBefore]
+  if ([...earlier, hashWithForms].includes(stored)) return true
   const from = loaded.set.upgradedFrom
-  return (
-    from !== undefined &&
-    stored === from.hash &&
-    [hash, hashAsWritten, hashByNamesBefore, hashBySkipBefore].includes(from.to)
-  )
+  return from !== undefined && stored === from.hash && [hash, ...earlier].includes(from.to)
 }
 
 function hashOf(

@@ -24,6 +24,7 @@ import {
 } from '@crombolo/core'
 import {
   AREAS_RENAMED_IN_140,
+  AREAS_RENAMED_IN_174,
   areaNamesMigration,
   currentSchemaState,
   type Db,
@@ -33,6 +34,7 @@ import {
   updateSchemaStateHash,
   VERBS_RENAMED_IN_140,
   VERBS_RENAMED_IN_165,
+  VERBS_RENAMED_IN_174,
 } from '@crombolo/data'
 import { hashSchemaSet, loadSchemaDirectory, storedByEarlier } from '@crombolo/schema'
 import { bootstrapDatabase, REMOTE_API_PATH, syncSchemaDirectory } from '@crombolo/server'
@@ -179,12 +181,14 @@ describe('the one table of names from before', () => {
     )
   })
 
-  test('migrations 140 and 165 write the same names out, since the table goes at 1.0 and they do not', () => {
-    expect(AREAS_RENAMED_IN_140.map(([before, after]) => [before, after])).toEqual(
-      Object.entries(RENAMED_AREAS),
-    )
+  test('migrations 140, 165 and 174 write the same names out, since the table goes at 1.0 and they do not', () => {
     expect(
-      [...VERBS_RENAMED_IN_140, ...VERBS_RENAMED_IN_165].map(([before, after]) => [before, after]),
+      [...AREAS_RENAMED_IN_140, ...AREAS_RENAMED_IN_174].map(([before, after]) => [before, after]),
+    ).toEqual(Object.entries(RENAMED_AREAS))
+    expect(
+      [...VERBS_RENAMED_IN_140, ...VERBS_RENAMED_IN_165, ...VERBS_RENAMED_IN_174].map(
+        ([before, after]) => [before, after],
+      ),
     ).toEqual(Object.entries(RENAMED_VERBS))
   })
 })
@@ -691,14 +695,17 @@ describe('where an old name may be written', () => {
     'vendor',
     '.crombolo',
   ])
-  const AREA = '(?:content|structure|components|workflow)'
+  const AREA = '(?:content|structure|components|workflow|data)'
   const OLD: Array<[string, RegExp]> = [
-    ['a section alias from before', /Crombolo\.Section\.(?:Structure|Components|Workflow)\b/],
-    ['a verb from before', /Crombolo\.Remote\.ApplyStructure|Crombolo\.CliTokens\.Create/],
+    ['a section alias from before', /Crombolo\.Section\.(?:Structure|Components|Workflow|Data)\b/],
+    [
+      'a verb from before',
+      /Crombolo\.Remote\.ApplyStructure|Crombolo\.CliTokens\.Create|Crombolo\.Data\.Sensitive/,
+    ],
     ['a constant named for a verb from before', /\b(?:ApplyStructure|EntriesView)\b/],
     [
       'a permission name from before',
-      /form-entries:view|apply-structure|['"`]content:(?:read|create|update|delete|publish|unpublish|move|duplicate|sort|rollback|permissions|culture-and-hostnames|public-access|property-value-write|recycle-bin-restore)\b/,
+      /form-entries:view|apply-structure|data:sensitive|['"`]content:(?:read|create|update|delete|publish|unpublish|move|duplicate|sort|rollback|permissions|culture-and-hostnames|public-access|property-value-write|recycle-bin-restore)\b/,
     ],
     [
       'a check naming an area as before',
@@ -716,7 +723,7 @@ describe('where an old name may be written', () => {
     // `components` is also the folder a site's files are sent by, so it is not looked for here.
     [
       'an extension declared in an area from before',
-      /\bsection:\s*['"](?:content|structure|workflow)['"]/,
+      /\bsection:\s*['"](?:content|structure|workflow|data)['"]/,
     ],
   ]
 

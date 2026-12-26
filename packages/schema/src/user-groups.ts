@@ -7,6 +7,7 @@
 import {
   ADMIN_GROUP_ALIAS,
   areaBefore,
+  beforeTables,
   currentArea,
   currentVerb,
   isExtensionSectionAlias,
@@ -145,7 +146,16 @@ export function userGroupAsBefore(group: SchemaUserGroup): SchemaUserGroup {
     : { ...group, sections, permissions }
 }
 
-/** The names from before story 663 a group's file gives, each with the one that replaced it. */
+/** A group by the names it had before story 855 alone; the group itself when it holds neither. */
+export function userGroupBeforeTables(group: SchemaUserGroup): SchemaUserGroup {
+  const sections = group.sections.map(beforeTables)
+  const permissions = group.permissions.map(beforeTables)
+  return same(sections, group.sections) && same(permissions, group.permissions)
+    ? group
+    : { ...group, sections, permissions }
+}
+
+/** The names from before stories 663 and 855 a group's file gives, each with the one that replaced it. */
 export function renamedInUserGroup(group: SchemaUserGroup): Array<{ was: string; now: string }> {
   const written = WRITTEN.get(group)
   if (!written) return []

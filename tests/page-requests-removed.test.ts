@@ -15,7 +15,6 @@ import {
   handlerRunsEmptiedMigration,
   jobPlacesMigration,
   linkedWorkspacesMigration,
-  mediaLanguagesMigration,
   migrate,
   NodeRepository,
   openPageRequestSays,
@@ -25,6 +24,7 @@ import {
   scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
+  tableNamesMigration,
   WorkspaceRepository,
   WorkspaceRequestRepository,
   webhooksInDatabaseMigration,
@@ -152,7 +152,7 @@ describe(`migration 152, before and after (${dialectUnderTest})`, () => {
         formsTablesDroppedMigration.to,
         workspaceHoldsMigration.to,
         scheduledClashesMigration.to,
-        mediaLanguagesMigration.to,
+        tableNamesMigration.to,
       ],
     )
     return { db, requests, page, part, step }

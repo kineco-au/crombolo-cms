@@ -142,6 +142,7 @@ import { siteSearchMigration } from './site-search.ts'
 import { siteSearchFiltersMigration } from './site-search-filters.ts'
 import { siteSearchPhrasesMigration } from './site-search-phrases.ts'
 import { siteSettingsTypesMigration } from './site-settings-types.ts'
+import { tableNamesMigration } from './table-names.ts'
 import { templateKeysMigration } from './template-keys.ts'
 import { transferAnswersMigration } from './transfer-answers.ts'
 import { transferRunBundleTypeMigration } from './transfer-run-bundle-type.ts'
@@ -359,4 +360,5 @@ export const cromboloPlan = new MigrationPlan([
   sessionSignedInWithMigration,
   extensionJobsMigration,
   mediaLanguagesMigration,
+  tableNamesMigration,
 ])

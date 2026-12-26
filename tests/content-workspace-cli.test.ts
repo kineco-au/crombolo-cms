@@ -20,7 +20,6 @@ import {
   handlerRunsEmptiedMigration,
   jobPlacesMigration,
   linkedWorkspacesMigration,
-  mediaLanguagesMigration,
   mergeChoicesMigration,
   migrate,
   ownWorkspaceName,
@@ -29,6 +28,7 @@ import {
   scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
+  tableNamesMigration,
   WorkspaceRepository,
   webhooksInDatabaseMigration,
   workspaceActionsMigration,
@@ -385,7 +385,7 @@ describe('content commands in a named workspace', () => {
           formsTablesDroppedMigration.to,
           workspaceHoldsMigration.to,
           scheduledClashesMigration.to,
-          mediaLanguagesMigration.to,
+          tableNamesMigration.to,
         ],
       )
       await migrate(db, cromboloPlan, { by: 'test' })

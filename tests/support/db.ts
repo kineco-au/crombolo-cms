@@ -438,8 +438,14 @@ export const WORKSPACE_GO_LIVE_REWIND: readonly string[] = [
   "DELETE FROM migration_history WHERE name = 'AddWorkspaceGoLive'",
 ]
 
-/** The statements that undo 172 on SQLite and Postgres (story 581): media as one file an item. */
+/** The statement that undoes 174 on SQLite and Postgres (story 855): what it gave is given again. */
+export const TABLE_NAMES_REWIND: readonly string[] = [
+  "DELETE FROM migration_history WHERE name = 'AddCustomTablesNames'",
+]
+
+/** The statements that undo 172, and 174 after it, on SQLite and Postgres (story 581): media as one file an item. */
 export const MEDIA_LANGUAGES_REWIND: readonly string[] = [
+  ...TABLE_NAMES_REWIND,
   'DROP TABLE media_file',
   'ALTER TABLE content_type DROP COLUMN leave_out_where_missing',
   "DELETE FROM migration_history WHERE name = 'AddMediaLanguages'",

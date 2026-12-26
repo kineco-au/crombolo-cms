@@ -27,12 +27,12 @@ export const SECTION_SIDES: readonly SectionSide[] = ['here', 'live', 'both']
 
 /**
  * Where a live site is named, the sections that move: Members to the live side alone (story
- * 545), and Approvals (story 547) and Data (story 549) to both, each side holding its own.
+ * 545), and Approvals (story 547) and Custom tables (story 549) to both, each side holding its own.
  */
 export const LIVE_SITE_SECTIONS: Readonly<Record<string, SectionSide>> = {
   'Umb.Section.Members': 'live',
   'Crombolo.Section.Approvals': 'both',
-  'Crombolo.Section.Data': 'both',
+  'Crombolo.Section.Tables': 'both',
 }
 
 export interface DeclaredSection {

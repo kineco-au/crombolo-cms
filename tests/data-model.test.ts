@@ -22,8 +22,8 @@ import {
 } from '../packages/backoffice-host/plugin/data-model.js'
 import {
   AREAS,
-  DATA_SENSITIVE,
   OWNED_VERBS,
+  TABLES_PERSONAL,
 } from '../packages/backoffice-host/plugin/group-editor-words.js'
 import { mayOpenLiveSide } from '../packages/server/src/live-site.ts'
 import {
@@ -76,22 +76,20 @@ const principal = (over: Partial<Principal>): Principal =>
   }) as Principal
 
 describe('what a table shows (549)', () => {
-  test('this side shows every column; the live site hides what the rules name, or counts', () => {
+  test('each side hides what the rules name; with no rule, this side shows all and the live site counts', () => {
     const rule = { email: 'email', member: 'member' } as const
-    expect(tableView(rule, COLUMNS, { live: false, sensitive: false })).toEqual({
-      shows: 'rows',
-      hidden: new Set(),
-      revealed: [],
-    })
-    const hidden = tableView(rule, COLUMNS, { live: true, sensitive: false })
-    expect(hidden.shows).toBe('rows')
-    expect([...hidden.hidden]).toEqual(['email', 'member'])
-    expect(tableView(rule, COLUMNS, { live: true, sensitive: true })).toEqual({
-      shows: 'rows',
-      hidden: new Set(),
-      revealed: ['email', 'member'],
-    })
-    expect(tableView('keep', COLUMNS, { live: true, sensitive: false }).hidden.size).toBe(0)
+    for (const live of [false, true]) {
+      const hidden = tableView(rule, COLUMNS, { live, sensitive: false })
+      expect(hidden.shows).toBe('rows')
+      expect([...hidden.hidden]).toEqual(['email', 'member'])
+      expect(hidden.revealed).toEqual([])
+      expect(tableView(rule, COLUMNS, { live, sensitive: true })).toEqual({
+        shows: 'rows',
+        hidden: new Set(),
+        revealed: ['email', 'member'],
+      })
+      expect(tableView('keep', COLUMNS, { live, sensitive: false }).hidden.size).toBe(0)
+    }
     expect(tableView(undefined, COLUMNS, { live: true, sensitive: true }).shows).toBe('count')
     expect(tableView(undefined, COLUMNS, { live: false, sensitive: false }).shows).toBe('rows')
   })
@@ -166,10 +164,12 @@ describe('a rows read (549)', () => {
 })
 
 describe('who may look (549)', () => {
-  test('the Data grant, and hidden columns by its toggle, the Sensitive data group or being an administrator', () => {
+  test('the Custom tables grant, and personal details by its toggle, the Sensitive data group or being an administrator', () => {
     expect(dataAccess(principal({}))).toEqual({ read: false, sensitive: false })
-    expect(dataAccess(principal({ allowedSections: ['Crombolo.Section.Data'] })).read).toBe(true)
-    expect(dataAccess(principal({ permissions: ['Crombolo.Data.Sensitive'] })).sensitive).toBe(true)
+    expect(dataAccess(principal({ allowedSections: ['Crombolo.Section.Tables'] })).read).toBe(true)
+    expect(dataAccess(principal({ permissions: ['Crombolo.Tables.Personal'] })).sensitive).toBe(
+      true,
+    )
     expect(
       dataAccess(principal({ groups: [{ alias: 'sensitiveData' }] as Principal['groups'] }))
         .sensitive,
@@ -178,37 +178,39 @@ describe('who may look (549)', () => {
   })
 
   test('a grant of its own, with its toggle beside it in the group editor', () => {
-    expect(SECTION_ALIASES.data).toBe('Crombolo.Section.Data')
-    expect(AREAS.find((area) => area.section === 'Crombolo.Section.Data')).toMatchObject({
-      label: 'Data',
+    expect(SECTION_ALIASES.tables).toBe('Crombolo.Section.Tables')
+    expect(AREAS.find((area) => area.section === 'Crombolo.Section.Tables')).toMatchObject({
+      label: 'Custom tables',
     })
-    expect(KNOWN_PERMISSIONS.has(DATA_SENSITIVE)).toBe(true)
-    expect(OWNED_VERBS.has(DATA_SENSITIVE)).toBe(true)
-    expect(permissionVerb('data:sensitive')).toEqual({ ok: true, verb: DATA_SENSITIVE })
+    expect(KNOWN_PERMISSIONS.has(TABLES_PERSONAL)).toBe(true)
+    expect(OWNED_VERBS.has(TABLES_PERSONAL)).toBe(true)
+    expect(permissionVerb('tables:personal')).toEqual({ ok: true, verb: TABLES_PERSONAL })
   })
 
-  test('Data opens the live side', () => {
-    expect(mayOpenLiveSide(principal({ allowedSections: ['Crombolo.Section.Data'] }), [])).toBe(
+  test('Custom tables open the live side', () => {
+    expect(mayOpenLiveSide(principal({ allowedSections: ['Crombolo.Section.Tables'] }), [])).toBe(
       true,
     )
     expect(mayOpenLiveSide(principal({}), [])).toBe(false)
   })
 })
 
-describe('the Data section in the back office (549)', () => {
+describe('Custom tables in the back office (549)', () => {
   test('each table’s address on each side, and the table an address opens', () => {
-    expect(tablePath('here', 'site', 'orders')).toBe('section/data/table/site/orders')
-    expect(tablePath('live', 'acme.tasks', 'a b')).toBe('live/section/data/table/acme.tasks/a%20b')
-    expect(tableAt('live', 'live/section/data/table/acme.tasks/a%20b')).toEqual({
+    expect(tablePath('here', 'site', 'orders')).toBe('section/tables/table/site/orders')
+    expect(tablePath('live', 'acme.tasks', 'a b')).toBe(
+      'live/section/tables/table/acme.tasks/a%20b',
+    )
+    expect(tableAt('live', 'live/section/tables/table/acme.tasks/a%20b')).toEqual({
       owner: 'acme.tasks',
       table: 'a b',
     })
-    expect(tableAt('here', 'section/data/table/site/orders?x=1')).toEqual({
+    expect(tableAt('here', 'section/tables/table/site/orders?x=1')).toEqual({
       owner: 'site',
       table: 'orders',
     })
-    expect(tableAt('here', 'section/data')).toBeUndefined()
-    expect(tableAt('here', 'live/section/data/table/site/orders')).toBeUndefined()
+    expect(tableAt('here', 'section/tables')).toBeUndefined()
+    expect(tableAt('here', 'live/section/tables/table/site/orders')).toBeUndefined()
   })
 
   test('reads go to this site’s data, or the live site’s through it', () => {

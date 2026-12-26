@@ -17,7 +17,6 @@ import {
   isListedSiteFile,
   jobPlacesMigration,
   linkedWorkspacesMigration,
-  mediaLanguagesMigration,
   mergeChoicesMigration,
   migrate,
   pageRequestsRemovedMigration,
@@ -25,6 +24,7 @@ import {
   scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
+  tableNamesMigration,
   WEBHOOK_FILES_TO_MOVE,
   WebhookRepository,
   WorkspaceFileRepository,
@@ -64,7 +64,7 @@ async function before151(db: Db): Promise<void> {
       formsTablesDroppedMigration.to,
       workspaceHoldsMigration.to,
       scheduledClashesMigration.to,
-      mediaLanguagesMigration.to,
+      tableNamesMigration.to,
     ],
   )
 }

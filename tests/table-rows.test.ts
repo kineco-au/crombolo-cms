@@ -30,7 +30,7 @@ import { REMOTE_API_PATH } from '@crombolo/server'
 import type { AnonymiseRules } from '@crombolo/transfer'
 import { databaseFileText } from '../packages/server/src/database-files.ts'
 import { settingsLabel } from '../packages/server/src/settings-files.ts'
-import { HIDDEN_SHOWN } from '../packages/server/src/site-tables.ts'
+import { PERSONAL_SHOWN } from '../packages/server/src/site-tables.ts'
 import {
   TABLE_ROWS_LIMIT,
   tableRowsFiles,
@@ -475,7 +475,7 @@ async function editor(h: Harness, alias: string, verbs: string[] = []) {
 }
 
 const hiddenShown = (h: Harness) =>
-  new AuditLog(h.server.db).query({ action: HIDDEN_SHOWN }, { skip: 0, take: 50 })
+  new AuditLog(h.server.db).query({ action: PERSONAL_SHOWN }, { skip: 0, take: 50 })
 
 describe(`story 855: a change's rows hide personal details (${dialectUnderTest})`, () => {
   const API = `${BACKOFFICE}/crombolo/api`
@@ -507,7 +507,7 @@ describe(`story 855: a change's rows hide personal details (${dialectUnderTest})
     }
     expect((await hiddenShown(s)).total).toBe(0)
 
-    const trusted = await editor(s, 'trustedEditor', ['Crombolo.Data.Sensitive'])
+    const trusted = await editor(s, 'trustedEditor', ['Crombolo.Tables.Personal'])
     for (const path of paths) expect(await (await trusted.call(path)).text()).toContain('Wren')
     const seen = await hiddenShown(s)
     expect(seen.total).toBe(3)

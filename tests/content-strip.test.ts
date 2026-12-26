@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import {
   activeItem,
-  movedFormsPath,
+  movedPath,
   stripItems,
 } from '../packages/backoffice-host/plugin/content-strip-items.js'
 
@@ -111,7 +111,7 @@ describe('where a page belongs', () => {
   )
 })
 
-describe('the retired Forms place’s addresses (story 542)', () => {
+describe('addresses that moved (stories 542, 855)', () => {
   test.each([
     ['section/content/forms/view/entries', 'section/inbox/view/entries'],
     ['section/content/structure/forms/entries', 'section/inbox/view/entries'],
@@ -121,8 +121,13 @@ describe('the retired Forms place’s addresses (story 542)', () => {
     ['section/content/forms', 'section/content/structure/forms'],
     ['section/content/forms/view/forms', 'section/content/structure/forms'],
     ['section/content/forms/workspace/form/edit/1', 'section/content/structure/forms'],
+    // Story 855: Data is Custom tables.
+    ['section/data', 'section/tables'],
+    ['section/data/table/site/orders', 'section/tables/table/site/orders'],
+    ['live/section/data', 'live/section/tables'],
+    ['live/section/data/table/acme.tasks/a%20b', 'live/section/tables/table/acme.tasks/a%20b'],
   ])('%s goes to %s', (path, moved) => {
-    expect(movedFormsPath(path)).toBe(moved)
+    expect(movedPath(path)).toBe(moved)
   })
 
   test.each([
@@ -131,7 +136,9 @@ describe('the retired Forms place’s addresses (story 542)', () => {
     'section/content/structure/forms/edit/1',
     'section/content/formsets',
     'section/inbox',
+    'section/tables',
+    'section/database',
   ])('%s stays where it is', (path) => {
-    expect(movedFormsPath(path)).toBeUndefined()
+    expect(movedPath(path)).toBeUndefined()
   })
 })

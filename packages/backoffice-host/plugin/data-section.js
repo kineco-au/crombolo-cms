@@ -1,5 +1,5 @@
 /**
- * The Data section (story 549): the site's own tables and its extensions', grouped by owner and
+ * Custom tables (story 549): the site's own tables and its extensions', grouped by owner and
  * by who writes them, beside the table the address names, as rows. This side reads this site;
  * the live side reads the live site through it, in the frame every live section shares
  * (`live-frame.js`). Read only on both. Drawn in place of `umb-section-default` by the

@@ -4,10 +4,10 @@
  * declared column, the columns an owner's anonymise rules name hidden from whoever may not see
  * them (story 855). The live site answers a working copy under capability `site-tables`, and
  * shows only the row count of a table with no rule.
- * docs/data-model.md, "The Data section"; docs/remote-protocol.md, "The site's own tables".
+ * docs/data-model.md, "Custom tables"; docs/remote-protocol.md, "The site's own tables".
  */
 import { hasSection, type Principal } from '@crombolo/api-management/domain'
-import { DataPermissions, hasAccessToSensitiveData } from '@crombolo/core'
+import { hasAccessToSensitiveData, TablesPermissions } from '@crombolo/core'
 import {
   type ColumnSpec,
   currentAuditContext,
@@ -30,19 +30,19 @@ export const SENSITIVE_HEADER = 'Crombolo-Sensitive'
 export const ROWS_TAKE = 50
 export const ROWS_TAKE_MAX = 100
 
-/** The audit action a read showing hidden columns is recorded under. */
-export const HIDDEN_SHOWN = 'Hidden columns shown'
+/** The audit action a read showing personal details is recorded under. */
+export const PERSONAL_SHOWN = 'Personal details shown'
 
 /** What a hidden value is answered as. */
 export const HIDDEN = { hidden: true } as const
 
-/** Whether someone may look at Data, and see the columns it hides. Pure. */
+/** Whether someone may look at custom tables, and see the personal details in them. Pure. */
 export function dataAccess(principal: Principal) {
   return {
-    read: hasSection(principal, 'data'),
+    read: hasSection(principal, 'tables'),
     sensitive:
       principal.isAdmin ||
-      principal.permissions.includes(DataPermissions.Sensitive) ||
+      principal.permissions.includes(TablesPermissions.Personal) ||
       hasAccessToSensitiveData(principal.groups ?? []),
   }
 }
@@ -370,7 +370,7 @@ export async function recordShown(
   const from = seen.site ? ` on ${seen.site}` : ''
   await recordAudit(db, {
     category: 'system',
-    action: HIDDEN_SHOWN,
+    action: PERSONAL_SHOWN,
     source: 'request',
     userKey: principal.id,
     userName: principal.name,
@@ -397,7 +397,7 @@ export function createSiteTablesRoutes(options: SiteTablesRouteOptions) {
   const { db, source, problem } = options
   const NO_STORE = { 'cache-control': 'no-store' }
 
-  /** How the account sees the tables: refused without Data, sensitive only when asked and allowed. */
+  /** How the account sees the tables: refused without Custom tables, sensitive only when asked and allowed. */
   function asked({
     request,
     principal,
@@ -405,7 +405,10 @@ export function createSiteTablesRoutes(options: SiteTablesRouteOptions) {
     const access = dataAccess(principal)
     if (!access.read)
       return {
-        refused: problem(403, { code: 'forbidden', title: 'This account may not see Data here' }),
+        refused: problem(403, {
+          code: 'forbidden',
+          title: 'This account may not see custom tables here',
+        }),
       }
     const wants = request.headers.get(SENSITIVE_HEADER)?.toLowerCase() === 'true'
     return { as: { live: true, sensitive: wants && access.sensitive } }

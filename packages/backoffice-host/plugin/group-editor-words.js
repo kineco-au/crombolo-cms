@@ -87,9 +87,9 @@ export const AREAS = [
     line: 'People who sign in to the site itself.',
   },
   {
-    section: 'Crombolo.Section.Data',
-    label: 'Data',
-    line: "The site's own tables and its extensions', to read.",
+    section: 'Crombolo.Section.Tables',
+    label: 'Custom tables',
+    line: "Rows kept by the site's own code and its extensions, such as orders or bookings. To read only.",
   },
   {
     section: SETTINGS,
@@ -203,8 +203,8 @@ function zip(words, verbs) {
 /** Form entries' sensitive answers: a toggle beside the level. */
 export const SENSITIVE_ANSWERS = 'Crombolo.FormEntry.Sensitive'
 
-/** Data's hidden columns: a toggle beside the Data area (story 549). */
-export const DATA_SENSITIVE = 'Crombolo.Data.Sensitive'
+/** The personal details in custom tables: a toggle beside the area (stories 549, 855). */
+export const TABLES_PERSONAL = 'Crombolo.Tables.Personal'
 
 /** Which area each kind belongs to, for "Access is off"; form entries need none. */
 export const KIND_AREA = {
@@ -341,7 +341,7 @@ export const TRANSFER = [
 export const OWNED_VERBS = new Set([
   ...Object.keys(LEVELS).flatMap((kind) => kindVerbs(kind)),
   SENSITIVE_ANSWERS,
-  DATA_SENSITIVE,
+  TABLES_PERSONAL,
   ...TRANSFER.map((entry) => entry.verb),
 ])
 

@@ -301,12 +301,13 @@ function rowOf(entry: AuditEntryInput) {
   }
 }
 
-/** Actions story 794 renamed, which entries written before keep: either name finds both. */
+/** Actions stories 794 and 855 renamed, which entries written before keep: either name finds both. */
 const ACTIONS_RENAMED: ReadonlyArray<readonly [string, string]> = [
   ['Merge', 'Publish'],
   ['Merged', 'Published'],
   ['Merged on approval', 'Published on approval'],
   ['Merged without approval', 'Published without approval'],
+  ['Hidden columns shown', 'Personal details shown'],
 ]
 
 const sameAction = (action: string): readonly string[] =>

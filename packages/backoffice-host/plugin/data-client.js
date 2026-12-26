@@ -1,5 +1,5 @@
 /**
- * Reading the Data section (story 549): this site's tables under `<backoffice>/crombolo/api/data/`,
+ * Reading custom tables (story 549): this site's tables under `<backoffice>/crombolo/api/data/`,
  * the live site's under `…/api/live/data/`, GET only.
  */
 import { apiUrl, callerAt } from './api.js'
@@ -7,7 +7,7 @@ import { dataAddress } from './data-model.js'
 import { LiveProblem, problemOf } from './live-reads.js'
 
 /**
- * Reads Data on a side, answering its JSON or throwing a `LiveProblem`; one marked `inPlace`
+ * Reads them on a side, answering its JSON or throwing a `LiveProblem`; one marked `inPlace`
  * is said where the read was made.
  */
 export async function readData(side, path, query = {}) {

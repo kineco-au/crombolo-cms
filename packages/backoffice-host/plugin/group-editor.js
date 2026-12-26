@@ -15,7 +15,6 @@ import { UMB_USER_GROUP_WORKSPACE_CONTEXT } from '@umbraco-cms/backoffice/user-g
 import {
   ACCESS_OFF,
   AREAS,
-  DATA_SENSITIVE,
   declaredAreas,
   exceptionSentence,
   exceptionSummary,
@@ -30,6 +29,7 @@ import {
   SYSTEM_GROUPS,
   shownLevel,
   systemGroupNote,
+  TABLES_PERSONAL,
   TABS,
   TRANSFER,
   VERB_WORDS,
@@ -307,14 +307,14 @@ export default class CromboloGroupEditorElement extends UmbLitElement {
         (selection) =>
           html`<umb-input-element max="1" ?folderOnly=${true} ?readonly=${this.#permissionsLocked} .selection=${selection} @change=${this.#pick('elementStartNode')}></umb-input-element>`,
       )}${this.#renderBlueprints()}`
-    if (section === 'Crombolo.Section.Data')
+    if (section === 'Crombolo.Section.Tables')
       return html`<label class="verb">
         <input
           type="checkbox"
-          .checked=${this.#isAdminGroup || this.#verbs.includes(DATA_SENSITIVE)}
+          .checked=${this.#isAdminGroup || this.#verbs.includes(TABLES_PERSONAL)}
           ?disabled=${this.#permissionsLocked}
-          @change=${(e) => this.#setVerbs(withVerb(this.#verbs, DATA_SENSITIVE, e.target.checked))} />
-        See hidden columns
+          @change=${(e) => this.#setVerbs(withVerb(this.#verbs, TABLES_PERSONAL, e.target.checked))} />
+        See personal details
       </label>`
     if (section === 'Umb.Section.Media')
       return this.#renderWhere(

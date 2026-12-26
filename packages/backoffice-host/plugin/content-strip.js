@@ -18,7 +18,7 @@ import {
   activeLiveItem,
   LIVE_CONTENT_SECTION,
   liveStripItems,
-  movedFormsPath,
+  movedPath,
   stripItems,
   WORKSPACES,
 } from './content-strip-items.js'
@@ -275,10 +275,10 @@ export const SITE_LABEL = 'Site'
 
 /**
  * The Forms place is retired (story 542): an address people have of it opens a form's design
- * in Components, and its entries in the Inbox.
+ * in Components, and its entries in the Inbox. Data is Custom tables (story 855).
  */
-function formsMoved() {
-  const moved = movedFormsPath(pathHere())
+function addressMoved() {
+  const moved = movedPath(pathHere())
   if (moved)
     history.replaceState(null, '', `${new URL(moved, document.baseURI).pathname}${location.search}`)
 }
@@ -288,7 +288,7 @@ function formsMoved() {
  * section Site, everything about the site, its tree of pages and files keeping Content.
  */
 export const onInit = (_host, extensionRegistry) => {
-  formsMoved()
+  addressMoved()
   const section = extensionRegistry?.getByAlias(SITE_SECTION)
   if (!section || section.meta?.label === SITE_LABEL) return
   extensionRegistry.unregister(SITE_SECTION)

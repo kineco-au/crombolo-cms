@@ -20,6 +20,72 @@ export const VERBS_RENAMED_IN_165: ReadonlyArray<readonly [string, string]> = [
   ['Crombolo.Workspace.Merge', 'Crombolo.Workspace.Publish'],
 ]
 
+/** A JSON list in text with a name added after the one it replaces, each quoted whole in it. */
+const beside = (column: 'permissions' | 'events', was: string, now: string) =>
+  sql<string>`replace(${sql.ref(column)}, ${JSON.stringify(was)}, ${`${JSON.stringify(was)},${JSON.stringify(now)}`})`
+
+/** Gives each group and CI rule holding a verb from before the new one beside it. */
+export async function verbsBeside(
+  db: Db,
+  renamed: ReadonlyArray<readonly [string, string]>,
+): Promise<void> {
+  for (const [was, now] of renamed) {
+    await db.q
+      .insertInto('user_group_permission')
+      .columns(['user_group_key', 'permission'])
+      .expression((eb) =>
+        eb
+          .selectFrom('user_group_permission as g')
+          .select(['g.user_group_key', sql.lit(now).as('permission')])
+          .distinct()
+          .where('g.permission', '=', was)
+          .where('g.user_group_key', 'not in', (held) =>
+            held
+              .selectFrom('user_group_permission')
+              .select('user_group_key')
+              .where('permission', '=', now),
+          ),
+      )
+      .execute()
+    await db.q
+      .insertInto('user_group_granular_permission')
+      .columns(['user_group_key', 'unique_id', 'permission', 'context'])
+      .expression((eb) =>
+        eb
+          .selectFrom('user_group_granular_permission as g')
+          .select(['g.user_group_key', 'g.unique_id', sql.lit(now).as('permission'), 'g.context'])
+          .distinct()
+          .where('g.permission', '=', was)
+          .where((where) =>
+            where.not(
+              where.exists(
+                where
+                  .selectFrom('user_group_granular_permission as h')
+                  .select('h.id')
+                  .whereRef('h.user_group_key', '=', 'g.user_group_key')
+                  .whereRef('h.context', '=', 'g.context')
+                  .where('h.permission', '=', now)
+                  .where((same) =>
+                    same.or([
+                      same('h.unique_id', '=', same.ref('g.unique_id')),
+                      same.and([same('h.unique_id', 'is', null), same('g.unique_id', 'is', null)]),
+                    ]),
+                  ),
+              ),
+            ),
+          ),
+      )
+      .execute()
+  }
+  for (const [was, now] of renamed)
+    await db.q
+      .updateTable('remote_trust_rule')
+      .set({ permissions: beside('permissions', was, now) })
+      .where('permissions', 'like', `%${JSON.stringify(was)}%`)
+      .where('permissions', 'not like', `%${JSON.stringify(now)}%`)
+      .execute()
+}
+
 export const publishedNamesMigration: Migration = {
   from: STATE_WORKSPACE_NOW_LIVE,
   to: STATE_PUBLISHED_NAMES,
@@ -27,67 +93,7 @@ export const publishedNamesMigration: Migration = {
   kind: 'expand',
   release: '0.111.0',
   async up(db: Db) {
-    for (const [was, now] of VERBS_RENAMED_IN_165) {
-      await db.q
-        .insertInto('user_group_permission')
-        .columns(['user_group_key', 'permission'])
-        .expression((eb) =>
-          eb
-            .selectFrom('user_group_permission as g')
-            .select(['g.user_group_key', sql.lit(now).as('permission')])
-            .distinct()
-            .where('g.permission', '=', was)
-            .where('g.user_group_key', 'not in', (held) =>
-              held
-                .selectFrom('user_group_permission')
-                .select('user_group_key')
-                .where('permission', '=', now),
-            ),
-        )
-        .execute()
-      await db.q
-        .insertInto('user_group_granular_permission')
-        .columns(['user_group_key', 'unique_id', 'permission', 'context'])
-        .expression((eb) =>
-          eb
-            .selectFrom('user_group_granular_permission as g')
-            .select(['g.user_group_key', 'g.unique_id', sql.lit(now).as('permission'), 'g.context'])
-            .distinct()
-            .where('g.permission', '=', was)
-            .where((where) =>
-              where.not(
-                where.exists(
-                  where
-                    .selectFrom('user_group_granular_permission as h')
-                    .select('h.id')
-                    .whereRef('h.user_group_key', '=', 'g.user_group_key')
-                    .whereRef('h.context', '=', 'g.context')
-                    .where('h.permission', '=', now)
-                    .where((same) =>
-                      same.or([
-                        same('h.unique_id', '=', same.ref('g.unique_id')),
-                        same.and([
-                          same('h.unique_id', 'is', null),
-                          same('g.unique_id', 'is', null),
-                        ]),
-                      ]),
-                    ),
-                ),
-              ),
-            ),
-        )
-        .execute()
-    }
-    // A JSON list in text, each name quoted whole in it.
-    const beside = (column: 'permissions' | 'events', was: string, now: string) =>
-      sql<string>`replace(${sql.ref(column)}, ${JSON.stringify(was)}, ${`${JSON.stringify(was)},${JSON.stringify(now)}`})`
-    for (const [was, now] of VERBS_RENAMED_IN_165)
-      await db.q
-        .updateTable('remote_trust_rule')
-        .set({ permissions: beside('permissions', was, now) })
-        .where('permissions', 'like', `%${JSON.stringify(was)}%`)
-        .where('permissions', 'not like', `%${JSON.stringify(now)}%`)
-        .execute()
+    await verbsBeside(db, VERBS_RENAMED_IN_165)
     for (const [was, now] of EVENTS_RENAMED_IN_165)
       await db.q
         .updateTable('webhook')

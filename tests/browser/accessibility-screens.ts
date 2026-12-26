@@ -733,15 +733,15 @@ export const SCREENS: Screen[] = [
     close: uncounted,
   },
   {
-    name: 'Data',
-    covers: ['Crombolo.Section.Data', 'Crombolo.SectionLayout.Data'],
+    name: 'Custom tables',
+    covers: ['Crombolo.Section.Tables', 'Crombolo.SectionLayout.Tables'],
     // A section no group in the suite's site is given: the administrators have it for this alone.
     open: async (page, find) => {
-      await find.section('Crombolo.Section.Data', true)
-      return at(page, '/crombolo/section/data', 'crombolo-data-section')
+      await find.section('Crombolo.Section.Tables', true)
+      return at(page, '/crombolo/section/tables', 'crombolo-data-section')
     },
     close: async (page) => {
-      await new Lookups(page).section('Crombolo.Section.Data', false)
+      await new Lookups(page).section('Crombolo.Section.Tables', false)
     },
   },
   {

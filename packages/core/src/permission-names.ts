@@ -7,12 +7,12 @@
  */
 import {
   CliTokenPermissions,
-  DataPermissions,
   DocumentPermissions,
   ElementPermissions,
   FormPermissions,
   MediaPermissions,
   RemotePermissions,
+  TablesPermissions,
   WorkspacePermissions,
 } from './permissions.ts'
 import { currentArea, currentPermissionName, currentVerb } from './renamed-names.ts'
@@ -89,7 +89,7 @@ export const PERMISSION_NAMES: readonly PermissionName[] = [
     },
     'Entries',
   ),
-  ...area('data', DataPermissions, { Sensitive: 'See the columns Data hides' }),
+  ...area('tables', TablesPermissions, { Personal: 'See personal details in custom tables' }),
   ...area('remote', RemotePermissions, {
     Pull: "Pull a site's content",
     Push: 'Push a site',
@@ -157,7 +157,7 @@ export const SECTION_NAMES: ReadonlyArray<{ name: keyof typeof SECTION_ALIASES; 
   { name: 'approvals', says: 'Pages waiting for someone to approve them' },
   { name: 'insights', says: 'What visitors search the site for' },
   { name: 'releases', says: 'Workspaces that go live together' },
-  { name: 'data', says: "The site's own tables and its extensions', read only" },
+  { name: 'tables', says: "Rows kept by the site's own code and its extensions, to read only" },
   { name: 'members', says: 'The people who sign in to the site' },
   { name: 'users', says: 'The people who work in the back office, and their groups' },
   {

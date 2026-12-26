@@ -61,7 +61,7 @@ const SECTIONS: Record<AppAlias, string> = {
   approvals: 'Approvals',
   insights: 'Insights',
   releases: 'Releases',
-  data: 'Data',
+  tables: 'Custom tables',
 }
 
 /** Checks each site's sign-in for the command, and has it act as the person found. */

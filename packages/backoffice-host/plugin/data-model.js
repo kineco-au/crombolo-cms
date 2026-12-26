@@ -1,5 +1,5 @@
 /**
- * The Data section (story 549): the site's own tables and its extensions', on each side. Their
+ * Custom tables (story 549): the site's own tables and its extensions', on each side. Their
  * addresses, the list grouped by owner and by who writes each, a rows read's query, and how a
  * value is shown. Pure, so each is tested on its own.
  */
@@ -13,7 +13,7 @@
 export const ROWS_PAGE = 50
 
 /** The section's address on each side, below the back office. */
-export const DATA_PATH = { here: 'section/data', live: 'live/section/data' }
+export const DATA_PATH = { here: 'section/tables', live: 'live/section/tables' }
 
 /**
  * A table's address on a side.
@@ -29,7 +29,7 @@ export const tablePath = (side, owner, table) =>
  * The table a path below the back office opens, or undefined.
  *
  * @param {Side} side
- * @param {string} path e.g. `section/data/table/site/orders`
+ * @param {string} path e.g. `section/tables/table/site/orders`
  */
 export function tableAt(side, path) {
   const prefix = `${DATA_PATH[side]}/table/`

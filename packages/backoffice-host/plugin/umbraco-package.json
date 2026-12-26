@@ -1540,20 +1540,20 @@
     },
     {
       "type": "section",
-      "alias": "Crombolo.Section.Data",
-      "name": "Crombolo Data Section",
+      "alias": "Crombolo.Section.Tables",
+      "name": "Crombolo Custom Tables Section",
       "weight": 150,
       "meta": {
-        "label": "Data",
-        "pathname": "data"
+        "label": "Custom tables",
+        "pathname": "tables"
       }
     },
     {
       "type": "sectionLayout",
-      "alias": "Crombolo.SectionLayout.Data",
-      "name": "Crombolo Data Layout",
+      "alias": "Crombolo.SectionLayout.Tables",
+      "name": "Crombolo Custom Tables Layout",
       "element": "/crombolo-plugin/data-section.js",
-      "forSection": "Crombolo.Section.Data"
+      "forSection": "Crombolo.Section.Tables"
     },
     {
       "type": "section",

@@ -124,9 +124,9 @@ describe('a section’s side', () => {
       },
       {
         type: 'cromboloSectionSide',
-        alias: 'Crombolo.SectionSide.Crombolo.Section.Data',
-        name: 'The side Crombolo.Section.Data is on',
-        forSection: 'Crombolo.Section.Data',
+        alias: 'Crombolo.SectionSide.Crombolo.Section.Tables',
+        name: 'The side Crombolo.Section.Tables is on',
+        forSection: 'Crombolo.Section.Tables',
         meta: { cromboloSide: 'both' },
       },
     ])
@@ -164,8 +164,8 @@ describe('the manifests a site serves', () => {
       }),
     ])
     expect((await approvals(h))?.meta?.cromboloSide).toBe('both')
-    // Data (549) too: each side its own site's tables.
-    expect((await sectionOf(h, 'Crombolo.Section.Data'))?.meta?.cromboloSide).toBe('both')
+    // Custom tables (549) too: each side its own site's tables.
+    expect((await sectionOf(h, 'Crombolo.Section.Tables'))?.meta?.cromboloSide).toBe('both')
   }, 30_000)
 
   test('without one, nothing changes', async () => {
@@ -173,6 +173,6 @@ describe('the manifests a site serves', () => {
     open.push(h)
     expect(await sides(h)).toEqual([])
     expect((await approvals(h))?.meta).not.toHaveProperty('cromboloSide')
-    expect((await sectionOf(h, 'Crombolo.Section.Data'))?.meta).not.toHaveProperty('cromboloSide')
+    expect((await sectionOf(h, 'Crombolo.Section.Tables'))?.meta).not.toHaveProperty('cromboloSide')
   }, 30_000)
 })

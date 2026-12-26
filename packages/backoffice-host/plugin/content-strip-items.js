@@ -83,17 +83,20 @@ export function activeItem(path) {
 }
 
 /**
- * Where an address of the retired Forms place (story 542), or of Entries in Components, goes
- * now; undefined for any other. Pure.
+ * Where an address of the retired Forms place (story 542), of Entries in Components, or of
+ * Data (story 855) goes now; undefined for any other. Pure.
  *
  * @param {string} path below the back office, e.g. `section/content/forms/view/entries`
  */
-export function movedFormsPath(path) {
+export function movedPath(path) {
   if (/^section\/content\/(forms\/view\/entries|structure\/forms\/entries)\/?$/.test(path))
     return 'section/inbox/view/entries'
   // Story 674: workflows are a Settings card.
   if (/^section\/content\/(forms\/view|structure)\/workflows\/?$/.test(path))
     return 'section/settings/dashboard/workflows'
+  // Story 855: Data is Custom tables, on each side, with the table it has open.
+  const data = /^((?:live\/)?section)\/data(\/.*)?$/.exec(path)
+  if (data) return `${data[1]}/tables${data[2] ?? ''}`
   if (/^section\/content\/forms(\/|$)/.test(path)) return 'section/content/structure/forms'
   return undefined
 }

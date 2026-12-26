@@ -19,7 +19,6 @@ import {
   handlerRunsEmptiedMigration,
   jobPlacesMigration,
   linkedWorkspacesMigration,
-  mediaLanguagesMigration,
   mergeChoicesMigration,
   migrate,
   NodeRepository,
@@ -31,6 +30,7 @@ import {
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
   seedIdentity,
+  tableNamesMigration,
   WorkspaceRepository,
   webhooksInDatabaseMigration,
   workspaceActionsMigration,
@@ -142,7 +142,7 @@ describe(`migration 147, before and after (${dialectUnderTest})`, () => {
         formsTablesDroppedMigration.to,
         workspaceHoldsMigration.to,
         scheduledClashesMigration.to,
-        mediaLanguagesMigration.to,
+        tableNamesMigration.to,
       ],
     )
     await db.q

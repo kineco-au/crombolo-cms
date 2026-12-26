@@ -1,5 +1,5 @@
 /**
- * The areas, section aliases, verbs and permission names stories 663 and 794 renamed, each beside the one
+ * The areas, section aliases, verbs and permission names stories 663, 794 and 855 renamed, each beside the one
  * that replaced it: the one place an old name is written. An old name is read with its old
  * meaning wherever a name arrives, and nothing writes one; story 619 refuses them at 1.0.
  */
@@ -10,6 +10,7 @@ export const RENAMED_AREAS = {
   structure: 'types',
   components: 'code',
   workflow: 'approvals',
+  data: 'tables',
 } as const
 
 /** An area by a name from before, which an extension written then may still give. */
@@ -20,6 +21,7 @@ export const RENAMED_SECTION_ALIASES: Readonly<Record<string, string>> = {
   'Crombolo.Section.Structure': 'Crombolo.Section.Types',
   'Crombolo.Section.Components': 'Crombolo.Section.Code',
   'Crombolo.Section.Workflow': 'Crombolo.Section.Approvals',
+  'Crombolo.Section.Data': 'Crombolo.Section.Tables',
 }
 
 /** Crombolo's own verbs, as a group stores them. */
@@ -27,6 +29,7 @@ export const RENAMED_VERBS: Readonly<Record<string, string>> = {
   'Crombolo.Remote.ApplyStructure': 'Crombolo.Remote.ApplyTypes',
   'Crombolo.CliTokens.Create': 'Crombolo.Tokens.Create',
   'Crombolo.Workspace.Merge': 'Crombolo.Workspace.Publish',
+  'Crombolo.Data.Sensitive': 'Crombolo.Tables.Personal',
 }
 
 /** The area before a permission's colon: `content:publish` is `pages:publish`. */
@@ -39,6 +42,7 @@ export const RENAMED_PERMISSION_NAMES: Readonly<Record<string, string>> = {
   'form-entries:view': 'form-entries:read',
   'remote:apply-structure': 'remote:apply-types',
   'workspaces:merge': 'workspaces:publish',
+  'data:sensitive': 'tables:personal',
 }
 
 /** What a trust rule may do, as `crombolo remote trust add --may` takes it. */
@@ -91,6 +95,10 @@ export const areaBefore = (name: string): string => AREAS_BEFORE.get(name) ?? na
 
 /** A verb as a group stored it before; anything else unchanged. */
 export const verbBefore = (verb: string): string => VERBS_BEFORE.get(verb) ?? verb
+
+/** What story 855 renamed, as the releases from 0.111 to 0.113 stored it; anything else unchanged. */
+export const beforeTables = (name: string): string =>
+  name === 'tables' || name === 'Crombolo.Tables.Personal' ? verbBefore(areaBefore(name)) : name
 
 /** What an old name is now, or undefined for a name that did not change. */
 export function renamedTo(given: string): string | undefined {

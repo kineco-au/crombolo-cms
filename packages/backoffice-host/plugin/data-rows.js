@@ -1,6 +1,6 @@
 /**
- * One table of the Data section (story 549) as rows: newest first, 50 a page, sorted by a
- * column's heading and filtered on one column. Hidden columns say so in each cell; a table the
+ * One of the custom tables (story 549) as rows: newest first, 50 a page, sorted by a
+ * column's heading and filtered on one column. Personal details say they are hidden in each cell; a table the
  * live site shows only the count of says how many rows it holds. Nothing here changes a row.
  */
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'

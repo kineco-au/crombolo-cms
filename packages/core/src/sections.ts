@@ -39,8 +39,8 @@ export const SECTION_ALIASES = {
   insights: 'Crombolo.Section.Insights',
   // Workspaces that go live together (story 790).
   releases: 'Crombolo.Section.Releases',
-  // The site's own tables and its extensions' (story 549), read only.
-  data: 'Crombolo.Section.Data',
+  // Custom tables: the site's own and its extensions' (stories 549, 855), read only.
+  tables: 'Crombolo.Section.Tables',
 } as const
 
 /**

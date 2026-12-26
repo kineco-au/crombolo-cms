@@ -1,9 +1,9 @@
 /**
- * Story 549: the Data section's reads. `data/…` lists this site's own tables and its
+ * Story 549: Custom tables' reads. `data/…` lists this site's own tables and its
  * extensions' and reads a table's rows, hiding what the person may not see (story 855) and
  * recording what they were shown; `live/data/…` asks the live site's
  * `site-tables` routes as the person, saying whether they may see hidden columns here. GET
- * only, under the Data grant on each site; nothing writes a row. docs/backoffice-hosting.md,
+ * only, under the Custom tables grant on each site; nothing writes a row. docs/backoffice-hosting.md,
  * "The two sides".
  */
 import type { Principal } from '@crombolo/api-management/domain'
@@ -49,7 +49,7 @@ type Call = { request: Request; url: URL; principal: Principal }
 
 export function createDataApi(options: DataApiOptions) {
   const { db, source, reach } = options
-  const forbidden = () => json({ code: 'forbidden', title: 'You may not see Data' }, 403)
+  const forbidden = () => json({ code: 'forbidden', title: 'You may not see custom tables' }, 403)
   const here = (principal: Principal) => ({
     live: false,
     sensitive: dataAccess(principal).sensitive,

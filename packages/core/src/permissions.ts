@@ -49,11 +49,12 @@ export const FormPermissions = {
 export type FormVerb = (typeof FormPermissions)[keyof typeof FormPermissions]
 
 /**
- * Data (story 549): seeing the columns an owner's anonymise rules name, which the live side
- * shows hidden otherwise. The Data section is the grant to look at all; this sits beside it.
+ * Custom tables (stories 549, 855): seeing the personal details in them, the columns an
+ * owner's anonymise rules name, which are hidden otherwise. The section is the grant to look
+ * at all; this sits beside it.
  */
-export const DataPermissions = {
-  Sensitive: 'Crombolo.Data.Sensitive',
+export const TablesPermissions = {
+  Personal: 'Crombolo.Tables.Personal',
 } as const
 
 /**
@@ -185,7 +186,7 @@ export type PermissionContext = 'Document' | 'Element' | 'DocumentTypeProperty'
 export const KNOWN_PERMISSIONS: ReadonlySet<string> = new Set([
   ...Object.values(DocumentPermissions),
   ...Object.values(FormPermissions),
-  ...Object.values(DataPermissions),
+  ...Object.values(TablesPermissions),
   ...Object.values(RemotePermissions),
   ...Object.values(MediaPermissions),
   ...Object.values(ElementPermissions),

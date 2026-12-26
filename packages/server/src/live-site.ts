@@ -55,7 +55,7 @@ export function liveSiteFor(
 
 /**
  * Whether someone may open a section on the live side, and so have it checked: Members,
- * Content or Media (whose live sections share their grants, story 546), Data (story 549),
+ * Content or Media (whose live sections share their grants, story 546), Custom tables (story 549),
  * Approvals with Form entries (story 547), or an extension's section declared `live` or `both` that they hold. Pure.
  */
 export function mayOpenLiveSide(
@@ -66,7 +66,7 @@ export function mayOpenLiveSide(
     hasSection(principal, 'members') ||
     hasSection(principal, 'site') ||
     hasSection(principal, 'media') ||
-    hasSection(principal, 'data') ||
+    hasSection(principal, 'tables') ||
     entryAccess(principal).read ||
     sections.some(
       (section) =>

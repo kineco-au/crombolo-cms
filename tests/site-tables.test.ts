@@ -21,7 +21,7 @@ import {
   REMOTE_DISCOVERY_PATH,
   tablesChainsFor,
 } from '@crombolo/server'
-import { HIDDEN_SHOWN, SITE_TABLES } from '../packages/server/src/site-tables.ts'
+import { PERSONAL_SHOWN, SITE_TABLES } from '../packages/server/src/site-tables.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
   BACKOFFICE,
@@ -156,9 +156,9 @@ async function grantData(h: Harness, alias: string, sensitive = false) {
   if (!group) throw new Error(`no ${alias} group`)
   await groups.save({
     ...group,
-    sections: [...new Set([...group.sections, 'data'])],
+    sections: [...new Set([...group.sections, 'tables'])],
     permissions: sensitive
-      ? [...new Set([...group.permissions, 'Crombolo.Data.Sensitive'])]
+      ? [...new Set([...group.permissions, 'Crombolo.Tables.Personal'])]
       : group.permissions,
   })
 }
@@ -189,14 +189,14 @@ async function asGroup(h: Harness, alias: string, sections: string[], permission
 const names = (rows: Rows) => rows.items.map((row) => row.name)
 
 const shownAudit = (h: Harness) =>
-  new AuditLog(h.server.db).query({ action: HIDDEN_SHOWN }, { skip: 0, take: 10 })
+  new AuditLog(h.server.db).query({ action: PERSONAL_SHOWN }, { skip: 0, take: 10 })
 
 describe(`this side's Data (${dialectUnderTest}, story 549)`, () => {
   test('needs the Data grant, which nobody holds to begin with', async () => {
     const s = await site()
     expect((await s.h.call(DATA)).status).toBe(403)
     expect((await s.h.call(`${DATA}/site/orders/rows`)).status).toBe(403)
-    const reader = await asGroup(s.h, 'dataReader', ['Crombolo.Section.Data'], [])
+    const reader = await asGroup(s.h, 'dataReader', ['Crombolo.Section.Tables'], [])
     expect((await reader.call(DATA)).status).toBe(200)
     // Read only: nothing else is answered.
     expect((await reader.call(`${DATA}/site/orders/rows`, { method: 'DELETE' })).status).not.toBe(
@@ -207,7 +207,7 @@ describe(`this side's Data (${dialectUnderTest}, story 549)`, () => {
   test('lists the tables with their counts, and hides the columns the rules name', async () => {
     const s = await site()
     await s.seed()
-    const reader = await asGroup(s.h, 'dataReader', ['Crombolo.Section.Data'], [])
+    const reader = await asGroup(s.h, 'dataReader', ['Crombolo.Section.Tables'], [])
     const listed = await reader.json<Listed>(DATA)
     expect(listed.owners.map((owner) => owner.id)).toEqual(['site'])
     const [owner] = listed.owners
@@ -253,7 +253,7 @@ describe(`this side's Data (${dialectUnderTest}, story 549)`, () => {
   test('sorts and filters by nothing it hides, saying no more than of a column not there', async () => {
     const s = await site()
     await s.seed()
-    const reader = await asGroup(s.h, 'dataReader', ['Crombolo.Section.Data'], [])
+    const reader = await asGroup(s.h, 'dataReader', ['Crombolo.Section.Tables'], [])
     for (const query of [
       'sort=email',
       'sort=name&dir=desc',
@@ -272,7 +272,7 @@ describe(`this side's Data (${dialectUnderTest}, story 549)`, () => {
       database: { tables, anonymise: { orders: { ...RULES.orders, id: 'scrub' } } },
     })
     await s.seed()
-    const reader = await asGroup(s.h, 'dataReader', ['Crombolo.Section.Data'], [])
+    const reader = await asGroup(s.h, 'dataReader', ['Crombolo.Section.Tables'], [])
     const rows = await reader.json<Rows>(`${DATA}/site/orders/rows?sort=total`)
     expect(rows.items[0]?.id).toEqual({ hidden: true })
     // Two totals of 12: by when each was placed, not by the key.
@@ -289,8 +289,8 @@ describe(`this side's Data (${dialectUnderTest}, story 549)`, () => {
     const personal = await asGroup(
       s.h,
       'dataPersonal',
-      ['Crombolo.Section.Data'],
-      ['Crombolo.Data.Sensitive'],
+      ['Crombolo.Section.Tables'],
+      ['Crombolo.Tables.Personal'],
     )
     const shown = await personal.json<Rows>(`${DATA}/site/orders/rows?filter=email&value=ben`)
     expect(shown.items.map((row) => row.email)).toEqual(['BEN@example.com'])
@@ -369,7 +369,7 @@ describe(`the live site's site-tables routes (${dialectUnderTest}, story 549)`, 
   test('hide the columns the rules name, count a table with no rule, and keep a kept one', async () => {
     const s = await site({ remote: REMOTE })
     await s.seed()
-    const reader = await asGroup(s.h, 'dataReader', ['Crombolo.Section.Data'], [])
+    const reader = await asGroup(s.h, 'dataReader', ['Crombolo.Section.Tables'], [])
     const listed = (await (await s.remote(reader, 'tables')).json()) as Listed
     const byName = new Map(listed.owners[0]?.tables.map((t) => [t.name, t]))
     expect(byName.get('orders')?.shows).toBe('rows')
@@ -414,11 +414,11 @@ describe(`the live site's site-tables routes (${dialectUnderTest}, story 549)`, 
     const sensitive = await asGroup(
       s.h,
       'dataSensitive',
-      ['Crombolo.Section.Data'],
-      ['Crombolo.Data.Sensitive'],
+      ['Crombolo.Section.Tables'],
+      ['Crombolo.Tables.Personal'],
     )
     const audit = () =>
-      new AuditLog(s.h.server.db).query({ action: HIDDEN_SHOWN }, { skip: 0, take: 10 })
+      new AuditLog(s.h.server.db).query({ action: PERSONAL_SHOWN }, { skip: 0, take: 10 })
 
     const plain = (await (await s.remote(sensitive, 'tables/site/orders/rows')).json()) as Rows
     expect(plain.items[0]?.email).toEqual({ hidden: true })
@@ -496,7 +496,7 @@ describe(`two sites: the live site's tables on its working copy (${dialectUnderT
     // The live site's account holds Data there; its working copy asks for nothing else.
     await grantData(live.h, 'admin')
 
-    const reader = await asGroup(copy.h, 'dataReader', ['Crombolo.Section.Data'], [])
+    const reader = await asGroup(copy.h, 'dataReader', ['Crombolo.Section.Tables'], [])
     const listed = await reader.json<Listed>(LIVE)
     expect(listed.owners[0]?.tables.map((t) => [t.name, t.shows, t.total])).toEqual([
       ['orders', 'rows', 3],
@@ -520,13 +520,13 @@ describe(`two sites: the live site's tables on its working copy (${dialectUnderT
     const sensitive = await asGroup(
       copy.h,
       'dataSensitive',
-      ['Crombolo.Section.Data'],
-      ['Crombolo.Data.Sensitive'],
+      ['Crombolo.Section.Tables'],
+      ['Crombolo.Tables.Personal'],
     )
     const shown = await sensitive.json<Rows>(`${LIVE}/site/orders/rows?filter=email&value=ben`)
     expect(shown.items.map((row) => row.email)).toEqual(['BEN@example.com'])
     const [entry] = (
-      await new AuditLog(live.h.server.db).query({ action: HIDDEN_SHOWN }, { skip: 0, take: 10 })
+      await new AuditLog(live.h.server.db).query({ action: PERSONAL_SHOWN }, { skip: 0, take: 10 })
     ).items
     // The live site's audit adds who acted through its account, as it does for any call.
     expect(entry?.detail).toStartWith(

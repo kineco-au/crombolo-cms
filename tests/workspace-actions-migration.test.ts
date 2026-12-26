@@ -15,12 +15,12 @@ import {
   handlerRunsEmptiedMigration,
   jobPlacesMigration,
   linkedWorkspacesMigration,
-  mediaLanguagesMigration,
   migrate,
   pageRequestsRemovedMigration,
   scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
+  tableNamesMigration,
   WorkspaceFileRepository,
   WorkspaceRepository,
   workspaceActionsMigration,
@@ -126,7 +126,7 @@ describe(`migration 153, before and after (${dialectUnderTest})`, () => {
         formsTablesDroppedMigration.to,
         workspaceHoldsMigration.to,
         scheduledClashesMigration.to,
-        mediaLanguagesMigration.to,
+        tableNamesMigration.to,
       ],
     )
     await migrate(db, cromboloPlan, { by: 'test' })

@@ -962,9 +962,14 @@ export class UserGroupRepository {
         name: String(row.name),
         description: (row.description as string | null) ?? null,
         icon: (row.icon as string | null) ?? null,
-        sections: sections
-          .filter((s) => Number(s.user_group_id) === id)
-          .map((s) => String(s.app_alias)),
+        // A name from before is read as the one beside it (migrations 165 and 174).
+        sections: [
+          ...new Set(
+            sections
+              .filter((s) => Number(s.user_group_id) === id)
+              .map((s) => currentArea(String(s.app_alias))),
+          ),
+        ],
         languages: languages
           .filter((l) => Number(l.user_group_id) === id)
           .map((l) => String(l.iso_code)),
@@ -976,7 +981,6 @@ export class UserGroupRepository {
           element: start('element'),
           blueprint: start('blueprint'),
         },
-        // A name from before is read as the one beside it (migration 165).
         permissions: [
           ...new Set(
             permissions

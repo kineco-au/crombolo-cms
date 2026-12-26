@@ -21,8 +21,8 @@ import {
   readLedger,
   readState,
   STATE_ENTRY_WORK,
-  STATE_MEDIA_LANGUAGES,
   STATE_SITE_FILES,
+  STATE_TABLE_NAMES,
   UpgradeRefusedError,
 } from '@crombolo/data'
 import { bootstrapDatabase, installDatabase, loadConfig } from '@crombolo/server'
@@ -255,8 +255,9 @@ describe(`migration 162 (${dialectUnderTest}, story 765)`, () => {
       'AddSessionSignedInWith',
       'AddExtensionJobs',
       'AddMediaLanguages',
+      'AddCustomTablesNames',
     ])
-    expect(await readState(db)).toBe(STATE_MEDIA_LANGUAGES)
+    expect(await readState(db)).toBe(STATE_TABLE_NAMES)
     expect((await readLedger(db)).find((step) => step.name === 'DropOldForms')).toMatchObject({
       kind: 'contract',
     })

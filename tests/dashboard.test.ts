@@ -107,6 +107,7 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'backofficeEntryPoint:Crombolo.EntryPoint.InboxCount',
       'backofficeEntryPoint:Crombolo.EntryPoint.Translation',
       'backofficeEntryPoint:Crombolo.EntryPoint.UsersManaged',
+      'backofficeEntryPoint:Crombolo.EntryPoint.UserSignIn',
       'backofficeEntryPoint:Crombolo.EntryPoint.TypeTabs',
       'backofficeEntryPoint:Crombolo.EntryPoint.MembersManaged',
       'backofficeEntryPoint:Crombolo.EntryPoint.MembersSource',
@@ -228,8 +229,8 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'sectionView:Crombolo.SectionView.Insights.TopPages',
       'sectionView:Crombolo.SectionView.Insights.Searches',
       // The site's own tables, read only (story 549).
-      'section:Crombolo.Section.Data',
-      'sectionLayout:Crombolo.SectionLayout.Data',
+      'section:Crombolo.Section.Tables',
+      'sectionLayout:Crombolo.SectionLayout.Tables',
       // Workspaces that go live together (story 790).
       'section:Crombolo.Section.Releases',
       'sectionLayout:Crombolo.SectionLayout.Releases',
@@ -289,7 +290,7 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'Crombolo.FileBody',
       'Crombolo.Section.Approvals',
       'Crombolo.Section.Insights',
-      'Crombolo.Section.Data',
+      'Crombolo.Section.Tables',
       'Crombolo.Section.Releases',
     ])
     expect(moduleless.map((e) => e.type)).toEqual([
