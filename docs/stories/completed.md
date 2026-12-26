@@ -222,6 +222,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `825` | Every server hears of an extension's changed settings | should | S | done | 310, 346 |
 | `824` | The Marketplace installs through the host | should | L | done | 181, 332, 346 |
 | `859` | An extension says its site no longer needs attention (0.115.0) | could | S | done | 830 |
+| `871` | An extension is installed at a version this site can run | should | M | done | — |
 
 ### Epic H — Importing a site
 
