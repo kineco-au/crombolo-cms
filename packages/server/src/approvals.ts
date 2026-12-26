@@ -166,6 +166,8 @@ export interface Approvals {
     },
     tx: Db,
   ): Promise<boolean>
+  /** Story 842: whether sending through these asks nobody else: the sender's own approval is enough in each. */
+  approvedAsSent(principal: Principal, workflows: readonly SchemaWorkflow[]): Promise<boolean>
   /** Story 664: each covering workflow's part of a workspace's request, as this person sees it. */
   ofWorkspace(principal: Principal, workspaceRequestId: number): Promise<RequestView[]>
   /**
@@ -550,7 +552,7 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
 
   /** Whether the person who made the change is in one of these groups. */
   const requesterIn = async (
-    request: ApprovalRequest,
+    request: Pick<ApprovalRequest, 'requestedBy'>,
     approvers: readonly string[],
     actor: Principal | undefined,
   ): Promise<boolean> => {
@@ -1065,6 +1067,31 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
         else complete = false
       }
       return complete
+    },
+
+    async approvedAsSent(principal, workflows) {
+      const requestedBy = normaliseUuid(principal.id)
+      for (const workflow of workflows) {
+        if (workflow.selfApproval !== 'automatic') return false
+        const approved = new Set<string>()
+        const reached = new Set<string>()
+        for (let next = startStages(workflow); next.length > 0; ) {
+          for (const alias of next) {
+            reached.add(alias)
+            const stage = stageOf(workflow, alias)
+            const approvers = stage?.approvers ?? []
+            if (
+              stage &&
+              approvalsNeeded(stage.required, await approversIn(db, approvers, undefined)) <= 1 &&
+              (await requesterIn({ requestedBy }, approvers, principal))
+            )
+              approved.add(alias)
+          }
+          next = stagesNowWaiting(workflow, approved, reached)
+        }
+        if (!workflowComplete(workflow, approved)) return false
+      }
+      return true
     },
 
     async ofWorkspace(principal, workspaceRequestId) {

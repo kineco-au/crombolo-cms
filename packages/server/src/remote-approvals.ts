@@ -11,6 +11,7 @@ import { turnOffOf } from './approvals-api.ts'
 import type { RemoteContext } from './remote-context.ts'
 import { any, type Gate, routeTable } from './route-table.ts'
 import type { WorkflowsSwitchApi } from './workflows-switch.ts'
+import { losingAsked } from './workspace-loss-pages.ts'
 import { RequestRefused, type WorkspaceRequests } from './workspace-requests.ts'
 
 interface Problem {
@@ -53,6 +54,9 @@ export const WORKSPACE_MARKS = 'workspace-marks'
 /** Story 787: offered where a workspace is held once approved, merged by hand or opened to change. */
 export const WORKSPACE_HOLDS = 'workspace-holds'
 
+/** Story 842: offered where a request shows what it loses, and approving accepts it. */
+export const WORKSPACE_LOSSES = 'workspace-losses'
+
 const CODES: Record<number, string> = {
   400: 'invalid',
   403: 'forbidden',
@@ -69,6 +73,12 @@ const text = (value: unknown) => (typeof value === 'string' && value.trim() ? va
 
 export function createApprovalRoutes(options: ApprovalRouteOptions) {
   const { db, problem } = options
+
+  const notWaiting = (ref: string) =>
+    problem(404, {
+      code: 'no-such-workspace',
+      title: `No workspace called "${ref}" is waiting for approval.`,
+    })
 
   const refused = (error: unknown): Response => {
     if (!(error instanceof ApprovalRefused)) throw error
@@ -91,11 +101,7 @@ export function createApprovalRoutes(options: ApprovalRouteOptions) {
   ): Promise<Response> {
     const requests = options.workspaceRequests?.()
     const workspace = requests ? await requests.waitingWorkspace(ref) : undefined
-    if (!requests || !workspace)
-      return problem(404, {
-        code: 'no-such-workspace',
-        title: `No workspace called "${ref}" is waiting for approval.`,
-      })
+    if (!requests || !workspace) return notWaiting(ref)
     const locked = options.lockedRefusal?.(workspace)
     if (locked) return locked
     const said = await body(request)
@@ -107,6 +113,9 @@ export function createApprovalRoutes(options: ApprovalRouteOptions) {
           ...(text(said.stage) ? { stage: text(said.stage) } : {}),
           ...(text(said.note) ? { note: text(said.note) } : {}),
           hold: said.hold === true,
+          ...(Array.isArray(said.accept)
+            ? { accept: said.accept.filter((a): a is string => typeof a === 'string') }
+            : {}),
         }),
       )
     } catch (error) {
@@ -123,11 +132,7 @@ export function createApprovalRoutes(options: ApprovalRouteOptions) {
   ): Promise<Response> {
     const requests = options.workspaceRequests?.()
     const workspace = requests ? await requests.waitingWorkspace(ref) : undefined
-    if (!requests || !workspace)
-      return problem(404, {
-        code: 'no-such-workspace',
-        title: `No workspace called "${ref}" is waiting for approval.`,
-      })
+    if (!requests || !workspace) return notWaiting(ref)
     try {
       if (!marking) return Response.json(await requests.waitingInFull(principal, workspace))
       const said = await body(request)
@@ -254,6 +259,26 @@ export function createApprovalRoutes(options: ApprovalRouteOptions) {
       if (request.method !== 'GET') return new Response(null, { status: 405 })
       return onWorkspace(request, principal, ref as string, false)
     }),
+    // Story 842: the pages one thing to accept takes something from: `?item=<id>&skip=&take=`.
+    any(
+      'approvals/workspaces/:ref/losing',
+      'allowed',
+      async ({ request, url, principal }, { ref }) => {
+        if (!hasSection(principal, 'site'))
+          return problem(403, { code: 'forbidden', title: 'You may not see approvals here' })
+        if (request.method !== 'GET') return new Response(null, { status: 405 })
+        const requests = options.workspaceRequests?.()
+        const workspace = requests ? await requests.waitingWorkspace(ref as string) : undefined
+        if (!requests || !workspace) return notWaiting(ref as string)
+        const asked = losingAsked(url)
+        if (typeof asked === 'string') return problem(400, { code: 'bad-query', title: asked })
+        try {
+          return Response.json(await requests.losing(principal, workspace, asked))
+        } catch (error) {
+          return refused(error)
+        }
+      },
+    ),
     any('approvals/workspaces/:ref/:verb', 'allowed', ({ request, principal }, { ref, verb }) => {
       if (verb !== 'approve' && verb !== 'send-back' && verb !== 'withdraw' && verb !== 'mark')
         return undefined
@@ -271,7 +296,13 @@ export function createApprovalRoutes(options: ApprovalRouteOptions) {
     get capabilities(): string[] {
       return [
         ...(options.workspaceRequests?.()
-          ? [APPROVAL_REQUESTS, WORKSPACE_APPROVALS, WORKSPACE_MARKS, WORKSPACE_HOLDS]
+          ? [
+              APPROVAL_REQUESTS,
+              WORKSPACE_APPROVALS,
+              WORKSPACE_MARKS,
+              WORKSPACE_HOLDS,
+              WORKSPACE_LOSSES,
+            ]
           : [APPROVAL_REQUESTS]),
         WORKFLOW_WORKSPACES,
         ...(options.workflowsSwitch?.() ? [WORKFLOWS_SWITCH] : []),

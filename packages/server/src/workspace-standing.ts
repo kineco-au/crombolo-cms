@@ -6,6 +6,7 @@
 import type { SchemaWorkflow } from '@crombolo/core'
 import type { WorkspaceMark } from '@crombolo/data'
 import type { RequestView } from './approvals.ts'
+import type { LossShown } from './workspace-acceptance.ts'
 import type { CoveredItem, WorkspaceCoverage } from './workspace-requests.ts'
 
 export interface Person {
@@ -65,6 +66,8 @@ export interface WorkflowStanding {
 export interface WorkspaceStanding {
   workflows: WorkflowStanding[]
   uncovered: StandingItem[]
+  /** Story 842: what publishing it loses, with who accepted or rejected each. */
+  toAccept: LossShown[]
 }
 
 /** Each stage's column: the longest run of arrows reaching it from a first stage. Pure. */
@@ -117,6 +120,7 @@ export function standingOf(input: {
   coverage: WorkspaceCoverage | undefined
   places: ReadonlyMap<string, string[]>
   person: (key: string) => Person
+  toAccept?: LossShown[]
 }): WorkspaceStanding {
   const { parts, marks, coverage, places, person } = input
   const item = (i: CoveredItem, cells: StandingCell[] = []): StandingItem => ({
@@ -215,7 +219,7 @@ export function standingOf(input: {
       return true
     })
     .map((i) => item(i))
-  return { workflows, uncovered }
+  return { workflows, uncovered, toAccept: input.toAccept ?? [] }
 }
 
 /** The people a standing names, by key, to look up once. Pure. */

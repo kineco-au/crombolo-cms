@@ -284,6 +284,15 @@ export class WorkspaceRequestRepository {
     await inboxChanged(this.#db)
   }
 
+  /** Story 842: what was accepted of it, by its sender and its approvers, kept as it is approved. */
+  async setAccepted(id: number, accepted: readonly string[]): Promise<void> {
+    await this.#db.q
+      .updateTable('workspace_request')
+      .set({ accepted: JSON.stringify(accepted) })
+      .where('id', '=', id)
+      .execute()
+  }
+
   /** Story 790: the time it was sent with taken off, as it goes live with its release. */
   async dropTime(id: number): Promise<void> {
     await this.#db.q

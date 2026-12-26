@@ -59,7 +59,9 @@ import { mergedPages, type PageOutcome, scheduledOutcomes } from './merged-pages
 import {
   fieldWords,
   type LinkedMergeConflict,
+  type LossCounts,
   livenessSettled,
+  lossAccepted,
   type MergeConflict,
   type MergeFinding,
   type MergePlan,
@@ -141,7 +143,7 @@ export interface WorkspaceFileMerging {
     before?: readonly unknown[],
   ): Promise<{
     conflicts: string[]
-    findings: Array<{ id: string; kind: string; says: string }>
+    findings: Array<{ id: string; kind: string; says: string; counts?: LossCounts }>
     ready: unknown
   }>
   /**
@@ -242,6 +244,34 @@ interface ScheduledPage {
 
 /** Whether two schedules are the same, entry by entry. Pure. */
 const sameSchedule = (a: unknown, b: unknown) => JSON.stringify(a ?? []) === JSON.stringify(b ?? [])
+
+/** Accepting that a page's schedule is set as the workspace has it, over what Main changed since. */
+export const SCHEDULE_CHANGED = 'schedule-changed'
+
+/** A page's schedule as the workspace set it, and whether Main has changed it to another since. */
+async function scheduleAgainst(
+  shared: DocumentRepository,
+  workspaceId: number,
+  row: { key: string; base: unknown[] },
+) {
+  const entries = await shared.inWorkspace(workspaceId).scheduleEntries(row.key)
+  const now = await shared.scheduleEntries(row.key)
+  return { entries, changed: !sameSchedule(now, row.base) && !sameSchedule(now, entries) }
+}
+
+/** The pages whose schedule both a workspace and Main changed. */
+export async function schedulesChanged(
+  db: Db,
+  repository: DocumentRepositoryOptions | undefined,
+  workspaceId: number,
+): Promise<Array<{ key: string; name: string }>> {
+  const shared = new DocumentRepository(db, repository)
+  const out: Array<{ key: string; name: string }> = []
+  for (const row of await new WorkspaceRepository(db).scheduled(workspaceId))
+    if ((await scheduleAgainst(shared, workspaceId, row)).changed)
+      out.push({ key: row.key, name: row.name })
+  return out
+}
 
 /** Where a deleted page's state is kept among its change's items (story 383). */
 /** Story 492: the finding for the pages a staged change places where its type is not allowed. */
@@ -784,9 +814,7 @@ export async function runWorkspaceMerge(
           const accepted = options.accepted ?? []
           for (const c of [
             ...planned.conflicts,
-            ...planned.findings
-              .filter((f) => !accepted.includes(f.id) && !accepted.includes(f.kind))
-              .map((f) => f.says),
+            ...planned.findings.filter((f) => !lossAccepted(f, accepted)).map((f) => f.says),
           ])
             fileBlockers.push(list.length > 1 ? `In "${workspace.name}": ${c}` : c)
         }
@@ -796,13 +824,8 @@ export async function runWorkspaceMerge(
         for (const workspace of list) {
           const planned: ScheduledPage[] = []
           for (const row of await workspaces.scheduled(workspace.id)) {
-            const entries = await shared.inWorkspace(workspace.id).scheduleEntries(row.key)
-            const now = await shared.scheduleEntries(row.key)
-            if (
-              !sameSchedule(now, row.base) &&
-              !sameSchedule(now, entries) &&
-              !(options.accepted ?? []).includes('schedule-changed')
-            )
+            const { entries, changed } = await scheduleAgainst(shared, workspace.id, row)
+            if (changed && !(options.accepted ?? []).includes(SCHEDULE_CHANGED))
               scheduleBlockers.push(
                 `"${row.name}": its schedule was changed in Main since. Accept "schedule-changed" to set it as the workspace has it.`,
               )

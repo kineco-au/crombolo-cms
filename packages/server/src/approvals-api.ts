@@ -40,6 +40,7 @@ import { folderOf, folderPath, foldersIn } from './definition-folders.ts'
 import { definitionSource, saveDefinitionSource } from './definition-source.ts'
 import { any, type Gate, type Params, read, routeTable, write } from './route-table.ts'
 import { createWorkflowsSwitch, type TurnOff } from './workflows-switch.ts'
+import { losingAsked } from './workspace-loss-pages.ts'
 import { withLosses } from './workspace-losses.ts'
 import { type InProgress, RequestRefused, type WorkspaceRequests } from './workspace-requests.ts'
 
@@ -274,14 +275,23 @@ const workspaceDecide =
     if (locked) return locked
     const b = await bodyOf(request)
     const note = text(b.note)?.trim() ? text(b.note) : undefined
+    const accept = Array.isArray(b.accept) ? b.accept.map(String) : []
     if (text(b.workflow))
       await found.requests.decide(ctx.principal, found.workspace, verb, {
         workflow: text(b.workflow),
         ...(note ? { note } : {}),
         hold: b.hold === true,
+        accept,
       })
     else
-      await found.requests.decideMine(ctx.principal, found.workspace, verb, note, b.hold === true)
+      await found.requests.decideMine(
+        ctx.principal,
+        found.workspace,
+        verb,
+        note,
+        b.hold === true,
+        accept,
+      )
     return json({ ok: true, ...(await found.requests.inFull(ctx.principal, key as string)) })
   }
 
@@ -313,6 +323,14 @@ export const approvalsRoutes = routeTable<Call>([
     const found = await requestWorkspace(ctx, key as string)
     if (found instanceof Response) return found
     return json({ ok: true, ...(await found.requests.inFull(ctx.principal, key as string)) })
+  }),
+  // Story 842: the pages one thing to accept takes something from: `?item=<id>&skip=&take=`.
+  read('workspace/:key/losing', async ({ request, ctx }, { key }) => {
+    const found = await requestWorkspace(ctx, key as string)
+    if (found instanceof Response) return found
+    const asked = losingAsked(new URL(request.url))
+    if (typeof asked === 'string') return json({ ok: false, message: asked }, 400)
+    return json(await found.requests.losing(ctx.principal, found.workspace, asked))
   }),
   write('POST', 'workspace/:key/mark', 'allowed', async ({ request, ctx }, { key }) => {
     const found = await requestWorkspace(ctx, key as string)
@@ -408,7 +426,14 @@ export async function handleApprovalsApi(
   } catch (error) {
     if (error instanceof ApprovalRefused)
       return json(
-        { ok: false, message: error.message, ...(error.changed ? { changed: true } : {}) },
+        {
+          ok: false,
+          message: error.message,
+          ...(error.changed ? { changed: true } : {}),
+          ...(error instanceof RequestRefused && error.items.length > 0
+            ? { items: error.items }
+            : {}),
+        },
         error.status,
       )
     throw error

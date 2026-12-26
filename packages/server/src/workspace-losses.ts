@@ -81,6 +81,7 @@ export function takenAway(items: readonly Item[]): Array<TakenAway | undefined> 
       case 'data-type-removed':
         return { what: 'data-type', dataType: subject }
       case 'language-removed':
+      case 'language-values-dropped':
         return { what: 'language', language: subject }
       default:
         return undefined
@@ -142,6 +143,10 @@ export function losesWords(item: Item, n: AffectedItems): string {
   })
   return said.length > 0 ? said.join('. ') : 'No pages'
 }
+
+/** An item in a few words: its title, or the sentence it is said in. */
+export const titleOf = (item: { title?: string; says: string }): string =>
+  item.title ?? item.says.replace(/\.$/, '')
 
 /** The types removed that others are composed of: what goes is their fields, not a page's type. */
 async function composing(db: Db, items: readonly Item[]): Promise<Set<string>> {

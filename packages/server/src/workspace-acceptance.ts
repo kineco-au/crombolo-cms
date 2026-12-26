@@ -1,0 +1,284 @@
+/**
+ * Story 842: what publishing a workspace loses, removes or renames, and whether each has been
+ * accepted: by its sender as it was sent, or by an approver's mark. docs/workflows.md, "What must
+ * be accepted".
+ */
+import {
+  draftAgreement,
+  type LossCounts,
+  lossAccepted,
+  lossVersion,
+  lossWithin,
+  type MergePlan,
+  namesDraft,
+  SCHEDULE_CHANGED,
+  SHARED_DRAFT,
+} from '@crombolo/content'
+import { CHANGE_CLASSES, normaliseUuid } from '@crombolo/core'
+import type { AffectedItems, WorkspaceMark } from '@crombolo/data'
+import { titleOf } from './workspace-losses.ts'
+
+/** Something publishing a workspace asks to be accepted. */
+export interface Loss extends Partial<AffectedItems> {
+  id: string
+  kind: string
+  /** In a few words, "Subtitle removed from Article". */
+  title: string
+  /** What goes with it, "12 pages lose their subtitle, 2 edited", or "No pages". */
+  loses?: string
+  /** The sentence the command line and a refusal say it in. */
+  says: string
+}
+
+/** A loss as the server weighs it. */
+export interface WeighedLoss extends Loss {
+  /** What accepting it accepts: its counts, or the draft it publishes; '' for its name alone. */
+  version: string
+  /** The page it deletes, which the approval of that page's workflow decides. */
+  deletes?: string
+}
+
+/** The `kind` an approver's mark of a loss is kept under, beside the items' own. */
+export const LOSS_MARK = 'loss'
+
+/** The key a mark of it is kept under, within the column's length. */
+export const lossKey = (id: string): string =>
+  id.length <= 255
+    ? id
+    : `${id.slice(0, 200)}#${new Bun.CryptoHasher('sha1').update(id).digest('hex')}`
+
+export const countsOf = (item: Partial<AffectedItems>): LossCounts | undefined =>
+  item.pages === undefined
+    ? undefined
+    : {
+        pages: item.pages,
+        media: item.media ?? 0,
+        members: item.members ?? 0,
+        libraryItems: item.libraryItems ?? 0,
+      }
+
+/** The kinds of loss that are a page's, beside those of the definitions and files. */
+const OF_PAGES: ReadonlySet<string> = new Set([
+  SHARED_DRAFT,
+  SCHEDULE_CHANGED,
+  'unpublished-since',
+  'gone',
+])
+
+const withoutAccept = (says: string) => says.replace(/ Accept "[^"]*"(?: or "[^"]*")? to .*$/s, '')
+
+/** Everything a workspace's publish asks to be accepted; what refuses it outright is not among it. */
+export function lossesOf(
+  plan: MergePlan,
+  items: ReadonlyArray<
+    Partial<AffectedItems> & {
+      id: string
+      kind: string
+      accept: boolean
+      says: string
+      title?: string
+      loses?: string
+    }
+  >,
+  schedules: ReadonlyArray<{ name: string }> = [],
+): WeighedLoss[] {
+  const out: WeighedLoss[] = []
+  for (const item of items) {
+    if (!item.accept) continue
+    const counts = countsOf(item)
+    out.push({
+      id: item.id,
+      kind: item.kind,
+      title: titleOf(item),
+      says: item.says,
+      ...(item.loses === undefined ? {} : { loses: item.loses }),
+      ...(counts
+        ? {
+            ...counts,
+            livePages: item.livePages ?? 0,
+            liveLibraryItems: item.liveLibraryItems ?? 0,
+            ...(item.does ? { does: item.does } : {}),
+          }
+        : {}),
+      version: counts ? lossVersion(counts) : '',
+    })
+  }
+  for (const f of plan.findings) {
+    if (f.blocking) continue
+    const kind = f.id.split(':')[0] as string
+    const says = withoutAccept(f.says)
+    const page = f.key === null ? undefined : normaliseUuid(f.key)
+    const draft =
+      kind === SHARED_DRAFT && page
+        ? plan.pages.find((p) => normaliseUuid(p.page.key) === page)?.page.sharedHead
+        : undefined
+    out.push({
+      id: f.id,
+      kind,
+      title: kind === 'page-deleted' ? `${f.name} deleted` : titleOf({ says }),
+      says,
+      version: draft === undefined || draft === null ? '' : String(draft),
+      ...(kind === 'page-deleted' && page ? { deletes: page } : {}),
+    })
+  }
+  for (const { name } of schedules.slice(0, 1)) {
+    const says =
+      schedules.length === 1
+        ? `The schedule of "${name}" was changed in Main since; the workspace's replaces it.`
+        : `The schedules of ${schedules.length} pages were changed in Main since; the workspace's replace them.`
+    out.push({
+      id: SCHEDULE_CHANGED,
+      kind: SCHEDULE_CHANGED,
+      title: titleOf({ says }),
+      says,
+      version: '',
+    })
+  }
+  return out
+}
+
+/** A loss as it is answered, without what only the server weighs. */
+export const shownLoss = ({ version: _version, deletes: _deletes, ...loss }: WeighedLoss): Loss =>
+  loss
+
+/** What accepting a loss at a version is kept as; what a publish asked with it accepts. */
+export const agreementTo = (loss: Pick<WeighedLoss, 'id' | 'kind'>, version: string): string =>
+  version === ''
+    ? loss.id
+    : loss.kind === SHARED_DRAFT
+      ? draftAgreement(loss.id.slice(SHARED_DRAFT.length + 1), Number(version))
+      : `${loss.id}@${version}`
+
+/** Whether what was accepted at a version still covers a loss as it is now. */
+const covers = (loss: WeighedLoss, version: string) =>
+  lossWithin(loss.version, version) ?? loss.version === version
+
+/** Whether a loss is among what was accepted with the workspace, by its sender or as it was approved. */
+export function acceptedWith(loss: WeighedLoss, accepted: readonly string[]): boolean {
+  if (loss.kind === SHARED_DRAFT) {
+    const named = accepted.filter((a) => namesDraft(a) && a.startsWith(`${loss.id}@`))
+    if (named.length > 0) return named.includes(agreementTo(loss, loss.version))
+  }
+  return lossAccepted({ ...loss, counts: countsOf(loss) }, accepted)
+}
+
+/**
+ * What is accepted, as a request or a time keeps it: each loss as it is now, so that it covers no
+ * more than was seen, and nothing by a kind that would take in one found later.
+ */
+export function agreedNow(losses: readonly WeighedLoss[], accepted: readonly string[]): string[] {
+  const kindOf = (a: string) => a.split(':')[0] as string
+  const isLoss = (a: string) => kindOf(a) in CHANGE_CLASSES || OF_PAGES.has(kindOf(a))
+  return [
+    ...new Set([
+      ...accepted.filter((a) => !isLoss(a)),
+      ...losses
+        .filter((loss) => acceptedWith(loss, accepted))
+        .map((loss) => agreementTo(loss, loss.version)),
+    ]),
+  ]
+}
+
+/** Whoever accepted or rejected a loss, and when. */
+export interface LossMark {
+  by: { key: string; name: string }
+  at: string
+  note: string | null
+}
+
+/** A loss as a request shows it to one person. */
+export interface LossShown extends Loss {
+  /** Who accepted it as it is now, their own mark first; null while nobody has. */
+  accepted: LossMark | null
+  /** Who rejected it, unless it takes less than it did then. */
+  rejected: LossMark | null
+  /** The mark standing at a stage this person decides. */
+  mine: 'accepted' | 'rejected' | null
+  /** Accepted when it took less: what it was, "12 pages". */
+  was: string | null
+}
+
+const wasWords = (version: string): string => {
+  const [pages, media, members, library] = version.match(/\d+/g)?.map(Number) ?? []
+  const some = (
+    [
+      [pages, 'page', 'pages'],
+      [media, 'media item', 'media items'],
+      [members, 'member', 'members'],
+      [library, 'Library item', 'Library items'],
+    ] as const
+  ).flatMap(([n, one, many]) => (n ? [`${n} ${n === 1 ? one : many}`] : []))
+  return some.length > 0 ? some.join(', ') : 'No pages'
+}
+
+/** Marks and what was sent, read as each loss's state. */
+export function lossStates(
+  losses: readonly WeighedLoss[],
+  held: {
+    marks: readonly WorkspaceMark[]
+    accepted: readonly string[]
+    /** Whoever sent it, for what they accepted as they did. */
+    sent: { by: { key: string; name: string }; at: string }
+    person(key: string): { key: string; name: string }
+    /** Whether a mark is at a stage the reader decides. */
+    mine?(mark: WorkspaceMark): boolean
+  },
+): LossShown[] {
+  return losses.map((now) => {
+    const loss = shownLoss(now)
+    const marks = held.marks
+      .filter((m) => m.itemKind === LOSS_MARK && m.itemKey === lossKey(loss.id))
+      .sort((a, b) => b.markedAt.getTime() - a.markedAt.getTime())
+    const said = (m: WorkspaceMark): LossMark => ({
+      by: held.person(m.markedBy),
+      at: m.markedAt.toISOString(),
+      note: m.note,
+    })
+    const accepts = marks.filter((m) => m.mark === 'accepted')
+    const accepting = accepts.filter((m) => covers(now, m.version))
+    // One that takes less than was rejected is not what was rejected.
+    const rejecting = marks.filter(
+      (m) => m.mark === 'rejected' && covers({ ...now, version: m.version }, now.version),
+    )
+    const own = (some: readonly WorkspaceMark[]) => some.find((m) => held.mine?.(m) === true)
+    const bySender = acceptedWith(now, held.accepted) ? { ...held.sent, note: null } : null
+    const accepted = own(accepting) ?? accepting[0]
+    const outgrown = accepted || bySender ? undefined : accepts[0]?.version
+    const sentAs = held.accepted.find((a) => a.startsWith(`${loss.id}@p`))
+    const was = accepted || bySender ? undefined : (outgrown ?? sentAs?.slice(loss.id.length + 1))
+    const rejected = own(rejecting) ?? rejecting[0]
+    return {
+      ...loss,
+      accepted: accepted ? said(accepted) : bySender,
+      rejected: rejected ? said(rejected) : null,
+      mine: own(rejecting) ? 'rejected' : own(accepting) ? 'accepted' : null,
+      was: was?.startsWith('p') ? wasWords(was) : null,
+    }
+  })
+}
+
+/** Everything accepted of a request, to keep with it as it is approved: its sender's, and the marks. */
+export function agreedByAll(
+  losses: readonly WeighedLoss[],
+  accepted: readonly string[],
+  marks: readonly WorkspaceMark[],
+  /** The pages deleted under a workflow asked, which its approval accepts. */
+  deleted: ReadonlySet<string>,
+): string[] {
+  const marked = losses.flatMap((loss) =>
+    marks
+      .filter(
+        (m) =>
+          m.itemKind === LOSS_MARK &&
+          m.mark === 'accepted' &&
+          m.itemKey === lossKey(loss.id) &&
+          covers(loss, m.version),
+      )
+      .map((m) => agreementTo(loss, m.version)),
+  )
+  const decided = losses.flatMap((l) => (l.deletes && deleted.has(l.deletes) ? [l.id] : []))
+  // A draft agreed to again since it was sent is agreed to as it is now.
+  const again = (a: string) =>
+    namesDraft(a) && marked.some((m) => namesDraft(m) && m.split('@')[0] === a.split('@')[0])
+  return [...new Set([...accepted.filter((a) => !again(a)), ...marked, ...decided])]
+}

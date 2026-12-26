@@ -10,6 +10,7 @@
 import type { Principal } from '@crombolo/api-management/domain'
 import { AuthService, AuthStore } from '@crombolo/auth'
 import {
+  acceptedAgain,
   type ContentPrincipal,
   type CoveredBy,
   type CoveredWrite,
@@ -75,6 +76,17 @@ import { principalOf } from './principal.ts'
 import { anythingScheduled, mainThen, touchesIn } from './scheduled-in-main.ts'
 import { type Told, withoutApprovalRefused } from './without-approval.ts'
 import {
+  acceptedWith,
+  agreedByAll,
+  agreedNow,
+  LOSS_MARK,
+  type Loss,
+  type LossShown,
+  lossKey,
+  lossStates,
+  type WeighedLoss,
+} from './workspace-acceptance.ts'
+import {
   APPROVAL_READY,
   APPROVAL_SKIPPED,
   PUBLISHED_WITHOUT_APPROVAL,
@@ -83,6 +95,7 @@ import {
   type WorkspaceApprovalEvent,
   type WorkspaceApprovalFacts,
 } from './workspace-approval-webhooks.ts'
+import { type LosingPages, type LosingPagesShown, losingPagesFor } from './workspace-loss-pages.ts'
 import { fileName, shownPath } from './workspace-marks.ts'
 import { nowLivePages } from './workspace-now-live.ts'
 import { peopleOf, standingOf, type WorkspaceStanding } from './workspace-standing.ts'
@@ -807,7 +820,11 @@ export interface WorkspaceRequestInFull extends WorkspaceRequestView {
   }>
   /** What no workflow covers, riding along. */
   uncovered: RequestItem[]
-  /** Items rejected at a stage you decide: any refuses your approval. */
+  /** Story 842: what publishing it loses, removes or renames, each to be accepted by an approver. */
+  toAccept: LossShown[]
+  /** How many of those nobody has accepted: any refuses an approval. */
+  stillToAccept: number
+  /** Items, and losses, rejected at a stage you decide: any refuses your approval. */
   rejected: number
   /** The workspace may be looked round and compared by whoever reads this. */
   mayLook: boolean
@@ -888,6 +905,10 @@ export interface WorkspaceRequestsOptions {
    * import's rights stand in for its sender. Undefined when they may. Without it, none is sent.
    */
   mayStage?(principal: Principal, workspace: Workspace): Promise<string | undefined>
+  /** Story 842: what its merge asks to be accepted, as it stands. */
+  losses?(workspace: Workspace): Promise<WeighedLoss[]>
+  /** Story 842: the pages one of those takes something from; undefined for one that names none. */
+  losing?(workspace: Workspace, id: string): Promise<LosingPages | undefined>
   /** The merge's plan as it stands. */
   preview(workspace: Workspace, principal?: Principal): Promise<MergePlan>
   /**
@@ -1025,6 +1046,21 @@ const SAID = {
 /** Story 666, the board's words: what a rejection does to Approve. */
 export const rejectedWords = (n: number) => `${n} rejected: the whole workspace goes back`
 
+/** Story 842, the board's words: what is not accepted yet does the same. */
+export const toAcceptWords = (n: number) => `${n} still to accept`
+
+/** A loss as a refusal lists it, and how the command line accepts it. */
+const acceptLine = (loss: Pick<Loss, 'id' | 'kind' | 'says'>) =>
+  `${loss.says} Accept "${loss.id}"${loss.kind === loss.id ? '' : ` or "${loss.kind}"`} to go ahead.`
+
+/** The pages deleted under these workflows, which their approval decides. */
+const deletedUnder = (coverage: WorkspaceCoverage, aliases: ReadonlySet<string>) =>
+  new Set(
+    coverage.workflows
+      .filter((w) => aliases.has(w.workflow.alias))
+      .flatMap((w) => w.items.flatMap((i) => (i.does.includes('delete') ? [i.key] : []))),
+  )
+
 /** A workflow a workspace would be sent to, and what of it that workflow covers. */
 export interface AskedWorkflow {
   alias: string
@@ -1061,6 +1097,9 @@ interface SendAsked {
 
 /** What sending found it may go ahead with. */
 interface Sendable {
+  /** Story 842: what publishing it asks to be accepted, by an approver or, `asksSender`, now. */
+  toAccept: LossShown[]
+  asksSender: boolean
   coverage: WorkspaceCoverage
   at: Date | null
   accepted: string[]
@@ -1073,6 +1112,12 @@ interface Sendable {
 /** Story 705: a part's states that ask nothing more of anyone. */
 /** The parts no one approved, which let past nothing the workflow holds. */
 const PASSED_BY: ReadonlySet<string> = new Set(['skipped', 'not-approved'])
+
+const MARKED = {
+  accepted: { action: 'Accepted', says: 'Accepted' },
+  rejected: { action: 'Rejected', says: 'Rejected' },
+  none: { action: 'Unmarked', says: 'Took the mark off' },
+} as const
 
 const PART_DONE: ReadonlySet<string> = new Set(['approved', 'skipped', 'not-approved'])
 
@@ -1335,7 +1380,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         publish: approved && !found?.release && options.mayMerge?.(principal, found) === true,
         reopen: approved && !principal.ci && worksIn(found, principal),
       },
-      marks: marks.map((m) => {
+      marks: ofItems(marks).map((m) => {
         const workflow = parts.find((p) => p.workflow.alias === m.workflow)?.workflow
         const stage = workflow?.stages.find((st) => st.alias === m.stage)
         return {
@@ -1349,6 +1394,45 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         }
       }),
     }
+  }
+
+  const ofItems = (marks: readonly WorkspaceMark[]) => marks.filter((m) => m.itemKind !== LOSS_MARK)
+
+  /**
+   * Story 842: what a request must have accepted, as it stands now: all its publish loses, but for
+   * the pages deleted under a workflow asked, which that workflow's approval decides.
+   */
+  async function weigh(
+    workspace: Workspace,
+    coverage: WorkspaceCoverage,
+    asked: Iterable<string>,
+  ): Promise<{ all: WeighedLoss[]; listed: WeighedLoss[]; deleted: ReadonlySet<string> }> {
+    const all = (await options.losses?.(workspace)) ?? []
+    const deleted = deletedUnder(coverage, new Set(asked))
+    return { all, listed: all.filter((l) => !l.deletes || !deleted.has(l.deletes)), deleted }
+  }
+
+  /** The workflows of a request's parts that decide what they cover: all but those skipped. */
+  const askedOf = (parts: readonly RequestView[]) =>
+    parts.filter((p) => p.state !== 'skipped').map((p) => p.workflow.alias)
+
+  /** What a request must have accepted, with who has, read by one person. */
+  async function statesOf(
+    request: Pick<WorkspaceRequest, 'sentBy' | 'sentAt' | 'accepted'>,
+    listed: readonly WeighedLoss[],
+    marks: readonly WorkspaceMark[],
+    mine: (mark: WorkspaceMark) => boolean = () => false,
+  ): Promise<LossShown[]> {
+    if (listed.length === 0) return []
+    const people = await names([request.sentBy, ...marks.map((m) => m.markedBy)])
+    const person = (key: string) => ({ key, name: people.get(normaliseUuid(key)) ?? key })
+    return lossStates(listed, {
+      marks,
+      accepted: request.accepted,
+      sent: { by: person(request.sentBy), at: request.sentAt.toISOString() },
+      person,
+      mine,
+    })
   }
 
   /** Story 697: where its approvals stand, its items as its merge has them now. */
@@ -1373,10 +1457,15 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       every.length > 0
         ? ((await options.places?.(workspace, [...new Set(every.map((i) => i.key))])) ?? new Map())
         : new Map<string, string[]>()
+    const toAccept =
+      coverage && workspace.state === 'open'
+        ? await statesOf(request, (await weigh(workspace, coverage, askedOf(parts))).listed, marks)
+        : []
     return standingOf({
       parts,
-      marks,
+      marks: ofItems(marks),
       coverage,
+      toAccept,
       places,
       person: (key) => ({ key, name: people.get(normaliseUuid(key)) ?? key }),
     })
@@ -1428,20 +1517,81 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
 
   /**
    * Story 666: a rejection at a stage refuses its approval, whoever made it; each part with
-   * the stage approved, or the first this person may approve.
+   * the stage approved, or the first this person may approve. Story 842: so does anything its
+   * publish loses that nobody has accepted as it is now; what `accept` names is accepted first.
    */
-  async function refuseRejected(
+  async function refuseUndecided(
+    principal: Principal,
+    request: WorkspaceRequest,
     workspace: Workspace,
+    parts: readonly RequestView[],
     approving: ReadonlyArray<readonly [RequestView, string | undefined]>,
+    accept: readonly string[] = [],
   ): Promise<void> {
-    const all = await new WorkspaceMarkRepository(db).forWorkspace(workspace.id)
-    const marks = approving.flatMap(([part, stage]) =>
-      marksAt(all, part.workflow.alias, [stage ?? part.can.approve[0] ?? '']),
+    const stages = approving.map(
+      ([part, stage]) => [part.workflow.alias, stage ?? part.can.approve[0] ?? ''] as const,
     )
-    if (!marks.some((m) => m.mark === 'rejected')) return
     const coverage = await workspaceCoverage(db, workspace, await options.preview(workspace))
-    const rejected = rejectedNow(marks, coverage).size
+    const { listed } = await weigh(workspace, coverage, askedOf(parts))
+    if (accept.length > 0) {
+      const named = listed.filter((l) => accept.includes(l.id) || accept.includes(l.kind))
+      const none = accept.find((a) => !listed.some((l) => l.id === a || l.kind === a))
+      if (none !== undefined)
+        throw new RequestRefused(`Nothing called "${none}" is to be accepted.`, 404)
+      await markLosses(principal, request, workspace, named, stages, 'accepted', null)
+    }
+    const all = await new WorkspaceMarkRepository(db).forWorkspace(workspace.id)
+    const at = (m: WorkspaceMark) =>
+      stages.some(([workflow, stage]) => m.workflow === workflow && m.stage === stage)
+    const states = await statesOf(request, listed, all, at)
+    const rejected =
+      rejectedNow(ofItems(all).filter(at), coverage).size +
+      states.filter((l) => l.mine === 'rejected').length
     if (rejected > 0) throw new ApprovalRefused(rejectedWords(rejected), 409)
+    const left = states.filter((l) => !l.accepted)
+    if (left.length > 0)
+      throw new RequestRefused(toAcceptWords(left.length), 409, left.map(acceptLine))
+  }
+
+  /** Story 842: losses marked at these stages, or their marks taken away. */
+  async function markLosses(
+    principal: Principal,
+    request: WorkspaceRequest,
+    workspace: Workspace,
+    losses: readonly WeighedLoss[],
+    stages: ReadonlyArray<readonly [workflow: string, stage: string]>,
+    mark: 'accepted' | 'rejected' | null,
+    note: string | null,
+  ): Promise<void> {
+    const marks = new WorkspaceMarkRepository(db)
+    for (const loss of losses) {
+      for (const [workflow, stage] of stages)
+        await marks.set(
+          {
+            workspaceId: workspace.id,
+            workflow,
+            stage,
+            itemKind: LOSS_MARK,
+            itemKey: lossKey(loss.id),
+          },
+          mark
+            ? {
+                itemName: loss.title.slice(0, 255),
+                mark,
+                note,
+                version: loss.version,
+                requestId: request.id,
+                markedBy: principal.id,
+              }
+            : null,
+        )
+      await audit(
+        principal,
+        MARKED[mark ?? 'none'].action,
+        workspace,
+        `${MARKED[mark ?? 'none'].says} "${loss.title}"${mark && loss.loses ? `: ${loss.loses}` : ''}${note ? `: ${note}` : ''}`,
+      )
+    }
   }
 
   /** Story 666: a waiting request as its approvers decide it, each workflow's items grouped. */
@@ -1455,7 +1605,15 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       throw new ApprovalRefused(SAID.mayNotSee, 403)
     const shown = await view(principal, request, workspace)
     if (!requestOpen(request) || workspace.state !== 'open')
-      return { ...shown, groups: [], uncovered: [], rejected: 0, mayLook: false }
+      return {
+        ...shown,
+        groups: [],
+        uncovered: [],
+        toAccept: [],
+        stillToAccept: 0,
+        rejected: 0,
+        mayLook: false,
+      }
     const coverage = await workspaceCoverage(db, workspace, await options.preview(workspace))
     const marks = await new WorkspaceMarkRepository(db).forWorkspace(workspace.id)
     const people = await names(marks.map((m) => m.markedBy))
@@ -1513,11 +1671,17 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       ...coverage.uncovered,
       ...every.filter((i) => onlyOthers.has(i.key) && !coveredHere.has(i.key)),
     ].filter((item, at, all) => all.findIndex((o) => o.key === item.key) === at)
+    const { listed } = await weigh(workspace, coverage, askedOf(parts))
+    const toAccept = await statesOf(request, listed, marks, (m) =>
+      parts.some((p) => p.workflow.alias === m.workflow && decidable(p).includes(m.stage)),
+    )
     return {
       ...shown,
       groups,
       uncovered: uncovered.map((item) => row(item, [])),
-      rejected,
+      toAccept,
+      stillToAccept: toAccept.filter((l) => !l.accepted).length,
+      rejected: rejected + toAccept.filter((l) => l.mine === 'rejected').length,
       mayLook: true,
     }
   }
@@ -1737,6 +1901,21 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       )
   }
 
+  /** Story 842: what its approvers accepted, and the pages they let go, kept with a request approved. */
+  async function keepAccepted(
+    principal: Principal,
+    asked: WorkspaceRequest,
+    workspace: Workspace,
+  ): Promise<void> {
+    const request = (await records().byId(asked.id)) ?? asked
+    const parts = await engine().ofWorkspace(principal, request.id)
+    const coverage = await workspaceCoverage(db, workspace, await options.preview(workspace))
+    const { all, deleted } = await weigh(workspace, coverage, askedOf(parts))
+    if (all.length === 0) return
+    const marks = await new WorkspaceMarkRepository(db).forWorkspace(workspace.id)
+    await records().setAccepted(request.id, agreedByAll(all, request.accepted, marks, deleted))
+  }
+
   /**
    * Its last approval given: merged; scheduled as its sender for the time it was sent with (story
    * 788); or, story 787, approved and waiting where it is held or its time has passed, with its
@@ -1748,6 +1927,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
     workspace: Workspace,
     about?: WorkspaceApprovalAbout,
   ): Promise<void> {
+    await keepAccepted(principal, asked, workspace)
     const request = (await records().byId(asked.id)) ?? asked
     // Story 790: one in a release waits for the rest of it, whatever time it was sent with.
     const release = await releaseOf(workspace.id)
@@ -1927,7 +2107,13 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
     const sender = await senderOf(request.sentBy)
     if (!sender) return
     const skipped = parts.filter((p) => p.state === 'skipped').map((p) => p.workflow.alias)
-    await options.rehearse(workspace, sender, request.accepted, skipped)
+    const losses = (await options.losses?.(workspace)) ?? []
+    await options.rehearse(
+      workspace,
+      sender,
+      [...request.accepted, ...losses.map((l) => l.id)],
+      skipped,
+    )
   }
 
   /** What sending a workspace meets before anything is written, refused as sending is. */
@@ -2019,15 +2205,37 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         `${nobody.map(nobodyWords).join(' ')} Ask an administrator to add someone who can approve, or to change the workflow.`,
         409,
       )
-    const accepted = [...(asked.accept ?? [])]
-    const tryOut = () => options.rehearse(workspace, principal, accepted, skipped)
+    // Story 842: its approvers accept what it loses, so only what nobody can accept refuses it.
+    const named = [...(asked.accept ?? [])]
+    const asking = askedOf.map((w) => w.workflow)
+    const { all, listed } = await weigh(
+      workspace,
+      coverage,
+      asking.map((w) => w.alias),
+    )
+    const asksSender = asking.length === 0 || (await engine().approvedAsSent(principal, asking))
+    const toAccept = await statesOf(
+      { sentBy: principal.id, sentAt: new Date(), accepted: named },
+      listed,
+      await new WorkspaceMarkRepository(db).forWorkspace(workspace.id),
+    )
+    const left = listed.filter((l) => !acceptedWith(l, named))
+    const listing = { toAccept, asksSender }
+    const tryOut = () =>
+      options.rehearse(workspace, principal, [...named, ...all.map((l) => l.id)], skipped)
     // Story 789: asked of what is scheduled at the last approval, which this is with none to give.
     const rehearsed = await (askedOf.length === 0 && !at ? tryOut() : goingAhead(tryOut))
     if (rehearsed.refusals.length > 0)
-      throw new RequestRefused(SAID.sendRefused, 403, rehearsed.refusals)
+      throw Object.assign(new RequestRefused(SAID.sendRefused, 403, rehearsed.refusals), listing)
     if (rehearsed.blockers.length > 0)
-      throw new RequestRefused(SAID.sendBlocked, 409, rehearsed.blockers)
-    return { coverage, at, accepted, skipped, skips }
+      throw Object.assign(new RequestRefused(SAID.sendBlocked, 409, rehearsed.blockers), listing)
+    // Nobody else is asked, so whoever sends it is.
+    if (asksSender && left.length > 0)
+      throw Object.assign(
+        new RequestRefused(toAcceptWords(left.length), 409, left.map(acceptLine)),
+        { ...listing, stillToAccept: left.length },
+      )
+    return { ...listing, coverage, at, accepted: agreedNow(all, named), skipped, skips }
   }
 
   return {
@@ -2044,9 +2252,9 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       principal: Principal,
       workspace: Workspace,
       asked: SendAsked,
-    ): Promise<{ workflows: AskedWorkflow[] }> {
-      const { coverage, skips } = await sendable(principal, workspace, asked)
-      return { workflows: whoIsAsked(coverage, skips) }
+    ): Promise<{ workflows: AskedWorkflow[]; toAccept: LossShown[]; asksSender: boolean }> {
+      const { coverage, skips, toAccept, asksSender } = await sendable(principal, workspace, asked)
+      return { workflows: whoIsAsked(coverage, skips), toAccept, asksSender }
     },
 
     /**
@@ -2169,7 +2377,21 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
           ...coverage.workflows.map((w) => w.workflow.alias).filter((a) => !approved.has(a)),
         ]),
       ]
-      const accepted = [...new Set([...(waiting?.accepted ?? []), ...(asked.accept ?? [])])]
+      // Story 842: what its approvers accepted stands; the rest is for whoever goes past them.
+      const { all, deleted } = await weigh(
+        workspace,
+        coverage,
+        asked.turningOff && waiting ? askedOf(parts) : approved,
+      )
+      const accepted = acceptedAgain(
+        agreedByAll(
+          all,
+          waiting?.accepted ?? [],
+          waiting ? await new WorkspaceMarkRepository(db).forWorkspace(workspace.id) : [],
+          deleted,
+        ),
+        asked.accept ?? [],
+      )
       const rehearsed = await options.rehearse(workspace, principal, accepted, unapproved)
       if (rehearsed.refusals.length > 0)
         throw new RequestRefused(SAID.sendRefused, 403, rehearsed.refusals)
@@ -2178,7 +2400,12 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       const names = passedOver.map((w) => w.name)
       if (asked.rehearse) return { workflows: names, request: null }
       if (waiting && stuck) {
-        await mergeApproved(principal, waiting, workspace)
+        await keepAccepted(principal, waiting, workspace)
+        await mergeApproved(
+          principal,
+          (await records().byId(waiting.id)) as WorkspaceRequest,
+          workspace,
+        )
         return {
           workflows: [],
           request: await view(principal, (await records().byId(waiting.id)) as WorkspaceRequest),
@@ -2553,6 +2780,13 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       if (await releaseOf(workspace.id)) {
         // Story 790: in a release it is not published alone: it goes on, and waits with the rest.
         if (!waiting) return 'left'
+        const coverage = await workspaceCoverage(db, workspace, await options.preview(workspace))
+        const every = await engine().ofWorkspace(principal, waiting.id)
+        const { listed: losses } = await weigh(workspace, coverage, askedOf(every))
+        const marks = await new WorkspaceMarkRepository(db).forWorkspace(workspace.id)
+        const left = (await statesOf(waiting, losses, marks)).filter((l) => !l.accepted)
+        if (left.length > 0)
+          throw new RequestRefused(toAcceptWords(left.length), 409, left.map(acceptLine))
         if (asked.rehearse) return 'carried-on'
         const passed = await underLock(waiting.id, async (tx) => {
           const repo = new ApprovalRepository(tx)
@@ -2829,7 +3063,14 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       principal: Principal,
       workspace: Workspace,
       verb: 'approve' | 'send-back',
-      asked: { workflow?: string; stage?: string; note?: string; hold?: boolean },
+      asked: {
+        workflow?: string
+        stage?: string
+        note?: string
+        hold?: boolean
+        /** Story 842: what it loses that approving accepts, by id or kind. */
+        accept?: readonly string[]
+      },
     ): Promise<WorkspaceRequestView> {
       const request = await waitingOf(workspace)
       const parts = await engine().ofWorkspace(principal, request.id)
@@ -2858,7 +3099,14 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       const part = named[0]
       if (!part || !may(part)) throw new ApprovalRefused(SAID.noStage, 403)
       if (verb === 'approve') {
-        await refuseRejected(workspace, [[part, asked.stage]])
+        await refuseUndecided(
+          principal,
+          request,
+          workspace,
+          parts,
+          [[part, asked.stage]],
+          asked.accept,
+        )
         if (!asked.hold) await askOfScheduled(principal, request, workspace, parts, [part])
       }
       const about = await aboutOf(principal, request, workspace)
@@ -2919,6 +3167,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       verb: 'approve' | 'send-back',
       note?: string,
       hold = false,
+      accept: readonly string[] = [],
     ): Promise<WorkspaceRequestView> {
       const request = await waitingOf(workspace)
       const parts = await engine().ofWorkspace(principal, request.id)
@@ -2929,9 +3178,13 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       )
       if (mine.length === 0) throw new ApprovalRefused(SAID.noStage, 403)
       if (verb === 'approve')
-        await refuseRejected(
+        await refuseUndecided(
+          principal,
+          request,
           workspace,
+          parts,
           mine.map((part) => [part, undefined] as const),
+          accept,
         )
       if (verb === 'approve' && !hold)
         await askOfScheduled(principal, request, workspace, parts, mine)
@@ -2975,6 +3228,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       if (mine.length === 0) throw new ApprovalRefused(SAID.notYours, 403)
       const coverage = await workspaceCoverage(db, workspace, await options.preview(workspace))
       const ref = asked.item.trim()
+      const { listed: losses } = await weigh(workspace, coverage, askedOf(parts))
       const named = (item: CoveredItem) =>
         item.key === normaliseUuid(ref) ||
         item.key === ref ||
@@ -2984,6 +3238,28 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
           .filter(named)
           .map((item) => ({ part, item })),
       )
+      // Story 842: something its publish loses, by its id, its kind or its title, which any approver marks.
+      const lost = losses.filter((l) => l.id === ref)
+      if (lost.length === 0 && found.length === 0)
+        lost.push(
+          ...losses.filter((l) => l.kind === ref || l.title.toLowerCase() === ref.toLowerCase()),
+        )
+      if (lost.length > 1)
+        throw new ApprovalRefused(
+          `More than one thing to accept is called "${ref}": give ${listed(lost.map((l) => `"${l.id}"`))}.`,
+          400,
+        )
+      if (lost.length === 1) {
+        const at = mine.flatMap((part) =>
+          (asked.stage ? decidable(part).filter((s) => s === asked.stage) : decidable(part)).map(
+            (stage) => [part.workflow.alias, stage] as const,
+          ),
+        )
+        if (at.length === 0) throw new ApprovalRefused(SAID.noStage, 403)
+        const why = asked.mark === 'rejected' ? asked.note?.trim() || null : null
+        await markLosses(principal, request, workspace, lost, at, asked.mark, why)
+        return inFull(principal, request, workspace)
+      }
       if (found.length === 0) {
         const anywhere = [
           ...coverage.workflows.flatMap((w) => w.items),
@@ -3118,6 +3394,21 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       const request = await records().openFor(workspace.id)
       if (!request) throw new ApprovalRefused(SAID.notWaiting, 409)
       return inFull(principal, request, workspace)
+    },
+
+    /** Story 842: the pages one loss of a request takes something from, as this person may read them. */
+    async losing(
+      principal: Principal,
+      workspace: Workspace,
+      asked: { item: string; skip?: number; take?: number },
+    ): Promise<LosingPagesShown> {
+      const request = await records().openFor(workspace.id)
+      if (!request) throw new ApprovalRefused(SAID.notWaiting, 409)
+      if (!(await mayRead(principal, request, workspace)))
+        throw new ApprovalRefused(SAID.mayNotSee, 403)
+      const pages = await options.losing?.(workspace, asked.item)
+      if (!pages) throw new ApprovalRefused('There are no pages to list for that.', 404)
+      return losingPagesFor(db, principal, pages, asked)
     },
 
     /** Story 666: the workspace a request is of, by the request's key. */

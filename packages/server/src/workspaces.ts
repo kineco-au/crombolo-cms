@@ -31,6 +31,7 @@ import {
   type MergePlan,
   mergeBlockers,
   type ScheduledConflict,
+  schedulesChanged,
   type WorkspaceMergeOutcome,
 } from '@crombolo/content'
 import {
@@ -106,6 +107,7 @@ import { kindCounts, kindsOf, listedRecord } from './scratch-listed.ts'
 import { originOf } from './seo.ts'
 import type { SharedCheckResult } from './shared-check.ts'
 import { mayDraftInMain, type Told, withoutApprovalRefused } from './without-approval.ts'
+import { agreedNow, lossesOf, shownLoss } from './workspace-acceptance.ts'
 import { approverIn, inAWorkflow } from './workspace-approvers.ts'
 import {
   type PageResult,
@@ -136,6 +138,7 @@ import {
   WORKSPACE_HEADER,
   workspaceHeaderOf,
 } from './workspace-header.ts'
+import { losingAsked, losingPagesFor } from './workspace-loss-pages.ts'
 import { fileName, markedIn, workspaceMarks } from './workspace-marks.ts'
 import { nowLivePages } from './workspace-now-live.ts'
 import {
@@ -1732,6 +1735,8 @@ export function createWorkspacesApi(
       if (!merging) throw new Error('Publishing is not available here.')
       return merging.preview(one)
     },
+    losing: async (one, id) => options.merge?.().pagesOf?.(one, id),
+    losses: async (one) => (await options.merge?.().losses?.(one)) ?? [],
     clashesAt: (one, at, principal) => goLive.inTheWayAt(one, at, principal),
     rehearse: (one, principal, accepted, skipped, approvedBy) =>
       checkedMerge(one, principal, {
@@ -1796,6 +1801,13 @@ export function createWorkspacesApi(
     return merging
   }
 
+  /** What was accepted of a workspace, as a time keeps it: each draft and each loss as it is now. */
+  const agreed = async (one: Workspace, accepted: readonly string[]) => {
+    const merging = mergingHere()
+    const named = draftsNamed(await merging.preview(one), accepted)
+    return merging.losses ? agreedNow(await merging.losses(one), named) : named
+  }
+
   /** The workflows covering a workspace now. */
   const coveringNow = async (one: Workspace) => {
     if (one.stagedAsCame) return []
@@ -1832,7 +1844,7 @@ export function createWorkspacesApi(
         ...((await merging.waiting?.(one)) ?? []),
       ]
     },
-    named: async (one, accepted) => draftsNamed(await mergingHere().preview(one), accepted),
+    named: async (one, accepted) => agreed(one, accepted),
     // Story 789: only tried out here: what it is in the way of is looked at by its time.
     rehearse: (one, principal, accepted, approval) =>
       goingAhead(() =>
@@ -1951,6 +1963,7 @@ export function createWorkspacesApi(
     rightsRefusals: (one, principal) => approvedRefusals(mergingHere(), one, principal, {}),
     covering: (one) => coveringNow(one),
     mayNotChange,
+    agreed: (one, accepted) => agreed(one, accepted),
     heldBack: async (one) => {
       if ((await new WorkspaceFileRepository(db).leftBehind(one.id)).length > 0)
         return LEFT_BEHIND.detail
@@ -2140,6 +2153,12 @@ export function createWorkspacesApi(
     return json(
       {
         message: error.message,
+        ...(error instanceof ApprovalRefused && 'toAccept' in error
+          ? {
+              toAccept: error.toAccept,
+              asksSender: (error as { asksSender?: boolean }).asksSender === true,
+            }
+          : {}),
         ...(error instanceof RequestRefused && error.items.length > 0
           ? { blockers: error.items }
           : {}),
@@ -4464,6 +4483,12 @@ export function createWorkspacesApi(
                   items: files.items,
                 }
               : { writes: [], conflicts: [], problems: [], class: 'none', items: [] },
+            // Story 842: all of it that is accepted as it is published, in the words it is asked in.
+            toAccept: lossesOf(
+              plan,
+              files?.items ?? [],
+              await schedulesChanged(db, { nodeState: options.nodeState }, found.id),
+            ).map(shownLoss),
             mayPublish:
               (mayMerge(found, principal, mayApply) && !covered) ||
               mayMergeApproved(found, principal, mayApply),
@@ -4493,6 +4518,18 @@ export function createWorkspacesApi(
         return found.approvedAt
           ? mergeApproved(found, principal, asked)
           : mergeNow(merging, [found], principal, asked, client)
+      }),
+    ),
+    // Story 842: the pages one of those takes something from: `?item=<id>&skip=&take=`.
+    read(
+      ':key/losing',
+      inOne(async ({ request, principal }, { found }) => {
+        const asked = losingAsked(new URL(request.url))
+        if (typeof asked === 'string') return refused(asked, 400)
+        const pages = await options.merge?.().pagesOf?.(found, asked.item)
+        return pages
+          ? json(await losingPagesFor(db, principal, pages, asked))
+          : refused('There are no pages to list for that.', 404)
       }),
     ),
     // Story 793: how a page or Library item stands in it: live, down, or made there.

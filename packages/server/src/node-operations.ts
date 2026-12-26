@@ -20,6 +20,7 @@ import {
   type EventSink,
   findingsFor,
   type ItemCheck,
+  type LossCounts,
   type MediaOperations,
   type MergeFinding,
   type MergePlan,
@@ -29,6 +30,7 @@ import {
   previewWorkspaceMerge,
   runWorkspaceMerge,
   SILENT,
+  schedulesChanged,
   userActor,
   type WorkspaceFileMerging,
   type WorkspaceMergeOutcome,
@@ -82,7 +84,9 @@ import {
 } from './translation.ts'
 import type { WebhookService } from './webhooks.ts'
 import { mayDraftInMain } from './without-approval.ts'
+import { countsOf, lossesOf, type WeighedLoss } from './workspace-acceptance.ts'
 import { type ConflictWatch, createConflictWatch } from './workspace-conflicts.ts'
+import { type LosingPages, losingPages } from './workspace-loss-pages.ts'
 import {
   coveredInMain,
   mergeOnlyInMain,
@@ -127,6 +131,10 @@ export interface NodeOperations {
 /** A workspace's merge: what it would do, and doing it, as the person merging. */
 export interface WorkspaceMerging {
   preview(workspace: Workspace, principal?: Principal): Promise<MergePlan>
+  /** Story 842: what publishing it asks to be accepted. */
+  losses?(workspace: Workspace): Promise<WeighedLoss[]>
+  /** Story 842: the pages of one of those, by its id; undefined for one that names none. */
+  pagesOf?(workspace: Workspace, id: string): Promise<LosingPages | undefined>
   /** Story 462: why a staged workspace waits: the extension versions its changes name, not run here. */
   waiting?(workspace: Workspace): Promise<string[]>
   /** One workspace, or several as one. */
@@ -457,6 +465,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
             id: i.id,
             kind: i.kind,
             says: `${i.says} Accept "${i.id}" or "${i.kind}" to go ahead.`,
+            ...(countsOf(i) ? { counts: countsOf(i) as LossCounts } : {}),
           })),
         ready: planned,
       }
@@ -577,6 +586,18 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     async preview(workspace, principal) {
       const { plan, found } = await planned(workspace)
       return saidTo({ ...plan, findings: [...plan.findings, ...found] }, principal)
+    },
+    async losses(workspace) {
+      const { plan, found } = await planned(workspace)
+      return lossesOf(
+        { ...plan, findings: [...plan.findings, ...found] },
+        (await workspaceSchema?.plan(workspace.id))?.items ?? [],
+        await schedulesChanged(db, repository, workspace.id),
+      )
+    },
+    async pagesOf(workspace, id) {
+      const items = (await workspaceSchema?.plan(workspace.id))?.items ?? []
+      return losingPages(db, items, id, workspace.id)
     },
     async waiting(workspace) {
       const staged = workspace.stagedChanges ?? []

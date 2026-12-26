@@ -226,6 +226,8 @@ export interface ReleasesOptions {
     principal: Principal,
     conflict: Pick<ScheduledConflict, 'kind' | 'key' | 'field' | 'name'>,
   ): Promise<string | undefined>
+  /** Story 842: what was accepted for one, as its time keeps it: no more than it loses now. */
+  agreed(workspace: Workspace, accepted: readonly string[]): Promise<string[]>
   /** Why a workspace can't be published at all as it stands: files left behind, a locked site. */
   heldBack(workspace: Workspace): Promise<string | undefined>
   /** All of them in one publish, or tried out. */
@@ -1808,6 +1810,9 @@ export function createReleases(options: ReleasesOptions) {
         principal,
       )
       if (asks.rehearse) return { outcome }
+      const agreed = new Map<number, string[]>()
+      for (const { workspace, approval } of ready)
+        if (!approval) agreed.set(workspace.id, await options.agreed(workspace, accepted))
       // Settled, an approved one is not what was approved.
       const again = ready.filter((r) => r.approval && clashes.settled.has(r.workspace.id))
       if (again.length > 0) {
@@ -1848,7 +1853,9 @@ export function createReleases(options: ReleasesOptions) {
           await times(tx).set(workspace.id, {
             ...time,
             holds: holds.get(workspace.id) as string,
-            accepted: (approval ? approval.accepted : accepted).filter((a) => !namesDraft(a)),
+            accepted: (approval?.accepted ?? agreed.get(workspace.id) ?? []).filter(
+              (a) => !namesDraft(a),
+            ),
             main: main.get(workspace.id) as Awaited<ReturnType<typeof mainThen>>,
           })
           await times(tx).answer(workspace.id, clashes.answers.get(workspace.id) ?? [])

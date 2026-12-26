@@ -447,6 +447,46 @@ export function fieldWords(field: string): string {
   return where ? `${alias} (${where})` : String(alias)
 }
 
+/** How many items a loss takes something from, by kind. */
+export interface LossCounts {
+  pages: number
+  media: number
+  members: number
+  libraryItems: number
+}
+
+/** Story 842: what an agreement to a loss was to: "p12.m0.u0.l0". Pure. */
+export const lossVersion = (n: LossCounts): string =>
+  `p${n.pages}.m${n.media}.u${n.members}.l${n.libraryItems}`
+
+const countsIn = (version: string): number[] | undefined =>
+  /^p(\d+)\.m(\d+)\.u(\d+)\.l(\d+)$/.exec(version)?.slice(1).map(Number)
+
+/** Whether no more is lost of any kind now than at a version agreed to; undefined where either is not counted. Pure. */
+export function lossWithin(now: string, agreed: string): boolean | undefined {
+  const [a, b] = [countsIn(now), countsIn(agreed)]
+  return a && b ? a.every((n, at) => n <= (b[at] as number)) : undefined
+}
+
+/**
+ * Story 842: whether a loss was accepted: by its id or kind, whatever it takes, or as it was
+ * counted then (`<id>@p12.m0.u0.l0`), while it takes no more. Pure.
+ */
+export function lossAccepted(
+  loss: { id: string; kind: string; counts?: LossCounts | undefined },
+  accepted: readonly string[],
+): boolean {
+  if (accepted.includes(loss.id) || accepted.includes(loss.kind)) return true
+  const agreed = accepted.flatMap((a) =>
+    a.startsWith(`${loss.id}@`) && countsIn(a.slice(loss.id.length + 1))
+      ? [a.slice(loss.id.length + 1)]
+      : [],
+  )
+  if (agreed.length === 0) return false
+  const { counts } = loss
+  return counts === undefined || agreed.some((a) => lossWithin(lossVersion(counts), a))
+}
+
 /** Main's unpublished changes to a page that publishing a workspace publishes too. */
 export const SHARED_DRAFT = 'publishes-shared-draft'
 
@@ -464,7 +504,7 @@ export const namesDraft = (accepted: string): boolean =>
   accepted.startsWith(`${SHARED_DRAFT}:`) && accepted.includes('@')
 
 /** Whether a finding was accepted, by its id or its kind; a draft of Main's only as it was agreed to. */
-function acceptedIn(plan: MergePlan, f: MergeFinding, accepted: readonly string[]): boolean {
+export function acceptedIn(plan: MergePlan, f: MergeFinding, accepted: readonly string[]): boolean {
   if (f.key !== null && f.id.startsWith(`${SHARED_DRAFT}:`)) {
     const named = agreementsTo(f.key, accepted)
     const page = plan.pages.find((p) => normaliseUuid(p.page.key) === normaliseUuid(f.key ?? ''))
