@@ -240,8 +240,9 @@ point at `docs/stories/`.
 - **What was made in a workspace is moved and deleted there (891).** A picture, a media folder or a page made in a workspace couldn't
   be deleted there, nor media moved or put in the recycle bin. Each now works for whoever may do it to Main's, in the back office and
   with `crombolo media move` and `delete` with `--workspace`, here and with `--profile`, and changes nothing in Main or another
-  workspace. An item made there and deleted leaves nothing to publish; its file goes with it unless something else uses it. No migration.
-  `docs/workspaces.md`, "Media and the Library".
+  workspace. An item made there and deleted leaves nothing to publish; its file goes with it unless something else uses it. *Used by*, and
+  what is said before something in use is deleted, count what the workspace uses it in. *Used by* for a page or media item you may not
+  open is refused, as opening it is. No migration. `docs/workspaces.md`, "Media and the Library".
 
 - **Everything a workspace offers works there, for every type (892).** Each act was tried on what a workspace made, on what Main has
   and on what the workspace changed, and what failed is put right. No migration. `docs/workspaces.md`, "Every operation is tried".

@@ -278,6 +278,10 @@ wrote it.
 - **What is in use is not deleted there,** 409, as in Main: a type while the workspace holds an item of it,
   its own or Main's, leaving out those it deletes too; a data type while a type there names it (story `892`).
   What uses a data type, what a type composes and where it may go are read there as well.
+- **What uses an item is asked there too** (story `891`): *Used by*, and what is said before a page, media
+  item or Library item is binned or deleted, name the pages and items the workspace made or changed, as it
+  has them, and Main's it left alone; not one it deletes or moves elsewhere, and none of another workspace's
+  (`ReferenceRepository` given `{ workspace }`). An item someone may not open doesn't say what uses it.
 - **A data type a workspace deleted leaves Main** at the publish. Its row stays where a property already
   removed names it, as that property's kept values are read by it.
 - **A Main delete of a type or data type an open workspace changed** is refused, 409,

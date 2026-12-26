@@ -80,6 +80,21 @@ describe(`what uses an item in a workspace (${dialectUnderTest})`, () => {
     expect(await inUse(key)).toEqual([key])
   })
 
+  test('a page deleted or binned there is not', async () => {
+    const here = await s.opened()
+    const { key } = await pictureOf(s, 'untouched', here)
+    for (const [method, path] of [
+      ['DELETE', ''],
+      ['PUT', '/move-to-recycle-bin'],
+    ] as const) {
+      const one = await page(s.fresh('Main’s'), key)
+      expect(await inUse(key, here)).toEqual([key])
+      await s.ok(method, `/document/${one}${path}`, undefined, here)
+      expect(await users(key, here)).toEqual([])
+      await s.ok('DELETE', `/document/${one}`)
+    }
+  })
+
   test('another workspace’s page is not', async () => {
     const [here, other] = [await s.opened(), await s.opened()]
     const { key } = await pictureOf(s, 'untouched', here)
@@ -102,5 +117,11 @@ describe(`what uses an item in a workspace (${dialectUnderTest})`, () => {
     expect(await below()).toEqual([])
     await page(s.fresh('Links'), leaf, here)
     expect(await below()).toEqual([leaf])
+    const home = await s.make('document', s.fresh('Moved in'))
+    await page(s.fresh('Links'), home, here)
+    await s.ok('PUT', `/document/${home}/move`, { target: { id: branch } }, here)
+    expect((await below()).sort()).toEqual([leaf, home].sort())
+    await s.ok('PUT', `/document/${leaf}/move`, { target: null }, here)
+    expect(await below()).toEqual([home])
   })
 })

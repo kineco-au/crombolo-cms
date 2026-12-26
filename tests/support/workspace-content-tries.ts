@@ -640,6 +640,47 @@ export const pictureOf = async (s: OperationsSite, origin: Origin, workspace: st
   return one
 }
 
+/** Story 891: what uses it there, said before it goes; a page holding its key in its text uses it. */
+const used = (kind: 'document' | 'media' | 'element', T: string): Try => ({
+  operations: [
+    `Get${T}ByIdReferencedBy`,
+    `Get${T}AreReferenced`,
+    `Get${T}${kind === 'element' ? 'Folder' : ''}ByIdReferencedDescendants`,
+  ],
+  says: 'is said to be used by a page made there, and by no other workspace’s',
+  async run(s, origin) {
+    const t = await two(s, kind)
+    const folder =
+      kind === 'element'
+        ? s.keyOf(
+            await s.ok('POST', '/element/folder', {
+              id: crypto.randomUUID(),
+              name: s.fresh('Folder'),
+              parent: null,
+            }),
+          )
+        : await s.item(kind, 'untouched', t.here)
+    const key = await s.item(kind, origin, t.here, folder)
+    const uses = async (workspace: string) => {
+      const items = async (path: string) =>
+        (
+          await s.read<{ items: Array<{ id: string }> }>(`/${kind}${path}skip=0&take=20`, workspace)
+        ).items.map((i) => i.id)
+      return {
+        by: await items(`/${key}/referenced-by?`),
+        used: await items(`/are-referenced?id=${key}&`),
+        below: await items(
+          `${kind === 'element' ? '/folder' : ''}/${folder}/referenced-descendants?`,
+        ),
+      }
+    }
+    await s.make('document', key, null, t.other)
+    expect(await uses(t.here)).toEqual({ by: [], used: [], below: [] })
+    const page = await s.make('document', key, null, t.here)
+    expect(await uses(t.here)).toEqual({ by: [page], used: [key], below: [key] })
+  },
+})
+
 const MEDIA: Try[] = [
   ...shared('media', 'Media'),
   ...removals('media', [
@@ -862,8 +903,8 @@ const BLUEPRINTS: Try[] = [
 ]
 
 export const CONTENT_TRIES = {
-  pages: PAGES,
-  media: MEDIA,
-  library: LIBRARY,
+  pages: [...PAGES, used('document', 'Document')],
+  media: [...MEDIA, used('media', 'Media')],
+  library: [...LIBRARY, used('element', 'Element')],
   blueprints: BLUEPRINTS,
 }

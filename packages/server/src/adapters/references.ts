@@ -62,7 +62,7 @@ const withheld = (id: string) => ({
 })
 
 export function createReferencePort(db: Db): ReferencePort {
-  const references = new ReferenceRepository(db)
+  const references = () => new ReferenceRepository(db, { workspace: currentWorkspace()?.id })
   const shown = async (
     found: (skip: number, take: number) => Promise<{ total: number; items: ReferencingNode[] }>,
     paging: { skip: number; take: number },
@@ -84,22 +84,22 @@ export function createReferencePort(db: Db): ReferencePort {
   return {
     recycleBinReferencedBy: (area, paging, person) =>
       shown(
-        (skip, take) => references.referencingRecycleBin(binTypes[area], skip, take),
+        (skip, take) => references().referencingRecycleBin(binTypes[area], skip, take),
         paging,
         person,
       ),
     referencedBy: (key, paging, person) =>
-      shown((skip, take) => references.referencedBy(key, skip, take), paging, person),
+      shown((skip, take) => references().referencedBy(key, skip, take), paging, person),
     async referencedDescendants(key, paging, person) {
       if (!person || opensEverything(person)) {
-        const { total, items } = await references.referencedDescendants(
+        const { total, items } = await references().referencedDescendants(
           key,
           paging.skip,
           paging.take,
         )
         return { total, items: items.map((id) => ({ id })) }
       }
-      const { total, items } = await references.referencedDescendants(key, 0, ALL)
+      const { total, items } = await references().referencedDescendants(key, 0, ALL)
       const workspace = currentWorkspace()?.id
       const rows = await new NodeRepository(db, { workspace }).byKeys(items)
       const may = await openableNodes(db, person, rows, workspace)
@@ -108,7 +108,7 @@ export function createReferencePort(db: Db): ReferencePort {
       return withWithheld(theirs, total, paging, item, item)
     },
     async areReferenced(keys, paging) {
-      const result = await references.areReferenced(keys, paging.skip, paging.take)
+      const result = await references().areReferenced(keys, paging.skip, paging.take)
       return { total: result.total, items: result.items.map((id) => ({ id })) }
     },
   }

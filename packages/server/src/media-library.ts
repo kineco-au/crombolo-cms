@@ -393,10 +393,11 @@ export async function referencesTo(
   paging: { skip?: number; take?: number } = {},
 ): Promise<ReferencePage> {
   const { skip, take } = mediaPaging(paging.skip, paging.take)
-  const references = new ReferenceRepository(db)
+  const workspace = currentWorkspace()?.id
+  const references = new ReferenceRepository(db, { workspace })
   const limited = person && !opensEverything(person) ? person : undefined
   const all = limited && (await references.referencedBy(key, 0, Number.MAX_SAFE_INTEGER))
-  const theirs = all && (await openable(db, limited, all.items, currentWorkspace()?.id))
+  const theirs = all && (await openable(db, limited, all.items, workspace))
   const found = all
     ? { total: all.total, items: (theirs ?? []).slice(skip, skip + take) }
     : await references.referencedBy(key, skip, take)
@@ -405,9 +406,9 @@ export async function referencesTo(
     const kind = kindOfItem(ref.objectType)
     const named =
       kind === 'page'
-        ? await namedPath(db, ref.key, 'content')
+        ? await namedPath(db, ref.key, 'content', workspace)
         : kind === 'media' || kind === 'library'
-          ? await namedPath(db, ref.key, kind)
+          ? await namedPath(db, ref.key, kind, workspace)
           : undefined
     items.push({
       key: normaliseUuid(ref.key),

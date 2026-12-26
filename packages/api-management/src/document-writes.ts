@@ -168,6 +168,16 @@ export const WORKSPACE_OPERATIONS: ReadonlySet<string> = new Set([
   // Story 866: the pictures its lists and pickers show.
   'GetMediaUrls',
   'GetImagingResizeUrls',
+  // Story 891: what uses an item there, asked before it is binned or deleted.
+  'GetDocumentByIdReferencedBy',
+  'GetDocumentByIdReferencedDescendants',
+  'GetDocumentAreReferenced',
+  'GetMediaByIdReferencedBy',
+  'GetMediaByIdReferencedDescendants',
+  'GetMediaAreReferenced',
+  'GetElementByIdReferencedBy',
+  'GetElementAreReferenced',
+  'GetElementFolderByIdReferencedDescendants',
   'PostElement',
   'PutElementById',
   'PostElementCreateAndPublish',

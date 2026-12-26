@@ -326,6 +326,8 @@ const DOCUMENT_RULES: Record<string, readonly DocumentRule[]> = {
   GetDocumentById: [{ verbs: [D.Read], node: id }],
   GetDocumentByIdPublished: [{ verbs: [D.Read], node: id }],
   GetDocumentByIdAuditLog: [{ verbs: [D.Read], node: id }],
+  GetDocumentByIdReferencedBy: [{ verbs: [D.Read], node: id }],
+  GetDocumentByIdReferencedDescendants: [{ verbs: [D.Read], node: id }],
   GetDocumentByIdDomains: [{ verbs: [D.Read], node: id }],
   GetDocumentByIdNotifications: [{ verbs: [D.Read], node: id }],
   PutDocumentByIdNotifications: [{ verbs: [D.Read], node: id }],
@@ -398,6 +400,8 @@ const MEDIA_RULES: Record<string, TreeRule> = {
   // the root, so the rule says so rather than leaving the absent case unchecked.
   GetCollectionMedia: { verbs: [M.Read], nodes: [{ query: 'id', orRoot: true }] },
   GetMediaByIdAuditLog: { verbs: [M.Read], nodes: [id] },
+  GetMediaByIdReferencedBy: { verbs: [M.Read], nodes: [id] },
+  GetMediaByIdReferencedDescendants: { verbs: [M.Read], nodes: [id] },
   GetRecycleBinMediaByIdOriginalParent: { verbs: [M.Read], nodes: ['bin'] },
   PutMediaById: { verbs: [M.Update], nodes: [id] },
   PutMediaByIdValidate: { verbs: [M.Update], nodes: [id] },
