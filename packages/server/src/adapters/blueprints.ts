@@ -4,7 +4,7 @@
  * own folder tree, never published.
  */
 import type { BlueprintPort, Principal } from '@crombolo/api-management/domain'
-import { ObjectTypes, type TreeItem } from '@crombolo/core'
+import { normaliseUuid, ObjectTypes, type TreeItem } from '@crombolo/core'
 import {
   ChangeRepository,
   type Db,
@@ -15,6 +15,7 @@ import {
   type NodeSchemaState,
   type PageMarkers,
   type ValueIntake,
+  WORKSPACE_OBJECT_TYPES,
   WorkspaceRepository,
   WriteRejectedError,
 } from '@crombolo/data'
@@ -196,20 +197,42 @@ export function createBlueprintPort(
     },
 
     async forContentType(contentTypeKey, paging) {
+      const kind = ObjectTypes.DocumentBlueprint
+      const place = await inWorkspace?.()
+      const hidden = new Set(place?.hidden.map(normaliseUuid))
+      const typeKey = normaliseUuid(contentTypeKey)
       const rows = await db.q
         .selectFrom('node as n')
         .innerJoin('content as c', 'c.node_id', 'n.id')
         .innerJoin('node as t', 't.id', 'c.content_type_id')
+        .innerJoin('content_type as ct', 'ct.node_id', 't.id')
         .select(['n.unique_id', 'n.text'])
-        .where('n.node_object_type', '=', ObjectTypes.DocumentBlueprint)
-        .where('t.unique_id', '=', contentTypeKey.toLowerCase())
+        .where((eb) =>
+          eb.or([
+            eb('n.node_object_type', '=', kind),
+            ...(place
+              ? [
+                  eb.and([
+                    eb('n.node_object_type', '=', WORKSPACE_OBJECT_TYPES[kind] ?? kind),
+                    eb('n.workspace_id', '=', place.id),
+                  ]),
+                ]
+              : []),
+          ]),
+        )
+        // One made in a workspace is of the copy of the type it holds.
+        .where((eb) => eb.or([eb('t.unique_id', '=', typeKey), eb('ct.origin_key', '=', typeKey)]))
         .orderBy('n.text')
         .orderBy('n.id')
         .execute()
-      const all = rows.map((row) => ({
-        key: String(row.unique_id).toLowerCase(),
-        name: String(row.text ?? ''),
-      }))
+      const all = rows
+        .map((row) => ({ key: normaliseUuid(String(row.unique_id)), name: String(row.text ?? '') }))
+        .filter(({ key }) => !hidden.has(key))
+      // In a workspace, by the name each has there: the node's is Main's.
+      if (place) {
+        for (const one of all) one.name = (await repo.byKey(one.key))?.variants[0]?.name ?? one.name
+        all.sort((a, b) => a.name.localeCompare(b.name))
+      }
       return { total: all.length, items: all.slice(paging.skip, paging.skip + paging.take) }
     },
 
