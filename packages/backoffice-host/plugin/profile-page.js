@@ -5,6 +5,7 @@
 import { css, html } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import './profile-card.js'
+import { isOnPage } from './profile-model.js'
 
 export default class CromboloProfilePageElement extends UmbLitElement {
   render() {
@@ -12,7 +13,7 @@ export default class CromboloProfilePageElement extends UmbLitElement {
       <div class="page">
         <h1>${this.localize.term('user_yourProfile')}</h1>
         <crombolo-profile-card></crombolo-profile-card>
-        <umb-extension-slot type="userProfileApp"></umb-extension-slot>
+        <umb-extension-slot type="userProfileApp" .filter=${isOnPage}></umb-extension-slot>
       </div>
     </umb-section-main>`
   }

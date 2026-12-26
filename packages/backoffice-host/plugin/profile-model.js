@@ -17,6 +17,19 @@ const OWN = new Set(Object.values(ACTIONS))
  */
 export const isExtensionAction = (manifest) => !OWN.has(manifest.alias)
 
+const REPLACED = new Set([
+  'Umb.UserProfileApp.CurrentUser.Theme',
+  'Umb.UserProfileApp.CurrentUser.Profile',
+])
+
+/**
+ * Whether a box is on the page. The client's two that ours overwrite are left out by name too, as
+ * they can be registered first and drawn for a moment.
+ *
+ * @param {{ alias: string }} manifest
+ */
+export const isOnPage = (manifest) => !REPLACED.has(manifest.alias)
+
 /**
  * The menu's items, in order.
  *

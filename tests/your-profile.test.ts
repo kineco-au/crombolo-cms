@@ -11,6 +11,7 @@ import {
   ACTIONS,
   changes,
   isExtensionAction,
+  isOnPage,
   isUnsaved,
   leavesProfile,
   menuItems,
@@ -96,6 +97,12 @@ describe('what it holds', () => {
     expect(
       extensions.filter((e) => e.type === 'userProfileApp').flatMap((e) => e.overwrites ?? []),
     ).toEqual(['Umb.UserProfileApp.CurrentUser.Theme', 'Umb.UserProfileApp.CurrentUser.Profile'])
+    // Left out by name too, for the moment they are registered and ours are not.
+    for (const alias of extensions
+      .filter((e) => e.type === 'userProfileApp')
+      .flatMap((e) => e.overwrites ?? []))
+      expect(isOnPage({ alias })).toBe(false)
+    expect(isOnPage({ alias: 'Acme.UserProfileApp.Badges' })).toBe(true)
     expect(extensions.find((e) => e.alias === 'Crombolo.HeaderApp.Profile')?.overwrites).toEqual([
       'Umb.HeaderApp.CurrentUser',
     ])
