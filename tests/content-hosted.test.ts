@@ -102,13 +102,11 @@ const menu = (does: string, ...more: string[]) => ['content', 'menu', does, 'mai
 /** Commands with no `--profile`, and why. */
 const HERE_ONLY: Record<string, string> = {
   'content export': 'writes this folder’s content files',
-  'media export': 'story 845',
-  'media import': 'story 845',
   'media fetch': 'brings this folder the files its live site has',
 }
 /** Commands with `--profile` whose own tests run them on a hosted site. */
 const ELSEWHERE =
-  /^(content (access|comment|comments|find|history|inspect|rollback|show)|media (access|find|folder|history|list|rollback|show|storage|update)|recycle-bin (list|restore))\b/
+  /^(content (access|comment|comments|find|history|inspect|rollback|show)|media (access|export|find|folder|history|import|list|rollback|show|storage|update)|recycle-bin (list|restore))\b/
 
 interface Command {
   name: string
