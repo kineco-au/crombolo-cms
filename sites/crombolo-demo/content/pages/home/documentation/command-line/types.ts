@@ -170,11 +170,13 @@ crombolo languages add en-GB --default</code></pre>
 <p>The site's languages. Changes nothing.</p>
 <pre><code>crombolo languages list</code></pre>
 <h2 id="languages-remove"><code>crombolo languages remove</code></h2>
-<p>Remove a language nothing uses. Safe to run again: a second run changes nothing more.</p>
-<pre><code>crombolo languages remove &lt;iso&gt; [--accept &lt;accept&gt;] [--dry-run] [--no-apply]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>iso</code></td><td>The language code, such as fr-FR. Required.</td></tr><tr><td><code>--accept</code></td><td>Scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>scheduled</code>.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--no-apply</code></td><td>Change it, and leave the database as it is.</td></tr></tbody></table>
+<p>Remove a language, and what is in it. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo languages remove &lt;iso&gt; [--accept &lt;accept&gt;] [--dry-run] [--no-apply] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>iso</code></td><td>The language code, such as fr-FR. Required.</td></tr><tr><td><code>--accept</code></td><td>Deleted: delete all it holds for good; scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>deleted</code>, <code>scheduled</code>.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--no-apply</code></td><td>Change it, and leave the database as it is.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <p>For example:</p>
-<pre><code>crombolo languages remove de-DE</code></pre>
+<pre><code>crombolo languages remove de-DE --dry-run
+crombolo languages remove de-DE --accept deleted
+crombolo languages remove de-DE --accept deleted --profile production</code></pre>
 <h2 id="languages-update"><code>crombolo languages update</code></h2>
 <p>Change a language's name, fallback or whether it is mandatory, or make it the default. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo languages update &lt;iso&gt; [--accept &lt;accept&gt;] [--name &lt;name&gt;] [--fallback &lt;fallback&gt;] [--mandatory] [--default] [--dry-run] [--no-apply]</code></pre>
@@ -476,11 +478,13 @@ crombolo languages add en-GB --default</code></pre>
 <p>The site's languages. Changes nothing.</p>
 <pre><code>crombolo languages list</code></pre>
 <h2 id="languages-remove"><code>crombolo languages remove</code></h2>
-<p>Remove a language nothing uses. Safe to run again: a second run changes nothing more.</p>
-<pre><code>crombolo languages remove &lt;iso&gt; [--accept &lt;accept&gt;] [--dry-run] [--no-apply]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>iso</code></td><td>The language code, such as fr-FR. Required.</td></tr><tr><td><code>--accept</code></td><td>Scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>scheduled</code>.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--no-apply</code></td><td>Change it, and leave the database as it is.</td></tr></tbody></table>
+<p>Remove a language, and what is in it. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo languages remove &lt;iso&gt; [--accept &lt;accept&gt;] [--dry-run] [--no-apply] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>iso</code></td><td>The language code, such as fr-FR. Required.</td></tr><tr><td><code>--accept</code></td><td>Deleted: delete all it holds for good; scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>deleted</code>, <code>scheduled</code>.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--no-apply</code></td><td>Change it, and leave the database as it is.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <p>For example:</p>
-<pre><code>crombolo languages remove de-DE</code></pre>
+<pre><code>crombolo languages remove de-DE --dry-run
+crombolo languages remove de-DE --accept deleted
+crombolo languages remove de-DE --accept deleted --profile production</code></pre>
 <h2 id="languages-update"><code>crombolo languages update</code></h2>
 <p>Change a language's name, fallback or whether it is mandatory, or make it the default. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo languages update &lt;iso&gt; [--accept &lt;accept&gt;] [--name &lt;name&gt;] [--fallback &lt;fallback&gt;] [--mandatory] [--default] [--dry-run] [--no-apply]</code></pre>

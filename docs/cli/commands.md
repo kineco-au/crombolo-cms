@@ -1467,23 +1467,27 @@ crombolo languages list
 
 ### `crombolo languages remove`
 
-Remove a language nothing uses. Safe to run again: a second run changes nothing more.
+Remove a language, and what is in it. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo languages remove <iso> [--accept <accept>] [--dry-run] [--no-apply]
+crombolo languages remove <iso> [--accept <accept>] [--dry-run] [--no-apply] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `iso` | string | The language code, such as fr-FR. Required. |
-| `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
+| `--accept` | string[] | Deleted: delete all it holds for good; scheduled: go ahead with a change in the way of a scheduled workspace. One of `deleted`, `scheduled`. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave the database as it is. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
 
 For example:
 
 ```
-crombolo languages remove de-DE
+crombolo languages remove de-DE --dry-run
+crombolo languages remove de-DE --accept deleted
+crombolo languages remove de-DE --accept deleted --profile production
 ```
 
 **Output** (single, with `-o json`):
@@ -1494,8 +1498,10 @@ crombolo languages remove de-DE
 - `findings` (array of string)
 - `schema` (string)
 - `hosted` (object)
+- `use` (object)
+- `heldBy` (array of object)
 
-**Fails with:** `usage`, `internal`, `not_found`, `refused`, `conflict`, `confirmation_required`, `unavailable`.
+**Fails with:** `usage`, `internal`, `not_found`, `refused`, `conflict`, `confirmation_required`, `unavailable`, `auth`.
 
 ### `crombolo languages update`
 

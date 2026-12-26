@@ -257,8 +257,8 @@ export default page(contentPage, {
     expect(defaultOne.code).toBe(ERROR_KINDS.refused.exitCode)
     expect(defaultOne.out).toContain('default')
     const varied = run('languages', 'remove', 'fr-FR')
-    expect(varied.code).toBe(ERROR_KINDS.refused.exitCode)
-    expect(varied.out).toContain('1 page')
+    expect(varied.code).toBe(ERROR_KINDS.confirmation_required.exitCode)
+    expect(varied.out).toContain('Pages in French: 1, 0 live')
     expect(read('languages.ts')).toContain('fr-FR')
   })
 
@@ -282,8 +282,8 @@ export default page(contentPage, {
       return made
     })
     const refused = run('languages', 'remove', 'de-DE')
-    expect(refused.code).toBe(ERROR_KINDS.refused.exitCode)
-    expect(refused.out).toContain('1 media item')
+    expect(refused.code).toBe(ERROR_KINDS.confirmation_required.exitCode)
+    expect(refused.out).toContain('Media items in Deutsch: 1')
     expect(read('languages.ts')).toContain('de-DE')
     await withDb((db) => mediaOn(db).delete(key))
   })
@@ -297,10 +297,14 @@ export default page(contentPage, {
         await groups.save({ ...editor, hasAccessToAllLanguages, languages })
       })
     await limit(false, ['de-DE'])
-    for (const dry of [[], ['--dry-run']]) {
-      const refused = run('languages', 'remove', 'de-DE', ...dry)
-      expect(refused.code).toBe(ERROR_KINDS.refused.exitCode)
-      expect(refused.out).toContain('the user group')
+    for (const [flags, code] of [
+      [[], ERROR_KINDS.confirmation_required.exitCode],
+      [['--no-apply'], ERROR_KINDS.refused.exitCode],
+      [['--dry-run'], 0],
+    ] as const) {
+      const refused = run('languages', 'remove', 'de-DE', ...flags)
+      expect(refused.code, refused.out).toBe(code)
+      if (!flags.includes('--no-apply' as never)) expect(refused.out).toContain('Editors')
     }
     expect(read('languages.ts')).toContain('de-DE')
     await limit(true, [])

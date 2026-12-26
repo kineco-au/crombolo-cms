@@ -12338,7 +12338,7 @@
     },
     {
       "name": "languages remove",
-      "description": "remove a language nothing uses",
+      "description": "remove a language, and what is in it",
       "effects": "idempotent",
       "cardinality": "single",
       "output_fields": [
@@ -12371,6 +12371,20 @@
           "type": "object",
           "nullable": true,
           "description": "with --to: what that site did"
+        },
+        {
+          "name": "use",
+          "type": "object",
+          "nullable": true,
+          "description": "what is deleted with it; null where nothing uses it"
+        },
+        {
+          "name": "heldBy",
+          "type": "array",
+          "description": "the workspaces that keep it from being deleted yet",
+          "items": {
+            "type": "object"
+          }
         }
       ],
       "args": [
@@ -12382,9 +12396,9 @@
         },
         {
           "name": "--accept",
-          "type": "string",
-          "enum": ["scheduled"],
-          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+          "type": "string[]",
+          "enum": ["deleted", "scheduled"],
+          "description": "deleted: delete all it holds for good; scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
           "name": "--dry-run",
@@ -12395,6 +12409,16 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave the database as it is"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
       "errors": [
@@ -12404,7 +12428,8 @@
         "refused",
         "conflict",
         "confirmation_required",
-        "unavailable"
+        "unavailable",
+        "auth"
       ]
     },
     {
