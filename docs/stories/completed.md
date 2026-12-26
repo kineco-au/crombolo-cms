@@ -114,6 +114,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `858` | A notice's link is one to follow (0.115.0) | should | S | done | — |
 | `870` | Your profile is a page | should | M | done | — |
 | `868` | A person's picture is shown where they are named | should | L | done | 870 |
+| `869` | People are mentioned by a handle | should | M | done | 870 |
 
 ### Epic D — Members and identity
 
