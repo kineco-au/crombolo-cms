@@ -530,12 +530,12 @@ export function createPageComments({ db, repository, canSend, itemsIn }: PageCom
     return told.filter((t) => open.has(t.userKey))
   }
 
-  /** Story 849: a workspace by its key, published or not, whose rejections this person reads. */
-  async function rejectionsIn(principal: Principal, key: string | undefined): Promise<Workspace> {
-    const workspace = key && /^[0-9a-f-]{36}$/i.test(key) ? await workspaces.byKey(key) : undefined
-    if (!workspace || !(await readsRejections(workspace, principal)))
-      throw new CommentRefused(404, 'There is no such workspace.')
-    return workspace
+  /** Story 849: a workspace by its key or name, published or not, whose rejections this person reads. */
+  async function rejectionsIn(principal: Principal, ref: string | undefined): Promise<Workspace> {
+    const keyed = ref && /^[0-9a-f-]{36}$/i.test(ref) ? await workspaces.byKey(ref) : undefined
+    for (const workspace of keyed ? [keyed] : ref ? await workspaces.allNamed(ref) : [])
+      if (await readsRejections(workspace, principal)) return workspace
+    throw new CommentRefused(404, 'There is no such workspace.')
   }
 
   /** The items of a workspace rejected as it has them now, which this person may open. */

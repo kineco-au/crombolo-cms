@@ -254,6 +254,8 @@ describe(`migrations (${dialectUnderTest})`, () => {
       'AddWorkspaceNowLive',
       // Reads the files items of a type that already varied hold (story 581).
       'AddMediaLanguages',
+      // Reads the notes rejections have, to start their threads (story 849).
+      'AddRejectionThreads',
     ])
     expect(steps[2]?.statements?.some((sql) => /CREATE TABLE property_value/.test(sql))).toBe(true)
     // Nothing ran

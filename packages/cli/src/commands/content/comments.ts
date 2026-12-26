@@ -15,7 +15,7 @@ import { whereField } from '../../support/site-flags.ts'
 export default class ContentComments extends BaseCommand {
   static override summary = 'the comments on a page, by thread'
   static override description =
-    'The threads on a page and its properties, oldest first, each with its id, which `content comment` answers, resolves and deletes by. Each workspace has its own; without --workspace, those in Main. With --published, those left there by the workspaces published to the page, read only, newest first.'
+    'The threads on a page and its properties, oldest first, each with its id, which `content comment` answers, resolves and deletes by. One about a page rejected in an approval is resolved by accepting the page instead. Each workspace has its own; without --workspace, those in Main. With --published, those left there by the workspaces published to the page, read only, newest first.'
   static override examples = [
     '<%= config.bin %> content comments /Home --open',
     '<%= config.bin %> content comments /Home --workspace "Spring sale" -o json',

@@ -3,12 +3,12 @@
  * hears of it, what opens and closes it, and the notes from before it, which start theirs.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
+import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import {
   ContentTypeRepository,
   cromboloPlan,
   migrate,
   rejectionThreadsMigration,
-  SYSTEM_MEDIA_TYPE_KEYS,
   UserGroupRepository,
 } from '@crombolo/data'
 import { dialectUnderTest, REJECTION_THREADS_REWIND } from './support/db.ts'

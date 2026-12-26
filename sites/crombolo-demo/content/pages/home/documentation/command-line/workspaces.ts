@@ -24,6 +24,20 @@ export default page(contentPage, {
 <p>For example:</p>
 <pre><code>crombolo workspace check &quot;Spring sale&quot;
 crombolo workspace check &quot;Spring sale&quot; --all</code></pre>
+<h2 id="workspace-comment"><code>crombolo workspace comment</code></h2>
+<p>Comment on an item an approver rejected in a workspace. Each run acts again.</p>
+<pre><code>crombolo workspace comment &lt;workspace&gt; &lt;item&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] --text &lt;text&gt; [--mention &lt;mention&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>workspace</code></td><td>The workspace, by its name or key. Required.</td></tr><tr><td><code>item</code></td><td>The rejected item, by its name or key, or something it takes away, by its id or title. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--text</code></td><td>What to say. Required.</td></tr><tr><td><code>--mention</code></td><td>Someone it is for, by e-mail, sign-in name or key.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo workspace comment &quot;Spring sale&quot; &quot;Our story&quot; --text &quot;Changed to 1987&quot;
+crombolo workspace comment &quot;Spring sale&quot; property-retired:article.subtitle --text &quot;Why keep it?&quot; --mention sam@example.com</code></pre>
+<h2 id="workspace-comments"><code>crombolo workspace comments</code></h2>
+<p>The comments in a workspace, by thread. Changes nothing.</p>
+<pre><code>crombolo workspace comments &lt;workspace&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--open]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>workspace</code></td><td>The workspace, by its name or key. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--open</code></td><td>Only threads not resolved.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo workspace comments &quot;Spring sale&quot; --open
+crombolo workspace comments &quot;Spring sale&quot; --profile riverside --env production -o json</code></pre>
 <h2 id="workspace-conflicts"><code>crombolo workspace conflicts</code></h2>
 <p>Each conflict, by part: the base, mine and theirs, and the change that made theirs, or the site it is linked to. Changes nothing.</p>
 <pre><code>crombolo workspace conflicts &lt;workspace&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private]</code></pre>
@@ -337,6 +351,20 @@ crombolo revert 6f1c… --to-workspace &quot;Spring sale, again&quot; --yes</cod
 <p>For example:</p>
 <pre><code>crombolo workspace check &quot;Spring sale&quot;
 crombolo workspace check &quot;Spring sale&quot; --all</code></pre>
+<h2 id="workspace-comment"><code>crombolo workspace comment</code></h2>
+<p>Comment on an item an approver rejected in a workspace. Each run acts again.</p>
+<pre><code>crombolo workspace comment &lt;workspace&gt; &lt;item&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] --text &lt;text&gt; [--mention &lt;mention&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>workspace</code></td><td>The workspace, by its name or key. Required.</td></tr><tr><td><code>item</code></td><td>The rejected item, by its name or key, or something it takes away, by its id or title. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--text</code></td><td>What to say. Required.</td></tr><tr><td><code>--mention</code></td><td>Someone it is for, by e-mail, sign-in name or key.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo workspace comment &quot;Spring sale&quot; &quot;Our story&quot; --text &quot;Changed to 1987&quot;
+crombolo workspace comment &quot;Spring sale&quot; property-retired:article.subtitle --text &quot;Why keep it?&quot; --mention sam@example.com</code></pre>
+<h2 id="workspace-comments"><code>crombolo workspace comments</code></h2>
+<p>The comments in a workspace, by thread. Changes nothing.</p>
+<pre><code>crombolo workspace comments &lt;workspace&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--open]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>workspace</code></td><td>The workspace, by its name or key. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--open</code></td><td>Only threads not resolved.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo workspace comments &quot;Spring sale&quot; --open
+crombolo workspace comments &quot;Spring sale&quot; --profile riverside --env production -o json</code></pre>
 <h2 id="workspace-conflicts"><code>crombolo workspace conflicts</code></h2>
 <p>Each conflict, by part: the base, mine and theirs, and the change that made theirs, or the site it is linked to. Changes nothing.</p>
 <pre><code>crombolo workspace conflicts &lt;workspace&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private]</code></pre>

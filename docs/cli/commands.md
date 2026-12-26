@@ -3033,6 +3033,11 @@ crombolo content comment --reply 3f2a… --text "Done"
 - `where` (string)
 - `thread` (object)
   - `id` (string)
+  - `item` (object)
+    - `kind` (string)
+    - `key` (string)
+    - `name` (string)
+  - `rejection` (boolean)
   - `property` (object)
     - `alias` (string)
     - `name` (string)
@@ -3053,6 +3058,7 @@ crombolo content comment --reply 3f2a… --text "Done"
     - `mentions` (array of object)
       - `key` (string)
       - `name` (string)
+    - `unread` (boolean)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
 
@@ -3110,6 +3116,11 @@ crombolo content comment edit 3f2a… --text "Shorter, please"
 - `where` (string)
 - `thread` (object)
   - `id` (string)
+  - `item` (object)
+    - `kind` (string)
+    - `key` (string)
+    - `name` (string)
+  - `rejection` (boolean)
   - `property` (object)
     - `alias` (string)
     - `name` (string)
@@ -3130,6 +3141,7 @@ crombolo content comment edit 3f2a… --text "Shorter, please"
     - `mentions` (array of object)
       - `key` (string)
       - `name` (string)
+    - `unread` (boolean)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
 
@@ -3158,6 +3170,11 @@ crombolo content comment reopen 3f2a…
 - `where` (string)
 - `thread` (object)
   - `id` (string)
+  - `item` (object)
+    - `kind` (string)
+    - `key` (string)
+    - `name` (string)
+  - `rejection` (boolean)
   - `property` (object)
     - `alias` (string)
     - `name` (string)
@@ -3178,6 +3195,7 @@ crombolo content comment reopen 3f2a…
     - `mentions` (array of object)
       - `key` (string)
       - `name` (string)
+    - `unread` (boolean)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
 
@@ -3206,6 +3224,11 @@ crombolo content comment resolve 3f2a…
 - `where` (string)
 - `thread` (object)
   - `id` (string)
+  - `item` (object)
+    - `kind` (string)
+    - `key` (string)
+    - `name` (string)
+  - `rejection` (boolean)
   - `property` (object)
     - `alias` (string)
     - `name` (string)
@@ -3226,6 +3249,7 @@ crombolo content comment resolve 3f2a…
     - `mentions` (array of object)
       - `key` (string)
       - `name` (string)
+    - `unread` (boolean)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
 
@@ -3266,6 +3290,11 @@ crombolo content comments /Home --published --limit 20
 - `open` (integer)
 - `threads` (array of object)
   - `id` (string)
+  - `item` (object)
+    - `kind` (string)
+    - `key` (string)
+    - `name` (string)
+  - `rejection` (boolean)
   - `property` (object)
     - `alias` (string)
     - `name` (string)
@@ -3286,6 +3315,7 @@ crombolo content comments /Home --published --limit 20
     - `mentions` (array of object)
       - `key` (string)
       - `name` (string)
+    - `unread` (boolean)
 - `total` (integer)
 - `offset` (integer)
 - `truncated` (boolean)
@@ -9275,6 +9305,129 @@ crombolo workspace check "Spring sale" --all
 **Fails with:** `usage`, `internal`, `auth`, `not_found`.
 
 **Outcomes:** `problems_found`.
+
+### `crombolo workspace comment`
+
+Comment on an item an approver rejected in a workspace. Each run acts again.
+
+```
+crombolo workspace comment <workspace> <item> [--profile <profile>] [--env <env>] --text <text> [--mention <mention>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `workspace` | string | The workspace, by its name or key. Required. |
+| `item` | string | The rejected item, by its name or key, or something it takes away, by its id or title. Required. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+| `--text` | string | What to say. Required. |
+| `--mention` | string[] | Someone it is for, by e-mail, sign-in name or key. |
+
+For example:
+
+```
+crombolo workspace comment "Spring sale" "Our story" --text "Changed to 1987"
+crombolo workspace comment "Spring sale" property-retired:article.subtitle --text "Why keep it?" --mention sam@example.com
+```
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `thread` (object)
+  - `id` (string)
+  - `item` (object)
+    - `kind` (string)
+    - `key` (string)
+    - `name` (string)
+  - `rejection` (boolean)
+  - `property` (object)
+    - `alias` (string)
+    - `name` (string)
+  - `culture` (string)
+  - `resolved` (object)
+    - `by` (object)
+      - `key` (string)
+      - `name` (string)
+    - `at` (string)
+  - `comments` (array of object)
+    - `id` (string)
+    - `author` (object)
+      - `key` (string)
+      - `name` (string)
+    - `text` (string)
+    - `at` (string)
+    - `editedAt` (string)
+    - `mentions` (array of object)
+      - `key` (string)
+      - `name` (string)
+    - `unread` (boolean)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
+
+### `crombolo workspace comments`
+
+The comments in a workspace, by thread. Changes nothing.
+
+```
+crombolo workspace comments <workspace> [--profile <profile>] [--env <env>] [--open]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `workspace` | string | The workspace, by its name or key. Required. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+| `--open` | boolean | Only threads not resolved. |
+
+For example:
+
+```
+crombolo workspace comments "Spring sale" --open
+crombolo workspace comments "Spring sale" --profile riverside --env production -o json
+```
+
+**Output** (bounded, with `-o json`):
+
+- `where` (string)
+- `workspace` (object)
+  - `key` (string)
+  - `name` (string)
+- `mayReply` (boolean)
+- `open` (integer)
+- `threads` (array of object)
+  - `id` (string)
+  - `item` (object)
+    - `kind` (string)
+    - `key` (string)
+    - `name` (string)
+  - `rejection` (boolean)
+  - `property` (object)
+    - `alias` (string)
+    - `name` (string)
+  - `culture` (string)
+  - `resolved` (object)
+    - `by` (object)
+      - `key` (string)
+      - `name` (string)
+    - `at` (string)
+  - `comments` (array of object)
+    - `id` (string)
+    - `author` (object)
+      - `key` (string)
+      - `name` (string)
+    - `text` (string)
+    - `at` (string)
+    - `editedAt` (string)
+    - `mentions` (array of object)
+      - `key` (string)
+      - `name` (string)
+    - `unread` (boolean)
+- `rejected` (array of object)
+  - `kind` (string)
+  - `key` (string)
+  - `name` (string)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
 
 ### `crombolo workspace conflicts`
 

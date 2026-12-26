@@ -11,8 +11,17 @@ interface Person {
   name: string
 }
 
+export interface Item {
+  kind: string
+  key: string
+  name: string
+}
+
 export interface Thread {
   id: string
+  /** Story 849: what it is on, and whether it is about its rejection; not from an older site. */
+  item?: Item
+  rejection?: boolean
   property: { alias: string; name: string } | null
   culture: string | null
   resolved: { by: Person | null; at: string } | null
@@ -23,6 +32,7 @@ export interface Thread {
     at: string
     editedAt: string | null
     mentions: Person[]
+    unread?: boolean
   }>
 }
 
@@ -31,9 +41,29 @@ const person = [
   { name: 'name', type: 'string' },
 ] as const
 
+/** Story 849: an item of a workspace, as its marks name it. */
+export const itemFields = [
+  { name: 'kind', type: 'string', description: 'page, media, library, types, settings or loss' },
+  { name: 'key', type: 'string' },
+  { name: 'name', type: 'string' },
+] as const
+
 /** A thread, as a command's output declares it. */
 export const threadFields = [
   { name: 'id', type: 'string' },
+  {
+    name: 'item',
+    type: 'object',
+    optional: true,
+    description: 'what it is on; none from an older site',
+    fields: itemFields,
+  },
+  {
+    name: 'rejection',
+    type: 'boolean',
+    optional: true,
+    description: 'whether it is about the item’s rejection, which accepting the item resolves',
+  },
   {
     name: 'property',
     type: 'object',
@@ -67,6 +97,7 @@ export const threadFields = [
         { name: 'at', type: 'string' },
         { name: 'editedAt', type: 'string', nullable: true },
         { name: 'mentions', type: 'array', items: { type: 'object', fields: person } },
+        { name: 'unread', type: 'boolean', optional: true },
       ],
     },
   },
@@ -77,12 +108,13 @@ export async function onComments<T>(
   io: Io,
   flags: { profile?: string; env?: string; workspace?: string },
   work: (ask: <A>(method: string, path: string, body?: unknown) => Promise<A>) => Promise<T>,
+  capability = 'comments',
 ): Promise<T & { where: string }> {
   // Loaded as the command runs, so declaring one loads no site package.
   const { workSite, workspaceNamed, jsonOf } = await import('./work-site.ts')
   const site: WorkSite = await workSite(flags, { needsPerson: 'Comments are said by you.' })
   try {
-    if (!site.offers('comments'))
+    if (!site.offers(capability))
       throw new CliError(
         'refused',
         'This site needs a newer crombolo for comments from the command line.',
@@ -115,11 +147,13 @@ export interface PublishedView {
 export const publishedLine = (merge: PublishedView) =>
   `  ${merge.name}, published ${when(merge.at)}${merge.by ? `, sent by ${merge.by.name}` : ''}`
 
-/** A thread, its place first and then each comment. */
-export function threadLines(thread: Thread): string[] {
-  const place = thread.property
+/** A thread, its place first and then each comment; `named` says which item it is on. */
+export function threadLines(thread: Thread, { named = false } = {}): string[] {
+  const property = thread.property
     ? `${thread.property.name}${thread.culture ? ` (${thread.culture})` : ''}`
-    : 'The page'
+    : undefined
+  const at = property ?? (thread.rejection ? 'Rejected' : 'The page')
+  const place = named && thread.item ? `${thread.item.name}  ${at}` : at
   return [
     `  ${thread.id}  ${place}${thread.resolved ? '  resolved' : ''}`,
     ...thread.comments.map(

@@ -4796,6 +4796,31 @@
               "type": "string"
             },
             {
+              "name": "item",
+              "type": "object",
+              "description": "what it is on; none from an older site",
+              "fields": [
+                {
+                  "name": "kind",
+                  "type": "string",
+                  "description": "page, media, library, types, settings or loss"
+                },
+                {
+                  "name": "key",
+                  "type": "string"
+                },
+                {
+                  "name": "name",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "name": "rejection",
+              "type": "boolean",
+              "description": "whether it is about the item’s rejection, which accepting the item resolves"
+            },
+            {
               "name": "property",
               "type": "object",
               "nullable": true,
@@ -4896,6 +4921,10 @@
                         }
                       ]
                     }
+                  },
+                  {
+                    "name": "unread",
+                    "type": "boolean"
                   }
                 ]
               }
@@ -5007,6 +5036,31 @@
               "type": "string"
             },
             {
+              "name": "item",
+              "type": "object",
+              "description": "what it is on; none from an older site",
+              "fields": [
+                {
+                  "name": "kind",
+                  "type": "string",
+                  "description": "page, media, library, types, settings or loss"
+                },
+                {
+                  "name": "key",
+                  "type": "string"
+                },
+                {
+                  "name": "name",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "name": "rejection",
+              "type": "boolean",
+              "description": "whether it is about the item’s rejection, which accepting the item resolves"
+            },
+            {
               "name": "property",
               "type": "object",
               "nullable": true,
@@ -5107,6 +5161,10 @@
                         }
                       ]
                     }
+                  },
+                  {
+                    "name": "unread",
+                    "type": "boolean"
                   }
                 ]
               }
@@ -5164,6 +5222,31 @@
               "type": "string"
             },
             {
+              "name": "item",
+              "type": "object",
+              "description": "what it is on; none from an older site",
+              "fields": [
+                {
+                  "name": "kind",
+                  "type": "string",
+                  "description": "page, media, library, types, settings or loss"
+                },
+                {
+                  "name": "key",
+                  "type": "string"
+                },
+                {
+                  "name": "name",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "name": "rejection",
+              "type": "boolean",
+              "description": "whether it is about the item’s rejection, which accepting the item resolves"
+            },
+            {
               "name": "property",
               "type": "object",
               "nullable": true,
@@ -5264,6 +5347,10 @@
                         }
                       ]
                     }
+                  },
+                  {
+                    "name": "unread",
+                    "type": "boolean"
                   }
                 ]
               }
@@ -5310,6 +5397,31 @@
               "type": "string"
             },
             {
+              "name": "item",
+              "type": "object",
+              "description": "what it is on; none from an older site",
+              "fields": [
+                {
+                  "name": "kind",
+                  "type": "string",
+                  "description": "page, media, library, types, settings or loss"
+                },
+                {
+                  "name": "key",
+                  "type": "string"
+                },
+                {
+                  "name": "name",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "name": "rejection",
+              "type": "boolean",
+              "description": "whether it is about the item’s rejection, which accepting the item resolves"
+            },
+            {
               "name": "property",
               "type": "object",
               "nullable": true,
@@ -5410,6 +5522,10 @@
                         }
                       ]
                     }
+                  },
+                  {
+                    "name": "unread",
+                    "type": "boolean"
                   }
                 ]
               }
@@ -5475,6 +5591,31 @@
               {
                 "name": "id",
                 "type": "string"
+              },
+              {
+                "name": "item",
+                "type": "object",
+                "description": "what it is on; none from an older site",
+                "fields": [
+                  {
+                    "name": "kind",
+                    "type": "string",
+                    "description": "page, media, library, types, settings or loss"
+                  },
+                  {
+                    "name": "key",
+                    "type": "string"
+                  },
+                  {
+                    "name": "name",
+                    "type": "string"
+                  }
+                ]
+              },
+              {
+                "name": "rejection",
+                "type": "boolean",
+                "description": "whether it is about the item’s rejection, which accepting the item resolves"
               },
               {
                 "name": "property",
@@ -5577,6 +5718,10 @@
                           }
                         ]
                       }
+                    },
+                    {
+                      "name": "unread",
+                      "type": "boolean"
                     }
                   ]
                 }
@@ -29872,6 +30017,428 @@
       ],
       "errors": ["usage", "internal", "auth", "not_found"],
       "outcomes": ["problems_found"]
+    },
+    {
+      "name": "workspace comment",
+      "description": "comment on an item an approver rejected in a workspace",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "thread",
+          "type": "object",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string"
+            },
+            {
+              "name": "item",
+              "type": "object",
+              "description": "what it is on; none from an older site",
+              "fields": [
+                {
+                  "name": "kind",
+                  "type": "string",
+                  "description": "page, media, library, types, settings or loss"
+                },
+                {
+                  "name": "key",
+                  "type": "string"
+                },
+                {
+                  "name": "name",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "name": "rejection",
+              "type": "boolean",
+              "description": "whether it is about the item’s rejection, which accepting the item resolves"
+            },
+            {
+              "name": "property",
+              "type": "object",
+              "nullable": true,
+              "description": "null for the page itself",
+              "fields": [
+                {
+                  "name": "alias",
+                  "type": "string"
+                },
+                {
+                  "name": "name",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "name": "culture",
+              "type": "string",
+              "nullable": true
+            },
+            {
+              "name": "resolved",
+              "type": "object",
+              "nullable": true,
+              "description": "who resolved it and when; null while it is open",
+              "fields": [
+                {
+                  "name": "by",
+                  "type": "object",
+                  "nullable": true,
+                  "fields": [
+                    {
+                      "name": "key",
+                      "type": "string"
+                    },
+                    {
+                      "name": "name",
+                      "type": "string"
+                    }
+                  ]
+                },
+                {
+                  "name": "at",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "name": "comments",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "fields": [
+                  {
+                    "name": "id",
+                    "type": "string"
+                  },
+                  {
+                    "name": "author",
+                    "type": "object",
+                    "fields": [
+                      {
+                        "name": "key",
+                        "type": "string"
+                      },
+                      {
+                        "name": "name",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  {
+                    "name": "text",
+                    "type": "string"
+                  },
+                  {
+                    "name": "at",
+                    "type": "string"
+                  },
+                  {
+                    "name": "editedAt",
+                    "type": "string",
+                    "nullable": true
+                  },
+                  {
+                    "name": "mentions",
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "fields": [
+                        {
+                          "name": "key",
+                          "type": "string"
+                        },
+                        {
+                          "name": "name",
+                          "type": "string"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "name": "unread",
+                    "type": "boolean"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "workspace",
+          "type": "string",
+          "required": true,
+          "description": "the workspace, by its name or key"
+        },
+        {
+          "name": "item",
+          "type": "string",
+          "required": true,
+          "description": "the rejected item, by its name or key, or something it takes away, by its id or title"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        },
+        {
+          "name": "--text",
+          "type": "string",
+          "required": true,
+          "description": "what to say"
+        },
+        {
+          "name": "--mention",
+          "type": "string[]",
+          "description": "someone it is for, by e-mail, sign-in name or key"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+    },
+    {
+      "name": "workspace comments",
+      "description": "the comments in a workspace, by thread",
+      "effects": "read_only",
+      "cardinality": "bounded",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "workspace",
+          "type": "object",
+          "fields": [
+            {
+              "name": "key",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "mayReply",
+          "type": "boolean",
+          "description": "whether you may write in it: it is open, and you are in it or approve it"
+        },
+        {
+          "name": "open",
+          "type": "integer",
+          "description": "how many threads are open"
+        },
+        {
+          "name": "threads",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "id",
+                "type": "string"
+              },
+              {
+                "name": "item",
+                "type": "object",
+                "description": "what it is on; none from an older site",
+                "fields": [
+                  {
+                    "name": "kind",
+                    "type": "string",
+                    "description": "page, media, library, types, settings or loss"
+                  },
+                  {
+                    "name": "key",
+                    "type": "string"
+                  },
+                  {
+                    "name": "name",
+                    "type": "string"
+                  }
+                ]
+              },
+              {
+                "name": "rejection",
+                "type": "boolean",
+                "description": "whether it is about the item’s rejection, which accepting the item resolves"
+              },
+              {
+                "name": "property",
+                "type": "object",
+                "nullable": true,
+                "description": "null for the page itself",
+                "fields": [
+                  {
+                    "name": "alias",
+                    "type": "string"
+                  },
+                  {
+                    "name": "name",
+                    "type": "string"
+                  }
+                ]
+              },
+              {
+                "name": "culture",
+                "type": "string",
+                "nullable": true
+              },
+              {
+                "name": "resolved",
+                "type": "object",
+                "nullable": true,
+                "description": "who resolved it and when; null while it is open",
+                "fields": [
+                  {
+                    "name": "by",
+                    "type": "object",
+                    "nullable": true,
+                    "fields": [
+                      {
+                        "name": "key",
+                        "type": "string"
+                      },
+                      {
+                        "name": "name",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  {
+                    "name": "at",
+                    "type": "string"
+                  }
+                ]
+              },
+              {
+                "name": "comments",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "fields": [
+                    {
+                      "name": "id",
+                      "type": "string"
+                    },
+                    {
+                      "name": "author",
+                      "type": "object",
+                      "fields": [
+                        {
+                          "name": "key",
+                          "type": "string"
+                        },
+                        {
+                          "name": "name",
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "text",
+                      "type": "string"
+                    },
+                    {
+                      "name": "at",
+                      "type": "string"
+                    },
+                    {
+                      "name": "editedAt",
+                      "type": "string",
+                      "nullable": true
+                    },
+                    {
+                      "name": "mentions",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "fields": [
+                          {
+                            "name": "key",
+                            "type": "string"
+                          },
+                          {
+                            "name": "name",
+                            "type": "string"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "unread",
+                      "type": "boolean"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "rejected",
+          "type": "array",
+          "description": "the items rejected that nobody has commented on",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "kind",
+                "type": "string",
+                "description": "page, media, library, types, settings or loss"
+              },
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "workspace",
+          "type": "string",
+          "required": true,
+          "description": "the workspace, by its name or key"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        },
+        {
+          "name": "--open",
+          "type": "boolean",
+          "description": "only threads not resolved"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
     },
     {
       "name": "workspace conflicts",

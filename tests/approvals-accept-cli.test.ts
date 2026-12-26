@@ -1,7 +1,8 @@
 /**
  * Story 842 from the command line: a workspace that takes a field away is sent without
  * accepting it, and `approvals show`, `mark` and `approve --accept` list and accept it, in the
- * site's own folder and with `--profile`, in words and in JSON.
+ * site's own folder and with `--profile`, in words and in JSON. Story 849: so is what is said
+ * of its rejection, with `workspace comments` and `workspace comment`.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -174,7 +175,7 @@ describe('what a workspace takes away, from the command line (story 842)', () =>
     ["in the site's own folder", inFolder, 'Tidy here'],
     ['with --profile', byProfile, 'Tidy there'],
   ] as const)
-    test(`it is sent, listed and accepted ${where}`, async () => {
+    test(`it is sent, listed, answered and accepted ${where}`, async () => {
       await taking(name)
       const json = async (login: string, ...args: string[]) => {
         const done = await run(login, ...args, '-o', 'json')
@@ -228,12 +229,54 @@ describe('what a workspace takes away, from the command line (story 842)', () =>
         rejected: 1,
         toAccept: [{ mine: 'rejected' }],
       })
+      const TITLE = 'Summary removed from Policy'
+      expect(await json(ADMIN.username, 'workspace', 'comments', name)).toMatchObject({
+        mayReply: true,
+        threads: [],
+        rejected: [{ kind: 'loss', key: SUMMARY, name: TITLE }],
+      })
+      const none = await run(ADMIN.username, 'workspace', 'comments', name)
+      expect(none.out).toContain(`${TITLE}  Rejected, no comments`)
+      const never = await run(ADMIN.username, 'workspace', 'comment', name, 'One', '--text', 'x')
+      expect(never.code).toBe(ERROR_KINDS.not_found.exitCode)
+      expect(never.err).toContain('Nothing called "One" was rejected in this workspace.')
+      const asked = await run(
+        ADMIN.username,
+        ...['workspace', 'comment', name, TITLE, '--text', 'Why keep it?'],
+      )
+      expect(asked.code, asked.err).toBe(0)
+      expect(asked.out).toContain('Why keep it?')
+      expect((await run(LEGAL, 'inbox')).out).toContain(`${TITLE} in ${name}`)
+      await json(LEGAL, 'approvals', 'mark', name, SUMMARY, '--reject', '--note', 'It is shown')
+      const { thread } = await json(
+        ADMIN.username,
+        ...['workspace', 'comment', name, SUMMARY, '--text', 'Not any more'],
+      )
+      expect(thread).toMatchObject({
+        item: { kind: 'loss', key: SUMMARY, name: TITLE },
+        rejection: true,
+        comments: [{ text: 'Why keep it?' }, { text: 'It is shown' }, { text: 'Not any more' }],
+      })
+      const resolving = await run(LEGAL, 'content', 'comment', 'resolve', thread.id)
+      expect(resolving.code).not.toBe(0)
+      expect(resolving.err).toContain('A rejection is resolved by accepting the item.')
+
       const marked = await run(LEGAL, 'approvals', 'mark', name, SUMMARY, '--accept')
       expect(marked.out).toContain('Accepted by')
+      expect(await json(LEGAL, 'workspace', 'comments', name, '--open')).toMatchObject({
+        open: 0,
+        threads: [],
+      })
       if (where === 'with --profile') {
         const done = await run(LEGAL, 'approvals', 'approve', name)
         expect(done.code, done.out + done.err).toBe(0)
         expect(done.out).toContain('approved and published')
+        const kept = await run(LEGAL, 'workspace', 'comments', name)
+        expect(kept.out).toContain('Not any more')
+        expect(await json(LEGAL, 'workspace', 'comments', name)).toMatchObject({
+          mayReply: false,
+          threads: [{ id: thread.id }],
+        })
         return
       }
       // Taken back, and accepted as it is approved; the other test publishes the same change.
@@ -254,7 +297,39 @@ describe('what a workspace takes away, from the command line (story 842)', () =>
           '--hold',
         ),
       ).toMatchObject({ state: 'approved' })
-    }, 60_000)
+    }, 120_000)
+
+  test('an older site, reached with --profile, is said to need a newer crombolo', async () => {
+    const older = Bun.serve({
+      port: 0,
+      async fetch(request) {
+        const answer = await h.server.fetch(request)
+        const text = await answer.text()
+        return new Response(text.replace('"workspace-comments",', ''), answer)
+      },
+    })
+    try {
+      const profiles = join(here.dir, 'older')
+      writeFileSync(profiles, `[prod]\nurl = "http://localhost:${older.port}"\n`)
+      for (const args of [
+        ['comments', 'Any'],
+        ['comment', 'Any', 'One', '--text', 'x'],
+      ]) {
+        const refused = await commandBeside(['workspace', ...args, '--profile', 'prod'], {
+          cwd: join(here.dir, 'elsewhere'),
+          env: {
+            ...process.env,
+            CROMBOLO_PROFILES_FILE: profiles,
+            CROMBOLO_TOKEN: (await sessionFor(here, LEGAL)).accessToken,
+          },
+        })
+        expect(refused.code, refused.out).toBe(ERROR_KINDS.refused.exitCode)
+        expect(refused.err).toContain('This site needs a newer crombolo for comments')
+      }
+    } finally {
+      await older.stop(true)
+    }
+  }, 60_000)
 
   test('a site that does not know it refuses, and --accept scheduled still means what it did', () => {
     expect(itemsAccepted(['scheduled', SUMMARY])).toEqual([SUMMARY])

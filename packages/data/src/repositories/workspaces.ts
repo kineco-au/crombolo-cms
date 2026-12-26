@@ -388,6 +388,23 @@ export class WorkspaceRepository {
       .execute()
   }
 
+  /** Story 849: every workspace with this name, whatever its case: an open one first, then the latest. */
+  async allNamed(name: string): Promise<Workspace[]> {
+    const wanted = name.trim().toLowerCase()
+    const rows = await this.#db.q
+      .selectFrom('workspace')
+      .select(['id', 'name', 'state'])
+      .orderBy('id', 'desc')
+      .execute()
+    const found = rows.filter((r) => String(r.name).trim().toLowerCase() === wanted)
+    const order = [
+      ...found.filter((r) => r.state === 'open'),
+      ...found.filter((r) => r.state !== 'open'),
+    ]
+    const named = new Map((await this.byIds(order.map((r) => Number(r.id)))).map((w) => [w.id, w]))
+    return order.flatMap((r) => named.get(Number(r.id)) ?? [])
+  }
+
   /** Story 729: an open workspace with this name, whatever its case. */
   async openNamed(name: string): Promise<Workspace | undefined> {
     const wanted = name.trim().toLowerCase()

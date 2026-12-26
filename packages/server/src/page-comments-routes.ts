@@ -84,6 +84,10 @@ export function createPageCommentRoutes(options: PageCommentRouteOptions) {
     return item ? { item, ...(kind ? { kind } : {}) } : undefined
   }
 
+  /** Named in the query, by its name too, or by the header the back office works in it with. */
+  const namedIn = (url: URL, request: Request) =>
+    url.searchParams.get('workspace')?.trim() || workspaceHeaderOf(request)
+
   return routeTable<RemoteContext>([
     read(
       'comments',
@@ -128,8 +132,8 @@ export function createPageCommentRoutes(options: PageCommentRouteOptions) {
     // Story 849: every thread in the workspace, and one on an item rejected there.
     read(
       'comments/workspace',
-      asPerson(({ principal, request }) =>
-        comments.inWorkspace(principal, workspaceHeaderOf(request)),
+      asPerson(({ principal, url, request }) =>
+        comments.inWorkspace(principal, namedIn(url, request)),
       ),
     ),
     write(
@@ -137,8 +141,8 @@ export function createPageCommentRoutes(options: PageCommentRouteOptions) {
       'comments/workspace',
       'allowed',
       asPerson(
-        async ({ principal, request }) =>
-          comments.onItem(principal, workspaceHeaderOf(request), await bodyOf(request)),
+        async ({ principal, url, request }) =>
+          comments.onItem(principal, namedIn(url, request), await bodyOf(request)),
         { writes: true },
       ),
     ),
