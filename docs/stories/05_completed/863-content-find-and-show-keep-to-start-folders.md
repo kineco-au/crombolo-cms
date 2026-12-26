@@ -56,6 +56,6 @@ What reads content, in a site's own folder with someone signed in:
 | `translation`, workspaces, `changes`, releases | the same as on a hosted site: they ask the site's own routes, as the person |
 | the MCP server | holds: each tool runs its command as the person signed in |
 | `site export`, `push`, `backup` and the like | the whole site by design, for who has Settings |
-| `domains list`, `set` and `clear` | don't hold: they name and take any page. They write `domains.ts`, and are not changed here |
+| `domains list`, `set` and `clear` | don't hold: they name and take any page. They write `domains.ts`, and are not changed here; since `894` they do |
 
 There is no command that lists the tree. Tests: `tests/content-start-folders-cli.test.ts`, `tests/commerce-match.test.ts`.

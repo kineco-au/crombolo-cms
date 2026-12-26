@@ -231,6 +231,23 @@ point at `docs/stories/`.
   *Upgrading:* a script that reads a workspace's version by number through the Management API has to send the
   `Crombolo-Workspace` header. A conflict on an item someone may not open is settled by a member who may.
 
+- **Host names, *Used by* and suggested names keep to what someone may open (894).** Signed in to a site's folder, someone with start
+  folders could change the host names of any page with `crombolo domains set` and `clear`, whatever they may do there, and `domains
+  list` named them all. They now keep to the pages the person may open, and changing one needs *Culture and hostnames*, as in the
+  back office; `list` says how many more pages have host names, `hidden` in `-o json`. In the back office, *Used by*, and what is
+  shown before something is deleted or a recycle bin is emptied, named every item. One the person may not open is now *An item you
+  may not open*: still counted, for pages, media and Library items, in a workspace too. A wrong path suggested the names beside it
+  whoever asked, in `content inspect`, the `media`, `workspace` and `entries` commands, `seo set`, `users groups access` and `site
+  export --subtree`; it now suggests only names they may be told. `content find` and `content show` asked for *Pages* in the site's
+  folder and *Content* with `--profile`: both now ask for *Pages*. `content unschedule
+  --descendants` in a workspace no longer names a page below that the person may not read. No migration. `docs/permissions.md`, "What a person is told of".
+
+  *Upgrading:* a group that runs `content find` or `content show` against a hosted site, or `domains` in a site's folder, needs
+  *Pages*; so does what asks the back office's `content-query` address. `domains apply` needs *Culture and hostnames* on every page, and
+  `domains undo` on each page it changes, for someone signed in. A media item outside someone's start folder is now *not found* rather
+  than refused, so the exit code and the status differ. `content inspect` of a page someone may not read is *not found* too: 404,
+  where it was 403.
+
 ## v0.115.0 — 2026-12-26
 
 Tried beside 0.114.0.

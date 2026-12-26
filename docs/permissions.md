@@ -403,6 +403,20 @@ Story 893:
 - **Someone looking round** one shown to every editor is not told of an item they could not open both there and in Main, of any kind.
 - **Files** are given to every member, but for people's details in a table's rows (story 855).
 
+## What a person is told of
+
+What someone may not open is not named to them where it is in use (story 894), and is still counted, so nothing in use looks unused:
+
+- **Used by,** for a page, media item or Library item, in Main and in a workspace: `total` counts all that uses it, and each one
+  they may not open stands in the list as *An item you may not open*, after those they may. The same list is shown before
+  something is deleted, and before a recycle bin is emptied.
+- **The pages below one being deleted that are in use:** the same, as *A page you may not open*.
+
+The items sent for them carry an id of nothing (`packages/api-management/src/withheld.ts`), which `item/document` answers with the
+same words. The commands say how many there are instead (`operations.md`, "What you may read").
+
+Pickers and trees name what is in the start folders whatever a page's own permissions, as Umbraco's do.
+
 ## Each change, directly and at a publish
 
 What a workspace holds, what changing it directly needs, and what publishing it needs: one
