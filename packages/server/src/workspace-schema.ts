@@ -78,7 +78,11 @@ import {
 } from './action-modules.ts'
 import { fileClass } from './adapters/change-recording.ts'
 import { WORKSPACE_SCHEMA_PREFIX } from './adapters/schema-files.ts'
-import { applyDictionaryLines, WORKSPACE_DICTIONARY } from './adapters/workspace-dictionary.ts'
+import {
+  applyDictionaryLines,
+  dictionaryRefusals,
+  WORKSPACE_DICTIONARY,
+} from './adapters/workspace-dictionary.ts'
 import { WORKSPACE_FILE_LIMIT } from './adapters/workspace-file-port.ts'
 import {
   languagesIn,
@@ -115,6 +119,7 @@ import {
   withMainOnly,
 } from './definition-tree.ts'
 import { importedBySite } from './extension-process.ts'
+import { FileMergeRefused } from './file-merge-refused.ts'
 import type { LanguageGone } from './language-refusals.ts'
 import { domainsWithout, type LanguageEdit } from './languages-in-files.ts'
 import { logger } from './logging.ts'
@@ -1240,6 +1245,8 @@ export function createWorkspaceSchema(
       const refused = text === null ? undefined : tableRowsRefusal(handle, key)
       if (refused) refusals.push(refused)
     }
+    const words = writes[WORKSPACE_DICTIONARY]
+    if (typeof words === 'string') refusals.push(...dictionaryRefusals(words))
     // A definition removed that another open workspace changed, as a Main delete is refused.
     const files = new WorkspaceFileRepository(handle)
     for (const [key, text] of definitions)
@@ -2047,8 +2054,7 @@ export class EditRefused extends Error {
   }
 }
 
-/** Main's definitions refused the workspace's: the merge is undone. */
-export class FileMergeRefused extends Error {}
+export { FileMergeRefused }
 
 const typeKept = (type: string, names: readonly string[]) =>
   `The type "${type}" is removed, but ${names.length} item(s) are made of it: ${shownNames(names)}. Change or delete them first, or keep the type.`

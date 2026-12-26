@@ -770,9 +770,9 @@ const DICTIONARY: Try[] = [
       const target = { id: crypto.randomUUID() }
       const answer = await s.send('PUT', `/dictionary/${key}/move`, { target }, t.here)
       expect(answer.status).toBe(404)
+      expect(await look(t.here)).toEqual(was)
       const mains = await word(s, 'untouched', t.other)
       expect((await s.send('PUT', `/dictionary/${mains}/move`, { target })).status).toBe(404)
-      expect(await look(t.here)).toEqual(was)
     },
   },
   {

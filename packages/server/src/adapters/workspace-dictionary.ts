@@ -12,7 +12,13 @@ import type {
   DictionaryWriteStatus,
 } from '@crombolo/api-management/domain'
 import { normaliseUuid } from '@crombolo/core'
-import { type Db, DictionaryRepository, WorkspaceFileRepository } from '@crombolo/data'
+import {
+  type Db,
+  DictionaryRepository,
+  type DictionaryWriteResult,
+  WorkspaceFileRepository,
+} from '@crombolo/data'
+import { FileMergeRefused } from '../file-merge-refused.ts'
 import { anythingScheduled, filesInTheWay } from '../scheduled-in-main.ts'
 import { readDictionaryLines, WORKSPACE_DICTIONARY } from './workspace-dictionary-read.ts'
 
@@ -166,6 +172,7 @@ export function workspaceDictionaryPort(db: Db, workspaceId: number): Dictionary
       const items = await load()
       const at = items.findIndex((i) => same(i.key, key))
       if (at < 0) return 'NotFound'
+      if (parentKey && !items.some((i) => same(i.key, parentKey))) return 'ParentNotFound'
       if (parentKey && descendants(items, key).has(normaliseUuid(parentKey))) return 'InvalidParent'
       items[at] = { ...(items[at] as DictionaryItemModel), parentKey }
       await save(items)
@@ -191,44 +198,109 @@ export function workspaceDictionaryPort(db: Db, workspaceId: number): Dictionary
   }
 }
 
+/** Each item's parent as the lines have it, by key. */
+const parentsOf = (items: readonly DictionaryItemModel[]) =>
+  new Map(items.map((i) => [normaliseUuid(i.key), i.parentKey ? normaliseUuid(i.parentKey) : null]))
+
+/** How many items are above one; undefined where they come round to it. */
+function depthOf(parents: ReadonlyMap<string, string | null>, key: string): number | undefined {
+  const above = new Set([key])
+  let at = parents.get(key)
+  while (at) {
+    if (above.has(at)) return undefined
+    above.add(at)
+    at = parents.get(at)
+  }
+  return above.size
+}
+
+/** Why Main's dictionary could not be these lines (story 892): two of a name, or an item's place. Pure. */
+export function dictionaryRefusals(text: string): string[] {
+  const items = readDictionaryLines(text)
+  const parents = parentsOf(items)
+  const out: string[] = []
+  const names = new Set<string>()
+  for (const { key, name, parentKey } of items) {
+    if (names.has(name))
+      out.push(`The dictionary would have two items named "${name}". Rename one of them first.`)
+    names.add(name)
+    if (parentKey && !parents.has(normaliseUuid(parentKey)))
+      out.push(
+        `The dictionary item "${name}" is under one that was deleted. Move it somewhere else first.`,
+      )
+    else if (depthOf(parents, normaliseUuid(key)) === undefined)
+      out.push(
+        `The dictionary item "${name}" would be under itself, as items were moved here and in Main. Move it somewhere else first.`,
+      )
+  }
+  return out
+}
+
+/** Why Main's dictionary did not take an item. */
+const NOT_TAKEN: Partial<Record<DictionaryWriteResult, string>> = {
+  InvalidLanguage: 'has words in a language the site does not have. Save it again without them',
+}
+
 /**
- * Makes Main's dictionary the merged one (story 392), on the merge's transaction:
- * new items under their parents first, then each changed, moved, and those gone,
- * children before their parents.
+ * Makes Main's dictionary the merged one (story 392), on the merge's transaction. What is to
+ * move or change its name lets go of its place and name first, so items may trade them
+ * (story 892). Throws where any of it is refused.
  */
 export async function applyDictionaryLines(tx: Db, text: string): Promise<void> {
+  const [refused] = dictionaryRefusals(text)
+  if (refused) throw new FileMergeRefused(refused)
   const repo = new DictionaryRepository(tx)
   const wanted = readDictionaryLines(text)
+  const parents = parentsOf(wanted)
   const now = await repo.all()
   const byKey = new Map(now.map((i) => [normaliseUuid(i.key), i]))
-  const depth = (item: DictionaryItemModel): number => {
-    let n = 0
-    let at = item.parentKey
-    while (at && n < 64) {
-      n++
-      at =
-        wanted.find((w) => normaliseUuid(w.key) === normaliseUuid(at as string))?.parentKey ?? null
-    }
-    return n
+  const taken = async (name: string, answer: Promise<DictionaryWriteResult>) => {
+    const status = await answer
+    if (status !== 'Success')
+      throw new FileMergeRefused(
+        `The dictionary item "${name}" ${NOT_TAKEN[status] ?? `could not be written (${status})`}.`,
+      )
   }
-  for (const item of [...wanted].sort((a, b) => depth(a) - depth(b))) {
+  const names = new Set(now.map((i) => i.name))
+  for (const item of wanted) {
     const here = byKey.get(normaliseUuid(item.key))
-    if (!here) {
-      await repo.create({ ...item, translations: [...item.translations] })
-      continue
-    }
-    if (
-      here.name !== item.name ||
-      JSON.stringify([...here.translations].sort((a, b) => a.isoCode.localeCompare(b.isoCode))) !==
-        JSON.stringify(item.translations)
-    )
-      await repo.update(here.key, { name: item.name, translations: item.translations })
-    if ((here.parentKey ?? null) !== (item.parentKey ?? null))
-      await repo.move(here.key, item.parentKey)
+    if (!here) continue
+    if (here.parentKey && here.parentKey !== parents.get(here.key))
+      await taken(here.name, repo.move(here.key, null))
+    if (here.name !== item.name && names.has(item.name))
+      await taken(
+        here.name,
+        repo.update(here.key, { name: here.key, translations: here.translations }),
+      )
   }
-  const keep = new Set(wanted.map((w) => normaliseUuid(w.key)))
-  const gone = now.filter((i) => !keep.has(normaliseUuid(i.key)))
-  for (const item of gone.reverse()) await repo.delete(item.key).catch(() => 'NotFound')
+  const gone = new Set(now.map((i) => normaliseUuid(i.key)).filter((key) => !parents.has(key)))
+  // One goes with those under it.
+  for (const { key, name, parentKey } of now)
+    if (gone.has(key) && !(parentKey && gone.has(parentKey))) await taken(name, repo.delete(key))
+  const depth = new Map([...parents.keys()].map((key) => [key, depthOf(parents, key) ?? 0]))
+  const at = (item: DictionaryItemModel) => depth.get(normaliseUuid(item.key)) ?? 0
+  const sorted = (translations: DictionaryItemModel['translations']) =>
+    JSON.stringify([...translations].sort((a, b) => a.isoCode.localeCompare(b.isoCode)))
+  const ordered = [...wanted].sort((a, b) => at(a) - at(b))
+  // Names given up above are taken only by items written after, whichever came first.
+  for (const item of ordered) {
+    const here = byKey.get(normaliseUuid(item.key))
+    if (
+      here &&
+      (here.name !== item.name || sorted(here.translations) !== sorted(item.translations))
+    )
+      await taken(
+        item.name,
+        repo.update(here.key, { name: item.name, translations: item.translations }),
+      )
+  }
+  for (const item of ordered) {
+    const here = byKey.get(normaliseUuid(item.key))
+    if (!here)
+      await taken(item.name, repo.create({ ...item, translations: [...item.translations] }))
+    else if (item.parentKey && here.parentKey !== parents.get(here.key))
+      await taken(item.name, repo.move(here.key, item.parentKey))
+  }
 }
 
 /**
