@@ -1115,19 +1115,41 @@ describe('story 668: sending a workspace from its bar', () => {
 
   test('who is asked, each workflow with what it covers here', () => {
     const items = (kind: string, n: number) =>
-      Array.from({ length: n }, (_, i) => ({ kind, key: `${kind}${i}`, name: '', does: [] }))
-    expect(coversWords(items('page', 4))).toBe('4 pages')
-    expect(coversWords(items('page', 1))).toBe('1 page')
-    expect(coversWords([...items('media', 2), ...items('page', 1)])).toBe('1 page, 2 files')
-    expect(coversWords(items('library', 1))).toBe('1 Library item')
+      Array.from({ length: n }, (_, i) => ({
+        kind,
+        key: `${kind}${i}.type.ts`,
+        name: '',
+        does: i === 0 ? ['change', 'publish'] : i === 1 ? ['make'] : ['delete'],
+      }))
+    expect(coversWords(items('page', 5))).toBe('5 pages, 1 new, 1 edited, 3 deleted')
+    expect(coversWords(items('page', 1))).toBe('1 page, 1 edited')
+    expect(coversWords([...items('media', 2), ...items('page', 1)])).toBe(
+      '1 page, 1 edited · 2 files, 1 new, 1 edited',
+    )
+    expect(coversWords(items('types', 3))).toBe('3 types, 1 new, 1 edited, 1 deleted')
+    expect(coversWords([{ kind: 'types', key: 'css/site.css', does: ['change'] }])).toBe(
+      '1 change to types and code, 1 edited',
+    )
     expect(
       whoIsAsked([
         { alias: 'ed', name: 'Editorial review', items: items('page', 4) },
         { alias: 'legal', name: 'Legal review', items: items('page', 1) },
       ]),
     ).toEqual([
-      { alias: 'ed', name: 'Editorial review', covers: '4 pages', maySkip: false, skipped: false },
-      { alias: 'legal', name: 'Legal review', covers: '1 page', maySkip: false, skipped: false },
+      {
+        alias: 'ed',
+        name: 'Editorial review',
+        covers: '4 pages, 1 new, 1 edited, 2 deleted',
+        maySkip: false,
+        skipped: false,
+      },
+      {
+        alias: 'legal',
+        name: 'Legal review',
+        covers: '1 page, 1 edited',
+        maySkip: false,
+        skipped: false,
+      },
     ])
   })
 
@@ -1147,7 +1169,9 @@ describe('story 668: sending a workspace from its bar', () => {
       note: 'Ready',
       at: null,
       skip: [],
+      accept: [],
     })
+    expect(sendBody({ accept: new Set(['a']) }).accept).toEqual(['a'])
     const timed = sendBody({ note: '', when: 'time', at: '2026-12-21T08:00' })
     expect(timed.at).toBe(new Date('2026-12-21T08:00').toISOString())
     expect(sendBody({ when: 'time', at: 'soon' }).at).toBeNull()

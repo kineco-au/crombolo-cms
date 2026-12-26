@@ -26,6 +26,8 @@ export interface Loss extends Partial<AffectedItems> {
   title: string
   /** What goes with it, "12 pages lose their subtitle, 2 edited", or "No pages". */
   loses?: string
+  /** What puts it back as Main has it: every change to its file, or to its page. */
+  undo?: { path?: string; page?: string; name: string }
   /** The sentence the command line and a refusal say it in. */
   says: string
 }
@@ -78,6 +80,7 @@ export function lossesOf(
       says: string
       title?: string
       loses?: string
+      file?: { path: string; name: string }
     }
   >,
   schedules: ReadonlyArray<{ name: string }> = [],
@@ -93,6 +96,7 @@ export function lossesOf(
       title: titleOf(item),
       says: item.says,
       ...(item.loses === undefined ? {} : { loses: item.loses }),
+      ...(item.file ? { undo: item.file } : {}),
       ...(counts
         ? {
             ...counts,
@@ -120,6 +124,7 @@ export function lossesOf(
       kind,
       title: kind === 'page-deleted' ? `${f.name} deleted` : titleOf({ says }),
       says,
+      ...(page ? { undo: { page, name: f.name } } : {}),
       version: draft === undefined || draft === null ? '' : String(draft),
       ...(kind === 'page-deleted' && page ? { deletes: page } : {}),
     })

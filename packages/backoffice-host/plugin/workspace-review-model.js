@@ -3,7 +3,8 @@
  * workflow with its stage and state, its items grouped under it and marked at the approver's
  * stage, what no workflow covers, and whether a rejection holds Approve back. Pure.
  */
-import { HOLD_LABEL, partRow, whenWords } from './workspace-request-model.js'
+import { LOSS_WORDS, lossRows, stillToAccept } from './workspace-losses-model.js'
+import { doingOf, HOLD_LABEL, partRow, whenWords } from './workspace-request-model.js'
 
 export const REVIEW_WORDS = {
   heading: 'Workspace for approval',
@@ -17,19 +18,7 @@ export const REVIEW_WORDS = {
   approve: 'Approve',
   sendBack: 'Send back',
   compare: 'Compare',
-}
-
-/** What a change does to an item: "New, publish", "Take down", "Changed". */
-export function doesWords(does = []) {
-  const words = []
-  if (does.includes('make')) words.push('new')
-  if (does.includes('publish')) words.push('publish')
-  if (does.includes('unpublish')) words.push('take down')
-  if (does.includes('move')) words.push('move')
-  if (does.includes('delete')) words.push('delete')
-  if (words.length === 0) words.push('changed')
-  const said = words.join(', ')
-  return said.charAt(0).toUpperCase() + said.slice(1)
+  toAccept: LOSS_WORDS.toAccept,
 }
 
 /** The board's words for what a rejection does to Approve. */
@@ -66,7 +55,7 @@ const rowOf = (item, mine) => {
     kind: item.kind,
     name: item.name,
     where: (item.where ?? []).join(' › '),
-    what: doesWords(item.does),
+    what: doingOf(item.does),
     mine,
     accepted: mark?.mark === 'accepted',
     rejected: mark?.mark === 'rejected',
@@ -80,7 +69,7 @@ const rowOf = (item, mine) => {
  * @param {any} full
  * @param {Date} [now]
  * @param {string} [timeZone]
- * @returns {{ heading: string, title: string, sent: string, note: string, cards: ReviewCard[], groups: ReviewGroup[], uncovered: ReviewRow[], waiting: boolean, mayLook: boolean, blocked: boolean, blockedSays: string, held: string, mayHold: boolean, mayApprove: boolean, maySendBack: boolean }}
+ * @returns {{ heading: string, title: string, sent: string, note: string, cards: ReviewCard[], groups: ReviewGroup[], uncovered: ReviewRow[], losses: ReturnType<typeof lossRows>, rejects: boolean, waiting: boolean, mayLook: boolean, blocked: boolean, blockedSays: string, held: string, mayHold: boolean, mayApprove: boolean, maySendBack: boolean }}
  */
 export function reviewModel(full, now = new Date(), timeZone = undefined) {
   const groups = full.groups ?? []
@@ -111,6 +100,7 @@ export function reviewModel(full, now = new Date(), timeZone = undefined) {
     }
   })
   const rejected = full.rejected ?? 0
+  const left = full.stillToAccept ?? 0
   const mine = [...parts.values()].filter((p) => groups.find((g) => g.key === p.key)?.mine)
   const mayApprove = mine.some((p) => (p.can?.approve ?? []).length > 0)
   const maySendBack = mine.some((p) => (p.can?.sendBack ?? []).length > 0)
@@ -126,8 +116,10 @@ export function reviewModel(full, now = new Date(), timeZone = undefined) {
     uncovered: (full.uncovered ?? []).map((item) => rowOf(item, false)),
     waiting: full.state === 'waiting',
     mayLook: full.mayLook === true,
-    blocked: rejected > 0,
-    blockedSays: rejected > 0 ? blockedWords(rejected) : '',
+    losses: lossRows(full.toAccept, now, timeZone),
+    rejects: rejected > 0,
+    blocked: rejected > 0 || left > 0,
+    blockedSays: rejected > 0 ? blockedWords(rejected) : stillToAccept(left),
     // Story 787: asked for once, a hold stays.
     held:
       full.state === 'waiting' && full.heldBy ? `Held once approved, by ${full.heldBy.name}` : '',

@@ -24,6 +24,9 @@ export const workspaceRequestInFull = (key) => call(`workspace/${encodeURICompon
 /** Story 666: one item of it marked, `{ item, mark: 'accepted' | 'rejected' | null, note, workflow }`. */
 export const markWorkspaceItem = (key, body) =>
   post(`workspace/${encodeURIComponent(key)}/mark`, body)
+/** Story 842: the pages one thing to accept takes something from; a refusal is thrown. */
+export const losingInRequest = (key) => (item, skip, take) =>
+  ask(`/workspace/${encodeURIComponent(key)}/losing?${new URLSearchParams({ item, skip, take })}`)
 /** Story 666: a workspace's request approved or sent back, `{ workflow, note }`. */
 export const decideWorkspace = (key, verb, body) =>
   told(post(`workspace/${encodeURIComponent(key)}/${verb}`, body))

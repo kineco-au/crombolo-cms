@@ -10,9 +10,15 @@ import { css, html, LitElement, nothing } from '@umbraco-cms/backoffice/external
 import { base as backOffice } from './api.js'
 import { commentCount } from './comments-model.js'
 import { commentsApi, commentsState } from './comments-state.js'
-import { decideWorkspace, markWorkspaceItem, workspaceRequestInFull } from './workflow-client.js'
+import {
+  decideWorkspace,
+  losingInRequest,
+  markWorkspaceItem,
+  workspaceRequestInFull,
+} from './workflow-client.js'
 import { switchWorkspace } from './workspace-choosing.js'
 import { tabWorkspace, workspacesApi } from './workspace-client.js'
+import './workspace-losing-pages.js'
 import { itemPath, MARKED_WORDS } from './workspace-marked.js'
 import {
   closedHere,
@@ -87,13 +93,14 @@ export class CromboloWorkspaceReview extends LitElement {
     }
   }
 
+  /** An item marked in its workflow, or something to accept, in every one the reader decides. */
   async #mark(group, row, mark, note = row.note) {
     this._busy = true
     this._said = ''
     const answer = await markWorkspaceItem(this.#key, {
-      item: row.key,
+      item: group ? row.key : row.id,
       mark,
-      workflow: group.workflow.alias,
+      ...(group ? { workflow: group.workflow.alias } : {}),
       ...(mark === 'rejected' ? { note } : {}),
     })
     this._busy = false
@@ -152,6 +159,63 @@ export class CromboloWorkspaceReview extends LitElement {
     }
   }
 
+  #noteOf(group, row) {
+    return html`<label class="note">
+      ${W.note}
+      <input
+        type="text"
+        .value=${row.note}
+        ?disabled=${this._busy}
+        @change=${(event) => this.#mark(group, row, 'rejected', event.currentTarget.value)}
+      />
+    </label>`
+  }
+
+  #marks(group, row, name, asks = true) {
+    const press = (mark, label, on) => html`<button
+      type="button"
+      class=${mark === 'accepted' ? 'accept' : 'reject'}
+      aria-pressed=${on ? 'true' : 'false'}
+      ?disabled=${this._busy}
+      @click=${() => this.#mark(group, row, markAfter(row, mark))}
+    >${label}</button>`
+    return html`<span class="marks" role="group" aria-label=${name}>
+      ${asks ? press('accepted', W.accept, row.accepted) : nothing}
+      ${press('rejected', W.reject, row.rejected)}
+    </span>`
+  }
+
+  /** Story 842: what it takes away, accepted or rejected by whoever decides any part of it. */
+  #losses(shown) {
+    if (shown.losses.length === 0) return nothing
+    const mine = shown.waiting && this._full.groups.some((g) => g.mine)
+    return html`<section class=${mine ? 'group mine' : 'group'} aria-label=${W.toAccept}>
+      <div class="head"><strong>${W.toAccept}</strong></div>
+      <ul>
+        ${shown.losses.map(
+          (row) => html`<li class="row">
+            <div class="line loss">
+              <span class="name">
+                <strong>${row.title}</strong>
+                <crombolo-losing-pages .loss=${row} .read=${losingInRequest(this.#key)}></crombolo-losing-pages>
+                ${mine && row.rejected ? this.#noteOf(undefined, row) : nothing}
+              </span>
+              ${row.was ? html`<uui-tag look="secondary" color="warning">${row.was}</uui-tag>` : nothing}
+              ${
+                row.rejectedBy && !row.rejected
+                  ? html`<span class="hint">Rejected by ${row.rejectedBy}</span>`
+                  : row.acceptedBy && !row.accepted && !row.rejected
+                    ? html`<span class="hint">Accepted by ${row.acceptedBy}</span>`
+                    : nothing
+              }
+              ${mine ? this.#marks(undefined, row, row.title, row.asks) : nothing}
+            </div>
+          </li>`,
+        )}
+      </ul>
+    </section>`
+  }
+
   #row(group, row) {
     const open = this._open.has(row.key)
     const diff = this._diffs.get(row.key)
@@ -165,19 +229,7 @@ export class CromboloWorkspaceReview extends LitElement {
               ? html`<span class="since"><uui-tag look="secondary">${row.since}</uui-tag><uui-tag look="secondary">${MARKED_WORDS.changedSince}</uui-tag></span>`
               : nothing
           }
-          ${
-            row.rejected
-              ? html`<label class="note">
-                  ${W.note}
-                  <input
-                    type="text"
-                    .value=${row.note}
-                    ?disabled=${this._busy}
-                    @change=${(event) => this.#mark(group, row, 'rejected', event.currentTarget.value)}
-                  />
-                </label>`
-              : nothing
-          }
+          ${row.rejected ? this.#noteOf(group, row) : nothing}
         </span>
         <span class="what">${row.what}</span>
         ${
@@ -192,22 +244,7 @@ export class CromboloWorkspaceReview extends LitElement {
         </button>
         ${
           group?.mine && this._full.state === 'waiting'
-            ? html`<span class="marks" role="group" aria-label=${row.name}>
-                <button
-                  type="button"
-                  class="accept"
-                  aria-pressed=${row.accepted ? 'true' : 'false'}
-                  ?disabled=${this._busy}
-                  @click=${() => this.#mark(group, row, markAfter(row, 'accepted'))}
-                >${W.accept}</button>
-                <button
-                  type="button"
-                  class="reject"
-                  aria-pressed=${row.rejected ? 'true' : 'false'}
-                  ?disabled=${this._busy}
-                  @click=${() => this.#mark(group, row, markAfter(row, 'rejected'))}
-                >${W.reject}</button>
-              </span>`
+            ? this.#marks(group, row, row.name)
             : nothing
         }
       </div>
@@ -251,6 +288,7 @@ export class CromboloWorkspaceReview extends LitElement {
           </li>`,
         )}
       </ul>
+      ${this.#losses(shown)}
       ${shown.groups.map(
         (
           group,
@@ -313,14 +351,14 @@ export class CromboloWorkspaceReview extends LitElement {
       ${
         shown.maySendBack
           ? html`<uui-button
-              look=${shown.blocked ? 'primary' : 'secondary'}
-              color=${shown.blocked ? 'danger' : 'default'}
+              look=${shown.rejects ? 'primary' : 'secondary'}
+              color=${shown.rejects ? 'danger' : 'default'}
               label=${W.sendBack}
               ?disabled=${this._busy}
               @click=${() => this.#decide('send-back', 'Sent back')}></uui-button>`
           : nothing
       }
-      <span class="blocked" role="status">${shown.blockedSays}</span>
+      <span class=${shown.rejects ? 'blocked rejects' : 'blocked'} role="status">${shown.blockedSays}</span>
     </footer>`
   }
 
@@ -514,9 +552,18 @@ export class CromboloWorkspaceReview extends LitElement {
       label.hold {
         min-height: 44px;
       }
+      .loss {
+        align-items: flex-start;
+      }
+      .loss .hint,
+      .loss uui-tag {
+        margin-top: 11px;
+      }
       .blocked {
-        color: var(--uui-color-danger-standalone);
         font-weight: 700;
+      }
+      .rejects {
+        color: var(--uui-color-danger-standalone);
       }
       .said {
         color: var(--uui-color-danger-standalone);

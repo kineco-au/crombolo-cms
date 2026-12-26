@@ -2404,6 +2404,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
           new RequestRefused(toAcceptWords(left.length), 409, left.map(acceptLine)),
           {
             asksSender: true,
+            stillToAccept: left.length,
             toAccept: await statesOf(
               {
                 sentBy: waiting?.sentBy ?? principal.id,

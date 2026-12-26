@@ -293,7 +293,7 @@ describe('a workspace sent for approval from the command line (story 664)', () =
     expect(shown.out).toContain('Marked  waiting for approval  sent by editor@example.com')
     expect(shown.out).toContain('    Ready')
     expect(shown.out).toContain('Policy sign-off › Legal (0/1)  waiting  Yours to decide')
-    expect(shown.out).toContain('      Returns  Publish')
+    expect(shown.out).toContain('      Returns  Edited')
 
     const rejected = json<{
       rejected: number

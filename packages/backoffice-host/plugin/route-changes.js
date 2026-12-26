@@ -3,9 +3,8 @@
  * it does, and what is asked before one that nothing will answer goes.
  */
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
-import { ask } from './ask.js'
 import { badgeStyles } from './route-badges.js'
-import { fileName, lostRoutes, routeBadgeWords, routeQuiet, routeWord } from './routes-model.js'
+import { fileName, routeBadgeWords, routeQuiet, routeWord } from './routes-model.js'
 import { fileLink } from './workspace-client.js'
 
 const url = (path) => new URL(path, document.baseURI).pathname
@@ -54,17 +53,6 @@ export const lostContent = (routes) =>
     }) => html`<p style="margin: 0">Nothing will answer <code>${address}</code>.</p>
       ${files.map((file) => html`<p style="margin: 0">${link(file)} may still call it.</p>`)}`,
   )}`
-
-/**
- * The items to accept of a merge's routes, once the person has said yes to each address nothing
- * will answer; undefined where they did not.
- */
-export async function askLost(host, routes, { headline, confirmLabel }) {
-  const lost = lostRoutes(routes)
-  if (lost.length === 0) return []
-  const sure = await ask(host, { headline, content: lostContent(lost), confirmLabel })
-  return sure ? lost.map((route) => route.accept) : undefined
-}
 
 export const routesSectionStyles = [
   badgeStyles,

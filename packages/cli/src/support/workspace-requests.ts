@@ -252,17 +252,12 @@ export const requestInFullFields = [
   },
 ] as const
 
-/** What a change does to an item, as the request says it: "New, publish", "Take down". Pure. */
+/** What a change does to an item, in a word, as the Inbox says it. Pure. */
 export function doesWords(does: readonly string[]): string {
-  const words: string[] = []
-  if (does.includes('make')) words.push('new')
-  if (does.includes('publish')) words.push('publish')
-  if (does.includes('unpublish')) words.push('take down')
-  if (does.includes('move')) words.push('move')
-  if (does.includes('delete')) words.push('delete')
-  if (words.length === 0) words.push('changed')
-  const said = words.join(', ')
-  return said.charAt(0).toUpperCase() + said.slice(1)
+  if (does.includes('delete')) return 'Deleted'
+  if (does.includes('make')) return 'New'
+  if (does.includes('unpublish')) return 'Taken down'
+  return does.includes('move') && !does.includes('change') ? 'Moved' : 'Edited'
 }
 
 /** One item as a line: its name, where it is, what happens to it, and its mark. Pure. */

@@ -120,6 +120,7 @@ import { readTurnedOff, siteMiddlewareNow } from './site-middleware.ts'
 import { routesBeside, siteRoutesNow } from './site-routes.ts'
 import { tableRowsLeftOut, tableRowsRefusal } from './table-rows-files.ts'
 import { type Costed, withLosses } from './workspace-losses.ts'
+import { fileName } from './workspace-marks.ts'
 import { mergeTurnedOff, readWorkspaceTurned, workspaceOff } from './workspace-middleware-switch.ts'
 import {
   fileAnswered,
@@ -158,7 +159,7 @@ export interface FileMergePlan {
   /** The greatest class of the workspace's changes to definitions, which the version moves by. */
   change: ChangeClass
   /** Each item of the change against Main now, with how many it takes something from (stories 382, 832). */
-  items: Array<Costed<ChangeItem>>
+  items: Array<Costed<ChangeItem> & { file?: { path: string; name: string } }>
   /** Main's text of each written file before the merge, for the change it records (story 381). */
   befores: Record<string, string | null>
   /** Story 604: the pages the merge deletes, by key. */
@@ -1041,9 +1042,17 @@ export function createWorkspaceSchema(
     const befores: Record<string, string | null> = {}
     for (const key of Object.keys(writes)) befores[key] = nowOf(key)
     // What each written file's change is, against Main now, and what it takes from pages.
+    const named = (key: string) => ({
+      path: shown(key),
+      name: key.endsWith('languages.ts')
+        ? 'the languages'
+        : fileName(writes[key] ?? befores[key] ?? null, key),
+    })
     const costed: FileMergePlan['items'] = await withLosses(
       handle,
-      [...(await describeWrites(handle, writes, nowOf)).values()].flat(),
+      [...(await describeWrites(handle, writes, nowOf))].flatMap(([key, items]) =>
+        items.map((item) => ({ ...item, file: named(key) })),
+      ),
       workspaceId,
     )
     for (const { path, count } of overwritten)
@@ -1053,6 +1062,7 @@ export function createWorkspaceSchema(
         class: 'none',
         subject: path,
         accept: true,
+        file: named(path),
         says: `${settingsLabel(path)}: ${count} ${isTableRowsFile(path) ? 'row(s)' : 'setting(s)'} here differ from the change's, which replace them.`,
       })
     for (const { path, says } of await tableRowsLeftOut(handle))
@@ -1065,6 +1075,7 @@ export function createWorkspaceSchema(
         says,
       })
     const components = await componentProblems(writes)
+    const routed = Object.keys(writes).filter(isRoutePath)
     for (const address of components.lost)
       costed.push({
         id: lostItem(address),
@@ -1072,6 +1083,7 @@ export function createWorkspaceSchema(
         class: CHANGE_CLASSES['route-removed'],
         subject: address,
         accept: true,
+        ...(routed.length === 1 ? { file: named(routed[0] as string) } : {}),
         says: lostWords(
           address,
           components.routes.find((one) => one.address === address)?.files ?? [],

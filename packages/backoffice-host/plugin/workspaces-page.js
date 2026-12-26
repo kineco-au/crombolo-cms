@@ -53,6 +53,8 @@ import './workspace-request.js'
 import { alsoWords, LIVE_WORDS, shortNames } from './workspace-bar-model.js'
 import { askPublish, goLiveAction, goLiveTagged, publishReady } from './workspace-go-live.js'
 import { goLiveButtons, publishedModel } from './workspace-go-live-model.js'
+import { lossRows } from './workspace-losses-model.js'
+import './workspace-losing-pages.js'
 import { readMarks } from './workspace-marks.js'
 import { recordToggles, recordWords, shownRecords } from './workspace-records-model.js'
 import {
@@ -1318,12 +1320,15 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
         !readOnly && findings.length > 0
           ? html`<div class="field wide">
               <h3>To accept <span class="hint">tick each to go on</span></h3>
-              ${findings.map(
-                (f) =>
-                  html`<label class="card accept">
-                    <input type="checkbox" .checked=${accepted.has(f.id)} @change=${(event) => this.#accept(f.id, event.currentTarget.checked)} />
-                    <span>${f.says}</span>
-                  </label>`,
+              ${lossRows(findings).map(
+                (f, at) =>
+                  html`<div class="card accept">
+                    <input id=${`accept-${at}`} type="checkbox" .checked=${accepted.has(f.id)} @change=${(event) => this.#accept(f.id, event.currentTarget.checked)} />
+                    <span>
+                      <label for=${`accept-${at}`}><strong>${f.title}</strong></label>
+                      <crombolo-losing-pages .loss=${f} .read=${workspacesApi.losing(view.key)}></crombolo-losing-pages>
+                    </span>
+                  </div>`,
               )}
             </div>`
           : nothing
@@ -1897,7 +1902,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     }
     .accept {
       flex-direction: row;
-      align-items: center;
+      align-items: flex-start;
       font-weight: 400;
     }
     .items {

@@ -3,6 +3,7 @@
  * list, each workflow's card and group, the marks at the approver's stage, Approve held back
  * by a rejection, and the marks carried back to whoever works in it.
  */
+
 import { describe, expect, test } from 'bun:test'
 import {
   itemId,
@@ -11,19 +12,21 @@ import {
   rowOf,
   stateTag,
 } from '../packages/backoffice-host/plugin/inbox-model.js'
+import { pagesShown, pageTags } from '../packages/backoffice-host/plugin/workspace-losses-model.js'
 import {
+  doingOf,
   markedRows,
   requestModel,
 } from '../packages/backoffice-host/plugin/workspace-request-model.js'
 import {
   blockedWords,
   closedHere,
-  doesWords,
   markAfter,
   REVIEW_WORDS,
   reviewModel,
   tallyOf,
 } from '../packages/backoffice-host/plugin/workspace-review-model.js'
+import { doesWords } from '../packages/cli/src/support/workspace-requests.ts'
 
 const now = new Date('2026-12-19T12:00:00Z')
 const sentBy = { key: 'p', name: 'Priya Nair' }
@@ -115,12 +118,75 @@ describe('story 666: a workspace’s request in the Inbox', () => {
     expect(stateTag({ ...listed, state: 'sent-back' })).toEqual(['danger', 'Sent back'])
   })
 
-  test('what happens to each item, in the board’s words', () => {
-    expect(doesWords(['change', 'publish'])).toBe('Publish')
-    expect(doesWords(['make', 'publish'])).toBe('New, publish')
-    expect(doesWords(['unpublish'])).toBe('Take down')
-    expect(doesWords(['change'])).toBe('Changed')
-    expect(doesWords(['make'])).toBe('New')
+  test('what happens to each item, in the board’s words, here and from the command line', () => {
+    for (const words of [doingOf, doesWords]) {
+      expect(words(['change', 'publish'])).toBe('Edited')
+      expect(words(['publish'])).toBe('Edited')
+      expect(words(['make', 'publish'])).toBe('New')
+      expect(words(['unpublish'])).toBe('Taken down')
+      expect(words(['move'])).toBe('Moved')
+      expect(words(['move', 'change'])).toBe('Edited')
+      expect(words(['make', 'delete'])).toBe('Deleted')
+    }
+  })
+
+  test('what it takes away: Approve waits until each is accepted, and a rejection says more (story 842)', () => {
+    const by = { by: { key: 't', name: 'Tom Reyes' }, at: '2026-12-19T10:05:00Z', note: null }
+    const loss = (id: string, more = {}) => ({
+      id,
+      title: `${id} removed`,
+      loses: 'No pages',
+      accepted: null,
+      rejected: null,
+      mine: null,
+      was: null,
+      ...more,
+    })
+    const asked = (toAccept: unknown[], stillToAccept: number, rejected = 0) =>
+      reviewModel({ ...full(), rejected, toAccept, stillToAccept }, now, 'UTC')
+    const later = asked(
+      [
+        loss('grown', { was: '12 pages', pages: 15, loses: '15 pages lose their subtitle' }),
+        loss('theirs', { accepted: by }),
+        loss('mine', { accepted: by, mine: 'accepted' }),
+      ],
+      1,
+    )
+    expect(later.losses.map((l) => [l.asks, l.accepted, l.acceptedBy, l.was])).toEqual([
+      [true, false, '', 'Was 12 pages'],
+      [false, false, 'Tom Reyes, today 10:05', ''],
+      [true, true, 'Tom Reyes, today 10:05', ''],
+    ])
+    expect(later).toMatchObject({ blocked: true, rejects: false, blockedSays: '1 still to accept' })
+    expect(asked([loss('a', { rejected: by, mine: 'rejected' }), loss('b')], 2, 1)).toMatchObject({
+      blocked: true,
+      rejects: true,
+      blockedSays: '1 rejected: the whole workspace goes back',
+    })
+    expect(asked([loss('a', { accepted: by })], 0)).toMatchObject({
+      blocked: false,
+      blockedSays: '',
+    })
+  })
+
+  test('the pages of one are tagged, and a long list starts short (story 842)', () => {
+    const says = (page: object) => pageTags(page).map((t) => t.says)
+    expect(says({ does: 'taken-down', was: null })).toEqual(['Taken down'])
+    expect(says({ does: 'edited', was: 'down' })).toEqual(['Edited', 'Already down'])
+    expect(says({ does: null, was: 'in-recycle-bin' })).toEqual(['In the recycle bin'])
+    expect(says({ does: null, was: null })).toEqual([])
+    const items = Array.from({ length: 20 }, (_, n) => ({ key: String(n) }))
+    expect(pagesShown({ total: 20, hidden: 0, items })).toMatchObject({ more: '', hidden: '' })
+    const long = pagesShown({ total: 33, hidden: 2, items })
+    expect([long.pages.length, long.more, long.hidden]).toEqual([
+      5,
+      'Show 26 more',
+      '2 you can’t open',
+    ])
+    expect(pagesShown({ total: 500, hidden: 0, items }, true)).toMatchObject({
+      pages: items,
+      more: 'Show 200 more',
+    })
   })
 
   test('who sent it, each workflow’s card, its group and what none covers', () => {
@@ -140,12 +206,12 @@ describe('story 666: a workspace’s request in the Inbox', () => {
     expect(shown.groups[0]?.items[1]).toMatchObject({
       name: 'Spring menu',
       where: 'Home › Menus',
-      what: 'New, publish',
+      what: 'New',
       accepted: false,
       rejected: false,
     })
     expect(shown.uncovered.map((r) => [r.name, r.where, r.what])).toEqual([
-      ['Footer links', 'Library', 'Changed'],
+      ['Footer links', 'Library', 'Edited'],
     ])
     expect(shown.mayApprove).toBe(true)
     expect(shown.maySendBack).toBe(true)

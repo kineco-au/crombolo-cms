@@ -12,7 +12,6 @@ import { base as backOffice } from './api.js'
 import { ask } from './ask.js'
 import { actionButtons, actionElement } from './dialog-actions.js'
 import { useDialogStyles } from './dialog-styles.js'
-import { askLost } from './route-changes.js'
 import { changeApproved } from './workspace-approved.js'
 import { switchWorkspace } from './workspace-choosing.js'
 import { publishReady } from './workspace-go-live.js'
@@ -20,11 +19,15 @@ import { GO_LIVE_WORDS } from './workspace-go-live-model.js'
 import './callout.js'
 import { LIVE_WORDS } from './workspace-bar-model.js'
 import { colourOf, tabWorkspace, workspacesApi } from './workspace-client.js'
+import { LOSS_WORDS, lossRows } from './workspace-losses-model.js'
+import './workspace-losing-pages.js'
 import { readMarks } from './workspace-marks.js'
 import {
   CHANGE_LABEL,
   HOLD_LABEL,
+  MARK_TAGS,
   notApprovedRows,
+  onlyToAccept,
   PUBLISH_LABEL,
   READ_ONLY_LINE,
   reasonTyped,
@@ -74,9 +77,13 @@ export async function withdrawWorkspace(host, workspace) {
 
 /**
  * Story 672: *Publish without approval*, on the page: the workflows not yet approved, and a
- * reason, without which it stays disabled. Resolves to the reason, or undefined when cancelled.
+ * reason, without which it stays disabled. Story 842: what nobody has accepted is ticked there too.
+ * Resolves to `{ reason, accept }`, or undefined when cancelled.
+ *
+ * @param {any} request
+ * @param {{ losses?: any[], read?: any, doc?: Document }} [more]
  */
-export function askWithoutApproval(request, doc = document) {
+export function askWithoutApproval(request, { losses = [], read, doc = document } = {}) {
   return new Promise((resolve) => {
     useDialogStyles()
     const words = WITHOUT_APPROVAL_WORDS
@@ -120,6 +127,12 @@ export function askWithoutApproval(request, doc = document) {
     reason.rows = 3
     reason.required = true
     label.append(span, reason)
+    const accepted = new Set()
+    const ready = () => Boolean(reasonTyped(reason.value)) && accepted.size === losses.length
+    const enable = () => {
+      go.disabled = !ready()
+    }
+    const toAccept = losses.length > 0 ? acceptList(doc, losses, read, accepted, enable) : []
     let answered = false
     const done = (said) => {
       if (answered) return
@@ -133,25 +146,58 @@ export function askWithoutApproval(request, doc = document) {
       label: words.action,
       disabled: true,
       onClick: () => {
-        const said = reasonTyped(reason.value)
-        if (said) done(said)
+        if (ready()) done({ reason: reasonTyped(reason.value), accept: [...accepted] })
       },
     })
-    reason.addEventListener('input', () => {
-      go.disabled = !reasonTyped(reason.value)
-    })
+    reason.addEventListener('input', enable)
     const cancel = actionElement({
       kind: 'secondary',
       label: words.cancel,
       onClick: () => done(undefined),
     })
-    layout.append(heading, list, label, cancel, go)
+    layout.append(heading, list, ...toAccept, label, cancel, go)
     box.append(layout)
     box.addEventListener('cancel', () => done(undefined))
     doc.body.append(box)
     box.showModal()
     reason.focus()
   })
+}
+
+/** What is left to accept, each ticked, for a dialog: its heading and its list. */
+function acceptList(doc, losses, read, accepted, changed) {
+  const heading = doc.createElement('h3')
+  heading.id = 'crombolo-to-accept'
+  heading.textContent = LOSS_WORDS.toAccept
+  const list = doc.createElement('ul')
+  list.className = 'rows'
+  list.setAttribute('aria-labelledby', heading.id)
+  for (const [at, loss] of lossRows(losses).entries()) {
+    const item = doc.createElement('li')
+    item.className = 'row'
+    const box = doc.createElement('input')
+    box.type = 'checkbox'
+    box.id = `crombolo-accept-${at}`
+    box.addEventListener('change', () => {
+      if (box.checked) accepted.add(loss.id)
+      else accepted.delete(loss.id)
+      changed()
+    })
+    const name = doc.createElement('span')
+    name.className = 'name'
+    const label = doc.createElement('label')
+    label.htmlFor = box.id
+    const strong = doc.createElement('strong')
+    strong.textContent = loss.title
+    label.append(strong)
+    const pages = doc.createElement('crombolo-losing-pages')
+    pages.loss = loss
+    pages.read = read
+    name.append(label, pages)
+    item.append(box, name)
+    list.append(item)
+  }
+  return [heading, list]
 }
 
 /**
@@ -208,6 +254,9 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
     mode: { type: String },
     _asked: { state: true },
     _skip: { state: true },
+    _losses: { state: true },
+    _asksSender: { state: true },
+    _accepted: { state: true },
     _refusal: { state: true },
     _when: { state: true },
     _at: { state: true },
@@ -224,6 +273,9 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
     this._when = 'approved'
     this._at = ''
     this._skip = []
+    this._losses = []
+    this._asksSender = false
+    this._accepted = new Set()
     this._said = ''
     this._busy = false
     this._loaded = false
@@ -242,6 +294,7 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
     this._said = ''
     this._loaded = false
     this._skip = []
+    this._accepted = new Set()
     if (this.mode === 'send') await this.#check()
     else
       this._answer = await workspacesApi
@@ -259,13 +312,29 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
     })
     try {
       const checked = await workspacesApi.send(this.workspace.key, { check: true, ...asked })
-      this._asked = whoIsAsked(checked.workflows, this._skip)
       this._refusal = undefined
+      this.#checked(checked)
     } catch (error) {
-      if (Array.isArray(error.body?.workflows))
-        this._asked = whoIsAsked(error.body.workflows, this._skip)
-      this._refusal = refusalOf(error)
+      this.#checked(error.body)
+      this._refusal = onlyToAccept(error) ? undefined : refusalOf(error)
     }
+  }
+
+  /** Story 842: who is asked, what is to accept, and whether that is asked of the sender. */
+  #checked(answer) {
+    if (Array.isArray(answer?.workflows)) this._asked = whoIsAsked(answer.workflows, this._skip)
+    if (!Array.isArray(answer?.toAccept)) return
+    this._losses = answer.toAccept
+    this._asksSender = answer.asksSender === true
+    const listed = new Set(this._losses.map((loss) => loss.id))
+    this._accepted = new Set([...this._accepted].filter((id) => listed.has(id)))
+  }
+
+  #accept(id, on) {
+    const accepted = new Set(this._accepted)
+    if (on) accepted.add(id)
+    else accepted.delete(id)
+    this._accepted = accepted
   }
 
   /** Story 671: a workflow's *Skip this approval* ticked or not, and the send checked again. */
@@ -278,26 +347,25 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
     this._busy = true
     this._said = ''
     try {
-      const accept = await this.#lost(`Send ${this.workspace.name} for approval?`, SEND_LABEL)
-      if (!accept) return
-      const sent = await workspacesApi.send(this.workspace.key, {
-        accept,
-        ...sendBody({ note: this.#note, when: this._when, at: this._at, skip: this._skip }),
-      })
+      const sent = await workspacesApi.send(
+        this.workspace.key,
+        sendBody({
+          note: this.#note,
+          when: this._when,
+          at: this._at,
+          skip: this._skip,
+          accept: this._asksSender ? this._accepted : [],
+        }),
+      )
       changed()
       // Every workflow skipped, it merged at once.
       showWorkspace(this.workspace.key, sent?.state === 'published' ? undefined : 'request')
     } catch (error) {
-      this._refusal = refusalOf(error)
+      this.#checked(error.body)
+      this._refusal = onlyToAccept(error) ? undefined : refusalOf(error)
     } finally {
       this._busy = false
     }
-  }
-
-  /** Story 769: asked where an address goes that nothing will answer, and what that accepts. */
-  async #lost(headline, confirmLabel) {
-    const { routes } = await workspacesApi.diff(this.workspace.key).catch(() => ({}))
-    return askLost(this, routes, { headline, confirmLabel })
   }
 
   async #withdraw() {
@@ -337,11 +405,17 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
   /** Story 672: an administrator publishes it without approval, once they say why. */
   async #withoutApproval(request) {
     this._said = ''
-    const reason = await askWithoutApproval(request)
-    if (!reason) return
+    const losses = await workspacesApi.askWithoutApproval(this.workspace.key).then(
+      () => [],
+      (error) => (onlyToAccept(error) ? error.body.toAccept : []),
+    )
+    const asked = await askWithoutApproval(request, {
+      losses,
+      read: workspacesApi.losing(this.workspace.key),
+    })
+    if (!asked) return
+    const { reason, accept } = asked
     try {
-      const accept = await this.#lost(`Publish ${this.workspace.name}?`, 'Publish')
-      if (!accept) return
       await workspacesApi.publishWithoutApproval(this.workspace.key, reason, accept)
       if (tabWorkspace()?.key === this.workspace.key)
         await switchWorkspace(null, { force: true, reopen: false }).catch(() => {})
@@ -376,7 +450,11 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
 
   #sending() {
     const refusal = this._refusal
-    const ready = this._loaded && !refusal && !this._busy && (this._when !== 'time' || this._at)
+    const left = this._asksSender
+      ? this._losses.filter((loss) => !this._accepted.has(loss.id)).length
+      : 0
+    const ready =
+      this._loaded && !refusal && !this._busy && left === 0 && (this._when !== 'time' || this._at)
     return html`<section class="detail">
         ${this.#back()}
         <div class="head">${this.#dot()}<h2>${SEND_LABEL}</h2></div>
@@ -416,6 +494,7 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
               </div>`
             : nothing
         }
+        ${this.#toAccept()}
         <label class="field">
           <span class="label">Note</span>
           <textarea rows="3" @input=${(event) => {
@@ -462,6 +541,31 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
           onClick: () => this.#send(),
         },
       )}`
+  }
+
+  /** Story 842: what it takes away: for an approver, or ticked here where nobody else is asked. */
+  #toAccept() {
+    if (this._losses.length === 0) return nothing
+    const read = workspacesApi.losing(this.workspace.key)
+    return html`<div class="field">
+      <h3 id="accept">${this._asksSender ? LOSS_WORDS.toAccept : LOSS_WORDS.forApprover}</h3>
+      <ul class="rows" aria-labelledby="accept">
+        ${lossRows(this._losses).map((loss, at) => {
+          const pages = html`<crombolo-losing-pages .loss=${loss} .read=${read}></crombolo-losing-pages>`
+          return this._asksSender
+            ? html`<li class="row tick">
+                <input
+                  id=${`accept-${at}`}
+                  type="checkbox"
+                  .checked=${this._accepted.has(loss.id)}
+                  @change=${(event) => this.#accept(loss.id, event.currentTarget.checked)}
+                />
+                <span class="name"><label for=${`accept-${at}`}><strong>${loss.title}</strong></label>${pages}</span>
+              </li>`
+            : html`<li class="row"><span class="name"><strong>${loss.title}</strong>${pages}</span></li>`
+        })}
+      </ul>
+    </div>`
   }
 
   #pick(when) {
@@ -549,7 +653,8 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
       openHref(row)
         ? html`<a href=${openHref(row)}><strong>${row.name}</strong></a>`
         : html`<strong>${row.name}</strong>`
-    return html`${sections.map(
+    return html`${this.#taken(standing.toAccept ?? [], back)}
+    ${sections.map(
       (section) =>
         html`<section class="flow" aria-label=${section.name}>
           <div class="flow-head">
@@ -633,6 +738,55 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
           </section>`
         : nothing
     }`
+  }
+
+  /** Story 842: what it takes away, who accepted or rejected each, and once sent back, *Undo change*. */
+  #taken(losses, back) {
+    if (losses.length === 0) return nothing
+    const read = workspacesApi.losing(this.workspace.key)
+    return html`<section class="flow" aria-label=${LOSS_WORDS.toAccept}>
+      <div class="flow-head"><h3>${LOSS_WORDS.toAccept}</h3></div>
+      <ul class="taken">
+        ${lossRows(losses).map((loss) => {
+          const by = loss.rejectedBy || loss.acceptedBy
+          const tag = loss.rejectedBy
+            ? MARK_TAGS.rejected
+            : loss.acceptedBy
+              ? MARK_TAGS.accepted
+              : { says: loss.was || LOSS_WORDS.notYet, color: loss.was ? 'warning' : 'default' }
+          return html`<li class="row">
+            <span class="name">
+              <strong>${loss.title}</strong>
+              <crombolo-losing-pages .loss=${loss} .read=${read}></crombolo-losing-pages>
+              ${loss.rejectedBy && loss.note ? html`<span>${loss.note}</span>` : nothing}
+            </span>
+            <span class="said-of">
+              ${by ? html`<span class="hint">${by}</span>` : nothing}
+              <uui-tag look="secondary" color=${tag.color}>${tag.says}</uui-tag>
+              ${
+                back && loss.rejectedBy && loss.undo
+                  ? html`<uui-button look="outline" compact label=${UNDO_LABEL} @click=${() => this.#undoLoss(loss.undo)}></uui-button>`
+                  : nothing
+              }
+            </span>
+          </li>`
+        })}
+      </ul>
+    </section>`
+  }
+
+  /** Story 842: every change to the type, the languages or the file it comes from put back. */
+  async #undoLoss({ name, page, path }) {
+    this._said = ''
+    try {
+      const item = page ? { page } : { path }
+      if (await undoChange(this, this.workspace.key, { name, item, every: true })) {
+        changed()
+        await this.#load()
+      }
+    } catch (error) {
+      this._said = error.message
+    }
   }
 
   /** The list before story 697, for a request read without where it stands. */
@@ -776,6 +930,31 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
         display: flex;
         flex-direction: column;
         gap: 2px;
+        min-width: 0;
+      }
+      .tick {
+        flex-wrap: nowrap;
+        align-items: flex-start;
+        justify-content: flex-start;
+      }
+      .tick input {
+        flex: none;
+        margin-top: 3px;
+      }
+      .taken {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        border-top: 1px solid var(--uui-color-border);
+      }
+      .taken .row {
+        padding: var(--uui-size-space-3) var(--uui-size-space-5);
+      }
+      .said-of {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--uui-size-space-3);
       }
       .refusal {
         padding: var(--uui-size-space-3) var(--uui-size-space-4);

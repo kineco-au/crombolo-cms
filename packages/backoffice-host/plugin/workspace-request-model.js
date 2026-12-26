@@ -109,14 +109,39 @@ const KIND_WORDS = {
   settings: ['change to settings', 'changes to settings'],
 }
 
-/** What a workflow covers here, "4 pages, 2 files", from its items. */
+const DOING = ['New', 'Edited', 'Deleted', 'Moved', 'Taken down']
+
+/** What a change does to an item, in a word. */
+export const doingOf = (does = []) =>
+  does.includes('delete')
+    ? 'Deleted'
+    : does.includes('make')
+      ? 'New'
+      : does.includes('unpublish')
+        ? 'Taken down'
+        : does.includes('move') && !does.includes('change')
+          ? 'Moved'
+          : 'Edited'
+
+const isType = (item) =>
+  /\.type\.ts$|(^|\/)(content|media|member)-types\//.test(String(item.key ?? ''))
+
+/** What a workflow covers here, "5 pages, 1 new, 2 edited · 2 files, 2 new", from its items. */
 export function coversWords(items = []) {
-  const by = new Map()
-  for (const item of items) by.set(item.kind, (by.get(item.kind) ?? 0) + 1)
   return Object.entries(KIND_WORDS)
-    .filter(([kind]) => by.has(kind))
-    .map(([kind, [one, many]]) => counted(by.get(kind), one, many))
-    .join(', ')
+    .flatMap(([kind, words]) => {
+      const own = items.filter((item) => item.kind === kind)
+      if (own.length === 0) return []
+      const [one, many] = kind === 'types' && own.every(isType) ? ['type', 'types'] : words
+      const does = DOING.map((doing) => [
+        doing.toLowerCase(),
+        own.filter((item) => doingOf(item.does) === doing).length,
+      ]).filter(([, n]) => n > 0)
+      return [counted(own.length, one, many), ...does.map(([doing, n]) => `${n} ${doing}`)].join(
+        ', ',
+      )
+    })
+    .join(' · ')
 }
 
 /** Story 671's words on the send view. */
@@ -151,19 +176,23 @@ export const refusalOf = (error) => ({
   items: Array.isArray(error?.body?.blockers) ? error.body.blockers : [],
 })
 
+/** Story 842: whether all that stops it is what whoever asks has yet to accept. */
+export const onlyToAccept = (error) => (error?.body?.stillToAccept ?? 0) > 0
+
 /**
  * What Send posts: the note, the time picked (`datetime-local`, the browser's own
  * time) as an ISO time, or none to publish when approved, the workflows skipped, and whether
  * it is held once approved.
  *
- * @param {{ note?: string, when?: string, at?: string, skip?: readonly string[] }} asked
+ * @param {{ note?: string, when?: string, at?: string, skip?: readonly string[], accept?: Iterable<string> }} asked
  */
-export function sendBody({ note = '', when = 'approved', at = '', skip = [] }) {
+export function sendBody({ note = '', when = 'approved', at = '', skip = [], accept = [] }) {
   const time = when === 'time' && at ? new Date(at) : undefined
   return {
     note: String(note).trim(),
     at: time && !Number.isNaN(time.getTime()) ? time.toISOString() : null,
     skip: [...skip],
+    accept: [...accept],
     ...(when === 'hold' ? { hold: true } : {}),
   }
 }

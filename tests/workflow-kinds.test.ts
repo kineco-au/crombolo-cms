@@ -196,7 +196,9 @@ describe('a workflow names the kinds it covers (story 673)', () => {
         { kind: 'settings' },
         { kind: 'library' },
       ]),
-    ).toBe('1 page, 1 Library item, 2 changes to types and code, 1 change to settings')
+    ).toBe(
+      '1 page, 1 edited · 1 Library item, 1 edited · 2 changes to types and code, 2 edited · 1 change to settings, 1 edited',
+    )
     expect(itemOf({ kind: 'types', key: 'stylesheets/site.css' })).toEqual({
       path: 'stylesheets/site.css',
     })

@@ -14,9 +14,9 @@ export const UNDO_LABEL = 'Undo change'
  * Asks first, then puts the item back; the trees and counts read the workspace again.
  * Answers true once it is undone, false when cancelled; a refusal is thrown with its words.
  */
-export async function undoChange(host, workspaceKey, { name, item }) {
+export async function undoChange(host, workspaceKey, { name, item, every = false }) {
   const confirmed = await ask(host, {
-    headline: `Undo the changes to ${name}?`,
+    headline: `Undo ${every ? 'every change' : 'the changes'} to ${name}?`,
     confirmLabel: UNDO_LABEL,
   })
   if (!confirmed) return false

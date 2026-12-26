@@ -756,10 +756,11 @@ export function workspaceFacts(
 }
 
 /** Story 832: what a publish asks to be accepted, of its pages and of the site's types and files. Pure. */
-export const toAccept = (plan) => [
-  ...(plan.findings ?? []),
-  ...(plan.files?.items ?? []).filter((item) => item.accept),
-]
+export const toAccept = (plan) =>
+  plan.toAccept ?? [
+    ...(plan.findings ?? []),
+    ...(plan.files?.items ?? []).filter((item) => item.accept),
+  ]
 
 const call = callerOf('workspaces')
 
@@ -900,6 +901,12 @@ export const workspacesApi = {
   /** Story 672: an administrator merges it without approval, saying why. */
   publishWithoutApproval: (key, reason, accept = []) =>
     call(`/${key}/without-approval`, { method: 'POST', body: { reason, accept } }),
+  /** Story 842: the same, only asked. */
+  askWithoutApproval: (key) =>
+    call(`/${key}/without-approval`, { method: 'POST', body: { reason: '-', rehearse: true } }),
+  /** Story 842: the pages one thing to accept takes something from. */
+  losing: (key) => (item, skip, take) =>
+    call(`/${key}/losing?${new URLSearchParams({ item, skip, take })}`),
   /** The request it waits on, if any, and its earlier ones, newest first. */
   request: (key) => call(`/${key}/request`),
 }

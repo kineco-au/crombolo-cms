@@ -2160,6 +2160,7 @@ export function createWorkspacesApi(
           ? {
               toAccept: error.toAccept,
               asksSender: (error as { asksSender?: boolean }).asksSender === true,
+              ...('stillToAccept' in error ? { stillToAccept: error.stillToAccept } : {}),
             }
           : {}),
         ...(error instanceof RequestRefused && error.items.length > 0
