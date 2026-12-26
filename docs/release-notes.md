@@ -273,6 +273,13 @@ point at `docs/stories/`.
 
   *Upgrading:* a script that saves a type naming one that does not exist now gets a 400 where that name was dropped.
 
+- **An access rule names only groups and members that exist (914).** A rule for a page sent to the Management API with a member group
+  or a member there is none of was saved, and the page published for nobody. It is refused now, by name, and nothing is saved: in
+  Main and in a workspace, and for who may see or change a media folder or file too. The command line refused already. A group or
+  member deleted after a rule named it stays in the rule and lets nobody in, as before. No migration. `docs/rendering.md`.
+
+  *Upgrading:* code that sets a rule makes its groups and members first. Rules already saved are as they were.
+
 ### Security
 
 - **Someone limited to some languages is held to them when they name none (887).** Their groups' languages were checked only

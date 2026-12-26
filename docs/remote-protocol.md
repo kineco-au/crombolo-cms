@@ -1379,7 +1379,7 @@ person.
 - **A page's access** is `{ page, rule, protectedBy, groups, members, loginPage,
   noAccessPage }`: `rule` is `own`, `ancestor` (the nearest protected ancestor's,
   `protectedBy`) or `none`, open to everyone; each page is `{ key, path }`. A rule
-  names groups or members, never both, and at least one, with both pages; a page
+  names groups or members, never both, at least one, and only ones there are, with both pages; a page
   that has its own rule keeps the pages a `PUT` leaves out.
 - **Who:** a person, never CI (403 `ci-cannot-change-people`), with the Members
   section for members and groups and the Content section for a page's access (403

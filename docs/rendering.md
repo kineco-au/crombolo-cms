@@ -664,6 +664,13 @@ never terminate; beyond that the renderer caps substitutions at 8, as Umbraco
 does, and a rule pointing at a page that no longer exists is a 404 rather than an
 open door.
 
+A rule names only member groups and members there are (story 914): any other is refused by
+name, 400, before anything is saved, and a name in another case is saved as the group or the
+login has it. Where another site holds the members, that site is asked, and one that isn't
+answering is a 503. A group or member deleted later stays in the rule and lets nobody in, so
+the page stays closed; it drops out of what the dialog shows, and Health names the page. A
+change from another site keeps a rule for a group this one lacks, and says so.
+
 The decision itself is the server's, not the renderer's: `Renderer.render` takes
 an optional `access(content)` hook and a `member`, so the policy lives where the
 database is and the renderer keeps knowing only about templates and layouts.
@@ -2273,6 +2280,9 @@ has, so changing a folder applies at once to everything below that inherits.
 Unticking it starts the item's own settings from what it inherited; ticking it
 again takes them off. The line above the section, and the media workspace's
 info panel, say where the settings come from and who they let in.
+
+A group or member that doesn't exist is refused by name, and nothing is saved (story 914).
+One deleted since it was given access may stay in the settings, and lets nobody in.
 
 Existing saved settings are preserved, including older all-members and creator
 settings on files, which show as overrides.

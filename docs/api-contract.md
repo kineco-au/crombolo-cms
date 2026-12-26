@@ -263,7 +263,7 @@ PATCH …/{id}/patch     { "operations": [...] }   // application/json-patch+jso
 | PUT | `/v1.1/document/{id}/validate` | update-shaped |
 | GET | `/document/{id}/published` · `/urls` · `/{id}/preview-url` | |
 | GET/PUT | `/document/{id}/domains` · `/notifications` | |
-| GET/POST/PUT/DELETE | `/document/{id}/public-access` | |
+| GET/POST/PUT/DELETE | `/document/{id}/public-access` | a group or member that doesn't exist is a **400**, by name (story `914`) |
 | GET | `/document/{id}/audit-log` · `/referenced-by` · `/referenced-descendants` · `/are-referenced` | |
 | GET | `/document/configuration` · `/{id}/available-segment-options` | |
 
