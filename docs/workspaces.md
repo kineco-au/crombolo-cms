@@ -773,7 +773,8 @@ Main's. The workspace's site (above) keeps showing what would go live at the pub
   approvers (story 666), and an administrator (401), who asks by naming it in a preview link.
   The preview address is refused with 404, "There is no such workspace.", to anyone else, and
   each request checks again: someone taken out of the workspace, and anyone once it is published or
-  discarded, is answered as a page that is gone (404), never with Main's draft.
+  discarded, is answered as a page that is gone (404), never with Main's draft. The back office's
+  preview then goes to Main and says so ([below](#a-tab-whose-workspace-has-gone-story-841)).
 - **The preview link** (story 368) made with `{ document, workspace }` names the workspace in
   its token and its cookie: the page's draft as the workspace has it, at the page's address in
   the workspace (or `/<key>`), and every other page as the workspace's site has it. It is asked
@@ -786,6 +787,37 @@ Main's. The workspace's site (above) keeps showing what would go live at the pub
   `draftModel` read the draft through `loadDraftNode` with the workspace. Without `drafts`, a
   workspace's scope renders no draft at all.
 - **No command:** a preview is looked at in a browser, and the preview link has none.
+
+## A tab whose workspace has gone (story 841)
+
+A tab keeps its workspace. Once that is published, deleted or no longer shared with the person, the
+tab goes to Main and says so, *Spring sale was published. You are now in Main.*
+
+- **When.** As the back office loads, before its first call, it asks `GET /standing?of={key}`:
+  `open`, `published`, or `gone` for anything else. `published` is only for those in the workspace;
+  someone it was taken from reads `gone`, as for a key that never was, so the message for both is
+  *Spring sale was deleted, or is no longer open to you.*, in the name the tab already had. While
+  it is open, a call sent in the workspace and refused with 404 or 409 asks the same, before the
+  refusal is shown.
+- **Where.** The same address in Main. An item Main does not have opens its section: Content, for
+  a page.
+- **How.** By loading the page again, never in place. The tab names its workspace until the page
+  goes, so whatever is still on its way, or sent next by something begun there, is refused and not
+  made in Main.
+- **Something unsaved,** or a dialog open: nothing moves. The message says *Nothing more can be
+  saved in it.* and has *Go to Main*, which asks first, as leaving the page does. The screens with
+  code beside them can't say what is unsaved, so anything typed there counts.
+- **The message stays** until it is closed, over a reload, or until a workspace is chosen
+  (`crombolo.workspace-gone` in the tab's `sessionStorage`). Where Main takes changes only from a
+  workspace it ends *Open a new workspace to make changes.*
+- **The preview** shows the workspace its cookie names, whatever its tab holds. Each time a page
+  opens in it, it asks `GET /standing?preview=true`. Once that workspace has gone it asks for the
+  page's preview in Main, which clears the cookie, and shows the same page there.
+- **A tab that publishes or deletes its own workspace** goes to Main as before, with no message.
+- **Each tab** finds out for itself.
+- **Code:** `workspace-gone.js` and `workspace-gone-model.js` in the plugin; `standing` in
+  `packages/server/src/workspaces.ts`.
+- **No command:** `crombolo` names its workspace each time, and says that it was published.
 
 ## Putting one change back (story 677)
 
@@ -1019,6 +1051,7 @@ The routes are crombolo's own, at `<backoffice>/crombolo/api/workspaces`
 | `GET /{key}/live/{page}` | how a page or Library item stands there (story 793): `{ made, live, was, cultures: [{ culture, live, was, made }], workspace, may: { unpublish, bringBack } }`, `was` whether Main has it live |
 | `GET /{key}/now-live` · `POST /{key}/now-live` | `{ pages: [{ key, name }] }`: in one open at the upgrade, the pages that go live with it now, until the POST says they were seen (story 793) |
 | `GET /mine` | whether the site requires a workspace, and the caller's own |
+| `GET /standing?of=\|preview=true` | whether a tab may go on in a workspace, or the browser's preview in the one it shows: `{ state }`, `open`, `published` or `gone` (story 841, above) |
 | `GET /{key}/files` | each definition file it changed, with its class, its `name` and the tree it is in (`where`), and what conflicts with Main |
 | `POST /{key}/update` | brings Main's later changes to the definitions in (story 376) |
 | `POST /{key}/files/resolve` `{ path, side \| text, linked? }` | answers a file's conflict; with `linked: true` one with its copy on another site |

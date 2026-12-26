@@ -124,6 +124,13 @@ point at `docs/stories/`.
   bin. The published workspace's page lists them under *Kept as drafts*. `crombolo revert` says and does the same, here and
   with `--profile`, with `notBack` and `drafts` in `-o json`. No migration. `docs/changes.md`, "What a revert leaves".
 
+- **A tab goes back to Main when its workspace has gone (841).** Where someone else published or deleted the workspace a tab
+  was in, or stopped sharing it, the tab's pages opened empty. It now goes to Main, opens the same page there and says what
+  happened, naming the workspace; a page Main does not have opens Content. The message stays until it is closed. Unsaved
+  changes stay on screen, with *Go to Main* for when the person is ready, and nothing begun in the workspace is ever saved to
+  Main. The preview does the same. No migration, and nothing new for `crombolo`, which already says a workspace was published.
+  `docs/workspaces.md`, "A tab whose workspace has gone".
+
 ### Security
 
 - **A sensitive field of a member type is the Sensitive data group's to change (854).** Someone who could change member types
