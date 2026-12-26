@@ -7,6 +7,8 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { randomUUID } from 'node:crypto'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
 import {
   AuditLog,
   DbDate,
@@ -26,6 +28,7 @@ import {
   readRuleInput,
   ruleMatches,
   runClaims,
+  schemaFileHash,
   TOKEN_EXCHANGE_GRANT,
 } from '@crombolo/server'
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
@@ -40,6 +43,7 @@ import {
   signInAsGroup,
   V1,
 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const API = `${ORIGIN}${REMOTE_API_PATH}`
 const TRUST = `${BACKOFFICE}/crombolo/api/remote-trust`
@@ -101,9 +105,10 @@ async function identity(
     .sign(options.key ?? privateKey)
 }
 
-async function site(remote: Record<string, unknown> = {}) {
+async function site(remote: Record<string, unknown> = {}, config: Record<string, unknown> = {}) {
   const h = await signedInServer({
     config: {
+      ...config,
       remote: {
         enabled: true,
         environment: 'production',
@@ -576,6 +581,64 @@ describe('a CI rule acts as user groups (story 655)', () => {
     // Administrators gives nothing, even stored by hand.
     const admin = await groups.byAlias('admin')
     expect((await ciAccess(h.server.db, [admin?.key as string])).groups).toEqual([])
+  })
+
+  test('a sensitive member field is changed by a job acting as Sensitive data alone (story 854)', async () => {
+    mkdirSync(join(process.cwd(), 'output'), { recursive: true })
+    const root = mkdtempSync(join(process.cwd(), 'output', 'remote-ci-'))
+    const file = 'member-types/trader.type.ts'
+    const trader = (
+      marked: string,
+    ) => `import { memberType, textstring } from '@crombolo/crombolo/schema'
+
+export const trader = memberType({
+  name: 'Trader',
+  properties: { taxNumber: { type: textstring, name: 'Tax number'${marked} } },
+})
+`
+    const was = trader(', sensitive: true')
+    writeFiles(root, { 'schema/schema.ts': SCHEMA_TS, [`schema/${file}`]: was })
+    try {
+      const { h, rule, as, ciToken } = await site(
+        { protected: false },
+        { schemaDir: join(root, 'schema'), schemaWritable: true },
+      )
+      const groups = new UserGroupRepository(h.server.db)
+      const writer = (await groups.byAlias('writer')) as NonNullable<
+        Awaited<ReturnType<typeof groups.byAlias>>
+      >
+      const builders = crypto.randomUUID()
+      await groups.save({
+        ...writer,
+        key: builders,
+        alias: 'builders',
+        name: 'Builders',
+        sections: ['site', 'code', 'members'],
+      })
+      const may = ['Crombolo.Remote.Push', 'Crombolo.Remote.ApplyTypes']
+      await rule(may, { groups: [builders] })
+      const sensitive = (await groups.byAlias('sensitiveData'))?.key as string
+      await rule(may, { refValue: 'trusted', groups: [builders, sensitive] })
+      const unmark = async (ref: string) =>
+        as(await ciToken({ ref }), 'environments/production/schema/edits', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            edits: { [file]: trader('') },
+            base: { [file]: schemaFileHash(was) },
+          }),
+        })
+      const refused = await unmark('main')
+      const said = await refused.text()
+      expect(refused.ok, said).toBe(false)
+      expect(said).toContain('Only the Sensitive data group')
+      expect(readFileSync(join(root, 'schema', file), 'utf8')).toBe(was)
+      const allowed = await unmark('trusted')
+      expect(allowed.status, await allowed.clone().text()).toBe(200)
+      expect(readFileSync(join(root, 'schema', file), 'utf8')).toBe(trader(''))
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 
   test('the upgrade check names each live rule that may apply changes and acts as no group', async () => {

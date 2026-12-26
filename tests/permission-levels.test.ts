@@ -41,6 +41,7 @@ import {
   TRANSFER,
   withLevel as wordsWithLevel,
 } from '../packages/backoffice-host/plugin/group-editor-words.js'
+import { keptFields } from '../packages/backoffice-host/plugin/sensitive-fields-model.js'
 import { migratedDb } from './support/db.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
@@ -348,5 +349,18 @@ describe('Data Transfer (story 650)', () => {
     expect(OWNED_VERBS.has(RemotePermissions.ImportMembers)).toBe(true)
     expect(TRANSFER.some((t) => t.verb === WorkspacePermissions.Publish)).toBe(false)
     expect(OWNED_VERBS.has(WorkspacePermissions.Publish)).toBe(false)
+  })
+})
+
+describe('a member type’s fields kept from someone (story 854)', () => {
+  const saved = {
+    properties: [{ unique: 'name' }, { unique: 'tax', isSensitive: true }],
+  }
+  test('are those saved as sensitive, to anyone outside the group, once both are known', () => {
+    expect([...keptFields(saved, { hasAccessToSensitiveData: false })]).toEqual(['tax'])
+    expect([...keptFields(saved, {})]).toEqual(['tax'])
+    expect(keptFields(saved, { hasAccessToSensitiveData: true }).size).toBe(0)
+    expect(keptFields(saved, undefined).size).toBe(0)
+    expect(keptFields(undefined, {}).size).toBe(0)
   })
 })
