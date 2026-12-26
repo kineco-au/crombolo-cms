@@ -68,12 +68,15 @@ test('a workspace opened from the switch takes a change apart from Main, and mer
   // The switch says Main, at the head of the strip, which is in no colour of its own.
   const stripNav = page.locator('crombolo-content-strip nav')
   await expect(switchButton(page)).toContainText('Main')
-  // The strip keeps the back office's own colour; the switch is its last item, after the buttons.
+  // The strip keeps the back office's own colour; the switch comes after the buttons, before the language.
   await expect(stripNav).not.toHaveAttribute('style', /.+/)
   await expect(stripNav.locator(':scope > *').last()).toHaveJSProperty(
     'tagName',
-    'CROMBOLO-WORKSPACE-SWITCH',
+    'CROMBOLO-LANGUAGE-PICKER',
   )
+  await expect(
+    stripNav.locator(':scope > crombolo-workspace-switch ~ crombolo-language-picker'),
+  ).toHaveCount(1)
   await switchButton(page).click()
   // Seen, not only clickable: the strip scrolls, and a menu inside it was clipped off-screen.
   const menu = await page.locator('crombolo-workspace-switch ul[role="menu"]').boundingBox()

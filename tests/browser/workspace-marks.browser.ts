@@ -5,7 +5,14 @@
  * rejection above the page's fields, and the Changes list filtered to Rejected with its box.
  */
 import type { Page } from '@playwright/test'
-import { expect, settle, signIn, workspaceSwitch as switchButton, test } from './fixtures.ts'
+import {
+  expect,
+  settle,
+  showInTree,
+  signIn,
+  workspaceSwitch as switchButton,
+  test,
+} from './fixtures.ts'
 
 const API = '/crombolo/management/api/v1'
 const WORKSPACES = '/crombolo/crombolo/api/workspaces'
@@ -128,6 +135,7 @@ test('reviewed inside the workspace, then its owner finds the rejection on the p
     const note = bar.getByLabel('Note')
     await note.fill('Keep it up until 6 January.')
     await note.press('Tab')
+    await showInTree(page, NAME)
     await expect(page.getByRole('img', { name: `Rejected in ${WORKSPACE}` }).first()).toBeVisible({
       timeout: 30_000,
     })
