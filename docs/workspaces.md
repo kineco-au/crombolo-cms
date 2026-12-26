@@ -81,6 +81,7 @@ reviewed is taken by the workspace; what only arranges things is taken by Main, 
 | Folders of forms, actions, routes and middleware made, renamed or deleted | forms: yes; the rest: no | yes, but renaming a folder with forms or actions in it is refused |
 | A type moved in its tree | on the Components screen, yes | yes |
 | A member type, by any act but a folder or a move | no | yes under the setting; where a workflow covers types, an administrator goes ahead with a reason |
+| An import in *Settings → Schema*, which brings `schema.ts`, languages, member types and user groups | no | yes under the setting; where a workflow covers types, one bringing a member type takes an administrator's reason |
 | The recycle bin, a page's host names and its notifications | no | yes |
 
 - **A folder is not a way past the rule.** A Library folder with items in it is not moved to the

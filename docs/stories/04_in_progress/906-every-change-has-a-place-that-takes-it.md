@@ -29,7 +29,7 @@ types still does, as they say which member fields are sensitive: an administrato
 - [x] Main takes directly, whatever the setting or a workflow says: making, renaming, moving and deleting folders, and moving a type in its tree. Who may do each is unchanged, and it is recorded.
 - [x] A folder that is not empty is not a way past the rule: one that would take items with it, to the bin or for good, is refused as those items are.
 - [ ] The back office offers each action only where it is taken, and says nothing that sends a person to a place that refuses.
-- [ ] The same from the command line, here and with `--profile`, and for an extension and an agent. No new command.
+- [x] The same from the command line, here and with `--profile`, and for an extension and an agent. No new command.
 - [x] The docs list which place takes what, with tests on SQLite and Postgres and release notes.
 
 ## Implementation
@@ -47,7 +47,10 @@ types still does, as they say which member fields are sensitive: an administrato
 - Renaming a folder of actions with actions in it changes their addresses, and a form's folder is part of what draws it, so both are still covered.
 - Found on the way: `DELETE /element/{id}` was never asked of Main's gate. It is now.
 - Back office: `MAIN_ALONE` (`workspace-bar-model.js`) hides in a workspace what none takes; a member type's prompt asks for the reason alone.
-- Not built: Settings → Schema's import and apply have no workspace, and stay refused in Main under the setting.
-- Not seen running: the back office's part was tried by its models' tests, not in a browser; an extension and an agent go through the same
-  operations and commands, with no test of their own.
+- Settings → Schema's import is taken by Main: it brings only `schema.ts`, languages, member types and user groups, each changed in Main by
+  hand. One bringing a member type takes a reason under a workflow covering types. A test holds that it refuses every other type, forms and workflows.
+- An agent copies a Library item in a workspace (`tests/mcp-cli.test.ts`), and an extension copies a type there (`tests/extension-workspace.test.ts`).
+  No permission has ever let an extension reach the Library, in Main or in a workspace (`API_PERMISSIONS`, `bundle-api.ts`); that is as it was.
+- The back office criterion is left open: its models are tested, and CI's browser run settles the rest
+  (`tests/browser/covered-kind-prompt.browser.ts`, `library.browser.ts`).
 - Docs: `docs/workspaces.md`, "Which place takes what"; `docs/workflows.md`, "What Main takes all the same".

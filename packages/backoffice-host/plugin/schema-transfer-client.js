@@ -3,10 +3,12 @@
  * applying or discarding it. The cookie carries the session.
  */
 import { apiUrl, callerOf, settled } from './api.js'
+import { coveredFetch } from './covered-fetch.js'
 
 export const exportUrl = () => apiUrl('schema-transfer', '/export')
 
 const ask = callerOf('schema-transfer', {
+  send: coveredFetch,
   otherwise: (status) => `The schema import answered ${status}.`,
 })
 

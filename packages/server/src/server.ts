@@ -578,6 +578,7 @@ import { backofficeAudience } from './backoffice-external.ts'
 import { createChangeTransfer } from './change-transfer.ts'
 import { createChangesApi } from './changes-api.ts'
 import { createCliTokensApi, tokenRefusal } from './cli-tokens-api.ts'
+import { isMemberTypeKey, SCHEMA_PREFIX } from './definition-tree.ts'
 import { createEnvironmentValuesApi } from './environment-values-api.ts'
 import { createExternalSignIn } from './external-sign-in.ts'
 import { formEntriesSourceFor, passToSource } from './form-entries-remote.ts'
@@ -8858,6 +8859,15 @@ export async function createServer(
       inWorkspace: true,
     }
   }
+  /** Story 906: an import is of a kind only where it brings a member type, which no workspace holds. */
+  const importWrite = async (request: Request) => {
+    if (request.method !== 'POST') return undefined
+    const waiting = await schemaTransfer.pending()
+    const brought = [...(waiting?.added ?? []), ...(waiting?.changed ?? [])]
+      .map((path) => `${SCHEMA_PREFIX}${path}`)
+      .find(isMemberTypeKey)
+    return brought ? fileItem(brought, 'change') : undefined
+  }
   /** A form's folder is code (story 527). */
   const formsWrite = async (request: Request, rest: string) => ({
     kind: 'types' as const,
@@ -8983,11 +8993,7 @@ export async function createServer(
     read('schema-transfer/import', apiSchemaTransfer),
     any('schema-transfer/export', 'content', apiSchemaTransfer),
     any('schema-transfer/import', 'content', apiSchemaTransfer),
-    any(
-      'schema-transfer/import/apply',
-      'content',
-      kinded(() => ({ kind: 'types', does: 'change' }), apiSchemaTransfer),
-    ),
+    any('schema-transfer/import/apply', 'content', kinded(importWrite, apiSchemaTransfer)),
     read('users-managed', apiUsersManaged),
     // classified inside maintenance-api
     any('maintenance', 'allowed', apiMaintenance),

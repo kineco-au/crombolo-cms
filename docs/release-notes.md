@@ -250,6 +250,8 @@ point at `docs/stories/`.
     deleted there: *This folder has items in it. Delete them first, in a workspace.* Renaming a folder with actions or forms in it is still a change to them.
   - Member types are Main's, as no workspace holds them. A workflow covering types still covers them: an administrator goes ahead with a reason,
     for deleting and importing too.
+  - An import in *Settings → Schema* is Main's: it brings only the settings file, languages, member types and user groups. One bringing a member
+    type asks for a reason under a workflow covering types.
   - Deleting a Library item for good through the API went ahead in Main where a workflow or the setting covers it. It is refused now, as
     moving it to the recycle bin is.
   - Copying and importing a type is checked and recorded as saving one is. The back office offers each of these only where it is taken.

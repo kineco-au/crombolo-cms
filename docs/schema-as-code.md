@@ -1340,11 +1340,11 @@ definitions between sites without the command line
 (`packages/server/src/schema-transfer.ts`).
 
 - **Export** downloads every definition under `schema/` as `schema.zip`, which unpacks
-  to a `schema` folder: the settings, languages, data, media and member types, forms,
-  approval workflows and user groups. A webhook is the environment's own (story 708), so
-  neither the export nor an import carries one. Page types, block types and
-  compositions are kept with the templates in `components/`, which is code, so they
-  stay out, as does `migrations/`.
+  to a `schema` folder: `schema.ts`, the languages, member types and user groups. A
+  webhook is the environment's own (story 708), so neither the export nor an import
+  carries one. Page, block, media and data types, compositions, forms and approval
+  workflows are kept in `components/`, which is code, so they stay out, as does
+  `migrations/`.
 - **Import** takes that zip, or `schema.ts` or `languages.ts` alone. Only files in the
   folder's own layout are taken, and the set laid over the site's must load and
   validate, or the upload is refused with the problems.
@@ -1358,6 +1358,9 @@ definitions between sites without the command line
   raised as far as the change needs, as the back office raises it for a type it
   saves; an uploaded `schema.ts` brings its `urls`, never its version. If the
   sync refuses, the files are put back.
+- **Main takes it** also where it takes changes only from a workspace (story 906), as each
+  thing an import can bring is changed in Main by hand. Where a workflow covers types, one that
+  brings a member type asks the administrator for a reason; any other is of no covered kind.
 - **Where the schema changes only with a deploy** (`schemaWritable` false), export
   still works and import is refused.
 - Every upload, approval and discard is audited, with the files.

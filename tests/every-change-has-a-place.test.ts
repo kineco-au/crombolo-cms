@@ -6,6 +6,7 @@ import { WORKSPACE_OPERATIONS, WORKSPACE_REFUSALS } from '@crombolo/api-manageme
 import { listOperations, loadSpec } from '@crombolo/contracts'
 import { SYSTEM_CONTENT_TYPE_KEYS, typeTemplateKey } from '@crombolo/core'
 import { AuditLog, type ContentTypeKind, ContentTypeRepository } from '@crombolo/data'
+import { writeZip } from '../packages/server/src/zip.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -208,6 +209,22 @@ const typeModel = (alias: string, name: string) => ({
 const FAMILIES =
   /DocumentType|MediaType|MemberType|DataType|PartialView|Stylesheet|Script|Template|Dictionary|Language|Blueprint|Element|Media|^(Post|Put|Patch|Delete)(RecycleBin)?Document/
 const READS = /AvailableCompositions|QueryExecute|Filter$|Validate/
+
+const IMPORT = `${PLUGIN}/schema-transfer/import`
+const LANGUAGES = `import { language } from '@crombolo/crombolo/schema'
+
+export const enUS = language({ iso: 'en-US', name: 'English (US)', default: true })
+
+export const daDK = language({ iso: 'da-DK', name: 'Danish', fallback: enUS })
+`
+const GROUP = `import { userGroup } from '@crombolo/crombolo/schema'
+
+export const authors = userGroup({ name: 'Authors', icon: 'icon-users', sections: ['site'], permissions: ['Umb.Document.Read'], languages: 'all' })
+`
+const MEMBER_TYPE = `import { memberType } from '@crombolo/crombolo/schema'
+
+export const patient = memberType({ name: 'Patient' })
+`
 
 const NOT_IN_A_WORKSPACE = 'Not in a workspace'
 
@@ -588,6 +605,58 @@ for (const rule of RULES)
       const other = typeModel('nurse', 'Nurse')
       const there = await s.refused(await s.call('POST', at, other, space))
       expect(there.detail).toContain('changed in Main')
+    })
+
+    test('Main takes an import from Settings → Schema, a reason asked only for a member type', async () => {
+      const s = await site(rule)
+      const bring = async (files: Record<string, string>) => {
+        const zip = writeZip(
+          Object.entries(files).map(([path, text]) => ({
+            path,
+            bytes: new TextEncoder().encode(text),
+          })),
+        )
+        return s.admin.call(`${IMPORT}?name=schema.zip`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/octet-stream' },
+          body: new Blob([zip as Uint8Array<ArrayBuffer>]),
+        })
+      }
+      const apply = (headers = {}) =>
+        s.call('POST', `${IMPORT}/apply`, undefined, undefined, headers)
+
+      await s.ok(await bring({ 'schema/languages.ts': LANGUAGES, 'user-groups/authors.ts': GROUP }))
+      await s.ok(await apply())
+      expect(existsSync(join(s.root, 'schema/user-groups/authors.ts'))).toBe(true)
+
+      await s.ok(await bring({ 'schema/member-types/patient.type.ts': MEMBER_TYPE }))
+      if (rule === 'workflow') {
+        const said = await s.refused(await apply())
+        expect(said.covered).toMatchObject({ mainOnly: true, mayOverride: true })
+        expect(said.detail).toBe(
+          'Review covers "patient.type.ts". Give a reason to publish without approval.',
+        )
+        expect(await s.typeNamed('patient', 'member')).toBeUndefined()
+      }
+      await s.ok(await apply(rule === 'workflow' ? REASON : {}))
+      expect(await s.typeNamed('patient', 'member')).toBeDefined()
+
+      // Main takes it only because it brings nothing a workspace holds but languages.
+      for (const path of [
+        'content-types/a.type.ts',
+        'data-types/a.type.ts',
+        'media-types/a.type.ts',
+        'forms/a.form.ts',
+        'workflows/a.ts',
+      ])
+        for (const from of ['', 'schema/', 'components/']) {
+          const said = (await (
+            await s.ok(await bring({ [from + path]: MEMBER_TYPE }), 400)
+          ).json()) as {
+            problems: string[]
+          }
+          expect(said.problems).toEqual([`${from}${path}: not a schema file`])
+        }
     })
   })
 

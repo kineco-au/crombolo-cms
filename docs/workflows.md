@@ -537,6 +537,7 @@ in [`workspaces.md`](workspaces.md#which-place-takes-what-story-906).
   types refuses it, with `mainOnly: true` in `covered`, and an administrator goes ahead with
   a reason for any act, where other kinds take one for making and changing alone. The refusal says
   *Give a reason to publish without approval*, or why nobody may, and the prompt offers no workspace.
+  An import in *Settings → Schema* that brings one is asked as that member type's change.
 
 ## A stage nobody can approve (stories 229, 676)
 
