@@ -27,7 +27,7 @@ back to Main.
 - [x] A site whose Main takes changes only from a workspace says that a new one is needed.
 - [x] The preview does the same.
 - [x] No command: `crombolo` names its workspace each time, and already says that it was published.
-- [ ] `docs/workspaces.md` says so, with a browser test and release notes.
+- [x] `docs/workspaces.md` says so, with a browser test and release notes.
 
 ## Implementation
 

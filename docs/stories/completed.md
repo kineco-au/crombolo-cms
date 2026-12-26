@@ -756,6 +756,9 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `842` | An approver accepts what a workspace takes away (0.114.0) | must | M | done | 832 |
 | `849` | A rejection is a conversation (0.114.0) | should | M | done | 675, 842 |
 | `843` | `--keep-edits` replaces a workspace nobody has opened (0.114.0) | should | S | done | 834 |
+| `840` | Undo says what it can't put back, and keeps a new page as a draft (0.114.0) | should | M | done | 833 |
+| `841` | A tab goes back to Main when its workspace has gone (0.114.0) | should | S | done | — |
+| `851` | A page's history says no draft in a workspace (0.114.0) | could | S | done | 714, 793 |
 
 
 ### Epic T — Types and templates

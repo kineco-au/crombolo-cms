@@ -188,11 +188,12 @@ export const inWorkspace =
 /**
  * A request sent once the server has said which workspace this tab works in (`asked`,
  * the answer to `mine`), so none goes out before it: a fresh load straight into an
- * editor would otherwise read Main's copy of the page.
+ * editor would otherwise read Main's copy of the page. Where that call failed the request
+ * still names the tab's workspace, so nothing meant for one is saved to Main.
  */
 export const onceKnown = (asked, storage) => async (request) => {
   const mine = await asked
-  return mine?.enabled ? inWorkspace(storage)(request) : request
+  return mine && !mine.enabled ? request : inWorkspace(storage)(request)
 }
 
 /** Whether the person may publish the workspace the tab is in, as its own answer says. Pure. */

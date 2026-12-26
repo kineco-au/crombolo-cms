@@ -218,9 +218,12 @@ describe('the switch, in the browser', () => {
     answer({ enabled: true })
     await sending
     expect(sent?.headers.get(WORKSPACE_HEADER)).toBe('abc')
-    // With workspaces off, or no answer, it goes as it is.
-    const off = await onceKnown(Promise.resolve(undefined), storage)(new Request(api))
+    // With workspaces off it goes as it is.
+    const off = await onceKnown(Promise.resolve({ enabled: false }), storage)(new Request(api))
     expect(off.headers.has(WORKSPACE_HEADER)).toBe(false)
+    // With no answer it still names the workspace, so it is never saved to Main.
+    const unknown = await onceKnown(Promise.resolve(undefined), storage)(new Request(api))
+    expect(unknown.headers.get(WORKSPACE_HEADER)).toBe('abc')
   })
 
   test('the menu offers Merge only where its person may merge that workspace; a new workspace, sharing and every workspace are not in it', () => {

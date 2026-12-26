@@ -31,7 +31,7 @@ stays as a draft, the rest going back.
 - [x] The change's page says which pages stayed as drafts.
 - [x] `crombolo revert` says and does the same, here and with `--profile`, with `-o json`, each run by a test. No new
       command: it is one that exists.
-- [ ] `docs/changes.md` says so, with tests on SQLite and Postgres and release notes.
+- [x] `docs/changes.md` says so, with tests on SQLite and Postgres and release notes.
       (Postgres runs in CI only.)
 
 ## Implementation

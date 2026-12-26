@@ -31,6 +31,10 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
     count: 2,
     why: 'the File type and its body: every copy, which ships with the same wording',
   },
+  'packages/server/src/media-history.ts': {
+    count: 1,
+    why: "a media item's files over time: Main's values, and those of the workspace asking",
+  },
   'packages/server/src/scheduled-in-main.ts': {
     count: 1,
     why: "the items a workspace just published: Main's only, workspace_id IS NULL",
