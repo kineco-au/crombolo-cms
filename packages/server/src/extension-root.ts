@@ -673,7 +673,8 @@ export async function sweepExtensionTypes(db: Db, config: CromboloConfig): Promi
   for (const item of waiting) {
     if (item.kind !== 'data-type' || staying.has(item.extensionId)) continue
     const users = await dataTypes.referencedBy(item.key)
-    if (users.every((user) => leaving.has(user.contentType.key))) going.push(item)
+    const elsewhere = await dataTypes.usedInWorkspace(item.key)
+    if (!elsewhere && users.every((user) => leaving.has(user.contentType.key))) going.push(item)
   }
   if (going.length === 0) return []
   const removed: { item: ExtensionItem; file: string | undefined; text: string | undefined }[] = []

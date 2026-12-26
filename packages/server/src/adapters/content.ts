@@ -833,6 +833,7 @@ export function createDataTypePort(
         const refused = files?.refuseDataType(before.alias ?? before.name)
         if (refused) return refused
         if ((await repo.referencedBy(key)).length > 0) return 'in-use'
+        if (!workspace && (await repo.usedInWorkspace(key))) return 'in-use'
         const fileBefore =
           workspace || !before.alias ? undefined : files?.fileOf('data', before.alias)
         if (

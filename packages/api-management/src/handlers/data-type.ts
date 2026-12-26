@@ -243,20 +243,20 @@ export function registerDataTypeHandlers(router: ManagementApiRouter, port: Data
     return Response.json({ total: result.total, items: result.items.map(toItem) })
   })
 
-  const isUsed = port.isUsed
-  if (isUsed)
+  // Asked of the port each time: a workspace's answers for itself.
+  if (port.isUsed)
     router.handle('GetDataTypeByIdIsUsed', async (ctx) => {
-      const used = await isUsed(ctx.params.id as string)
+      const used = await port.isUsed?.(ctx.params.id as string)
       if (used === undefined)
         return problemResponse(notFound('Data type not found', 'The data type could not be found.'))
       return Response.json(used)
     })
-  const propertyIsUsed = port.propertyIsUsed
-  if (propertyIsUsed)
+  if (port.propertyIsUsed)
     router.handle('GetPropertyTypeIsUsed', async (ctx) => {
       const contentTypeId = ctx.url.searchParams.get('contentTypeId')
       const alias = ctx.url.searchParams.get('propertyAlias')
-      const used = contentTypeId && alias ? await propertyIsUsed(contentTypeId, alias) : undefined
+      const used =
+        contentTypeId && alias ? await port.propertyIsUsed?.(contentTypeId, alias) : undefined
       if (used === undefined)
         return problemResponse(
           problemDetails({

@@ -263,6 +263,7 @@ export const WORKSPACE_OPERATIONS: ReadonlySet<string> = new Set([
   'PutDataTypeById',
   'DeleteDataTypeById',
   'GetDataTypeByIdIsUsed',
+  'GetPropertyTypeIsUsed',
   'GetDataTypeByIdReferencedBy',
   'GetDataTypeByIdSchema',
   'GetDataTypeBatch',

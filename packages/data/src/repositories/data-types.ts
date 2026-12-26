@@ -1,5 +1,6 @@
 /** Data types: the property editor plus its configuration. */
 import {
+  type ContentTypeAggregate,
   currentDataType,
   type DataTypeModel,
   normaliseUuid,
@@ -7,9 +8,12 @@ import {
   type Page,
   SystemNodes,
 } from '@crombolo/core'
+import { type ExpressionBuilder, sql } from 'kysely'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
+import type { CoreTables } from '../tables.gen.ts'
 import { type WorkspaceScope, workspaceRowKey } from '../workspace-keys.ts'
+import { ContentTypeRepository } from './content-types.ts'
 import { NodeRepository } from './nodes.ts'
 
 function parseValues(config: unknown): Array<{ alias: string; value: unknown }> {
@@ -28,6 +32,16 @@ function parseValues(config: unknown): Array<{ alias: string; value: unknown }> 
   }
   return []
 }
+
+/** A value that holds something: an empty string or an all-null row is not a use. */
+const holdsSomething = (eb: ExpressionBuilder<{ v: CoreTables['property_value'] }, 'v'>) =>
+  eb.or([
+    eb('v.int_value', 'is not', null),
+    eb('v.decimal_value', 'is not', null),
+    eb('v.date_value', 'is not', null),
+    eb.and([eb('v.varchar_value', 'is not', null), eb('v.varchar_value', '<>', '')]),
+    eb.and([eb('v.text_value', 'is not', null), eb('v.text_value', '<>', '')]),
+  ])
 
 export class DataTypeRepository {
   #db: Db
@@ -220,6 +234,10 @@ export class DataTypeRepository {
 
   /** Whether any current value is saved through this data type; undefined when there is no such type. */
   async isUsed(key: string): Promise<boolean | undefined> {
+    if (this.#workspace) {
+      if (!(await this.byKey(key))) return undefined
+      return this.#heldInWorkspace((await this.referencedBy(key)).map((use) => use.propertyKey))
+    }
     const node = await this.#nodes.byKey(key)
     if (!node || node.objectType !== ObjectTypes.DataType) return undefined
     return this.#hasValues('p.data_type_id', node.id)
@@ -230,6 +248,11 @@ export class DataTypeRepository {
    * undefined when the type or the property does not exist.
    */
   async isPropertyUsed(contentTypeKey: string, alias: string): Promise<boolean | undefined> {
+    if (this.#workspace) {
+      const held = (await this.#types()).find((type) => type.key === normaliseUuid(contentTypeKey))
+      const property = held?.properties.find((p) => p.alias === alias)
+      return property ? this.#heldInWorkspace([property.key]) : undefined
+    }
     const rows = await this.#db.q
       .selectFrom('property_type as p')
       .innerJoin('node as ctn', 'ctn.id', 'p.content_type_id')
@@ -252,21 +275,123 @@ export class DataTypeRepository {
       .where(column, '=', id)
       .where('v.is_current', '=', this.#db.dialect.boolValue(true))
       .where('p.retired_at', 'is', null)
-      .where((eb) =>
-        eb.or([
-          eb('v.int_value', 'is not', null),
-          eb('v.decimal_value', 'is not', null),
-          eb('v.date_value', 'is not', null),
-          eb.and([eb('v.varchar_value', 'is not', null), eb('v.varchar_value', '<>', '')]),
-          eb.and([eb('v.text_value', 'is not', null), eb('v.text_value', '<>', '')]),
-        ]),
-      )
+      .where(holdsSomething)
       .limit(1)
       .execute()
     return rows.length > 0
   }
 
-  /** Property types using this data type, with the type each belongs to. */
+  /** Every type the workspace sees, of each kind. */
+  async #types(): Promise<ContentTypeAggregate[]> {
+    const kinds = ['document', 'media', 'member'] as const
+    const found = kinds.map((kind) =>
+      new ContentTypeRepository(this.#db, { kind, workspace: this.#workspace }).all(),
+    )
+    return (await Promise.all(found)).flat()
+  }
+
+  /**
+   * Whether anything the workspace sees holds a value for one of these properties: its own
+   * value where it has one, else Main's as it began from; not in what it deletes.
+   */
+  async #heldInWorkspace(propertyKeys: readonly string[]): Promise<boolean> {
+    const { id: workspaceId } = this.#workspace as WorkspaceScope
+    if (propertyKeys.length === 0) return false
+    const properties = await this.#db.q
+      .selectFrom('property_type as p')
+      .innerJoin('content_type as ct', 'ct.node_id', 'p.content_type_id')
+      .select(['p.id', 'p.unique_id', 'p.origin_key'])
+      .where((eb) =>
+        eb.or([
+          eb.and([eb('ct.workspace_id', 'is', null), eb('p.unique_id', 'in', [...propertyKeys])]),
+          eb.and([
+            eb('ct.workspace_id', '=', workspaceId),
+            eb('p.origin_key', 'in', [...propertyKeys]),
+          ]),
+        ]),
+      )
+      .execute()
+    if (properties.length === 0) return false
+    const ids = properties.map((row) => Number(row.id))
+    const values = () =>
+      this.#db.q
+        .selectFrom('property_value as v')
+        .innerJoin('node as n', 'n.id', 'v.node_id')
+        .leftJoin('workspace_document as wd', (join) =>
+          join.onRef('wd.node_id', '=', 'v.node_id').on('wd.workspace_id', '=', workspaceId),
+        )
+        .where('v.property_type_id', 'in', ids)
+        .where((eb) =>
+          eb.not(
+            eb.exists(
+              eb
+                .selectFrom('workspace_pending as wp')
+                .innerJoin('node as gone', 'gone.id', 'wp.node_id')
+                .select('wp.id')
+                .where('wp.workspace_id', '=', workspaceId)
+                .where('wp.kind', 'in', ['trash', 'delete'])
+                .where((w) =>
+                  w.or([
+                    w('gone.id', '=', w.ref('n.id')),
+                    w('n.path', 'like', sql<string>`gone.path || ',%'`),
+                  ]),
+                ),
+            ),
+          ),
+        )
+    const untouched = await values()
+      .select('v.id')
+      .where('wd.node_id', 'is', null)
+      .where('v.workspace_id', 'is', null)
+      .where('v.is_current', '=', this.#db.dialect.boolValue(true) as boolean)
+      .where(holdsSomething)
+      .limit(1)
+      .execute()
+    if (untouched.length > 0) return true
+    const rows = await values()
+      .select((eb) => [
+        'v.node_id',
+        'v.property_type_id',
+        'v.language_id',
+        'v.segment',
+        'v.environment',
+        'v.workspace_id',
+        eb.case().when(holdsSomething(eb)).then(1).else(0).end().as('held'),
+      ])
+      .where('wd.node_id', 'is not', null)
+      .where((eb) =>
+        eb.or([
+          eb('v.workspace_id', '=', workspaceId),
+          eb.and([
+            eb('v.workspace_id', 'is', null),
+            eb('v.event_id', '<=', eb.ref('wd.base_event_id')),
+          ]),
+        ]),
+      )
+      .orderBy('v.id')
+      .execute()
+    const standsFor = new Map(
+      properties.map((row) => [Number(row.id), String(row.origin_key ?? row.unique_id)]),
+    )
+    const latest = new Map<string, boolean>()
+    // The workspace's own come last, so each is laid over Main's.
+    for (const own of [false, true])
+      for (const row of rows)
+        if ((row.workspace_id !== null) === own)
+          latest.set(
+            [
+              row.node_id,
+              standsFor.get(Number(row.property_type_id))?.toLowerCase(),
+              row.language_id,
+              row.segment,
+              row.environment,
+            ].join('|'),
+            Number(row.held) === 1,
+          )
+    return [...latest.values()].includes(true)
+  }
+
+  /** Property types using this data type, with the type each belongs to; in Main, Main's alone. */
   async referencedBy(key: string): Promise<
     Array<{
       propertyKey: string
@@ -275,12 +400,37 @@ export class DataTypeRepository {
       contentType: { key: string; alias: string; name: string; icon: string }
     }>
   > {
+    if (this.#workspace)
+      return (await this.#types())
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .flatMap((type) =>
+          type.properties
+            .filter((p) => p.dataTypeKey === normaliseUuid(key))
+            .map((p) => ({
+              propertyKey: p.key,
+              alias: p.alias,
+              name: p.name,
+              contentType: { key: type.key, alias: type.alias, name: type.name, icon: type.icon },
+            })),
+        )
+    return (await this.#referring(key)).filter((use) => use.workspace === null)
+  }
+
+  /** Whether a type of an open workspace uses it, which keeps it in Main; `besides` one of them. */
+  async usedInWorkspace(key: string, besides?: string): Promise<boolean> {
+    return (await this.#referring(key)).some(
+      (use) => use.workspace !== null && use.workspace !== besides?.toLowerCase(),
+    )
+  }
+
+  async #referring(key: string) {
     const node = await this.#nodes.byKey(key)
     if (!node) return []
     const rows = await this.#db.q
       .selectFrom('property_type as p')
       .innerJoin('content_type as ct', 'ct.node_id', 'p.content_type_id')
       .innerJoin('node as ctn', 'ctn.id', 'ct.node_id')
+      .leftJoin('workspace as w', 'w.id', 'ct.workspace_id')
       .select([
         'p.unique_id',
         'p.alias',
@@ -289,6 +439,7 @@ export class DataTypeRepository {
         'ct.alias as type_alias',
         'ctn.text as type_name',
         'ct.icon',
+        'w.key as workspace_key',
       ])
       .where('p.data_type_id', '=', node.id)
       .where('p.retired_at', 'is', null)
@@ -297,6 +448,7 @@ export class DataTypeRepository {
       .orderBy('p.sort_order')
       .execute()
     return rows.map((row) => ({
+      workspace: row.workspace_key === null ? null : String(row.workspace_key).toLowerCase(),
       propertyKey: normaliseUuid(String(row.unique_id)),
       alias: String(row.alias),
       name: String(row.name),
@@ -439,6 +591,22 @@ export class DataTypeRepository {
     const node = await this.#nodes.byKey(key)
     if (!node || node.objectType !== ObjectTypes.DataType) return false
     return this.#remove(node.id)
+  }
+
+  /**
+   * Main's, taken away as a publish removes its file: false where a property still names it,
+   * a removed one too, as its kept values are read by it.
+   */
+  async removeUnnamed(key: string): Promise<boolean> {
+    const node = await this.#nodes.byKey(key)
+    if (!node || node.objectType !== ObjectTypes.DataType) return false
+    const named = await this.#db.q
+      .selectFrom('property_type')
+      .select('id')
+      .where('data_type_id', '=', node.id)
+      .limit(1)
+      .execute()
+    return named.length > 0 ? false : this.#remove(node.id)
   }
 
   async #remove(nodeId: number): Promise<boolean> {

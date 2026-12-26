@@ -370,7 +370,8 @@ export async function syncSchema(
               found?.key === EMAIL_DATA_TYPE_KEY &&
               d.key !== undefined &&
               d.key.toLowerCase() !== found.key &&
-              (await dataTypes.referencedBy(found.key)).length === 0
+              (await dataTypes.referencedBy(found.key)).length === 0 &&
+              !(await dataTypes.usedInWorkspace(found.key))
             if (gives) await dataTypes.delete(found.key)
             const existing = gives ? undefined : found
             const builtin = BUILTIN_DATA_TYPES.find((b) => b.alias === d.alias)
