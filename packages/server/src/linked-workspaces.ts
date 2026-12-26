@@ -232,7 +232,7 @@ export function createLinkedWorkspaces(options: {
     // What both ends agreed goes back with the answer.
     const closed = await options.closedTo(principal, found)
     if (closed.length > 0) {
-      const { detail } = takeRefused(found.name, closed)
+      const { detail } = takeRefused(`"${found.name}"`, closed)
       throw new LinkRefused(
         403,
         'forbidden',

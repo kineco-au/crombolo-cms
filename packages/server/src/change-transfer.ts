@@ -1581,8 +1581,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     }
   }
 
-  /** Every page edited since a point, as one change: each as it stood then, and now. */
-  async function exportSince(at: Date) {
+  /** The pages edited since a point, by key, with the access rules recorded since. */
+  async function touchedSince(at: Date) {
     await options.schema()?.reconcile?.()
     const rows = await db.q
       .selectFrom('content_version as v')
@@ -1593,13 +1593,19 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       .where('v.version_date', '>', DbDate.toDb(at) as never)
       .groupBy(['n.unique_id', 'n.node_object_type'])
       .execute()
-    const pages: ChangeBundlePage[] = []
     // Story 604: a rule set since is the page's change too, though it makes no version of it.
     const recorded = await new ChangeRepository(db).rulesRecorded({ at })
-    const touched = new Set([
-      ...rows.map((row) => normaliseUuid(String(row.key))),
-      ...recorded.keys(),
-    ])
+    const keys = new Set([...rows.map((row) => normaliseUuid(String(row.key))), ...recorded.keys()])
+    return { at, keys, recorded }
+  }
+
+  /** Every page edited since a point, as one change: each as it stood then, and now. */
+  async function exportSince({
+    at,
+    keys: touched,
+    recorded,
+  }: Awaited<ReturnType<typeof touchedSince>>) {
+    const pages: ChangeBundlePage[] = []
     const rules = await new PublicAccessRepository(db).rulesOf([...touched])
     const reads = expecting(touched)
     for (const key of touched) {
@@ -4510,6 +4516,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     /** Story 730: what a workspace and its copy on another site changed apart, still to settle. */
     linkedConflicts: async (workspace: Workspace) =>
       (await previewWorkspaceMerge(db, options.repository, workspace)).linked ?? [],
+    touchedSince,
     exportSince,
     assertWritable,
     wholly,

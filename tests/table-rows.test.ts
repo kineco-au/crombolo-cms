@@ -514,6 +514,12 @@ describe(`story 855: a change's rows hide personal details (${dialectUnderTest})
     expect(seen.items[0]?.detail).toStartWith(
       'trustedEditor@example.com saw name of species (1 row)',
     )
+    // Story 908: nor is the change taken away, but by whoever may see them.
+    const bundle = `${REMOTE_API_PATH}/environments/production/changes/${made?.id}/bundle`
+    const taken = await plain.call(bundle)
+    expect(taken.status).toBe(403)
+    expect(await taken.text()).not.toMatch(/Wren|Robin/)
+    expect((await trusted.call(bundle)).status).toBe(200)
   }, 60_000)
 
   test('in a workspace: what it changed, what both changed and what it would merge', async () => {

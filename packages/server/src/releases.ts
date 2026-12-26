@@ -10,7 +10,6 @@ import {
   inReleaseWords,
   namesDraft,
   type ScheduledConflict,
-  valueHash,
   type WorkspaceMergeOutcome,
 } from '@crombolo/content'
 import { normaliseUuid, type SchemaWorkflow } from '@crombolo/core'
@@ -66,7 +65,7 @@ import {
   CHECK_EVERY_MS,
   CLAIM_STALE_MS,
   ConflictsWithScheduled,
-  conflictId,
+  conflictIds,
   GO_LIVE_REASONS,
   GO_LIVE_SAID,
   type GoLiveTold,
@@ -362,22 +361,14 @@ export function createReleases(options: ReleasesOptions) {
     const addresses: Array<{ first: Workspace; later: Workspace; page: string }> = []
     const held: Array<{ workspace: Workspace; touches: Awaited<ReturnType<typeof touchesIn>> }> = []
     if (members.length < 2) return { conflicts, addresses }
+    const ids = await conflictIds(handle)
     for (const workspace of members) {
       const later = { workspace, touches: await touchesIn(handle, workspace) }
       for (const first of held) {
         const found = await betweenScheduled(handle, first, later)
         for (const conflict of found.conflicts)
           conflicts.push({
-            id: valueHash(
-              JSON.stringify([
-                conflict.key,
-                conflict.field,
-                first.workspace.key,
-                valueHash(conflict.theirs),
-                workspace.key,
-                valueHash(conflict.mine),
-              ]),
-            ).slice(0, 16),
+            id: ids.between(conflict, first.workspace, workspace),
             conflict,
             mine: workspace,
             theirs: first.workspace,
@@ -1313,6 +1304,7 @@ export function createReleases(options: ReleasesOptions) {
     principal: Principal,
     setAt?: Date,
   ) => {
+    const ids = await conflictIds(db)
     const answers = new Map<number, ScheduledAnswer[]>()
     const unsettled: AskedConflict[] = []
     const addresses: string[] = []
@@ -1327,7 +1319,7 @@ export function createReleases(options: ReleasesOptions) {
       for (const { other, page } of met.addresses)
         addresses.push(GO_LIVE_REASONS.address(await parts().saidTo(other, principal), page))
       const taken = met.open.flatMap(({ other, conflict }) => {
-        const take = given[conflictId(conflict)]
+        const take = given[ids.of(conflict)]
         return take ? [{ conflict, answer: answerTo(conflict, other, take) }] : []
       })
       if (taken.length > 0) settled.add(workspace.id)

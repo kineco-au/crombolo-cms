@@ -318,6 +318,7 @@ export interface RemoteOptions {
   changes?: ChangeRouteOptions['changes']
   linked?: ChangeRouteOptions['linked']
   closedTo: ChangeRouteOptions['closedTo']
+  closedInChange: ChangeRouteOptions['closedInChange']
   /** A change's detail and revert (story 386). */
   changeRoutes?: ChangeRouteOptions['changeRoutes']
   /** Story 549: the site's own tables and its extensions', for its working copy's Data. */
@@ -673,6 +674,7 @@ export function createRemote(options: RemoteOptions): Remote {
         changes: options.changes,
         ...(options.linked ? { linked: options.linked } : {}),
         closedTo: options.closedTo,
+        closedInChange: options.closedInChange,
         ...(options.changeRoutes ? { changeRoutes: options.changeRoutes } : {}),
         problem,
         atLeast,

@@ -820,6 +820,7 @@ import { answerService, queryNames, type ServiceCall } from './workspace-service
 import { createWorkspaceSites, workspaceRevision } from './workspace-sites.ts'
 import {
   closedIn,
+  closedInChange,
   createWorkspaceScope,
   createWorkspacesApi,
   currentWorkspace,
@@ -2097,6 +2098,8 @@ export async function createServer(
   const personal = createPersonalDetails({ db, source: siteTables })
   const closedTo = (principal: Principal, workspace: Workspace) =>
     closedIn(db, principal, workspace, personal.mayWrite)
+  const closedOfChange = (principal: Principal, id: string) =>
+    closedInChange(db, principal, id, personal.mayWrite)
   const remote = createRemote({
     db,
     config,
@@ -2150,6 +2153,7 @@ export async function createServer(
     changes: () => (workspacesOn(config) ? changeTransfer : undefined),
     linked: () => (workspacesOn(config) ? linkedWorkspaces : undefined),
     closedTo,
+    closedInChange: closedOfChange,
     stager: (principal, asked) => stagerFor(principal, asked),
     changeRoutes: () => ({
       handle: (request: Request, principal: Principal, rest: string) =>
@@ -3731,6 +3735,7 @@ export async function createServer(
     changes: () => (workspacesOn(config) ? changeTransfer : undefined),
     linked: () => (workspacesOn(config) ? linkedWorkspaces : undefined),
     closedTo,
+    closedInChange: closedOfChange,
     problem: (status, body) =>
       Response.json(
         {

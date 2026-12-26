@@ -33,6 +33,7 @@ import {
   inReleaseWords,
   type MergePlan,
   mergeBlockers,
+  REMOVED_PAGE_PREFIX,
   type ScheduledConflict,
   schedulesChanged,
   type WorkspaceMergeOutcome,
@@ -41,6 +42,7 @@ import {
 import {
   ADMIN_GROUP_ALIAS,
   DocumentPermissions as D,
+  type DocumentAggregate,
   maySharedFields,
   normaliseUuid,
   ObjectTypes,
@@ -51,9 +53,11 @@ import {
   type WorkflowKind,
 } from '@crombolo/core'
 import {
+  ACCESS_PREFIX,
   ApprovalNoticeRepository,
   afterWrite,
   appliedWith,
+  ChangeRepository,
   ContentTypeRepository,
   clearScratchOf,
   type Db,
@@ -71,9 +75,14 @@ import {
   NodeRepository,
   type NodeSchemaState,
   nodePlaces,
+  ORDER_PREFIX,
+  type PagePlace,
+  PLACE_PREFIX,
   readWorkflows,
+  SCHEDULE_PREFIX,
   type StoredWorkflow,
   scratchRecordsOf,
+  TransferRunRepository,
   UnknownLanguageError,
   UnknownPropertyError,
   UserGroupRepository,
@@ -1003,12 +1012,116 @@ export async function closedIn(
   ]
 }
 
-/** Why a workspace that holds these is not taken away by someone who may not open them. */
-export const takeRefused = (name: string, closed: readonly string[]) => {
+/** Story 908: those of these items that someone may not open where they stand in Main, by name. */
+export async function closedAmong(
+  db: Db,
+  principal: Principal,
+  keys: Iterable<string>,
+  /** Those judged by where they stood instead, once they are in the bin. */
+  placed: ReadonlyMap<string, unknown> = new Map(),
+): Promise<string[]> {
+  if (principal.isAdmin) return []
+  const asked = [...new Set([...keys].map(normaliseUuid))]
+  const stands = await standsIn(db, asked, [undefined])
+  const closed = asked.filter((key) =>
+    stands.get(key)?.some((at) => !(at.trashed && placed.has(key)) && !mayOpenAt(principal, at)),
+  )
+  const nodes = new NodeRepository(db)
+  const names = new Map<string, string>()
+  for (const some of inChunks(closed))
+    for (const row of await nodes.byKeys(some)) names.set(normaliseUuid(row.key), row.text ?? '')
+  return [...new Set(closed.map((key) => names.get(key) || key))]
+}
+
+/**
+ * Story 908: what a recorded change holds that someone may not open, by name: where each item
+ * stands in Main now, and where the change found and left it.
+ */
+export async function closedInChange(
+  db: Db,
+  principal: Principal,
+  id: string,
+  mayReadFile: (principal: Principal, path: string) => boolean,
+): Promise<string[]> {
+  if (principal.isAdmin) return []
+  const rows = await new TransferRunRepository(db).changes(id)
+  const items = await new ChangeRepository(db).itemsOf(id, { pages: true })
+  const under = (prefix: string) =>
+    items.flatMap((item) =>
+      item.path.startsWith(prefix) ? [{ key: item.path.slice(prefix.length), item }] : [],
+    )
+  const parsed = <T>(text: string | null) => (text ? (JSON.parse(text) as T) : undefined)
+  const gone = new Map(
+    under(REMOVED_PAGE_PREFIX).flatMap(({ key, item }) => {
+      const page = parsed<Pick<DocumentAggregate, 'parentKey' | 'variants'>>(item.before)
+      return page ? [[normaliseUuid(key), page] as const] : []
+    }),
+  )
+  const parents = new Map<string, Set<string | null>>()
+  const stood = (key: string, parent: string | null) => {
+    const own = normaliseUuid(key)
+    parents.set(own, (parents.get(own) ?? new Set()).add(parent && normaliseUuid(parent)))
+  }
+  for (const [key, page] of gone) stood(key, page.parentKey)
+  for (const { key, item } of under(PLACE_PREFIX))
+    for (const place of [parsed<PagePlace>(item.before), parsed<PagePlace>(item.after)])
+      if (place && !place.trashed) stood(key, place.parentKey)
+
+  const above = [...parents.values()].flatMap((each) => [...each].flatMap((key) => key ?? []))
+  const chains = new Map<string, readonly string[]>()
+  for (const some of inChunks(new Set(above))) {
+    const nodes = await new NodeRepository(db).byKeys(some)
+    const places = await nodePlaces(db, nodes)
+    for (const node of nodes) chains.set(normaliseUuid(node.key), places.get(node.id)?.chain ?? [])
+  }
+  /** A parent's ancestors then itself; one deleted by the change too is read from what it kept. */
+  const chainOf = (parent: string | null, seen: readonly string[] = []): readonly string[] => {
+    if (!parent || seen.includes(parent)) return []
+    return (
+      chains.get(parent) ?? [
+        ...chainOf(normaliseUuid(gone.get(parent)?.parentKey ?? '') || null, [...seen, parent]),
+        parent,
+      ]
+    )
+  }
+  const kinds = new Map(rows.map((row) => [normaliseUuid(row.nodeKey), row.kind as ChangeKind]))
+  const keys = [
+    ...rows.map((row) => row.nodeKey),
+    ...[SCHEDULE_PREFIX, ACCESS_PREFIX, ORDER_PREFIX].flatMap((prefix) =>
+      under(prefix).map(({ key }) => key),
+    ),
+  ].filter((key) => UUID.test(key))
+  const away = [...parents].filter(([key, places]) =>
+    [...places].some(
+      (parent) =>
+        !mayOpenAt(principal, {
+          kind: kinds.get(key) ?? 'document',
+          chain: [...chainOf(parent), key],
+          trashed: false,
+        }),
+    ),
+  )
+  const names = new Map<string, string | null>()
+  for (const some of inChunks(away.map(([key]) => key)))
+    for (const node of await new NodeRepository(db).byKeys(some))
+      names.set(normaliseUuid(node.key), node.text)
+  return [
+    ...new Set([
+      ...(await closedAmong(db, principal, keys, parents)),
+      ...away.map(([key]) => names.get(key) || gone.get(key)?.variants[0]?.name || key),
+      ...items
+        .filter(({ kind, path }) => kind !== 'page' && !mayReadFile(principal, path))
+        .map((item) => fileName(item.after ?? item.before, item.path)),
+    ]),
+  ]
+}
+
+/** Why what holds these is not taken away by someone who may not open them. `what` as it is said. */
+export const takeRefused = (what: string, closed: readonly string[]) => {
   const more = closed.length - 5
   const names = closed.slice(0, 5).map((each) => `"${each}"`)
   return {
-    title: `You may not take "${name}" from here`,
+    title: `You may not take ${what} from here`,
     detail: `It holds what you may not open: ${names.join(', ')}${more > 0 ? ` and ${more} more` : ''}.`,
   }
 }
@@ -2181,7 +2294,7 @@ export function createWorkspacesApi(
   ): Promise<Response | undefined> => {
     const closed = await closedIn(db, principal, one, options.personal?.mayWrite)
     if (closed.length === 0) return undefined
-    const { title, detail } = takeRefused(one.name, closed)
+    const { title, detail } = takeRefused(`"${one.name}"`, closed)
     return json({ message: `${title}. ${detail}`, refusals: closed }, 403)
   }
 

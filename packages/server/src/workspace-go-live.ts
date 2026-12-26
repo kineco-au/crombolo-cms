@@ -22,6 +22,7 @@ import {
   asMainWriter,
   ContentBusyError,
   type Db,
+  ensureKeyValue,
   type GoLiveEvent,
   InTheWayError,
   mainStamps,
@@ -173,8 +174,30 @@ interface Other {
   touches: Touches
 }
 
-export const conflictId = (c: ScheduledConflict) =>
-  `${c.key}|${c.field}|${valueHash(c.theirs).slice(0, 12)}`
+/**
+ * What names a conflict to whoever answers it. It is told to someone not given the values, so
+ * they are mixed with a key this database keeps, and a guess can't be checked against it.
+ */
+export async function conflictIds(db: Db) {
+  const key = await ensureKeyValue(db, 'Crombolo.ConflictIds', () => crypto.randomUUID())
+  const sealed = (value: string, length: number) =>
+    new Bun.CryptoHasher('sha256', key).update(value).digest('hex').slice(0, length)
+  return {
+    of: (c: ScheduledConflict) => `${c.key}|${c.field}|${sealed(valueHash(c.theirs), 12)}`,
+    between: (c: ScheduledConflict, first: Workspace, later: Workspace) =>
+      sealed(
+        JSON.stringify([
+          c.key,
+          c.field,
+          first.key,
+          valueHash(c.theirs),
+          later.key,
+          valueHash(c.mine),
+        ]),
+        16,
+      ),
+  }
+}
 
 /** What a merge met. */
 interface Met {
@@ -763,6 +786,7 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
     )
     const said = (field: string, value: unknown) =>
       field === '@place' ? (places.get(Number(value))?.name ?? '') : (value ?? null)
+    const ids = await conflictIds(db)
     const out: AskedConflict[] = []
     for (const { other, conflict } of open) {
       const sees = await mayOpen(db, other, reader)
@@ -773,7 +797,7 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
         ...(sees ? await options.hiddenIn(other, reader, [conflict.key]) : []),
       ])
       out.push({
-        id: conflictId(conflict),
+        id: ids.of(conflict),
         kind: conflict.kind,
         key: conflict.key,
         name: conflict.name,
@@ -904,8 +928,9 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
             ),
           ),
         )
+      const ids = await conflictIds(db)
       const given = clashes.open.flatMap(({ other, conflict }) => {
-        const take = asked.answers?.[conflictId(conflict)]
+        const take = asked.answers?.[ids.of(conflict)]
         return take ? [{ conflict, answer: answerTo(conflict, other, take) }] : []
       })
       const unsettled = clashes.open.filter((o) => !given.some((g) => g.conflict === o.conflict))

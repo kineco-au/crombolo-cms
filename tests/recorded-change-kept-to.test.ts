@@ -34,8 +34,8 @@ const PULLS = {
 type Site = Awaited<ReturnType<typeof workspaceSite>>
 type Remote = Awaited<ReturnType<typeof remoteAs>>
 
-const publish = async (s: Site, workspace: string) => {
-  const done = await s.send(s.h, 'POST', `${WORKSPACES}/${workspace}/publish`, {})
+const publish = async (s: Site, workspace: string, accept: string[] = []) => {
+  const done = await s.send(s.h, 'POST', `${WORKSPACES}/${workspace}/publish`, { accept })
   expect(done.status, await done.clone().text()).toBe(200)
 }
 
@@ -109,12 +109,21 @@ describe(`a recorded change taken from a site (${dialectUnderTest})`, () => {
     expect(
       await s.status(s.h, 'PUT', `${V1}/document/${gone}/move-to-recycle-bin`, {}, removal),
     ).toBe(200)
-    await publish(s, removal)
+    await publish(s, removal, ['page-deleted'])
     const removing = `changes/${await latest(admin)}/bundle`
     await refusedNaming(await member(removing), 'Gone')
     expect(await s.status(s.h, 'DELETE', `${V1}/recycle-bin/document/${gone}`)).toBe(200)
     await given(await everyone(removing))
     await given(await admin(removing))
+
+    // One that took away a page of their own is theirs to take, though it is in the bin.
+    const own = await s.make('document', 'Own', inside)
+    const tidy = await s.workspace('Tidy')
+    expect(await s.status(s.h, 'PUT', `${V1}/document/${own}/move-to-recycle-bin`, {}, tidy)).toBe(
+      200,
+    )
+    await publish(s, tidy, ['page-deleted'])
+    await given(await member(`changes/${await latest(admin)}/bundle`))
   }, 60_000)
 
   test('names five of what is closed, and counts the rest', async () => {

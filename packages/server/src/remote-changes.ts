@@ -56,7 +56,7 @@ import { cancelExpected, expectImport } from './site-files.ts'
 import { StagingUnavailable, stagingProblem } from './staging-unavailable.ts'
 import { extractTarball, writeNpmTarball } from './tar.ts'
 import { changeFileProblem } from './workspace-schema.ts'
-import { takeRefused } from './workspaces.ts'
+import { closedAmong, takeRefused } from './workspaces.ts'
 
 interface Problem {
   code: string
@@ -83,6 +83,8 @@ export interface ChangeRouteOptions {
   receive(request: Request, path: string): Promise<{ sha256: string; size: number } | undefined>
   /** Story 902: what a workspace holds that this person may not open, by name. */
   closedTo(principal: Principal, workspace: Workspace): Promise<string[]>
+  /** Story 908: the same of a recorded change, by its id. */
+  closedInChange(principal: Principal, id: string): Promise<string[]>
   /** Asked before a route that may write runs (story 543). */
   gate?: Gate
 }
@@ -194,6 +196,10 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
   }
   const forbidden = (title: string, detail: string) =>
     problem(403, { code: 'forbidden', title, detail })
+
+  /** Why someone may not take what holds these, which they may not open. */
+  const notTaken = (what: string, closed: string[]) =>
+    problem(403, { code: 'forbidden', ...takeRefused(what, closed), items: closed })
 
   /** Story 399: a site bundle sent to be staged, unpacked to a folder `use` reads, then removed. */
   async function receiveSite<T>(
@@ -415,12 +421,7 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
                 title: 'There is no such open workspace here',
               })
             const closed = await options.closedTo(context.principal, workspace)
-            if (closed.length > 0)
-              return problem(403, {
-                code: 'forbidden',
-                ...takeRefused(workspace.name, closed),
-                items: closed,
-              })
+            if (closed.length > 0) return notTaken(`"${workspace.name}"`, closed)
             const linked =
               url.searchParams.get('linked') === 'true' ? options.linked?.() : undefined
             const out = linked
@@ -451,14 +452,17 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
     ),
     read(
       'changes/since',
-      taking(async (transfer, { url }) => {
+      taking(async (transfer, { url, principal }) => {
         const at = new Date(url.searchParams.get('at') ?? '')
         if (Number.isNaN(at.getTime()))
           return problem(400, {
             code: 'bad-time',
             title: 'Say since when, as an ISO time in `at`',
           })
-        const out = await transfer.exportSince(at)
+        const touched = await transfer.touchedSince(at)
+        const closed = await closedAmong(options.db, principal, touched.keys)
+        if (closed.length > 0) return notTaken('the pages changed since then', closed)
+        const out = await transfer.exportSince(touched)
         return packed(out.change, out.media)
       }),
     ),
@@ -471,10 +475,16 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
     ),
     read(
       'changes/:id/bundle',
-      taking(async (transfer, _, { id }) => {
+      taking(async (transfer, { principal }, { id }) => {
         if (!isId(id)) return noRoute()
+        const change = await new ChangeRepository(options.db).byId(normaliseUuid(id as string))
+        if (!change)
+          return problem(404, { code: 'not-found', title: 'There is no such change here' })
+        const closed = await options.closedInChange(principal, change.id)
+        if (closed.length > 0)
+          return notTaken(change.name ? `"${change.name}"` : 'this change', closed)
         try {
-          const out = await transfer.exportChange(normaliseUuid(id as string))
+          const out = await transfer.exportChange(change.id)
           if (!out)
             return problem(404, { code: 'not-found', title: 'There is no such change here' })
           return packed(out.change, out.media)
