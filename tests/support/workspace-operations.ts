@@ -180,6 +180,16 @@ export async function operationsSite(options: OperationsOptions = {}) {
   const keyOf = (response: Response) =>
     decodeURIComponent(response.headers.get('umb-generated-resource') as string)
 
+  /** A file sent ahead of what reads it, by its key. */
+  const uploaded = async (text: string) => {
+    const id = crypto.randomUUID()
+    const form = new FormData()
+    form.set('Id', id)
+    form.set('File', new File([text], 'type.udt'))
+    expect((await h.call(`${V1}/temporary-file`, { method: 'POST', body: form })).status).toBe(201)
+    return id
+  }
+
   const types = new ContentTypeRepository(h.server.db)
   const pageType = (await types.byAlias('contentPage'))?.key as string
   const promoType = (await types.byAlias('promo'))?.key as string
@@ -270,6 +280,7 @@ export async function operationsSite(options: OperationsOptions = {}) {
     read,
     status,
     keyOf,
+    uploaded,
     pageType,
     promoType,
     fresh,

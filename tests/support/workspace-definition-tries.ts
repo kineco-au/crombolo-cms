@@ -290,6 +290,47 @@ function types(of: TypeKind): Try[] {
       },
     },
   ]
+  rows.push(
+    {
+      operations: [`Post${T}ByIdCopy`],
+      says: 'is copied, its fields with it',
+      async run(s, origin) {
+        const t = await two(s)
+        const key = await typeOf(s, of, origin, t.here)
+        const copy = s.keyOf(
+          await t.quiet(() => s.ok('POST', `${at(key)}/copy`, { target: null }, t.here)),
+        )
+        const source = await typeAt(s, of, key, t.here)
+        const copied = await typeAt(s, of, copy, t.here)
+        expect(copied.name).toStartWith(source.name)
+        expect(copied.alias).not.toBe(source.alias)
+        expect(copied.properties.map((p) => p.alias)).toEqual(source.properties.map((p) => p.alias))
+        await live(s, path, t.here, [copy])
+      },
+    },
+    {
+      operations: [`Post${T}Import`, `Put${T}ByIdImport`],
+      says: 'is imported again, over itself and as another',
+      async run(s, origin) {
+        const t = await two(s)
+        const key = await typeOf(s, of, origin, t.here)
+        const { alias, name } = await typeAt(s, of, key, t.here)
+        const file = await (await s.ok('GET', `${at(key)}/export`, undefined, t.here)).text()
+        const over = await s.uploaded(file.replaceAll(name, `${name} again`))
+        await t.quiet(() => s.ok('PUT', `${at(key)}/import`, { file: { id: over } }, t.here))
+        expect((await typeAt(s, of, key, t.here)).name).toBe(`${name} again`)
+        const beside = await s.uploaded(file.replaceAll(alias, `${alias}Beside`))
+        const another = s.keyOf(
+          await t.quiet(() => s.ok('POST', `/${path}/import`, { file: { id: beside } }, t.here)),
+        )
+        expect(await typeAt(s, of, another, t.here)).toMatchObject({
+          alias: `${alias}Beside`,
+          name,
+        })
+        await live(s, path, t.here, [key, another])
+      },
+    },
+  )
   if (!of.element)
     rows.push(
       {
@@ -509,6 +550,20 @@ const DATA: Try[] = [
         values: [{ alias: 'maxChars', value: 50 }],
       })
       await live(s, 'data-type', t.here, [key, beside])
+    },
+  },
+  {
+    operations: ['PostDataTypeByIdCopy'],
+    says: 'is copied, its settings with it',
+    async run(s, origin) {
+      const t = await two(s)
+      const key = await dataOf(s, origin, t.here)
+      const copy = s.keyOf(
+        await t.quiet(() => s.ok('POST', `/data-type/${key}/copy`, { target: null }, t.here)),
+      )
+      const { values } = await s.read<{ values: unknown }>(`/data-type/${key}`, t.here)
+      expect(await s.read(`/data-type/${copy}`, t.here)).toMatchObject({ values })
+      await live(s, 'data-type', t.here, [copy])
     },
   },
   {

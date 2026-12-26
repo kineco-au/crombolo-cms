@@ -190,6 +190,7 @@ describe(`a covered kind is changed in a workspace (${dialectUnderTest}, story 6
       variants: [{ culture: null, segment: null, name }],
     })
     const bin = { exempt: 'the recycle bin is kept in Main alone' }
+    const folders = { exempt: 'Main takes them (story 906, every-change-has-a-place.test.ts)' }
     const media: Record<string, { body?: unknown; id?: string } | { exempt: string }> = {
       PostMedia: { body: s.folder('Three').body },
       PutMediaById: { body: update('Renamed') },
@@ -221,10 +222,11 @@ describe(`a covered kind is changed in a workspace (${dialectUnderTest}, story 6
       PutElementByIdMove: { body: { target: { id: other } } },
       PostElementByIdCopy: { body: { target: { id: other } } },
       PutElementByIdMoveToRecycleBin: {},
-      PostElementFolder: { body: { name: 'New', parent: null } },
-      PutElementFolderById: { id: box, body: { name: 'Navigation' } },
-      PutElementFolderByIdMove: { id: box, body: { target: { id: other } } },
-      PutElementFolderByIdMoveToRecycleBin: { id: box },
+      DeleteElementById: {},
+      PostElementFolder: folders,
+      PutElementFolderById: folders,
+      PutElementFolderByIdMove: folders,
+      PutElementFolderByIdMoveToRecycleBin: folders,
     }
     expect(Object.keys(media).sort()).toEqual([...MEDIA_WRITE_OPERATIONS].sort())
     expect(Object.keys(library).sort()).toEqual([...ELEMENT_WRITE_OPERATIONS].sort())
@@ -258,11 +260,16 @@ describe(`a covered kind is changed in a workspace (${dialectUnderTest}, story 6
     const s = await site(WORKFLOWS)
     const families =
       /^(Post|Put|Delete|Patch)(DocumentType|MediaType|MemberType|DataType|PartialView|Script|Stylesheet|Template|RedirectManagement)/
+    // Story 906: folders, and a type moved in its tree.
+    const MAIN_TAKES = /Folder|^Put\w+TypeByIdMove$/
     // Reads that are sent as a POST: they change nothing.
     const reads = /AvailableCompositions|QueryExecute|Filter$/
     const settings = /^(Post|Put|Delete|Patch)RedirectManagement/
     const operations = listOperations(loadSpec()).filter(
-      (o) => families.test(o.operationId) && !reads.test(o.operationId),
+      (o) =>
+        families.test(o.operationId) &&
+        !reads.test(o.operationId) &&
+        !MAIN_TAKES.test(o.operationId),
     )
     expect(operations.length).toBeGreaterThan(20)
     for (const operation of operations) {
@@ -413,6 +420,10 @@ describe('at the command line (story 684)', () => {
     ok('types', 'sync')
 
     refused(['assets', 'new', 'stylesheet', 'site.css'], 'Code review covers', '--workspace')
+    // Story 906: no workspace holds a member type, so its refusal names none.
+    refused(['types', 'new', 'member-type', 'patient'], 'Code review covers "patient')
+    const { out, err } = run('types', 'new', 'member-type', 'patient')
+    expect(out + err).not.toContain('--workspace')
     expect(existsSync(join(local.dir, 'css', 'site.css'))).toBe(false)
     ok('assets', 'new', 'stylesheet', 'site.css', '--workspace', 'Styles')
     expect(existsSync(join(local.dir, 'css', 'site.css'))).toBe(false)

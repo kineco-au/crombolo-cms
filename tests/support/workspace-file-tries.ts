@@ -298,6 +298,26 @@ const templatesAt = (s: OperationsSite) => async (workspace?: string) => {
 
 const TEMPLATES: Try[] = [
   {
+    operations: ['PostDocumentTypeByIdTemplate'],
+    says: 'is given to a type that has none',
+    async run(s, origin) {
+      const look = templatesAt(s)
+      const mains = origin === 'made' ? undefined : await makeType(s, PAGE)
+      const t = await two(s, look)
+      const type = mains ?? (await makeType(s, PAGE, t.here))
+      const at = `/document-type/${type}`
+      const model = await s.read<{ alias: string; name: string }>(at, t.here)
+      if (origin === 'changed')
+        await s.ok('PUT', at, { ...model, name: `${model.name} changed` }, t.here)
+      const key = s.keyOf(
+        await t.quiet(() => s.ok('POST', `${at}/template`, { ...model, isDefault: true }, t.here)),
+      )
+      expect(key).toBe(typeTemplateKey(type))
+      expect((await look(t.here))[key]).toMatchObject({ alias: model.alias })
+      await t.live()
+    },
+  },
+  {
     operations: ['PostTemplate', 'GetTemplateById', 'GetTreeTemplateRoot'],
     says: 'is made, read and listed',
     async run(s, origin) {

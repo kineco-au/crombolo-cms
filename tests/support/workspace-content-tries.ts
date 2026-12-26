@@ -771,6 +771,22 @@ const LIBRARY: Try[] = [
   },
 ]
 
+LIBRARY.push({
+  operations: ['PostElementByIdCopy'],
+  says: 'is copied, into a folder',
+  async run(s, origin) {
+    const t = await two(s, 'element')
+    const folder = await libraryFolder(s)
+    const key = await s.item('element', origin, t.here)
+    const copy = s.keyOf(
+      await t.quiet(() => s.ok('POST', `/element/${key}/copy`, { target: id(folder) }, t.here)),
+    )
+    const source = await t.one(key, t.here)
+    expect(await t.one(copy, t.here)).toMatchObject({ title: source?.title, parent: folder })
+    await t.live()
+  },
+})
+
 const BLUEPRINTS: Try[] = [
   ...shared('document-blueprint', 'DocumentBlueprint'),
   ...removals('document-blueprint', [

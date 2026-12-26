@@ -453,6 +453,7 @@ describe(`Main takes changes only from a workspace (${dialectUnderTest})`, () =>
       variants: [{ culture: null, segment: null, name }],
     })
     const bin = { exempt: 'the recycle bin is kept in Main alone' }
+    const folders = { exempt: 'Main takes them (story 906, every-change-has-a-place.test.ts)' }
     await walk(
       s.admin,
       {
@@ -491,10 +492,11 @@ describe(`Main takes changes only from a workspace (${dialectUnderTest})`, () =>
         PutElementByIdMove: { body: { target: { id: other } } },
         PostElementByIdCopy: { body: { target: { id: other } } },
         PutElementByIdMoveToRecycleBin: {},
-        PostElementFolder: { body: { name: 'New', parent: null } },
-        PutElementFolderById: { id: box, body: { name: 'Navigation' } },
-        PutElementFolderByIdMove: { id: box, body: { target: { id: other } } },
-        PutElementFolderByIdMoveToRecycleBin: { id: box },
+        DeleteElementById: {},
+        PostElementFolder: folders,
+        PutElementFolderById: folders,
+        PutElementFolderByIdMove: folders,
+        PutElementFolderByIdMoveToRecycleBin: folders,
       },
       element,
       ELEMENT_WRITE_OPERATIONS,
@@ -511,9 +513,14 @@ describe(`Main takes changes only from a workspace (${dialectUnderTest})`, () =>
     const s = await site({ workspaceOnly: true })
     const families =
       /^(Post|Put|Delete|Patch)(DocumentType|MediaType|MemberType|DataType|PartialView|Script|Stylesheet|Template|RedirectManagement)/
+    // Story 906: folders, a type moved in its tree, and member types, which no workspace holds.
+    const MAIN_TAKES = /Folder|^Put\w+TypeByIdMove$|MemberType/
     const reads = /AvailableCompositions|QueryExecute|Filter$/
     const operations = listOperations(loadSpec()).filter(
-      (o) => families.test(o.operationId) && !reads.test(o.operationId),
+      (o) =>
+        families.test(o.operationId) &&
+        !reads.test(o.operationId) &&
+        !MAIN_TAKES.test(o.operationId),
     )
     expect(operations.length).toBeGreaterThan(20)
     for (const operation of operations) {
@@ -536,16 +543,25 @@ describe(`Main takes changes only from a workspace (${dialectUnderTest})`, () =>
     ]
     for (const [method, path, body] of routes)
       await refusedAsMergeOnly(await s.call(s.admin, method, path, body), `${method} ${path}`)
-    const remote = await s.admin.server.fetch(
-      new Request(`${ORIGIN}${REMOTE_API_PATH}/environments/production/schema/edits`, {
-        method: 'POST',
-        headers: { cookie: s.admin.cookie(), 'content-type': 'application/json' },
-        body: JSON.stringify({
-          edits: { 'components/content-types/note.type.ts': pageType('note', 'Notice') },
+    const remote = (edits: Record<string, string>) =>
+      s.admin.server.fetch(
+        new Request(`${ORIGIN}${REMOTE_API_PATH}/environments/production/schema/edits`, {
+          method: 'POST',
+          headers: { cookie: s.admin.cookie(), 'content-type': 'application/json' },
+          body: JSON.stringify({ edits }),
         }),
-      }),
-    )
-    await refusedAsMergeOnly(remote, 'schema/edits')
+      )
+    const note = { 'components/content-types/note.type.ts': pageType('note', 'Notice') }
+    await refusedAsMergeOnly(await remote(note), 'schema/edits')
+    const patient = {
+      'member-types/patient.type.ts': `import { memberType } from '@crombolo/crombolo/schema'
+
+export const patient = memberType({ name: 'Patient' })
+`,
+    }
+    await refusedAsMergeOnly(await remote({ ...note, ...patient }), 'schema/edits, both')
+    const member = await remote(patient)
+    expect(member.status, await member.clone().text()).toBe(200)
     expect(readFileSync(join(s.root, 'css', 'site.css'), 'utf8')).toBe('body { color: black; }\n')
     // A workflow file is the site's own, set in Main (story 674).
     const workflow = await s.call(s.admin, 'POST', `${PLUGIN}/workflows`, {
@@ -947,6 +963,7 @@ describe('at the command line', () => {
     expect(said.code, said.out + said.err).toBe(ERROR_KINDS.conflict.exitCode)
     expect(said.out + said.err).toContain(WORDS)
 
+    ok(['types', 'new', 'member-type', 'patient'])
     refused(['assets', 'new', 'stylesheet', 'site.css'], WORDS)
     expect(existsSync(join(local.dir, 'css', 'site.css'))).toBe(false)
     ok(['assets', 'new', 'stylesheet', 'site.css', '--workspace', 'Styles'])

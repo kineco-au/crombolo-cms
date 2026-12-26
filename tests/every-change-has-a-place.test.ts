@@ -48,11 +48,11 @@ export const article = pageType({
   properties: { title: { type: textstring, name: 'Title' } },
 })
 `
-const ROUTE = `import { ok, route } from '@crombolo/crombolo/routes'
+const ROUTE = `import { ok, route } from '@crombolo/common'
 
 export const stock = route('/api/stock', { GET: () => ok({ left: 1 }) })
 `
-const ACTION = `import { ok } from '@crombolo/crombolo/actions'
+const ACTION = `import { ok } from '@crombolo/common'
 
 export async function add(_form: FormData) {
   return ok({ says: 'Added.' })
@@ -123,12 +123,18 @@ async function site(rule: Rule, options: { withReason?: boolean } = {}) {
     (await (await ok(answer, status)).json()) as Refused
   const opened = async (name: string) =>
     ((await (await call('POST', WORKSPACES, { name })).json()) as { key: string }).key
-  const publish = async (workspace: string) =>
-    (
-      (await (await ok(await call('POST', `${WORKSPACES}/${workspace}/publish`, {}))).json()) as {
-        changeId: string
-      }
-    ).changeId
+  /** Publishes a workspace, past the workflow where one covers it, and answers the change made. */
+  const publish = async (workspace: string) => {
+    const at = `${WORKSPACES}/${workspace}`
+    const done = (await (
+      await ok(
+        rule === 'setting'
+          ? await call('POST', `${at}/publish`, {})
+          : await call('POST', `${at}/without-approval`, { reason: 'setup' }),
+      )
+    ).json()) as { changeId?: string; request?: { changeKey?: string } }
+    return (done.changeId ?? done.request?.changeKey) as string
+  }
   const undo = async (change: string) =>
     ok(await call('POST', `${PLUGIN}/changes/${change}/revert`, {}))
   const discard = async (workspace: string) =>
@@ -230,8 +236,11 @@ for (const rule of RULES)
           .replace(/\{id\}/g, crypto.randomUUID())
           .replace(/\{[^}]+\}/g, encodeURIComponent('/none'))
         const refusedBy = async (workspace?: string, more = {}) => {
-          const answer = await s.call(method.toUpperCase(), at, { name: 'x' }, workspace, more)
-          if (answer.status !== 409) return false
+          // One let through may fail on what it was sent.
+          const answer = await s
+            .call(method.toUpperCase(), at, { name: 'x' }, workspace, more)
+            .catch(() => undefined)
+          if (answer?.status !== 409) return false
           const said = (await answer.json()) as Refused
           return said.operationStatus === 'Covered' || said.title === NOT_IN_A_WORKSPACE
         }
@@ -258,16 +267,12 @@ for (const rule of RULES)
       const space = await s.opened('Menus')
       await s.madeBy(await s.call('POST', `${V1}/element`, menu('Main', inside), space))
       const bin = (key: string) => s.call('PUT', `${V1}/element/folder/${key}/move-to-recycle-bin`)
-      const held = async () => {
-        const said = await s.refused(await bin(old))
-        expect(said.operationStatus).not.toBe('Covered')
-        expect(said.detail).toBe('This folder has items in it. Delete them first, in a workspace.')
-      }
-      await held()
       await s.publish(space)
-      await held()
+      const said = await s.refused(await bin(old))
+      expect(said.operationStatus).not.toBe('Covered')
+      expect(said.detail).toBe('This folder has items in it. Delete them first, in a workspace.')
       await s.ok(await bin(box))
-      expect(await s.audited(box)).toContain('Move to recycle bin')
+      expect(await s.audited(box)).toContain('Trash')
       expect((await s.audited(box)).length).toBe(3)
     })
 
@@ -294,8 +299,8 @@ for (const rule of RULES)
       expect((await s.call('DELETE', `${V1}/document-type/folder/${news}`)).status).toBe(400)
       for (const kind of ['partial-view', 'script', 'stylesheet']) {
         const at = `${V1}/${kind}/folder`
-        await s.ok(await s.call('POST', at, { name: 'parts', parent: null }), 201)
-        await s.ok(await s.call('DELETE', `${at}/${encodeURIComponent('/parts')}`))
+        const path = await s.madeBy(await s.call('POST', at, { name: 'parts', parent: null }))
+        await s.ok(await s.call('DELETE', `${at}/${path}`))
       }
     })
 
@@ -351,8 +356,14 @@ for (const rule of RULES)
       expect([await there(copy, space), await there(copy)]).toEqual([200, 404])
       const change = await s.publish(space)
       expect(await there(copy)).toBe(200)
+      const binned = async () =>
+        JSON.stringify(
+          await (await s.call('GET', `${V1}/recycle-bin/element/root?skip=0&take=100`)).json(),
+        ).includes(copy)
+      expect(await binned()).toBe(false)
       await s.undo(change)
-      expect(await there(copy)).toBe(404)
+      // What a publish made is put in the bin.
+      expect(await binned()).toBe(true)
       const dropped = await s.opened('Dropped')
       const gone = await copyIn(dropped)
       await s.discard(dropped)
@@ -399,8 +410,14 @@ for (const rule of RULES)
       const change = await s.publish(space)
       expect(await there(copied)).toEqual([200, 200, 200])
       expect(readFileSync(file, 'utf8')).toContain('Article (copy)')
+      const listed = async () => {
+        const all = JSON.stringify(await (await s.call('GET', `${PLUGIN}/types`)).json())
+        return Object.values(copied).map((key) => all.includes(key))
+      }
+      expect(await listed()).toEqual([true, true, true])
       await s.undo(change)
-      expect(await there(copied)).toEqual([404, 404, 404])
+      // Main keeps a type it had, in no list.
+      expect(await listed()).toEqual([false, false, false])
       expect(existsSync(file)).toBe(false)
       const dropped = await s.opened('Dropped')
       const gone = await copies(dropped)
@@ -450,8 +467,11 @@ for (const rule of RULES)
       expect(
         readFileSync(join(s.root, 'components/content-types/article.type.ts'), 'utf8'),
       ).toContain('Story')
+      const made = join(s.root, 'components/content-types/brought.type.ts')
+      expect(existsSync(made)).toBe(true)
       await s.undo(change)
-      expect([await name(brought), await name(article)]).toEqual([404, 'Article'])
+      expect(await name(article)).toBe('Article')
+      expect(existsSync(made)).toBe(false)
       const dropped = await s.opened('Dropped')
       const gone = await importNew('other', dropped)
       await s.discard(dropped)
@@ -492,6 +512,49 @@ for (const rule of RULES)
       expect(existsSync(file)).toBe(false)
     })
 
+    test('a type is made another kind in a workspace, published, undone and discarded', async () => {
+      const s = await site(rule)
+      const article = (await s.typeNamed('article'))?.key as string
+      const kind = `${PLUGIN}/types/${article}/kind`
+      const isBlock = async (workspace?: string) =>
+        (
+          (await (
+            await s.call('GET', `${V1}/document-type/${article}`, undefined, workspace)
+          ).json()) as { isElement: boolean }
+        ).isElement
+      await s.refused(await s.call('POST', kind, { to: 'blocks' }))
+      const space = await s.opened('Kinds')
+      const page = await s.madeBy(
+        await s.call(
+          'POST',
+          `${V1}/document`,
+          {
+            documentType: { id: article },
+            parent: null,
+            values: [],
+            variants: [{ culture: null, segment: null, name: 'First' }],
+          },
+          space,
+        ),
+      )
+      // As in Main, not while a page is made of it, and here that page is the workspace's.
+      expect((await s.call('POST', kind, { to: 'blocks' }, space)).ok).toBe(false)
+      await s.ok(await s.call('DELETE', `${V1}/document/${page}`, undefined, space))
+      await s.ok(await s.call('POST', kind, { to: 'blocks' }, space))
+      expect([await isBlock(space), await isBlock()]).toEqual([true, false])
+      const file = join(s.root, 'components/content-types/article.type.ts')
+      expect(readFileSync(file, 'utf8')).toBe(ARTICLE)
+      const change = await s.publish(space)
+      expect(await isBlock()).toBe(true)
+      expect(readFileSync(file, 'utf8')).toContain('blockType(')
+      await s.undo(change)
+      expect(await isBlock()).toBe(false)
+      const dropped = await s.opened('Dropped')
+      await s.ok(await s.call('POST', kind, { to: 'blocks' }, dropped))
+      await s.discard(dropped)
+      expect(await isBlock()).toBe(false)
+    })
+
     test('a member type is changed in Main, by each act', async () => {
       const s = await site(rule)
       const more = rule === 'workflow' ? REASON : {}
@@ -522,7 +585,8 @@ for (const rule of RULES)
         expect(passed.length).toBe(7)
       }
       const space = await s.opened('Members')
-      const there = await s.refused(await s.call('POST', at, model, space))
+      const other = typeModel('nurse', 'Nurse')
+      const there = await s.refused(await s.call('POST', at, other, space))
       expect(there.detail).toContain('changed in Main')
     })
   })

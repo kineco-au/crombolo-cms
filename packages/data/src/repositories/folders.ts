@@ -99,7 +99,7 @@ export class FolderRepository {
     return inside.total > 0
   }
 
-  /** Whether an item, a workspace's own included, is in the folder or in one below it. */
+  /** Whether an item of Main's is in the folder, or in one below it. */
   async holdsItems(key: string): Promise<boolean> {
     const node = await this.#nodes.byKey(key)
     if (!node) return false
