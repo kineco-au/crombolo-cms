@@ -102,12 +102,15 @@ async function site() {
     const all = docs.ofKind(kind)
     const repo = workspace === undefined ? all : all.inWorkspace(workspace)
     const draft = await repo.byKey(of)
+    const liveness = await repo.workspaceLiveness(of)
+    const byCulture = (a: { culture: string | null }, b: { culture: string | null }) =>
+      String(a.culture).localeCompare(String(b.culture))
     return {
       draft: valuesSaid(draft?.values),
       names: draft?.variants.map((v) => v.name).sort(),
       live: valuesSaid((await repo.byKeyPublished(of))?.values),
-      liveness: await repo.workspaceLiveness(of),
-      times: await repo.scheduleEntries(of),
+      liveness: liveness && { ...liveness, cultures: liveness.cultures.toSorted(byCulture) },
+      times: (await repo.scheduleEntries(of)).toSorted(byCulture),
     }
   }
   const workspace = async (name: string) =>
@@ -178,8 +181,7 @@ describe(`a page, no language named (${dialectUnderTest})`, () => {
       const result = await act()
       if (result.ok || !result.reason.includes(NAME_ONE))
         failed.push(`${what}: ${result.ok ? 'done' : result.reason}`)
-      if (JSON.stringify(await state(key)) !== JSON.stringify(before))
-        failed.push(`${what}: changed`)
+      if (!Bun.deepEquals(await state(key), before)) failed.push(`${what}: changed`)
     }
     expect(failed).toEqual([])
 
@@ -280,8 +282,7 @@ describe(`a Library item, no language named (${dialectUnderTest})`, () => {
       const result = await act()
       if (result.ok || (what in none && !result.reason.includes(NAME_ONE)))
         failed.push(`${what}: ${result.ok ? 'done' : result.reason}`)
-      if (JSON.stringify(await state(key, 'element')) !== JSON.stringify(before))
-        failed.push(`${what}: changed`)
+      if (!Bun.deepEquals(await state(key, 'element'), before)) failed.push(`${what}: changed`)
     }
     expect(failed).toEqual([])
     expect(
@@ -451,7 +452,7 @@ describe(`a save by someone limited to one language (${dialectUnderTest})`, () =
       const result = await act()
       if (result.ok) failed.push(`${what}: done`)
       const now = [await state(key), await state(motto.key, 'element')]
-      if (JSON.stringify(now) !== JSON.stringify(before)) failed.push(`${what}: changed`)
+      if (!Bun.deepEquals(now, before)) failed.push(`${what}: changed`)
     }
     // Someone who may write what is shared still may not write another language through none.
     const none = { alias: 'title', culture: null, segment: null, value: 'x' }
