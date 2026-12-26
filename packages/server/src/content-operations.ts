@@ -121,6 +121,8 @@ export async function siteMediaOperations(
   options: {
     /** Story 684: the change goes into this workspace, as `--workspace` asks. */
     workspace?: Workspace
+    /** Whoever calls has asked what covers media in Main. */
+    asked?: boolean
   } = {},
 ): Promise<MediaOperations> {
   const state = await currentSchemaState(db)
@@ -137,6 +139,7 @@ export async function siteMediaOperations(
     nodeId: config.nodeId,
     mediaFiles: files,
     webhooks,
+    ...(options.asked ? { mediaAsked: true } : {}),
   })
   return options.workspace && config.workspaces ? made.mediaIn(options.workspace) : made.media
 }

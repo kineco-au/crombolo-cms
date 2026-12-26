@@ -188,6 +188,8 @@ export interface NodeOperationsOptions {
    * seed covered pages there. Never set by a site.
    */
   asBefore669?: boolean
+  /** Story 845: whoever calls has asked what covers media in Main, once for everything it writes. */
+  mediaAsked?: boolean
   /** Absent only in tests of the API's contract: nothing is cached, so nothing is tracked. */
   cache?: PublishedCache
   nodeState?: NodeSchemaState
@@ -361,7 +363,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
   })
   // Story 684: in Main, a workflow naming media or the Library holds their writes, as 669 pages.
   const kindGated = (kind: 'media' | 'library') =>
-    options.asBefore669
+    options.asBefore669 || (kind === 'media' && options.mediaAsked)
       ? {}
       : {
           coveredKind: kindGate(db, kind, {

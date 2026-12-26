@@ -34,6 +34,7 @@ import {
   filesOfNodes,
   forgetFiles,
   InvalidParentError,
+  isOfType,
   MediaAccessRepository,
   NodeRepository,
   type NodeRow,
@@ -69,6 +70,8 @@ export interface MediaInput {
    * that rule sets for new files: for a folder made to hold them (story 198).
    */
   stamp?: boolean
+  /** Not asked whether its type may go there: the command line's own import, as it always was. */
+  anyPlace?: boolean
 }
 
 export type MediaEvent =
@@ -381,6 +384,18 @@ const MEDIA_WRITES: KindWriteTable = {
     name: input.variants[0]?.name,
     does: 'change',
   }),
+  checkCreate: (input: Pick<MediaInput, 'variants'>) => ({
+    key: null,
+    name: input.variants[0]?.name,
+    does: 'make',
+    checkOnly: true,
+  }),
+  checkSave: (key: string, input: Omit<MediaInput, 'key'>) => ({
+    key,
+    name: input.variants[0]?.name,
+    does: 'change',
+    checkOnly: true,
+  }),
   trash: (key: string) => ({ key, does: 'delete' }),
   trashMany: (keys: readonly string[]) => ({ key: keys[0] ?? null, does: 'delete' }),
   delete: (key: string, deleting?: { fromBin?: boolean }) =>
@@ -499,10 +514,14 @@ export function createMediaOperations(options: MediaOperationsOptions) {
     return rows[0] ? Number(rows[0].id) : undefined
   }
 
+  /** Media of Main's, or made in the workspace these write to. */
+  const isMedia = (node: NodeRow) =>
+    isOfType(node, ObjectTypes.Media, options.repository?.workspace)
+
   /** A media item and its media ancestors' keys, root first. */
   const placeOf = async (key: string) => {
     const node = await nodes.byKey(key)
-    if (!node || node.objectType !== ObjectTypes.Media) return undefined
+    if (!node || !isMedia(node)) return undefined
     const ids = node.path
       .split(',')
       .map(Number)
@@ -510,7 +529,7 @@ export function createMediaOperations(options: MediaOperationsOptions) {
     const byId = new Map((await nodes.byIds(ids)).map((row) => [row.id, row]))
     const chain = ids.flatMap((id) => {
       const row = byId.get(id)
-      return row && row.objectType === ObjectTypes.Media ? [row.key] : []
+      return row && isMedia(row) ? [row.key] : []
     })
     return { node, chain }
   }
@@ -808,19 +827,77 @@ export function createMediaOperations(options: MediaOperationsOptions) {
     return out
   }
 
+  type NewMedia = Pick<MediaInput, 'contentTypeKey' | 'parentKey' | 'values' | 'anyPlace'>
+  /** Why an item may not be made, before anything is written. */
+  const createRefusal = async (
+    actor: MediaActor,
+    input: NewMedia,
+  ): Promise<Refusal | undefined> => {
+    if (!(await permits(actor, input.parentKey ?? 'root'))) return forbidden()
+    const misplaced = input.anyPlace
+      ? undefined
+      : await placement(actor, input.contentTypeKey, input.parentKey)
+    if (misplaced) return refuse('invalid', 400, misplaced)
+    const unknown = await repo.unknownProperty(
+      { typeKey: input.contentTypeKey },
+      input.values.map((v) => v.alias),
+    )
+    return unknown && refuse('invalid', 400, unknown.message)
+  }
+  /** Why an item may not be saved, before anything is written. */
+  const saveRefusal = async (
+    actor: MediaActor,
+    key: string,
+    values: MediaInput['values'],
+  ): Promise<Refusal | undefined> => {
+    if (!(await permits(actor, key))) return forbidden()
+    const unknown = await repo.unknownProperty(
+      { key },
+      values.map((v) => v.alias),
+    )
+    return unknown && refuse('invalid', 400, unknown.message)
+  }
+
   const operations = {
+    /** Whether `create` would take this, writing nothing (story 845). */
+    async checkCreate(
+      actor: MediaActor,
+      input: NewMedia & Pick<MediaInput, 'variants'>,
+    ): Promise<Result> {
+      const refused = await createRefusal(actor, input)
+      if (refused) return refused
+      try {
+        await inLanguages(repo, actor, { typeKey: input.contentTypeKey }, input)
+        return { ok: true }
+      } catch (error) {
+        return refusalFrom(error, options.refusalReason)
+      }
+    },
+
+    /** Whether `save` would take this, writing nothing (story 845). */
+    async checkSave(
+      actor: MediaActor,
+      key: string,
+      input: Omit<MediaInput, 'key'>,
+    ): Promise<Result> {
+      const before = await repo.byKey(key)
+      if (!before) return refuse('notFound', 404, NOT_FOUND)
+      const refused = await saveRefusal(actor, key, input.values)
+      if (refused) return refused
+      try {
+        await inLanguages(repo, actor, { key }, input, before)
+        return { ok: true }
+      } catch (error) {
+        return refusalFrom(error, options.refusalReason)
+      }
+    },
+
     async create(actor: MediaActor, input: MediaInput): Promise<Result<{ key: string }>> {
-      if (!(await permits(actor, input.parentKey ?? 'root'))) return forbidden()
-      const misplaced = await placement(actor, input.contentTypeKey, input.parentKey)
-      if (misplaced) return refuse('invalid', 400, misplaced)
-      const unknown = await repo.unknownProperty(
-        { typeKey: input.contentTypeKey },
-        input.values.map((v) => v.alias),
-      )
-      if (unknown) return refuse('invalid', 400, unknown.message)
+      const refused = await createRefusal(actor, input)
+      if (refused) return refused
       try {
         const userId = await userIdOf(actor)
-        const { creatorMemberKey, stamp, ...fields } = input
+        const { creatorMemberKey, stamp, anyPlace: _, ...fields } = input
         const creator = actor.kind === 'member' ? actor.member.key : (creatorMemberKey ?? null)
         const write = async (tx: DocumentRepository, txDb: Db) => {
           const saved = await inLanguages(tx, actor, { typeKey: input.contentTypeKey }, fields)
@@ -846,12 +923,8 @@ export function createMediaOperations(options: MediaOperationsOptions) {
     async save(actor: MediaActor, key: string, input: Omit<MediaInput, 'key'>): Promise<Result> {
       const before = await repo.byKey(key)
       if (!before) return refuse('notFound', 404, NOT_FOUND)
-      if (!(await permits(actor, key))) return forbidden()
-      const unknown = await repo.unknownProperty(
-        { key },
-        input.values.map((v) => v.alias),
-      )
-      if (unknown) return refuse('invalid', 400, unknown.message)
+      const refused = await saveRefusal(actor, key, input.values)
+      if (refused) return refused
       try {
         const userId = await userIdOf(actor)
         let was: readonly DocumentValue[] = []

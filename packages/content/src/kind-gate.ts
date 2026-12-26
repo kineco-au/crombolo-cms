@@ -17,6 +17,8 @@ export interface KindWrite {
   does: KindDoing
   /** Story 716: a save that keeps a draft, which an administrator's plain Save may keep in Main. */
   draft?: boolean
+  /** Story 845: asked whether it would be taken, writing nothing, so there is nothing to record. */
+  checkOnly?: boolean
 }
 
 /** The gate's answer: refused, or allowed with what follows a write it let past its workflows. */
@@ -49,7 +51,7 @@ export function guardedByKind<T extends object>(
       const answer = write ? await gate(actor, write) : undefined
       if (answer && 'refusal' in answer) return answer.refusal
       const result = (await run(actor, ...rest)) as { ok?: boolean }
-      if (answer && result?.ok) await answer.after()
+      if (answer && result?.ok && !write?.checkOnly) await answer.after()
       return result
     }
   }
