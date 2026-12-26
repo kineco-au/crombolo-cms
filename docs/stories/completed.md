@@ -326,6 +326,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `850` | A renamed member group keeps the pages it opens (0.115.0) | must | S | done | — |
 | `860` | A server behind its database refuses a staging, rather than making a conflict of it (0.115.0) | should | S | done | — |
 | `887` | A language permission holds when no language is named | must | M | done | 862 |
+| `890` | Nobody gets past their start folder through a workspace (0.116.0) | must | M | done | — |
 
 ### Epic J — Forms
 

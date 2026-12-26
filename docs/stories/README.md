@@ -160,9 +160,9 @@ requests, only server-side and build-time front ends can call it.
 | `315` | A typed SDK for extensions | could | L | ready | 308 |
 | `331` | An extension intercepts the paths it names | could | L | ready | 311, 327 |
 | `622` | Security tested before 1.0 | must | L | ready | 277, 581, 596, 600, 602, 621, 625, 626, 643 |
+| `893` | What a workspace holds is shown only to who may see it (0.116.0) | must | M | in progress | 890 |
 | `779` | Servers sharing a components cache leave each other's copies alone | should | S | backlog | — |
 | `863` | Finding and showing content keeps to a person's start folders (0.116.0) | should | S | ready | — |
-| `890` | Nobody gets past their start folder through a workspace (0.116.0) | must | M | in progress | — |
 
 ### Epic J — Forms
 
