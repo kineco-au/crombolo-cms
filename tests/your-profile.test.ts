@@ -6,17 +6,25 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PROFILE_SECTION as ALIAS, SECTION_ALIASES } from '@crombolo/core'
+import {
+  dragged,
+  drawnAt,
+  FRAME,
+  keyed,
+  MOST_ZOOM,
+  squareOf,
+  startFit,
+  zoomed,
+} from '../packages/backoffice-host/plugin/picture-fit.js'
 import { PROFILE_SECTION } from '../packages/backoffice-host/plugin/profile.js'
 import {
   ACTIONS,
-  changes,
   isExtensionAction,
   isOnPage,
-  isUnsaved,
   leavesProfile,
   menuItems,
   movedTo,
-  pictureUrls,
+  newLanguage,
   services,
 } from '../packages/backoffice-host/plugin/profile-model.js'
 import {
@@ -26,6 +34,8 @@ import {
   sidesOf,
 } from '../packages/backoffice-host/plugin/sides.js'
 import { type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+
+type Fit = Parameters<typeof squareOf>[0]
 
 describe('who may open it', () => {
   test('someone whose group opens nothing else, and an administrator', async () => {
@@ -155,19 +165,12 @@ describe('the menu', () => {
 })
 
 describe('saving, and leaving before it', () => {
-  const person = { avatarUrls: ['/media/me.png'], languageIsoCode: 'en-US' }
-
-  test('only what differs is saved', () => {
-    expect(isUnsaved(changes({}, person))).toBe(false)
+  test('only a language that differs is saved', () => {
+    const person = { languageIsoCode: 'en-US' }
+    expect(newLanguage(undefined, person)).toBeUndefined()
     // The language field gives a code in small letters.
-    expect(isUnsaved(changes({ language: 'en-us' }, person))).toBe(false)
-    expect(changes({ language: 'da-dk' }, person)).toEqual({
-      picture: undefined,
-      language: 'da-dk',
-    })
-    expect(changes({ file: {} }, person).picture).toBe('set')
-    expect(changes({ removed: true }, person).picture).toBe('removed')
-    expect(isUnsaved(changes({ removed: true }, { avatarUrls: [] }))).toBe(false)
+    expect(newLanguage('en-us', person)).toBeUndefined()
+    expect(newLanguage('da-dk', person)).toBe('da-dk')
   })
 
   test('leaving is going to another address', () => {
@@ -180,9 +183,34 @@ describe('saving, and leaving before it', () => {
   })
 })
 
-test('a picture kept at one address stands for every size the avatar asks for', () => {
-  expect(pictureUrls(['a'])).toEqual(['a', 'a', 'a', 'a', 'a'])
-  expect(pictureUrls(['a', 'b'])).toEqual(['a', 'b', 'b', 'b', 'b'])
-  expect(pictureUrls([])).toEqual([])
-  expect(pictureUrls(undefined)).toEqual([])
+describe('fitting a picture (story 868)', () => {
+  const wide = startFit(1000, 500)
+
+  test('starts in the middle, with as much of it as fits', () => {
+    expect(squareOf(wide)).toEqual({ x: 250, y: 0, side: 500 })
+    expect(drawnAt(wide)).toEqual({ left: -FRAME / 2, top: 0, width: FRAME * 2, height: FRAME })
+  })
+
+  test('is dragged as far as its edge, and no further', () => {
+    expect(squareOf(dragged(wide, 60, 40))).toEqual({ x: 150, y: 0, side: 500 })
+    expect(squareOf(dragged(wide, 9999, 0)).x).toBe(0)
+    expect(squareOf(dragged(wide, -9999, 0)).x).toBe(500)
+  })
+
+  test('zooms about its middle, and stays inside when zoomed out at an edge', () => {
+    expect(squareOf(zoomed(wide, 2))).toEqual({ x: 375, y: 125, side: 250 })
+    const corner = dragged(zoomed(wide, 2), 9999, 9999)
+    expect(squareOf(corner)).toEqual({ x: 0, y: 0, side: 250 })
+    expect(squareOf(zoomed(corner, 0))).toEqual({ x: 0, y: 0, side: 500 })
+    expect(zoomed(wide, 99).zoom).toBe(MOST_ZOOM)
+  })
+
+  test('is moved and zoomed with the keyboard', () => {
+    expect(squareOf(keyed(wide, 'ArrowRight') as Fit).x).toBeLessThan(250)
+    expect(squareOf(keyed(wide, 'ArrowLeft') as Fit).x).toBeGreaterThan(250)
+    expect(squareOf(keyed(zoomed(wide, 2), 'ArrowUp') as Fit).y).toBeGreaterThan(125)
+    expect(keyed(wide, '+')?.zoom).toBeCloseTo(1.1)
+    expect(keyed(wide, '-')?.zoom).toBe(1)
+    expect(keyed(wide, 'Tab')).toBeUndefined()
+  })
 })

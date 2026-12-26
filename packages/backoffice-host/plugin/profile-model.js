@@ -51,34 +51,16 @@ export const menuItems = (person) => [
 export const movedTo = (key, at, count) =>
   ({ ArrowDown: (at + 1) % count, ArrowUp: (at - 1 + count) % count, Home: 0, End: count - 1 })[key]
 
-/**
- * A picture's addresses as the client's avatar takes them, one for each of its five sizes, the
- * largest given standing in for those that are not.
- *
- * @param {string[] | undefined} urls
- */
-export const pictureUrls = (urls) =>
-  urls?.length ? Array.from({ length: 5 }, (_, size) => urls[size] ?? urls.at(-1)) : []
-
 const same = (a, b) => (a ?? '').toLowerCase() === (b ?? '').toLowerCase()
 
 /**
- * What saving would change: the picture, the language, or nothing.
+ * The language saving would keep, or undefined where nothing would change.
  *
- * @param {{ file?: unknown, removed?: boolean, language?: string }} draft
- * @param {{ avatarUrls?: string[], languageIsoCode?: string } | undefined} person
+ * @param {string | undefined} chosen
+ * @param {{ languageIsoCode?: string } | undefined} person
  */
-export const changes = (draft, person) => ({
-  picture: draft.file
-    ? 'set'
-    : draft.removed && (person?.avatarUrls?.length ?? 0) > 0
-      ? 'removed'
-      : undefined,
-  language:
-    draft.language && !same(draft.language, person?.languageIsoCode) ? draft.language : undefined,
-})
-
-export const isUnsaved = (changed) => Boolean(changed.picture || changed.language)
+export const newLanguage = (chosen, person) =>
+  chosen && !same(chosen, person?.languageIsoCode) ? chosen : undefined
 
 /**
  * Whether an address is outside the page.

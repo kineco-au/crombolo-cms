@@ -173,6 +173,16 @@ dialog.crombolo-save-into-dialog .already a { color: inherit; font-weight: 700; 
 dialog.crombolo-workspace-dialog .own-draft { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; min-height: 44px; box-sizing: border-box; margin-bottom: var(--uui-size-space-4, 16px); padding: 6px 14px; border-radius: 8px; background: #dde8f3; color: #1d3f63; }
 dialog.crombolo-workspace-dialog .own-draft a { display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; padding: 0 20px; border: 1px solid #1d3f63; border-radius: 999px; background: #ffffff; color: #1d3f63; font-weight: 700; text-decoration: none; }
 dialog.crombolo-workspace-dialog .own-draft a:focus-visible { outline: 2px solid #1b5fa8; outline-offset: 2px; }
+dialog.crombolo-picture-dialog { width: min(440px, calc(100vw - 2rem)); }
+dialog.crombolo-picture-dialog .frame { position: relative; overflow: hidden; width: min(300px, 100%); aspect-ratio: 1; margin: 0 auto; border-radius: 12px; background: #7d7d7d; cursor: grab; touch-action: none; user-select: none; }
+dialog.crombolo-picture-dialog .frame:active { cursor: grabbing; }
+dialog.crombolo-picture-dialog .frame:focus-visible { outline: 2px solid var(--uui-color-focus, #3879ff); outline-offset: 2px; }
+dialog.crombolo-picture-dialog .frame img { position: absolute; max-width: none; }
+dialog.crombolo-picture-dialog .circle { position: absolute; inset: 0; border: 2px solid #ffffff; border-radius: 50%; box-shadow: 0 0 0 150px rgb(0 0 0 / 0.5); pointer-events: none; }
+dialog.crombolo-picture-dialog .zoom { gap: 16px; width: min(300px, 100%); min-height: 44px; margin: 6px auto 0; font-weight: 700; }
+dialog.crombolo-picture-dialog .zoom input { flex: 1; min-width: 0; padding: 0; border: 0; accent-color: var(--uui-color-current, #a43b22); }
+dialog.crombolo-picture-dialog .another { display: block; min-height: 44px; margin: 0 auto; padding: 0; border: 0; background: none; color: var(--uui-color-interactive-emphasis, #3544b1); font-weight: 400; text-decoration: underline; }
+dialog.crombolo-picture-dialog [role='alert'] { margin: 0; color: var(--uui-color-danger-standalone, #d42054); text-align: center; }
 dialog.crombolo-rollback-dialog { width: min(48rem, calc(100vw - 2rem)); }
 dialog.crombolo-rollback-dialog .versions { border: 1px solid var(--uui-color-border, #d8d7d9); border-radius: var(--uui-border-radius, 3px); max-height: 16rem; overflow: auto; }
 dialog.crombolo-rollback-dialog .versions label { display: flex; align-items: center; gap: var(--uui-size-space-3, 12px); margin: 0; padding: var(--uui-size-space-3, 12px); border-bottom: 1px solid var(--uui-color-divider, #e9e9eb); cursor: pointer; }

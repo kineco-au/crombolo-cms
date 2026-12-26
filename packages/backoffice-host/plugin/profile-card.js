@@ -1,7 +1,7 @@
 /**
  * The first card of *Your profile* (story 870): the person's picture, name, e-mail address and
- * language, and what extensions add to do (`currentUserAction`). The picture and the language are
- * kept by *Save*, and leaving before it asks first.
+ * language, and what extensions add to do (`currentUserAction`). A picture is kept as it is chosen
+ * (story 868), the language by *Save*, and leaving before it asks first.
  */
 import {
   UMB_CURRENT_USER_CONTEXT,
@@ -12,20 +12,21 @@ import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import '@umbraco-cms/backoffice/localization'
 import { UMB_DISCARD_CHANGES_MODAL, umbOpenModal } from '@umbraco-cms/backoffice/modal'
 import { UmbTemporaryFileConfigRepository } from '@umbraco-cms/backoffice/temporary-file'
-import '@umbraco-cms/backoffice/user'
-import {
-  changes,
-  isExtensionAction,
-  isUnsaved,
-  leavesProfile,
-  pictureUrls,
-} from './profile-model.js'
+import { callerOf } from './api.js'
+import './person.js'
+import { fitPicture } from './picture-dialog.js'
+import { isExtensionAction, leavesProfile, newLanguage } from './profile-model.js'
 import { profileStyles } from './profile-styles.js'
+
+const myPicture = callerOf('my-picture')
 
 export default class CromboloProfileCardElement extends UmbLitElement {
   static properties = {
     _person: { state: true },
-    _draft: { state: true },
+    _language: { state: true },
+    _picture: { state: true },
+    _busy: { state: true },
+    _said: { state: true },
     _saving: { state: true },
     _accept: { state: true },
   }
@@ -33,12 +34,13 @@ export default class CromboloProfileCardElement extends UmbLitElement {
   #repository = new UmbCurrentUserRepository(this)
   #files = new UmbTemporaryFileConfigRepository(this)
   #mayLeave = false
+  #context
 
   constructor() {
     super()
-    this._draft = {}
     this._accept = 'image/*'
     this.consumeContext(UMB_CURRENT_USER_CONTEXT, (context) => {
+      this.#context = context
       this.observe(
         context?.currentUser,
         (person) => {
@@ -54,6 +56,7 @@ export default class CromboloProfileCardElement extends UmbLitElement {
 
   connectedCallback() {
     super.connectedCallback()
+    void this.#readPicture()
     window.addEventListener('willchangestate', this.#onLeave)
     window.addEventListener('beforeunload', this.#onUnload)
   }
@@ -61,11 +64,10 @@ export default class CromboloProfileCardElement extends UmbLitElement {
   disconnectedCallback() {
     window.removeEventListener('willchangestate', this.#onLeave)
     window.removeEventListener('beforeunload', this.#onUnload)
-    this.#forgetPicture()
     super.disconnectedCallback()
   }
 
-  #unsaved = () => isUnsaved(changes(this._draft, this._person))
+  #unsaved = () => newLanguage(this._language, this._person) !== undefined
 
   #onUnload = (event) => {
     if (this.#unsaved()) event.preventDefault()
@@ -84,70 +86,95 @@ export default class CromboloProfileCardElement extends UmbLitElement {
     history.pushState(null, '', url)
   }
 
-  #forgetPicture() {
-    if (this._draft.preview) URL.revokeObjectURL(this._draft.preview)
+  /** Theirs as it is kept, and the picture of a service they signed in with. */
+  async #readPicture() {
+    this._picture = await myPicture().catch(() => undefined)
   }
 
   #choose(event) {
     const [file] = event.target.files
     event.target.value = ''
     if (!file) return
-    this.#forgetPicture()
-    const { language } = this._draft
-    this._draft = { language, file, preview: URL.createObjectURL(file) }
+    this._said = ''
+    fitPicture({
+      file,
+      accept: this._accept,
+      save: async (square) => {
+        const { error } = await this.#repository.uploadAvatar(square)
+        if (error) throw new Error(error.message || 'The picture was not saved.')
+        await this.#changed()
+      },
+    })
   }
 
-  #remove() {
-    this.#forgetPicture()
-    this._draft = { language: this._draft.language, removed: true }
+  async #changed() {
+    await Promise.all([this.#readPicture(), this.#context?.load()])
   }
+
+  async #does(change) {
+    this._busy = true
+    this._said = ''
+    try {
+      await change()
+      await this.#changed()
+    } catch (error) {
+      this._said = error.message
+    } finally {
+      this._busy = false
+    }
+  }
+
+  #remove = () =>
+    this.#does(async () => {
+      const { error } = await this.#repository.deleteAvatar()
+      if (error) throw new Error(error.message || 'The picture was not removed.')
+    })
+
+  #useService = () => this.#does(() => myPicture('/service', { method: 'POST' }))
 
   async #save() {
-    const { picture, language } = changes(this._draft, this._person)
+    const language = newLanguage(this._language, this._person)
     this._saving = 'waiting'
-    const failed = []
-    if (picture) {
-      const { error } = await (picture === 'set'
-        ? this.#repository.uploadAvatar(this._draft.file)
-        : this.#repository.deleteAvatar())
-      if (error) failed.push(error)
-      else {
-        this.#forgetPicture()
-        this._draft = { language: this._draft.language }
-      }
-    }
-    if (language) {
-      const { error } = await this.#repository.updateProfile(language)
-      if (error) failed.push(error)
-    }
-    this._saving = failed.length ? 'failed' : 'success'
-  }
-
-  #pictures() {
-    const { preview, removed } = this._draft
-    if (removed) return []
-    return pictureUrls(preview ? [preview] : this._person.avatarUrls)
+    const { error } = language ? await this.#repository.updateProfile(language) : {}
+    this._saving = error ? 'failed' : 'success'
   }
 
   render() {
     const person = this._person
     if (!person) return nothing
-    const pictures = this.#pictures()
+    const picture = (this._picture?.avatarUrls ?? person.avatarUrls)?.at(-1)
+    const service = this._picture?.service
     return html`<uui-box>
       <div class="card">
         <div class="picture">
-          <umb-user-avatar .name=${person.name} .imgUrls=${pictures}></umb-user-avatar>
+          <crombolo-person
+            alone
+            size="128"
+            .name=${person.name}
+            .picture=${picture}
+          ></crombolo-person>
           <input type="file" hidden accept=${this._accept} @change=${this.#choose} />
           <uui-button
             look="secondary"
             label="Change picture"
+            ?disabled=${this._busy}
             @click=${() => this.renderRoot.querySelector('input').click()}
           ></uui-button>
           ${
-            pictures.length > 0
-              ? html`<button type="button" class="link" @click=${this.#remove}>Remove picture</button>`
+            picture
+              ? html`<button type="button" class="link" ?disabled=${this._busy} @click=${this.#remove}>
+                  Remove picture
+                </button>`
               : nothing
           }
+          ${
+            service && !service.used
+              ? html`<button type="button" class="link" ?disabled=${this._busy} @click=${this.#useService}>
+                  Use my ${service.name} picture
+                </button>`
+              : nothing
+          }
+          ${this._said ? html`<p role="alert">${this._said}</p>` : nothing}
         </div>
         <div class="about">
           <div class="field"><span class="label">Name</span><div>${person.name}</div></div>
@@ -156,9 +183,9 @@ export default class CromboloProfileCardElement extends UmbLitElement {
             <span class="label">Language</span>
             <umb-ui-culture-input
               label="Language"
-              .value=${this._draft.language ?? person.languageIsoCode}
+              .value=${this._language ?? person.languageIsoCode}
               @change=${(event) => {
-                this._draft = { ...this._draft, language: event.target.value }
+                this._language = event.target.value
               }}
             ></umb-ui-culture-input>
           </div>
@@ -196,8 +223,10 @@ export default class CromboloProfileCardElement extends UmbLitElement {
         align-items: center;
         gap: 12px;
       }
-      umb-user-avatar {
-        font-size: 62px;
+      .picture p {
+        margin: 0;
+        color: var(--uui-color-danger-standalone);
+        text-align: center;
       }
       .about {
         flex: 1 1 300px;

@@ -6,9 +6,11 @@ import { UMB_AUTH_CONTEXT } from '@umbraco-cms/backoffice/auth'
 import { getInitials, UMB_CURRENT_USER_CONTEXT } from '@umbraco-cms/backoffice/current-user'
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
+import { UMB_MANAGEMENT_API_SERVER_EVENT_CONTEXT } from '@umbraco-cms/backoffice/management-api'
 import { umbOpenModal } from '@umbraco-cms/backoffice/modal'
-import '@umbraco-cms/backoffice/user'
-import { menuItems, movedTo, pictureUrls } from './profile-model.js'
+import { pictures } from './people-pictures.js'
+import { personIcon } from './person.js'
+import { menuItems, movedTo } from './profile-model.js'
 import { VIEW_AS_MODAL } from './view-as.js'
 
 export default class CromboloProfileMenuElement extends UmbLitElement {
@@ -28,6 +30,17 @@ export default class CromboloProfileMenuElement extends UmbLitElement {
           this._person = person
         },
         'crombolo-profile-menu',
+      )
+    })
+    // Always on the page, so it hears of everyone's.
+    this.consumeContext(UMB_MANAGEMENT_API_SERVER_EVENT_CONTEXT, (context) => {
+      if (!context) return
+      this.observe(
+        context.byEventSourcesAndEventTypes(['Crombolo:People'], ['PictureChanged']),
+        (event) => {
+          if (event) pictures.changed(event.key)
+        },
+        'crombolo-pictures-changed',
       )
     })
   }
@@ -116,12 +129,9 @@ export default class CromboloProfileMenuElement extends UmbLitElement {
         </button>`
   }
 
-  #avatar() {
-    return html`<umb-user-avatar
-      aria-hidden="true"
-      .name=${this._person?.name}
-      .imgUrls=${pictureUrls(this._person?.avatarUrls)}
-    ></umb-user-avatar>`
+  #avatar(size) {
+    const { unique: key, name } = this._person ?? {}
+    return personIcon({ key, name }, size)
   }
 
   render() {
@@ -139,12 +149,12 @@ export default class CromboloProfileMenuElement extends UmbLitElement {
         @click=${() => (this._open ? this.#close() : this.#show())}
         @keydown=${this.#onButtonKey}
       >
-        ${this.#avatar()}
+        ${this.#avatar(32)}
       </button>
       ${
         this._open
           ? html`<div class="panel" style=${`right:${this._at.right}px;top:${this._at.top}px`}>
-              <div class="who">${this.#avatar()}<strong>${name}</strong></div>
+              <div class="who">${this.#avatar(44)}<strong>${name}</strong></div>
               <div role="menu" aria-labelledby="picture" @keydown=${this.#onMenuKey}>
                 ${menuItems(this._person).map((item) => this.#item(item))}
               </div>
@@ -196,10 +206,6 @@ export default class CromboloProfileMenuElement extends UmbLitElement {
       padding: 14px 18px;
       border-bottom: 1px solid var(--uui-color-divider);
       overflow-wrap: anywhere;
-    }
-    .who umb-user-avatar {
-      flex: none;
-      font-size: 21px;
     }
     [role='menuitem'] {
       display: flex;
