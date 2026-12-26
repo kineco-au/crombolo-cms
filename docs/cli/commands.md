@@ -11122,7 +11122,7 @@ crombolo revert <change> [--accept <accept>] [--profile <profile>] [--env <env>]
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `change` | string | The change, by its id. Required. |
-| `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
+| `--accept` | string[] | Something it takes away, by its id or kind, or scheduled: go ahead with a change in the way of a scheduled workspace; repeatable. |
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |

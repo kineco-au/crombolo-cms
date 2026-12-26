@@ -98,22 +98,17 @@ async function languages(filed = true) {
         changeId: string
       }
     ).changeId
-  /** A workspace that adds Dutch, and puts the guide in it where asked, published. */
+  /** A workspace that adds Dutch, published; the guide written in it since, where asked. */
   const adding = async (written = false) => {
     const workspace = await opened('Dutch')
     await add('nl-NL', 'Dutch', workspace)
-    if (written)
-      await s.ok(
-        await s.call(
-          s.admin,
-          'PUT',
-          `${V1}/document/${guideKey}`,
-          model(['en-US', 'da-DK', 'nl-NL']),
-          workspace,
-        ),
-      )
     const change = await go(workspace)
     expect(await listed()).toEqual(['da-DK', 'en-US', 'nl-NL'])
+    if (written) {
+      const page = `${V1}/document/${guideKey}`
+      await s.ok(await s.call(s.admin, 'PUT', page, model(['en-US', 'da-DK', 'nl-NL'])))
+      expect(await guideIn()).toContain('nl-NL')
+    }
     return change
   }
   const listed = async () => (await repo.all()).map((l) => l.isoCode).sort()
@@ -174,7 +169,11 @@ for (const filed of [true, false])
       const change = await s.adding(true)
       const { goes } = await s.preview(change)
       expect(goes).toMatchObject([
-        { id: DUTCH, name: 'Dutch', says: 'Dutch is used by 1 page. Its values go with it.' },
+        {
+          id: DUTCH,
+          name: 'Dutch',
+          says: expect.stringMatching(/^Dutch is used by 1 page\..* Its values go with it\.$/),
+        },
       ])
       expect(await refused(await s.undo(change))).toContain('Dutch is used by 1 page')
       expect(await s.listed()).toContain('nl-NL')

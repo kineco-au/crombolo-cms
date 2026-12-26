@@ -46,6 +46,7 @@ import {
   inChunks,
   isDatabaseFile,
   isWorkspaceMember,
+  LANGUAGE_ADDED_PREFIX,
   LEFT_OUT_PREFIX,
   type LinkedState,
   Locks,
@@ -184,8 +185,9 @@ const FOLDER_TYPES = {
   element: ObjectTypes.ElementContainer,
   blueprint: ObjectTypes.DocumentBlueprintContainer,
 } as const
-/** What a change keeps of its pages among its items, beside the files it wrote. */
+/** What a change keeps among its items beside the files it wrote: of its pages, and of languages. */
 const OF_PAGES = [
+  LANGUAGE_ADDED_PREFIX,
   LEFT_OUT_PREFIX,
   REMOVED_PAGE_PREFIX,
   SCHEDULE_PREFIX,

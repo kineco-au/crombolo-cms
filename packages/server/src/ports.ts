@@ -53,6 +53,7 @@ import {
   type Db,
   DynamicRootRepository,
   LanguageRepository,
+  sameIso,
   TagRepository,
   UserRepository,
   type Workspace,
@@ -69,7 +70,7 @@ import { actionFilePort, workspaceActionFilePort } from './adapters/action-file-
 import { createAuditHistory } from './adapters/audit.ts'
 import { createBlueprintPort } from './adapters/blueprints.ts'
 import { createPackagePort } from './adapters/bundles.ts'
-import { recordEdit, recordingFilePort } from './adapters/change-recording.ts'
+import { recordEdit, recordingFilePort, recordLanguageAdded } from './adapters/change-recording.ts'
 import { createContentTypePort, createDataTypePort, underSchemaLock } from './adapters/content.ts'
 import { createDictionaryPort } from './adapters/dictionary.ts'
 import { createDocumentPort } from './adapters/documents.ts'
@@ -326,8 +327,11 @@ function localizationIn(
         language,
       ])
       const before = by ? await text() : ''
+      const isNew = !(await shared.allLanguages()).some((l) => sameIso(l.isoCode, language.isoCode))
       await shared.saveLanguage(language)
-      if (by) await recordEdit(db, by, file(), before, await text())
+      if (!by) return
+      await recordEdit(db, by, file(), before, await text())
+      if (isNew) await recordLanguageAdded(db, by, language.isoCode, language.name)
     },
     async deleteLanguage(isoCode, by) {
       const result = await remove(isoCode, { by })

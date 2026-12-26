@@ -34,10 +34,12 @@ import {
   type ChangeUndo,
   cannotHold,
   draftsLeft,
+  languagesEmptied,
   type NotBack,
   notBackOf,
   placesBack,
   readUndo,
+  type UndoItem,
   UndoRefused,
   undoAsks,
   undoesCode,
@@ -47,12 +49,15 @@ import {
   unscheduleDrafts,
 } from './change-undo.ts'
 import { isWorkflowKey } from './definition-tree.ts'
+import { type LanguageGone, languageRefusals } from './language-refusals.ts'
+import { logger } from './logging.ts'
+import type { MediaFileStore } from './media-files.ts'
 import { openPageSaid } from './members-remote.ts'
 import type { PersonalDetailsGuard } from './personal-details.ts'
 import { type Gate, read, routeTable, write } from './route-table.ts'
 import { filesInTheWay } from './scheduled-in-main.ts'
 import type { SharedCheck } from './shared-check.ts'
-import { FileMergeRefused, type WorkspaceSchema } from './workspace-schema.ts'
+import { FileMergeRefused, type UndonePlan, type WorkspaceSchema } from './workspace-schema.ts'
 import { isMainName, MAIN_NAME_TAKEN } from './workspaces.ts'
 
 const json = (body: unknown, status = 200) => Response.json(body, { status })
@@ -173,6 +178,26 @@ class UndoNotAllowed extends Error {
   }
 }
 
+/** Story 900: a language that goes with what is in it, which nobody has accepted. */
+class LanguageNotAccepted extends Error {}
+
+const VALUES_DROPPED = 'language-values-dropped'
+
+/** The languages undoing it takes with something in them: what goes, and what accepts it. Pure. */
+const languagesGo = (languages: readonly LanguageGone[]) =>
+  languages.flatMap(({ isoCode, name, uses, seen }) => {
+    const id = `${VALUES_DROPPED}:${isoCode}`
+    return uses
+      ? [{ id, name, says: `${uses} Its values go with it.`, accept: `${id}@${seen}` }]
+      : []
+  })
+
+/** What has to be accepted still. Pure. */
+const notAccepted = (languages: readonly LanguageGone[], accepted: readonly string[]) =>
+  languagesGo(languages)
+    .filter(({ id, accept }) => ![id, accept, VALUES_DROPPED].some((a) => accepted.includes(a)))
+    .map(({ id, says }) => `${says} Accept "${id}" or "${VALUES_DROPPED}" to go ahead.`)
+
 const NOT_ALLOWED = 'You may not make every change it holds.'
 
 /** Where a person asks for the undo: in Main or a workspace, and its work reopened or not. */
@@ -181,7 +206,16 @@ interface UndoAsked {
   /** What the reopened workspace is called. */
   name?: string | undefined
   inWorkspace: boolean
+  /** What goes with it that they accept. */
+  accept: readonly string[]
 }
+
+type Named = { isoCode: string; name: string }
+
+const languageItems = (languages: readonly Named[], becomes: 'removed' | 'empty'): UndoItem[] =>
+  languages.map(({ isoCode, name }) => ({ kind: 'language', key: isoCode, name, becomes }))
+
+const namesOf = (languages: readonly Named[]) => languages.map(({ name }) => ({ name }))
 
 type Client = { ipAddress: string | null; forwardedFor: string | null }
 
@@ -202,6 +236,8 @@ export function createChangesApi(
     gate?: Gate
     /** Story 855: hides the personal details in a table's rows from whoever may not see them. */
     personal?: PersonalDetailsGuard
+    /** Where the files that go with a language are. */
+    media?: Pick<MediaFileStore, 'remove'>
   },
 ) {
   const changes = new ChangeRepository(db)
@@ -313,11 +349,25 @@ export function createChangesApi(
     return { undo }
   }
 
-  /** What covers it, and whether this person has it put in a workspace or may choose. */
-  async function placed(undo: ChangeUndo, principal: Principal, handle: Db = db) {
+  /**
+   * What covers it, whether this person has it put in a workspace or may choose, and what it
+   * writes and takes in Main. A workspace asks of its languages as it is published.
+   */
+  async function placed(
+    undo: ChangeUndo,
+    principal: Principal,
+    inWorkspace: boolean,
+    handle: Db = db,
+  ) {
     const { refusals, coverage } = await undoAsks(handle, undo, principal)
     const held = coverage.workflows.length > 0 || options.workspaceOnly?.() === true
-    return { refusals, coverage, held, mustHold: held && !principal.isAdmin }
+    const mustHold = held && !principal.isAdmin
+    const plan: UndonePlan | undefined = await options
+      .schema()
+      ?.undone(handle, undo.files, undo.added)
+    const inMain = !mustHold && !inWorkspace
+    if (inMain) refusals.push(...languageRefusals(principal, plan?.languages))
+    return { refusals, coverage, held, mustHold, inMain, plan }
   }
 
   const lockedCode = (undo: ChangeUndo, principal: Principal) =>
@@ -329,8 +379,12 @@ export function createChangesApi(
     if (options.locked?.()) return false
     const found = await undoable(id, principal)
     if ('no' in found || lockedCode(found.undo, principal)) return false
-    return (await placed(found.undo, principal)).refusals.length === 0
+    return (await placed(found.undo, principal, false)).refusals.length === 0
   }
+
+  /** The languages that come back empty. */
+  const emptiedBy = async (undo: ChangeUndo) =>
+    (await languagesEmptied(db, undo)).map(({ iso, name }) => ({ isoCode: iso, name }))
 
   /** What undoing a change would do, for the person asking: nothing is changed. */
   async function preview(
@@ -341,7 +395,11 @@ export function createChangesApi(
     const found = await undoable(id, principal)
     if ('no' in found) return found.no
     const { undo } = found
-    const { refusals, coverage, held, mustHold } = await placed(undo, principal)
+    const { refusals, coverage, held, mustHold, inMain, plan } = await placed(
+      undo,
+      principal,
+      inWorkspace,
+    )
     if (refusals.length > 0) return refused(NOT_ALLOWED, 403, { refusals })
     const locked = lockedCode(undo, principal)
     if (locked) return locked
@@ -349,10 +407,17 @@ export function createChangesApi(
     const says = [...way.says]
     const cannot = held ? cannotHold(undo) : undefined
     if (cannot && mustHold) says.push(cannot)
+    if (inMain) says.push(...(plan?.refusals ?? []))
+    const emptied = await emptiedBy(undo)
     return json({
       id,
       name: undo.change.name,
-      items: undoItems(undo),
+      items: [
+        ...undoItems(undo),
+        ...languageItems(plan?.languages ?? [], 'removed'),
+        ...languageItems(emptied, 'empty'),
+      ],
+      goes: inMain ? languagesGo(plan?.languages ?? []) : [],
       covered: coverage.workflows.map(({ workflow, items }) => ({
         workflow: workflow.name,
         items: items.map((i) => i.name),
@@ -362,12 +427,14 @@ export function createChangesApi(
       inTheWay: way.rows,
       says,
       notBack: await notBackOf(db, undo, mustHold || inWorkspace),
+      emptied: namesOf(emptied),
     })
   }
 
   /** The undo held in a workspace: Main stays as it is until that is published. */
   async function hold(undo: ChangeUndo, principal: Principal, client: Client) {
     let held: { key: string; name: string; notBack: NotBack[] }
+    const emptied = namesOf(await emptiedBy(undo))
     try {
       held = await undoInWorkspace(db, undo, principal, options.schema())
     } catch (error) {
@@ -376,7 +443,7 @@ export function createChangesApi(
     }
     await audited(undo, principal, client, `, in the workspace "${held.name}"`)
     const { notBack, ...undoWorkspace } = held
-    return json({ revertId: null, undoWorkspace, notBack, drafts: draftsLeft(undo) })
+    return json({ revertId: null, undoWorkspace, notBack, emptied, drafts: draftsLeft(undo) })
   }
 
   const audited = (undo: ChangeUndo, principal: Principal, client: Client, also = '') =>
@@ -405,7 +472,7 @@ export function createChangesApi(
     if ('no' in found) return found.no
     const reading = found.undo
     const { change } = reading
-    const { refusals, mustHold } = await placed(reading, principal)
+    const { refusals, mustHold } = await placed(reading, principal, asked.inWorkspace)
     if (refusals.length > 0) return refused(NOT_ALLOWED, 403, { refusals })
     const locked = lockedCode(reading, principal)
     if (locked) return locked
@@ -435,10 +502,13 @@ export function createChangesApi(
     const pages = await new TransferRunRepository(db).changes(id)
 
     const undo = new MergeUndo()
-    let applied: { after(): Promise<void> } | undefined
+    let applied:
+      | { after(): Promise<void>; atEnd(): Promise<void>; left: readonly string[] }
+      | undefined
     let revertId: string
     let drafts: ReturnType<typeof draftsLeft> = []
     const notBack = await notBackOf(db, reading, false)
+    const emptied = namesOf(await emptiedBy(reading))
     try {
       revertId = await asOne(items.length > 0 && schema !== undefined, async (tx) => {
         const written = new ChangeRepository(tx)
@@ -447,11 +517,16 @@ export function createChangesApi(
         if (standing?.status !== 'applied')
           throw new RevertRefused([], 'This change was reverted already.')
         const undoing = await readUndo(tx, standing, principal)
-        const now = await placed(undoing, principal, tx)
+        const now = await placed(undoing, principal, false, tx)
         if (now.refusals.length > 0) throw new UndoNotAllowed(now.refusals)
         const since = await undoInTheWay(tx, undoing)
         if (now.mustHold || since.changes.length > 0 || since.moved.length > 0)
           throw new RevertRefused(since.rows.map((row) => row.name))
+        const going = now.plan
+        if (going && going.refusals.length > 0)
+          throw new LanguageNotAccepted(going.refusals.join(' '))
+        const asks = notAccepted(going?.languages ?? [], asked.accept)
+        if (asks.length > 0) throw new LanguageNotAccepted(asks.join(' '))
         const places = placesBack(tx, undoing)
         drafts = draftsLeft(undoing)
         await places.out()
@@ -487,21 +562,23 @@ export function createChangesApi(
 
         undo.change = reverting
         // Then its files, each as it was before the change.
-        if (items.length > 0 && schema) {
+        if (items.length > 0 && schema && going) {
           await filesInTheWay(
             tx,
-            items.map((i) => ({ path: i.path, before: i.after, after: i.before })),
+            Object.entries(going.writes).map(([path, after]) => ({
+              path,
+              before: going.befores[path] ?? null,
+              after,
+            })),
           )
           const done = await schema.apply(
             tx,
             {
-              writes: Object.fromEntries(items.map((item) => [item.path, item.before])),
-              befores: Object.fromEntries(items.map((item) => [item.path, item.after])),
+              ...going,
               conflicts: [],
               problems: [],
               routes: [],
               middleware: [],
-              refusals: [],
               change: 'breaking',
               items: [],
               leaving: await goneWith(tx, pages),
@@ -516,12 +593,19 @@ export function createChangesApi(
               kind: item.kind,
               class: item.class,
               before: item.after,
-              after: item.before,
+              after: going.writes[item.path] ?? null,
             })
+          // Beside them, the user groups that named a language that goes, and any that comes back.
+          const own = new Set(items.map((item) => item.path))
+          await written.items(
+            reverting,
+            done.items.filter((item) => !own.has(item.path)),
+          )
         }
 
         await written.items(reverting, await places.rest(reverting))
         await unscheduleDrafts(new DocumentRepository(tx), undoing)
+        await applied?.atEnd()
 
         // A revert put back: the change it reverted stands again (story 472).
         if (change.revertsId) await written.setStatus(change.revertsId, 'applied')
@@ -534,11 +618,19 @@ export function createChangesApi(
         return refused(error.message, 403, { refusals: error.refusals })
       if (error instanceof RevertRefused)
         return refused(error.message, 409, { findings: error.findings })
-      if (error instanceof FileMergeRefused) return refused(error.message, 409)
+      if (error instanceof FileMergeRefused || error instanceof LanguageNotAccepted)
+        return refused(error.message, 409)
       throw error
     }
     await applied?.after()
     undo.over()
+    for (const src of applied?.left ?? [])
+      await options.media?.remove(src).catch((error: unknown) =>
+        logger('languages').error('Could not remove the file {src}: {error}', {
+          src,
+          error: String(error),
+        }),
+      )
 
     let reopened: string | undefined
     if (asked.toWorkspace)
@@ -554,6 +646,7 @@ export function createChangesApi(
       revertId,
       ...(reopened ? { workspace: reopened } : {}),
       notBack,
+      emptied,
       drafts,
     })
   }
@@ -680,6 +773,9 @@ export function createChangesApi(
           toWorkspace: asked.toWorkspace === true,
           name: name || undefined,
           inWorkspace: asked.inWorkspace === true,
+          accept: Array.isArray(asked.accept)
+            ? asked.accept.filter((a): a is string => typeof a === 'string')
+            : [],
         },
         client,
       )

@@ -41,9 +41,11 @@ import {
   isTableRowsFile,
   LanguageRepository,
   Locks,
+  languageAdded,
   type NodeSchemaState,
   SETTINGS_SYNONYMS_FILE,
   SiteFileRepository,
+  sameIso,
   WorkspaceFileRepository,
   WorkspaceGoLiveRepository,
   WorkspaceRepository,
@@ -139,6 +141,7 @@ import {
   importedLanguages,
   languagesGoing,
   languagesPublished,
+  languagesPutBack,
 } from './workspace-language-removal.ts'
 import { type Costed, withLosses } from './workspace-losses.ts'
 import { fileName } from './workspace-marks.ts'
@@ -193,6 +196,11 @@ export interface FileMergePlan {
   onTopOf?: readonly FileMergePlan[]
   /** The file the definitions' version is in, as applying this wrote it. */
   versioned?: readonly [key: string, text: string | null]
+}
+
+/** What undoing a change writes, by path, with the languages that go (story 900). */
+export type UndonePlan = Pick<FileMergePlan, 'writes' | 'befores' | 'refusals' | 'domains'> & {
+  languages: LanguageGone[]
 }
 
 /** An area of files a workspace holds, besides its definitions (story 377). */
@@ -1274,7 +1282,7 @@ export function createWorkspaceSchema(
   /** What deleting the languages a workspace removed changes in Main's files beside, laid in `writes`. */
   async function languagesTakenOut(
     handle: Db,
-    workspaceId: number,
+    workspaceId: number | undefined,
     { removed, text }: { removed: readonly SchemaLanguage[]; text: string },
     base: string | null,
     writes: Record<string, string | null>,
@@ -1357,6 +1365,15 @@ export function createWorkspaceSchema(
       if (names.length > 0) throw new FileMergeRefused(typeKept(type, names))
     }
     const definitions = definitionWrites(plan.writes)
+    // Story 900: the languages it adds, which undoing it takes out again.
+    if (plan.writes[WORKSPACE_LANGUAGES]) {
+      const here = await new LanguageRepository(tx).all()
+      for (const { iso, name } of languagesIn(
+        WORKSPACE_LANGUAGES,
+        plan.writes[WORKSPACE_LANGUAGES],
+      ) ?? [])
+        if (!here.some((l) => sameIso(l.isoCode, iso))) items.push(languageAdded(iso, name))
+    }
     let publish = false
     if (definitions.length > 0) {
       const { files, next, settings } = await mergedDefinitions(tx, definitions, plan.change)
@@ -1460,6 +1477,39 @@ export function createWorkspaceSchema(
     }
   }
 
+  /**
+   * Story 900: what undoing a change writes, with the languages it added taken out of the files
+   * that name them; `languages` go from Main with what they hold.
+   */
+  async function undone(
+    handle: Db,
+    files: ReadonlyArray<{ path: string; before: string | null; after: string | null }>,
+    added: readonly string[],
+  ): Promise<UndonePlan> {
+    const writes: Record<string, string | null> = {}
+    const befores: Record<string, string | null> = {}
+    for (const { path, before, after } of files) {
+      writes[path] = before
+      befores[path] = after
+    }
+    const file = files.find((f) => f.path === WORKSPACE_LANGUAGES)
+    if (!file) return { writes, befores, languages: [], refusals: [] }
+    const { text, taken } = await languagesPutBack(handle, file, added)
+    writes[WORKSPACE_LANGUAGES] = text
+    if (text === null || taken.length === 0) return { writes, befores, languages: [], refusals: [] }
+    const { gone, refusals, domains } = await languagesTakenOut(
+      handle,
+      undefined,
+      { removed: taken, text },
+      file.after,
+      writes,
+    )
+    const main = await sharedFiles()
+    for (const key of Object.keys(writes))
+      if (!(key in befores)) befores[key] = sharedText(key, main)
+    return { writes, befores, languages: gone, refusals, domains }
+  }
+
   /** Whether the site keeps its list of files; when it does, it is brought to the disk first. */
   const reconcile = async (): Promise<boolean> => {
     await recoverPublishes(db, config, boot.nodeId)
@@ -1550,6 +1600,8 @@ export function createWorkspaceSchema(
     },
 
     build,
+
+    undone,
 
     /**
      * Story 558: a workspace follows Main's types. Each definition it has not changed is

@@ -18,6 +18,7 @@ import {
   type Db,
   DocumentRepository,
   InvalidParentError,
+  LANGUAGE_ADDED_PREFIX,
   LanguageRepository,
   LEVELLED,
   NodeRepository,
@@ -40,16 +41,17 @@ import { checkRevert } from '@crombolo/transfer'
 import { languagesIn, WORKSPACE_LANGUAGES } from './adapters/workspace-languages-read.ts'
 import { areaOfFile } from './change-areas.ts'
 import { DefinitionsRefused, isDefinitionKey } from './definition-tree.ts'
+import { languagesPutBack } from './workspace-language-removal.ts'
 import { shownPath } from './workspace-marks.ts'
 import { coverageOf, type WorkspaceCoverage } from './workspace-requests.ts'
 import { changeFileProblem, type WorkspaceSchema } from './workspace-schema.ts'
 import { CODE_FILE_AREAS, chainsOf, fileRefusals, mergeRefusals } from './workspaces.ts'
 
 /** What becomes of a thing the change touched. */
-export type Becomes = 'back' | 'bin' | 'removed' | 'unpublished'
+export type Becomes = 'back' | 'bin' | 'removed' | 'unpublished' | 'empty'
 
 export interface UndoItem {
-  kind: ContentKind | 'file'
+  kind: ContentKind | 'file' | 'language'
   key: string
   name: string
   becomes: Becomes
@@ -88,6 +90,8 @@ export interface ChangeUndo {
   /** The site's types as they are, which its pages are read by. */
   nodeState: NodeSchemaState
   files: ChangeItem[]
+  /** The languages it added to Main, by code (story 900). */
+  added: string[]
   pages: UndoPage[]
   places: ChangeItem[]
   orders: Array<{ item: ChangeItem; parentKey: string | null; before: string[]; after: string[] }>
@@ -258,6 +262,9 @@ export async function readUndo(db: Db, change: Change, principal: Principal): Pr
     change,
     nodeState,
     files,
+    added: all
+      .filter((i) => i.path.startsWith(LANGUAGE_ADDED_PREFIX))
+      .map((i) => i.path.slice(LANGUAGE_ADDED_PREFIX.length)),
     pages: pages.sort((a, b) => level(a) - level(b)),
     places: [...places.values()],
     orders: all
@@ -750,13 +757,12 @@ export class UndoRefused extends Error {}
 /** What does not go back as it was. */
 export interface NotBack {
   name: string
-  what: 'draft' | 'schedule' | 'language'
+  what: 'draft' | 'schedule'
 }
 
 /**
  * What undoing it, in Main or in a workspace, does not put back. What it scheduled keeps its
- * times, as no change keeps the ones before; a page it made had none. A language it deleted
- * comes back with nothing in it (story 888).
+ * times, as no change keeps the ones before; a page it made had none.
  */
 export async function notBackOf(
   db: Db,
@@ -768,8 +774,6 @@ export async function notBackOf(
       ? [{ name: p.name, what: 'schedule' }]
       : [],
   )
-  for (const { name } of await languagesEmptied(db, undo.files))
-    out.push({ name, what: 'language' })
   if (!inWorkspace) return out
   const documents = new DocumentRepository(db, { nodeState: undo.nodeState })
   for (const page of undo.pages)
@@ -778,8 +782,14 @@ export async function notBackOf(
   return out
 }
 
-/** The languages undoing it brings back that Main has not got, so what was in them is gone. */
-async function languagesEmptied(db: Db, files: readonly ChangeItem[]): Promise<SchemaLanguage[]> {
+/**
+ * The languages undoing it brings back that Main has not got, so what was in them is gone (story
+ * 888). Apart from `notBack`, whose words an older command line looks up (story 900).
+ */
+export async function languagesEmptied(
+  db: Db,
+  { files }: Pick<ChangeUndo, 'files'>,
+): Promise<SchemaLanguage[]> {
   const file = files.find((f) => f.path === WORKSPACE_LANGUAGES)
   if (!file?.before) return []
   const read = (text: string | null) =>
@@ -874,7 +884,11 @@ export async function undoInWorkspace(
     await schema?.snapshot(opened.id)
     for (const file of undo.files) {
       await store.rebase(opened.id, file.path, file.after, file.after)
-      await store.write(opened.id, file.path, file.before, file.class)
+      const before =
+        file.path === WORKSPACE_LANGUAGES
+          ? (await languagesPutBack(db, file, undo.added)).text
+          : file.before
+      await store.write(opened.id, file.path, before, file.class)
     }
     const own = new DocumentRepository(db, { nodeState: undo.nodeState }).inWorkspace(opened.id)
     const going = undo.pages.filter((p) => goesAway(p) && !p.staysDraft)

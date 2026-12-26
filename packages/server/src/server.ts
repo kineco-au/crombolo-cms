@@ -3848,6 +3848,7 @@ export async function createServer(
     workspaceOnly: () => config.mainWorkspaceOnly === true,
     locked: () => contentLocked(config),
     gate: pluginGate,
+    media: mediaFiles,
   })
   const previewLinkPath = `${paths.pluginPath}/api/preview-link`
   const selfAudited = [

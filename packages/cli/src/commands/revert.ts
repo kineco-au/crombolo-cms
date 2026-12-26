@@ -1,6 +1,6 @@
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../base.ts'
-import { acceptFlag } from '../support/accept.ts'
+import { acceptItemsFlag, itemsAccepted } from '../support/accept.ts'
 import { jsonOf } from '../support/work-site.ts'
 import { onSite, siteFlags, whereField } from '../support/workspace-commands.ts'
 
@@ -9,14 +9,24 @@ interface NotBack {
   what: 'draft' | 'schedule' | 'language'
 }
 interface Preview {
-  items: Array<{ kind: string; key: string; name: string; becomes: keyof typeof BECOMES }>
+  items: Array<{ kind: string; key: string; name: string; becomes: keyof typeof BECOMES | 'empty' }>
   covered: Array<{ workflow: string; items: string[] }>
   inWorkspace: boolean
   mayChoose: boolean
   inTheWay: Array<{ name: string; by: string | null }>
   says: string[]
   notBack?: NotBack[]
+  /** The languages that come back empty. */
+  emptied?: Array<{ name: string }>
+  /** What goes with it that has to be accepted. */
+  goes?: Array<{ id: string; says: string }>
 }
+
+/** What is not put back, with what was in each language that comes back empty. */
+const lost = ({ notBack = [], emptied = [] }: Pick<Preview, 'notBack' | 'emptied'>): NotBack[] => [
+  ...notBack,
+  ...emptied.map(({ name }) => ({ name, what: 'language' as const })),
+]
 
 const BECOMES = {
   back: 'goes back',
@@ -37,6 +47,7 @@ export default class Revert extends BaseCommand {
   static override description = [
     'Whoever may publish everything in the change may undo it. A page it made goes to the recycle bin, or is unpublished and stays as a draft for someone who may not delete it.',
     'What is not put back is named: a schedule the change replaced and, where the undo is put in a workspace, a draft a page had on top of its live version.',
+    'A language the change added is deleted again. Where something is in it, what goes is named, and --accept <item> goes ahead.',
     'Where a workflow covers something in it, or Main takes changes only from a workspace, the undo is put in a workspace, ready to send or publish. An administrator undoes it at once, or chooses the workspace with --in-workspace.',
   ].join('\n\n')
   static override examples = [
@@ -48,7 +59,7 @@ export default class Revert extends BaseCommand {
     change: Args.string({ required: true, description: 'the change, by its id' }),
   }
   static override flags = {
-    accept: acceptFlag,
+    accept: acceptItemsFlag,
     ...siteFlags,
     'in-workspace': Flags.boolean({
       summary: 'put the undo in a workspace, leaving Main as it is until that is published',
@@ -101,6 +112,7 @@ export default class Revert extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(Revert)
+    const accept = itemsAccepted(flags.accept)
     return onSite(this, flags, undefined, async (site) => {
       const path = `changes/${args.change}/revert`
       if (!flags.yes) {
@@ -118,7 +130,7 @@ export default class Revert extends BaseCommand {
           workspace: null,
           undoWorkspace: null,
           items: preview?.items ?? [],
-          notBack: preview?.notBack ?? [],
+          notBack: preview ? lost(preview) : [],
           drafts: [],
         }
       }
@@ -126,36 +138,41 @@ export default class Revert extends BaseCommand {
         workspace?: string
         undoWorkspace?: { key: string; name: string }
         notBack?: NotBack[]
+        emptied?: Array<{ name: string }>
         drafts?: Array<{ key: string; name: string }>
       }>('POST', path, {
         ...(flags['to-workspace'] ? { toWorkspace: true, name: flags['to-workspace'] } : {}),
         ...(flags['in-workspace'] ? { inWorkspace: true } : {}),
+        ...(accept.length > 0 ? { accept } : {}),
       })
       if (done.undoWorkspace)
         this.say(`  put in the workspace "${done.undoWorkspace.name}": Main is as it was`)
       else
         this.say(flags['to-workspace'] ? `  reopened as "${flags['to-workspace']}"` : '  reverted')
       for (const page of done.drafts ?? []) this.say(`  "${page.name}": ${BECOMES.unpublished}`)
-      this.#left(done.notBack)
+      this.#left(lost(done))
       return {
         reverted: !done.undoWorkspace,
         workspace: done.workspace ?? null,
         undoWorkspace: done.undoWorkspace?.key ?? null,
         items: [],
-        notBack: done.notBack ?? [],
+        notBack: lost(done),
         drafts: done.drafts ?? [],
       }
     })
   }
 
-  #left(notBack: NotBack[] = []) {
-    for (const left of notBack) this.say(`  "${left.name}": ${LEFT[left.what]}`)
+  #left(notBack: NotBack[]) {
+    for (const left of notBack) this.say(`  "${left.name}": ${LEFT[left.what] ?? 'not put back'}`)
   }
 
   #would(preview: Preview, inWorkspace: boolean) {
     for (const item of preview.items)
-      this.say(`  ${item.name}  ${BECOMES[item.becomes] ?? item.becomes}`)
-    this.#left(preview.notBack)
+      if (item.becomes !== 'empty')
+        this.say(`  ${item.name}  ${BECOMES[item.becomes] ?? item.becomes}`)
+    this.#left(lost(preview))
+    for (const { id, says } of preview.goes ?? [])
+      this.say(`  ${says} Add --accept ${id} to go ahead.`)
     for (const by of preview.covered) this.say(`  ${by.workflow} covers ${by.items.join(', ')}.`)
     for (const row of preview.inTheWay)
       this.say(`  "${row.name}" was changed again since${row.by ? ` by "${row.by}"` : ''}.`)

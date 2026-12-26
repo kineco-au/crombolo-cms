@@ -43,10 +43,13 @@ describe('the undo dialog', () => {
       line: 'Not put back:',
       rows: [{ name: 'Home', says: 'Its schedule' }],
     })
-    const emptied = [{ name: 'Danish', what: 'language' }]
-    expect(undoDialog('No Danish', { ...preview, notBack: emptied }).notBack?.rows).toEqual([
-      { name: 'Danish', says: 'What was in it' },
-    ])
+    const back = undoDialog('No Danish', {
+      ...preview,
+      items: [{ name: 'Danish', becomes: 'empty' }],
+      emptied: [{ name: 'Danish' }],
+    })
+    expect(back.rows).toEqual([])
+    expect(back.notBack?.rows).toEqual([{ name: 'Danish', says: 'What was in it' }])
     const held = undoDialog('Spring sale', { ...preview, inWorkspace: true, notBack: drafts })
     expect(held.notBack?.rows).toEqual([
       { name: 'Home', says: 'Its schedule' },
@@ -61,6 +64,18 @@ describe('the undo dialog', () => {
     expect(chosen.notBack?.rows).toEqual([
       { name: 'Home', says: 'Its schedule' },
       { name: 'About', says: 'Its draft, in a workspace' },
+    ])
+  })
+
+  test('a language that goes: what is in it is said, and what was said is accepted', () => {
+    const goes = [{ says: 'Dutch is used by 1 page.', accept: 'language-values-dropped:nl@1' }]
+    const items = [{ name: 'Dutch', becomes: 'removed' }]
+    const model = undoDialog('Dutch', { ...preview, items, goes, mayChoose: true })
+    expect(model.lines).toEqual(['Dutch is used by 1 page.'])
+    expect(model.rows).toEqual([{ name: 'Dutch', says: 'Removed' }])
+    expect(model.actions.map((a: { body: object }) => a.body)).toEqual([
+      { accept: ['language-values-dropped:nl@1'] },
+      { inWorkspace: true },
     ])
   })
 

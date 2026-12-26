@@ -79,7 +79,8 @@ export async function languagesPublished(texts: {
  */
 export async function languagesGoing(
   db: Db,
-  workspaceId: number,
+  /** The workspace that removes them, whose own changes in them hold none back; none at an undo. */
+  workspaceId: number | undefined,
   plan: { removed: readonly SchemaLanguage[]; base: Text; text: string },
   lock: boolean,
 ): Promise<{ gone: LanguageGone[]; refusals: string[] }> {
@@ -90,7 +91,10 @@ export async function languagesGoing(
     if (one) found.push(one)
   }
   if (found.length === 0) return { gone: [], refusals: [] }
-  const own = (await new WorkspaceRepository(db).byId(workspaceId))?.key
+  const own =
+    workspaceId === undefined
+      ? undefined
+      : (await new WorkspaceRepository(db).byId(workspaceId))?.key
   const [before, after] = [read(plan.base) ?? [], read(plan.text) ?? []]
   const staying = (await languages.all()).filter(
     (l) => !found.some((one) => sameIso(one.language.isoCode, l.isoCode)),
@@ -108,12 +112,38 @@ export async function languagesGoing(
     return heldBy.some((w) => w.key !== own) ? [languageHeldWords(cultureName)] : []
   })
   return {
-    gone: found.map(({ language: { isoCode, cultureName: name }, use }) => ({
-      isoCode,
-      name,
-      inUse: languageUseWords(name, use) !== undefined,
-    })),
+    gone: found.map(({ language: { isoCode, cultureName: name }, use, seen }) => {
+      const uses = languageUseWords(name, use)
+      return { isoCode, name, inUse: uses !== undefined, seen, ...(uses ? { uses } : {}) }
+    }),
     refusals,
+  }
+}
+
+/**
+ * Story 900: the languages file as undoing a change leaves it. `taken` are those the change added,
+ * by `added`; one that was in Main before it, though in no file, stays in both.
+ */
+export async function languagesPutBack(
+  db: Db,
+  file: { before: Text; after: Text },
+  added: readonly string[],
+): Promise<{ text: Text; taken: SchemaLanguage[] }> {
+  const [before, after] = [read(file.before) ?? [], read(file.after) ?? []]
+  const here = await new LanguageRepository(db).all()
+  const extra = without(after, before).filter((l) => here.some((h) => sameIso(h.isoCode, l.iso)))
+  const taken = extra.filter((l) => added.some((iso) => sameIso(iso, l.iso)))
+  if (file.before === null) {
+    if (taken.length === 0) return { text: null, taken }
+    return { text: writeLanguagesFile(without(after, taken).map(toInput), file.after ?? ''), taken }
+  }
+  const kept = without(extra, taken).map((l) => ({ ...l, default: false }))
+  return {
+    text:
+      kept.length > 0
+        ? writeLanguagesFile([...before, ...kept].map(toInput), file.before)
+        : file.before,
+    taken,
   }
 }
 

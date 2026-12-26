@@ -423,10 +423,10 @@ export const domains = siteDomains([
     expect(readFileSync(domains, 'utf8')).not.toContain('example.dk')
     expect(readFileSync(domains, 'utf8')).toContain('example.com')
     const undo = `${API}/changes/${done.changeId}/revert`
-    const back = [{ name: 'Danish', what: 'language' }]
-    expect(await s.admin.json<object>(undo)).toMatchObject({ notBack: back })
+    const emptied = [{ name: 'Danish' }]
+    expect(await s.admin.json<object>(undo)).toMatchObject({ emptied })
     expect(await (await s.ok(await s.call(s.admin, 'POST', undo, {}))).json()).toMatchObject({
-      notBack: back,
+      emptied,
     })
     expect(await s.listed()).toEqual(['da-DK', 'en-US', 'fr-FR'])
     expect(s.inFile()).toContain('da-DK')

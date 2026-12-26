@@ -18890,9 +18890,8 @@
         },
         {
           "name": "--accept",
-          "type": "string",
-          "enum": ["scheduled"],
-          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+          "type": "string[]",
+          "description": "something it takes away, by its id or kind, or scheduled: go ahead with a change in the way of a scheduled workspace; repeatable"
         },
         {
           "name": "--profile",

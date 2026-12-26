@@ -6,7 +6,7 @@
  */
 import type { FileResult, FileSystemPort } from '@crombolo/api-management/domain'
 import { type ChangeClass, costlier } from '@crombolo/core'
-import { type ChangeItemInput, ChangeRepository, type Db } from '@crombolo/data'
+import { type ChangeItemInput, ChangeRepository, type Db, languageAdded } from '@crombolo/data'
 import { describeFileChange } from '@crombolo/schema'
 import { filesInTheWay } from '../scheduled-in-main.ts'
 import { noteFileWritten } from '../workspace-conflicts.ts'
@@ -42,6 +42,10 @@ export async function recordEdit(
   }
   return options.alone ? changes.recordAlone(by, edit) : changes.recordEdit(by, edit)
 }
+
+/** Story 900: a language someone added in Main, kept with their edit of the languages file. */
+export const recordLanguageAdded = (db: Db, by: string, iso: string, name: string) =>
+  new ChangeRepository(db).recordEdit(by, languageAdded(iso, name))
 
 /** A file area's port, each direct write recorded as its author's change. */
 export function recordingFilePort(db: Db, prefix: string, port: FileSystemPort): FileSystemPort {

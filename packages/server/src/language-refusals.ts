@@ -12,6 +12,9 @@ export interface LanguageGone {
   name: string
   /** Whether it takes anything with it. */
   inUse: boolean
+  /** What, in words, and what stands for all of it. */
+  uses?: string
+  seen: string
 }
 
 /** Why someone may not publish what deletes these languages. */

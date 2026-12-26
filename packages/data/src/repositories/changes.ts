@@ -76,6 +76,18 @@ export const LEFT_OUT_PREFIX = 'left-out/'
 /** Story 411: where a change keeps the order of a parent's children: `orders/<key>` or `orders/root`. */
 export const ORDER_PREFIX = 'orders/'
 
+/** Story 900: where a change keeps each language it added, not there before it: `languages-added/<iso>`. */
+export const LANGUAGE_ADDED_PREFIX = 'languages-added/'
+
+/** A language a change added, as the change keeps it. */
+export const languageAdded = (iso: string, name: string): ChangeItemInput => ({
+  path: `${LANGUAGE_ADDED_PREFIX}${iso}`,
+  kind: 'page',
+  class: 'none',
+  before: null,
+  after: name,
+})
+
 /** Where a page stood, beside its content, as a change carries it (story 411). */
 export interface PagePlace {
   parentKey: string | null

@@ -17,12 +17,13 @@ const BECOMES = {
   removed: 'Removed',
   unpublished: 'Unpublished',
 }
-const NOT_BACK = { schedule: 'Its schedule', draft: 'Its draft', language: 'What was in it' }
+const NOT_BACK = { schedule: 'Its schedule', draft: 'Its draft' }
 
 /** What is not put back; where the workspace is only one of two ways, a draft is lost only there. */
-function notBackRows({ notBack = [], mayChoose }, inWorkspace) {
+function notBackRows({ notBack = [], emptied = [], mayChoose }, inWorkspace) {
   const rows = [
     ...notBack.map(({ name, what }) => ({ name, says: NOT_BACK[what] })),
+    ...emptied.map(({ name }) => ({ name, says: 'What was in it' })),
     ...(mayChoose ? (inWorkspace?.notBack ?? []) : [])
       .filter(({ what }) => what === 'draft')
       .map(({ name }) => ({ name, says: 'Its draft, in a workspace' })),
@@ -40,7 +41,7 @@ const joined = (names) =>
  * undo made in a workspace, read where the person chooses.
  */
 export function undoDialog(name, preview, inWorkspace) {
-  const { items, covered, mayChoose, inTheWay, says } = preview
+  const { items, covered, mayChoose, inTheWay, says, goes = [] } = preview
   if (inTheWay.length > 0 || says.length > 0)
     return {
       title: `${name} can't be undone`,
@@ -50,11 +51,18 @@ export function undoDialog(name, preview, inWorkspace) {
       actions: [],
     }
   const held = { kind: 'primary', label: UNDO_WORDS.inWorkspace, body: { inWorkspace: true } }
-  const now = (label) => ({ kind: 'danger', label, body: {} })
+  // Only what is said here is accepted: more written since is asked again.
+  const accept = goes.length > 0 ? { accept: goes.map((one) => one.accept) } : {}
+  const now = (label) => ({ kind: 'danger', label, body: accept })
   return {
     title: `Undo ${name}?`,
-    lines: covered.map((by) => `${by.workflow} covers ${joined(by.items)}.`),
-    rows: items.map((item) => ({ name: item.name, says: BECOMES[item.becomes] })),
+    lines: [
+      ...covered.map((by) => `${by.workflow} covers ${joined(by.items)}.`),
+      ...goes.map((one) => one.says),
+    ],
+    rows: items
+      .filter((item) => item.becomes !== 'empty')
+      .map((item) => ({ name: item.name, says: BECOMES[item.becomes] })),
     close: UNDO_WORDS.cancel,
     notBack: notBackRows(preview, inWorkspace),
     actions: preview.inWorkspace

@@ -69,6 +69,43 @@ async function signInNoDelete(h: Harness): Promise<Harness> {
 const stateOf = async (h: Harness, key: string) =>
   (await h.json<{ variants: Array<{ state: string }> }>(`${V1}/document/${key}`)).variants[0]?.state
 
+/** Dutch added in Main, with a dictionary word in it: the change's id. */
+async function addsDutch(h: Harness): Promise<string> {
+  const language = { isDefault: false, isMandatory: false, fallbackIsoCode: null }
+  const made = await h.post(`${V1}/language`, { isoCode: 'nl-NL', name: 'Dutch', ...language })
+  expect(made.status, await made.clone().text()).toBeLessThan(300)
+  const word = await h.post(`${V1}/dictionary`, {
+    name: 'Hello',
+    parent: null,
+    translations: [{ isoCode: 'nl-NL', translation: 'Hallo' }],
+  })
+  expect(word.status, await word.clone().text()).toBeLessThan(300)
+  const { items } = await h.json<{ items: Array<{ id: string }> }>(`${PLUGIN}/changes`)
+  for (const { id } of items) {
+    const { files } = await h.json<{ files: Array<{ path: string }> }>(`${PLUGIN}/changes/${id}`)
+    if (files.some((f) => f.path === 'schema/languages.ts')) return id
+  }
+  throw new Error('No change added it')
+}
+
+/** Undone from the command line: what goes is named, then accepted (story 900). */
+async function dutchUndone(run: (...args: string[]) => Run | Promise<Run>, change: string) {
+  const said = await run('revert', change)
+  expect(said.out).toMatch(/Dutch\s+removed/)
+  expect(said.out).toContain('Dutch is used by 1 dictionary word. Its values go with it.')
+  expect(said.out).toContain('--accept language-values-dropped:nl-NL')
+  const refused = await run('revert', change, '--yes')
+  expect(refused.code, refused.out).toBe(ERROR_KINDS.conflict.exitCode)
+  expect(refused.err).toContain('Accept "language-values-dropped:nl-NL"')
+  const done = await run('revert', change, '--yes', '--accept', 'language-values-dropped:nl-NL')
+  expect(done.code, done.err).toBe(0)
+}
+
+const isoCodes = async (h: Harness) =>
+  (await h.json<{ items: Array<{ isoCode: string }> }>(`${V1}/language`)).items.map(
+    (l) => l.isoCode,
+  )
+
 /**
  * The page retitled in a workspace of the administrator's and published, with a draft it had and
  * a page made where asked: the change's id.
@@ -302,6 +339,10 @@ describe('crombolo revert with --profile', () => {
       undoWorkspace: null,
     })
     expect(await titleOf(site.h, home)).toBe(was)
+
+    const admin = await as(site.h)
+    await dutchUndone(admin, await addsDutch(site.h))
+    expect(await isoCodes(site.h)).not.toContain('nl-NL')
 
     const limited = await as(await signInNoDelete(site.h))
     const offers = await published(site.h, home, 'Offers', 'Offers on', {
