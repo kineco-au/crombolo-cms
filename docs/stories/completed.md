@@ -333,6 +333,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `894` | Host names, "Used by" and suggestions keep to what someone may open (0.116.0) | must | M | done | 863, 890 |
 | `902` | Conflicts and exports of a workspace keep to what someone may open (0.116.0) | must | S | done | 893 |
 | `908` | A recorded change is given only to who may open it (0.116.0) | must | S | done | 902 |
+| `905` | The last lists that name what someone may not open (0.116.0) | must | M | done | 893, 894 |
 
 ### Epic J — Forms
 
