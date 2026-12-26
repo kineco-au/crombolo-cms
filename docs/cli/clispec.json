@@ -4430,6 +4430,18 @@
           "type": "boolean"
         },
         {
+          "name": "published",
+          "type": "boolean"
+        },
+        {
+          "name": "cultures",
+          "type": "array",
+          "description": "the languages published; empty for one that is the same in every language",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
           "name": "workspace",
           "type": "string",
           "nullable": true,
@@ -4504,7 +4516,7 @@
         {
           "name": "--publish",
           "type": "boolean",
-          "description": "publish it too, as `content publish` would"
+          "description": "publish it too; with --culture, that language alone"
         },
         {
           "name": "--skip-approval",
@@ -4561,6 +4573,18 @@
         {
           "name": "changed",
           "type": "boolean"
+        },
+        {
+          "name": "published",
+          "type": "boolean"
+        },
+        {
+          "name": "cultures",
+          "type": "array",
+          "description": "the languages published; empty for one that is the same in every language",
+          "items": {
+            "type": "string"
+          }
         },
         {
           "name": "workspace",
@@ -4622,7 +4646,7 @@
         {
           "name": "--publish",
           "type": "boolean",
-          "description": "publish it too, as `content publish` would"
+          "description": "publish it too; with --culture, that language alone"
         },
         {
           "name": "--skip-approval",
@@ -4681,6 +4705,18 @@
           "type": "boolean"
         },
         {
+          "name": "published",
+          "type": "boolean"
+        },
+        {
+          "name": "cultures",
+          "type": "array",
+          "description": "the languages published; empty for one that is the same in every language",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
           "name": "workspace",
           "type": "string",
           "nullable": true,
@@ -4720,7 +4756,7 @@
         {
           "name": "--publish",
           "type": "boolean",
-          "description": "publish it too, as `content publish` would"
+          "description": "publish it too; with --culture, that language alone"
         },
         {
           "name": "--skip-approval",
@@ -4777,6 +4813,18 @@
         {
           "name": "changed",
           "type": "boolean"
+        },
+        {
+          "name": "published",
+          "type": "boolean"
+        },
+        {
+          "name": "cultures",
+          "type": "array",
+          "description": "the languages published; empty for one that is the same in every language",
+          "items": {
+            "type": "string"
+          }
         },
         {
           "name": "workspace",
@@ -4838,7 +4886,7 @@
         {
           "name": "--publish",
           "type": "boolean",
-          "description": "publish it too, as `content publish` would"
+          "description": "publish it too; with --culture, that language alone"
         },
         {
           "name": "--skip-approval",
@@ -9262,6 +9310,14 @@
           "type": "boolean"
         },
         {
+          "name": "cultures",
+          "type": "array",
+          "description": "the languages published; empty for one that is the same in every language",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
           "name": "workspace",
           "type": "string",
           "nullable": true,
@@ -9315,7 +9371,7 @@
         {
           "name": "--publish",
           "type": "boolean",
-          "description": "publish it too, as `content publish` would"
+          "description": "publish it too; with --culture, that language alone"
         },
         {
           "name": "--skip-approval",

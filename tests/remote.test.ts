@@ -241,6 +241,7 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'content-changes',
         'content-publish',
         'content-blocks',
+        'content-one-language',
         'content-menus',
         'content-blueprints',
         'content-check',

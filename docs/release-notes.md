@@ -29,6 +29,20 @@ point at `docs/stories/`.
 
   *Upgrading:* with several servers, *Your profile* opens once every server is on this release.
 
+- **A page is updated in one language alone (862).** `crombolo content update --culture de-DE --publish` saved German and
+  published every language the page has, a colleague's unfinished English with it. It now publishes German alone, and so do
+  `content block add`, `move`, `remove` and `update`, here, with `--profile` and, for `content update`, with `--to-main` and for a
+  Library element. Without `--culture`, `--publish` publishes every language, as before. Each says which languages it published,
+  and in `-o json` as `cultures`; the block commands now answer `published` too. Someone whose groups allow only some languages
+  can save a page that has others, where they were refused; the back office's own save follows the same rule. They are still
+  refused another language, a publish of every language, what every language shares where their groups leave it, and another
+  language's words in a shared block. A language they may not edit is kept where a save leaves it out: one sent to the
+  Management API without it used to clear it. No migration. `docs/operations.md`, "One language of a page".
+
+  *Upgrading:* a script that used `--culture` with `--publish` to publish every language should publish them with a command of
+  its own that leaves `--culture` out: `crombolo content publish <page>`. A hosted site on an older release publishes every
+  language whichever is named, so with `--profile` these commands refuse `--culture` with `--publish` there, changing nothing.
+
 ## v0.115.0 — 2026-12-26
 
 Tried beside 0.114.0.

@@ -1293,6 +1293,9 @@ policies:
 - **Fields every language shares** (`changes_shared_fields`): on a type that varies by language, someone
   none of whose groups changes them has what they send for those fields put back to what was stored, and
   may still save and publish their own languages. Inside blocks too.
+- **Languages** (story 862): a page's save may hold every language it has. Those someone may not edit
+  are checked only where the save changes one, and stay as they are where it leaves one out
+  (`inTheirLanguages`, `packages/content/src/operations.ts`), as a media item's do.
 - **Elements** need the Library section and Umbraco's element verbs
   (`ELEMENT_RULES`), as documents need theirs: `Umb.Element.*` on elements, their
   versions, the bin and folders alike, since story 338 folded the folder verbs

@@ -2710,7 +2710,7 @@ crombolo content block add <page> <property> --type <type> [--alias <alias>] [--
 | `--last` | boolean | Put it last. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
 | `--culture` | string | The language the values and name are in, for a page that varies by language. |
-| `--publish` | boolean | Publish it too, as `content publish` would. |
+| `--publish` | boolean | Publish it too; with --culture, that language alone. |
 | `--skip-approval` | boolean | Retired: an administrator uses --without-approval --reason <text>. |
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
@@ -2731,6 +2731,8 @@ crombolo content block add /Home blocks --type highlight --set heading=Rye --aft
 - `key` (string)
 - `path` (string)
 - `changed` (boolean)
+- `published` (boolean)
+- `cultures` (array of string)
 - `workspace` (string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
@@ -2754,7 +2756,7 @@ crombolo content block move <page> <property> <block> [--before <before>] [--aft
 | `--last` | boolean | Put it last. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
 | `--culture` | string | The language the values and name are in, for a page that varies by language. |
-| `--publish` | boolean | Publish it too, as `content publish` would. |
+| `--publish` | boolean | Publish it too; with --culture, that language alone. |
 | `--skip-approval` | boolean | Retired: an administrator uses --without-approval --reason <text>. |
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
@@ -2775,6 +2777,8 @@ crombolo content block move /Home blocks rye --last
 - `key` (string)
 - `path` (string)
 - `changed` (boolean)
+- `published` (boolean)
+- `cultures` (array of string)
 - `workspace` (string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
@@ -2794,7 +2798,7 @@ crombolo content block remove <page> <property> <block> [--accept <accept>] [--c
 | `block` | string | The block: its alias or its key. Required. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
 | `--culture` | string | The language the values and name are in, for a page that varies by language. |
-| `--publish` | boolean | Publish it too, as `content publish` would. |
+| `--publish` | boolean | Publish it too; with --culture, that language alone. |
 | `--skip-approval` | boolean | Retired: an administrator uses --without-approval --reason <text>. |
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
@@ -2814,6 +2818,8 @@ crombolo content block remove /Home blocks rye
 - `key` (string)
 - `path` (string)
 - `changed` (boolean)
+- `published` (boolean)
+- `cultures` (array of string)
 - `workspace` (string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
@@ -2837,7 +2843,7 @@ crombolo content block update <page> <property> <block> [--set <set>] [--unset <
 | `--alias` | string | Its alias; "" for none. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
 | `--culture` | string | The language the values and name are in, for a page that varies by language. |
-| `--publish` | boolean | Publish it too, as `content publish` would. |
+| `--publish` | boolean | Publish it too; with --culture, that language alone. |
 | `--skip-approval` | boolean | Retired: an administrator uses --without-approval --reason <text>. |
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
@@ -2858,6 +2864,8 @@ crombolo content block update /Home blocks 3f1c…e2 --alias rye
 - `key` (string)
 - `path` (string)
 - `changed` (boolean)
+- `published` (boolean)
+- `cultures` (array of string)
 - `workspace` (string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
@@ -4396,7 +4404,7 @@ crombolo content update <page> [--accept <accept>] [--set <set>] [--set-file <se
 | `--set` | string[] | A value, in the shorthand content files use; JSON for a toggle, number or list. |
 | `--set-file` | string[] | A value read from a file: Markdown for rich text, say. |
 | `--culture` | string | The language the values and name are in, for a page that varies by language. |
-| `--publish` | boolean | Publish it too, as `content publish` would. |
+| `--publish` | boolean | Publish it too; with --culture, that language alone. |
 | `--skip-approval` | boolean | Retired: an administrator uses --without-approval --reason <text>. |
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
@@ -4426,6 +4434,7 @@ crombolo content update "/Home/Visit us" --set title="Find us" --publish --to-ma
 - `name` (string)
 - `changed` (boolean)
 - `published` (boolean)
+- `cultures` (array of string)
 - `workspace` (string)
 - `publishedToMain` (object)
   - `workspace` (string)

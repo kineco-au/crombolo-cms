@@ -126,7 +126,8 @@ down notices (story 365).
   - `content-changes`, `content-publish`, `content-blocks`, `content-menus`,
     `content-blueprints`, `media-changes`, `dictionary`, `content-check` and
     `recycle-bin-empty` mean content can be changed as the commands of those names change it
-    (story 831, see "Changing content" below).
+    (story 831, see "Changing content" below); `content-one-language` that `publish` with `culture`
+    publishes that language alone (story 862).
   - `content-inspect` means what drew a page can be asked for (story 799, see below).
   - `schema-files` and `schema-edit` mean the site's schema files can be read,
     and changed by the definition (see below).
@@ -786,15 +787,15 @@ are `[[property, value], …]` in the command line's shorthand, `cultures` and `
 | Capability | Request | What it takes, and answers |
 | --- | --- | --- |
 | `content-changes` | `POST content-changes/new` | `{ key?, path, type?, blueprint?, sets, culture?, publish?, dryRun?, workspace? }` → `{ key, name, path, changed, published, workspace, … }` |
-| | `POST content-changes/update` | `{ ref, sets, unset?, name?, culture?, publish?, dryRun?, workspace? }` |
-| | `POST content-changes/plan-update` | the same → `{ key, path, values, variants }`, what `publishing/{action}` takes; writes nothing |
+| | `POST content-changes/update` | `{ ref, sets, unset?, name?, culture?, publish?, dryRun?, workspace? }` → `{ key, path, changed, published, cultures, workspace, … }` |
+| | `POST content-changes/plan-update` | the same → `{ key, path, values, variants, publishes }`, what `publishing/{action}` takes; writes nothing |
 | | `POST content-changes/copy` | `{ key?, ref, to, descendants?, dryRun?, workspace? }` |
 | | `POST content-changes/move`, `/delete` | `{ refs, to, dryRun?, workspace? }`; `/delete` without `to` |
 | | `POST content-changes/sort` | `{ parent, children, dryRun?, workspace? }` |
 | `content-publish` | `POST content-changes/publish`, `/unpublish` | `{ ref, descendants?, cultures?, at?, until?, workspace? }`, the times ISO 8601 → `{ pages, scheduled, cultures, workspace, … }`. `dryRun` is for a Library item: a page's is `publishing/{action}`'s |
 | | `POST content-changes/bring-back` | `{ ref, cultures?, workspace }` |
 | | `POST content-changes/unschedule` | `{ ref, descendants?, cultures?, only?, dryRun?, workspace? }`, `only` being `publish` or `unpublish` |
-| `content-blocks` | `POST content-blocks/add` | `{ key?, page, property, type, alias?, sets, settings, place, culture?, publish?, dryRun?, workspace? }` |
+| `content-blocks` | `POST content-blocks/add` | `{ key?, page, property, type, alias?, sets, settings, place, culture?, publish?, dryRun?, workspace? }` → `{ key, path, changed, published, cultures, workspace, … }` |
 | | `POST content-blocks/move`, `/remove`, `/update` | the same page and property, with `block`, an alias or key, and `place`, nothing, or `alias`, `sets`, `unset` and `settings` |
 | `content-menus` | `GET menus/{alias}` | the menu and its items |
 | | `POST menus/{alias}/add`, `/move`, `/remove` | `{ key?, link?, label?, target?, place, publish?, dryRun? }`; `{ item, place }`; `{ item }` |
@@ -814,6 +815,9 @@ are `[[property, value], …]` in the command line's shorthand, `cultures` and `
 - **A person's.** CI is refused every change, with `needs-person`; it may read what its groups may.
   Each asks for the section its command does, and answers within the person's start folders, their
   permissions and their languages. A page they may not open is answered as one that is not there.
+- **One language** (story 862). `culture` with `publish` publishes that language alone, and
+  `cultures` in the answer lists those published. A site without `content-one-language` publishes
+  every one, so a client that names a language sends it no publish.
 - **A key the client chose.** `key` on what makes something is a random (version 4) UUID, or for a
   new page the key a dry run answered. A request sent again with it answers what the first made, and
   makes nothing. A key taken by anything else is one refusal, whatever has it and whether or not

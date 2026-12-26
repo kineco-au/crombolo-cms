@@ -1324,6 +1324,16 @@ below itself) stops the lot, and the failure lists each one and why.
 operator's name, and a move records the redirects an editor's move would. An
 item already where it was asked to go is reported unchanged.
 
+**One language of a page** (story 862): `content update` and `content block add`, `move`, `remove`
+and `update` with `--culture` change that language and leave the others as they were.
+
+- **`--publish`** publishes that language alone, and every language the page has where no
+  `--culture` is given. The command says which, and `-o json` lists them as `cultures`.
+- **Someone whose groups allow only some languages** can change a page that has others. Another
+  language is refused, and so is a publish of every one. A value every language shares is refused
+  where their groups leave those alone, and another language's words in a shared block always.
+- **A mandatory language** not yet published has to be published first, as in the back office.
+
 **Changing a hosted site's content** (story 831): every command that makes, changes, publishes or
 removes content takes `--profile` and `--env`: `content new`, `update`, `publish`, `unpublish`,
 `unschedule` and `bring-back`, those above, blocks, menus, blueprints, `content check`, the
