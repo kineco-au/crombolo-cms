@@ -107,6 +107,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `830` | A host says that this site needs attention | should | S | done | 545 |
 | `582` | Click a part of the preview to edit it | should | XL | done | 466, 800, 801, 807 |
 | `581` | Media that varies by language | should | XL | done | 277 |
+| `844` | The language screens are as they were drawn (0.114.0) | should | S | done | 581 |
 
 ### Epic D — Members and identity
 
