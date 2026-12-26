@@ -140,6 +140,19 @@ point at `docs/stories/`.
   newer crombolo for `--handle` and for a mention by one. A rejection's note that names somebody's handle now mentions them.
   For people who host Crombolo: the remote protocol has `users-handle` and `comment-handles`.
 
+- **A field every language shares is published in each language that is live (899).** A workspace that changed one published the page
+  in the languages it had when the workspace opened. One gone live since was left marked with an unpublished change, though
+  visitors saw the new value. The next workspace to change the page was then refused over a draft in Main that nobody had made,
+  or over a new name in that language that "was changed in both". Publishing a workspace now publishes such a page, or Library
+  item, in every language that is live in Main: by hand, on approval, at a set time and in a release. A real draft in one of them
+  is still asked about, and one taken down stays down. Undoing the publish puts each language back. No migration.
+  `docs/workspaces.md`, "What goes live".
+
+  *Upgrading:* nothing to do. A page an earlier release left this way is published by the next workspace that changes it, with
+  nothing to accept. Someone limited to some languages can no longer publish a workspace that changes a shared field on a page live
+  in a language that is not theirs, also where it went live after the workspace opened. A workspace waiting for approval or
+  for its time may now be asked about a draft in such a language.
+
 ### Security
 
 - **Someone limited to some languages is held to them when they name none (887).** Their groups' languages were checked only

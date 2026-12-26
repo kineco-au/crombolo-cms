@@ -1353,11 +1353,18 @@ remote protocol, several workspaces together, a request's last approval and a he
 
 - **Each language by itself,** and Library items as pages. A language added to a live page goes
   live; one added to a page that is wholly down stays down with it.
+- **What every language shares** goes live in each language live in Main, one added since the workspace
+  opened too (story `899`, `WorkspacePageMerge.liveElsewhere`). One down in Main stays down. Publishing one
+  page alone (`Workspace.asPublished`) publishes the languages asked for, as in Main.
 - **A page only touched** (saved with nothing changed, moved, reordered) is as Main has it. One in the
   recycle bin, or going there, is not made live; one put back (story `677`) is no part of the publish.
 - **A draft of Main's own** in a page the workspace changed is still asked about
   (`publishes-shared-draft`), in the languages the publish makes live (story `817`). In a language the
   workspace does not publish it is left as Main's, and asks nothing.
+  A shared value published in one language is what visitors see in all of them, so a language published
+  before it is *behind* and has no draft: it asks nothing, and goes live with the next shared change.
+- **A name is compared with the one the page had when the workspace began.** Where that version does not
+  name the language, as an earlier release could leave it, the latest version before it that does is read.
 - **A page beneath one that is not live** is published all the same, and is seen once the one above is.
 - **Publish is needed for each page that goes live,** and Unpublish for each that comes down, of
   whoever the publish is made as: the person publishing, or for an approval its sender, whose covered
