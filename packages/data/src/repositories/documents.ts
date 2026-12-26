@@ -2923,7 +2923,7 @@ export class DocumentRepository {
     return rows.length > 0
   }
 
-  /** Story 592: each language's name at a version, as it copied them. */
+  /** Story 592: each language's name at a version of media, as it copied them. */
   async namesAt(versionId: string): Promise<Record<string, string>> {
     const languages = await this.#languages()
     const out: Record<string, string> = {}
@@ -4447,11 +4447,7 @@ export class DocumentRepository {
     versionId: string,
     scope: RollbackScope = {},
   ): Promise<RollbackPlan | undefined> {
-    const target = await this.#db.q
-      .selectFrom('content_version')
-      .select(['node_id', 'workspace_id'])
-      .where('id', '=', Number(versionId))
-      .executeTakeFirst()
+    const target = await this.#versionRow(Number(versionId))
     if (!target || !this.#mayReadEvent(target.workspace_id)) return undefined
     const node = await this.#nodes.byId(Number(target.node_id))
     if (!node || this.#madeElsewhere(node)) return undefined
@@ -4466,6 +4462,28 @@ export class DocumentRepository {
       ...plan.notes,
       refused: await this.#refusedBlocks(node.id, plan.target, plan.current),
     }
+  }
+
+  /** The languages whose names a whole rollback changes: each other keeps the name it has. */
+  async namesRestored(versionId: string): Promise<Set<string>> {
+    const target = await this.#versionRow(Number(versionId))
+    if (!target || !this.#mayReadEvent(target.workspace_id)) return new Set()
+    const plan = await this.#rollbackRows(
+      Number(target.node_id),
+      Number(versionId),
+      {},
+      target.workspace_id,
+    )
+    const changed = new Set([...plan.names, ...plan.dropped])
+    return new Set((await this.#languages()).filter((l) => changed.has(l.id)).map((l) => l.isoCode))
+  }
+
+  #versionRow(versionId: number) {
+    return this.#db.q
+      .selectFrom('content_version')
+      .select(['node_id', 'workspace_id'])
+      .where('id', '=', versionId)
+      .executeTakeFirst()
   }
 
   /** Blocks among the values a restore changes that the types as they are would refuse. */
@@ -5819,6 +5837,7 @@ export class DocumentRepository {
         values,
         variants:
           (await this.#mediaNamesAt(current, id)) ??
+          (await this.#pageNamesAt(current, id, name)) ??
           current.variants.map((v) => (v.culture === null ? { ...v, name } : v)),
       },
     }
@@ -5831,13 +5850,7 @@ export class DocumentRepository {
   ): Promise<DocumentVariant[] | undefined> {
     const first = current.variants[0]
     if (this.kind !== 'media' || !first?.culture) return undefined
-    const names = await this.#db.q
-      .selectFrom('content_version_culture_variation as v')
-      .innerJoin('language as l', 'l.id', 'v.language_id')
-      .select(['l.iso_code', 'v.name'])
-      .where('v.version_id', '=', versionId)
-      .orderBy('l.id')
-      .execute()
+    const names = await this.#namesOfVersion(versionId)
     const named = names.filter((row) => isNamed(row.name))
     if (named.length === 0) return undefined
     return named.map((row) => ({
@@ -5846,6 +5859,111 @@ export class DocumentRepository {
       culture: String(row.iso_code),
       name: String(row.name),
     }))
+  }
+
+  /**
+   * Story 917: the languages a page had at a version, by its names there. One it does not say had
+   * the name of the version before it. The version's own name is the default language's.
+   */
+  async #pageNamesAt(
+    current: Pick<DocumentAggregate, 'variants'>,
+    versionId: number,
+    own: string,
+  ): Promise<DocumentVariant[] | undefined> {
+    const first = current.variants[0]
+    if (this.kind === 'media' || !first?.culture) return undefined
+    const said = await this.#namesOfVersion(versionId)
+    const names = new Map(said.map((row) => [String(row.iso_code), row.name]))
+    if (current.variants.some((v) => v.culture !== null && !names.has(v.culture)))
+      for (const row of await this.#namesBeforeVersion(versionId))
+        if (!names.has(String(row.iso_code))) names.set(String(row.iso_code), row.name)
+    const main = (await this.#languages()).find((l) => l.isDefault)?.isoCode ?? first.culture
+    if (![...names.values()].some(isNamed) || (said.length === 0 && names.has(main)))
+      names.set(main, own)
+    const cultures = current.variants.flatMap((v) => v.culture ?? [])
+    return [...new Set([...cultures, ...names.keys()])].flatMap((culture) => {
+      const name = names.get(culture)
+      if (!isNamed(name)) return []
+      const now = current.variants.find((v) => v.culture === culture)
+      return [
+        {
+          ...(now ?? { ...first, state: 'Draft' as const, publishDate: null }),
+          culture,
+          name: String(name),
+        },
+      ]
+    })
+  }
+
+  /** The names a version has, by language. */
+  async #namesOfVersion(versionId: number) {
+    return (
+      (await this.#read('event', 'version-names', versionId, async (ids) =>
+        grouped(
+          await this.#db.q
+            .selectFrom('content_version_culture_variation as v')
+            .innerJoin('language as l', 'l.id', 'v.language_id')
+            .select(['v.version_id', 'l.iso_code', 'v.name'])
+            .where('v.version_id', 'in', ids)
+            .orderBy('l.id')
+            .execute(),
+          (row) => Number(row.version_id),
+        ),
+      )) ?? []
+    )
+  }
+
+  /**
+   * The newest name each language had before a version: in Main, or for a workspace's own, in the
+   * workspace and in Main as it began.
+   */
+  async #namesBeforeVersion(versionId: number) {
+    return (
+      (await this.#read('event', 'names-before', versionId, async (ids) => {
+        const newest = this.#db.q
+          .selectFrom('content_version as e')
+          .leftJoin('workspace_document as wd', (join) =>
+            join
+              .onRef('wd.workspace_id', '=', 'e.workspace_id')
+              .onRef('wd.node_id', '=', 'e.node_id'),
+          )
+          .innerJoin('content_version as v', (join) =>
+            join
+              .onRef('v.node_id', '=', 'e.node_id')
+              .onRef('v.id', '<', 'e.id')
+              .on((eb) =>
+                eb.or([
+                  eb('v.workspace_id', '=', eb.ref('e.workspace_id')),
+                  eb.and([
+                    eb('v.workspace_id', 'is', null),
+                    eb.or([
+                      eb('e.workspace_id', 'is', null),
+                      eb('v.id', '<=', eb.ref('wd.base_event_id')),
+                    ]),
+                  ]),
+                ]),
+              ),
+          )
+          .innerJoin('content_version_culture_variation as named', 'named.version_id', 'v.id')
+          .where('e.id', 'in', ids)
+          .groupBy(['e.id', 'named.language_id'])
+          .select((eb) => ['e.id', 'named.language_id', eb.fn.max('v.id').as('from_id')])
+        return grouped(
+          await this.#db.q
+            .selectFrom(newest.as('before'))
+            .innerJoin('content_version_culture_variation as named', (join) =>
+              join
+                .onRef('named.version_id', '=', 'before.from_id')
+                .onRef('named.language_id', '=', 'before.language_id'),
+            )
+            .innerJoin('language as l', 'l.id', 'named.language_id')
+            .select(['before.id', 'l.iso_code', 'named.name'])
+            .orderBy('l.id')
+            .execute(),
+          (row) => Number(row.id),
+        )
+      })) ?? []
+    )
   }
 
   /**

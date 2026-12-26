@@ -148,6 +148,16 @@ and every read of history above is filtered to Main's, so a query that forgets
 the filter would show a workspace's work to everyone. [workspaces](workspaces.md)
 has the rest.
 
+### A version's names (story 917)
+
+`content_version_culture_variation` holds an item's name in each language at each version, and `content_version.text` the default
+language's, or the only one. `DocumentRepository.atVersion` answers with these, never with today's:
+
+- **A language the version does not name** had the newest name from before it: in Main; for a workspace's own version, in the
+  workspace, or in Main as the workspace began. With none it had no name then, and is left out.
+- **A version naming no language,** from before its type varied, says its one name in the default language.
+- **Media** names every language it is in at each version (story `581`), so nothing is looked for before it.
+
 ## When a type changes
 
 Story 599. A type can change under the values its items hold. `language-carry.ts` has the one

@@ -171,8 +171,10 @@ export interface ValueChange {
 export interface PageVersion {
   id: string
   page: { key: string; name: string }
-  /** The page's name in this version. */
+  /** The page's name in this version: the first language's, where it has several. */
   name: string
+  /** Its name in each language it had, where it has any. */
+  names?: Record<string, string>
   values: ShownValue[]
   /** What differs from the current draft, when asked for. */
   diff?: ValueChange[]
@@ -225,11 +227,13 @@ export async function pageVersion(
   const doc = found.document
   const values = await shownValues(db, doc)
   const name = doc.variants.find((v) => v.culture === null)?.name ?? doc.variants[0]?.name ?? ''
+  const names = doc.variants.flatMap((v) => (v.culture ? [[v.culture, v.name] as const] : []))
   const node = await new NodeRepository(db).byKey(normaliseUuid(doc.key))
   const out: PageVersion = {
     id: found.versionId,
     page: { key: doc.key, name: node?.text ?? name },
     name,
+    ...(names.length > 0 ? { names: Object.fromEntries(names) } : {}),
     values,
   }
   if (options.diff) {

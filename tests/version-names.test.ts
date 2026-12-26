@@ -2,8 +2,8 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { DocumentRepository } from '@crombolo/data'
-import { compareVersions } from '../packages/server/src/page-history.ts'
+import { DocumentRepository, WorkspaceRepository } from '@crombolo/data'
+import { compareVersions, rollsBack } from '../packages/server/src/page-history.ts'
 import { unpackChange } from '../packages/server/src/remote-changes.ts'
 import { pageVersion } from '../packages/server/src/undo.ts'
 import { dialectUnderTest } from './support/db.ts'
@@ -60,22 +60,14 @@ async function site(kind: Kind, varies = true) {
   const save = async (names: Names | string, workspace?: string) =>
     ok(await call('PUT', `${V1}/${kind}/${key}`, model(names), workspace))
   const repo = () => new DocumentRepository(s.db, { kind, nodeState: s.h.server.schema.nodeState })
-  /** Its versions, oldest first. */
-  const versions = async (workspace?: string) =>
-    (
-      (await (
-        await ok(
-          await call(
-            'GET',
-            `${V1}/${kind}-version?${kind}Id=${key}&skip=0&take=50`,
-            undefined,
-            workspace,
-          ),
-        )
-      ).json()) as { items: Array<{ id: string }> }
-    ).items
-      .map(({ id }) => id)
+  /** Its versions, oldest first: Main's, and a workspace's own. */
+  const versions = async (workspace?: string) => {
+    const opened = workspace && (await new WorkspaceRepository(s.db).byKey(workspace))
+    const here = opened ? repo().inWorkspace(opened.id) : repo()
+    return (await here.versionsHere(key))
+      .map(({ id }) => String(id))
       .sort((a, b) => Number(a) - Number(b))
+  }
   const namesIn = async (version: string, workspace?: string): Promise<Names> => {
     const { variants } = (await (
       await ok(await call('GET', `${V1}/${kind}-version/${version}`, undefined, workspace))
@@ -202,6 +194,11 @@ describe.each(['document', 'element'] as const)(
         { culture: DA, from: null, to: 'Velkommen' },
         { culture: EN, from: 'Home', to: 'Welcome' },
       ])
+      // It keeps the names it has, as rolling back to it always has.
+      const says = await rollsBack(s.db, first as string)
+      expect(says?.rows.filter((r) => r.property === '@name')).toEqual([])
+      await s.ok(await s.call('POST', `${V1}/${kind}-version/${first}/rollback`))
+      expect(await s.now()).toEqual({ [EN]: 'Welcome', [DA]: 'Velkommen' })
     })
 
     test('comparing, and the version as the command line reads it, say a rename in one language', async () => {
@@ -226,6 +223,16 @@ describe.each(['document', 'element'] as const)(
       await s.save({ [EN]: 'Home', [DA]: 'Hjem' })
       await s.save({ [EN]: 'Start', [DA]: 'Forside' })
       const [, second] = await s.versions()
+      const [first] = await s.versions()
+      const said = async (version: string | undefined) =>
+        (await rollsBack(s.db, version as string))?.rows
+          .filter((r) => r.property === '@name')
+          .map((r) => [r.culture, r.now, r.atVersion])
+      expect(await said(second)).toEqual([
+        [DA, 'Forside', 'Hjem'],
+        [EN, 'Start', 'Home'],
+      ])
+      expect(await said(first)).toEqual([[EN, 'Start', 'Home']])
       const back = `${V1}/${kind}-version/${second}/rollback`
       await s.ok(await s.call('POST', `${back}?culture=${DA}`))
       expect(await s.now()).toEqual({ [EN]: 'Start', [DA]: 'Hjem' })

@@ -50,7 +50,12 @@ export default class ContentHistoryShow extends BaseCommand {
           'not_found',
           `Version ${entry.id} is not one of "${history.page.name}"'s.`,
         )
-      this.say(`${history.page.name}, version ${entry.id}: "${version.name}"`)
+      const names = Object.entries(version.names ?? {})
+      const named =
+        names.length > 0
+          ? names.map(([culture, name]) => `"${name}" (${culture})`).join(', ')
+          : `"${version.name}"`
+      this.say(`${history.page.name}, version ${entry.id}: ${named}`)
       this.say(`  ${describeVersion(entry)}`)
       if (!flags.diff) {
         sayValues(this, version.values)

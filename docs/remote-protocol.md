@@ -1243,7 +1243,7 @@ Library items as well as pages.
 | `GET <api>/environments/{id}/content/{key}/changes[?skip&take]` | `{ total, items: [{ id, kind, name, at, by, changes, comments }] }`: each publish (`workspace-<run>`) and each save or publish in Main (`version-<id>`), newest first, five unless `take` says (story 675) |
 | `GET <api>/environments/{id}/content/{key}/changes/{change}` | `{ change, compared, live, fromAt, toAt }`: every field before and after it; `live` `{ at }` where it published, `at` set for a scheduled publish |
 | `GET <api>/environments/{id}/content/{key}/changes/{change}/comments` | `{ threads }`: the threads that publish kept |
-| `GET <api>/environments/{id}/content/versions/{version}[?diff=true]` | `{ id, page, name, values, diff? }` |
+| `GET <api>/environments/{id}/content/versions/{version}[?diff=true]` | `{ id, page, name, names?, values, diff? }`; `names` is its name in each language it had, on a page in several (0.116.0 on) |
 | `POST <api>/environments/{id}/content/versions/{version}/rollback` `{ publish?, skipApproval?, cultures?, properties? }` | makes it the draft, whole, in `cultures`, or `properties` (`[{ alias, culture }]`, culture null for a shared one); then with `publish` publishes it; `{ page, version, published, cultures?, properties? }` |
 | `POST <api>/environments/{id}/content/versions/{version}/plan` `{ cultures?, properties? }` | what that rollback would do, writing nothing: `{ key, cultures, shared, kept, emptied, replaced, notRestored, refused }` |
 | `PUT <api>/environments/{id}/content/versions/{version}/keep` `{ keep }` | keeps it from cleanup, or with `keep: false` stops; `{ version, kept }` |

@@ -534,7 +534,7 @@ export async function compareVersions(
     rows.set(id, row)
   }
   const namesOf = async (side: { versionId: string; document: typeof a.document }) =>
-    side.versionId === 'draft' || side.versionId === ''
+    kind !== 'media' || side.versionId === 'draft' || side.versionId === ''
       ? Object.fromEntries(
           side.document.variants.flatMap((v) => (v.culture ? [[v.culture, v.name]] : [])),
         )
@@ -615,13 +615,13 @@ export async function rollsBack(
   if (!kind) return undefined
   const compared = await compareVersions(db, key, versionId, undefined, 'all', workspace)
   if (!compared) return undefined
-  const since =
-    workspace === undefined
-      ? []
-      : await (await historyRepository(db, kind, workspace)).changedInMainSince(versionId)
+  const repo = await historyRepository(db, kind, workspace)
+  const since = workspace === undefined ? [] : await repo.changedInMainSince(versionId)
+  const names = await repo.namesRestored(versionId)
   const lower = (culture: string | null) => culture?.toLowerCase() ?? null
   const rows = compared.rows
     .filter((row) => !row.same && !row.removed)
+    .filter((row) => row.property !== '@name' || !row.culture || names.has(row.culture))
     .map((row) => ({
       property: row.property,
       name: row.name,

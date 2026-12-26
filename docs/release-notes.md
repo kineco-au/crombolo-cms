@@ -304,6 +304,11 @@ point at `docs/stories/`.
 
   *Upgrading:* code that sets a rule makes its groups and members first. Rules already saved are as they were.
 
+- **An earlier version says the names it had (917).** A version of a page or a Library item in several languages said today's names, whichever
+  version it was. Now it says its own, in each language it had then, and none of a language added since: in *Rollback*, in *Changes* and when
+  comparing versions, in a change sent to another site, and in one whose work is reopened as a workspace. `crombolo content history show`
+  gives the name in each language, and `names` in its JSON. Rolling back always restored the right name, and still does. No migration.
+
 ### Security
 
 - **Someone limited to some languages is held to them when they name none (887).** Their groups' languages were checked only

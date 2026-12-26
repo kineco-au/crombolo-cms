@@ -141,6 +141,24 @@ export const localised = pageType({
     )
   }, 60_000)
 
+  test('a version says the names it had, and a rename in one language', () => {
+    ok('content', 'new', '/Names', '--type', 'localised', '--culture', 'en-US')
+    ok('content', 'update', '/Names', '--culture', 'fr-FR', '--name', 'Noms')
+    ok('content', 'update', '/Names', '--culture', 'fr-FR', '--name', 'Les noms')
+    expect(ok('content', 'history', '/Names').out).toContain('fr-FR: Name')
+    const shown = run('content', 'history', 'show', '/Names', 'previous', '-o', 'json')
+    expect(json<{ names: Record<string, string> }>(shown).names).toEqual({
+      'en-US': 'Names',
+      'fr-FR': 'Noms',
+    })
+    expect(ok('content', 'history', 'show', '/Names', 'previous', '--diff').out).toContain(
+      '"Names" (en-US), "Noms" (fr-FR)',
+    )
+    expect(ok('content', 'history', 'compare', '/Names', 'previous').out).toContain(
+      '"Noms"  →  "Les noms"',
+    )
+  }, 60_000)
+
   test('rollback restores one language, then one shared property, leaving the rest', () => {
     const french = json<{ cultures: string[]; published: boolean }>(
       run('content', 'rollback', '/Home', 'latest-published', '--culture', 'fr-FR', '-o', 'json'),
