@@ -115,7 +115,7 @@ export const customer = memberType({
 })
 `
 
-async function holdingSite(email: EmailPort | null = capturing()) {
+async function holdingSite(email: EmailPort | null = capturing(), follows = true) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const schema = mkdtempSync(join(process.cwd(), 'output', 'members-holding-'))
   dirs.push(schema)
@@ -146,7 +146,15 @@ async function holdingSite(email: EmailPort | null = capturing()) {
   const server = Bun.serve({
     port: 0,
     hostname: '127.0.0.1',
-    fetch: (request) => holding.server.fetch(request),
+    async fetch(request) {
+      const answer = await holding.server.fetch(request)
+      if (follows || new URL(request.url).pathname !== '/.well-known/crombolo-remote') return answer
+      const found = (await answer.json()) as { capabilities: string[] }
+      return Response.json({
+        ...found,
+        capabilities: found.capabilities.filter((c) => c !== 'member-groups-followed'),
+      })
+    },
   })
   served.push(server)
   const audited = async (key: string) =>
@@ -162,8 +170,8 @@ async function holdingSite(email: EmailPort | null = capturing()) {
   }
 }
 
-async function sites(email?: EmailPort | null) {
-  const held = await holdingSite(email)
+async function sites(email?: EmailPort | null, follows = true) {
+  const held = await holdingSite(email, follows)
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'members-elsewhere-commands-'))
   dirs.push(root)
@@ -181,6 +189,7 @@ async function sites(email?: EmailPort | null) {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
       mediaDir: join(root, 'media'),
+      cliTokens: true,
       liveSite: { address: held.source, client: CLIENT },
       remote: {
         enabled: true,
@@ -594,6 +603,20 @@ describe(`the remote protocol on members another site holds (${dialectUnderTest}
     expect(access.status, await access.clone().text()).toBe(200)
     expect(await access.json()).toMatchObject({ rule: 'own', groups: ['Gold'] })
 
+    // Story 166: renamed at the site that holds it, and this site's rule with it.
+    const renamed = await remote('member-groups/Gold', {
+      method: 'PATCH',
+      body: JSON.stringify({ name: 'Platinum' }),
+    })
+    expect(renamed.status, await renamed.clone().text()).toBe(200)
+    expect(await renamed.json()).toMatchObject({ name: 'Platinum', members: 1, leftAt: null })
+    expect(await (await remote(`content/${members}/access`)).json()).toMatchObject({
+      groups: ['Platinum'],
+    })
+    expect(((await (await remote('members/ada')).json()) as { groups: string[] }).groups).toEqual([
+      'Platinum',
+    ])
+
     const reset = await remote(`members/${ada.key}/reset-link`, { method: 'POST', body: '{}' })
     expect(reset.status, await reset.clone().text()).toBe(200)
     expect(await reset.json()).toEqual({ sent: true })
@@ -603,6 +626,56 @@ describe(`the remote protocol on members another site holds (${dialectUnderTest}
     expect(removed.status).toBe(200)
     for (const entry of await audited(ada.key)) expect(entry.actor?.id).toBe(me.id)
   }, 60_000)
+
+  test('renaming a group where that site would leave its own pages behind asks first (166)', async () => {
+    const { content, remote, page, source } = await sites(undefined, false)
+    await remote('member-groups', { method: 'POST', body: JSON.stringify({ name: 'Gold' }) })
+    const members = await page('Members')
+    const signIn = await page('Sign in')
+    const access = await remote(`content/${members}/access`, {
+      method: 'PUT',
+      body: JSON.stringify({ groups: ['Gold'], loginPage: signIn, noAccessPage: signIn }),
+    })
+    expect(access.status, await access.clone().text()).toBe(200)
+    const unconfirmed = await remote('member-groups/Gold', {
+      method: 'PATCH',
+      body: JSON.stringify({ name: 'Platinum' }),
+    })
+    expect(unconfirmed.status).toBe(409)
+
+    const listening = Bun.serve({ port: 0, fetch: (request) => content.server.fetch(request) })
+    served.push(listening)
+    const dir = mkdtempSync(join(process.cwd(), 'output', 'members-left-'))
+    dirs.push(dir)
+    writeFileSync(join(dir, 'profiles'), `[prod]\nurl = "http://localhost:${listening.port}"\n`)
+    const { token } = (await (
+      await content.post(`${PLUGIN}/cli-tokens`, { name: 'members' })
+    ).json()) as { token: string }
+    const rename = (...more: string[]) =>
+      commandBeside(
+        ['members', 'groups', 'rename', 'Gold', 'Platinum', ...more, '--profile', 'prod'],
+        {
+          cwd: dir,
+          env: {
+            ...process.env,
+            CROMBOLO_PROFILES_FILE: join(dir, 'profiles'),
+            CROMBOLO_TOKEN: token,
+          },
+        },
+      )
+    const asked = await rename()
+    expect(asked.code, asked.err).toBe(ERROR_KINDS.confirmation_required.exitCode)
+    expect(asked.err).toContain(`The pages for Gold at ${source} go on naming it`)
+    expect(await (await remote(`content/${members}/access`)).json()).toMatchObject({
+      groups: ['Gold'],
+    })
+    const done = await rename('--yes', '-o', 'json')
+    expect(done.code, done.err).toBe(0)
+    expect(JSON.parse(done.out)).toMatchObject({ name: 'Platinum', leftAt: source })
+    expect(await (await remote(`content/${members}/access`)).json()).toMatchObject({
+      groups: ['Platinum'],
+    })
+  }, 90_000)
 
   test('with that site unreachable, a route says so', async () => {
     const { remote, server, source } = await sites()
@@ -671,6 +744,9 @@ describe(`crombolo members … in a site folder whose members another site holds
     expect(groups.groups).toMatchObject([{ name: 'Gold', members: 1 }])
     await ok('members', 'groups', 'leave', 'ada', 'Gold')
     await ok('members', 'groups', 'add', 'ada', 'Gold')
+    await ok('members', 'groups', 'rename', 'Gold', 'Platinum')
+    expect((await ok('members', 'show', 'ada')).out).toContain('Platinum')
+    await ok('members', 'groups', 'rename', 'Platinum', 'Gold')
     // A member who signs in through a provider has no password to reset by link.
     const provider = await run('members', 'reset-password', 'ada')
     expect(provider.code).toBe(ERROR_KINDS.refused.exitCode)

@@ -91,6 +91,16 @@ function piped(site: LocalSite, args: string[], input: string): Run {
   return command(args, { cwd: site.dir, env: site.env(), stdin: input })
 }
 
+interface Renamed {
+  key: string
+  name: string
+  was: string
+  members: number
+  pages: Array<{ path: string }>
+  changed: boolean
+  leftAt: string | null
+}
+
 describe('in a site folder', () => {
   let here: LocalSite
   const run = (...args: string[]) => cli(here, args)
@@ -348,6 +358,47 @@ describe('in a site folder', () => {
     expect(audited.map((a) => a.action)).toContain('RemovePublicAccess')
   }, 120_000)
 
+  test('a group renamed keeps its members, says so once, and is refused a name in use (166)', async () => {
+    ok('members', 'groups', 'new', 'Patrons')
+    ok('members', 'groups', 'new', 'Friends')
+    ok('members', 'new', 'pat@example.com', '--type', 'customer', '--group', 'Patrons')
+    const audited = () =>
+      withSiteDb(here, (db) =>
+        db.query<{ entity_key: string }>(
+          "SELECT entity_key FROM audit_entry WHERE action = 'Save' AND entity_type = 'MemberGroup'",
+        ),
+      )
+    expect(ok('members', 'groups', 'rename', 'Patrons', 'Backers', '--dry-run').out).toContain(
+      'Nothing was changed (--dry-run).',
+    )
+    expect(await audited()).toHaveLength(0)
+    const done = json<Renamed>(
+      run('members', 'groups', 'rename', 'patrons', 'Backers', '-o', 'json'),
+    )
+    expect(done).toMatchObject({
+      was: 'Patrons',
+      name: 'Backers',
+      members: 1,
+      changed: true,
+      leftAt: null,
+    })
+    expect(await audited()).toEqual([{ entity_key: done.key }])
+    expect(ok('members', 'show', 'pat@example.com').out).toContain('Backers')
+    expect(ok('members', 'groups', 'rename', 'Backers', 'Backers').out).toContain(
+      'already called Backers',
+    )
+    const taken = run('members', 'groups', 'rename', 'Backers', 'friends')
+    expect(taken.code).toBe(ERROR_KINDS.conflict.exitCode)
+    expect(run('members', 'groups', 'rename', 'Patrons', 'X').code).toBe(
+      ERROR_KINDS.not_found.exitCode,
+    )
+    expect(run('members', 'groups', 'rename', 'Backers', ' ').code).toBe(ERROR_KINDS.usage.exitCode)
+    expect(await audited()).toHaveLength(1)
+    ok('members', 'remove', 'pat@example.com', '--yes')
+    ok('members', 'groups', 'remove', 'Backers')
+    ok('members', 'groups', 'remove', 'Friends')
+  }, 120_000)
+
   test('at sign-in, a person without Members is refused, and one without Public access on the page', async () => {
     const other = localSite('members-cli-sign-in')
     cleanup.push(() => rmSync(other.dir, { recursive: true, force: true }))
@@ -542,6 +593,15 @@ describe('on a hosted site, with --profile', () => {
     expect((await ok('content', 'access', 'show', club)).out).toContain('/Club is for Staff')
     const refused = await run(['members', 'groups', 'remove', 'Staff'])
     expect(refused.code).toBe(ERROR_KINDS.confirmation_required.exitCode)
+    // Story 166: renamed there, its member and the page's access with it.
+    const dry = await ok('members', 'groups', 'rename', 'staff', 'Team', '--dry-run')
+    expect(dry.out).toContain('would rename the member group Staff to Team; 1 member in it')
+    expect((await ok('content', 'access', 'show', club)).out).toContain('/Club is for Staff')
+    expect(
+      json<Renamed>(await run(['members', 'groups', 'rename', 'Staff', 'Team', '-o', 'json'])),
+    ).toMatchObject({ was: 'Staff', name: 'Team', members: 1, pages: [{ path: '/Club' }] })
+    expect((await ok('content', 'access', 'show', club)).out).toContain('/Club is for Team')
+    await ok('members', 'groups', 'rename', 'Team', 'Staff')
     await ok('members', 'groups', 'remove', 'Staff', '--yes')
     expect(
       json<{ changed: boolean }>(await run(['content', 'access', 'clear', club, '-o', 'json']))
@@ -632,6 +692,7 @@ describe('on a hosted site, with --profile', () => {
       ['GET', 'member-groups'],
       ['POST', 'member-groups'],
       ['DELETE', 'member-groups/Staff'],
+      ['PATCH', 'member-groups/Staff'],
       ['GET', `content/${page}/access`],
       ['PUT', `content/${page}/access`],
       ['DELETE', `content/${page}/access`],
@@ -674,6 +735,7 @@ describe('on a hosted site, with --profile', () => {
     writeFileSync(join(dir, 'profiles'), `[old]\nurl = "http://localhost:${old.port}"\n`)
     for (const [args, words] of [
       [['members', 'list'], 'to look after its members'],
+      [['members', 'groups', 'rename', 'Staff', 'Team'], 'to look after its members'],
       [['content', 'access', 'show', randomUUID()], 'to set who may see a page'],
     ] as const) {
       const { err, code } = await commandBeside([...args, '--profile', 'old'], {

@@ -18,6 +18,7 @@ import {
   type MemberChanged,
   type MemberDetail,
   type MemberGroupInfo,
+  type MemberGroupRenamed,
   type MemberQuery,
   type MemberSummary,
   memberAdminErrorOf,
@@ -28,6 +29,7 @@ import {
   pageAccess,
   removeGroup,
   removeMember,
+  renameMemberGroup,
   sendMemberResetLink,
   setPageAccess,
   showMember,
@@ -66,6 +68,12 @@ export interface MemberSite {
   groups(): Promise<MemberGroupInfo[]>
   newGroup(name: string): Promise<{ key: string; name: string }>
   removeGroup(name: string, confirmed: boolean): Promise<MemberGroupInfo>
+  /** Story 166: with what names it; a dry run says what would change. */
+  renameGroup(
+    name: string,
+    to: string,
+    options: { confirmed?: boolean; dryRun?: boolean },
+  ): Promise<MemberGroupRenamed>
   /** The key of the page a path or key names; a key on a hosted site. */
   page(ref: string): Promise<string>
   access(page: string): Promise<PageAccess>
@@ -133,6 +141,7 @@ export async function withMembers<T>(
         groups: () => groupsOf(ports),
         newGroup: (name) => newGroup(ports, name, me()),
         removeGroup: (name, confirmed) => removeGroup(ports, name, confirmed, me()),
+        renameGroup: (name, to, options) => renameMemberGroup(ports, name, to, options, me()),
         page: (ref) => pageKey(db, ref, workspace?.id),
         access: async (page) => pageAccess(ports, page, await operations()),
         setAccess: async (page, input) =>
@@ -217,6 +226,11 @@ async function hostedMembers(
         `member-groups/${encodeURIComponent(name)}${confirmed ? '?confirmed=true' : ''}`,
         'DELETE',
       ),
+    async renameGroup(name, to, options) {
+      if (!discovery.capabilities?.includes('member-groups-rename'))
+        throw tooOld('rename a member group')
+      return send(`member-groups/${encodeURIComponent(name)}`, 'PATCH', { name: to, ...options })
+    },
     async page(ref) {
       if (!looksLikeKey(ref.trim()))
         throw new CliError('usage', 'On a hosted site, name a page by its uuid.', {

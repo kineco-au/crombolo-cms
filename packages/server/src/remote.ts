@@ -270,6 +270,8 @@ export interface RemoteOptions {
   email?: () => EmailPort | undefined
   /** Story 448: the client for the site that holds the members, when another does (story 444). */
   membersSource?: MembersSource
+  /** Told once who may see pages changed here (story 166), so this node draws them again. */
+  onAccessChange?: () => void
   /** The server's own user ports, as the Users section uses them; absent, made over the database. */
   userPorts?: () => Pick<UserPorts, 'users' | 'groups'> | undefined
   /** When this node began waiting for a background worker that is not running (story 223), or null. */
@@ -695,6 +697,7 @@ export function createRemote(options: RemoteOptions): Remote {
         nodeState: options.nodeState,
         email: () => options.email?.(),
         source: options.membersSource,
+        onChange: options.onAccessChange,
       }),
     operations: options.operations?.documents,
     inWorkspace: options.operations?.documentsIn

@@ -2026,6 +2026,7 @@ export async function createServer(
     holdingPages: () => collectCurrentHoldingPages(),
     email: () => email,
     membersSource: core.membersSource,
+    onAccessChange: () => cache.invalidate(),
     authenticate,
     people,
     bundles: bundleAdmin,

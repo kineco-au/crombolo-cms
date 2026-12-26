@@ -46,6 +46,7 @@ import {
   actingForPrincipal,
   createRemoteMemberGroupPort,
   createRemoteMemberPort,
+  MEMBER_GROUPS_FOLLOWED,
   type MemberSignIn,
   type MembersSource,
   MembersSourceError,
@@ -88,6 +89,11 @@ export interface MemberPorts {
   memberLookup: MemberLookup
   lookup: SchemaLookup
   writer: ReturnType<typeof valueWriter>
+  /**
+   * Story 850: the live site holding the groups, where it leaves its own rules naming a group
+   * that is renamed; absent where nothing is left behind.
+   */
+  renamesLeftAt?: () => Promise<string | undefined>
 }
 
 export type { MemberSignIn }
@@ -129,6 +135,8 @@ export interface SiteMemberPortOptions {
   email?: () => EmailPort | undefined | Promise<EmailPort | undefined>
   /** The server's client for the site that holds the members; made from the config when left out. */
   source?: MembersSource
+  /** Told once a group is renamed, so this server draws its pages again. */
+  onChange?: () => void
 }
 
 /**
@@ -158,15 +166,17 @@ export async function siteMemberPorts(
       ...shared,
       members: createRemoteMemberPort(source.client, { validate: own.validate }),
       groups: createRemoteMemberGroupPort(source.client, {
-        renames: rulesFollowRenames(db),
+        renames: rulesFollowRenames(db, options.onChange),
         onChange: () => source.forgetGroups(),
       }),
+      renamesLeftAt: async () =>
+        (await source.client.offers(MEMBER_GROUPS_FOLLOWED)) ? undefined : source.client.source,
       memberLookup: remoteMemberLookup(source),
     }
   return {
     ...shared,
     members: managedMemberPort(db, own, config.members?.managedBy ?? []),
-    groups: createMemberGroupPort(db),
+    groups: createMemberGroupPort(db, { onChange: options.onChange }),
     memberLookup: localMemberLookup(db, config, options.email ?? (() => siteEmail(db, config))),
   }
 }
@@ -812,6 +822,59 @@ export async function newGroup(
   if (!made || made.status === 'duplicate-name' || !made.key)
     throw new MemberAdminError('conflict', `There is already a member group called "${wanted}".`)
   return { key: normaliseUuid(made.key), name: wanted }
+}
+
+export interface MemberGroupRenamed {
+  key: string
+  name: string
+  /** What it was called. */
+  was: string
+  members: number
+  pages: Place[]
+  changed: boolean
+  /** The live site whose own rules go on naming it as it was, if one does. */
+  leftAt: string | null
+}
+
+/**
+ * A group renamed, its members and what names it with it (story 850). A live site that would
+ * leave its own rules behind needs `confirmed`. A dry run says what would change.
+ */
+export async function renameMemberGroup(
+  ports: MemberPorts,
+  name: string,
+  to: string,
+  options: { confirmed?: boolean; dryRun?: boolean } = {},
+  principal?: Principal,
+): Promise<MemberGroupRenamed> {
+  const wanted = to.trim()
+  if (!wanted) throw new MemberAdminError('usage', 'A member group needs a name.')
+  const groups = await groupsOf(ports)
+  const named = name.trim()
+  const group =
+    groups.find((g) => g.name === named) ??
+    groups.find((g) => g.name.toLowerCase() === named.toLowerCase())
+  if (!group) throw new MemberAdminError('not_found', `There is no member group "${named}".`)
+  const taken = () =>
+    new MemberAdminError('conflict', `There is already a member group called "${wanted}".`)
+  if (groups.some((g) => g.key !== group.key && g.name.toLowerCase() === wanted.toLowerCase()))
+    throw taken()
+  const changed = group.name !== wanted
+  const leftAt =
+    changed && group.pages.length > 0 ? ((await ports.renamesLeftAt?.()) ?? null) : null
+  const answer = { ...group, name: wanted, was: group.name, changed, leftAt }
+  if (!changed || options.dryRun) return answer
+  if (leftAt && !options.confirmed)
+    throw new MemberAdminError(
+      'conflict',
+      `The pages naming ${group.name} at ${leftAt} would go on naming it.`,
+      group.pages.map((p) => p.path),
+    )
+  const status = await ports.groups.rename(group.key, wanted, principal)
+  if (status === 'not-found')
+    throw new MemberAdminError('not_found', `There is no member group "${group.name}".`)
+  if (status !== 'ok') throw taken()
+  return answer
 }
 
 /**

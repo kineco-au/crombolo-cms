@@ -25,6 +25,7 @@ import {
   pageAccess,
   removeGroup,
   removeMember,
+  renameMemberGroup,
   sendMemberResetLink,
   setPageAccess,
   showMember,
@@ -204,6 +205,19 @@ export function createMemberRoutes(options: MemberRouteOptions) {
       await audited(principal, request, 'Create', 'MemberGroup', made.key)
       return Response.json(made, { status: 201 })
     }
+    if (method === 'PATCH' && name) {
+      const asked = await body(request)
+      const renamed = await renameMemberGroup(
+        ports,
+        name,
+        text(asked.name) ?? '',
+        { confirmed: asked.confirmed === true, dryRun: asked.dryRun === true },
+        principal,
+      )
+      if (renamed.changed && asked.dryRun !== true)
+        await audited(principal, request, 'Save', 'MemberGroup', renamed.key)
+      return Response.json(renamed)
+    }
     if (method === 'DELETE' && name) {
       const gone = await removeGroup(
         ports,
@@ -324,6 +338,7 @@ export function createMemberRoutes(options: MemberRouteOptions) {
     /** The capabilities these routes add to discovery. */
     capabilities: [
       'members',
+      'member-groups-rename',
       ...(options.operations ? ['public-access'] : []),
       ...(options.operations && options.inWorkspace ? ['public-access-workspaces'] : []),
     ],
