@@ -140,7 +140,7 @@ describe('a workflow as its graph (story 697)', () => {
       name: 'Privacy notice',
       where: 'Home › About',
       cells: [{ says: 'rejected', words: '✕ Rejected', by: 'Kofi Mensah, 11:20' }],
-      rejections: ['Kofi Mensah: “The refund period must say 30 days.”'],
+      rejected: true,
     })
     expect(model.uncovered).toEqual([
       { kind: 'library', key: 'l', name: 'Opening times', where: 'Snippets' },

@@ -76,12 +76,14 @@ export const lossRows = (losses = [], now = new Date(), timeZone = undefined) =>
       undo: loss.undo,
       accepted,
       rejected,
-      note: loss.rejected?.note ?? '',
       asks: accepted || rejected || !loss.accepted,
       acceptedBy: byWords(loss.accepted, now, timeZone),
       rejectedBy: byWords(loss.rejected, now, timeZone),
       was: loss.was ? `Was ${loss.was}` : '',
     }
   })
+
+/** Story 849: something it takes away, as what is said of its rejection names it. */
+export const lossItem = (loss) => ({ kind: 'loss', key: loss.id, name: loss.title })
 
 export const stillToAccept = (n) => (n > 0 ? `${n} still to accept` : '')

@@ -372,7 +372,7 @@ export class CromboloInboxItemElement extends UmbLitElement {
     return html`${this.#head(
       'comment',
       page.name,
-      [placeOf(thread), workspace?.name].filter(Boolean).join(', '),
+      [thread.rejection ? 'Rejected' : placeOf(thread), workspace?.name].filter(Boolean).join(', '),
     )}
       ${thread.comments.map(
         (comment) => html`<article>
@@ -421,7 +421,7 @@ export class CromboloInboxItemElement extends UmbLitElement {
     return html`<footer>
       <uui-button
         look="primary"
-        label="Open page"
+        label=${thread.rejection ? 'Open' : 'Open page'}
         ?disabled=${this._busy}
         @click=${() =>
           commentsState.openThread(thread.id).catch((error) => {

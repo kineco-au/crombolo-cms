@@ -63,11 +63,50 @@ export const listed = (threads, resolved) =>
     .filter((t) => Boolean(t.resolved) === resolved)
     .sort((a, b) => b.comments.at(-1).at.localeCompare(a.comments.at(-1).at))
 
-/** Story 675: whether the panel offers the field that starts the page's own thread. */
-export const startsThread = (threads) => !threads.some((t) => t.property === null)
+/**
+ * Story 849: what heads a thread beside a workspace, where they are of many items: "Our story",
+ * "Our story, Title (en-US)".
+ */
+export const itemPlaceOf = (thread) =>
+  thread.property ? `${thread.item.name}, ${placeOf(thread)}` : thread.item.name
 
-/** Story 675: a page's count of comments in a list: "1 comment", "3 comments". */
-export const commentCount = (n) => `${n} ${n === 1 ? 'comment' : 'comments'}`
+/** Story 675: whether the panel offers the field that starts the page's own thread. */
+export const startsThread = (threads) => !threads.some((t) => t.property === null && !t.rejection)
+
+/** Story 675: a count of comments in a list, and how many are new: "1 comment", "3 comments, 1 new". */
+export const commentCount = (n, fresh = 0) =>
+  `${n} ${n === 1 ? 'comment' : 'comments'}${fresh > 0 ? `, ${fresh} new` : ''}`
+
+/** How a loss's id is kept as its item's key: whole, or cut, with a mark of the rest. */
+const LONGEST_KEY = 255
+const CUT_KEY = 200
+
+/** Whether two items are one; `kind` may be left out, and a loss's key may be its whole id. */
+export const sameItem = (kept, item) => {
+  if (!kept || !item || (item.kind && kept.kind !== item.kind)) return false
+  const key = String(item.key).toLowerCase()
+  const own = String(kept.key).toLowerCase()
+  return own === key || (key.length > LONGEST_KEY && own.startsWith(`${key.slice(0, CUT_KEY)}#`))
+}
+
+/**
+ * Story 849: what is said of an item in a workspace's comments: how many, how many new, the
+ * thread they open at, and whether it is rejected with none, to be asked about.
+ *
+ * @param {any} talk `GET comments/workspace`'s answer
+ * @param {{ kind?: string, key: string }} item
+ */
+export function itemTalk(talk, item) {
+  const threads = (talk?.threads ?? []).filter((t) => sameItem(t.item, item))
+  const comments = threads.flatMap((t) => t.comments)
+  const newest = (some) => some.findLast((t) => t.comments.some((c) => c.unread)) ?? some.at(-1)
+  return {
+    count: comments.length,
+    fresh: comments.filter((c) => c.unread).length,
+    thread: threads.find((t) => t.rejection && !t.resolved) ?? newest(threads),
+    asks: talk?.mayReply === true && (talk.rejected ?? []).some((r) => sameItem(r, item)),
+  }
+}
 
 /** What the mark on a field is called. */
 export const markLabel = (name, count) =>

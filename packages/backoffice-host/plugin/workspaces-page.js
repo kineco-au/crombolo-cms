@@ -12,6 +12,7 @@ import { changedActionRows } from './actions-model.js'
 import { callerOf } from './api.js'
 import { ask } from './ask.js'
 import { undoPublished } from './change-undo.js'
+import './comments-count.js'
 import { UNDO_WORDS, undoneLine } from './change-undo-model.js'
 import { actionButtons } from './dialog-actions.js'
 import { filterPillStyles } from './filter-pills.js'
@@ -669,6 +670,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
         <div class="chips">
           <span class="chip">${count(pages, 'page')}</span>
           ${files > 0 ? html`<span class="chip">${count(files, 'file')}</span>` : nothing}
+          ${change.workspaceKey ? html`<crombolo-workspace-talk .workspaceKey=${change.workspaceKey}></crombolo-workspace-talk>` : nothing}
         </div>
         ${
           sections.length === 0

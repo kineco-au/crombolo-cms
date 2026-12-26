@@ -118,8 +118,8 @@ export function stageLayout(stages) {
 const whereOf = (item) => (item.where ?? []).join(' › ')
 
 /**
- * Each covering workflow's section: its tag, its graph, and its items by stage, with each
- * rejection's note; then what no workflow covers.
+ * Each covering workflow's section: its tag, its graph, and its items by stage; then what no
+ * workflow covers.
  *
  * @param {any} standing the request's `standing`
  * @param {Date} [now]
@@ -160,9 +160,7 @@ export function standingModel(standing, now = new Date(), timeZone = undefined) 
                 .join(', ')
             : '',
         })),
-        rejections: item.cells
-          .filter((cell) => cell.says === 'rejected' && cell.by)
-          .map((cell) => (cell.note ? `${cell.by.name}: “${cell.note}”` : cell.by.name)),
+        rejected: item.cells.some((cell) => cell.says === 'rejected'),
       })),
     }
   })

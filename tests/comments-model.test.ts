@@ -3,6 +3,8 @@ import { describe, expect, test } from 'bun:test'
 import {
   commentCount,
   commentSays,
+  itemPlaceOf,
+  itemTalk,
   listed,
   markLabel,
   mentionAt,
@@ -93,4 +95,39 @@ test('story 675: the page’s own thread is answered, and a list counts each pag
   expect(startsThread([thread('b', '2026-01-01', { resolved: {} })])).toBe(false)
   expect(commentCount(1)).toBe('1 comment')
   expect(commentCount(3)).toBe('3 comments')
+})
+
+test('an item’s comments in a workspace: how many, how many new, and where they open', () => {
+  const said = (id: string, unread = false) => ({ id, at: '2026-01-01', unread })
+  const story = { kind: 'page', key: 'aa', name: 'Our story' }
+  const long = `property-retired:${'x'.repeat(300)}`
+  const loss = { kind: 'loss', key: `${long.slice(0, 200)}#abc`, name: 'Subtitle removed' }
+  const title = { alias: 'title', name: 'Title' }
+  const talk = {
+    mayReply: true,
+    threads: [
+      { id: 'r', item: story, rejection: true, resolved: null, comments: [said('1')] },
+      {
+        ...{ id: 't', item: story, rejection: false, resolved: null, property: title },
+        ...{ culture: 'en-US', comments: [said('2'), said('3', true)] },
+      },
+      { id: 'l', item: loss, rejection: true, resolved: {}, comments: [said('4')] },
+    ],
+    rejected: [{ kind: 'media', key: 'BB', name: 'Beach' }],
+  }
+  expect(itemTalk(talk, { key: 'AA' })).toMatchObject({ count: 3, fresh: 1, thread: { id: 'r' } })
+  expect(itemTalk(talk, { kind: 'loss', key: long })).toMatchObject({
+    count: 1,
+    thread: { id: 'l' },
+    asks: false,
+  })
+  // Rejected with nothing said: asked about, by whoever may write here.
+  expect(itemTalk(talk, { kind: 'media', key: 'bb' })).toMatchObject({ count: 0, asks: true })
+  expect(itemTalk({ ...talk, mayReply: false }, { key: 'bb' }).asks).toBe(false)
+  expect(itemTalk(undefined, { key: 'aa' })).toMatchObject({ count: 0, asks: false })
+  expect(commentCount(2, 1)).toBe('2 comments, 1 new')
+  expect(itemPlaceOf(talk.threads[0])).toBe('Our story')
+  expect(itemPlaceOf(talk.threads[1])).toBe('Our story, Title (en-US)')
+  // A rejection is not the page's own thread, which can still be started.
+  expect(startsThread([{ ...thread('a', '2026-01-01'), rejection: true }])).toBe(true)
 })

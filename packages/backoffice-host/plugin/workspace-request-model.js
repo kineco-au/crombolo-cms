@@ -332,7 +332,7 @@ export const MARK_TAGS = {
 
 /**
  * Story 666: what each item was marked, carried back to whoever works in it: one row an
- * item, rejected where any stage rejected it, with the notes that say why; rejected first.
+ * item, rejected where any stage rejected it; rejected first.
  */
 export function markedRows(marks = []) {
   const by = new Map()
@@ -343,19 +343,14 @@ export function markedRows(marks = []) {
       key: m.item.key,
       name: m.item.name,
       rejected: false,
-      notes: [],
     }
-    if (m.mark === 'rejected') {
-      held.rejected = true
-      if (m.note && !held.notes.includes(m.note)) held.notes.push(m.note)
-    }
+    if (m.mark === 'rejected') held.rejected = true
     by.set(id, held)
   }
   return [...by.values()]
     .sort((a, b) => Number(b.rejected) - Number(a.rejected))
-    .map(({ notes, ...row }) => ({
+    .map((row) => ({
       ...row,
-      note: notes.join(' '),
       tag: row.rejected ? MARK_TAGS.rejected : MARK_TAGS.accepted,
     }))
 }

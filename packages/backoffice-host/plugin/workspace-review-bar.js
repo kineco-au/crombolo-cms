@@ -2,14 +2,17 @@
  * Story 667, at the top of an item's screen (`crombolo-screen-banner`):
  *
  * - `crombolo-review-bar`, for an approver looking round a workspace waiting on them: the
- *   item's workflow and the tally, Accept, Reject and *Next*, a Note on a rejection, and
+ *   item's workflow and the tally, Accept, Reject and *Next*, its count of comments, and
  *   *Back to the request*; an item of another workflow shows that workflow's state. Its
  *   marks are the request's own (`approvals/workspace/{key}/mark`).
  * - `crombolo-rejected-line`, for whoever works in it: a rejected item's mark, who made it in
- *   which workflow and when, the note, *Changed since*, and *Undo change*.
+ *   which workflow and when, its count of comments or *Comment* (story 849), *Changed since*,
+ *   and *Undo change*.
  */
 import { css, html, LitElement, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { base as backOffice } from './api.js'
+import { TalkController, talkLink, talkStyles } from './comments-count.js'
+import { commentsState } from './comments-state.js'
 import { inboxHref } from './inbox-model.js'
 import { markWorkspaceItem, workspaceRequestInFull } from './workflow-client.js'
 import { switchWorkspace } from './workspace-choosing.js'
@@ -91,6 +94,7 @@ export class CromboloReviewBarElement extends LitElement {
     super()
     this._busy = false
     this._said = ''
+    new TalkController(this, () => (this._bar?.mine ? held.workspace : undefined))
   }
 
   connectedCallback() {
@@ -113,7 +117,7 @@ export class CromboloReviewBarElement extends LitElement {
     this._bar = bar
   }
 
-  async #mark(mark, note = this._bar?.note ?? '') {
+  async #mark(mark) {
     const bar = this._bar
     if (!bar?.mine || !held.request) return
     this._busy = true
@@ -122,7 +126,6 @@ export class CromboloReviewBarElement extends LitElement {
       item: bar.key,
       mark,
       workflow: bar.workflow.alias,
-      ...(mark === 'rejected' ? { note } : {}),
     })
     this._busy = false
     if (!answer.ok) {
@@ -132,6 +135,15 @@ export class CromboloReviewBarElement extends LitElement {
     held = { ...held, full: answer }
     for (const listener of listeners) listener()
     tellWorkspacesChanged()
+    if (mark === 'rejected') await commentsState.rejected(this.#item(bar))
+    else {
+      if (commentsState.draft?.item) commentsState.cancel()
+      await commentsState.load()
+    }
+  }
+
+  #item(bar) {
+    return { kind: bar.kind, key: bar.key, name: bar.name }
   }
 
   render() {
@@ -169,29 +181,19 @@ export class CromboloReviewBarElement extends LitElement {
               ? html`<uui-tag look="secondary" color=${bar.state.color ?? 'default'}>${bar.state.says}</uui-tag>`
               : nothing
         }
+        ${bar.mine ? talkLink(this.#item(bar)) : nothing}
         <span class="end">
           ${next ? html`<uui-button look="secondary" label=${`${M.next} ›`} href=${`${backOffice()}/${next}`}></uui-button>` : nothing}
           <uui-button look="secondary" label=${M.back} @click=${() => backToRequest(held.request)}></uui-button>
         </span>
       </div>
-      ${
-        bar.mine && bar.rejected
-          ? html`<label class="note">
-              ${REVIEW_WORDS.note}
-              <input
-                type="text"
-                .value=${bar.note}
-                ?disabled=${this._busy}
-                @change=${(event) => this.#mark('rejected', event.currentTarget.value)}
-              />
-            </label>`
-          : nothing
-      }
       ${this._said ? html`<p class="said" role="alert">${this._said}</p>` : nothing}
     </section>`
   }
 
-  static styles = css`
+  static styles = [
+    talkStyles,
+    css`
     :host {
       display: block;
     }
@@ -228,26 +230,12 @@ export class CromboloReviewBarElement extends LitElement {
     .end {
       margin-left: auto;
     }
-    .note {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-      font-weight: 700;
-      max-width: 480px;
-    }
-    .note input {
-      min-height: 36px;
-      padding: 0 10px;
-      border: 1px solid var(--uui-color-border-standalone);
-      border-radius: var(--uui-border-radius);
-      font: inherit;
-      font-weight: 400;
-    }
     .said {
       margin: 0;
       color: var(--uui-color-danger);
     }
-  `
+  `,
+  ]
 }
 
 if (!customElements.get('crombolo-review-bar'))
@@ -267,6 +255,7 @@ export class CromboloRejectedLineElement extends LitElement {
   constructor() {
     super()
     this._said = ''
+    new TalkController(this, () => (this._found ? this.#workspace?.key : undefined))
   }
 
   connectedCallback() {
@@ -314,14 +303,16 @@ export class CromboloRejectedLineElement extends LitElement {
         <uui-tag color="danger">${found.tag}</uui-tag>
         <span>${found.line}</span>
         ${found.since ? html`<uui-tag look="secondary">${M.changedSince}</uui-tag>` : nothing}
+        ${talkLink({ kind: found.kind, key: found.key, name: found.name })}
         <uui-button class="end" look="outline" compact label=${UNDO_LABEL} ?disabled=${this._readOnly} @click=${() => this.#undo()}></uui-button>
       </span>
-      ${found.note ? html`<p>${found.note}</p>` : nothing}
       ${this._said ? html`<p class="said" role="alert">${this._said}</p>` : nothing}
     </section>`
   }
 
-  static styles = css`
+  static styles = [
+    talkStyles,
+    css`
     :host {
       display: block;
     }
@@ -349,7 +340,8 @@ export class CromboloRejectedLineElement extends LitElement {
     .said {
       color: var(--uui-color-danger);
     }
-  `
+  `,
+  ]
 }
 
 if (!customElements.get('crombolo-rejected-line'))

@@ -125,10 +125,9 @@ describe('the Changes list once sent back', () => {
       mark: 'rejected',
       tag: 'Rejected',
       line: 'Jonas Berg, Editorial review, today 11:20',
-      note: 'Keep it up.',
       since: false,
     })
-    expect(markBox(rows[2], now, 'UTC')).toMatchObject({ tag: 'Accepted', note: '' })
+    expect(markBox(rows[2], now, 'UTC')).toMatchObject({ tag: 'Accepted' })
     expect(markBox(rows[4], now, 'UTC')).toMatchObject({
       mark: null,
       tag: 'Not marked',
@@ -146,7 +145,6 @@ describe('a rejected page', () => {
       name: 'Christmas menu',
       tag: 'Rejected',
       line: 'Jonas Berg, Editorial review, today 11:20',
-      note: 'Keep it up.',
       since: false,
     })
     expect(rejectionOf(review, 'bb', now, 'UTC')?.since).toBe(true)
@@ -204,16 +202,16 @@ describe('reviewing inside the workspace', () => {
   test('the tally over the items one decides', () => {
     expect(markedTally(full.groups[0]?.items ?? [])).toBe('2 of 4 marked, 1 rejected')
   })
-  test('a page of one’s own workflow: its mark, its note, and the next', () => {
+  test('a page of one’s own workflow: its mark, and the next', () => {
     expect(reviewBar(full, 'BB')).toEqual({
       mine: true,
       name: 'Christmas menu',
       key: 'bb',
+      kind: 'page',
       workflow: legal,
       tally: '2 of 4 marked, 1 rejected',
       accepted: false,
       rejected: true,
-      note: 'Keep it up.',
       since: '',
       next: { kind: 'page', key: 'cc' },
     })

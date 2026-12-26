@@ -3,13 +3,14 @@
  * when and their note, *Look round its site*, each covering workflow with its stage and
  * state, the changes grouped under each with what happens to them and *Compare*, Accept and
  * Reject on the items of a workflow the reader decides, and Approve or Send back for the
- * whole of it. Any rejection holds Approve back, as the server does. The words and what is
+ * whole of it. Story 849: Reject opens the Comments panel at the item, where why is said; each
+ * item shows its count of comments. Any rejection holds Approve back, as the server does. The words and what is
  * shown come from `workspace-review-model.js`. Says `crombolo-decided` once decided.
  */
 import { css, html, LitElement, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { base as backOffice } from './api.js'
-import { commentCount } from './comments-model.js'
-import { commentsApi, commentsState } from './comments-state.js'
+import { TalkController, talkLink, talkStyles } from './comments-count.js'
+import { commentsState } from './comments-state.js'
 import {
   decideWorkspace,
   losingInRequest,
@@ -19,6 +20,7 @@ import {
 import { switchWorkspace } from './workspace-choosing.js'
 import { tabWorkspace, workspacesApi } from './workspace-client.js'
 import './workspace-losing-pages.js'
+import { lossItem } from './workspace-losses-model.js'
 import { itemPath, MARKED_WORDS } from './workspace-marked.js'
 import {
   closedHere,
@@ -30,6 +32,10 @@ import {
 } from './workspace-review-model.js'
 import { cardStyles } from './workspace-update.js'
 
+/** A row, or something to accept, as what is said of it names it. */
+const itemIn = (row) =>
+  row.kind ? { kind: row.kind, key: row.key, name: row.name } : lossItem(row)
+
 export class CromboloWorkspaceReview extends LitElement {
   static properties = {
     requestKey: { attribute: false },
@@ -39,7 +45,6 @@ export class CromboloWorkspaceReview extends LitElement {
     _hold: { state: true },
     _open: { state: true },
     _diffs: { state: true },
-    _talk: { state: true },
   }
 
   #key
@@ -52,7 +57,7 @@ export class CromboloWorkspaceReview extends LitElement {
     this._hold = false
     this._open = new Set()
     this._diffs = new Map()
-    this._talk = {}
+    new TalkController(this, () => this._full?.workspace.key)
   }
 
   willUpdate(changed) {
@@ -72,40 +77,29 @@ export class CromboloWorkspaceReview extends LitElement {
     const answer = await workspaceRequestInFull(key)
     if (key !== this.#key) return
     if (!answer.ok) this._said = answer.message ?? 'This request could not be read.'
-    else {
-      this._full = answer
-      this.#readTalk(answer.workspace.key)
-    }
-  }
-
-  /** Story 675: each page's count of comments, read once for the whole request. */
-  async #readTalk(workspace) {
-    const found = await commentsApi('GET', '/counts', undefined, workspace).catch(() => undefined)
-    if (this._full?.workspace.key === workspace) this._talk = found?.pages ?? {}
-  }
-
-  async #openTalk(row) {
-    this._said = ''
-    try {
-      await commentsState.openPage(row.key, this._full.workspace.key)
-    } catch (error) {
-      this._said = error.message
-    }
+    else this._full = answer
   }
 
   /** An item marked in its workflow, or something to accept, in every one the reader decides. */
-  async #mark(group, row, mark, note = row.note) {
+  async #mark(group, row, mark) {
     this._busy = true
     this._said = ''
     const answer = await markWorkspaceItem(this.#key, {
       item: group ? row.key : row.id,
       mark,
       ...(group ? { workflow: group.workflow.alias } : {}),
-      ...(mark === 'rejected' ? { note } : {}),
     })
     this._busy = false
-    if (answer.ok) this._full = answer
-    else this._said = answer.message ?? 'That did not work.'
+    if (!answer.ok) {
+      this._said = answer.message ?? 'That did not work.'
+      return
+    }
+    this._full = answer
+    if (mark === 'rejected') await commentsState.rejected(itemIn(row))
+    else {
+      commentsState.cancel()
+      await commentsState.load()
+    }
   }
 
   async #decide(verb, said) {
@@ -159,18 +153,6 @@ export class CromboloWorkspaceReview extends LitElement {
     }
   }
 
-  #noteOf(group, row) {
-    return html`<label class="note">
-      ${W.note}
-      <input
-        type="text"
-        .value=${row.note}
-        ?disabled=${this._busy}
-        @change=${(event) => this.#mark(group, row, 'rejected', event.currentTarget.value)}
-      />
-    </label>`
-  }
-
   #marks(group, row, name, asks = true) {
     const press = (mark, label, on) => html`<button
       type="button"
@@ -198,7 +180,6 @@ export class CromboloWorkspaceReview extends LitElement {
               <span class="name">
                 <strong>${row.title}</strong>
                 <crombolo-losing-pages .loss=${row} .read=${losingInRequest(this.#key)}></crombolo-losing-pages>
-                ${mine && row.rejected ? this.#noteOf(undefined, row) : nothing}
               </span>
               ${row.was ? html`<uui-tag look="secondary" color="warning">${row.was}</uui-tag>` : nothing}
               ${
@@ -208,6 +189,7 @@ export class CromboloWorkspaceReview extends LitElement {
                     ? html`<span class="hint">Accepted by ${row.acceptedBy}</span>`
                     : nothing
               }
+              ${talkLink(itemIn(row))}
               ${mine ? this.#marks(undefined, row, row.title, row.asks) : nothing}
             </div>
           </li>`,
@@ -229,16 +211,9 @@ export class CromboloWorkspaceReview extends LitElement {
               ? html`<span class="since"><uui-tag look="secondary">${row.since}</uui-tag><uui-tag look="secondary">${MARKED_WORDS.changedSince}</uui-tag></span>`
               : nothing
           }
-          ${row.rejected ? this.#noteOf(group, row) : nothing}
         </span>
         <span class="what">${row.what}</span>
-        ${
-          this._talk[row.key]
-            ? html`<button type="button" class="link talk" @click=${() => this.#openTalk(row)}>
-                ${commentCount(this._talk[row.key])}
-              </button>`
-            : nothing
-        }
+        ${talkLink(itemIn(row))}
         <button type="button" class="link" aria-expanded=${open ? 'true' : 'false'} @click=${() => this.#compare(row)}>
           ${W.compare}
         </button>
@@ -364,6 +339,7 @@ export class CromboloWorkspaceReview extends LitElement {
 
   static styles = [
     cardStyles,
+    talkStyles,
     css`
       :host {
         display: flex;
@@ -465,22 +441,6 @@ export class CromboloWorkspaceReview extends LitElement {
       }
       .what {
         flex: 0 0 100px;
-      }
-      .note {
-        display: flex;
-        flex-direction: column;
-        gap: var(--uui-size-space-1);
-        margin-top: var(--uui-size-space-2);
-      }
-      .note input {
-        min-height: 44px;
-        box-sizing: border-box;
-        padding: 0 var(--uui-size-space-3);
-        border: 1px solid var(--uui-color-border-standalone, var(--uui-color-border));
-        border-radius: var(--uui-border-radius);
-        background: var(--uui-color-surface);
-        color: inherit;
-        font: inherit;
       }
       .marks {
         display: flex;

@@ -399,6 +399,7 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
                     (thread) => html`<li class="thread">
                       <span class="on">
                         <strong>${thread.property ? placeOf(thread) : 'Page'}</strong>
+                        ${thread.rejection ? html`<uui-tag look="secondary" color="danger">Rejected</uui-tag>` : nothing}
                         ${thread.resolved ? html`<uui-tag look="secondary">Resolved</uui-tag>` : nothing}
                       </span>
                       ${thread.comments.map(

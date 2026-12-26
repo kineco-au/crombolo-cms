@@ -233,12 +233,7 @@ describe('story 666: a workspace’s request in the Inbox', () => {
     expect(shown.blockedSays).toBe('1 rejected: the whole workspace goes back')
     expect(shown.groups[0]?.tally).toBe('1 of 3 accepted, 1 rejected')
     const [a, b, c] = shown.groups[0]?.items ?? []
-    expect([a?.accepted, b?.accepted, c?.rejected, c?.note]).toEqual([
-      true,
-      false,
-      true,
-      'Keep it up until 6 January.',
-    ])
+    expect([a?.accepted, b?.accepted, c?.rejected]).toEqual([true, false, true])
     expect(blockedWords(2)).toBe('2 rejected: the whole workspace goes back')
     expect(tallyOf([])).toBe('0 of 0 accepted')
   })
@@ -259,7 +254,7 @@ describe('story 666: a workspace’s request in the Inbox', () => {
     expect(reviewModel(watcher, now, 'UTC')).toMatchObject({ mayApprove: false })
   })
 
-  test('sent back, the marks go with it: rejected first, each with why', () => {
+  test('sent back, the marks go with it: rejected first', () => {
     const mark = (key: string, name: string, kind: string, note: string | null = null) => ({
       workflow: { alias: 'ed', name: 'Editorial review' },
       stage: { alias: 'editor', name: 'Editor' },
@@ -273,9 +268,9 @@ describe('story 666: a workspace’s request in the Inbox', () => {
       mark('a', 'Summer opening hours', 'accepted'),
       mark('c', 'Christmas menu', 'rejected', 'Keep it up until 6 January.'),
     ])
-    expect(rows.map((r) => [r.name, r.note, r.tag.says])).toEqual([
-      ['Christmas menu', 'Keep it up until 6 January.', 'Rejected'],
-      ['Summer opening hours', '', 'Accepted'],
+    expect(rows.map((r) => [r.name, r.tag.says])).toEqual([
+      ['Christmas menu', 'Rejected'],
+      ['Summer opening hours', 'Accepted'],
     ])
     const back = requestModel(
       {

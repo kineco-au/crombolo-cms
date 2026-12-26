@@ -114,8 +114,8 @@ export const filterPills = (rows, chosen = '') =>
   }))
 
 /**
- * The box above a chosen change: its mark, who made it in which workflow and when, the note
- * of a rejection, and *Changed since*; for one not marked, its workflow.
+ * The box above a chosen change: its mark, who made it in which workflow and when, and
+ * *Changed since*; for one not marked, its workflow.
  *
  * @param {any} row
  * @param {Date} [now]
@@ -128,14 +128,12 @@ export function markBox(row, now = new Date(), timeZone = undefined) {
       mark: null,
       tag: MARKED_WORDS.notMarked,
       line: row.workflow || MARKED_WORDS.noWorkflow,
-      note: '',
       since: false,
     }
   return {
     mark: row.mark,
     tag: row.mark === 'rejected' ? MARKED_WORDS.rejected : MARKED_WORDS.accepted,
     line: byLine(row.review, now, timeZone),
-    note: row.mark === 'rejected' ? (row.review?.note ?? '') : '',
     since: row.since,
   }
 }
@@ -158,7 +156,6 @@ export function rejectionOf(review, unique, now = new Date(), timeZone = undefin
     name: item.name,
     tag: MARKED_WORDS.rejected,
     line: byLine(item.mark, now, timeZone),
-    note: item.mark.note ?? '',
     since: item.mark.changedSince === true,
   }
 }
@@ -210,11 +207,11 @@ export function reviewBar(full, unique) {
       mine: true,
       name: item.name,
       key: item.key,
+      kind: item.kind,
       workflow: group.workflow,
       tally,
       accepted: standing === 'accepted',
       rejected: standing === 'rejected',
-      note: standing === 'rejected' ? (mark.note ?? '') : '',
       since: mark?.changedSince === true ? markWord(mark.mark) : '',
       next,
     }

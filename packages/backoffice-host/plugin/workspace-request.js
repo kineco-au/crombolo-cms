@@ -10,6 +10,7 @@ import { css, html, nothing, svg } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { base as backOffice } from './api.js'
 import { ask } from './ask.js'
+import { hasTalk, TalkController, talkLink, talkStyles } from './comments-count.js'
 import { actionButtons, actionElement } from './dialog-actions.js'
 import { useDialogStyles } from './dialog-styles.js'
 import { changeApproved } from './workspace-approved.js'
@@ -19,7 +20,7 @@ import { GO_LIVE_WORDS } from './workspace-go-live-model.js'
 import './callout.js'
 import { LIVE_WORDS } from './workspace-bar-model.js'
 import { colourOf, tabWorkspace, workspacesApi } from './workspace-client.js'
-import { LOSS_WORDS, lossRows } from './workspace-losses-model.js'
+import { LOSS_WORDS, lossItem, lossRows } from './workspace-losses-model.js'
 import './workspace-losing-pages.js'
 import { readMarks } from './workspace-marks.js'
 import {
@@ -280,6 +281,7 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
     this._said = ''
     this._busy = false
     this._loaded = false
+    new TalkController(this, () => this.workspace?.key)
   }
 
   connectedCallback() {
@@ -646,7 +648,7 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
 
   /**
    * Story 697: each workflow's stages as its graph, and its items by stage with each mark;
-   * a rejected item's note, and once sent back, *Undo change*; then what no workflow covers.
+   * each item's count of comments, and once sent back, a rejected one's *Undo change*; then what no workflow covers.
    */
   #standing(standing, back) {
     const { sections, uncovered } = standingModel(standing)
@@ -702,22 +704,7 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
                                 </td>`,
                             )}
                           </tr>
-                          ${
-                            row.rejections.length > 0
-                              ? html`<tr class="rejection">
-                                  <td colspan=${section.columns.length + 1}>
-                                    <div class="rejected">
-                                      ${row.rejections.map((said) => html`<span>${said}</span>`)}
-                                      ${
-                                        back && (row.kind === 'page' || row.kind === 'media')
-                                          ? html`<uui-button look="outline" compact label=${UNDO_LABEL} @click=${() => this.#undo(row)}></uui-button>`
-                                          : nothing
-                                      }
-                                    </div>
-                                  </td>
-                                </tr>`
-                              : nothing
-                          }`,
+                          ${this.#rejection(row, back, section.columns.length + 1)}`,
                     )}
                   </tbody>
                 </table></div>`
@@ -742,6 +729,21 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
     }`
   }
 
+  /** What is said of an item under its row, with *Undo change* where it was rejected and sent back. */
+  #rejection(row, back, columns) {
+    const talk = talkLink(row)
+    const undo = back && row.rejected && (row.kind === 'page' || row.kind === 'media')
+    if (talk === nothing && !undo) return nothing
+    return html`<tr class="rejection">
+      <td colspan=${columns}>
+        <div class=${row.rejected ? 'talk-row rejected' : 'talk-row'}>
+          ${talk}
+          ${undo ? html`<uui-button look="outline" compact label=${UNDO_LABEL} @click=${() => this.#undo(row)}></uui-button>` : nothing}
+        </div>
+      </td>
+    </tr>`
+  }
+
   /** Story 842: what it takes away, who accepted or rejected each, and once sent back, *Undo change*. */
   #taken(losses, back) {
     if (losses.length === 0) return nothing
@@ -760,10 +762,10 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
             <span class="name">
               <strong>${loss.title}</strong>
               <crombolo-losing-pages .loss=${loss} .read=${read}></crombolo-losing-pages>
-              ${loss.rejectedBy && loss.note ? html`<span>${loss.note}</span>` : nothing}
             </span>
             <span class="said-of">
-              ${by ? html`<span class="hint">${by}</span>` : nothing}
+              ${talkLink(lossItem(loss))}
+              ${by && !(loss.rejectedBy && hasTalk(lossItem(loss))) ? html`<span class="hint">${by}</span>` : nothing}
               <uui-tag look="secondary" color=${tag.color}>${tag.says}</uui-tag>
               ${
                 back && loss.rejectedBy && loss.undo
@@ -799,7 +801,8 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
                 ${shown.marked.map(
                   (row) =>
                     html`<li class="row">
-                      <span class="name"><strong>${row.name}</strong>${row.note ? html`<span>${row.note}</span>` : nothing}</span>
+                      <span class="name"><strong>${row.name}</strong></span>
+                      ${talkLink(row)}
                       <uui-tag look="secondary" color=${row.tag.color}>${row.tag.says}</uui-tag>
                       ${
                         row.rejected && (row.kind === 'page' || row.kind === 'media')
@@ -831,6 +834,7 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
 
   static styles = [
     readOnlyBannerStyles,
+    talkStyles,
     css`
       :host {
         display: block;
@@ -1087,11 +1091,13 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
         border-top: 0;
         padding-top: 0;
       }
-      .rejected {
+      .talk-row {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
         gap: var(--uui-size-space-2) var(--uui-size-space-4);
+      }
+      .rejected {
         padding: var(--uui-size-space-2) var(--uui-size-space-3);
         border-radius: var(--uui-border-radius);
         background: color-mix(in srgb, var(--uui-color-danger) 8%, var(--uui-color-surface));

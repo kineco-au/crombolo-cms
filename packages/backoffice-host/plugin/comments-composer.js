@@ -13,6 +13,8 @@ class CromboloCommentComposerElement extends UmbElementMixin(LitElement) {
     action: { type: String },
     text: { type: String },
     mentions: { attribute: false },
+    /** The item it is on, where it is not the page open: `{ kind, key }`, and whether its rejection. */
+    about: { attribute: false },
     cancellable: { type: Boolean },
     focused: { type: Boolean },
     _people: { state: true },
@@ -49,9 +51,16 @@ class CromboloCommentComposerElement extends UmbElementMixin(LitElement) {
       this._people = []
       return
     }
+    const asks = new URLSearchParams({ q: at.query })
+    if (this.about?.rejection) {
+      asks.set('item', this.about.key)
+      if (this.about.kind) asks.set('kind', this.about.kind)
+    } else asks.set('page', commentsState.page?.key ?? this.about?.key ?? '')
     const found = await commentsApi(
       'GET',
-      `/people?page=${encodeURIComponent(commentsState.page?.key ?? '')}&q=${encodeURIComponent(at.query)}`,
+      `/people?${asks}`,
+      undefined,
+      this.about ? commentsState.workspace?.key : undefined,
     ).catch(() => undefined)
     if (asked !== this.#asked) return
     this._people = found?.items ?? []

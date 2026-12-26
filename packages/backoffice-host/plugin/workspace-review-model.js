@@ -38,7 +38,7 @@ export function tallyOf(items) {
 /**
  * @typedef {{ says: string, color?: string }} ReviewTag
  * @typedef {{ key: string, name: string, detail: string, mine: boolean, tag: ReviewTag }} ReviewCard
- * @typedef {{ key: string, kind: string, name: string, where: string, what: string, mine: boolean, accepted: boolean, rejected: boolean, note: string, since: string }} ReviewRow
+ * @typedef {{ key: string, kind: string, name: string, where: string, what: string, mine: boolean, accepted: boolean, rejected: boolean, since: string }} ReviewRow
  * @typedef {{ key: string, workflow: { alias: string, name: string }, name: string, mine: boolean, tally: string, tag?: ReviewTag, items: ReviewRow[] }} ReviewGroup
  */
 
@@ -59,7 +59,6 @@ const rowOf = (item, mine) => {
     mine,
     accepted: mark?.mark === 'accepted',
     rejected: mark?.mark === 'rejected',
-    note: mark?.note ?? '',
   }
 }
 
