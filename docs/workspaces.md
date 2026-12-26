@@ -1911,7 +1911,8 @@ needs no prompt: the change goes to Main as a publish, by that person.
 
 `POST <backoffice>/crombolo/api/publishing/{action}`, and `publishing/{action}` on the remote
 protocol, with `save-draft`, `publish`, `schedule`, `unpublish`, `bring-back` or `workspace` (`publishing.ts`, beside
-the workspace routes). The command line's `--to-main` and `@crombolo/crombolo/publishing` use it.
+the workspace routes). The command line's `--to-main` and `@crombolo/crombolo/publishing` use it. On the remote
+protocol CI is refused each but `workspace` (story `831`).
 
 - **The route is the site's.** In the caller's workspace (`Crombolo-Workspace`, or `into` on a
   draft) the work is done there, but for `publish`, which is refused (story `793`). In Main a workflow covers, it waits in a workspace named after the

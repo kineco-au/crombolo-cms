@@ -823,7 +823,7 @@ are `[[property, value], …]` in the command line's shorthand, `cultures` and `
   away may not: look first. A slow one may go 30 seconds without sending anything, and goes on at
   the site if its connection closes.
 - **`--to-main` and a page's `--dry-run`** ask `publishing/{action}`, the request the back office
-  uses, with the page's key from `content-items/{page}`.
+  uses, with the page's key from `content-items/{page}`. CI is refused each but `workspace`.
 - `crombolo-without-approval`, with its reason, and `crombolo-accept: scheduled` do as elsewhere. A
   locked site refuses every change. Each change is in the audit log as the person's.
 - **Errors:** 400 `usage`; 403 `needs-section`, `needs-person`, or `access-level` below `content`;

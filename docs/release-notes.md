@@ -285,6 +285,8 @@ Tried beside 0.113.1.
     refused as not theirs to change (8). Someone whose groups have no start folder for pages reaches none: give the group one.
   - `content sort`, `content block` and `content blueprint new` need *Pages*, and `content menu` *Library*.
     `recycle-bin empty` needs a start folder at the top of what it empties.
+  - A CI job could save, publish or take down a page of a hosted site by sending `publishing/{action}` itself, though no
+    command did. It is now refused. A pipeline still publishes a workspace.
   - `--dry-run` publishes nothing of a Library item. `content publish library:/… --dry-run` used to publish it.
   - `media delete` and `recycle-bin empty` say when a media item could not be deleted, and exit with 8. They said it was.
   - A workspace that `--workspace` names and nobody has opened is opened only by a change that passes its checks. A refused

@@ -85,6 +85,13 @@ export function createWorkspaceRoutes(options: WorkspaceRouteOptions) {
       const publishing = options.workspaces()?.publishing
       if (!publishing || !action) return undefined
       if (!options.atLeast('content')) return options.notAtLevel('content', 'publishing')
+      // A workspace is a deploy's to publish; a page is a person's.
+      if (principal.ci && action !== 'workspace')
+        return options.problem(403, {
+          code: 'needs-person',
+          title: 'Changing content needs a person',
+          detail: 'Sign in as yourself: CI cannot do this.',
+        })
       return publishing(request, principal, action, {
         ipAddress: null,
         forwardedFor: null,

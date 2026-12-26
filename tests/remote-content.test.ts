@@ -182,6 +182,37 @@ describe(`who may change content on a hosted site (${dialectUnderTest})`, () => 
     expect((await site.ask('GET', 'content-blueprints', undefined, job)).status).toBe(200)
   })
 
+  test('the request `--to-main` makes is refused to the same people', async () => {
+    const site = await hosted()
+    const { news } = await filled(site)
+    const made = async (path: string) =>
+      (
+        (await (await site.ask('POST', 'content-changes/new', { ...PAGE, path })).json()) as {
+          key: string
+        }
+      ).key
+    const key = await made('/Straight')
+    const before = (await site.audit()).length
+    const job = await site.ci('main')
+    for (const action of ['save-draft', 'publish', 'schedule', 'unpublish', 'bring-back'])
+      for (const dryRun of [true, false])
+        expect(
+          await said(await site.ask('POST', `publishing/${action}`, { page: key, dryRun }, job)),
+          action,
+        ).toMatchObject({ status: 403, code: 'needs-person' })
+    for (const who of [
+      await site.person('members', { sections: ['member'] }),
+      await site.person('newsroom', { start: { document: news } }),
+    ])
+      for (const action of ['save-draft', 'publish', 'unpublish']) {
+        const answer = await site.ask('POST', `publishing/${action}`, { page: key }, who)
+        const told = await answer.text()
+        expect(told, action).not.toContain('"done"')
+        expect(told, action).not.toContain('Straight')
+      }
+    expect(await since(site, before)).toEqual([])
+  })
+
   test('a site that takes only pulls is read, and changed by none of them', async () => {
     const site = await hosted({}, { access: 'read' })
     for (const [path, answer] of await each(site, site.token)) {
