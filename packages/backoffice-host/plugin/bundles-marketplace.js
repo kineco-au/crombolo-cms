@@ -256,7 +256,8 @@ export default class CromboloBundlesMarketplaceElement extends UmbLitElement {
   }
 
   #contentChoice(item) {
-    if (!item.carries?.content || this.#installed(item) || !this._installs) return nothing
+    if (!item.carries?.content || this.#installed(item) || !this._installs || !item.installable)
+      return nothing
     if (underWay(this.#job(item))) return nothing
     if (!this._appliesContent)
       return html`<p class="meta">Its content is added separately on this site.</p>`
@@ -366,14 +367,15 @@ export default class CromboloBundlesMarketplaceElement extends UmbLitElement {
         }`
     const asking = this._consenting === item.name || this._reviewing === item.name
     const failed = job && !asking ? jobBox(job) : nothing
-    if (installed && (installed === item.version || !this._installs || !this._isAdmin || !asking))
+    if (installed && (!item.updates || !this._installs || !this._isAdmin || !asking))
       return html`${this.#installedTag(installed)}
         ${failed}
         ${
-          installed !== item.version && this._installs && this._isAdmin
+          item.updates && this._installs && this._isAdmin
             ? this.#requestButton(item, 'secondary', `Upgrade to ${item.version}`)
             : nothing
         }`
+    if (!item.installable) return failed
     if (!this._installs)
       return this._elsewhere
         ? html`<p class="meta">${this.#elsewhereLink() || this._elsewhere.message}</p>`
@@ -452,6 +454,11 @@ export default class CromboloBundlesMarketplaceElement extends UmbLitElement {
                           : nothing
                       }
                     </p>
+                    ${
+                      item.newer
+                        ? html`<p class="meta">${item.newer.version} needs Crombolo ${item.newer.needs}.</p>`
+                        : nothing
+                    }
                     ${this.#contentChoice(item)}
                     ${this.#actions(item)}
                   </uui-box>
