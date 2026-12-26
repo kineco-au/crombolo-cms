@@ -773,6 +773,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `840` | Undo says what it can't put back, and keeps a new page as a draft (0.114.0) | should | M | done | 833 |
 | `841` | A tab goes back to Main when its workspace has gone (0.114.0) | should | S | done | — |
 | `851` | A page's history says no draft in a workspace (0.114.0) | could | S | done | 714, 793 |
+| `861` | A language a workspace removes is said before it is published (0.116.0) | must | S | done | — |
 
 
 ### Epic T — Types and templates

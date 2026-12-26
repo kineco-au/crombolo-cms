@@ -312,7 +312,6 @@ it.
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `715` | A page opened as it was at a version in its history | should | M | backlog | 368, 592, 714 |
 | `835` | The code a workspace needs goes in as it is published | should | XL | ready | — |
-| `861` | A language a workspace removes is said before it is published (0.116.0) | must | S | in progress | — |
 | `866` | A picture that is only in a workspace is shown on its Details (0.116.0) | should | S | ready | — |
 | `867` | The History tab in a workspace has no Save button (0.116.0) | could | XS | ready | — |
 | `878` | A site is connected to Slack | should | L | ready | — |
@@ -321,6 +320,7 @@ it.
 | `881` | A workspace is approved or rejected in Slack | should | L | backlog | 879, 880 |
 | `882` | A guide to Slack | should | S | backlog | 881, 885 |
 | `885` | Slack tells of pages, form entries and problems | should | M | backlog | 880, 883, 884 |
+| `888` | A language a workspace removes is gone once it is published | should | M | ready | — |
 
 ### Epic T — Types and templates
 
