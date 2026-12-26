@@ -1,22 +1,16 @@
-import { normaliseUuid } from '@crombolo/core'
+import { addBlock } from '@crombolo/server/content-commands'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../../base.ts'
-import { CliError } from '../../../errors.ts'
+import { askedHere } from '../../../support/asked.ts'
 import {
   blockArgs,
   blockFlags,
-  blockListOf,
   blockSpec,
-  checkedAlias,
-  elementValuesOf,
-  isSingle,
+  blocksOf,
   placeFlags,
-  placeIn,
-  saveBlockList,
-  setsOf,
-  takeOut,
-  withPages,
+  sayBlocks,
 } from '../../../support/blocks.ts'
+import { setsOf } from '../../../support/pages.ts'
 
 /** A block added to a page's block list (story 253). */
 export default class ContentBlockAdd extends BaseCommand {
@@ -57,61 +51,19 @@ export default class ContentBlockAdd extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(ContentBlockAdd)
-    return withPages(async (site) => {
-      const list = await blockListOf(site, args.page, args.property, flags.culture ?? null)
-      const element = await site.lookup.typeOf('document', flags.type)
-      const offered = element
-        ? list.offered.find((o) => o.content === normaliseUuid(element.key))
-        : undefined
-      if (!element || !offered)
-        throw new CliError(
-          'refused',
-          `Nothing was changed: "${args.property}" offers no "${flags.type}" block.`,
-          {
-            hint: `\`crombolo types show ${list.page.type.alias}\` and the data type's blocks say what it offers.`,
-          },
-        )
-      const alias = flags.alias === undefined ? undefined : checkedAlias(list, flags.alias)
-      const key = crypto.randomUUID()
-      const contentData = {
-        key,
-        contentTypeKey: element.key,
-        values: await elementValuesOf(site, element, setsOf(flags.set), list.page.doc.key),
-      }
-      const item: Record<string, unknown> = { contentKey: key, ...(alias ? { alias } : {}) }
-      const settingsSets = setsOf(flags['settings-set'])
-      if (settingsSets.length > 0) {
-        const settingsType = offered.settings
-          ? await site.lookup.typeByKey('document', offered.settings)
-          : undefined
-        if (!settingsType)
-          throw new CliError(
-            'refused',
-            `Nothing was changed: a "${flags.type}" block here has no settings.`,
-          )
-        const settingsKey = crypto.randomUUID()
-        list.value.settingsData.push({
-          key: settingsKey,
-          contentTypeKey: settingsType.key,
-          values: await elementValuesOf(site, settingsType, settingsSets, list.page.doc.key),
-        })
-        item.settingsKey = settingsKey
-      }
-      if (list.editor === 'Umbraco.BlockGrid')
-        Object.assign(item, { columnSpan: 12, rowSpan: 1, areas: [] })
-      // A Single Block holds one: the new block replaces the one there (story 345).
-      if (isSingle(list)) while (list.layout.length > 0) takeOut(list, 0)
-      list.value.contentData.push(contentData)
-      list.layout.splice(placeIn(list, flags), 0, item)
-      const result = await saveBlockList(
-        this,
-        site,
-        list,
-        flags,
-        `a ${element.alias} block${alias ? ` "${alias}"` : ''}`,
-      )
-      this.say(`  key      ${key}`)
-      return { ...result, block: { key, alias: alias ?? null } }
-    }, flags)
+    const { before, after, first, last } = flags
+    const added = await addBlock(askedHere(flags), {
+      ...blocksOf(args, flags),
+      type: flags.type,
+      alias: flags.alias,
+      sets: setsOf(flags.set),
+      settings: setsOf(flags['settings-set']),
+      place: { before, after, first, last },
+    })
+    const { key, alias } = added.block
+    const said = `a ${added.type} block${alias ? ` "${alias}"` : ''}`
+    const result = sayBlocks(this, added, args.property, said, flags.publish)
+    this.say(`  key      ${key}`)
+    return { ...result, block: added.block }
   }
 }

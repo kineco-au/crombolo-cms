@@ -311,7 +311,11 @@ export async function savePage(
 const DRAFT_HERE = '\nA draft: `crombolo content publish` takes it live.'
 
 /** What a page saved is now: live, a draft, or in a workspace waiting for its merge. */
-export function saySaved(io: Io, workspace: Workspace | undefined, published: boolean): void {
+export function saySaved(
+  io: Io,
+  workspace: Pick<Workspace, 'name'> | undefined,
+  published: boolean,
+): void {
   if (published) io.say('  published')
   if (workspace) io.say(heldIn(workspace))
   else if (!published) io.say(DRAFT_HERE)
