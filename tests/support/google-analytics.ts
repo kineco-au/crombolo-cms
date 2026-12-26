@@ -63,7 +63,7 @@ document.cookie = '_ga=GA1.1.1.1; path=/';
 })();
 `
 
-export function serveGoogle(publicKey: string, port = 0) {
+export function serveGoogle(publicKey: string, port = 0, ownProperty = GOOGLE_PROPERTY) {
   const asked: GoogleReport[] = []
   const requests: string[] = []
   const assertions: string[] = []
@@ -192,7 +192,7 @@ export function serveGoogle(publicKey: string, port = 0) {
       if (state.answering === 'api-off')
         return error(403, 'PERMISSION_DENIED', 'API has not been used', 'SERVICE_DISABLED')
       if (state.answering === 'no-property') return error(404, 'NOT_FOUND', 'No such property')
-      if (found[1] !== GOOGLE_PROPERTY)
+      if (found[1] !== ownProperty)
         return error(403, 'PERMISSION_DENIED', 'User does not have sufficient permissions')
       const body = (await request.json()) as GoogleReport & { requests?: GoogleReport[] }
       if (found[2] === 'runReport') return Response.json(report(body))

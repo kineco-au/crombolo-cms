@@ -150,6 +150,11 @@ point at `docs/stories/`.
   what a workspace takes away and, from the command line, rejecting a change and answering a comment. *A site in several languages*
   shows the dictionary. No migration.
 
+- **Walkthroughs for Insights, extensions, search, history and apps (874).** New ones on the site about Crombolo, in English and
+  Spanish: connecting Google Analytics and reading its figures, adding an extension, and helping visitors find things, each from the
+  command line and in the back office; going back to an earlier version and planning ahead, in the back office; and using your content
+  in an app. Insights has a feature page, and *Write an extension* is a guide, in English. No command is new, and no migration.
+
 - **People are mentioned by a handle (869).** Everyone who signs in to the back office has one, letters only, made from their name:
   Ada Lovelace is `@adalovelace`. Typing `@` in a comment offers people by handle and by any part of their name, and a handle
   typed by hand counts as well, in the back office, with `--text` and over the remote protocol. A comment shows the handle, and the

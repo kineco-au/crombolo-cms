@@ -10,6 +10,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import {
+  appendFileSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -24,9 +25,12 @@ import type { ServerHandle } from '@crombolo/server'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { docsSections } from '../../scripts/docs-site.ts'
+import { packAll, packedRegistry } from '../../scripts/packed-registry.ts'
 import { listSites, stageTemplates } from '../../scripts/sites.ts'
 import { words } from '../support/doc-commands.ts'
+import { serveGoogle, serviceAccount } from '../support/google-analytics.ts'
 import { BACKOFFICE, ORIGIN, signIn, V1 } from '../support/harness.ts'
+import { typesenseStandIn } from '../support/typesense.ts'
 import {
   copySiteDatabase,
   dropSiteDatabases,
@@ -74,7 +78,10 @@ interface Following {
   until?: string
   /** A placeholder in the steps, filled from the first output that matches. */
   vars?: Record<string, RegExp>
-  /** A placeholder filled from the start: what the reader knows from an earlier walkthrough. */
+  /**
+   * A placeholder filled from the start: what the reader knows from an earlier walkthrough, or
+   * the address of a server the run started where the reader's own would be.
+   */
   given?: Record<string, string>
   /** Commands a step runs that say what is wrong and exit so, by their words after `crombolo`. */
   fails?: string[]
@@ -98,6 +105,8 @@ describe('a site built from the command line, and shipped as a bundle', () => {
   const running: Serving[] = []
   /** Each Postgres site's database, by its folder. */
   const databases = new Map<string, SiteDatabase>()
+  /** Settings a site's commands are given beyond the reader's own, by its folder. */
+  const settings = new Map<string, Record<string, string>>()
   const siteDir = (name: string) => join(dir, name)
   /** The templates `init` offers, staged when a walkthrough starts from one of the sites. */
   let templates: string | undefined
@@ -120,6 +129,7 @@ describe('a site built from the command line, and shipped as a bundle', () => {
       ...(databases.has(site)
         ? { CROMBOLO_POSTGRES_URL: databases.get(site)?.where as string }
         : {}),
+      ...settings.get(site),
     }
   }
 
@@ -210,6 +220,23 @@ describe('a site built from the command line, and shipped as a bundle', () => {
     await dropSiteDatabases()
     if (dir) rmSync(dir, { recursive: true, force: true })
   })
+
+  /** What `curl` prints: the body, and with `-i` the status before it. */
+  async function curl(args: string[]): Promise<string> {
+    const headers = new Headers()
+    let status = false
+    let url = ''
+    for (let n = 0; n < args.length; n++) {
+      const arg = args[n] as string
+      if (arg === '-i') status = true
+      else if (arg === '-H') {
+        const [name = '', ...value] = (args[++n] as string).split(':')
+        headers.set(name, value.join(':').trim())
+      } else url = arg
+    }
+    const answer = await fetch(url, { headers })
+    return `${status ? `HTTP/1.1 ${answer.status}\n` : ''}${await answer.text()}\n`
+  }
 
   /** A message as it reads, whatever spacing, boxes or line breaks it is printed with. */
   const plain = (text: string) => text.replace(/[\s│]+/g, ' ')
@@ -328,7 +355,10 @@ describe('a site built from the command line, and shipped as a bundle', () => {
       for (const code of done ? [] : step.code) {
         if (code.file) {
           mkdirSync(dirname(join(siteDir(at), code.file)), { recursive: true })
-          writeFileSync(join(siteDir(at), code.file), fill(code.text))
+          const file = join(siteDir(at), code.file)
+          // Its lines are added to the reader's own settings.
+          if (code.file === '.env') appendFileSync(file, `\n${fill(code.text)}\n`)
+          else writeFileSync(file, fill(code.text))
           continue
         }
         if (code.lang !== 'sh') continue
@@ -340,6 +370,17 @@ describe('a site built from the command line, and shipped as a bundle', () => {
             if (first === 'docker' && rest[0] === 'info') continue
             // Claude Code is the reader's own: what it does is done by the test, as it does it
             if (first === 'claude') continue
+            // The run has these already: this commit's packages, and a stand-in for Typesense.
+            if (first === 'bun' && rest[0] === 'add') {
+              for (const name of rest.slice(1))
+                expect(existsSync(join(ROOT, 'node_modules', name)), name).toBe(true)
+              continue
+            }
+            if (first === 'docker' && rest.some((arg) => arg.startsWith('typesense/'))) continue
+            if (first === 'curl') {
+              out += await curl(rest)
+              continue
+            }
             // The run has a Postgres server already: the site gets a database on it.
             if (first === 'docker' && rest[0] === 'run') database = await siteDatabase(dir, slug)
             else if (first === 'mkdir') {
@@ -1409,6 +1450,129 @@ describe('a site built from the command line, and shipped as a bundle', () => {
       })
     }, 300_000)
 
+  /** The address a walkthrough gives the reader's own site. */
+  const HERE = 'http://localhost:8080'
+
+  test('Connect Google Analytics: counted, and its figures read (story 874)', async () => {
+    const account = serviceAccount()
+    const google = serveGoogle(account.publicKey, 0, '123456789')
+    const site = await bakery('analytics')
+    const server = await serve(site)
+    try {
+      await follow('connect-google-analytics', site, [], {
+        given: { 'googleAnalytics({': `googleAnalytics({ address: '${google.address}',` },
+        instead: {
+          'Give the site a key': async (at) => {
+            const without = await ok(at, 'analytics', 'check')
+            appendFileSync(join(siteDir(at), '.env'), `\nGOOGLE_ANALYTICS_KEY=${account.json}\n`)
+            await ok(at, 'restart')
+            const { out } = await ok(at, 'analytics', 'check')
+            expect(out).toContain('Google Analytics: Connected.')
+            expect(out).not.toContain('Figures need')
+            return `${without.out}${out}`
+          },
+        },
+      })
+      const top = runs.findLast((run) => run.args.join(' ') === 'analytics top --days 7')
+      expect(top?.out).toMatch(/120\s+localhost\//)
+    } finally {
+      await server.stop()
+      await google.stop()
+    }
+  }, 300_000)
+
+  test('Add an extension: refused, installed, turned off and on, and removed (story 874)', async () => {
+    packAll()
+    const registry = packedRegistry()
+    const site = await bakery('extension')
+    settings.set(site, {
+      CROMBOLO_NPM_REGISTRY: registry.url,
+      BUN_CONFIG_REGISTRY: registry.url,
+      NPM_CONFIG_REGISTRY: registry.url,
+    })
+    const server = await serve(site)
+    const REDIRECTS = '@crombolo/simple-redirects'
+    const installed = async (at: string) => (await ok(at, 'extension', 'list')).out
+    try {
+      await follow('add-an-extension', site, [], {
+        fails: [`extension install ${REDIRECTS}`],
+        flags: { '--drop-data': ['extension', 'uninstall', REDIRECTS, '--yes'] },
+        by: {
+          'Agree, and install': async (at) => {
+            expect(await installed(at)).not.toContain(REDIRECTS)
+          },
+          'Turn it off for now': async (at) => {
+            expect(await installed(at)).toContain(REDIRECTS)
+          },
+        },
+      })
+      expect(await installed(site)).not.toContain(REDIRECTS)
+    } finally {
+      await server.stop()
+      registry.stop()
+    }
+  }, 600_000)
+
+  test('Help visitors find things: a search for nothing, then a synonym finds the page (story 874)', async () => {
+    const standIn = typesenseStandIn('riverside')
+    const typesense = Bun.serve({ port: 0, fetch: (request) => standIn.fetch(request) })
+    const site = await bakery('search')
+    const server = await serve(site)
+    const saying = (what: string, wanted: string, ...args: string[]) =>
+      until(what, async () => (await cli(site, ...args)).out.includes(wanted))
+    try {
+      await follow('help-visitors-find-things', site, [], {
+        given: {
+          [HERE]: server.url.replace(/\/$/, ''),
+          'http://localhost:8108': `http://localhost:${typesense.port}`,
+        },
+        by: {
+          'Read the list': () =>
+            saying('the searches are counted', 'rolls', 'site-searches', 'list'),
+          'Add the words': () => saying('the new search is filled', 'Home', 'search', 'home'),
+        },
+      })
+      const found = runs.findLast((run) => run.args.join(' ') === 'search rolls')
+      expect(found?.out).toContain('Home')
+    } finally {
+      await server.stop()
+      await typesense.stop(true)
+    }
+  }, 300_000)
+
+  test('Use your content in an app: read by anyone, then only with the key (story 874)', async () => {
+    const site = await bakery('app')
+    const server = await serve(site)
+    const item = new URL('/umbraco/delivery/api/v2/content/item/', server.url)
+    const status = async (key?: string) =>
+      (await fetch(item, { headers: key ? { 'Api-Key': key } : {} })).status
+    const KEY = 'riverside-screens-read-with-this-key'
+    try {
+      await follow('use-your-content-in-an-app', site, [], {
+        given: {
+          [HERE]: server.url.replace(/\/$/, ''),
+          '<a long key of your own>': KEY,
+          '<your key>': KEY,
+        },
+        by: {
+          'Take the key away': async (at) => {
+            const env = join(siteDir(at), '.env')
+            const lines = readFileSync(env, 'utf8')
+            expect([await status(), await status(KEY)]).toEqual([401, 200])
+            writeFileSync(env, lines.replace(KEY, `${KEY}-changed`))
+            await ok(at, 'restart')
+            expect([await status(KEY), await status(`${KEY}-changed`)]).toEqual([401, 200])
+            writeFileSync(env, lines.replace(/^CROMBOLO_DELIVERY_API_.*$/gm, ''))
+            await ok(at, 'restart')
+            expect(await status()).toBe(200)
+          },
+        },
+      })
+    } finally {
+      await server.stop()
+    }
+  }, 300_000)
+
   test('every walkthrough with a command in it is followed here', () => {
     const { children } = docsSections().walkthroughs
     const office = children.filter((p) => p.way === 'back-office')
@@ -1448,6 +1612,10 @@ describe('a site built from the command line, and shipped as a bundle', () => {
       'work-on-pages-from-the-command-line',
       'move-media-in-and-out',
       'undo-a-published-workspace',
+      'connect-google-analytics',
+      'add-an-extension',
+      'help-visitors-find-things',
+      'use-your-content-in-an-app',
     ])
   })
 

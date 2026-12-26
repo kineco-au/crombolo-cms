@@ -25,8 +25,22 @@ added; `875` has the smaller gaps.
 ## Acceptance criteria
 
 - [x] The text of each is shown to the maintainer and agreed before it goes in. (The English, 2026-12-26.)
-- [ ] Each step is run as written, and its result is what the text says (`docs/testing.md`, "The walkthroughs").
-- [ ] Each walkthrough and the feature page have their Spanish.
-- [ ] Each is reached from the walkthroughs or guides page, and from its feature's page.
-- [ ] No key or account of anyone's is in a text, a picture or a test: Google Analytics is shown against a stand-in.
-- [ ] No new command: these show the ones there are.
+- [ ] Each step is run as written, and its result is what the text says (`docs/testing.md`, "The walkthroughs"). All but one: clearing
+  a schedule published the page, which `911` puts right.
+- [x] Each walkthrough and the feature page have their Spanish.
+- [x] Each is reached from the walkthroughs or guides page, and from its feature's page.
+- [x] No key or account of anyone's is in a text, a picture or a test: Google Analytics is shown against a stand-in.
+- [x] No new command: these show the ones there are.
+
+## Implementation
+
+- **Walkthroughs** (`sites/crombolo-demo/docs/walkthroughs`, Spanish in `es/`): *Connect Google Analytics* and *See what visitors
+  read*; *Add an extension*, *Help visitors find things*, each with its pair in the back office; *Go back, and plan ahead*; *Use your
+  content in an app*. "Undo a published workspace in the back office" has the last step `873` left for this story.
+- **Guide:** *Write an extension* (`docs/guides/extensions.md`), in English, under *Build*, and linked from the Extensions feature.
+- **Feature:** *Insights*, with a picture taken against the stand-in for Google.
+- **Run as written:** the command-line ones in `tests/integration/cli-site.integration.ts`; those in the back office by hand on a
+  site made from this commit's packed packages. The guide's files were checked, packed, installed and seen on screen the same way.
+- **Corrected where a step did something else:** how soon searches are counted and a new search is filled; that **Install** is chosen
+  twice, and **Remove** follows **Uninstall**; where **Edit synonyms** is after saving; and which versions to compare.
+- **Found:** clearing a schedule publishes the page (`911`).

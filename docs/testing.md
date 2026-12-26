@@ -930,6 +930,11 @@ until that run has passed.
 - A change the step asks for in the back office is made there, over HTTP.
 - `test:integration:postgres` follows them again, taking the Postgres choice. The
   step that starts a database in Docker gets one on the run's own server.
+- `curl` is answered by the site the test runs, and `crombolo restart` restarts it. The addresses a step gives, as
+  `http://localhost:8080`, are replaced by the run's. `bun add` checks that this commit has the package; an extension is
+  installed from this commit's packages, served as npm would.
+- Google Analytics and Typesense are stand-ins (`tests/support/google-analytics.ts`, `tests/support/typesense.ts`): no
+  real key or account is used.
 - A walkthrough with a command and no test here fails the suite.
 - A step whose command says it leaves out something the step gave it (`"approvals" is left out: …`) fails (story 876).
   `tests/docs-commands.test.ts` finds a section that is gone in any doc's command, without running it.
