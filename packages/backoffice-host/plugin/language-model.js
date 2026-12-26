@@ -196,3 +196,11 @@ export function editedOnly(media, cultures) {
     variants: (media.variants ?? []).filter(sent),
   }
 }
+
+/** The languages that Main has too, which content can be kept in (story 897); all where Main isn't known. */
+export function heldByMain(languages, main) {
+  if (!main) return languages
+  const held = new Set(main.map((language) => language.isoCode.toLowerCase()))
+  const kept = languages.filter((language) => held.has(language.unique.toLowerCase()))
+  return kept.length > 0 ? kept : languages
+}

@@ -3,6 +3,7 @@
  * (`language-picker.js`, which `content-strip.js` draws). The content tree's own picker goes, and
  * the open item and the choice follow each other.
  */
+import { WORKSPACE_CHOSEN } from './workspace-contract.js'
 
 /** Umbraco's picker over the content tree. */
 export const TREE_PICKER = 'Umb.SectionSidebarItem.LanguageSelect'
@@ -41,17 +42,20 @@ export const changesLanguages = (method, url) =>
 
 /**
  * Reads the languages again: Umbraco's context reads them once, so one added, renamed or deleted
- * is seen by starting it afresh.
+ * is seen by starting it afresh, with `change` to its manifest.
  */
-export function rereadLanguages(extensionRegistry) {
+export function rereadLanguages(extensionRegistry, change = {}) {
   const manifest = extensionRegistry.getByAlias(APP_LANGUAGE)
   if (!manifest) return
   extensionRegistry.unregister(APP_LANGUAGE)
-  extensionRegistry.register(manifest)
+  extensionRegistry.register({ ...manifest, ...change })
 }
 
 export const onInit = async (_host, extensionRegistry) => {
   extensionRegistry.exclude(TREE_PICKER)
+  rereadLanguages(extensionRegistry, { api: () => import('./app-languages.js') })
+  // Main and each workspace have languages of their own, and a switch doesn't reload the page.
+  window.addEventListener(WORKSPACE_CHOSEN, () => rereadLanguages(extensionRegistry))
   extensionRegistry.register(LANGUAGE_FOLLOW)
   extensionRegistry.exclude(UMBRACO_DELETE)
   extensionRegistry.register(LANGUAGE_DELETE)

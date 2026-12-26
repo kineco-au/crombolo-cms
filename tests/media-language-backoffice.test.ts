@@ -12,6 +12,7 @@ import {
   fileFacts,
   fileLine,
   fileNameOf,
+  heldByMain,
   languagePicker,
   notIn,
   opensUnnamed,
@@ -189,6 +190,12 @@ describe('the languages read again', () => {
     })
     expect(calls).toEqual([`off ${manifest.alias}`, `on ${manifest.alias}`])
   })
+})
+
+test('content is written in the languages Main has, whatever a workspace adds (897)', () => {
+  const [en, fr] = [{ unique: 'en-US' }, { unique: 'fr-FR' }]
+  expect(heldByMain([en, fr], [{ isoCode: 'en-us' }, { isoCode: 'da-DK' }])).toEqual([en])
+  expect(heldByMain([en, fr], undefined)).toEqual([en, fr])
 })
 
 const inTwo = [
