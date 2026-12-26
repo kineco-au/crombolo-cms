@@ -40,9 +40,7 @@ person's own settings; a version deleted; a page brought back, which happens in 
 
 `Crombolo.ApprovalStalled` is still offered and raised by nothing (`619`).
 
-## To decide
-
-1. Whether all four groups are built together, or the first alone and the rest after.
+**Decided** (maintainer, 2026-12-26): all four groups are built together.
 
 ## Plan
 
