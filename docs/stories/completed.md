@@ -309,6 +309,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `758` | A sensitive answer is held back from search, and once its form or field is gone | must | S | done | — |
 | `838` | A language in use is not deleted | must | S | done | 581 |
 | `857` | Looking after users does not let someone sign in as them (0.114.0) | must | M | done | — |
+| `839` | A language is deleted with what it holds, once someone has seen what goes (0.114.0) | should | M | done | 838 |
+| `855` | Data is Custom tables, and hides personal details everywhere (0.114.0) | must | S | done | — |
 
 ### Epic J — Forms
 
@@ -746,6 +748,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `832` | A publish says how many live pages each loss affects | should | M | done | — |
 | `834` | A site bundle staged again keeps edits made in its workspace | should | L | done | — |
 | `833` | Whoever may publish a change may undo it | should | L | done | — |
+| `842` | An approver accepts what a workspace takes away (0.114.0) | must | M | done | 832 |
 
 
 ### Epic T — Types and templates

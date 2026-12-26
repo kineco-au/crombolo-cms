@@ -164,11 +164,9 @@ requests, only server-side and build-time front ends can call it.
 | `331` | An extension intercepts the paths it names | could | L | ready | 311, 327 |
 | `622` | Security tested before 1.0 | must | L | ready | 277, 581, 596, 600, 602, 621, 625, 626, 643 |
 | `779` | Servers sharing a components cache leave each other's copies alone | should | S | backlog | — |
-| `839` | A language is deleted with what it holds, once someone has seen what goes (0.114.0) | should | M | in progress | 838 |
 | `850` | A renamed member group keeps the pages it opens (0.114.0) | must | S | ready | — |
 | `853` | A user group says which permissions are for trusted people only (0.114.0) | should | S | backlog | 854, 855, 856, 857 |
 | `854` | Types and forms, and Approvals, stop being permissions (0.114.0) | should | L | ready | — |
-| `855` | Data is Custom tables, and hides personal details everywhere (0.114.0) | must | S | in progress | — |
 | `856` | Releases says who creates and schedules a release (0.114.0) | should | S | ready | — |
 
 ### Epic J — Forms
@@ -316,7 +314,6 @@ it.
 | `835` | The code a workspace needs goes in as it is published | should | XL | ready | — |
 | `840` | Undo says what it can't put back, and keeps a new page as a draft (0.114.0) | should | M | ready | 833 |
 | `841` | A tab goes back to Main when its workspace has gone (0.114.0) | should | S | ready | — |
-| `842` | An approver accepts what a workspace takes away (0.114.0) | must | M | in progress | 832 |
 | `843` | `--keep-edits` replaces a workspace nobody has opened (0.114.0) | should | S | ready | 834 |
 | `849` | A rejection is a conversation (0.114.0) | should | M | backlog | 675, 842 |
 | `851` | A page's history says no draft in a workspace (0.114.0) | could | S | ready | 714, 793 |
