@@ -38,20 +38,42 @@ page still shows it and loses it.
 ## Acceptance criteria
 
 - [x] The design is approved: the list on the send screen, and the ticks on the request.
-- [ ] A workspace with something to accept can be sent. The send screen lists it, saying that an approver will be asked.
+- [x] A workspace with something to accept can be sent. The send screen lists it, saying that an approver will be asked.
       Conflicts and refusals still stop it.
-- [ ] The request lists what must be accepted, worded as above, and *Approve* waits until each is accepted.
-- [ ] The number opens the pages it counts, with the tags above; the command line lists them too, and in `-o json`.
-- [ ] A page whose live version loses something is counted, whatever its draft in Main holds.
-- [ ] Ticked once, later stages and workflows see who accepted it and when, and need not tick it again.
-- [ ] Rejecting it is as rejecting an item: *Approve* is blocked, and nothing goes back until *Send back*. A note is optional.
-- [ ] Sent back, the sender sees each loss, rejected or accepted, by whom and when. *Undo change* on a rejected one undoes
+- [x] The request lists what must be accepted, worded as above, and *Approve* waits until each is accepted.
+- [x] The number opens the pages it counts, with the tags above; the command line lists them too, and in `-o json`.
+- [x] A page whose live version loses something is counted, whatever its draft in Main holds.
+- [x] Ticked once, later stages and workflows see who accepted it and when, and need not tick it again.
+- [x] Rejecting it is as rejecting an item: *Approve* is blocked, and nothing goes back until *Send back*. A note is optional.
+- [x] Sent back, the sender sees each loss, rejected or accepted, by whom and when. *Undo change* on a rejected one undoes
       every change to that type, or to the languages, and says so first.
-- [ ] What is lost is worked out again at each approval: a count that has grown, or something new, must be ticked again.
-- [ ] Any approver of the request may tick what no workflow covers.
-- [ ] A workspace whose every workflow is skipped asks the sender, since nobody else will be asked.
-- [ ] A request accepted by its sender from the command line stands, and shows approvers what was accepted.
-- [ ] Publishing at a set time uses what was accepted, and stops if more would be lost by then.
-- [ ] `crombolo workspace send` no longer needs `--accept`; `crombolo approvals approve` takes `--accept` and says what is
+- [x] What is lost is worked out again at each approval: a count that has grown, or something new, must be ticked again.
+- [x] Any approver of the request may tick what no workflow covers.
+- [x] A workspace whose every workflow is skipped asks the sender, since nobody else will be asked.
+- [x] A request accepted by its sender from the command line stands, and shows approvers what was accepted.
+- [x] Publishing at a set time uses what was accepted, and stops if more would be lost by then.
+- [x] `crombolo workspace send` no longer needs `--accept`; `crombolo approvals approve` takes `--accept` and says what is
       left to accept; both here and with `--profile`, with `-o json`, each run by a test.
-- [ ] `docs/workflows.md` says so, with tests on SQLite and Postgres and release notes.
+- [ ] `docs/workflows.md` says so, with tests on SQLite and Postgres and release notes. (Postgres and the browser
+      tests run in CI only.)
+
+## Implementation
+
+How it works is in [`workflows.md`](../../workflows.md#what-a-workspace-takes-away-story-842).
+
+- **Built:** `workspace-losses.ts` words what is lost, `workspace-acceptance.ts` weighs it and says who accepted it, and
+  `workspace-loss-pages.ts` lists its pages, all in `packages/server/src`. The back office's list is `crombolo-losing-pages`,
+  on the send, request, sent-back and publish screens and the *Publish without approval* dialog. The remote capability is
+  `workspace-losses`.
+- **No migration.** An approver's mark is a `workspace_mark` of kind `loss`; its version is the numbers accepted. What the
+  sender accepted is on the request, with its numbers.
+- **An acceptance stands while no number has grown,** and a rejection until one falls. Both carry to the next round, as an
+  item's mark does.
+- **Everything accepted by name is an approver's,** not only properties, types and languages: a draft in Main published
+  over, a schedule changed and an address removed too. A page the workspace deletes is decided with its own row where a
+  workflow asked covers it.
+- **The sender is asked** also where sending would publish at once because they approve it themselves.
+- **A page has one tag for what is done to it:** deleted, else new, taken down, edited, then moved.
+- **Only pages are listed.** Media items, members and Library items are counted in the words.
+- **The sent-back view keeps its stages and table** (story `697`) below *To accept*; the board drew plain rows.
+- **Left for story `849`:** a rejection's note is on its mark, where the thread will start.

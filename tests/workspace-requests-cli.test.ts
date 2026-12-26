@@ -310,7 +310,7 @@ describe('a workspace sent for approval from the command line (story 664)', () =
 
     const accepted = run('approvals', 'mark', 'Marked', 'Returns', '--accept')
     expect(accepted.code, accepted.err).toBe(0)
-    expect(accepted.out).toContain('      Returns  Publish  Accepted')
+    expect(accepted.out).toContain('      Returns  Edited  Accepted')
     const neither = run('approvals', 'mark', 'Marked', 'Returns')
     expect(neither.code).toBe(ERROR_KINDS.usage.exitCode)
     const missing = run('approvals', 'show', 'Nowhere')

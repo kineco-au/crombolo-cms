@@ -295,6 +295,7 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
     this._said = ''
     this._loaded = false
     this._skip = []
+    this._losses = []
     this._accepted = new Set()
     if (this.mode === 'send') await this.#check()
     else
