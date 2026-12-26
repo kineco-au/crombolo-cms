@@ -6,6 +6,64 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A renamed member group keeps the pages it opens (850).** A page's access and a media item's name the groups they are for,
+  and renaming a group changed only the group: its members were locked out of what it opened, and a new group given the old name
+  opened it all. A rename now changes the name wherever this site keeps it, at once and on every server: pages and media, in Main
+  and in every open workspace, the groups given to sign-in services in the back office, and a tester's copy of a member. What was
+  approved, scheduled or marked stays so. `crombolo members import --update` does the same, and leaves a group as it is where
+  another has the name. With members held by a live site, a group renamed on either is renamed in both. Settings, Health Check has
+  *Member groups*, as `crombolo health` does: it names each page, media item, setting and route for a group that doesn't exist.
+  No migration. `docs/data-model.md`, "A member group's new name".
+
+  *Upgrading:* a group renamed before this release left its pages and media naming the old name, and the upgrade can't know the
+  new one. Run `crombolo health --group Content` once upgraded: each line names a page or a media item and the group it is for.
+  Choose the group again in its access. Do it before making a group with that old name, which would open them. The site's
+  own code and settings are not rewritten: after a rename, change the group in templates that read `member.roles`, in routes, and in
+  the config.
+  A site whose config names a missing group in `members.groups` now starts, where it refused to: the log and health say so as an
+  error, and the site's code can't add members to that group until it is right.
+  While an older server runs beside this one, a group renamed on it still leaves its pages behind: rename groups once every
+  server is on this release, and the live site too where it holds the members.
+
+- **People and access from the command line (166).** `crombolo users new` makes a user who can sign in at once, with a
+  password it makes and prints once, or one piped in. `crombolo users groups access show|set|clear` is what a group may do
+  on a page and those below, `crombolo members groups rename` renames a member group with its members and pages, and
+  `crombolo api-client list|new|remove` looks after API clients. These, `users invite` and `api-client rotate` take
+  `--profile` and `--dry-run`. Each needs the rights the back office asks for, and a CI job may do none of them on a live
+  site. No migration. `docs/operations.md`, "Running a site from the command line".
+
+  *Upgrading:* `crombolo users invite` prints a link that signs in as the person, so someone who is no administrator can now
+  invite only people who would have no more access than they have. `crombolo api-client rotate` prints the secret alone on
+  stdout, and its words on stderr: a script that read the second line of its output should read the first, or `secret` in
+  `-o json`. An older live site says it needs a newer crombolo.
+
+- **Media is imported to and exported from a hosted site (845).** `crombolo media import` and `crombolo media export` take
+  `--profile`, so a folder of photos goes straight to a site elsewhere, and its library comes back as files in folders, with no
+  local copy of the site. Every option works as it does here, files named for a language included. An import asks the site about
+  each file first and sends only what it has not got, one at a time, so run again after a stop it goes on from there. A file
+  over the site's upload limit is listed, and the rest go on. Where Main takes changes only from a workspace, or a workflow
+  covers media, add `--workspace <name>`. What the person may do and the folder they start at hold, and an export has only what
+  they may open. A site too old for it is told apart before anything is sent. No migration. `docs/operations.md`, "Media in
+  bulk".
+
+  *Upgrading:* on this site too, both commands now do as the back office does:
+  - An import runs as whoever is signed in, held to their permissions and start folder, and each item is in the audit log and
+    tells webhooks. Links in the folder are listed under `links` in `-o json` and no longer followed, and a file type the back
+    office refuses is listed under `unsupported`.
+  - An export fetches only what is missing or differs, with `skipped` in `-o json`. Two items of one name are both written, the
+    second as `hero-2.jpg`, where the later one used to take the place of the first.
+
+- **Search settings are changed on a hosted site (852).** `crombolo seo show`, `set` and `unset` take `--profile` and
+  `--env`, and answer and refuse as they do in a site's own folder. They need *Settings* there, of a person or a CI job's
+  group, and that site's audit log names who it was. A page or image is named by its path or key on that site. Each now says
+  which site and environment it was on, `where` in `-o json`. The site name, title suffix, sharing image, not-found page and
+  holding page go into a workspace with `--workspace`; whether the site is indexed, the sitemap and the robots file are saved
+  at once. No migration. `docs/seo.md`, "From the command line".
+
+  *Upgrading:* a hosted site takes these changes at `CROMBOLO_REMOTE_ACCESS=content` or above. In a site's own folder too, a
+  site whose content is locked now refuses the values that travel between sites from these commands, and with `--workspace`
+  they show the workspace's values instead of Main's. The first line of text is now the site, for a script that reads it.
+
 - **A change sent while a site is being upgraded is refused, not left as a conflict (860).** Staged on a server still behind
   its database, or while editing is paused, each of a change's pages used to come back as a conflict, *could not be made
   here*. It is now refused with a 503 that says to try again shortly, or gives the reason editing is paused, and leaves nothing
@@ -17,16 +75,24 @@ point at `docs/stories/`.
 
   *Upgrading:* a script that stages changes should try again on exit code 9, or on a 503. An older command line ends
   `changes stage` and `workspace push` as `refused` (8) there, with the same sentence.
+
 - **A notice's link is a button (858).** The address a host leaves with a notice was put on the end of its words, where it
   couldn't be followed. The notice now has a button, *Open* or the words the host gives as `linkLabel`, and stays until it is
   closed. A back office path opens there, asking first about unsaved changes; anything else opens in a new tab. A host may also
   give the heading, as `headline`, in place of *Live* and *Not live yet*, and leave a notice of the kind `info`, for what is
   neither a success nor a failure. A path a browser could take for another site is refused. A notice sent as before without a
   link looks as it did. No migration. `docs/changes.md`, "A host leaves the person a notice".
+
 - **An extension says its site no longer needs attention (859).** The badge beside the site's name stayed for up to five
   minutes after a person had seen to it. An extension's screen can now raise `crombolo:live-site-changed` on `window`
   (`LIVE_SITE_CHANGED` in `@crombolo/crombolo/workspace`), and the badge is read again within 2 seconds, without a reload. No
   migration. `docs/extensions.md`, "The live site".
+
+### Security
+
+- **A blocked file type stays blocked however its name is written (845).** An upload named `page.aspx ` with a space after it, or
+  with another character that storing it drops, passed the check and was kept as `page.aspx`. The back office, forms and
+  `media import` now read the name as it will be kept. Nothing on a Crombolo server runs such a file.
 
 ## v0.114.0 — 2026-12-26
 
@@ -203,26 +269,6 @@ Tried beside 0.113.1.
   A CI job that makes or publishes one needs a group with *Releases*: `crombolo remote trust groups`. A server still on 0.113
   beside this one goes by the old rule.
 
-- **Media is imported to and exported from a hosted site (845).** `crombolo media import` and `crombolo media export` take
-  `--profile`, so a folder of photos goes straight to a site elsewhere, and its library comes back as files in folders, with no
-  local copy of the site. Every option works as it does here, files named for a language included. An import asks the site about
-  each file first and sends only what it has not got, one at a time, so run again after a stop it goes on from there. A file
-  over the site's upload limit is listed, and the rest go on. Where Main takes changes only from a workspace, or a workflow
-  covers media, add `--workspace <name>`. What the person may do and the folder they start at hold, and an export has only what
-  they may open. A site too old for it is told apart before anything is sent. No migration. `docs/operations.md`, "Media in
-  bulk".
-
-  *Upgrading:* on this site too, both commands now do as the back office does:
-  - An import runs as whoever is signed in, held to their permissions and start folder, and each item is in the audit log and
-    tells webhooks. Links in the folder are listed under `links` in `-o json` and no longer followed, and a file type the back
-    office refuses is listed under `unsupported`.
-  - An export fetches only what is missing or differs, with `skipped` in `-o json`. Two items of one name are both written, the
-    second as `hero-2.jpg`, where the later one used to take the place of the first.
-
-- **A blocked file type stays blocked however its name is written (845).** An upload named `page.aspx ` with a space after it, or
-  with another character that storing it drops, passed the check and was kept as `page.aspx`. The back office, forms and
-  `media import` now read the name as it will be kept. Nothing on a Crombolo server runs such a file.
-
 ### Security
 
 - **A sensitive field of a member type is the Sensitive data group's to change (854).** Someone who could change member types
@@ -264,29 +310,6 @@ Tried beside 0.113.1.
   personal details has a rule under `database.anonymise`: one with none shows them to anyone with *Custom tables*. What was seen
   before was not recorded. A server still on 0.113 beside this one goes on showing every column. `crombolo upgrade check --fix`
   rewrites the names in the site's group files.
-
-- **People and access from the command line (166).** `crombolo users new` makes a user who can sign in at once, with a
-  password it makes and prints once, or one piped in. `crombolo users groups access show|set|clear` is what a group may do
-  on a page and those below, `crombolo members groups rename` renames a member group with its members and pages, and
-  `crombolo api-client list|new|remove` looks after API clients. These, `users invite` and `api-client rotate` take
-  `--profile` and `--dry-run`. Each needs the rights the back office asks for, and a CI job may do none of them on a live
-  site. No migration. `docs/operations.md`, "Running a site from the command line".
-
-  *Upgrading:* `crombolo users invite` prints a link that signs in as the person, so someone who is no administrator can now
-  invite only people who would have no more access than they have. `crombolo api-client rotate` prints the secret alone on
-  stdout, and its words on stderr: a script that read the second line of its output should read the first, or `secret` in
-  `-o json`. An older live site says it needs a newer crombolo.
-
-- **Search settings are changed on a hosted site (852).** `crombolo seo show`, `set` and `unset` take `--profile` and
-  `--env`, and answer and refuse as they do in a site's own folder. They need *Settings* there, of a person or a CI job's
-  group, and that site's audit log names who it was. A page or image is named by its path or key on that site. Each now says
-  which site and environment it was on, `where` in `-o json`. The site name, title suffix, sharing image, not-found page and
-  holding page go into a workspace with `--workspace`; whether the site is indexed, the sitemap and the robots file are saved
-  at once. No migration. `docs/seo.md`, "From the command line".
-
-  *Upgrading:* a hosted site takes these changes at `CROMBOLO_REMOTE_ACCESS=content` or above. In a site's own folder too, a
-  site whose content is locked now refuses the values that travel between sites from these commands, and with `--workspace`
-  they show the workspace's values instead of Main's. The first line of text is now the site, for a script that reads it.
 
 ## v0.113.1 — 2026-12-26
 
