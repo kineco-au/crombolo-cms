@@ -1,9 +1,9 @@
-import { deleteMedia } from '@crombolo/server/content-commands'
 import { BaseCommand } from '../../base.ts'
 import { acceptFlag } from '../../support/accept.ts'
-import { askedHere } from '../../support/asked.ts'
+import { contentSite } from '../../support/content-site.ts'
 import { dryRun } from '../../support/flags.ts'
 import { workspaceFlag } from '../../support/in-workspace.ts'
+import { profileFlags } from '../../support/remote.ts'
 import { itemsArg, positionals, sayDeleted, selectionFields } from '../../support/tree.ts'
 
 export default class MediaDelete extends BaseCommand {
@@ -19,7 +19,12 @@ export default class MediaDelete extends BaseCommand {
   static override strict = false
   static override usage = 'media delete ITEM...'
   static override args = { item: itemsArg('media') }
-  static override flags = { accept: acceptFlag, 'dry-run': dryRun, workspace: workspaceFlag }
+  static override flags = {
+    accept: acceptFlag,
+    'dry-run': dryRun,
+    workspace: workspaceFlag,
+    ...profileFlags,
+  }
   static override access = 'site' as const
   static override section = 'media' as const
   static override spec = {
@@ -32,6 +37,7 @@ export default class MediaDelete extends BaseCommand {
   async run() {
     const { argv, flags } = await this.parse(MediaDelete)
     const input = { refs: positionals(argv), dryRun: flags['dry-run'] }
-    return sayDeleted(this, input.dryRun, deleteMedia(askedHere(flags), input))
+    const site = await contentSite(this, flags)
+    return sayDeleted(this, input.dryRun, site.deleteMedia(input))
   }
 }

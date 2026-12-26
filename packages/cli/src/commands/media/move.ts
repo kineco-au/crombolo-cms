@@ -1,10 +1,10 @@
-import { moveMedia } from '@crombolo/server/content-commands'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { acceptFlag } from '../../support/accept.ts'
-import { askedHere } from '../../support/asked.ts'
+import { contentSite } from '../../support/content-site.ts'
 import { dryRun } from '../../support/flags.ts'
 import { workspaceFlag } from '../../support/in-workspace.ts'
+import { profileFlags } from '../../support/remote.ts'
 import { itemsArg, placeField, positionals, sayMoved, selectionFields } from '../../support/tree.ts'
 
 export default class MediaMove extends BaseCommand {
@@ -28,6 +28,7 @@ export default class MediaMove extends BaseCommand {
     }),
     'dry-run': dryRun,
     workspace: workspaceFlag,
+    ...profileFlags,
   }
   static override access = 'site' as const
   static override section = 'media' as const
@@ -41,6 +42,7 @@ export default class MediaMove extends BaseCommand {
   async run() {
     const { argv, flags } = await this.parse(MediaMove)
     const input = { refs: positionals(argv), to: flags.to, dryRun: flags['dry-run'] }
-    return sayMoved(this, 'media', input.dryRun, moveMedia(askedHere(flags), input))
+    const site = await contentSite(this, flags)
+    return sayMoved(this, 'media', input.dryRun, site.moveMedia(input))
   }
 }
