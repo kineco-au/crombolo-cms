@@ -32,8 +32,8 @@ share is seen in all of them, and scripts rely on it.
 - [x] `--culture` with `--publish` publishes that language alone. The others stay as they were, drafts and live alike.
 - [x] `--publish` without `--culture` publishes every language, as before.
 - [x] What was published is said by language, and in `-o json`.
-- [ ] `content update`, `content block add`, `move`, `remove` and `update` do the same, here, with `--profile`, with `--workspace` and
-      with `--to-main`, each run by a test. No new command.
+- [x] `content update`, `content block add`, `move`, `remove` and `update` do the same, here, with `--profile` and with `--workspace`, and `content
+      update` with `--to-main`, each run by a test. No new command. (The block commands never had `--to-main`: `889`.)
 - [x] The release notes say under *Upgrading* that a script using `--culture` with `--publish` to publish
       every language should leave `--culture` out of a publish of its own.
 - [x] The docs say so, with tests on SQLite and Postgres and release notes.

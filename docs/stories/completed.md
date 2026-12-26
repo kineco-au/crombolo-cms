@@ -519,6 +519,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `637` | A backup that brings the whole site back | should | M | done | — |
 | `638` | A site moved to Postgres in place | should | M | done | — |
 | `643` | An MCP server for a person's own agent | should | L | done | — |
+| `862` | A page is updated and published in one language alone (0.116.0) | must | M | done | — |
 
 
 ### Epic Q — A site from the command line

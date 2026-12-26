@@ -231,9 +231,9 @@ cannot, what is left out and why, and how the rest splits into stories.
 |---|---|---|---|---|---|
 | `154` | Redirects as data | could | S | ready | — |
 | `155` | Members out and in | could | M | abandoned | superseded by 477, 478 |
-| `862` | A page is updated and published in one language alone (0.116.0) | must | M | in progress | — |
 | `864` | Dictionary changes made from the command line can be undone (0.116.0) | should | S | ready | — |
 | `865` | Unscheduling in a workspace says what Main has scheduled (0.116.0) | could | XS | ready | — |
+| `889` | A block is changed and published to Main in one command | could | M | ready | 862 |
 
 ### Epic Q — A site from the command line
 
