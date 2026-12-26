@@ -8,7 +8,8 @@ import { siteConfig } from '../../support/site.ts'
 import { needSchemaDir } from '../../support/types.ts'
 
 export default class TypesPurge extends BaseCommand {
-  static override summary = 'delete properties and types retired more than N days ago, with their values'
+  static override summary =
+    'delete properties and types retired more than N days ago, with their values'
   static override aliases = ['schema:purge']
   static override deprecateAliases = true
   static override flags = {
