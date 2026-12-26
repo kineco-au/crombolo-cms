@@ -150,6 +150,12 @@ test('an approver answers in the panel while it waits, and the merge is in Histo
         { timeout: 30_000 },
       )
       .toBe('published')
+    // Answered, the tab goes back to Main: a page opened sooner opens in a workspace that is closed.
+    await expect
+      .poll(() => page.evaluate(() => sessionStorage.getItem('crombolo.workspace') ?? ''), {
+        timeout: 30_000,
+      })
+      .not.toContain(workspace)
     await page.goto(`/crombolo/section/content/workspace/document/edit/${key}`)
     await settle(page)
     await page.getByRole('tab', { name: 'History' }).click()

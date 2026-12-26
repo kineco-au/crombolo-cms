@@ -177,12 +177,28 @@ export class Diagnostics {
   }
 }
 
+/**
+ * A test out of time runs none of its own clean-up, and a workflow it leaves fails every later
+ * test that expects none.
+ */
+async function deleteWorkflows(page: Page): Promise<void> {
+  const workflows = '/crombolo/crombolo/api/approvals/workflows'
+  const listed = await page.request.get(workflows, { timeout: 10_000 })
+  const { items } = (await listed.json()) as { items: Array<{ alias: string }> }
+  for (const { alias } of items)
+    await page.request.delete(`${workflows}/${alias}`, {
+      data: { accept: ['workflow-requests-withdrawn'] },
+      timeout: 10_000,
+    })
+}
+
 export const test = base.extend<{ diagnostics: Diagnostics }>({
   diagnostics: [
     async ({ page }, use, testInfo) => {
       const diagnostics = new Diagnostics()
       diagnostics.attach(page)
       await use(diagnostics)
+      if (testInfo.status === 'timedOut') await deleteWorkflows(page).catch(() => {})
       if (diagnostics.problems.length > 0)
         await testInfo.attach('browser-problems.json', {
           body: JSON.stringify(

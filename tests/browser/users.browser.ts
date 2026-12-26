@@ -409,8 +409,15 @@ test('the Translation section: a dictionary item opens from its tree and saves i
     .first()
   await expect(translation).toHaveValue('Hello')
   // The workspace focuses its name field once it opens, retrying until it holds: a fill before then lands in the name.
-  await expect(page.getByRole('textbox', { name: 'Enter a name...' })).toBeFocused()
-  await translation.fill('Hello there')
+  const name = page.getByRole('textbox', { name: 'Enter a name...' })
+  await expect(name).toBeFocused()
+  // It may take the focus back once more, and what is typed with it: both are typed again.
+  await expect(async () => {
+    await name.fill(KEY)
+    await translation.fill('Hello there')
+    await expect(name).toHaveValue(KEY, { timeout: 1_000 })
+    await expect(translation).toHaveValue('Hello there', { timeout: 1_000 })
+  }).toPass({ timeout: 15_000 })
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect
     .poll(
