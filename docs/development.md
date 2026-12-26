@@ -473,11 +473,20 @@ exactly that shape and nothing more; `crombolo init` scaffolds the same.
 ### Content commands
 
 What the commands that make, change and publish content do is in `packages/server/src/content-commands/`
-(`@crombolo/server/content-commands`), so a site's own folder and a hosted site can run the same code (story `831`).
+(`@crombolo/server/content-commands`), so a site's own folder and a hosted site run the same code (story `831`).
 `packages/cli` keeps the flags, reads the files named, asks before deleting, and says what was done.
 
 - **An operation takes** a `ContentAsked` and plain input: who asks, the workspace named or none for Main, and the site
-  to run on. `askedHere` (`packages/cli/src/support/asked.ts`) makes one for the command line in a site's folder.
+  to run on. `askedHere` (`packages/cli/src/support/asked.ts`) makes one for the command line in a site's folder, and
+  `packages/server/src/remote-content.ts` one for a request.
+- **A command calls neither.** `contentSite` (`packages/cli/src/support/content-site.ts`) gives it every operation, of
+  the folder or of the hosted site `--profile` names, with each one's request, its capability, and whether it may be
+  sent again. A new operation goes in both of its tables, in `remote-content.ts` and in
+  [the remote protocol](remote-protocol.md), "Changing content".
+- **It answers within start folders** (`reach.ts`): a page, media item or Library item the person may not open is not
+  found, and never named.
+- **A workspace is opened by a change that passes** (`placeOf` in `asked.ts`), never by a dry run.
+- **What makes something takes a `key`** (`made.ts`), so a request sent twice makes one.
 - **It answers plain data** and prints nothing. A command picks its `-o json` answer from it.
 - **It refuses with a `CommandRefusal`,** in the words the command gives. `cliRefusal` adds the hint naming a flag and
   the exit code. One refused part-way carries what was done before it in `done`, which `saying` tells first.
@@ -488,13 +497,14 @@ What the commands that make, change and publish content do is in `packages/serve
 | --- | --- |
 | `content.ts` | `content new`, `update` |
 | `tree.ts` | `content move`, `copy`, `sort`, `delete`; `media move`, `delete` |
-| `publish.ts` | `content publish`, `unpublish`, `bring-back` |
+| `publish.ts` | `content publish`, `unpublish`, `unschedule`, `bring-back` |
 | `library-items.ts` | the same, on a Library item |
 | `blocks.ts`, `menus.ts`, `blueprints.ts` | `content block`, `content menu`, `content blueprint` |
 | `dictionary.ts` | `dictionary` |
 | `check.ts`, `recycle-bin.ts` | `content check`, `recycle-bin empty` |
 
-`--to-main` is not here: the command asks for it with the site's one publishing request (story `785`).
+`--to-main` and a page's `--dry-run` are not here: the command asks for them with the site's one publishing request
+(story `785`).
 
 ### Loaded when first needed
 

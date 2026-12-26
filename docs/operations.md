@@ -1305,7 +1305,8 @@ files. `users groups new` takes no `--profile`: a group is made in the site's fi
   many it kept.
 
 **Moving, copying, sorting and deleting** (story 165), through the same
-operations as the backoffice, as the person at the command line:
+operations as the backoffice, as the person at the command line, or on a hosted site with
+`--profile` (story 831), as the person signed in there:
 
 | Command | Does |
 | --- | --- |
@@ -1322,6 +1323,18 @@ below itself) stops the lot, and the failure lists each one and why.
 `--dry-run` says what would change. Each change is in the audit log under the
 operator's name, and a move records the redirects an editor's move would. An
 item already where it was asked to go is reported unchanged.
+
+**Changing a hosted site's content** (story 831): every command that makes, changes, publishes or
+removes content takes `--profile` and `--env`: `content new`, `update`, `publish`, `unpublish`,
+`unschedule` and `bring-back`, those above, blocks, menus, blueprints, `content check`, the
+`dictionary` commands and `recycle-bin empty`. `--workspace` names a workspace there. Each does what
+it does in a site's own folder, and says the same.
+
+- **The site has to offer it.** One on an older crombolo is told apart before anything is sent.
+- **A lost connection** is asked again once by the command itself where that is safe, saying so.
+  Otherwise it says the change may have gone in, and which command shows whether it did.
+- **CI cannot do any of this,** as each acts for a person. `content check`, `dictionary list` and
+  the other reads it may.
 
 **Undoing a change** (story 353): a page's history, rolling it back, keeping a
 version, and the recycle bin, here or on a hosted site with `--profile`, as the

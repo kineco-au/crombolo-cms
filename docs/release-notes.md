@@ -269,6 +269,27 @@ Tried beside 0.113.1.
   A CI job that makes or publishes one needs a group with *Releases*: `crombolo remote trust groups`. A server still on 0.113
   beside this one goes by the old rule.
 
+- **Content is changed on a hosted site from the command line (831).** Every command that makes, changes, publishes or removes
+  content now takes `--profile` and `--env`: `crombolo content new`, `update`, `copy`, `move`, `sort`, `delete`, `publish`,
+  `unpublish`, `unschedule`, `bring-back` and `check`, `content block`, `content menu`, `content blueprint`, `media move` and
+  `delete`, `dictionary` and `recycle-bin empty`. Each does there what it does in a site's own folder, as the person signed in
+  to that site, with the same words, exit codes and `-o json`. `--workspace` names a workspace there, and `--to-main` works
+  there too. A connection lost part-way is asked again once where that is safe, and makes nothing twice; otherwise the command
+  says which command shows whether the change went in. A CI job is refused every change. No migration.
+  `docs/operations.md`, "Changing a hosted site's content"; for people who host Crombolo, `docs/remote-protocol.md`, "Changing
+  content".
+
+  *Upgrading:* the hosted site needs this release; an older one is told apart before anything is sent. In a site's own folder,
+  for someone signed in, these commands now keep to what the back office lets them reach:
+  - A page, media item or Library item outside someone's start folders is *not found* (exit code 5), and never named. It was
+    refused as not theirs to change (8). Someone whose groups have no start folder for pages reaches none: give the group one.
+  - `content sort`, `content block` and `content blueprint new` need *Pages*, and `content menu` *Library*.
+    `recycle-bin empty` needs a start folder at the top of what it empties.
+  - `--dry-run` publishes nothing of a Library item. `content publish library:/… --dry-run` used to publish it.
+  - `media delete` and `recycle-bin empty` say when a media item could not be deleted, and exit with 8. They said it was.
+  - A workspace that `--workspace` names and nobody has opened is opened only by a change that passes its checks. A refused
+    change and a dry run used to leave an empty one open.
+
 ### Security
 
 - **A sensitive field of a member type is the Sensitive data group's to change (854).** Someone who could change member types

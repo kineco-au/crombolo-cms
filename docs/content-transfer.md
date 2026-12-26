@@ -889,7 +889,8 @@ children. `--at`/`--until` write a schedule instead, which the background job
 acts on; today's blockers are not the question for a date in the future.
 `content show` lists a page's schedule per language, here and with `--profile`, and
 `content unschedule` clears it, both times or one with `--only` (story 591). Clearing
-follows the rules a publish does, so on a hosted site it is done in its back office.
+follows the rules a publish does. Each of these, and the `dictionary` commands, acts on a hosted site with
+`--profile` (story 831), as the person signed in there.
 
 `start --bundle` applies a bundle before the site serves anything, which is how a
 container can bring its own content with it, and how a bare site becomes a whole

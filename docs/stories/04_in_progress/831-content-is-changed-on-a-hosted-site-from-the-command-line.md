@@ -29,8 +29,9 @@ members, users, media already in the library and background jobs. The commands t
 - **Translations:** every `dictionary` command is for a site's own folder only.
 - **Checking:** `content check`, which lists the pages whose next save would be refused, is too.
 
-What does reach a hosted site today: `content show`, `find`, `inspect`, `history`, `rollback`, `unschedule`, `comment`
-and `access`; every `workspace` command; and `push`, `pull` and `import`, which move content made somewhere else.
+`content unschedule` has the flag and refuses a hosted site, *A hosted site’s schedule is changed in its back office*.
+
+What does reach a hosted site today: `content show`, `find`, `inspect`, `history`, `rollback`, `comment` and `access`; every `workspace` command; and `push`, `pull` and `import`, which move content made somewhere else.
 
 So a workspace can be opened, sent and published on a hosted site from the command line, but no page can be changed in
 it from there. A change is made in the back office, or in a copy of the site and pushed.
@@ -111,5 +112,39 @@ Languages and domains. Search settings (`852`).
   plain data, and refuses with a `CommandRefusal`.
 - `CommandRefusal` gained `details`, `done` (what was done before one refused part-way) and the kind `approval`.
 - `recycle-bin empty` is two operations, what would go and the deleting, so the command can ask between them.
-- `--to-main`, `content unschedule`, `show` and `find` stay in the command line: each reaches a hosted site by a request
-  it has already, or is step 4's.
+- `--to-main`, `content show` and `find` stay in the command line: each reaches a hosted site by a request it has already.
+
+**Put right first,** in the shared code, so a folder and a hosted site do the same.
+
+- An operation answers someone within their start folders (`reach.ts`): what they may not open is not found, and never
+  named. Naming a page asks for its own *Read* permission too.
+- `content publish library:/… --dry-run` published the item, and a media item that could not be deleted was said to be. Both
+  are mended. `content sort`, `content block`, `content blueprint new` and `content menu` ask for the section each works in.
+- A workspace nobody has opened is opened by the first change that passes its checks, never by a dry run or a refused one.
+- **A folder does not check the content lock** (`contentEditing: 'locked'`): whoever has the site's files and database may
+  change it there, as before. A hosted site does, and refuses every change, a dry run included.
+
+**The hosted site's side.**
+
+- `packages/server/src/remote-content.ts` has the routes, nine capabilities (`docs/remote-protocol.md`, "Changing content").
+  Each checks the site's level, that a person asks, their section, and what was sent, and then runs the operation.
+- What makes something takes a key: a random one, or for a page the one its path gives, which the command asks a dry run for.
+  Sent twice, it answers what the first made. A taken key is refused in one sentence, whoever has it.
+- `recycle-bin/empty` answers `{ deleted }`, the keys, not an empty 204: one item refused says what went before it.
+- A dictionary change is not held to someone's languages, as it is not in the back office.
+
+**The command line's.**
+
+- `packages/cli/src/support/content-site.ts` gives a command every operation, of the folder or of the hosted site, with the
+  request for each and whether it may be sent again. A command no longer knows which it is on.
+- `--to-main`, and a page's `--dry-run`, ask the hosted site's `publishing/{action}`, as a folder's own.
+- **Sent again once by itself:** `new`, `copy`, `blueprint new`, `block add`, `menu add`, `update` without `--name`, `sort`,
+  `publish`, `unpublish`, `unschedule`, `block move` and `update`, `dictionary set`, `move` and `import`, `recycle-bin empty`,
+  `move` and `delete` where every item is named by key, reads and dry runs. The others name an item by what the change takes
+  away, so they are sent once, and say what to look for.
+- `tests/content-hosted.test.ts` runs each command on a hosted site and in a folder and compares the two. It lists those
+  that change content and have no `--profile`, with why. `tests/content-hosted-sent.test.ts` has who may, a lost connection
+  and an older site; `tests/remote-content.test.ts` the routes.
+
+**Found, and left.** `content unschedule --workspace` does not see a time set in Main, so it clears nothing there. Someone
+limited to some languages is refused `content update` on a page that is in others too: it sends every language's name.

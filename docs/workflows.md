@@ -1046,8 +1046,10 @@ Who may do what:
 - **A command-line token** may withdraw a request its person sent. It never approves or
   sends back.
 - **CI** decides nothing and reaches no page.
-- **A hosted site** is not published from the command line: `content publish --profile` is
-  refused, *A hosted site is not published from here.*
+- **A hosted site** is published from the command line as a folder's is (story 831): `content publish`
+  and `content unpublish` with `--profile` act as the person signed in there. A covered page is
+  refused, and `--workspace` keeps the change in a workspace there. Where Main takes changes only from
+  a workspace, `--to-main` publishes through one named after the page.
 
 ## The file (story 503)
 

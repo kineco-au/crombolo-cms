@@ -123,6 +123,10 @@ down notices (story 365).
     (see below).
   - `media-transfer` means files can be imported into the media library and exported from it
     (story 845, see below).
+  - `content-changes`, `content-publish`, `content-blocks`, `content-menus`,
+    `content-blueprints`, `media-changes`, `dictionary`, `content-check` and
+    `recycle-bin-empty` mean content can be changed as the commands of those names change it
+    (story 831, see "Changing content" below).
   - `content-inspect` means what drew a page can be asked for (story 799, see below).
   - `schema-files` and `schema-edit` mean the site's schema files can be read,
     and changed by the definition (see below).
@@ -766,6 +770,66 @@ the Settings section, of a person or a CI job's group.
 - **Errors:** 400 `usage`; 403 `needs-section`, or `access-level` for a change below `content`; 404
   `not-found`; 409 `refused` or `covered`, which a locked site and a Main that takes changes only
   from a workspace answer too. A `hint` says what to do about it.
+
+## Changing content (optional)
+
+What the commands that make, change and publish content do (story 831), one request for each. The
+site runs the code the command runs in a site's own folder, so both answer and refuse alike. Every
+path is below `<api>/environments/{id}/`. A client looks for the capability before it sends
+anything.
+
+A page, a media item or a Library item is named by its path or key, a Library item's path as
+`library:/…`. `workspace` is a name or key, opened by the first change that passes its checks; Main
+without it. With `dryRun: true` nothing is written and no workspace is opened. `sets` and `settings`
+are `[[property, value], …]` in the command line's shorthand, `cultures` and `unset` lists of text.
+
+| Capability | Request | What it takes, and answers |
+| --- | --- | --- |
+| `content-changes` | `POST content-changes/new` | `{ key?, path, type?, blueprint?, sets, culture?, publish?, dryRun?, workspace? }` → `{ key, name, path, changed, published, workspace, … }` |
+| | `POST content-changes/update` | `{ ref, sets, unset?, name?, culture?, publish?, dryRun?, workspace? }` |
+| | `POST content-changes/plan-update` | the same → `{ key, path, values, variants }`, what `publishing/{action}` takes; writes nothing |
+| | `POST content-changes/copy` | `{ key?, ref, to, descendants?, dryRun?, workspace? }` |
+| | `POST content-changes/move`, `/delete` | `{ refs, to, dryRun?, workspace? }`; `/delete` without `to` |
+| | `POST content-changes/sort` | `{ parent, children, dryRun?, workspace? }` |
+| `content-publish` | `POST content-changes/publish`, `/unpublish` | `{ ref, descendants?, cultures?, at?, until?, workspace? }`, the times ISO 8601 → `{ pages, scheduled, cultures, workspace, … }`. `dryRun` is for a Library item: a page's is `publishing/{action}`'s |
+| | `POST content-changes/bring-back` | `{ ref, cultures?, workspace }` |
+| | `POST content-changes/unschedule` | `{ ref, descendants?, cultures?, only?, dryRun?, workspace? }`, `only` being `publish` or `unpublish` |
+| `content-blocks` | `POST content-blocks/add` | `{ key?, page, property, type, alias?, sets, settings, place, culture?, publish?, dryRun?, workspace? }` |
+| | `POST content-blocks/move`, `/remove`, `/update` | the same page and property, with `block`, an alias or key, and `place`, nothing, or `alias`, `sets`, `unset` and `settings` |
+| `content-menus` | `GET menus/{alias}` | the menu and its items |
+| | `POST menus/{alias}/add`, `/move`, `/remove` | `{ key?, link?, label?, target?, place, publish?, dryRun? }`; `{ item, place }`; `{ item }` |
+| `content-blueprints` | `GET content-blueprints[?type=]` | `{ items }`; with `name`, the one of that name or key |
+| | `POST content-blueprints`, `DELETE content-blueprints/{key}` | `{ key?, name, from }`; nothing |
+| `media-changes` | `POST media-changes/move`, `/delete` | `{ refs, to, dryRun?, workspace? }`; `/delete` without `to` |
+| `dictionary` | `GET dictionary-items[?missing=]`, `GET dictionary-items/export[?item=]` | `{ items }` |
+| | `POST dictionary-items/set`, `/rename`, `/move`, `/remove` | `{ name, culture, value, parent? }`; `{ name, to }`; `{ name, parent? }`; `{ name, children? }`; each `dryRun?` |
+| | `POST dictionary-items/import` | `{ file, text, dryRun? }`: a `.ts` or `.udt` file's name and what is in it, read and never run |
+| `content-check` | `GET content-check` | `{ items }`, the pages and Library items whose next save would be refused |
+| `recycle-bin-empty` | `POST recycle-bin/plan-empty` | `{ kinds, olderThan? }` → `{ items, kept }`; writes nothing |
+| | `POST recycle-bin/empty` | `{ items: [{ key, kind }] }` → `{ deleted }`, the keys |
+
+`place` is one of `{ first: true }`, `{ last: true }`, `{ before }`, `{ after }`, and for a menu
+`{ under }` or `{ top: true }` with it.
+
+- **A person's.** CI is refused every change, with `needs-person`; it may read what its groups may.
+  Each asks for the section its command does, and answers within the person's start folders, their
+  permissions and their languages. A page they may not open is answered as one that is not there.
+- **A key the client chose.** `key` on what makes something is a random (version 4) UUID, or for a
+  new page the key a dry run answered. A request sent again with it answers what the first made, and
+  makes nothing. A key taken by anything else is one refusal, whatever has it and whether or not
+  they may open it.
+- **Sent again.** What is not made twice, moved from where it no longer is, or renamed may be sent
+  again after a lost connection. One that names an item by a path or label the change itself takes
+  away may not: look first. A slow one may go 30 seconds without sending anything, and goes on at
+  the site if its connection closes.
+- **`--to-main` and a page's `--dry-run`** ask `publishing/{action}`, the request the back office
+  uses, with the page's key from `content-items/{page}`.
+- `crombolo-without-approval`, with its reason, and `crombolo-accept: scheduled` do as elsewhere. A
+  locked site refuses every change. Each change is in the audit log as the person's.
+- **Errors:** 400 `usage`; 403 `needs-section`, `needs-person`, or `access-level` below `content`;
+  404 `not-found`; 409 `refused`, `covered` or `needs-approval`; 413 for a body larger than
+  the site takes (`maxRequestBodyBytes`). `hint` says what to do about it, `details` the rest, and
+  `done` what was changed before one of several was refused.
 
 ## Search indexes (`search-indexes`, optional)
 
