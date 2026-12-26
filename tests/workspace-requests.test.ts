@@ -9,7 +9,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { previewWorkspaceMerge } from '@crombolo/content'
-import { DocumentPermissions as D } from '@crombolo/core'
+import { DocumentPermissions as D, INBOX_SECTION } from '@crombolo/core'
 import {
   ChangeRepository,
   ContentTypeRepository,
@@ -1537,4 +1537,155 @@ describe(`a workspace decided at the same moment (${dialectUnderTest}, story 705
       )
     },
   )
+})
+
+const APPROVALS = `${BACKOFFICE}/crombolo/api/approvals`
+const INBOX = `${BACKOFFICE}/crombolo/api/inbox`
+const CHARTER = {
+  'components/content-types/charter.type.ts': type('charter', 'Charter'),
+  'components/content-types/charter.tsx': 'export default () => <main />\n',
+  'components/workflows/charterReview.ts': workflow(
+    'charterReview',
+    'Charter',
+    'charter',
+    'signers',
+  ),
+}
+
+describe(`who a request is shown to (${dialectUnderTest}, story 854)`, () => {
+  type Site = Awaited<ReturnType<typeof site>>
+  /** Someone in a group holding these sections and nothing else. */
+  const someone = async (s: Site, alias: string, sections: string[], email?: string) => {
+    const groups = new UserGroupRepository(s.db)
+    const writer = await groups.byAlias('writer')
+    if (!(await groups.byAlias(alias)))
+      await groups.save({
+        ...(writer as NonNullable<typeof writer>),
+        key: crypto.randomUUID(),
+        alias,
+        name: alias,
+        sections,
+      })
+    const signed = await signInAsGroup(s.admin, alias, email)
+    open.push(signed)
+    return signed
+  }
+  const names = (items: Array<{ workspace?: { name: string } }>) =>
+    items.map((item) => item.workspace?.name)
+  /** The requests one person finds: the Inbox and its count, and `approvals list`, waiting and ended. */
+  const finds = async (s: Site, who: Harness, show: 'you' | 'everything' | 'done') => {
+    const inbox = await s.ok(await who.call(`${INBOX}?kind=approval&show=${show}`))
+    const { items, counts } = (await inbox.json()) as {
+      items: Array<{ workspace?: { name: string } }>
+      counts: Record<string, number>
+    }
+    expect(counts.approval ?? 0).toBe(items.length)
+    const query = { you: 'mine=true', everything: '', done: 'history=true' }[show]
+    const answered = await s.remote(who, 'GET', `approvals?${query}`)
+    const listed =
+      answered.status === 403
+        ? []
+        : names(((await answered.json()) as { workspaces: Shown[] }).workspaces)
+    if (show === 'everything') {
+      // The Inbox's everything has the ended ones beside those waiting.
+      for (const name of listed) expect(names(items)).toContain(name)
+    } else expect(listed).toEqual(names(items))
+    return names(items)
+  }
+  const sections = async (who: Harness) =>
+    (await who.json<{ allowedSections: string[] }>(`${V1}/user/current`)).allowedSections
+
+  test('asked, decided, sent, or at work in its workspace; administrators; and nobody else', async () => {
+    const s = await site()
+    const member = await someone(s, 'members-of-it', ['site', 'pages'])
+    const grouped = await someone(s, 'group-of-it', ['site', 'pages'])
+    const none = await someone(s, 'outsiders', ['site', 'pages'])
+    const privacy = await s.page('policy', 'Privacy')
+    const key = await s.workspace('Spring sale', [[privacy, 'Privacy new']])
+    const { id } = await member.json<{ id: string }>(`${V1}/user/current`)
+    const group = await new UserGroupRepository(s.db).byAlias('group-of-it')
+    const adds = [
+      [`${WORKSPACES}/${key}/members`, { userKey: id }],
+      [`${WORKSPACES}/${key}/groups`, { groupKey: group?.key }],
+    ] as const
+    for (const [path, body] of adds)
+      expect((await s.call(s.people.editor, 'POST', path, body)).status).toBeLessThan(300)
+    await s.ok(await s.send(key), 201)
+
+    const everyone = {
+      asked: s.people.legal,
+      sender: s.people.editor,
+      member,
+      grouped,
+      admin: s.admin,
+    }
+    const nobody = { none, 'of another stage': s.people.brand, 'of its group': s.people.other }
+    for (const [who, by] of Object.entries(everyone))
+      expect(await finds(s, by, 'everything'), who).toEqual(['Spring sale'])
+    expect(await finds(s, s.people.legal, 'you')).toEqual(['Spring sale'])
+    for (const show of ['you', 'everything', 'done'] as const)
+      for (const [who, by] of Object.entries(nobody))
+        expect(await finds(s, by, show), `${who} ${show}`).toEqual([])
+    // Nor opened, or decided, by naming it.
+    expect((await s.remote(none, 'GET', `approvals/workspaces/${key}`)).status).not.toBe(200)
+    expect((await s.decide(none, 'Spring sale', 'approve')).status).toBeGreaterThanOrEqual(400)
+
+    await s.ok(await s.decide(s.people.legal, 'Spring sale', 'approve'))
+    for (const [who, by] of Object.entries(everyone))
+      expect(await finds(s, by, 'done'), `${who} once ended`).toEqual(['Spring sale'])
+    for (const [who, by] of Object.entries(nobody))
+      expect(await finds(s, by, 'done'), `${who} once ended`).toEqual([])
+  })
+
+  test('whoever a workflow names finds the Inbox and decides, whatever their group holds', async () => {
+    const s = await site(CHARTER)
+    const signer = await someone(s, 'signers', [])
+    const bare = await someone(s, 'nothing', [])
+    const charter = await s.page('charter', 'Charter')
+    for (const who of [signer, bare]) {
+      expect(await sections(who)).not.toContain(INBOX_SECTION)
+      expect((await s.remote(who, 'GET', 'approvals')).status).toBe(403)
+    }
+
+    const first = await s.workspace('First', [[charter, 'Charter new']])
+    const sent = (await (await s.ok(await s.send(first), 201)).json()) as Shown
+    expect(await sections(signer)).toContain(INBOX_SECTION)
+    expect(await finds(s, signer, 'you')).toEqual(['First'])
+    expect(await sections(bare)).not.toContain(INBOX_SECTION)
+    expect(await finds(s, bare, 'everything')).toEqual([])
+    const approve = `${APPROVALS}/workspace/${sent.key}/approve`
+    expect((await bare.post(approve, {})).status).toBe(403)
+    expect((await s.decide(bare, 'First', 'approve')).status).toBe(403)
+
+    await s.ok(await signer.post(approve, {}))
+    expect((await s.inMain(charter)).body).toBe('Charter new')
+    // Decided, it is still theirs to read.
+    expect(await sections(signer)).toContain(INBOX_SECTION)
+    expect(await finds(s, signer, 'done')).toEqual(['First'])
+
+    const second = await s.workspace('Second', [[charter, 'Charter newer']])
+    await s.ok(await s.send(second), 201)
+    await s.ok(await s.decide(signer, 'Second', 'approve'))
+    expect((await s.inMain(charter)).body).toBe('Charter newer')
+  })
+
+  test('a group still holding Approvals from before is shown no more than another', async () => {
+    const s = await site()
+    const holder = await someone(s, 'watchers', ['media'])
+    const groups = new UserGroupRepository(s.db)
+    const row = await s.db.q
+      .selectFrom('user_group')
+      .select('id')
+      .where('alias', '=', 'watchers')
+      .executeTakeFirstOrThrow()
+    await s.db.q
+      .insertInto('user_group_section')
+      .values({ user_group_id: row.id, app_alias: 'approvals' } as never)
+      .execute()
+    expect((await groups.byAlias('watchers'))?.sections).toEqual(['media'])
+    const privacy = await s.page('policy', 'Privacy')
+    await s.ok(await s.send(await s.workspace('Spring sale', [[privacy, 'Privacy new']])), 201)
+    expect(await sections(holder)).not.toContain(INBOX_SECTION)
+    expect(await finds(s, holder, 'everything')).toEqual([])
+  })
 })

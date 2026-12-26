@@ -194,6 +194,33 @@ const call = (
   return bundles.handle(new Request(url, init), url, principal, pipeline.invoke)
 }
 
+describe('a bundle naming an area story 854 took away', () => {
+  const asked = async (section: string, principal: Principal, seesInbox: boolean) => {
+    const bundles = mount([simple({ section: section as ServerBundle['section'] })])
+    const url = new URL(`http://localhost${BASE}demo/things`)
+    const answered = await bundles.handle(
+      new Request(url),
+      url,
+      principal,
+      pipeline.invoke,
+      async () => seesInbox,
+    )
+    return answered?.status
+  }
+  const holding = (...allowedSections: string[]): Principal => ({ ...editor, allowedSections })
+
+  test('Types and forms is for Code, and Approvals for whoever finds the Inbox', async () => {
+    for (const was of ['types', 'structure']) {
+      expect(await asked(was, holding('code'), false), was).toBe(200)
+      expect(await asked(was, holding('site', 'members'), true), was).toBe(403)
+    }
+    for (const was of ['approvals', 'workflow']) {
+      expect(await asked(was, holding(), true), was).toBe(200)
+      expect(await asked(was, holding('site', 'code'), false), was).toBe(403)
+    }
+  })
+})
+
 describe('what a bundle may declare', () => {
   test('accepts an ordinary bundle', () => {
     expect(validate([simple()])).toEqual([])

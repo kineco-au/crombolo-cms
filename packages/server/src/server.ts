@@ -6255,7 +6255,9 @@ export async function createServer(
       const named = workspaceHeaderOf(request)
       const writable = config.schemaWritable && existsSync(config.schemaDir)
       const editable = writable && !contentFilesLocked(config) && code
-      const membersEditable = writable && members
+      // They change while code is locked, and not where nothing is changed on the site.
+      const membersOpen = members && config.contentEditing !== 'locked'
+      const membersEditable = writable && membersOpen
       /**
        * Story 505: in a named workspace the tree and its moves are the workspace's own copy,
        * its rows built again from what moved.
@@ -6324,7 +6326,7 @@ export async function createServer(
           may: {
             template: codeHere,
             type:
-              (of === 'member' ? members : codeHere) &&
+              (of === 'member' ? membersOpen : codeHere) &&
               (!existsSync(config.schemaDir) || config.schemaWritable),
             source: codeHere && existsSync(config.schemaDir) && config.schemaWritable,
           },

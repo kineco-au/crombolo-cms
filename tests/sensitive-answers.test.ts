@@ -356,6 +356,47 @@ describe(`the other ways to a sensitive answer (${dialectUnderTest}, story 758)`
     expect(logged.total).toBe(0)
   }, 30_000)
 
+  test('entries are reviewed, deleted and added by nobody who may not see them, on any route (854)', async () => {
+    const s = await site()
+    // Reviewing alone, as a group of the release before holds it.
+    const half = await asGroup(s.h, 'half', [FormPermissions.EntriesRead])
+    const { key } = await s.h.server.db.q
+      .selectFrom('user_group')
+      .select('key')
+      .where('alias', '=', 'half')
+      .executeTakeFirstOrThrow()
+    await s.h.server.db.q
+      .insertInto('user_group_permission')
+      .values({ user_group_key: key, permission: FormPermissions.EntriesManage } as never)
+      .execute()
+    const at = `entries/${s.jo.id}`
+    const held = 'form-entries-held'
+    const state = { state: 'approved' }
+    const one = { ids: [s.jo.id] }
+    for (const by of [s.reader, half]) {
+      const answers: Array<[string, Response]> = [
+        ['approve', await by.post(`${ENTRIES}/${at}/state`, state)],
+        ['retry', await by.post(`${ENTRIES}/${at}/retry`, {})],
+        ['delete', await by.call(`${ENTRIES}/${at}`, { method: 'DELETE' })],
+        ['remote approve', await s.remote(by, 'form-entries/state', { ...one, ...state })],
+        ['remote retry', await s.remote(by, 'form-entries/retry', one)],
+        ['remote delete', await s.remote(by, 'form-entries/delete', one)],
+        ['remote add', await s.remote(by, 'form-entries/add', { entries: [] })],
+        ['live approve', await s.remote(by, `${held}/${at}/state`, state)],
+        ['live retry', await s.remote(by, `${held}/${at}/retry`, {})],
+      ]
+      for (const [what, answer] of answers) {
+        expect(answer.status, what).toBe(403)
+        expect(await answer.text(), what).toContain('seeing sensitive answers')
+      }
+    }
+    expect((await s.entries.byId(s.jo.id))?.state).toBe('submitted')
+    // Another copy's reader who may not see them here reviews none, whatever this account may.
+    const asked = `${held}/${at}/state?sensitive=false`
+    expect((await s.remote(s.trusted, asked, state)).status).toBe(403)
+    expect((await s.trusted.post(`${ENTRIES}/${at}/state`, state)).status).toBe(200)
+  }, 30_000)
+
   test('a CSV is refused with a sensitive field, and has no column for one that is gone', async () => {
     const s = await site()
     await s.add(SURVEY, 'survey', [

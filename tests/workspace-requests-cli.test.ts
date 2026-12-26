@@ -44,6 +44,11 @@ export const policySignOff = workflow({
 })
 `
 
+const CHARTER = POLICY.replaceAll('policy', 'charter').replaceAll('Policy', 'Charter')
+const CHARTER_WORKFLOW = WORKFLOW.replaceAll('policy', 'charter')
+  .replaceAll('Policy', 'Charter')
+  .replaceAll('legal', 'signers')
+
 type Run = { code: number | null; out: string; err: string }
 const json = <T>(run: Run): T => {
   expect(run.code, run.out + run.err).toBe(0)
@@ -82,13 +87,15 @@ describe('a workspace sent for approval from the command line (story 664)', () =
     writeFiles(here.dir, {
       'components/content-types/policy.type.ts': POLICY,
       'components/workflows/policySignOff.ts': WORKFLOW,
+      'components/content-types/charter.type.ts': CHARTER,
+      'components/workflows/charterSignOff.ts': CHARTER_WORKFLOW,
     })
     const synced = cli(here, ['types', 'sync'])
     expect(synced.code, synced.err).toBe(0)
     // Story 669: its pages are drafts in Main from before a workflow covered them.
     const h = await serveSite(here, { workspaces: true }, { asBefore669: true })
     try {
-      const type = (await new ContentTypeRepository(h.server.db).byAlias('policy'))?.key
+      const types = new ContentTypeRepository(h.server.db)
       for (const name of [
         'Privacy',
         'Terms',
@@ -100,7 +107,9 @@ describe('a workspace sent for approval from the command line (story 664)', () =
         'Leaflets',
         'Openings',
         'Fees',
+        'Charter',
       ]) {
+        const type = (await types.byAlias(name === 'Charter' ? 'charter' : 'policy'))?.key
         const made = await h.post(`${V1}/document`, {
           documentType: { id: type },
           template: null,
@@ -121,7 +130,16 @@ describe('a workspace sent for approval from the command line (story 664)', () =
         name: 'legal',
         sections: [...writer.sections],
       })
-      for (const group of ['editor', 'legal']) await signInAsGroup(h, group, `${group}@example.com`)
+      for (const alias of ['signers', 'nothing'])
+        await groups.save({
+          ...writer,
+          key: crypto.randomUUID(),
+          alias,
+          name: alias,
+          sections: [],
+        })
+      for (const group of ['editor', 'legal', 'signers', 'nothing'])
+        await signInAsGroup(h, group, `${group}@example.com`)
     } finally {
       await h.db.close()
     }
@@ -482,6 +500,26 @@ describe('a workspace sent for approval from the command line (story 664)', () =
     expect(history.versions.filter((v) => v.workspace).map((v) => v.id)).toEqual(
       history.workspaces[0]?.versions as string[],
     )
+  }, 120_000)
+
+  test('whoever a workflow names finds and decides it, whatever their group holds (story 854)', async () => {
+    await as('editor@example.com')
+    changed('Charter run', 'Charter')
+    expect(send('Charter run').code).toBe(0)
+
+    await as('nothing@example.com')
+    expect(run('approvals', 'list').out).not.toContain('Charter run')
+    expect(run('inbox', '--show', 'everything').out).not.toContain('Charter run')
+    expect(run('approvals', 'approve', 'Charter run').code).toBe(ERROR_KINDS.refused.exitCode)
+    // Legal has Site and approves elsewhere: this one is not theirs to see.
+    await as('legal@example.com')
+    expect(run('approvals', 'list').out).not.toContain('Charter run')
+
+    await as('signers@example.com')
+    expect(run('approvals', 'list').out).toContain('Charter run')
+    expect(run('inbox').out).toContain('Charter run')
+    const approved = run('approvals', 'approve', 'Charter run')
+    expect(approved.code, approved.out + approved.err).toBe(0)
   }, 120_000)
 
   test('story 676: approvals withdraw takes a workspace, never a page (story 692)', async () => {
