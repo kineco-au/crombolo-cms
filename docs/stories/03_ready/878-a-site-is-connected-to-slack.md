@@ -31,7 +31,7 @@ Accepted by the maintainer, 2026-12-26, from [the proposal](../../proposals/slac
 ## Acceptance criteria
 
 - [ ] The design is approved.
-- [ ] Someone with Settings connects the site, sees which Slack workspace it is, sends a test message, and takes the connection off, which forgets its keys.
+- [ ] An administrator, and nobody else, connects the site, sees which Slack workspace it is, sends a test message, and takes the connection off, which forgets its keys.
 - [ ] *Connect* opens Slack with the app filled in: nobody types a permission, an address or an event. The screen shows where each key is found, and one
       that is wrong, or in the other's place, is said as it is pasted.
 - [ ] It works for a site with no public address.

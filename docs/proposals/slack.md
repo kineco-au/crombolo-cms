@@ -23,7 +23,7 @@ Builds on [workflows](../workflows.md), [releases](../workspaces.md#releases-sto
 
 **Connecting.**
 
-- *Settings → Slack*, for someone with Settings. It opens Slack with the app already described (Slack takes an app's manifest in a link),
+- *Settings → Slack*, for an administrator. It opens Slack with the app already described (Slack takes an app's manifest in a link),
   the administrator there creates it, and its keys are pasted back or set in the environment. The site keeps them encrypted, as it does
   other secrets, and never shows them again. Taking the connection off forgets them.
 - **How Slack reaches the site.** By default the site opens the connection itself (Slack's Socket Mode), so a site on a laptop, behind a
@@ -158,8 +158,7 @@ The review's times and conditions are from its [guidelines](https://docs.slack.d
 
 1. **Where it lives.** Decided: in the CMS, off until connected.
 2. **How far the first release goes.** Decided: told, and approvals.
-3. **Approving in Slack.** a. On for every workflow once connected, with a switch on each to turn it off (recommended). b. Off until a workflow
-   allows it. c. Told in Slack, decided only in the back office.
+3. **Approving in Slack.** Decided: on for every workflow once connected, with a switch on each to turn it off.
 4. **Publishing a release from Slack.** a. Yes, asking first (recommended). b. Schedule only. c. Neither.
 5. **How comments go.** a. Both ways, in threads under a message Crombolo posted (recommended). b. To Slack, answered there with *Reply*
    alone, which needs no permission to read a channel. c. To Slack only.
