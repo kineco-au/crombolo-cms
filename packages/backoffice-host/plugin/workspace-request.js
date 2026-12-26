@@ -19,7 +19,7 @@ import { publishReady } from './workspace-go-live.js'
 import { GO_LIVE_WORDS } from './workspace-go-live-model.js'
 import './callout.js'
 import { LIVE_WORDS } from './workspace-bar-model.js'
-import { colourOf, tabWorkspace, workspacesApi } from './workspace-client.js'
+import { agreedOf, colourOf, stillTicked, tabWorkspace, workspacesApi } from './workspace-client.js'
 import { LOSS_WORDS, lossItem, lossRows } from './workspace-losses-model.js'
 import './workspace-losing-pages.js'
 import { personWhen } from './person.js'
@@ -181,8 +181,9 @@ function acceptList(doc, losses, read, accepted, changed) {
     box.type = 'checkbox'
     box.id = `crombolo-accept-${at}`
     box.addEventListener('change', () => {
-      if (box.checked) accepted.add(loss.id)
-      else accepted.delete(loss.id)
+      const agreed = loss.accept ?? loss.id
+      if (box.checked) accepted.add(agreed)
+      else accepted.delete(agreed)
       changed()
     })
     const name = doc.createElement('span')
@@ -329,10 +330,10 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
   #checked(answer) {
     if (Array.isArray(answer?.workflows)) this._asked = whoIsAsked(answer.workflows, this._skip)
     if (!Array.isArray(answer?.toAccept)) return
+    const was = { plan: { toAccept: this._losses ?? [] }, accepted: this._accepted }
     this._losses = answer.toAccept
     this._asksSender = answer.asksSender === true
-    const listed = new Set(this._losses.map((loss) => loss.id))
-    this._accepted = new Set([...this._accepted].filter((id) => listed.has(id)))
+    this._accepted = stillTicked(was, answer)
   }
 
   #accept(id, on) {
@@ -359,7 +360,7 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
           when: this._when,
           at: this._at,
           skip: this._skip,
-          accept: this._asksSender ? this._accepted : [],
+          accept: this._asksSender ? agreedOf({ toAccept: this._losses }, this._accepted) : [],
         }),
       )
       changed()

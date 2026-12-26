@@ -11,6 +11,7 @@ import {
   agreedByAll,
   agreedNow,
   lossesOf,
+  shownLoss,
 } from '../packages/server/src/workspace-acceptance.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, V1 } from './support/harness.ts'
@@ -289,6 +290,7 @@ describe('what was accepted', () => {
     expect([2, 3, 4].map((below) => accepted(below, agreed))).toEqual([true, true, false])
     // A page's own workflow accepts its deletion as it was approved.
     expect(agreedByAll(lossesFor(3), [], [], new Set([KEY]))).toEqual(agreed)
+    expect(lossesFor(3).map((loss) => shownLoss(loss).accept)).toEqual(agreed)
     const none = agreedNow(lossesFor(0), ['page-deleted'])
     expect([0, 1].map((below) => accepted(below, none))).toEqual([true, false])
   })

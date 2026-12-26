@@ -131,13 +131,7 @@ import { kindCounts, kindsOf, listedRecord } from './scratch-listed.ts'
 import { originOf } from './seo.ts'
 import type { SharedCheckResult } from './shared-check.ts'
 import { mayDraftInMain, type Told, withoutApprovalRefused } from './without-approval.ts'
-import {
-  acceptedWith,
-  agreedNow,
-  agreementTo,
-  lossesOf,
-  shownLoss,
-} from './workspace-acceptance.ts'
+import { acceptedWith, agreedNow, lossesOf, shownLoss } from './workspace-acceptance.ts'
 import { approverIn, inAWorkflow } from './workspace-approvers.ts'
 import {
   type PageResult,
@@ -4977,7 +4971,7 @@ export function createWorkspacesApi(
               plan,
               files?.items ?? [],
               await schedulesChanged(db, { nodeState: options.nodeState }, found.id),
-            ).map((loss) => ({ ...shownLoss(loss), accept: agreementTo(loss, loss.version) })),
+            ).map(shownLoss),
             mayPublish:
               (mayMerge(found, principal, mayApply) && !covered) ||
               mayMergeApproved(found, principal, mayApply),

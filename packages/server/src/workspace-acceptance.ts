@@ -188,11 +188,14 @@ export function lossesOf(
 
 /** A loss as it is answered, without what only the server weighs. */
 export const shownLoss = ({
-  version: _version,
+  version,
   deletes: _deletes,
   seen: _seen,
   ...loss
-}: WeighedLoss): Loss => loss
+}: WeighedLoss): Loss => ({
+  ...loss,
+  accept: agreementTo(loss, version),
+})
 
 /** What accepting a loss at a version is kept as; what a publish asked with it accepts. */
 export const agreementTo = (loss: Pick<WeighedLoss, 'id' | 'kind'>, version: string): string =>
