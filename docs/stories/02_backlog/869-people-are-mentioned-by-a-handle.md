@@ -31,18 +31,18 @@ Nobody has a handle today: an account has a name, a sign-in name, often an e-mai
    before the comment is posted.
 4. **Groups can't be mentioned** in this story.
 
-**Choices made while planning, to be confirmed with the design:**
+**Choices made while planning, approved with the design:**
 
 - The letters are *a* to *z*, in small letters, so that anyone can type them: *José Núñez* is *@josenunez*. From 2 to 30 of them.
 - The second Ada Lovelace is *@adalovelaceb*, as a number isn't a letter. A name with no such letters takes its handle from the
   sign-in name.
 - An *@* followed by what is nobody's handle is text, and the comment is posted.
 
-**A design board comes before any of it is built,** with `868`'s.
+**The design is approved** (2026-12-26): boards 14 to 21, drawn for `868`, `869` and `870` together.
 
 ## Acceptance criteria
 
-- [ ] The design is approved.
+- [x] The design is approved.
 - [ ] Every account that a person signs in with has a handle of letters only, unique on the site; those there today are given one as
       the site is upgraded.
 - [ ] A person changes theirs in their profile, and is told at once if it is taken or isn't letters. An administrator changes

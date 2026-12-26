@@ -20,11 +20,11 @@ the person's page under Users for someone with that permission.
 **Decided** (2026-12-26): a page with an address of its own holds all of it. The picture at the top right opens a short menu: *Your
 profile*, *View as* for an administrator, and *Sign out*.
 
-**A design board comes before any of it is built,** with `868`'s and `869`'s.
+**The design is approved** (2026-12-26): boards 14 to 21, drawn for `868`, `869` and `870` together.
 
 ## Acceptance criteria
 
-- [ ] The design is approved.
+- [x] The design is approved.
 - [ ] *Your profile* has an address of its own, which opens for anyone signed in to the back office, whatever their permissions.
 - [ ] It holds everything the panel does today, and nothing is in both.
 - [ ] A box an extension adds to the panel (`userProfileApp`) or an action it adds (`currentUserAction`) is on the page, with nothing for

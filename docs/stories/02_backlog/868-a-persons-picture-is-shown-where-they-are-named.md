@@ -25,7 +25,7 @@ History tab give a name alone. Their answers carry a person's key and name, and 
 3. **Who may open the file:** someone signed in to the back office. Today anyone with its address can.
 4. **From a sign-in service:** used until the person sets their own.
 
-**Choices made while planning, to be confirmed with the design:**
+**Choices made while planning, approved with the design:**
 
 - Someone with no picture has their initials on a colour of their own, the same everywhere.
 - Someone removed, or with no account on this site, such as an approver of a linked site, has initials.
@@ -37,11 +37,11 @@ History tab give a name alone. Their answers carry a person's key and name, and 
 - The address a service gives is fetched by the server, so only over https, never from a private address, with a limit on size
   and time.
 
-**A design board comes before any of it is built.**
+**The design is approved** (2026-12-26): boards 14 to 21, drawn for `868`, `869` and `870` together.
 
 ## Acceptance criteria
 
-- [ ] The design is approved.
+- [x] The design is approved.
 - [ ] One element draws a person everywhere in the list above, in the sizes the design has, in both themes. The Overview's and the
       comments' own are gone.
 - [ ] A new picture is seen everywhere at once, on what was done before too.
