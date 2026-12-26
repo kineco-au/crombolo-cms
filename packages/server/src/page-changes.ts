@@ -9,6 +9,7 @@ import {
   currentSchemaState,
   type Db,
   DocumentRepository,
+  type MentionedPerson,
   NodeRepository,
   PageCommentRepository,
 } from '@crombolo/data'
@@ -190,7 +191,7 @@ export interface MergedThread {
     text: string
     at: string
     editedAt: string | null
-    mentions: Array<{ key: string; name: string }>
+    mentions: MentionedPerson[]
   }>
 }
 
@@ -240,7 +241,7 @@ export async function mergedThreads(
             text: c.text,
             at: c.createdAt.toISOString(),
             editedAt: c.editedAt?.toISOString() ?? null,
-            mentions: c.mentions,
+            mentions: c.mentions.map(({ key, name, handle }) => ({ key, name, handle })),
           })),
         },
       ]

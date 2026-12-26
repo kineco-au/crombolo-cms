@@ -133,7 +133,12 @@ import {
   type MiddlewareSwitch,
 } from './middleware-api.ts'
 import type { PageComments } from './page-comments.ts'
-import { COMMENTS, createPageCommentRoutes, WORKSPACE_COMMENTS } from './page-comments-routes.ts'
+import {
+  COMMENT_HANDLES,
+  COMMENTS,
+  createPageCommentRoutes,
+  WORKSPACE_COMMENTS,
+} from './page-comments-routes.ts'
 import { isPersonPicture } from './person-pictures.ts'
 import { describeProvenance, provenanceProblem, verifyProvenance } from './provenance.ts'
 import { createApprovalRoutes } from './remote-approvals.ts'
@@ -489,7 +494,7 @@ export function createRemote(options: RemoteOptions): Remote {
       INBOX,
       INBOX_FILTERS,
       INBOX_TRANSLATIONS,
-      ...(commentRoutes ? [COMMENTS] : []),
+      ...(commentRoutes ? [COMMENTS, COMMENT_HANDLES] : []),
       ...(commentRoutes && workspacesOn(config) ? [WORKSPACE_COMMENTS] : []),
       ...(translationRoutes ? [TRANSLATION, TRANSLATION_NAMED, TRANSLATION_SERVICE] : []),
       ...memberRoutes.capabilities,

@@ -8,9 +8,10 @@ import {
   ContentTypeRepository,
   cromboloPlan,
   migrate,
-  personPicturesMigration,
   rejectionThreadsMigration,
   UserGroupRepository,
+  UserRepository,
+  userHandlesMigration,
 } from '@crombolo/data'
 import { dialectUnderTest, PERSON_PICTURES_REWIND, REJECTION_THREADS_REWIND } from './support/db.ts'
 import { type Harness, signInAsGroup, V1 } from './support/harness.ts'
@@ -436,6 +437,30 @@ describe(`a rejection's thread (${dialectUnderTest}, story 849)`, () => {
     expect(await opens(s.people.editor)).toMatchObject({ opens: 'workspace' })
   })
 
+  test('a note mentions by handle, and keeps to who it named (869)', async () => {
+    const s = await site()
+    const { key, terms } = await sent(s)
+    const no = await decide(s, s.people.legal, key, 'mark', {
+      item: 'Terms',
+      mark: 'rejected',
+      note: 'Ask @other',
+    })
+    expect(no.status).toBe(400)
+    expect(await no.text()).toContain("@other can't open this. Take it out to post.")
+    expect((await said(s, s.people.legal, key)).threads).toEqual([])
+
+    await mark(s, s.people.legal, key, 'Terms', 'rejected', '@Editor, the year')
+    expect(await inbox(s, s.people.editor)).toMatchObject([{ text: '@editor, the year' }])
+    const users = new UserRepository(s.db)
+    const editor = (await users.byUserName('editor@example.com'))?.key as string
+    expect(await users.setHandle(editor, 'edith')).toBe('changed')
+    // Rejected again with no note, it keeps the one it has, as it reads now.
+    const marked = await mark(s, s.people.legal, key, 'Terms', 'rejected')
+    expect(marked.groups.flatMap((g) => g.items).find((i) => i.key === terms)?.mark?.note).toBe(
+      '@edith, the year',
+    )
+  })
+
   test('a note from before the upgrade starts its thread, as one an older server writes does', async () => {
     const s = await site()
     const { key } = await losing(s)
@@ -448,13 +473,14 @@ describe(`a rejection's thread (${dialectUnderTest}, story 849)`, () => {
       await s.db.exec(statement)
     await s.db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       rejectionThreadsMigration.from,
-      personPicturesMigration.to,
+      userHandlesMigration.to,
     ])
     const at = '2026-12-01T09:00:00.000Z'
     await s.db.exec('UPDATE workspace_mark SET marked_at = ?', [at])
     expect((await migrate(s.db, cromboloPlan, { by: 'test' })).applied).toEqual([
       'AddRejectionThreads',
       'AddPersonPictures',
+      'AddUserHandles',
     ])
     const { threads } = await said(s, s.people.legal, key)
     expect(threads.map((t) => [t.item.kind, t.comments[0]]).sort()).toMatchObject([

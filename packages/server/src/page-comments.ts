@@ -21,6 +21,10 @@ import {
   DocumentRepository,
   type DocumentRepositoryOptions,
   describeRefFailure,
+  giveHandles,
+  handleTyped,
+  type Mention,
+  type MentionedPerson,
   type PageComment,
   PageCommentRepository,
   type PageCommentThread,
@@ -36,6 +40,7 @@ import {
   WorkspaceRequestRepository,
 } from '@crombolo/data'
 import { createNodeLookup } from './access.ts'
+import { MentionRefused, mentionsIn } from './comment-mentions.ts'
 import { DIGEST_DELAY_MS } from './content-notifications.ts'
 import { type MergedThread, mergedThreads } from './page-changes.ts'
 import { COMMENT_MENTION, COMMENT_REPLY } from './page-comment-actions.ts'
@@ -63,7 +68,8 @@ export interface CommentView {
   text: string
   at: string
   editedAt: string | null
-  mentions: Array<{ key: string; name: string }>
+  /** The handle is what they have now, and what the text calls them. */
+  mentions: MentionedPerson[]
   /** Whether the person asking was told of it and has yet to read it. */
   unread: boolean
   /** What the person asking may do with it. */
@@ -140,6 +146,13 @@ const markedItem = (mark: WorkspaceMark): ThreadItem => ({
   kind: mark.itemKind,
   key: mark.itemKey,
   name: mark.itemName,
+})
+
+/** Someone a comment mentions, as a screen shows them. */
+export const mentionView = ({ key, name, handle }: MentionedPerson): MentionedPerson => ({
+  key,
+  name,
+  handle,
 })
 
 export const excerptOf = (text: string) => {
@@ -334,7 +347,7 @@ export function createPageComments({ db, repository, canSend, itemsIn }: PageCom
     text: comment.text,
     at: comment.createdAt.toISOString(),
     editedAt: comment.editedAt?.toISOString() ?? null,
-    mentions: comment.mentions,
+    mentions: comment.mentions.map(mentionView),
     unread: unread.has(comment.id),
     mayEdit: isAuthor(principal, comment),
     mayDelete: principal.isAdmin || isAuthor(principal, comment),
@@ -395,27 +408,33 @@ export function createPageComments({ db, repository, canSend, itemsIn }: PageCom
     return text
   }
 
-  /** The keys of those mentioned, each by key, sign-in name or e-mail; refuses who can't open it. */
-  async function mentioned(asked: unknown, place: Place): Promise<string[]> {
-    if (asked === undefined || asked === null) return []
-    if (!Array.isArray(asked) || asked.length > 50 || asked.some((a) => typeof a !== 'string'))
+  /** What a comment says and whom it mentions, refusing whoever can't open what it is on. */
+  async function wordsOf(
+    principal: Principal,
+    text: string,
+    asked: unknown,
+    place: Place,
+    before?: PageComment,
+  ): Promise<{ text: string; mentions: Mention[] }> {
+    const beside = asked ?? undefined
+    if (
+      beside !== undefined &&
+      (!Array.isArray(beside) || beside.length > 50 || beside.some((a) => typeof a !== 'string'))
+    )
       throw new CommentRefused(400, 'Mentions are a list of people.')
-    if (asked.length === 0) return []
-    const users = new UserRepository(db)
-    const found = new Map<string, UserRecord>()
-    for (const ref of asked as string[]) {
-      const user = /^[0-9a-f-]{36}$/i.test(ref)
-        ? await users.byKey(ref)
-        : ((await users.byUserName(ref)) ?? (await users.byEmail(ref)))
-      // Said alike of nobody and of someone who can't open it, so neither is revealed.
-      if (!user || (await whoMayOpen([user], place)).length === 0)
-        throw new CommentRefused(
-          400,
-          `"${ref}" can't open this ${place.item ? '' : 'page '}here, so can't be mentioned.`,
-        )
-      found.set(normaliseUuid(user.key), user)
+    try {
+      return await mentionsIn(db, {
+        text,
+        beside: beside as string[] | undefined,
+        author: principal.id,
+        on: place.item ? 'this' : 'this page',
+        ...(before ? { before } : {}),
+        mayOpen: async (user) => (await whoMayOpen([user], place)).length > 0,
+      })
+    } catch (error) {
+      if (error instanceof MentionRefused) throw new CommentRefused(400, error.message)
+      throw error
     }
-    return [...found.keys()]
   }
 
   /**
@@ -424,7 +443,7 @@ export function createPageComments({ db, repository, canSend, itemsIn }: PageCom
    */
   function toldOf(
     author: string,
-    mentions: readonly string[],
+    mentions: readonly Mention[],
     thread?: PageCommentThread,
     also: readonly string[] = [],
   ): Told[] {
@@ -432,10 +451,10 @@ export function createPageComments({ db, repository, canSend, itemsIn }: PageCom
     const others = new Set([...(thread?.comments.map((c) => c.author.key) ?? []), ...also])
     return [
       ...mentions
-        .filter((key) => key !== me)
-        .map((userKey) => ({ userKey, reason: 'mention' as const })),
+        .filter((m) => m.userKey !== me)
+        .map((m) => ({ ...m, reason: 'mention' as const })),
       ...[...others]
-        .filter((key) => key !== me && !mentions.includes(key))
+        .filter((key) => key !== me && !mentions.some((m) => m.userKey === key))
         .map((userKey) => ({ userKey, reason: 'reply' as const })),
     ]
   }
@@ -492,7 +511,7 @@ export function createPageComments({ db, repository, canSend, itemsIn }: PageCom
     principal: Principal,
     place: Place & { item: ThreadItem; workspace: Workspace },
     text: string,
-    mentions: readonly string[],
+    mentions: readonly Mention[],
   ): Promise<{ thread: string; comment: string }> {
     const { item, workspace } = place
     const told = toldOf(
@@ -656,13 +675,8 @@ export function createPageComments({ db, repository, canSend, itemsIn }: PageCom
         )
       const item = await itemNamed(principal, workspace, said)
       const place = { ...placeOfItem(item, workspace), item, workspace }
-      const text = textOf(said.text)
-      const { thread } = await sayOnItem(
-        principal,
-        place,
-        text,
-        await mentioned(said.mentions, place),
-      )
+      const words = await wordsOf(principal, textOf(said.text), said.mentions, place)
+      const { thread } = await sayOnItem(principal, place, words.text, words.mentions)
       return threadNow(principal, thread)
     },
 
@@ -674,9 +688,12 @@ export function createPageComments({ db, repository, canSend, itemsIn }: PageCom
       principal: Principal,
       workspace: Workspace,
       item: ThreadItem,
-      note: string | null,
+      written: string | null,
       version: string,
     ): Promise<{ note: string | null; commentId: string | null }> {
+      const place = { ...placeOfItem(item, workspace), item, workspace }
+      const words = written === null ? null : await wordsOf(principal, written, undefined, place)
+      const note = words?.text ?? null
       await comments.adoptNotes(workspace.id)
       const own = (await marksOf(workspace, item)).filter(
         (m) => m.mark === 'rejected' && m.commentId && m.markedBy === normaliseUuid(principal.id),
@@ -684,9 +701,8 @@ export function createPageComments({ db, repository, canSend, itemsIn }: PageCom
       const kept = own.find((m) => (note === null ? m.version === version : m.note === note))
       await comments.setItemsResolved(workspace.id, [item], null)
       if (kept) return { note: kept.note, commentId: kept.commentId ?? null }
-      if (note === null) return { note: null, commentId: null }
-      const place = { ...placeOfItem(item, workspace), item, workspace }
-      const { comment } = await sayOnItem(principal, place, note, [])
+      if (!words) return { note: null, commentId: null }
+      const { comment } = await sayOnItem(principal, place, words.text, words.mentions)
       return { note, commentId: comment }
     },
 
@@ -781,7 +797,7 @@ export function createPageComments({ db, repository, canSend, itemsIn }: PageCom
       }
     },
 
-    /** People whose name has `query` in it who can be mentioned here. */
+    /** People whose handle or name has `query` in it who can be mentioned here. */
     async people(
       principal: Principal,
       at: { page: string } | { item: string; kind?: string },
@@ -796,13 +812,23 @@ export function createPageComments({ db, repository, canSend, itemsIn }: PageCom
         place = placeOfItem(await itemNamed(principal, here, at), here)
       }
       const wanted = query.trim().toLowerCase()
+      const letters = handleTyped(query)
+      await giveHandles(db)
       const users = (await new UserRepository(db).all())
         .filter((u) => normaliseUuid(u.key) !== normaliseUuid(principal.id))
-        .filter((u) => u.isApproved && u.name.toLowerCase().includes(wanted))
-        .sort((a, b) => a.name.localeCompare(b.name))
+        .filter((u) => u.isApproved && u.kind !== 'Api')
+        .filter((u) => u.name.toLowerCase().includes(wanted) || u.handle?.includes(letters))
+        // Whose handle starts with what was typed first, as it may be typed in full.
+        .sort(
+          (a, b) =>
+            Number(b.handle?.startsWith(letters)) - Number(a.handle?.startsWith(letters)) ||
+            a.name.localeCompare(b.name) ||
+            String(a.handle).localeCompare(String(b.handle)),
+        )
       return (await whoMayOpen(users, place, MAX_PEOPLE)).map((u) => ({
         key: normaliseUuid(u.key),
         name: u.name,
+        handle: u.handle,
       }))
     },
 
@@ -813,7 +839,7 @@ export function createPageComments({ db, repository, canSend, itemsIn }: PageCom
       said: { text?: unknown; property?: unknown; culture?: unknown; mentions?: unknown },
     ): Promise<ThreadView> {
       const place = await placeOf(principal, ref, workspace)
-      const text = textOf(said.text)
+      const words = textOf(said.text)
       let property: string | null = null
       let languageId: number | null = null
       if (typeof said.property === 'string' && said.property) {
@@ -838,7 +864,8 @@ export function createPageComments({ db, repository, canSend, itemsIn }: PageCom
           languageId = Number(language.id)
         }
       }
-      const told = toldOf(principal.id, await mentioned(said.mentions, place))
+      const { text, mentions } = await wordsOf(principal, words, said.mentions, place)
+      const told = toldOf(principal.id, mentions)
       const made = await comments.start({
         nodeId: place.node.id,
         workspaceId: place.workspace?.id ?? null,
@@ -858,12 +885,13 @@ export function createPageComments({ db, repository, canSend, itemsIn }: PageCom
       said: { text?: unknown; mentions?: unknown },
     ): Promise<ThreadView> {
       const place = await openThread(principal, await comments.thread(id))
-      const text = textOf(said.text)
+      const words = textOf(said.text)
+      const { text, mentions } = await wordsOf(principal, words, said.mentions, place)
       if (onItem(place)) {
-        await sayOnItem(principal, place, text, await mentioned(said.mentions, place))
+        await sayOnItem(principal, place, text, mentions)
         return threadNow(principal, id)
       }
-      const told = toldOf(principal.id, await mentioned(said.mentions, place), place.thread)
+      const told = toldOf(principal.id, mentions, place.thread)
       // Someone who wrote here and can't open it any more hears nothing of it.
       const hearing = await reachableOf(told, place)
       const comment = await comments.reply(place.thread.id, author(principal), text, hearing)
@@ -881,20 +909,17 @@ export function createPageComments({ db, repository, canSend, itemsIn }: PageCom
       if (!comment) throw noThread()
       if (!isAuthor(principal, comment))
         throw new CommentRefused(403, 'Only its author can change a comment.')
-      const text = textOf(said.text)
-      const before = comment.mentions.map((m) => m.key)
-      const mentions =
-        said.mentions === undefined
-          ? before
-          : (await mentioned(said.mentions, place)).filter((k) => k !== normaliseUuid(principal.id))
+      const words = textOf(said.text)
+      const { text, mentions } = await wordsOf(principal, words, said.mentions, place, comment)
       await comments.edit(comment.id, text, mentions)
-      const added = mentions.filter((m) => !before.includes(m))
+      const before = new Set(comment.mentions.map((m) => m.key))
+      const added = mentions.filter((m) => !before.has(m.userKey))
       await email(
         principal,
         place,
         comment.id,
         text,
-        added.map((userKey) => ({ userKey, reason: 'mention' })),
+        added.map((m) => ({ ...m, reason: 'mention' })),
       )
       return threadNow(principal, place.thread.id)
     },

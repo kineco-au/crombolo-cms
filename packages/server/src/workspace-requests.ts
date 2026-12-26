@@ -73,7 +73,7 @@ import {
 import type { ReadyToMerge } from './approved-ready.ts'
 import { areaOfFile, type FileArea } from './change-areas.ts'
 import { isWorkflowKey } from './definition-tree.ts'
-import type { PageComments } from './page-comments.ts'
+import { CommentRefused, type PageComments } from './page-comments.ts'
 import { principalOf } from './principal.ts'
 import { anythingScheduled, mainThen, touchesIn } from './scheduled-in-main.ts'
 import { type Told, withoutApprovalRefused } from './without-approval.ts'
@@ -1574,9 +1574,16 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
     version: string,
   ): Promise<{ note: string | null; commentId?: string | null }> {
     if (mark !== 'rejected') return { note: null }
-    return (
-      (await options.comments?.()?.rejected(principal, workspace, item, note, version)) ?? { note }
-    )
+    try {
+      return (
+        (await options.comments?.()?.rejected(principal, workspace, item, note, version)) ?? {
+          note,
+        }
+      )
+    } catch (error) {
+      if (error instanceof CommentRefused) throw new ApprovalRefused(error.message, error.status)
+      throw error
+    }
   }
 
   /**

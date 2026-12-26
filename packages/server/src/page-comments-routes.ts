@@ -14,6 +14,9 @@ export const COMMENTS = 'comments'
 /** Story 849: offered beside it where a workspace's threads are listed, its rejections' too. */
 export const WORKSPACE_COMMENTS = 'workspace-comments'
 
+/** Story 869: offered beside it where an @handle in a comment, or named beside it, mentions someone. */
+export const COMMENT_HANDLES = 'comment-handles'
+
 interface Problem {
   code: string
   title: string
