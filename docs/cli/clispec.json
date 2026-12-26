@@ -4530,6 +4530,16 @@
           "name": "--workspace",
           "type": "string",
           "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -4638,6 +4648,16 @@
           "name": "--workspace",
           "type": "string",
           "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -4726,6 +4746,16 @@
           "name": "--workspace",
           "type": "string",
           "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -4834,6 +4864,16 @@
           "name": "--workspace",
           "type": "string",
           "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -4877,6 +4917,16 @@
           "name": "--type",
           "type": "string",
           "description": "only this page type's"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
       "errors": ["usage", "internal", "not_found"]
@@ -4922,6 +4972,16 @@
           "type": "string",
           "required": true,
           "description": "the page whose values it keeps, by path or key"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -4962,6 +5022,16 @@
           "name": "--yes",
           "type": "boolean",
           "description": "don't ask"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused", "confirmation_required"]
@@ -5011,6 +5081,16 @@
           "name": "--culture",
           "type": "string[]",
           "description": "only this culture; repeatable"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -5069,6 +5149,18 @@
               }
             ]
           }
+        }
+      ],
+      "args": [
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
       "errors": ["usage", "internal"],
@@ -6167,6 +6259,16 @@
           "name": "--workspace",
           "type": "string",
           "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -6231,6 +6333,16 @@
           "name": "--workspace",
           "type": "string",
           "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -7979,6 +8091,16 @@
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what would change, and change nothing"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -8070,6 +8192,16 @@
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what would change, and change nothing"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -8141,6 +8273,16 @@
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what would change, and change nothing"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -8157,6 +8299,16 @@
           "type": "string",
           "required": true,
           "description": "the menu, by the alias templates use"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -8242,6 +8394,16 @@
           "name": "--workspace",
           "type": "string",
           "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -8346,6 +8508,16 @@
           "name": "--workspace",
           "type": "string",
           "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -8779,6 +8951,16 @@
           "name": "--workspace",
           "type": "string",
           "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -9161,6 +9343,16 @@
           "description": "in this workspace, by its name or key, opened if there is none; main for the site"
         },
         {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        },
+        {
           "name": "--unset",
           "type": "string[]",
           "description": "take a value away"
@@ -9282,6 +9474,16 @@
           "name": "--key",
           "type": "string",
           "description": "only this item and its children"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
       "errors": ["usage", "internal", "not_found"]
@@ -9349,6 +9551,16 @@
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what it would do, and change nothing"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -9390,6 +9602,16 @@
           "name": "--missing",
           "type": "string",
           "description": "only the items not translated into this language"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
       "errors": ["usage", "internal", "refused"]
@@ -9442,6 +9664,16 @@
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what it would do, and change nothing"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -9487,6 +9719,16 @@
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what it would do, and change nothing"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -9534,6 +9776,16 @@
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what it would do, and change nothing"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -9592,6 +9844,16 @@
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what it would do, and change nothing"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -13354,6 +13616,16 @@
           "name": "--workspace",
           "type": "string",
           "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -14282,6 +14554,16 @@
           "name": "--workspace",
           "type": "string",
           "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -16923,6 +17205,16 @@
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what it would do, and change nothing"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
       "errors": ["usage", "internal", "confirmation_required", "refused"]
