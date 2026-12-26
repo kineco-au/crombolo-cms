@@ -30,11 +30,9 @@ As `834`, `843` and `837` do it:
 - **`--delete-file`:** a file changed in the workspace is kept and listed.
 - **What the last import brought and this one doesn't goes back to Main's,** unless someone edited it: a page it added goes, a page it
   changed is as Main has it (maintainer, 2026-12-26). So each import has to be whole, and the option's help says so.
+- **Updating a workspace someone has opened doesn't send it for approval:** they send it when they have finished, and the answer says it
+  was updated and not sent. A new one, or one nobody has opened, is sent as today (maintainer, 2026-12-26).
 - **The back office** has no part in it: an import there always opens a workspace of its own.
-
-## To decide
-
-1. Whether an import that updates a workspace someone has opened sends it for approval, as a first import does.
 
 ## Plan
 
@@ -51,6 +49,7 @@ As `834`, `843` and `837` do it:
 - [ ] An import into a workspace someone has opened updates it when asked to keep edits, and what they changed there is kept.
 - [ ] Unasked, an import does what it does today.
 - [ ] What the last import brought and this one doesn't goes back to Main's, unless someone edited it, and the answer lists it.
+- [ ] Updating a workspace someone has opened leaves it unsent, and the answer says so. A new or replaced one is sent as today.
 - [ ] A conflict refuses it whole, listing each, and the workspace is as it was.
 - [ ] One waiting for approval, approved, scheduled or somebody else's is refused, saying which.
 - [ ] The answer says whether it updated, replaced or opened a workspace, and what was kept, in words and with `-o json`.
