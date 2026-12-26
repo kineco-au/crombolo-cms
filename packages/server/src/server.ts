@@ -6551,12 +6551,14 @@ export async function createServer(
               // Story 525: media types, member types and data types, each a row of the tree.
               rows: {
                 ...(code ? rows : {}),
-                ...(members ? { member: { ...member, editable: membersEditable } } : {}),
+                // No workspace holds one (story 540), so none is made or arranged there.
+                ...(members ? { member: { ...member, editable: membersEditable && !named } } : {}),
               },
               editable,
               creatable: editable,
-              // Story 510: a kind is changed in Main alone.
-              kindChangeable: editable && !named,
+              kindChangeable: editable,
+              // In a workspace a folder is made by moving a type into it.
+              foldersMade: !named,
             },
             { headers: { 'cache-control': 'no-store' } },
           )
@@ -6597,6 +6599,7 @@ export async function createServer(
                 ? null
                 : 'code',
           inWorkspace: Boolean(named),
+          workspaceOnly: config.mainWorkspaceOnly === true,
           apply: async () => {
             const result = await importSchema(db, config, schema, { materialise: false })
             const report = result.report
@@ -8852,8 +8855,7 @@ export async function createServer(
       // Story 906: a folder, or a type moved into one, changes nothing the site shows.
       arranges: action.startsWith('tree-'),
       mainOnly: action.startsWith('member/'),
-      // Story 510: a kind is changed in Main alone.
-      inWorkspace: !action.endsWith('/kind'),
+      inWorkspace: true,
     }
   }
   /** A form's folder is code (story 527). */

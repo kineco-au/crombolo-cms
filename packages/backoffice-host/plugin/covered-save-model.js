@@ -297,7 +297,8 @@ export const KIND_BARS = [
     inner: UMB_SAVE('Element'),
     publish: 'Umb.WorkspaceAction.Element.SaveAndPublish',
   },
-  ...['DocumentType', 'MediaType', 'MemberType', 'DataType'].map((name) => ({
+  // Not a member type: no workspace holds one (story 906).
+  ...['DocumentType', 'MediaType', 'DataType'].map((name) => ({
     kind: 'types',
     name,
     workspace: `Umb.Workspace.${name}`,

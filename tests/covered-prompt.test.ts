@@ -57,6 +57,7 @@ describe('the covered prompt (story 669)', () => {
     expect(promptModel({ workflow: 'Sign-off', page: ' Terms ', maySkip: false })).toEqual({
       title: 'New workspace',
       info: 'Sign-off covers this page, so this change needs a new workspace.',
+      inWorkspace: true,
       name: 'Terms',
       maySkip: false,
       needsReason: false,
@@ -88,6 +89,7 @@ describe('the covered prompt (story 669)', () => {
     expect(promptModel(covered)).toEqual({
       title: 'New workspace',
       info: 'Main takes changes only from a workspace, so this change needs a new workspace.',
+      inWorkspace: true,
       name: 'Terms',
       maySkip: false,
       needsReason: false,
@@ -102,6 +104,24 @@ describe('the covered prompt (story 669)', () => {
     expect(promptModel(both).info).toBe(
       'Sign-off covers this page, so this change needs a new workspace.',
     )
+  })
+
+  test('story 906: a member type is in no workspace, so none is offered: a reason, or nothing to ask', () => {
+    const body = {
+      operationStatus: 'Covered',
+      covered: { workflow: 'Review', page: 'Patient', key: 'k', kind: 'types', mainOnly: true },
+    }
+    expect(coveredOf(409, body)).toBeUndefined()
+    const covered = coveredOf(409, { ...body, covered: { ...body.covered, mayOverride: true } })
+    expect(covered).toMatchObject({ mainOnly: true, mayOverride: true })
+    const asked = promptModel(covered)
+    expect(asked).toMatchObject({
+      title: 'Publish without approval',
+      inWorkspace: false,
+      needsReason: true,
+    })
+    expect(asked.info).toStartWith('Review covers')
+    expect(asked.info).not.toContain('workspace')
   })
 
   test('only writes to Main through the Management API are watched', () => {

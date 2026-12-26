@@ -51,7 +51,7 @@ export function askForWorkspace(covered, doc = document) {
     input.maxLength = 255
     input.value = model.name
     label.append(span, input)
-    form.append(label)
+    if (model.inWorkspace) form.append(label)
     // Story 672: an administrator says why, before Publish without approval is offered.
     const reason = model.needsReason ? doc.createElement('textarea') : undefined
     if (reason) {
@@ -82,7 +82,7 @@ export function askForWorkspace(covered, doc = document) {
     })
     form.addEventListener('submit', (event) => {
       event.preventDefault()
-      const name = nameGiven(input.value)
+      const name = model.inWorkspace && nameGiven(input.value)
       if (name) done(name)
     })
     const cancel = actionElement({
@@ -105,11 +105,12 @@ export function askForWorkspace(covered, doc = document) {
     reason?.addEventListener('input', () => {
       if (skip) skip.disabled = !reasonGiven(reason.value)
     })
-    layout.append(form, ...(skip ? [skip] : []), cancel, create)
+    layout.append(form, ...(skip ? [skip] : []), cancel, ...(model.inWorkspace ? [create] : []))
     box.append(layout)
     box.addEventListener('cancel', () => done(undefined))
     doc.body.append(box)
     box.showModal()
+    if (!model.inWorkspace) return reason?.focus()
     input.focus()
     input.select()
   })

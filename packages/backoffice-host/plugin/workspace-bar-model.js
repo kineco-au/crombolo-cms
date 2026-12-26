@@ -23,6 +23,36 @@ export const LIVE_WORDS = {
     `${names.length} arrive${names.length === 1 ? 's' : ''} not live: ${names.join(', ')}`,
 }
 
+/**
+ * Story 906: the back office's own actions no workspace takes, shown in Main alone: folders made,
+ * renamed, moved and deleted, a type moved in its tree, and what is done to a member type.
+ */
+export const MAIN_ALONE = [
+  ...['Rename', 'MoveTo', 'Trash', 'Delete'].map(
+    (does) => `Umb.EntityAction.ElementFolder.${does}`,
+  ),
+  'Umb.EntityCreateOptionAction.ElementFolder',
+  ...[
+    ['DocumentType', 'Rename'],
+    ['MediaType', 'Update'],
+    ['MemberType', 'Update'],
+    ['DataType', 'Rename'],
+    ['DocumentBlueprint', 'Rename'],
+  ].flatMap(([type, rename]) => [
+    `Umb.EntityCreateOptionAction.${type}.Folder`,
+    `Umb.EntityAction.${type}.Folder.${rename}`,
+    `Umb.EntityAction.${type}.Folder.MoveTo`,
+    `Umb.EntityAction.${type}.Folder.Delete`,
+    `Umb.EntityAction.${type}.MoveTo`,
+  ]),
+  ...['PartialView', 'Script', 'Stylesheet'].flatMap((file) => [
+    `Umb.EntityCreateOptionAction.${file}.Folder`,
+    `Umb.EntityAction.${file}.Folder.Delete`,
+  ]),
+  ...['DuplicateTo', 'Import', 'Delete'].map((does) => `Umb.EntityAction.MemberType.${does}`),
+  'Umb.EntityCreateOptionAction.MemberType.Default',
+]
+
 /** Umbraco's own ways to publish one page or item, which are Main's alone. */
 export const PUBLISHES_ONE = ['Document', 'Element'].flatMap((name) => [
   `Umb.WorkspaceAction.${name}.SaveAndPublish`,

@@ -18,6 +18,7 @@ import {
 import { CromboloCoveredActionElement } from './covered-save.js'
 import {
   barShows,
+  MAIN_ALONE,
   PUBLISHES_ONE,
   standingOf,
   workspaceBarManifests,
@@ -143,7 +144,7 @@ export class CromboloWorkspaceBarItemAction extends UmbWorkspaceActionMenuItemBa
   }
 }
 
-/** Registers the bar, and keeps Umbraco's own publishing of one page to Main. */
+/** Registers the bar, and keeps to Main Umbraco's own publishing of one page and what no workspace takes. */
 export function registerWorkspaceBar(extensionRegistry, inWorkspace) {
   extensionRegistry.registerMany(
     workspaceBarManifests({
@@ -154,6 +155,6 @@ export function registerWorkspaceBar(extensionRegistry, inWorkspace) {
       element: CromboloCoveredActionElement,
     }),
   )
-  for (const alias of PUBLISHES_ONE)
+  for (const alias of [...PUBLISHES_ONE, ...MAIN_ALONE])
     extensionRegistry.appendCondition(alias, { alias: inWorkspace, match: false })
 }

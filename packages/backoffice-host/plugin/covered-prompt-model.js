@@ -7,7 +7,8 @@
  * with a *Reason*, which goes with it. Story 684: media, a Library item, a file of *Types and
  * code* or a *Settings* value a workflow's kind covers asks the same, titled by the kind. Where
  * Main takes changes only from a workspace, every write to Main asks it, with no skip. Story 703: it is
- * titled *New workspace*, and an info box under the title gives the reason.
+ * titled *New workspace*, and an info box under the title gives the reason. Story 906: a member type
+ * is in no workspace, so none is offered: an administrator gives a reason, and nobody else is asked.
  */
 
 import { KINDS } from './workflow-covers-model.js'
@@ -63,6 +64,7 @@ export function markWithoutApproval(request, answer) {
 export function coveredOf(status, body) {
   if (status !== 409 || body?.operationStatus !== 'Covered') return undefined
   const covered = body.covered
+  if (covered?.mainOnly === true && covered.mayOverride !== true) return undefined
   // Where Main takes changes only from a workspace, nothing is let past: there is no skip to offer.
   if (covered?.workspaceOnly === true)
     return {
@@ -80,6 +82,7 @@ export function coveredOf(status, body) {
     page: String(covered.page ?? ''),
     maySkip: covered.maySkip === true,
     mayOverride: covered.mayOverride === true,
+    ...(covered.mainOnly === true ? { mainOnly: true } : {}),
     ...(KIND_WORDS[covered.kind] ? { kind: covered.kind } : {}),
   }
 }
@@ -87,15 +90,18 @@ export function coveredOf(status, body) {
 /**
  * What the prompt shows: its title, the reason in its info box (story 703), the name it starts
  * with, whether it offers the skip, and (story 672) whether that asks for a reason, as an
- * administrator's does.
+ * administrator's does; `inWorkspace` is false where no workspace takes it.
  */
 export const promptModel = (covered) => ({
-  title: PROMPT_WORDS.title,
-  info: PROMPT_WORDS.needsWorkspace(
-    covered.workflow
-      ? PROMPT_WORDS.covers(covered.workflow, covered.kind)
-      : PROMPT_WORDS.workspaceOnly,
-  ),
+  title: covered.mainOnly ? PROMPT_WORDS.skip : PROMPT_WORDS.title,
+  info: covered.mainOnly
+    ? `${PROMPT_WORDS.covers(covered.workflow, covered.kind)}.`
+    : PROMPT_WORDS.needsWorkspace(
+        covered.workflow
+          ? PROMPT_WORDS.covers(covered.workflow, covered.kind)
+          : PROMPT_WORDS.workspaceOnly,
+      ),
+  inWorkspace: covered.mainOnly !== true,
   name: covered.page.trim(),
   maySkip: covered.maySkip === true || covered.mayOverride === true,
   needsReason: covered.maySkip !== true && covered.mayOverride === true,

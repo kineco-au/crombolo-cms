@@ -20,6 +20,7 @@ export class CromboloTypesTreeElement extends CromboloTreeElement {
     _listed: { state: true },
     _editable: { state: true },
     _creatable: { state: true },
+    _foldersMade: { state: true },
   }
 
   #events
@@ -59,6 +60,7 @@ export class CromboloTypesTreeElement extends CromboloTreeElement {
     const { editable = answer.editable, creatable = answer.creatable } = this.may(answer)
     this._editable = editable
     this._creatable = creatable
+    this._foldersMade = answer.foldersMade !== false
     this.openToAddress()
   }
 
@@ -102,7 +104,9 @@ export class CromboloTypesTreeElement extends CromboloTreeElement {
     const made = this._creatable
       ? [{ label: `New ${this.noun}…`, icon: 'icon-add', run: () => this.make(path) }]
       : []
-    return this._editable ? [...made, ...super.folderChoices(path)] : made
+    if (!this._editable) return made
+    const [folder, ...rest] = super.folderChoices(path)
+    return [...made, ...(this._foldersMade ? [folder] : []), ...rest]
   }
 
   /** What else a type offers, between moving it and undoing a change to it. */
