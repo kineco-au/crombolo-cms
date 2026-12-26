@@ -1760,15 +1760,16 @@ export async function createServer(
         paths: paths.join(', '),
       })
   }
+  const routeGroups = () => [
+    ...bundleRouteGroups(config.bundles),
+    ...core
+      .currentRoutes()
+      .flatMap(({ route }) =>
+        typeof route.options.members === 'object' ? route.options.members.groups : [],
+      ),
+  ]
   {
-    const named = [
-      ...bundleRouteGroups(config.bundles),
-      ...core
-        .currentRoutes()
-        .flatMap(({ route }) =>
-          typeof route.options.members === 'object' ? route.options.members.groups : [],
-        ),
-    ]
+    const named = routeGroups()
     if (named.length > 0) {
       const existing = new Set(
         (
@@ -2920,6 +2921,7 @@ export async function createServer(
       const layouts = siteLayouts(config.componentsDir)
       return core.extensionComponents.layouts().filter((entry) => !layouts.includes(entry.layout))
     },
+    routeGroups,
     hiddenByRoutes: async () => {
       const hidden = pagesHidden(siteRoutes.routes, await publishedPages())
       return siteRoutes.routes.flatMap(({ route, owner }) =>

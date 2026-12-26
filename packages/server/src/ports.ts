@@ -496,6 +496,8 @@ export function resolveUserLinkSender(
 export interface DepsOptions {
   /** Published pages a site route answers in place of, for the health check (story 211). */
   hiddenByRoutes?: () => Promise<Array<{ route: string; owner: string; page: string; url: string }>>
+  /** The member groups the site's routes are limited to (story 850). */
+  routeGroups?: () => readonly string[]
   /** Granted extensions that could not start, and why (story 311). */
   failedExtensions?: () => readonly { id: string; reason: string }[]
   /** Extensions whose `layout` setting names a layout the site no longer has (story 312). */
@@ -764,6 +766,8 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
       email,
       nodeState: options.schema?.nodeState,
       hiddenByRoutes: options.hiddenByRoutes,
+      membersSource: options.membersSource,
+      routeGroups: options.routeGroups,
       siteSettingsFindings: options.siteSettingsFindings,
       bundleProblems: () => options.extensions.bundles().problems,
       failedExtensions: options.failedExtensions,

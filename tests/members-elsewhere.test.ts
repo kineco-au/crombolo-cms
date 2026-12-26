@@ -17,17 +17,20 @@ import {
   AuditLog,
   ContentTypeRepository,
   PublicAccessRepository,
+  readKeyValue,
   SYSTEM_MEMBER_TYPE,
 } from '@crombolo/data'
 import {
   actingForValue,
   checkBundleContent,
+  createDiagnosticsPort,
   createMembersClient,
   createMembersSource,
   createRemoteSiteMembers,
   exportMembers,
   exportSite,
   extractTarball,
+  fileSystemMediaStore,
   loadConfig,
   MEMBERS_TIMEOUT_MS,
   MembersSourceDown,
@@ -49,6 +52,8 @@ import {
   SOURCE_NOTICE,
   sourceState,
 } from '../packages/backoffice-host/plugin/members-source.js'
+import { followLiveGroups } from '../packages/server/src/member-group-names.ts'
+import { REMOTE_DISCOVERY_PATH } from '../packages/server/src/site-public.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
   BACKOFFICE,
@@ -122,7 +127,7 @@ interface Options {
 }
 
 /** Story 461: what the address the content site calls does: pass to the holding site, hang or fail. */
-type FrontMode = 'up' | 'hang' | 'fail'
+type FrontMode = 'up' | 'hang' | 'fail' | 'earlier'
 
 async function sites(options: Options = {}) {
   const holding = await signedInServer({
@@ -158,10 +163,18 @@ async function sites(options: Options = {}) {
   const frontServer = Bun.serve({
     port: 0,
     hostname: '127.0.0.1',
-    fetch: (request) => {
+    fetch: async (request) => {
       front.asked += 1
       if (front.mode === 'hang') return new Promise<Response>(() => {})
       if (front.mode === 'fail') return new Response('Service Unavailable', { status: 503 })
+      if (front.mode === 'earlier' && request.url.endsWith(REMOTE_DISCOVERY_PATH)) {
+        // A release before 0.115.0 (story 850).
+        const found = (await (await holding.server.fetch(request)).json()) as {
+          capabilities: string[]
+        }
+        found.capabilities = found.capabilities.filter((c) => c !== 'member-groups-followed')
+        return Response.json(found)
+      }
       return holding.server.fetch(request)
     },
   })
@@ -535,10 +548,10 @@ describe(`members held by another site (${dialectUnderTest})`, () => {
     )
     expect(named.members.map((m) => m.id)).toEqual([ada])
 
-    const counted = await content.json<{ name: string; pages: number; rewritten: boolean }>(
+    const counted = await content.json<Record<string, unknown>>(
       `${PLUGIN}/member-groups/${gold}/rules`,
     )
-    expect(counted).toEqual({ name: 'Gold', pages: 1, rewritten: true })
+    expect(counted).toEqual({ name: 'Gold', pages: 1, rewritten: true, followed: true })
 
     expect((await content.put(`${V1}/member-group/${gold}`, { name: 'Premium' })).status).toBe(200)
     expect((await holding.json<{ name: string }>(`${V1}/member-group/${gold}`)).name).toBe(
@@ -555,6 +568,124 @@ describe(`members held by another site (${dialectUnderTest})`, () => {
     expect((await content.del(`${V1}/member-group/${gold}`)).status).toBe(200)
     expect((await holding.call(`${V1}/member-group/${gold}`)).status).toBe(404)
     expect(await groupRows()).toBe(0)
+  }, 30_000)
+
+  /** A page of the content site's for these groups. */
+  const ruledPage = async (
+    { content, page }: Awaited<ReturnType<typeof sites>>,
+    name: string,
+    groups: string[],
+  ) => {
+    const key = await page(name)
+    const set = await content.post(`${V1}/document/${key}/public-access`, {
+      memberUserNames: [],
+      memberGroupNames: groups,
+      loginDocument: { id: key },
+      errorDocument: { id: key },
+    })
+    expect(set.status, await set.clone().text()).toBe(201)
+    return key
+  }
+
+  test('one that leaves its own rules as they were is warned of; the rules here follow (850)', async () => {
+    const s = await sites()
+    s.front.mode = 'earlier'
+    const gold = await s.made(await s.content.post(`${V1}/member-group`, { name: 'Gold' }))
+    const home = await ruledPage(s, 'Home', ['Gold'])
+    expect(
+      await s.content.json<Record<string, unknown>>(`${PLUGIN}/member-groups/${gold}/rules`),
+    ).toMatchObject({ pages: 1, followed: false })
+    expect((await s.content.put(`${V1}/member-group/${gold}`, { name: 'Premium' })).status).toBe(
+      200,
+    )
+    const rules = new PublicAccessRepository(s.content.server.db)
+    expect((await rules.byNodeKey(home))?.memberGroupNames).toEqual(['Premium'])
+  }, 30_000)
+
+  test('groups renamed at the live site itself are followed here once they are next listed (850)', async () => {
+    const s = await sites({ workspaces: true })
+    const gold = await s.made(await s.holding.post(`${V1}/member-group`, { name: 'Gold' }))
+    const staff = await s.made(await s.holding.post(`${V1}/member-group`, { name: 'Staff' }))
+    const home = await ruledPage(s, 'Home', ['Gold'])
+    const { db } = s.content.server
+    const client = createMembersClient({ source: s.source, client: CLIENT })
+    const listed = async () => createMembersSource(client).groups()
+    expect(await followLiveGroups(db, await listed())).toBe(false)
+
+    // The two change names with each other, and a new group takes a name nobody has any more.
+    for (const [key, name] of [
+      [gold, 'Between'],
+      [staff, 'Gold'],
+      [gold, 'Staff'],
+    ])
+      expect((await s.holding.put(`${V1}/member-group/${key}`, { name })).status).toBe(200)
+    expect(await followLiveGroups(db, await listed())).toBe(true)
+    const rules = new PublicAccessRepository(db)
+    expect((await rules.byNodeKey(home))?.memberGroupNames).toEqual(['Staff'])
+
+    expect((await s.holding.put(`${V1}/member-group/${gold}`, { name: 'Premium' })).status).toBe(
+      200,
+    )
+    await s.made(await s.holding.post(`${V1}/member-group`, { name: 'Staff' }))
+    expect(await followLiveGroups(db, await listed())).toBe(true)
+    expect((await rules.byNodeKey(home))?.memberGroupNames).toEqual(['Premium'])
+    expect(await followLiveGroups(db, await listed())).toBe(false)
+  }, 30_000)
+
+  test('health reads the groups there, and says when that site can’t be asked (850)', async () => {
+    const s = await sites()
+    await s.made(await s.holding.post(`${V1}/member-group`, { name: 'Gold' }))
+    await ruledPage(s, 'Home', ['Gold'])
+    await ruledPage(s, 'Old', ['Silver'])
+    const { config, db } = s.content.server
+    const found = async () =>
+      (
+        await createDiagnosticsPort({
+          config,
+          db,
+          media: fileSystemMediaStore(config.mediaDir),
+        }).run('Content')
+      )?.at(-1)?.results
+    expect(await found()).toEqual([
+      {
+        resultType: 'Warning',
+        message:
+          'The page "Old" is for the member group "Silver", which doesn’t exist. Choose who may see it again, in its public access.',
+      },
+    ])
+    s.front.mode = 'fail'
+    const away = await found()
+    expect(away).toHaveLength(1)
+    expect(away?.[0]?.resultType).toBe('Warning')
+    expect(away?.[0]?.message).not.toContain('Silver')
+  }, 30_000)
+
+  test('a server that lists the live site’s groups follows them itself (850)', async () => {
+    const s = await sites()
+    const gold = await s.made(await s.holding.post(`${V1}/member-group`, { name: 'Gold' }))
+    const home = await ruledPage(s, 'Home', ['Gold'])
+    // The page's access names its groups, which lists them.
+    const shown = () => s.content.json(`${V1}/document/${home}/public-access`)
+    await shown()
+    const until = async (check: () => Promise<boolean>) => {
+      for (let i = 0; i < 100 && !(await check()); i++) await Bun.sleep(50)
+      expect(await check()).toBe(true)
+    }
+    const { db } = s.content.server
+    await until(
+      async () =>
+        (await readKeyValue(db, 'crombolo:live-member-groups'))?.includes('Gold') === true,
+    )
+    expect((await s.holding.put(`${V1}/member-group/${gold}`, { name: 'Premium' })).status).toBe(
+      200,
+    )
+    // A group added from here has them listed again, as the minute they are kept for does.
+    await s.made(await s.content.post(`${V1}/member-group`, { name: 'Other' }))
+    await shown()
+    await until(
+      async () =>
+        (await new PublicAccessRepository(db).byNodeKey(home))?.memberGroupNames[0] === 'Premium',
+    )
   }, 30_000)
 
   test('preview’s groups are that site’s', async () => {

@@ -42,6 +42,8 @@ import { BundleConfigurationError, pendingTablesSteps, tablesChainsFor } from '.
 import { frameworkStanding } from '../database.ts'
 import { type EmailPort, emailAvailability } from '../email.ts'
 import type { MediaStore } from '../media-store.ts'
+import { groupNames, missingGroupWords, missingMemberGroups } from '../member-groups-missing.ts'
+import { type MembersSource, MembersSourceError, membersSourceFor } from '../members-remote.ts'
 import { restartPending } from '../restart-pending.ts'
 import { MEMORY_WORDS } from '../site-memory.ts'
 import { backofficeVersion } from '../status.ts'
@@ -65,6 +67,7 @@ const CHECKS = {
   blocks: { id: '6f1d4a8e-0047-4c1a-9e7d-00000000000c', name: 'Blocks' },
   workspaces: { id: '6f1d4a8e-0047-4c1a-9e7d-00000000000d', name: 'Workspaces' },
   memory: { id: '6f1d4a8e-0047-4c1a-9e7d-00000000000e', name: 'Memory' },
+  memberGroups: { id: '6f1d4a8e-0047-4c1a-9e7d-00000000000f', name: 'Member groups' },
 } as const
 
 /** Waiting longer than this means nothing is sending: no server is running its jobs, or one is stuck. */
@@ -129,6 +132,10 @@ const GROUPS: HealthCheckGroup[] = [
         ...CHECKS.workspaces,
         description:
           'Open workspaces made before 0.94, which cannot be opened or published until the site converts them.',
+      },
+      {
+        ...CHECKS.memberGroups,
+        description: 'Pages, media and settings that name a member group that doesn’t exist.',
       },
     ],
   },
@@ -242,6 +249,10 @@ export interface HealthCheckOptions {
   bundleProblems?: () => Array<{ packageName: string; problems: string[]; untyped?: unknown }>
   /** Granted extensions that could not start, and why (story 311). */
   failedExtensions?: () => readonly { id: string; reason: string }[]
+  /** Story 850: the live site's members, where this site has none of its own. */
+  membersSource?: MembersSource | undefined
+  /** Story 850: the member groups the site's routes are limited to. */
+  routeGroups?: () => readonly string[]
   /** Extensions whose `layout` setting names a layout the site no longer has (story 312). */
   lostLayouts?: () => readonly { id: string; layout: string }[]
 }
@@ -269,6 +280,7 @@ function ago(then: Date, now: Date): string {
 export function createDiagnosticsPort(options: HealthCheckOptions): DiagnosticsPort {
   const { config, db, media } = options
   const now = options.now ?? (() => new Date())
+  const membersSource = options.membersSource ?? membersSourceFor(config)
 
   async function database(): Promise<HealthCheckResult[]> {
     const dialect = db.dialect.name === 'postgres' ? 'PostgreSQL' : 'SQLite'
@@ -505,6 +517,24 @@ export function createDiagnosticsPort(options: HealthCheckOptions): DiagnosticsP
           'Warning',
           `"${w.name}" was made before 0.94 and cannot be opened or published. Run \`crombolo upgrade definitions\` on the site to bring it up to date, or discard it.`,
         ),
+      )
+    },
+    // Story 850: what a group's rename left before 0.115.0, or its removal.
+    [CHECKS.memberGroups.id]: async () => {
+      let known: string[]
+      try {
+        known = membersSource
+          ? (await membersSource.groups()).map((g) => g.name)
+          : await groupNames(db)
+      } catch (error) {
+        if (error instanceof MembersSourceError) return [result('Warning', error.message)]
+        throw error
+      }
+      const missing = await missingMemberGroups(db, config, known, options.routeGroups?.())
+      if (missing.length === 0)
+        return [result('Success', 'Every member group that pages, media and settings name exists.')]
+      return missing.map((m) =>
+        result(m.in === 'startup' ? 'Error' : 'Warning', missingGroupWords(m)),
       )
     },
     // Story 229: a stage nobody could approve, and the pages waiting at it.
