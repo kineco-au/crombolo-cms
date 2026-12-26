@@ -164,8 +164,18 @@ async function site() {
         headers: { cookie: h.cookie(), ...(init.headers as Record<string, string>) },
       }),
     )
+  const files = () => {
+    const media = join(root, 'media')
+    return existsSync(media)
+      ? readdirSync(media, { recursive: true, withFileTypes: true })
+          .filter((f) => f.isFile())
+          .map((f) => join(f.parentPath, f.name))
+          .sort()
+      : []
+  }
   /** A change made in a workspace that is then discarded, as one from another copy of the site. */
   const change = async (name: string, work: (workspace: string) => Promise<unknown>) => {
+    const kept = files()
     const { key } = (await (await ok(await send('POST', WORKSPACES, { name }), 201)).json()) as {
       key: string
     }
@@ -173,6 +183,10 @@ async function site() {
     const taken = await ok(await remote(`workspaces/${key}/change`))
     const bytes = new Uint8Array(await taken.arrayBuffer())
     await ok(await send('DELETE', `${WORKSPACES}/${key}`), 204)
+    // Its files go once it is answered.
+    for (let i = 0; i < 400 && files().some((file) => !kept.includes(file)); i++)
+      await Bun.sleep(25)
+    expect(files()).toEqual(kept)
     return bytes
   }
   const put = async (bytes: Uint8Array, query = 'stage=true') => {
@@ -197,7 +211,6 @@ async function site() {
       )
         .map((r) => JSON.stringify(r))
         .sort()
-    const media = join(root, 'media')
     return {
       workspaces: await rows('workspace'),
       nodes: await rows('node'),
@@ -206,12 +219,7 @@ async function site() {
       pages: await rows('workspace_document'),
       pending: await rows('workspace_pending'),
       files: await rows('workspace_file'),
-      media: existsSync(media)
-        ? readdirSync(media, { recursive: true, withFileTypes: true })
-            .filter((f) => f.isFile())
-            .map((f) => join(f.parentPath, f.name))
-            .sort()
-        : [],
+      media: files(),
     }
   }
   const logged = () => {

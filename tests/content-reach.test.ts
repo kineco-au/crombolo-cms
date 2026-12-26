@@ -74,58 +74,72 @@ describe('start folders', () => {
     const them = as(someone({ start: { document: at(news) } }))
     const out = '/Home/Secret/Plans'
     const block = { page: out, property: 'blocks' }
-    const asked: Array<[string, Promise<unknown>]> = [
-      ['new', commands.newContent(them, { path: `${out}/x`, type: 'contentPage', sets: [] })],
-      ['plan', commands.plannedUpdate(them, { ref: out, sets: [['title', 'x']] })],
+    // Started one at a time: one refused before it is waited for is an error of nobody's.
+    const asked: Array<[string, () => Promise<unknown>]> = [
+      ['new', () => commands.newContent(them, { path: `${out}/x`, type: 'contentPage', sets: [] })],
+      ['plan', () => commands.plannedUpdate(them, { ref: out, sets: [['title', 'x']] })],
       [
         'copy',
-        commands.copyContent(them, { ref: out, to: story, descendants: false, dryRun: true }),
+        () => commands.copyContent(them, { ref: out, to: story, descendants: false, dryRun: true }),
       ],
       [
         'copy to',
-        commands.copyContent(them, { ref: story, to: out, descendants: false, dryRun: true }),
+        () => commands.copyContent(them, { ref: story, to: out, descendants: false, dryRun: true }),
       ],
-      ['move', commands.moveContent(them, { refs: [out], to: news, dryRun: true })],
-      ['move to', commands.moveContent(them, { refs: [story], to: out, dryRun: true })],
-      ['delete', commands.deleteContent(them, { refs: [out], dryRun: true })],
-      ['sort', commands.sortContent(them, { parent: out, children: ['x'], dryRun: true })],
+      ['move', () => commands.moveContent(them, { refs: [out], to: news, dryRun: true })],
+      ['move to', () => commands.moveContent(them, { refs: [story], to: out, dryRun: true })],
+      ['delete', () => commands.deleteContent(them, { refs: [out], dryRun: true })],
+      ['sort', () => commands.sortContent(them, { parent: out, children: ['x'], dryRun: true })],
       [
         'publish',
-        commands.publishContent(them, {
-          ref: out,
-          publishing: true,
-          descendants: false,
-          cultures: [],
-        }),
+        () =>
+          commands.publishContent(them, {
+            ref: out,
+            publishing: true,
+            descendants: false,
+            cultures: [],
+          }),
       ],
       [
         'unschedule',
-        commands.unscheduleContent(them, { ref: out, descendants: false, cultures: [] }),
+        () => commands.unscheduleContent(them, { ref: out, descendants: false, cultures: [] }),
       ],
-      ['bring back', commands.bringBack(them, { ref: out, cultures: [] })],
+      ['bring back', () => commands.bringBack(them, { ref: out, cultures: [] })],
       [
         'block add',
-        commands.addBlock(them, { ...block, type: 'highlight', sets: [], settings: [], place: {} }),
+        () =>
+          commands.addBlock(them, {
+            ...block,
+            type: 'highlight',
+            sets: [],
+            settings: [],
+            place: {},
+          }),
       ],
-      ['block move', commands.moveBlock(them, { ...block, block: 'a', place: { first: true } })],
-      ['block remove', commands.removeBlock(them, { ...block, block: 'a' })],
+      [
+        'block move',
+        () => commands.moveBlock(them, { ...block, block: 'a', place: { first: true } }),
+      ],
+      ['block remove', () => commands.removeBlock(them, { ...block, block: 'a' })],
       [
         'block update',
-        commands.updateBlock(them, { ...block, block: 'a', alias: 'b', sets: [], settings: [] }),
+        () =>
+          commands.updateBlock(them, { ...block, block: 'a', alias: 'b', sets: [], settings: [] }),
       ],
-      ['blueprint', commands.newBlueprint(them, { name: 'x', from: out })],
+      ['blueprint', () => commands.newBlueprint(them, { name: 'x', from: out })],
     ]
     for (const [what, work] of asked) {
-      const refusal = await refused(work)
+      const refusal = await refused(work())
       expect(refusal.kind, what).toBe('not_found')
       expect(refusal.message, what).toContain('nothing named "Secret"')
     }
     for (const work of [
-      commands.sortContent(them, { parent: '/', children: ['Home'], dryRun: true }),
-      commands.moveContent(them, { refs: [story], to: '/', dryRun: true }),
-      commands.newContent(them, { path: '/Top', type: 'contentPage', sets: [], dryRun: true }),
+      () => commands.sortContent(them, { parent: '/', children: ['Home'], dryRun: true }),
+      () => commands.moveContent(them, { refs: [story], to: '/', dryRun: true }),
+      () =>
+        commands.newContent(them, { path: '/Top', type: 'contentPage', sets: [], dryRun: true }),
     ])
-      expect((await refused(work)).message).toBe('You may not do that here.')
+      expect((await refused(work())).message).toBe('You may not do that here.')
   })
 
   test('a value names only what they may open', async () => {
@@ -215,14 +229,16 @@ describe('the section each works in', () => {
     const them = as(someone({ sections: ['site'] }))
     const block = { page: '/Home', property: 'blocks' }
     for (const work of [
-      commands.sortContent(them, { parent: '/Home', children: ['News'], dryRun: false }),
-      commands.newBlueprint(them, { name: 'x', from: '/Home' }),
-      commands.addBlock(them, { ...block, type: 'highlight', sets: [], settings: [], place: {} }),
-      commands.moveBlock(them, { ...block, block: 'a', place: { first: true } }),
-      commands.removeBlock(them, { ...block, block: 'a' }),
-      commands.updateBlock(them, { ...block, block: 'a', alias: 'b', sets: [], settings: [] }),
+      () => commands.sortContent(them, { parent: '/Home', children: ['News'], dryRun: false }),
+      () => commands.newBlueprint(them, { name: 'x', from: '/Home' }),
+      () =>
+        commands.addBlock(them, { ...block, type: 'highlight', sets: [], settings: [], place: {} }),
+      () => commands.moveBlock(them, { ...block, block: 'a', place: { first: true } }),
+      () => commands.removeBlock(them, { ...block, block: 'a' }),
+      () =>
+        commands.updateBlock(them, { ...block, block: 'a', alias: 'b', sets: [], settings: [] }),
     ])
-      expect((await refused(work)).message).toBe(
+      expect((await refused(work())).message).toBe(
         "Pages need the Pages section, which your groups don't give you.",
       )
   })
@@ -238,30 +254,32 @@ describe('a workspace that is still to be opened', () => {
     const reader = as(someone({ verbs: ['Umb.Document.Read'] }), 'Spring')
     const title: Array<[string, string]> = [['title', 'x']]
     for (const work of [
-      commands.updateContent(them, { ref: '/Gone', sets: title }),
-      commands.updateContent(them, { ref: '/Home', sets: [['nope', 'x']] }),
-      commands.updateContent(reader, { ref: '/Home', sets: title }),
-      commands.newContent(them, { path: '/Gone/x', type: 'contentPage', sets: [] }),
-      commands.newContent(reader, { path: '/Home/x', type: 'contentPage', sets: [] }),
-      commands.moveContent(them, { refs: ['/Home'], to: '/Home/News', dryRun: false }),
-      commands.deleteContent(reader, { refs: ['/Home/News'], dryRun: false }),
-      commands.copyContent(reader, {
-        ref: '/Home/News',
-        to: '/',
-        descendants: true,
-        dryRun: false,
-      }),
-      commands.publishContent(reader, {
-        ref: '/Home',
-        publishing: false,
-        descendants: false,
-        cultures: [],
-      }),
-      commands.moveMedia(them, { refs: ['/Gone'], to: '/', dryRun: false }),
-      commands.updateContent(them, { ref: 'library:/Gone', sets: title }),
-      commands.updateContent(as(undefined, 'x'.repeat(300)), { ref: '/Home', sets: title }),
+      () => commands.updateContent(them, { ref: '/Gone', sets: title }),
+      () => commands.updateContent(them, { ref: '/Home', sets: [['nope', 'x']] }),
+      () => commands.updateContent(reader, { ref: '/Home', sets: title }),
+      () => commands.newContent(them, { path: '/Gone/x', type: 'contentPage', sets: [] }),
+      () => commands.newContent(reader, { path: '/Home/x', type: 'contentPage', sets: [] }),
+      () => commands.moveContent(them, { refs: ['/Home'], to: '/Home/News', dryRun: false }),
+      () => commands.deleteContent(reader, { refs: ['/Home/News'], dryRun: false }),
+      () =>
+        commands.copyContent(reader, {
+          ref: '/Home/News',
+          to: '/',
+          descendants: true,
+          dryRun: false,
+        }),
+      () =>
+        commands.publishContent(reader, {
+          ref: '/Home',
+          publishing: false,
+          descendants: false,
+          cultures: [],
+        }),
+      () => commands.moveMedia(them, { refs: ['/Gone'], to: '/', dryRun: false }),
+      () => commands.updateContent(them, { ref: 'library:/Gone', sets: title }),
+      () => commands.updateContent(as(undefined, 'x'.repeat(300)), { ref: '/Home', sets: title }),
     ]) {
-      await refused(work)
+      await refused(work())
       expect(await open()).toEqual([])
     }
     const dry = await commands.updateContent(them, { ref: '/Home', sets: title, dryRun: true })
@@ -293,6 +311,7 @@ describe('a workspace that is still to be opened', () => {
       .selectFrom('node')
       .select(['text', 'workspace_id'])
       .where('text', 'in', ['x', 'Quote'])
+      .orderBy('id')
       .execute()
     expect(made.map((row) => [row.text, row.workspace_id !== null])).toEqual([
       ['x', true],
