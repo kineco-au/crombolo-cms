@@ -1010,25 +1010,35 @@ export const SCREENS: Screen[] = [
     open: async (page) => {
       await page.goto('/crombolo')
       await settle(page)
-      await page.locator('umb-current-user-header-app uui-button').click()
-      await page.getByRole('button', { name: 'View as a group…' }).click()
+      await page.locator('crombolo-profile-menu #picture').click()
+      await page.getByRole('menuitem', { name: 'View as' }).click()
       return 'crombolo-view-as-modal'
     },
   },
   {
     name: 'Your profile',
     covers: [
+      'Crombolo.Section.Profile',
+      'Crombolo.UserProfileApp.Appearance',
+      'Crombolo.UserProfileApp.SigningIn',
       'Crombolo.UserProfileApp.SignedInDevices',
       'Crombolo.UserProfileApp.CliTokens',
       'Crombolo.UserProfileApp.Comments',
     ],
     open: async (page) => {
-      await page.goto('/crombolo')
-      // The address moves on to a section once loaded, which would close the panel.
-      await settle(page)
-      await page.locator('umb-current-user-header-app uui-button').click()
+      await page.goto('/crombolo/section/profile')
       await page.locator('crombolo-signed-in-devices').waitFor()
-      return 'umb-current-user-modal'
+      return 'crombolo-profile-card'
+    },
+  },
+  {
+    name: 'The menu your picture opens',
+    covers: ['Crombolo.HeaderApp.Profile'],
+    open: async (page) => {
+      await page.goto('/crombolo/section/profile')
+      await settle(page)
+      await page.locator('crombolo-profile-menu #picture').click()
+      return 'crombolo-profile-menu [role="menu"]'
     },
   },
   {

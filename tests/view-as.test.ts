@@ -7,6 +7,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
+import { PROFILE_SECTION } from '@crombolo/core'
 import {
   ContentTypeRepository,
   DbDate,
@@ -244,7 +245,7 @@ describe(`viewing the back office as a group (${dialectUnderTest})`, () => {
     }
     expect(await groups.save(nothing)).toBe('saved')
     expect((await viewAs(admin, nothing.key)).status).toBe(200)
-    expect((await current(admin)).allowedSections).toEqual([])
+    expect((await current(admin)).allowedSections).toEqual([PROFILE_SECTION])
     expect((await admin.del(VIEW_AS)).status).toBe(200)
     expect((await current(admin)).isAdmin).toBe(true)
   })

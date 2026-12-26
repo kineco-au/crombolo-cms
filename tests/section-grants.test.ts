@@ -14,6 +14,7 @@ import { sectionRequirements } from '@crombolo/api-management'
 import {
   COMPONENTS_SECTION,
   INBOX_SECTION,
+  PROFILE_SECTION,
   placesRefusal,
   RETIRED_SECTIONS,
   SECTION_ALIASES,
@@ -186,7 +187,7 @@ describe('on a real server', () => {
     const user = await h.json<{ allowedSections: string[] }>(`${V1}/user/current`)
     // The Inbox shows to everyone with Content (story 583).
     expect([...user.allowedSections].sort()).toEqual(
-      [...sections, COMPONENTS_SECTION, INBOX_SECTION].sort(),
+      [...sections, COMPONENTS_SECTION, INBOX_SECTION, PROFILE_SECTION].sort(),
     )
   })
 
@@ -206,7 +207,9 @@ describe('on a real server', () => {
     )
     const as = await signInAsGroup(h, 'before')
     const user = await as.json<{ allowedSections: string[] }>(`${V1}/user/current`)
-    expect([...user.allowedSections].sort()).toEqual([SECTION_ALIASES.site, INBOX_SECTION].sort())
+    expect([...user.allowedSections].sort()).toEqual(
+      [SECTION_ALIASES.site, INBOX_SECTION, PROFILE_SECTION].sort(),
+    )
     expect((await as.call(`${V1}/tree/document-type/root?take=10`)).status).toBe(403)
   })
 

@@ -116,6 +116,11 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'backofficeEntryPoint:Crombolo.EntryPoint.EnvironmentValues',
       'backofficeEntryPoint:Crombolo.EntryPoint.EditConflicts',
       'backofficeEntryPoint:Crombolo.EntryPoint.Maintenance',
+      // Your profile and the menu that opens it, in place of Umbraco's side panel (story 870).
+      'backofficeEntryPoint:Crombolo.EntryPoint.Profile',
+      'headerApp:Crombolo.HeaderApp.Profile',
+      'userProfileApp:Crombolo.UserProfileApp.Appearance',
+      'userProfileApp:Crombolo.UserProfileApp.SigningIn',
       'userProfileApp:Crombolo.UserProfileApp.SignedInDevices',
       'userProfileApp:Crombolo.UserProfileApp.CliTokens',
       'mfaLoginProvider:Crombolo.MfaLoginProvider.Authenticator',

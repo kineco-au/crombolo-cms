@@ -7,6 +7,7 @@ import {
   COMPONENTS_SECTION,
   CORE_SECTION_ALIASES,
   INBOX_SECTION,
+  PROFILE_SECTION,
   ROOT_ACCESS,
 } from '@crombolo/core'
 import { CORE_SECTIONS, createDeps, loadConfig } from '@crombolo/server'
@@ -95,8 +96,14 @@ describe('user/current', () => {
     // An unknown alias renders nothing; an empty list renders no navigation.
     const body = await (await get(`${V1}/user/current`)).json()
     expect(body.allowedSections).toEqual(expect.arrayContaining([...CORE_SECTIONS]))
-    // The last two are granted to no group: whoever has something there has them (story 854).
-    const rendered: string[] = [...CORE_SECTIONS, INBOX_SECTION, COMPONENTS_SECTION]
+    // The last three are granted to no group: whoever has something there has the first two
+    // (story 854), and everyone their profile (story 870).
+    const rendered: string[] = [
+      ...CORE_SECTIONS,
+      INBOX_SECTION,
+      COMPONENTS_SECTION,
+      PROFILE_SECTION,
+    ]
     expect(body.allowedSections.filter((alias: string) => !rendered.includes(alias))).toEqual([])
   })
 })

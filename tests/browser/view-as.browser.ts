@@ -14,8 +14,8 @@ test('an administrator views the back office as a group without Settings, and sw
     .getByRole('link', { name: 'Settings' })
   await expect(settings).toBeVisible()
 
-  await page.locator('umb-current-user-header-app uui-button').click()
-  await page.getByRole('button', { name: 'View as a group…' }).click()
+  await page.locator('crombolo-profile-menu #picture').click()
+  await page.getByRole('menuitem', { name: 'View as' }).click()
   await page.locator('crombolo-view-as-modal uui-checkbox', { hasText: 'Writers' }).click()
   await page.getByRole('button', { name: 'View as this group' }).click()
 

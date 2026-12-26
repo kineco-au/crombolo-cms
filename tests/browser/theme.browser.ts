@@ -12,9 +12,8 @@ const background = (page: Page) =>
   )
 
 async function choose(page: Page, label: string): Promise<void> {
-  await page.locator('umb-current-user-header-app uui-button').click()
-  await page.locator('umb-current-user-theme-user-profile-app select').selectOption({ label })
-  await page.keyboard.press('Escape')
+  await page.goto('/crombolo/section/profile')
+  await page.locator('crombolo-profile-appearance select').selectOption({ label })
 }
 
 test('dark is chosen in the profile, and kept across a reload', async ({ page }) => {
