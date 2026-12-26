@@ -6,6 +6,7 @@ import { CommandRefusal, refusalIn } from '@crombolo/server'
 import { CliError } from '../errors.ts'
 import { problemOf } from '../remote/client.ts'
 import { SCHEDULED_CHANGE, SCHEDULED_HINT } from './accept.ts'
+import { approvalHint } from './acting.ts'
 
 /** Story 669: a covered page's refusal, naming the flag that makes the change in a workspace. */
 export const COVERED_HINT =
@@ -15,11 +16,11 @@ export const COVERED_HINT =
 export const refusalWords = (result: { kind: string; reason: string }): string =>
   result.kind === 'covered' ? `${result.reason} ${COVERED_HINT}` : result.reason
 
-export const cliRefusal = ({ kind, message, hint }: CommandRefusal): CliError =>
+export const cliRefusal = ({ kind, message, hint, details }: CommandRefusal): CliError =>
   new CliError(
-    kind === 'covered' ? 'refused' : kind,
-    refusalWords({ kind, reason: message }),
-    hint ? { hint } : {},
+    kind === 'covered' || kind === 'approval' ? 'refused' : kind,
+    kind === 'approval' ? approvalHint(message) : refusalWords({ kind, reason: message }),
+    { ...(hint ? { hint } : {}), ...(details ? { details } : {}) },
   )
 
 /** The error as the command line's, where it is a refusal of the shared code. */
@@ -39,4 +40,24 @@ export async function hostedRefusal(response: Response): Promise<Error> {
   return code === SCHEDULED_CHANGE && detail
     ? new CliError('refused', `${detail}.`, { hint: SCHEDULED_HINT, details: scheduled })
     : error
+}
+
+/**
+ * Runs an operation, then `say` says what it did. One refused part-way tells `before` what was
+ * done first.
+ */
+export async function saying<T>(
+  work: Promise<T>,
+  say: (done: T) => void,
+  before?: (done: T) => void,
+): Promise<T> {
+  let done: T
+  try {
+    done = await work
+  } catch (error) {
+    if (error instanceof CommandRefusal && error.done !== undefined) before?.(error.done as T)
+    throw error
+  }
+  say(done)
+  return done
 }

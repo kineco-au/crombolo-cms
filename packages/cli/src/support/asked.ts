@@ -1,0 +1,49 @@
+/** Whoever is at this command line, asking for a content operation on this folder's site. */
+import {
+  bootstrapDatabase,
+  siteDocumentOperations,
+  siteElementOperations,
+  siteMediaOperations,
+} from '@crombolo/server'
+import type { ContentAsked } from '@crombolo/server/content-commands'
+import { commandActor, signedInPerson } from './acting.ts'
+import { askerHere } from './in-workspace.ts'
+import { actingPrincipal } from './people.ts'
+import { siteConfig } from './site.ts'
+
+export interface AskedFlags {
+  workspace?: string
+  'skip-approval'?: boolean
+  'without-approval'?: boolean
+  reason?: string
+}
+
+export const askedHere = (flags: AskedFlags = {}): ContentAsked => ({
+  person: signedInPerson(),
+  principal: actingPrincipal(),
+  actor: () =>
+    commandActor({
+      skipApproval: flags['skip-approval'],
+      withoutApproval: flags['without-approval'],
+      ...(flags.reason !== undefined ? { reason: flags.reason } : {}),
+    }),
+  ...(flags.workspace !== undefined ? { workspace: flags.workspace } : {}),
+  async withSite(work) {
+    const config = await siteConfig()
+    const { db } = await bootstrapDatabase(config)
+    try {
+      return await work({
+        db,
+        config,
+        by: `cli:${config.nodeId}`,
+        openWorkspace: (name) => askerHere(db, config).open(name),
+        documents: async (workspace) =>
+          (await siteDocumentOperations(db, config, { workspace })).operations,
+        media: (workspace) => siteMediaOperations(db, config, { workspace }),
+        library: (workspace) => siteElementOperations(db, config, { workspace }),
+      })
+    } finally {
+      await db.close()
+    }
+  },
+})
