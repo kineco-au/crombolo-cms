@@ -430,6 +430,8 @@ What someone may not open is not named to them where it is in use (stories 894 a
   is named to whoever reads the entries within their start folders, whether or not they have *Pages*.
 - **What keeps a workspace from being discarded, a type's changes from being undone, or a type from being moved:** *Article is used by News and
   2 you may not open*. A page made in a workspace is named only to those who may use that workspace.
+- **What a publish deletes or finds in the recycle bin** (story 913): what goes with a deletion is counted, and only the pages they may open
+  are listed. Someone looking at a workspace they are not in reads *An item you may not open* for a deleted item itself.
 
 The items sent for them carry an id of nothing (`packages/api-management/src/withheld.ts`), which `item/document` answers with the
 same words. The commands say how many there are instead (`operations.md`, "What you may read").

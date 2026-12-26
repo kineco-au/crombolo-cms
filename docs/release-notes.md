@@ -6,6 +6,18 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A publish says what is in the recycle bin, and how much a deletion takes with it (913).** A page, media item or Library item changed in
+  a workspace, and moved to Main's recycle bin since, was published with nothing said: the change went into the bin with it. It is now asked
+  about by name, and once accepted the change is kept there, for when the item is restored. A page or media folder a workspace deletes, or moves
+  to the recycle bin, was asked about by its own name alone, though everything below it goes too. It now says how many, *12 pages go with
+  it*, counting what Main has added there since, with the pages listed. If more has been added by the time you publish, you are asked again. The
+  same in the back office, for whoever approves it, through the API and by `crombolo workspace publish`. Someone looking at
+  a workspace they are not in is no longer told the names of deleted items they may not open. No migration. `docs/workspaces.md`.
+
+  *Upgrading:* a script that publishes a workspace may now have to accept `in-recycle-bin`: `crombolo workspace publish … --accept-lossy
+  in-recycle-bin`. A publish set for a time doesn't go ahead if something it changes is moved to the recycle bin before then, and says
+  so. `page-deleted` alone still accepts every deletion, whatever goes with it.
+
 - **What is written in a language the site lacks is refused (897).** A page, Library item or blueprint saved with a language the
   site doesn't have was answered as saved, and what was written in that language was gone. That happened most in a workspace that adds a
   language, which Main has only once the workspace is published. Such a save is now refused, naming the language, and nothing of

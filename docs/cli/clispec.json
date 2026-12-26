@@ -1776,7 +1776,12 @@
               {
                 "name": "loses",
                 "type": "string",
-                "description": "how many pages lose it, and what the workspace does to them"
+                "description": "how many pages lose it, and what the workspace does to them; how many items go with one deleted"
+              },
+              {
+                "name": "accept",
+                "type": "string",
+                "description": "what accepts it as it is now, asked again once more goes with it"
               },
               {
                 "name": "does",
@@ -2057,7 +2062,12 @@
               {
                 "name": "loses",
                 "type": "string",
-                "description": "how many pages lose it, and what the workspace does to them"
+                "description": "how many pages lose it, and what the workspace does to them; how many items go with one deleted"
+              },
+              {
+                "name": "accept",
+                "type": "string",
+                "description": "what accepts it as it is now, asked again once more goes with it"
               },
               {
                 "name": "does",
@@ -33106,7 +33116,12 @@
               {
                 "name": "loses",
                 "type": "string",
-                "description": "how many pages lose it, and what the workspace does to them"
+                "description": "how many pages lose it, and what the workspace does to them; how many items go with one deleted"
+              },
+              {
+                "name": "accept",
+                "type": "string",
+                "description": "what accepts it as it is now, asked again once more goes with it"
               },
               {
                 "name": "does",
@@ -33924,7 +33939,12 @@
               {
                 "name": "loses",
                 "type": "string",
-                "description": "how many pages lose it, and what the workspace does to them"
+                "description": "how many pages lose it, and what the workspace does to them; how many items go with one deleted"
+              },
+              {
+                "name": "accept",
+                "type": "string",
+                "description": "what accepts it as it is now, asked again once more goes with it"
               },
               {
                 "name": "does",
@@ -34246,7 +34266,12 @@
               {
                 "name": "loses",
                 "type": "string",
-                "description": "how many pages lose it, and what the workspace does to them"
+                "description": "how many pages lose it, and what the workspace does to them; how many items go with one deleted"
+              },
+              {
+                "name": "accept",
+                "type": "string",
+                "description": "what accepts it as it is now, asked again once more goes with it"
               },
               {
                 "name": "does",

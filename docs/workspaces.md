@@ -1354,6 +1354,15 @@ tree's lock:
   accepted (`access-page-used`, `access-page-gone`; story `816`). A pending change Main moved past (a move of a page moved since, a delete
   of one changed since, a page left `orphaned`) cannot go as it is; move it again in
   the workspace or drop it.
+- **What is in Main's recycle bin is asked about** (story `913`): a page, media item or Library item the workspace changed that Main has
+  since moved to its bin, by itself or with what is above it, is a finding by name (`in-recycle-bin`). Accepted, the change is kept with
+  the item in the bin, and is there if it is restored. Nothing is asked where the workspace moves it out of the bin, or deletes it too.
+- **A deletion says how many items go with it** (story `913`), and so does a move to the recycle bin: all that is below at every level,
+  less what the workspace moves out and with what it moves in or makes there (`goesWith` in `@crombolo/data`). What Main has
+  added there since counts. `toAccept` has the numbers, `loses` (*12 pages go with it*) and `accept`, which accepts it as it is now
+  (`page-deleted:<id>@p12.m0.u0.l0`) and is asked again once more goes. The back office sends that, an approval and a publish set for a time
+  keep it, and an id or a kind alone accepts it whatever goes. `…/losing?item=page-deleted:<id>` lists the pages, those the reader
+  may not open counted without a name. Of several workspaces published together, each is asked again with the ones before it in Main.
 - **What Main's definitions no longer allow is named, and nothing publishes.** A page
   made under one Main moved to the recycle bin is a finding that cannot be accepted
   (`parent-in-bin`, `blocking`): move it in the workspace first. As each page is written,

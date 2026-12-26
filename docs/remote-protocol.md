@@ -937,6 +937,9 @@ approver accept what a workspace takes away:
 - `POST …/workspaces/{key}/send` no longer refuses what was not accepted, except where nobody else is asked. Its
   refusals, and the check, have `toAccept` and `asksSender`.
 
+- `GET …/workspaces/{key}/publish` answers `toAccept` too, each with `accept` as well: what to send to accept it as it is now, asked again
+  once more goes with it (story `913`). A site without it is sent the `id`.
+
 An older command line approving such a workspace gets that 409. The command line given `--accept` for a site without
 the capability sends nothing and says the site needs a newer crombolo.
 
