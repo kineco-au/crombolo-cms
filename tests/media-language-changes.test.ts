@@ -219,7 +219,7 @@ describe(`media types and languages that change (${dialectUnderTest})`, () => {
     expect(await s.served(both)).toBe(200)
   })
 
-  test('of a type that no longer varies, what media kept in a language goes with it', async () => {
+  test('of a type that no longer varies, what media kept in a language keeps it from being deleted unasked', async () => {
     const s = await site({ varies: true })
     const key = await s.create({ [EN]: 'Hours', [DE]: 'Zeiten' }, [
       await s.file(EN, 'en.png'),
@@ -227,8 +227,8 @@ describe(`media types and languages that change (${dialectUnderTest})`, () => {
     ])
     const [en, de] = [await s.src(key, EN), await s.src(key, DE)]
     await s.retype({ varies: false })
-    await s.done(await s.h.del(`${V1}/language/${DE}`))
-    expect([en, de].map(s.stored)).toEqual([true, false])
+    await s.done(await s.h.del(`${V1}/language/${DE}`), 409)
+    expect([en, de].map(s.stored)).toEqual([true, true])
   })
 
   test('a language added has nothing until it is given a name', async () => {

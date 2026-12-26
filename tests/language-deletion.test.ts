@@ -9,6 +9,7 @@ import {
   LanguageRepository,
   type LanguageUse,
   languageHeldWords,
+  RedirectRepository,
   UserGroupRepository,
   withoutBlockLanguage,
 } from '@crombolo/data'
@@ -103,7 +104,7 @@ const word = async (s: MediaLanguageSite, name: string, texts: Record<string, st
   )
 
 /** A page live in these languages alone, which English must not be required for. */
-async function pageIn(s: MediaLanguageSite, names: Record<string, string>) {
+async function pageIn(s: MediaLanguageSite, names: Record<string, string>, parent?: string) {
   await s.done(
     await s.h.put(`${V1}/language/${EN}`, {
       name: 'English (United States)',
@@ -115,7 +116,7 @@ async function pageIn(s: MediaLanguageSite, names: Record<string, string>) {
   const made = await s.done(
     await s.h.post(`${V1}/document`, {
       documentType: { id: await s.typeKey('home') },
-      parent: null,
+      parent: parent ? { id: parent } : null,
       template: null,
       values: [],
       variants: Object.entries(names).map(([culture, name]) => ({ culture, segment: null, name })),
@@ -234,7 +235,7 @@ describe(`a language deleted with what it holds (${dialectUnderTest})`, () => {
       .where('unique_id', '=', only.toLowerCase())
       .executeTakeFirst()
     const touched = (after.document ?? []).filter((row) => !before.document?.includes(row))
-    expect(touched.map((row) => JSON.parse(row).node_id)).toEqual([onlyId?.id])
+    expect(touched.map((row) => Number(JSON.parse(row).node_id))).toEqual([Number(onlyId?.id)])
     expect(await new LanguageRepository(s.db).byIso(FR)).toBeUndefined()
     for (const table of await s.db.q.introspection.getTables())
       if (table.columns.some((c) => c.name === 'language_id'))
@@ -256,20 +257,70 @@ describe(`a language deleted with what it holds (${dialectUnderTest})`, () => {
     expect((await s.h.call(`${V1}/document/${page}`)).status).toBe(200)
   })
 
-  test('menus, the sitemap and the Delivery API follow at once', async () => {
-    const s = await site()
-    await s.page({})
-    const only = await pageIn(s, { [FR]: 'Seulement' })
+  test('search, the sitemap and the Delivery API follow at once', async () => {
+    const s = await site({
+      type: { varies: true },
+      files: {
+        'components/content-types/home.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+
+export const home = pageType({
+  name: 'Home',
+  allowAtRoot: true,
+  variesByCulture: true,
+  get allowChildren() {
+    return [home]
+  },
+})
+`,
+      },
+    })
+    const home = await s.page({})
+    const only = await pageIn(s, { [FR]: 'Seulement' }, home)
+    await new RedirectRepository(s.db).save({
+      source: 'tracked',
+      matchKind: 'exact',
+      pattern: '/ancien',
+      rootKey: null,
+      culture: FR,
+      targetKind: 'path',
+      target: '/seulement',
+      statusCode: 301,
+      sortOrder: 0,
+    })
+    await s.h.server.jobs.runSearchIndexing()
     const french = { 'accept-language': FR }
-    expect((await s.delivery(`/content/item/${only}`, french)).status).toBe(200)
+    const reads = async () => ({
+      item: (await s.delivery(`/content/item/${only}`, french)).status,
+      sitemap: (
+        await (await s.h.server.fetch(new Request('http://fr.example.com/sitemap.xml'))).text()
+      ).includes('seulement'),
+      search: (
+        (await (await s.delivery('/search?term=Seulement', french)).json()) as { total: number }
+      ).total,
+      cultures: [
+        ...new Set(
+          (await s.db.q.selectFrom('site_search_document').select('culture').execute()).map(
+            (row) => row.culture,
+          ),
+        ),
+      ].sort(),
+      redirects: (await s.db.q.selectFrom('redirect_url').select('pattern').execute()).length,
+    })
+    expect(await reads()).toEqual({
+      item: 200,
+      sitemap: true,
+      search: 1,
+      cultures: ['de-de', 'en-us', 'fr-fr'],
+      redirects: 1,
+    })
     await deleted(s, FR)
-    expect((await s.delivery(`/content/item/${only}`, french)).status).toBe(404)
-    const answer = await s.h.server.fetch(new Request('http://fr.example.com/seulement'))
-    expect(answer.status).toBe(404)
-    const map = await (
-      await s.h.server.fetch(new Request('http://en.example.com/sitemap.xml'))
-    ).text()
-    expect(map).not.toContain('fr.example.com')
+    expect(await reads()).toEqual({
+      item: 404,
+      sitemap: false,
+      search: 0,
+      cultures: ['de-de', 'en-us'],
+      redirects: 0,
+    })
   })
 
   test('Library items and schedules in it go, and the others’ stay', async () => {
@@ -324,9 +375,8 @@ export const quote = blockType({
     }>(`${V1}/element/${key}`)
     expect(element.values.map((v) => v.culture)).toEqual([EN])
     expect(element.variants.map((v) => v.culture)).toEqual([EN])
-    expect(await s.db.q.selectFrom('content_schedule').select('language_id').execute()).toEqual([
-      { language_id: await idOf(s, EN) },
-    ])
+    const schedules = await s.db.q.selectFrom('content_schedule').select('language_id').execute()
+    expect(schedules.map((row) => Number(row.language_id))).toEqual([await idOf(s, EN)])
   })
 
   test('a file another language or an earlier version uses stays', async () => {
