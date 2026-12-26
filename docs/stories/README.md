@@ -164,7 +164,6 @@ requests, only server-side and build-time front ends can call it.
 | `331` | An extension intercepts the paths it names | could | L | ready | 311, 327 |
 | `622` | Security tested before 1.0 | must | L | ready | 277, 581, 596, 600, 602, 621, 625, 626, 643 |
 | `905` | The last lists that name what someone may not open (0.116.0) | must | M | ready | 893, 894 |
-| `908` | A recorded change is given only to who may open it (0.116.0) | must | S | in progress | 902 |
 | `779` | Servers sharing a components cache leave each other's copies alone | should | S | backlog | — |
 
 ### Epic J — Forms
