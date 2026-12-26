@@ -354,6 +354,16 @@ point at `docs/stories/`.
   start at a folder can push only a workspace that keeps to it. Give it a group that may open the rest, or have someone who may
   push it. An older site at the other end keeps to its own rules until it is upgraded.
 
+- **A recorded change is given only to who may open it (908).** Anyone who may take changes from a site was given any recorded change
+  whole, and every page edited since a time, wherever the pages are. Only someone who may open all of it is given it now: where each
+  item is now, and where the change found and left it, people's details in a table's rows included. Anyone else is refused before
+  anything is read, and told what they may not open. The id of a conflict between two workspaces, in a release or beside a scheduled
+  one, held a fingerprint of the values, which someone not given them could check a guess against. It no longer can be. No migration.
+  `docs/permissions.md`, "What a workspace holds, and who is shown it".
+
+  *Upgrading:* taking a change is as it was for an administrator, and for a token whose groups may open everything. One whose groups
+  start at a folder takes only what keeps to it. Someone settling a conflict as the site is upgraded is asked once more.
+
 ## v0.115.0 — 2026-12-26
 
 Tried beside 0.114.0.

@@ -1524,7 +1524,7 @@ too (story `817`). Files (types, code, the dictionary, settings) clash where mer
 - **Scheduled after one it clashes with,** it is refused with 409 and `conflicts`: each has an `id`, both
   values and whose the other is, or `hidden` and no value for an item the person may not open (story 902). The same request with `answers: { <id>: 'mine' | 'theirs' }` settles
   them. *Mine* replaces the other's at its time; *theirs* leaves that field alone. An answer stands while
-  the other's value does: the `id` holds a fingerprint of it. When the other changes, is taken off its
+  the other's value does: the `id` holds a fingerprint of it, made with a key the database keeps, so it is no way to check a guess at a value someone is not given (story 908). When the other changes, is taken off its
   time, moves to a later one or is not published, the answers are looked at again within five minutes. While one no longer stands,
   the later one can't be published and its scheduler is told. Settling an approved workspace takes its
   approvals away: it is sent again.
