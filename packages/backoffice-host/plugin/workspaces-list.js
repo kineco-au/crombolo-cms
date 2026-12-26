@@ -12,7 +12,6 @@
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { callerOf } from './api.js'
-import { personOf } from './person.js'
 import { switchWorkspace } from './workspace-choosing.js'
 import {
   colourOf,
@@ -212,13 +211,7 @@ export default class CromboloWorkspacesListElement extends UmbLitElement {
                 >`
           }
         </span>
-        ${
-          row.who
-            ? html`<span class="note about">${personOf(row.who, row.about && ` · ${row.about}`)}</span>`
-            : row.about
-              ? html`<span class="note about">${row.about}</span>`
-              : nothing
-        }
+        ${row.about ? html`<span class="note about">${row.about}</span>` : nothing}
         ${row.goLive ? goLiveTagged(row.goLive) : nothing}
         ${row.tag ? html`<uui-tag look="secondary" color=${row.tag.color}>${row.tag.says}</uui-tag>` : nothing}
         ${row.note ? html`<span class="note">${row.note}</span>` : nothing}

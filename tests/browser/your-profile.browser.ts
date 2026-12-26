@@ -1,7 +1,10 @@
 /**
  * Story 870: the picture at the top right opens a menu, *Your profile* is a page with an address,
- * an extension's box and action are on it, and leaving it unsaved asks first.
+ * an extension's box and action are on it, and leaving it unsaved asks first. Story 868: a
+ * picture is moved and zoomed with the keyboard before it is kept, and shows at the top at once.
  */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, settle, signIn, test } from './fixtures.ts'
 
@@ -102,4 +105,37 @@ test('leaving with a language chosen and not saved asks first', async ({ page })
   await asks.getByRole('button', { name: 'Discard changes' }).click()
   await expect(page).toHaveURL(/\/section\/inbox/)
   await settle(page)
+})
+
+test('a picture is fitted with the keyboard, shows at the top at once, and is removed', async ({
+  page,
+}) => {
+  await signIn(page)
+  await page.goto(PROFILE)
+  await card(page)
+    .locator('input[type="file"]')
+    .setInputFiles({
+      name: 'me.png',
+      mimeType: 'image/png',
+      buffer: readFileSync(join(process.cwd(), 'tests/fixtures/pixel.png')),
+    })
+  const dialog = page.getByRole('dialog', { name: 'Your picture' })
+  const picked = dialog.locator('.frame img')
+  await expect(picked).toBeVisible()
+  await expect(dialog.getByRole('application')).toBeFocused()
+  const zoom = dialog.getByRole('slider', { name: 'Zoom' })
+  await expect(zoom).toHaveValue('1')
+  await page.keyboard.press('+')
+  await expect(zoom).not.toHaveValue('1')
+  const left = await picked.evaluate((image) => (image as HTMLElement).style.left)
+  await page.keyboard.press('ArrowLeft')
+  await expect
+    .poll(() => picked.evaluate((image) => (image as HTMLElement).style.left))
+    .not.toBe(left)
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(picture(page).locator('img')).toBeVisible()
+
+  await card(page).getByRole('button', { name: 'Remove picture' }).click()
+  await expect(picture(page).locator('img')).toHaveCount(0)
 })

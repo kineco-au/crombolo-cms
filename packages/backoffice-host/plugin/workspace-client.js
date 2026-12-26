@@ -662,9 +662,12 @@ export function workspaceRows({ current, workspaces }) {
                 tag: w.approvedAt
                   ? { says: 'Approved', color: 'positive' }
                   : { says: 'Waiting for approval', color: 'default' },
-                ...(w.owner ? { who: { key: w.ownerKey, name: w.owner } } : {}),
-                about:
+                about: [
+                  w.owner,
                   w.changes === undefined ? '' : `${w.changes} change${w.changes === 1 ? '' : 's'}`,
+                ]
+                  .filter(Boolean)
+                  .join(' · '),
               }
             : {}),
       })),

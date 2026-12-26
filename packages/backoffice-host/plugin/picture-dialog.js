@@ -164,5 +164,5 @@ export function fitPicture({ file, accept, save }) {
   )
   frame.append(circle)
   box.addEventListener('close', () => image && URL.revokeObjectURL(image.src))
-  void show(file)
+  void show(file).then(() => frame.focus())
 }
