@@ -315,14 +315,13 @@ it.
 | `881` | A workspace is approved or rejected in Slack (0.117.0) | should | L | backlog | 879, 880 |
 | `882` | A guide to Slack (0.117.0) | should | S | backlog | 881, 885 |
 | `885` | Slack tells of pages, form entries and problems (0.117.0) | should | M | backlog | 880, 883, 884 |
-| `895` | Undoing one dictionary change takes no other away (0.116.0) | must | M | ready | 864 |
 | `896` | Two workspaces can each add a language | should | M | ready | 888 |
 | `898` | Pages are written in a language before it is published | should | L | backlog | 888, 896, 897 |
 | `906` | Every change has a place that takes it (0.116.0) | must | M | ready | 703, 684 |
 | `907` | Answering one conflict settles no other (0.116.0) | must | S | ready | 902 |
 | `909` | A value for a field Main removed is asked about in every order (0.116.0) | must | S | ready | 892 |
 | `910` | Synonyms are written for a language the workspace adds (0.116.0) | should | S | ready | 892 |
-| `913` | A publish says what is in the bin and what goes with a folder (0.116.0) | must | M | backlog | 895 |
+| `913` | A publish says what is in the bin and what goes with a folder (0.116.0) | must | M | ready | 895 |
 
 ### Epic T — Types and templates
 
