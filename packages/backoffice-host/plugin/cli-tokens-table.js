@@ -22,11 +22,12 @@ export async function revokeToken(host, token) {
   return true
 }
 
-/** The box: its words, an error, what goes `above` the tokens, and each with *Revoke*. */
-export const tokensBox = ({ intro, error, items, above = nothing, onRevoke }) => {
+/** The box: its words, an error, what goes in its head and `above` the tokens, and each with *Revoke*. */
+export const tokensBox = ({ intro, error, items, head = nothing, above = nothing, onRevoke }) => {
   const tokens = items ?? []
   return html`<uui-box headline=${HEADLINE}>
-    <p class="muted">${intro}</p>
+    ${head}
+    ${intro ? html`<p class="muted">${intro}</p>` : nothing}
     ${error ? html`<p class="error">${error}</p>` : nothing}
     ${above}
     ${

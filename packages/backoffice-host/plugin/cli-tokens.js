@@ -8,7 +8,7 @@ import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { settled } from './api.js'
 import { revokeToken, tokensBox, tokensCaller, tokensStyles } from './cli-tokens-table.js'
-import { createButton, expiryChoices, INTRO, SHOWN_ONCE } from './cli-tokens-words.js'
+import { createButton, expiryChoices, SHOWN_ONCE } from './cli-tokens-words.js'
 
 const readTokens = tokensCaller('', { strict: true })
 const makeToken = tokensCaller('The token could not be made.')
@@ -20,6 +20,7 @@ export default class CromboloCliTokensElement extends UmbLitElement {
     _name: { state: true },
     _days: { state: true },
     _made: { state: true },
+    _making: { state: true },
   }
 
   constructor() {
@@ -29,6 +30,7 @@ export default class CromboloCliTokensElement extends UmbLitElement {
     this._name = ''
     this._days = undefined
     this._made = undefined
+    this._making = false
   }
 
   connectedCallback() {
@@ -54,6 +56,7 @@ export default class CromboloCliTokensElement extends UmbLitElement {
     if (!ok) this._error = message
     else {
       this._made = body
+      this._making = false
       this._name = ''
     }
     await this.#load()
@@ -70,7 +73,7 @@ export default class CromboloCliTokensElement extends UmbLitElement {
   }
 
   #renderNew() {
-    if (!this._state.mayCreate) return nothing
+    if (!this._state.mayCreate || !this._making) return nothing
     const button = createButton(this._name)
     return html`<div class="new">
       <uui-input
@@ -98,10 +101,24 @@ export default class CromboloCliTokensElement extends UmbLitElement {
     </div>`
   }
 
+  /** With nothing to show, it takes no room among the others. */
+  willUpdate() {
+    this.hidden = !this._state?.enabled
+  }
+
   render() {
     if (!this._state?.enabled) return nothing
     return tokensBox({
-      intro: INTRO,
+      head: this._state.mayCreate
+        ? html`<uui-button
+            slot="header-actions"
+            look="secondary"
+            label="New token"
+            aria-expanded=${this._making ? 'true' : 'false'}
+            @click=${() => {
+              this._making = !this._making
+            }}></uui-button>`
+        : nothing,
       error: this._error,
       items: this._state.items,
       above: html`${

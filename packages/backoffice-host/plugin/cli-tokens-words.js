@@ -2,11 +2,6 @@
 
 export const HEADLINE = 'Command-line tokens'
 
-/** What the profile box says the tokens are for. */
-export const INTRO =
-  'A token lets a script or an automated job run commands as you, with your permissions. ' +
-  'Treat it like a password.'
-
 /** What the user's screen says, for an administrator looking at someone else's. */
 export const OTHERS_INTRO =
   'Tokens this person made so scripts can run commands as them. Revoking one stops it working straight away.'
