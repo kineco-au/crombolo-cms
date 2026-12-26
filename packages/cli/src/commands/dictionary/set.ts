@@ -1,6 +1,7 @@
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { acceptFlag } from '../../support/accept.ts'
+import { changeField } from '../../support/change-field.ts'
 import { contentSite } from '../../support/content-site.ts'
 import { dryRun } from '../../support/flags.ts'
 import { profileFlags } from '../../support/remote.ts'
@@ -44,6 +45,7 @@ export default class DictionarySet extends BaseCommand {
       { name: 'key', type: 'string' },
       { name: 'action', type: 'string', description: 'created, updated or unchanged' },
       { name: 'changed', type: 'boolean' },
+      changeField,
     ],
     errors: ['not_found', 'refused'],
   } as const
@@ -53,7 +55,12 @@ export default class DictionarySet extends BaseCommand {
     const dry = flags['dry-run']
     const site = await contentSite(this, flags)
     this.auditedElsewhere = site.hosted !== undefined
-    const { key, action, changed } = await site.setDictionaryItem({
+    const {
+      key,
+      action,
+      changed,
+      change = null,
+    } = await site.setDictionaryItem({
       name: args.key,
       culture: flags.culture,
       value: args.value,
@@ -63,6 +70,6 @@ export default class DictionarySet extends BaseCommand {
     this.changedNothing = !changed
     this.auditKey = key
     this.say(`  ${dry && action !== 'unchanged' ? `would be ${action}` : action}  ${args.key}`)
-    return { key: args.key, action, changed }
+    return { key: args.key, action, changed, change }
   }
 }

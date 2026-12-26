@@ -5774,6 +5774,7 @@ crombolo dictionary import dictionary.ts --dry-run
 - `updated` (array of string)
 - `moved` (array of string)
 - `changed` (boolean)
+- `change` (string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
 
@@ -5836,6 +5837,7 @@ crombolo dictionary move Footer --top
 - `key` (string)
 - `parent` (string)
 - `changed` (boolean)
+- `change` (string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
 
@@ -5867,6 +5869,7 @@ crombolo dictionary remove Footer --children --dry-run
 
 - `removed` (array of string)
 - `changed` (boolean)
+- `change` (string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
 
@@ -5898,6 +5901,7 @@ crombolo dictionary rename Nav.Home Nav.Start
 - `key` (string)
 - `name` (string)
 - `changed` (boolean)
+- `change` (string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
 
@@ -5931,6 +5935,7 @@ crombolo dictionary set Nav.Home --culture fr-FR Accueil --parent Nav
 - `key` (string)
 - `action` (string)
 - `changed` (boolean)
+- `change` (string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
 

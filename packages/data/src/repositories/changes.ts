@@ -810,6 +810,27 @@ export class ChangeRepository {
   }
 
   /**
+   * Story 864: one file's edit as a change of its own, finished when made. The open edits that
+   * hold the file are closed first, so what is changed next is not kept with what came before.
+   */
+  async recordAlone(madeBy: string, input: ChangeItemInput, now = new Date()): Promise<string> {
+    const open = await this.#db.q
+      .selectFrom('content_transfer_run as r')
+      .innerJoin('change_item as i', 'i.run_id', 'r.id')
+      .select(['r.id', 'r.finished_at'])
+      .where('r.change_kind', '=', 'edit')
+      .where('r.closed_at', 'is', null)
+      .where('i.path', '=', input.path)
+      .execute()
+    for (const { id, finished_at } of open)
+      await this.#close(String(id), DbDate.fromDb(finished_at) ?? now)
+    const id = await this.begin({ kind: 'edit', name: null, madeBy })
+    await this.item(id, input)
+    await this.#close(id, now)
+    return id
+  }
+
+  /**
    * A page a person saved straight in Main (story 388): in their open change, as it
    * stood before their first save there and as it is now.
    */

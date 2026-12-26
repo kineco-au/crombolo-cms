@@ -1,6 +1,7 @@
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { acceptFlag } from '../../support/accept.ts'
+import { changeField } from '../../support/change-field.ts'
 import { contentSite } from '../../support/content-site.ts'
 import { dryRun } from '../../support/flags.ts'
 import { profileFlags } from '../../support/remote.ts'
@@ -41,6 +42,7 @@ export default class DictionaryMove extends BaseCommand {
       { name: 'key', type: 'string' },
       { name: 'parent', type: 'string', nullable: true, description: 'null at the top' },
       { name: 'changed', type: 'boolean' },
+      changeField,
     ],
     errors: ['not_found', 'refused', 'usage'],
   } as const
@@ -50,7 +52,13 @@ export default class DictionaryMove extends BaseCommand {
     const dry = flags['dry-run']
     const site = await contentSite(this, flags)
     this.auditedElsewhere = site.hosted !== undefined
-    const { key, parent, same, changed } = await site.moveDictionaryItem({
+    const {
+      key,
+      parent,
+      same,
+      changed,
+      change = null,
+    } = await site.moveDictionaryItem({
       name: args.name,
       parent: flags.parent,
       dryRun: dry,
@@ -61,6 +69,6 @@ export default class DictionaryMove extends BaseCommand {
     this.say(
       `  ${same ? `${args.name} is already ${parent === null ? 'at the top' : `under ${parent}`}` : did}`,
     )
-    return { key, parent, changed }
+    return { key, parent, changed, change }
   }
 }

@@ -9588,6 +9588,12 @@
         {
           "name": "changed",
           "type": "boolean"
+        },
+        {
+          "name": "change",
+          "type": "string",
+          "nullable": true,
+          "description": "the change it is in, which `revert` undoes; null where nothing changed"
         }
       ],
       "args": [
@@ -9691,6 +9697,12 @@
         {
           "name": "changed",
           "type": "boolean"
+        },
+        {
+          "name": "change",
+          "type": "string",
+          "nullable": true,
+          "description": "the change it is in, which `revert` undoes; null where nothing changed"
         }
       ],
       "args": [
@@ -9751,6 +9763,12 @@
         {
           "name": "changed",
           "type": "boolean"
+        },
+        {
+          "name": "change",
+          "type": "string",
+          "nullable": true,
+          "description": "the change it is in, which `revert` undoes; null where nothing changed"
         }
       ],
       "args": [
@@ -9807,6 +9825,12 @@
         {
           "name": "changed",
           "type": "boolean"
+        },
+        {
+          "name": "change",
+          "type": "string",
+          "nullable": true,
+          "description": "the change it is in, which `revert` undoes; null where nothing changed"
         }
       ],
       "args": [
@@ -9864,6 +9888,12 @@
         {
           "name": "changed",
           "type": "boolean"
+        },
+        {
+          "name": "change",
+          "type": "string",
+          "nullable": true,
+          "description": "the change it is in, which `revert` undoes; null where nothing changed"
         }
       ],
       "args": [

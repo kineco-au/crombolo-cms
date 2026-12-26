@@ -3,6 +3,7 @@ import { dictionaryFormat } from '@crombolo/server/content-commands'
 import { Args } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { acceptFlag } from '../../support/accept.ts'
+import { changeField } from '../../support/change-field.ts'
 import { contentSite } from '../../support/content-site.ts'
 import { dryRun } from '../../support/flags.ts'
 import { profileFlags } from '../../support/remote.ts'
@@ -51,6 +52,7 @@ export default class DictionaryImport extends BaseCommand {
         description: 'from a .ts file: the items placed under another parent',
       },
       { name: 'changed', type: 'boolean' },
+      changeField,
     ],
     errors: ['not_found', 'refused'],
   } as const
@@ -69,7 +71,7 @@ export default class DictionaryImport extends BaseCommand {
       text,
       dryRun,
     })
-    const { imported, skipped, created, updated, moved, changed } = done
+    const { imported, skipped, created, updated, moved, changed, change = null } = done
     if (format === 'udt') {
       if (dryRun) this.changedNothing = true
       this.say(`  ${dryRun ? 'would import' : 'imported'} ${imported} item(s)`)
@@ -88,6 +90,6 @@ export default class DictionaryImport extends BaseCommand {
     // Umbraco's own behaviour, and worth saying out loud rather than dropping translations silently.
     if (skipped.length > 0)
       this.say(`  skipped  translations for ${skipped.join(', ')} — no such language here`)
-    return { imported, skipped, created, updated, moved, changed }
+    return { imported, skipped, created, updated, moved, changed, change }
   }
 }

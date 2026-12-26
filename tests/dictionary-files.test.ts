@@ -393,16 +393,25 @@ describe('the commands', () => {
       expect(refused.code).toBe(ERROR_KINDS.refused.exitCode)
       expect(refused.err).toContain('1 item(s) are below it')
       const dry = cli(['dictionary', 'remove', 'Footer', '--children', '--dry-run', '-o', 'json'])
-      expect(dry.json<unknown>()).toEqual({ removed: ['Footer', 'Footer.Top'], changed: false })
+      expect(dry.json<unknown>()).toEqual({
+        removed: ['Footer', 'Footer.Top'],
+        changed: false,
+        change: null,
+      })
       expect(parentOf('Footer.Top')).toBe('Footer')
       expect(await audited('Delete')).toBe(deletes)
 
       const gone = cli(['dictionary', 'remove', 'Footer', '--children', '-o', 'json'])
       expect(gone.code, gone.err).toBe(0)
-      expect(gone.json<unknown>()).toEqual({ removed: ['Footer', 'Footer.Top'], changed: true })
+      expect(gone.json<unknown>()).toEqual({
+        removed: ['Footer', 'Footer.Top'],
+        changed: true,
+        change: expect.any(String),
+      })
       expect(cli(['dictionary', 'remove', 'Nav.Us', '-o', 'json']).json<unknown>()).toEqual({
         removed: ['Nav.Us'],
         changed: true,
+        change: expect.any(String),
       })
       expect(
         items()

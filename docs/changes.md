@@ -196,6 +196,12 @@ in that time are listed on it too (story 388): each page as it stood before thei
 save there and as they left it. A workflow saved in Main is not: it takes effect at once and
 no change ever carries one (story 674, [workflows](workflows.md#where-workflows-are-set-story-674)).
 
+The `crombolo dictionary` commands record theirs the same way, here and on a hosted site (story 864): `set`, `rename`,
+`move` and `remove` in the person's open change, `import` as a change of its own. An import closes every open change that holds
+the dictionary, whoever's it is, so an edit after it is not kept with one from before and undoing the import takes nothing
+else back. With nobody signed in, they are the command line's own. Each answers the change's id as `change` in `-o json`, for `crombolo revert`. As with any
+file, a later change to the dictionary has to be undone first.
+
 ## Over HTTP
 
 At `<backoffice>/crombolo/api/changes`, for people with Content:

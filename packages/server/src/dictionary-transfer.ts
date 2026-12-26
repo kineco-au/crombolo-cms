@@ -19,7 +19,12 @@ import {
   DictionaryRepository,
   type DictionaryTranslation,
 } from '@crombolo/data'
-import { heldDictionary } from './adapters/workspace-dictionary.ts'
+import { recordEdit } from './adapters/change-recording.ts'
+import {
+  heldDictionary,
+  sharedDictionaryLines,
+  WORKSPACE_DICTIONARY,
+} from './adapters/workspace-dictionary.ts'
 import { readUdt, type UdtItem, writeUdtAll } from './udt.ts'
 
 export interface DictionaryImportOutcome {
@@ -93,6 +98,22 @@ class Undone<T> extends Error {
   }
 }
 
+/** Who a dictionary write is by, and the change it is recorded in (story 864). */
+export interface DictionaryWriting {
+  dryRun?: boolean
+  /** Whom the other servers are told it came from. */
+  by?: string
+  /** Whose change it is recorded as; without it, it is not recorded. */
+  madeBy?: string
+  /** Recorded as a change of its own rather than in their open one. */
+  alone?: boolean
+}
+
+/** The change a write was recorded in; undefined where it changed nothing. */
+export interface DictionaryRecorded {
+  change?: string
+}
+
 /**
  * One dictionary write in a transaction, telling every node when it changed
  * something (story 174). A failure leaves nothing behind, and a dry run is the
@@ -100,12 +121,13 @@ class Undone<T> extends Error {
  */
 export async function writingDictionary<T extends { ok: boolean }>(
   db: Db,
-  options: { dryRun?: boolean; by?: string },
+  options: DictionaryWriting,
   write: (tx: Db) => Promise<T>,
   changed: (outcome: T) => boolean,
-): Promise<T> {
+): Promise<T & DictionaryRecorded> {
   try {
     return await db.transaction(async (tx) => {
+      const before = options.madeBy ? await sharedDictionaryLines(tx) : ''
       const outcome = await heldDictionary(tx, () => write(tx))
       if (options.dryRun || !outcome.ok) throw new Undone(outcome)
       if (changed(outcome))
@@ -114,7 +136,17 @@ export async function writingDictionary<T extends { ok: boolean }>(
           payload: { dictionary: true },
           by: options.by,
         })
-      return outcome
+      const change = options.madeBy
+        ? await recordEdit(
+            tx,
+            options.madeBy,
+            WORKSPACE_DICTIONARY,
+            before,
+            await sharedDictionaryLines(tx),
+            { alone: options.alone },
+          )
+        : undefined
+      return change ? { ...outcome, change } : outcome
     })
   } catch (error) {
     if (error instanceof Undone) return error.outcome as T
@@ -133,8 +165,8 @@ const sameKey = (a: string | null, b: string | null) =>
 export async function applyDictionaryEntries(
   db: Db,
   entries: readonly DictionaryEntry[],
-  options: { parentKey?: string | null; keepPlace?: boolean; dryRun?: boolean; by?: string } = {},
-): Promise<DictionaryChange> {
+  options: DictionaryWriting & { parentKey?: string | null; keepPlace?: boolean } = {},
+): Promise<DictionaryChange & DictionaryRecorded> {
   return writingDictionary(
     db,
     options,

@@ -1,6 +1,7 @@
 import { Args } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { acceptFlag } from '../../support/accept.ts'
+import { changeField } from '../../support/change-field.ts'
 import { contentSite } from '../../support/content-site.ts'
 import { dryRun } from '../../support/flags.ts'
 import { profileFlags } from '../../support/remote.ts'
@@ -30,6 +31,7 @@ export default class DictionaryRename extends BaseCommand {
       { name: 'key', type: 'string' },
       { name: 'name', type: 'string', description: 'the new name' },
       { name: 'changed', type: 'boolean' },
+      changeField,
     ],
     errors: ['not_found', 'refused'],
   } as const
@@ -39,7 +41,12 @@ export default class DictionaryRename extends BaseCommand {
     const dry = flags['dry-run']
     const site = await contentSite(this, flags)
     this.auditedElsewhere = site.hosted !== undefined
-    const { key, name, changed } = await site.renameDictionaryItem({
+    const {
+      key,
+      name,
+      changed,
+      change = null,
+    } = await site.renameDictionaryItem({
       name: args.name,
       to: args['new-name'],
       dryRun: dry,
@@ -47,6 +54,6 @@ export default class DictionaryRename extends BaseCommand {
     this.changedNothing = !changed
     this.auditKey = key
     this.say(`  ${dry ? 'would rename' : 'renamed'} ${args.name} to ${name}`)
-    return { key, name, changed }
+    return { key, name, changed, change }
   }
 }

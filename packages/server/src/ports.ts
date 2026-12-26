@@ -1019,8 +1019,9 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
           onChange: () => options.cache?.invalidate(),
           nodeId: options.schema?.nodeId,
         }),
-        (by, before, after, tx) =>
-          recordEdit(tx ?? (options.db as Db), by, WORKSPACE_DICTIONARY, before, after),
+        async (by, before, after, tx) => {
+          await recordEdit(tx ?? (options.db as Db), by, WORKSPACE_DICTIONARY, before, after)
+        },
         {
           tx: (tx) => createDictionaryPort(tx, mediaFiles, { nodeId: options.schema?.nodeId }),
           changed: () => options.cache?.invalidate(),

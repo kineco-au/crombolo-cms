@@ -273,7 +273,9 @@ describe(`content commands on a hosted site (${dialectUnderTest})`, () => {
     expect((await ok('dictionary', 'list')).out).toContain('No items.')
     const there = await ok('dictionary', 'import', 'words.ts', ...json)
     const own = await folder('dictionary', 'import', file, ...json)
-    expect(there.out).toBe(own.out)
+    const [a, b] = [JSON.parse(there.out), JSON.parse(own.out)] as Array<{ change: string }>
+    expect(a?.change).toBeTruthy()
+    expect({ ...a, change: null }).toEqual({ ...b, change: null })
     expect((await ok('dictionary', 'list')).out).toContain('Greeting')
     writeFileSync(join(dir, 'bad.ts'), 'export const x = 1\n')
     for (const args of [['gone.ts'], ['bad.ts'], ['profiles']]) {

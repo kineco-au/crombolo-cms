@@ -93,6 +93,14 @@ point at `docs/stories/`.
   and so did *Save*, *Save and preview* and *Publish without approval* on a page in Main that a workflow covers. They come back on
   leaving the tab, and what was typed is kept. No migration.
 
+- **Dictionary changes made from the command line can be undone (864).** `crombolo dictionary set`, `rename`, `move`, `remove` and
+  `import` are now listed among a site's changes, with who made them, and `crombolo revert <change>` undoes one, here and with
+  `--profile`. They gather with the person's other edits, as in the back office; an import is always a change of its own, so undoing
+  it takes nothing else back. `-o json` gives the change's id as `change`. What changed nothing, and a dry run, are not listed. No
+  migration. `docs/changes.md`, "Direct edits".
+
+  *Upgrading:* with `--profile` the site needs this release; an older one makes the change and records nothing, and `change` is null.
+
 ### Security
 
 - **Someone limited to some languages is held to them when they name none (887).** Their groups' languages were checked only

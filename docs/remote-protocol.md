@@ -814,7 +814,7 @@ are `[[property, value], …]` in the command line's shorthand, `cultures` and `
 | | `POST content-blueprints`, `DELETE content-blueprints/{key}` | `{ key?, name, from }`; nothing |
 | `media-changes` | `POST media-changes/move`, `/delete` | `{ refs, to, dryRun?, workspace? }`; `/delete` without `to` |
 | `dictionary` | `GET dictionary-items[?missing=]`, `GET dictionary-items/export[?item=]` | `{ items }` |
-| | `POST dictionary-items/set`, `/rename`, `/move`, `/remove` | `{ name, culture, value, parent? }`; `{ name, to }`; `{ name, parent? }`; `{ name, children? }`; each `dryRun?` |
+| | `POST dictionary-items/set`, `/rename`, `/move`, `/remove` | `{ name, culture, value, parent? }`; `{ name, to }`; `{ name, parent? }`; `{ name, children? }`; each `dryRun?`. Each answers `change`, the change it is recorded in, and null where nothing changed (story 864), as `/import` does |
 | | `POST dictionary-items/import` | `{ file, text, dryRun? }`: a `.ts` or `.udt` file's name and what is in it, read and never run |
 | `content-check` | `GET content-check` | `{ items }`, the pages and Library items whose next save would be refused |
 | `recycle-bin-empty` | `POST recycle-bin/plan-empty` | `{ kinds, olderThan? }` → `{ items, kept }`; writes nothing |

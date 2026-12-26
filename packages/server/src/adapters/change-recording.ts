@@ -6,7 +6,7 @@
  */
 import type { FileResult, FileSystemPort } from '@crombolo/api-management/domain'
 import { type ChangeClass, costlier } from '@crombolo/core'
-import { ChangeRepository, type Db } from '@crombolo/data'
+import { type ChangeItemInput, ChangeRepository, type Db } from '@crombolo/data'
 import { describeFileChange } from '@crombolo/schema'
 import { filesInTheWay } from '../scheduled-in-main.ts'
 import { noteFileWritten } from '../workspace-conflicts.ts'
@@ -18,23 +18,29 @@ export const fileClass = (path: string, before: string | null, after: string | n
     'none',
   )
 
-/** Records one file's direct edit, when someone made it and it changed. */
+/**
+ * Records one file's direct edit, when someone made it and it changed, answering the change it is
+ * in: their open one, or with `alone` one of its own.
+ */
 export async function recordEdit(
   db: Db,
   by: string | undefined,
   path: string,
   before: string | null,
   after: string | null,
-): Promise<void> {
-  if (!by || before === after) return
+  options: { alone?: boolean } = {},
+): Promise<string | undefined> {
+  if (!by || before === after) return undefined
   noteFileWritten(path, by)
-  await new ChangeRepository(db).recordEdit(by, {
+  const changes = new ChangeRepository(db)
+  const edit: ChangeItemInput = {
     path,
     kind: before === null ? 'file-added' : after === null ? 'file-removed' : 'file-changed',
     class: fileClass(path, before, after),
     before,
     after,
-  })
+  }
+  return options.alone ? changes.recordAlone(by, edit) : changes.recordEdit(by, edit)
 }
 
 /** A file area's port, each direct write recorded as its author's change. */

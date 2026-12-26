@@ -813,6 +813,9 @@ leaves one that does where it is. It refuses a language the site has not got,
 where an import skips one. `--missing` lists items with no translation in that
 language, or an empty one.
 
+Each change is listed by `crombolo changes` and undone with `crombolo revert <change>`, here and with `--profile`
+(story 864, [changes](changes.md#direct-edits)). `-o json` gives its id as `change`.
+
 Every command here tells running servers in the transaction that writes, so a
 change shows without a restart. A dry run is the write itself, undone, so it
 reports exactly what would happen.

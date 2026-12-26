@@ -1,6 +1,7 @@
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { acceptFlag } from '../../support/accept.ts'
+import { changeField } from '../../support/change-field.ts'
 import { contentSite } from '../../support/content-site.ts'
 import { dryRun } from '../../support/flags.ts'
 import { profileFlags } from '../../support/remote.ts'
@@ -41,6 +42,7 @@ export default class DictionaryRemove extends BaseCommand {
         description: 'the names removed, the item first',
       },
       { name: 'changed', type: 'boolean' },
+      changeField,
     ],
     errors: ['not_found', 'refused'],
   } as const
@@ -50,7 +52,12 @@ export default class DictionaryRemove extends BaseCommand {
     const dry = flags['dry-run']
     const site = await contentSite(this, flags)
     this.auditedElsewhere = site.hosted !== undefined
-    const { key, removed, changed } = await site.removeDictionaryItem({
+    const {
+      key,
+      removed,
+      changed,
+      change = null,
+    } = await site.removeDictionaryItem({
       name: args.name,
       children: flags.children,
       dryRun: dry,
@@ -58,6 +65,6 @@ export default class DictionaryRemove extends BaseCommand {
     this.changedNothing = !changed
     this.auditKey = key
     for (const name of removed) this.say(`  ${dry ? 'would remove' : 'removed'} ${name}`)
-    return { removed, changed }
+    return { removed, changed, change }
   }
 }

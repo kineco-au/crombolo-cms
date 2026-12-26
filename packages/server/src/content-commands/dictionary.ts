@@ -46,6 +46,7 @@ function languageOf(languages: readonly Language[], isoCode: string): Language {
 
 /** Runs `change` on the item named, in one transaction that tells every server; a dry run writes nothing. */
 async function changeItem<T>(
+  asked: ContentAsked,
   site: CommandSite,
   name: string,
   dryRun: boolean,
@@ -53,12 +54,12 @@ async function changeItem<T>(
     repo: DictionaryRepository,
     item: DictionaryItem,
   ) => Promise<{ result: DictionaryWriteResult; value: T }>,
-): Promise<{ item: DictionaryItem; value: T }> {
+): Promise<{ item: DictionaryItem; value: T; change: string | null }> {
   const { db, by } = site
   const item = await itemNamed(new DictionaryRepository(db), name)
   const outcome = await writingDictionary(
     db,
-    { dryRun, by },
+    { dryRun, by, madeBy: asked.principal.id },
     async (tx) => {
       const done = await change(new DictionaryRepository(tx), item)
       return { ok: done.result === 'Success', ...done }
@@ -70,7 +71,7 @@ async function changeItem<T>(
       outcome.result === 'NotFound' ? 'not_found' : 'refused',
       `${name} was not changed: ${REFUSALS[outcome.result] ?? outcome.result}.`,
     )
-  return { item, value: outcome.value }
+  return { item, value: outcome.value, change: outcome.change ?? null }
 }
 
 export interface DictionaryListed {
@@ -109,6 +110,7 @@ export interface DictionarySetDone {
   name: string
   action: 'created' | 'updated' | 'unchanged'
   changed: boolean
+  change: string | null
 }
 
 /** `dictionary set`: one translation, its item made under `parent` where there is none. */
@@ -124,7 +126,7 @@ export const setDictionaryItem = (
     const change = await applyDictionaryEntries(
       db,
       [{ name, translations: [{ isoCode, translation: input.value }], children: [] }],
-      { parentKey: parent?.key ?? null, keepPlace: true, dryRun, by },
+      { parentKey: parent?.key ?? null, keepPlace: true, dryRun, by, madeBy: asked.principal.id },
     )
     if (!change.ok) throw new CommandRefusal('refused', `refused: ${change.reason}`)
     const action =
@@ -134,6 +136,7 @@ export const setDictionaryItem = (
       name,
       action,
       changed: !dryRun && action !== 'unchanged',
+      change: change.change ?? null,
     }
   })
 
@@ -141,15 +144,21 @@ export const setDictionaryItem = (
 export const renameDictionaryItem = (
   asked: ContentAsked,
   input: { name: string; to: string; dryRun: boolean },
-): Promise<{ key: string; name: string; changed: boolean }> =>
+): Promise<{ key: string; name: string; changed: boolean; change: string | null }> =>
   asked.withSite(async (site) => {
     const { name, to, dryRun } = input
     const same = name === to
-    const { item } = await changeItem(site, name, dryRun || same, async (repo, item) => ({
-      result: await repo.update(item.key, { name: to, translations: item.translations }),
-      value: undefined,
-    }))
-    return { key: item.key, name: to, changed: !dryRun && !same }
+    const { item, change } = await changeItem(
+      asked,
+      site,
+      name,
+      dryRun || same,
+      async (repo, item) => ({
+        result: await repo.update(item.key, { name: to, translations: item.translations }),
+        value: undefined,
+      }),
+    )
+    return { key: item.key, name: to, changed: !dryRun && !same, change }
   })
 
 export interface DictionaryMoved {
@@ -159,6 +168,7 @@ export interface DictionaryMoved {
   /** Whether it was there already. */
   same: boolean
   changed: boolean
+  change: string | null
 }
 
 /** `dictionary move`: under `parent`, or to the top without one, with the items below it. */
@@ -172,11 +182,15 @@ export const moveDictionaryItem = (
       ? await itemNamed(new DictionaryRepository(site.db), input.parent)
       : null
     const to = parent?.key ?? null
-    const { item, value: same } = await changeItem(site, name, dryRun, async (repo, item) => {
+    const {
+      item,
+      value: same,
+      change,
+    } = await changeItem(asked, site, name, dryRun, async (repo, item) => {
       const same = item.parentKey === to
       return { result: same ? 'Success' : await repo.move(item.key, to), value: same }
     })
-    return { key: item.key, parent: parent?.name ?? null, same, changed: !dryRun && !same }
+    return { key: item.key, parent: parent?.name ?? null, same, changed: !dryRun && !same, change }
   })
 
 /** The names below an item, nearest first. */
@@ -191,10 +205,14 @@ async function namesBelow(repo: DictionaryRepository, key: string): Promise<stri
 export const removeDictionaryItem = (
   asked: ContentAsked,
   input: { name: string; children: boolean; dryRun: boolean },
-): Promise<{ key: string; removed: string[]; changed: boolean }> =>
+): Promise<{ key: string; removed: string[]; changed: boolean; change: string | null }> =>
   asked.withSite(async (site) => {
     const { name, dryRun } = input
-    const { item, value: below } = await changeItem(site, name, dryRun, async (repo, item) => {
+    const {
+      item,
+      value: below,
+      change,
+    } = await changeItem(asked, site, name, dryRun, async (repo, item) => {
       const below = await namesBelow(repo, item.key)
       if (below.length > 0 && !input.children)
         throw new CommandRefusal(
@@ -204,7 +222,7 @@ export const removeDictionaryItem = (
         )
       return { result: await repo.delete(item.key), value: below }
     })
-    return { key: item.key, removed: [name, ...below], changed: !dryRun }
+    return { key: item.key, removed: [name, ...below], changed: !dryRun, change }
   })
 
 export interface DictionaryImported {
@@ -218,6 +236,7 @@ export interface DictionaryImported {
   moved: string[]
   unchanged: number
   changed: boolean
+  change: string | null
 }
 
 /** `dictionary import`: a file's text applied; `file` is its name, which says what it is. */
@@ -228,10 +247,11 @@ export async function importDictionary(
   const { file, text, dryRun } = input
   const format = dictionaryFormat(file)
   return asked.withSite(async ({ db, by }) => {
+    const writing = { dryRun, by, madeBy: asked.principal.id, alone: true }
     if (format === 'udt') {
       const outcome = await writingDictionary(
         db,
-        { dryRun, by },
+        writing,
         (tx) => importDictionaryUdt(tx, text, null),
         (result) => result.imported > 0,
       )
@@ -246,6 +266,7 @@ export async function importDictionary(
         moved: [],
         unchanged: 0,
         changed: !dryRun && imported > 0,
+        change: outcome.change ?? null,
       }
     }
     const { entries, problems } = readDictionaryFile(file, text)
@@ -256,7 +277,7 @@ export async function importDictionary(
         undefined,
         { details: problems.map((problem) => problem.message) },
       )
-    const change = await applyDictionaryEntries(db, entries, { dryRun, by })
+    const change = await applyDictionaryEntries(db, entries, writing)
     if (!change.ok) throw new CommandRefusal('refused', `refused: ${change.reason}`)
     const { created, updated, moved, unchanged, skipped } = change
     const imported = created.length + updated.length + moved.length
@@ -269,6 +290,7 @@ export async function importDictionary(
       moved,
       unchanged,
       changed: !dryRun && imported > 0,
+      change: change.change ?? null,
     }
   })
 }
