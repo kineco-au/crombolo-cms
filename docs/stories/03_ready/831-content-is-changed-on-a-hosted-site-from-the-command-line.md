@@ -1,6 +1,6 @@
 # 831 — Content is changed on a hosted site from the command line
 
-**Epic:** Q — A site from the command line · **Priority:** must · **Size:** XL · **Release:** to be decided
+**Epic:** Q — A site from the command line · **Priority:** must · **Size:** XL · **Release:** 0.115.0
 **Depends on:** —
 
 ## Story
@@ -24,9 +24,10 @@ members, users, media already in the library and background jobs. The commands t
 - **Blocks, menus and blueprints:** `content block add|move|remove|update`, `content menu add|move|remove|show` and
   `content blueprint new|list|remove` have none.
 - **The recycle bin:** `recycle-bin list` and `restore` have it; `recycle-bin empty` has not.
-- **Media:** `media list`, `show`, `find`, `update`, `folder new` and `access` have it; `media delete`, `move` and
-  `import` have not.
+- **Media:** `media list`, `show`, `find`, `update`, `folder new` and `access` have it; `media delete` and `move` have
+  not. `import` and `export` are story `845`'s.
 - **Translations:** every `dictionary` command is for a site's own folder only.
+- **Checking:** `content check`, which lists the pages whose next save would be refused, is too.
 
 What does reach a hosted site today: `content show`, `find`, `inspect`, `history`, `rollback`, `unschedule`, `comment`
 and `access`; every `workspace` command; and `push`, `pull` and `import`, which move content made somewhere else.
@@ -47,6 +48,13 @@ Planned 2026-12-25 with the maintainer.
   `content publish`, `unpublish` and `update` asks the site to make it through a workspace named after the page and
   publish that at once, as in a folder. The other commands have no `--to-main` there, as they have none in a folder.
 
+Looked at again on 2026-12-26, for 0.115.0:
+
+- **`content check` is added,** since saves will happen there. It only reads.
+- **`media import` is story `845`'s,** in 0.114.0.
+- **Search settings and synonyms are story `852`'s:** settings, not content.
+- **A new page's key is chosen by the command,** so a request sent again after a lost connection finds the page it made.
+
 Chosen, following what exists:
 
 - **The hosted site does the work.** Each operation's code moves out of the command line's package to where the server
@@ -56,15 +64,16 @@ Chosen, following what exists:
 - **`--workspace` names a workspace on the hosted site.**
 - **CI is refused,** as it is for an undo: these act for a person.
 - **Asking first is as in a folder:** `recycle-bin empty` asks without `--yes`; `content delete` does not.
-- **Files read here:** `--set-file` is read and sent as text; `media import` sends its files as `media update` sends one.
+- **Files read here:** `--set-file` is read and sent as text, and so is a file `dictionary import` names.
 
 ## Plan
 
 1. **Move the operations** out of `packages/cli/src/support` (`pages.ts`, `tree.ts`, and what blocks, menus, blueprints,
-   media and the dictionary use), behaviour unchanged, proved by the tests there are.
+   media and the dictionary use), behaviour unchanged, proved by the tests there are. Finished,
+   and the full suite run, before anything new is built on it.
 2. **The hosted site's side:** the routes, their capabilities, the conformance checks.
 3. **`--profile` and `--env`** on each command, pages first, then blocks, menus and blueprints, media, translations.
-4. **Publishing,** `--to-main` included, and `recycle-bin empty`.
+4. **Publishing,** `--to-main` included, on the one request the site has for it (story `785`), and `recycle-bin empty`.
 5. **The guard:** the test that lists every command that changes content and has no `--profile`.
 6. **Docs:** `docs/remote-protocol.md`, the CLI reference, `docs/workflows.md`, release notes.
 
@@ -82,10 +91,11 @@ Chosen, following what exists:
 - [ ] The commands are in the CLI reference, and a test runs each against a hosted site.
 - [ ] `content publish` and `unpublish` act on a hosted site; where Main takes changes only from a workspace they are
       refused as in a folder, and `--to-main` and `--workspace` work there. `docs/workflows.md` says so.
-- [ ] A CI job is refused each of them.
+- [ ] A CI job is refused each of them that changes something.
+- [ ] `content new`, `copy` and `blueprint new` sent twice make one page or blueprint.
 - [ ] Tests on SQLite and Postgres, and release notes.
 
 ## Not in it
 
 Types, forms, workflows and webhooks, which travel as bundles so that a site's files stay the record (`349`, D2).
-Languages and domains.
+Languages and domains. Search settings and synonyms (`852`).
