@@ -16,11 +16,20 @@ restore*. They are in `history-model.js` and `history-tab.js`, which don't look 
 
 ## Acceptance criteria
 
-- [ ] In a workspace the buttons say *Restore*, *Restore German*, *Restore all languages* and *Restore selected properties*, and
+- [x] In a workspace the buttons say *Restore*, *Restore German*, *Restore all languages* and *Restore selected properties*, and
       the question they ask says no draft either.
-- [ ] In a workspace the page as it is now is tagged *Current*, and a comparison calls it that.
-- [ ] In Main, which can have drafts, the words are as now.
-- [ ] A Library item's history follows the same rule, and so does media's (story `846`).
-- [ ] What restoring does is unchanged. No command: it adds no operation, and what the command line says is checked for the
+- [x] In a workspace the page as it is now is tagged *Current*, and a comparison calls it that.
+- [x] In Main, which can have drafts, the words are as now.
+- [x] A Library item's history follows the same rule, and so does media's (story `846`).
+- [x] What restoring does is unchanged. No command: it adds no operation, and what the command line says is checked for the
       same words.
-- [ ] The model's test covers both, and release notes say so.
+- [x] The model's test covers both, and release notes say so.
+
+## Implementation
+
+- **`historyWords(inWorkspace)`** in `history-model.js` holds both sets of words. The tab chooses one as it reads the history,
+  by whether the tab works in a workspace. Pages and Library items share it.
+- **The question in a workspace** is *Restore French from …?*, and lists what restoring replaces, as in Main.
+- **Media** already said *Current* and *Restore* everywhere (846), so nothing changes there.
+- **The command line:** `content history --workspace` says *current* and `content rollback --workspace` leaves out *as its
+  draft*. `content history show` and `compare` read Main only, so they keep the word. `draft` in `-o json` keeps its name.

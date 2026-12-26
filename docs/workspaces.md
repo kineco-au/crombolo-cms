@@ -571,7 +571,9 @@ still rolls back in Main as before.
   workspace and a write to one sent or staged. In the back office the item's *Rollback*
   action, while the tab is in a workspace, opens the workspace's screen in place of Umbraco's
   own (`workspace-rollback.js`, the condition `Crombolo.Condition.InWorkspace` appended to
-  Umbraco's two rollback actions); its History tab tags each version the same way. From the
+  Umbraco's two rollback actions); its History tab tags each version the same way, and says
+  *Current* and *Restore* where in Main it says *Draft* and *Restore as draft*, as a workspace
+  holds no drafts (story 851, `historyWords` in `history-model.js`). From the
   command line: `crombolo content rollback <item> <version> --workspace <name>` and
   `crombolo content history <item> --workspace <name>`.
 

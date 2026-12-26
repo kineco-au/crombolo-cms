@@ -131,6 +131,12 @@ point at `docs/stories/`.
   Main. The preview does the same. No migration, and nothing new for `crombolo`, which already says a workspace was published.
   `docs/workspaces.md`, "A tab whose workspace has gone".
 
+- **A page's history says no draft in a workspace (851).** A workspace holds no drafts, but the *History* tab of a page or a
+  Library item still spoke of one there. In a workspace the newest version is now *Current*, and the buttons say *Restore*,
+  *Restore German*, *Restore all languages* and *Restore selected properties*. In Main, which has drafts, the words are as
+  they were, and what restoring does is unchanged. `crombolo content history` and `content rollback` with `--workspace` say
+  the same. No migration.
+
 ### Security
 
 - **A sensitive field of a member type is the Sensitive data group's to change (854).** Someone who could change member types
