@@ -42,7 +42,7 @@ const nodeNamed = (node: NodeRow | null): NodeNamed | null =>
 async function libraryItems(site: LibrarySite, refs: readonly string[]): Promise<NodeRow[]> {
   const out: NodeRow[] = []
   for (const ref of refs) {
-    const node = await resolveLibrary(site.db, site.person, ref)
+    const node = await resolveLibrary(site.db, site.person, ref, site.workspace?.id)
     if (!node)
       throw new CommandRefusal('usage', 'library:/ is the top of the Library: name an item in it.')
     if (!out.some((seen) => seen.id === node.id)) out.push(node)
@@ -52,7 +52,7 @@ async function libraryItems(site: LibrarySite, refs: readonly string[]): Promise
 
 /** The folder `--to` names in the Library, or null for its top; a page path refused. */
 async function libraryPlace(site: LibrarySite, to: string): Promise<NodeRow | null> {
-  if (!(await inLibrary(site.db, site.person, to)))
+  if (!(await inLibrary(site.db, site.person, to, site.workspace?.id)))
     throw new CommandRefusal(
       'usage',
       `--to "${to}" is a page path: Library items go into a Library folder.`,
@@ -62,7 +62,7 @@ async function libraryPlace(site: LibrarySite, to: string): Promise<NodeRow | nu
     needTop(site.person, 'element')
     return null
   }
-  const node = await resolveLibrary(site.db, site.person, to)
+  const node = await resolveLibrary(site.db, site.person, to, site.workspace?.id)
   if (node && !isFolder(node))
     throw new CommandRefusal('refused', `--to names an element: Library items go into folders.`)
   return node
@@ -211,6 +211,7 @@ async function folderAt(site: LibrarySite, parts: readonly string[]): Promise<No
     site.person,
     [ObjectTypes.ElementContainer],
     parts.join('/'),
+    site.workspace?.id,
   )
   if (!resolved.ok || resolved.node.objectType !== ObjectTypes.ElementContainer)
     throw new CommandRefusal(
@@ -260,11 +261,13 @@ export async function newElement(asked: ContentAsked, input: NewContent): Promis
         `\`crombolo types update ${type.alias} --library\` offers it there.`,
       )
     const parent = await folderAt(site, parts)
-    const nodes = new NodeRepository(site.db)
-    const taken = await nodes.childrenNamed(
+    const workspace = site.workspace?.id
+    const nodes = new NodeRepository(site.db, { workspace })
+    const taken = await nodes.childrenCalled(
       parent?.id ?? SystemNodes.Root,
       [ObjectTypes.ElementContainer, ObjectTypes.Element],
       name,
+      workspace,
     )
     const path = `${LIBRARY_SCHEME}/${[...parts, name].join('/')}`
     const derived = seedKey(`library/${[...parts, name].map(segmentOf).join('/')}`)
@@ -312,7 +315,7 @@ export async function newElement(asked: ContentAsked, input: NewContent): Promis
       ...ELEMENT,
       contentTypeKey: type.key,
       parentKey: element.parentKey,
-      workspace: madeIn(site.itemsIn),
+      workspace: madeIn(site.place),
     })
     return makeOnce(
       async () =>

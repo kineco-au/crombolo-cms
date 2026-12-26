@@ -14,10 +14,10 @@ import {
   validationPath,
 } from '@crombolo/core'
 import {
-  currentSchemaState,
   type Db,
-  DocumentRepository,
+  type DocumentRepository,
   describeRefFailure,
+  isOfType,
   looksLikeKey,
   NodeRepository,
   type NodeRow,
@@ -25,14 +25,15 @@ import {
 } from '@crombolo/data'
 import { CommandRefusal } from '../command-refusal.ts'
 import type { PropertyEditor } from '../seed/values.ts'
-import { type ContentAsked, type Place, placeOf } from './asked.ts'
+import { type ContentAsked, placeOf } from './asked.ts'
 import { languageHint, type PageSite, withPages } from './pages.ts'
 import { holdsSectionOf, reachOf, resolveWithin } from './reach.ts'
 
 export const LIBRARY_SCHEME = 'library:'
 
 const LIBRARY_TYPES: readonly string[] = [ObjectTypes.ElementContainer, ObjectTypes.Element]
-const isLibraryNode = (node: NodeRow) => LIBRARY_TYPES.includes(node.objectType as string)
+const isLibraryNode = (node: NodeRow, workspace?: number) =>
+  LIBRARY_TYPES.some((type) => isOfType(node, type, workspace))
 export const isFolder = (node: NodeRow) => node.objectType === ObjectTypes.ElementContainer
 
 /** The path after `library:`, when a reference has the scheme; undefined otherwise. */
@@ -51,11 +52,16 @@ export async function inLibrary(
   db: Db,
   person: Principal | undefined,
   ref: string,
+  workspace?: number,
 ): Promise<boolean> {
   if (libraryPath(ref) !== undefined) return true
   if (!looksLikeKey(ref.trim())) return false
-  const node = await new NodeRepository(db).byKey(ref.trim())
-  return node !== undefined && isLibraryNode(node) && (await reachOf(db, person).holds(node))
+  const node = await new NodeRepository(db, { workspace }).byKey(ref.trim())
+  return (
+    node !== undefined &&
+    isLibraryNode(node, workspace) &&
+    (await reachOf(db, person, workspace).holds(node))
+  )
 }
 
 /** Whether a reference is the Library's top, `library:/`. */
@@ -69,11 +75,12 @@ export async function libraryHint(
   db: Db,
   person: Principal | undefined,
   ref: string,
+  workspace?: number,
 ): Promise<string | undefined> {
   if (!holdsSectionOf(person, true)) return undefined
   if (looksLikeKey(ref.trim()) || libraryPath(ref) !== undefined) return undefined
-  const found = await resolveWithin(db, person, LIBRARY_TYPES, ref)
-  return found.ok && isLibraryNode(found.node)
+  const found = await resolveWithin(db, person, LIBRARY_TYPES, ref, workspace)
+  return found.ok && isLibraryNode(found.node, workspace)
     ? `In the Library, name it library:/${pathSegments(ref).join('/')}`
     : undefined
 }
@@ -83,11 +90,12 @@ async function pageHint(
   db: Db,
   person: Principal | undefined,
   ref: string,
+  workspace?: number,
 ): Promise<string | undefined> {
   const path = libraryPath(ref)
   if (path === undefined || !holdsSectionOf(person, false)) return undefined
-  const found = await resolveWithin(db, person, [ObjectTypes.Document], path)
-  return found.ok && found.node.objectType === ObjectTypes.Document
+  const found = await resolveWithin(db, person, [ObjectTypes.Document], path, workspace)
+  return found.ok && isOfType(found.node, ObjectTypes.Document, workspace)
     ? `A page is named by its path alone: /${pathSegments(path).join('/')}`
     : undefined
 }
@@ -97,17 +105,18 @@ export async function resolveLibrary(
   db: Db,
   person: Principal | undefined,
   ref: string,
+  workspace?: number,
 ): Promise<NodeRow | null> {
   const path = libraryPath(ref)
   if (path !== undefined && pathSegments(path).length === 0) return null
-  const resolved = await resolveWithin(db, person, LIBRARY_TYPES, path ?? ref)
+  const resolved = await resolveWithin(db, person, LIBRARY_TYPES, path ?? ref, workspace)
   if (!resolved.ok)
     throw new CommandRefusal(
       'not_found',
       describeRefFailure(ref, resolved),
-      await pageHint(db, person, ref),
+      await pageHint(db, person, ref, workspace),
     )
-  if (!isLibraryNode(resolved.node))
+  if (!isLibraryNode(resolved.node, workspace))
     throw new CommandRefusal(
       'not_found',
       `"${ref}" is not in the Library.`,
@@ -129,16 +138,22 @@ export function oneKind(refs: ReadonlyArray<{ ref: string; library: boolean }>):
 }
 
 /** A Library item's place by name: `library:/Menus/Main`. */
-export async function libraryPathOf(db: Db, node: NodeRow | null): Promise<string> {
+export async function libraryPathOf(
+  db: Db,
+  node: NodeRow | null,
+  workspace?: number,
+): Promise<string> {
   if (!node) return `${LIBRARY_SCHEME}/`
   const ids = node.path
     .split(',')
     .map(Number)
     .filter((id) => id > 0)
-  const byId = new Map((await new NodeRepository(db).byIds(ids)).map((row) => [row.id, row]))
+  const nodes = new NodeRepository(db, { workspace })
+  const rows = await nodes.namedIn(await nodes.byIds(ids), workspace)
+  const byId = new Map(rows.map((row) => [row.id, row]))
   const names = ids.flatMap((id) => {
     const row = byId.get(id)
-    return row && isLibraryNode(row) ? [row.text ?? row.key] : []
+    return row && isLibraryNode(row, workspace) ? [row.text ?? row.key] : []
   })
   return `${LIBRARY_SCHEME}/${names.join('/')}`
 }
@@ -167,31 +182,25 @@ export function needLibraryVerb(person: Principal | undefined, kind: ElementWrit
 }
 
 export interface LibrarySite extends PageSite {
-  /** The place asked for, which the Library's operations are in; the rest of the site is Main's. */
-  itemsIn: Place
   items: ElementOperations
   elements: DocumentRepository
 }
 
-/** The Library's operations in the place asked for, with the site's pages and types as Main has them. */
+/** The Library's operations, in the place asked for. */
 export async function withLibrary<T>(
   asked: ContentAsked,
   work: (site: LibrarySite) => Promise<T>,
 ): Promise<T> {
-  const { workspace: _, ...inMain } = asked
-  return withPages(inMain, async (site) => {
-    const state = await currentSchemaState(site.db)
-    const place = await placeOf(site, asked)
-    return work({
+  return withPages(asked, async (site) =>
+    work({
       ...site,
-      items: await place.library(),
-      itemsIn: place,
-      elements: new DocumentRepository(site.db, {
-        kind: 'element',
-        nodeState: { version: state.version, revision: state.revision },
-      }),
-    })
-  })
+      items: await site.place.library(),
+      elements: site.operations.repository.ofKind('element'),
+      get workspace() {
+        return site.workspace
+      },
+    }),
+  )
 }
 
 export interface FoundElement {
@@ -215,10 +224,10 @@ export async function findLibraryItem(
   site: LibrarySite,
   ref: string,
 ): Promise<FoundElement | FoundFolder> {
-  const node = await resolveLibrary(site.db, site.person, ref)
+  const node = await resolveLibrary(site.db, site.person, ref, site.workspace?.id)
   if (!node)
     throw new CommandRefusal('usage', 'library:/ is the top of the Library: name an item in it.')
-  const path = await libraryPathOf(site.db, node)
+  const path = await libraryPathOf(site.db, node, site.workspace?.id)
   if (isFolder(node)) return { folder: true, node, path }
   const doc = await site.elements.byKey(node.key)
   if (!doc) throw new CommandRefusal('not_found', `"${ref}" is not in the Library.`)
@@ -254,13 +263,13 @@ export function refusedInLibrary(result: Refusal): CommandRefusal {
 }
 
 /** Whether a command's reference is in the Library, opening the site only to look a key up. */
-export async function refersToLibrary(
-  asked: Pick<ContentAsked, 'withSite' | 'person'>,
-  ref: string,
-): Promise<boolean> {
+export async function refersToLibrary(asked: ContentAsked, ref: string): Promise<boolean> {
   if (libraryPath(ref) !== undefined) return true
   if (!looksLikeKey(ref.trim())) return false
-  return asked.withSite(({ db }) => inLibrary(db, asked.person, ref))
+  return asked.withSite(async (site) => {
+    const { workspace } = await placeOf(site, asked)
+    return inLibrary(site.db, asked.person, ref, workspace?.id)
+  })
 }
 
 /** A Library path given where a page is needed, refused naming the page form. */

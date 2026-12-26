@@ -125,7 +125,7 @@ export async function findPage(site: PageSite, ref: string): Promise<FoundPage> 
     throw new CommandRefusal(
       'not_found',
       describeRefFailure(ref, resolved),
-      await libraryHint(db, person, ref),
+      await libraryHint(db, person, ref, workspace?.id),
     )
   if (!isOfType(resolved.node, ObjectTypes.Document, site.workspace?.id))
     throw new CommandRefusal('not_found', `"${ref}" is not a page.`)

@@ -174,13 +174,13 @@ async function findMenu(site: LibrarySite, alias: string): Promise<FoundMenu> {
       `There is no menu "${alias}".`,
       '`crombolo content find --under library:/ --type menu` lists the menus.',
     )
-  const node = await new NodeRepository(site.db).byKey(key)
+  const node = await new NodeRepository(site.db, { workspace: site.workspace?.id }).byKey(key)
   const stored = doc.values.find((v) => v.alias === 'items' && v.segment === null)?.value
   return {
     key,
     alias: text(doc.values.find((v) => v.alias === MENU_ALIAS_PROPERTY)?.value) || alias,
     name: doc.variants[0]?.name ?? alias,
-    path: await libraryPathOf(site.db, node ?? null),
+    path: await libraryPathOf(site.db, node ?? null, site.workspace?.id),
     doc,
     items: await readList(site, stored),
   }

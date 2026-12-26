@@ -91,6 +91,9 @@ export function createElementPort(
   const repo = new DocumentRepository(db, { ...options, kind: 'element' })
   // Story 436: a key the workspace holds its own of answers its own.
   const nodes = new NodeRepository(db, { workspace: options.workspace })
+  // One of Main's deleted in a workspace is shown until the publish, as a page is.
+  const inWorkspace =
+    options.workspace === undefined ? undefined : { id: options.workspace, hidden: [] }
   const folders = new FolderRepository(db, ObjectTypes.ElementContainer, ObjectTypes.Element)
 
   const changed = async () => {
@@ -524,9 +527,7 @@ export function createElementPort(
     const byId = new Map((await nodes.byIds(ids)).map((above) => [above.id, above]))
     return ids.flatMap((id) => {
       const above = byId.get(id)
-      return above &&
-        (above.objectType === ObjectTypes.ElementContainer ||
-          above.objectType === ObjectTypes.Element)
+      return above && (above.objectType === ObjectTypes.ElementContainer || repo.sees(above))
         ? [above.key]
         : []
     })
@@ -547,6 +548,7 @@ export function createElementPort(
           [ObjectTypes.ElementContainer, ObjectTypes.Element],
           0,
           1,
+          inWorkspace,
         )
         items.push({
           key: row.key,
@@ -578,7 +580,7 @@ export function createElementPort(
     const types = paging.foldersOnly
       ? [ObjectTypes.ElementContainer]
       : [ObjectTypes.ElementContainer, ObjectTypes.Element]
-    const result = await nodes.childrenOf(parentId, types, paging.skip, paging.take)
+    const result = await nodes.childrenOf(parentId, types, paging.skip, paging.take, inWorkspace)
     return { total: result.total, items: await shape(result.items) }
   }
 }

@@ -47,7 +47,7 @@ export async function resolveItem(
     throw new CommandRefusal(
       'not_found',
       describeRefFailure(ref, resolved),
-      kind === 'content' ? await libraryHint(db, person, ref) : undefined,
+      kind === 'content' ? await libraryHint(db, person, ref, workspace) : undefined,
     )
   if (!isOfType(resolved.node, OBJECT_TYPE[kind], workspace))
     throw new CommandRefusal('not_found', `"${ref}" is not a ${NOUN[kind]}.`)
