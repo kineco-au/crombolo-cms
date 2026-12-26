@@ -226,6 +226,80 @@ export default ({ model }) => (
     })
   }
 
+  /**
+   * Story 844: a media type that varies by language, a field of each kind on it, and an item of it
+   * in English alone, on a site with Danish too.
+   */
+  leaflet(): Promise<{ type: string; item: string }> {
+    return this.#once('leaflet', async () => {
+      // Each theme goes over the one site: made once.
+      const types = await this.#json<{ items: Array<{ id: string; name: string }> }>(
+        '/tree/media-type/root?take=100',
+      )
+      const kept = types.items.find((t) => t.name === 'Sweep leaflet')?.id
+      const media = await this.#json<{ items: Array<{ id: string; variants: { name: string }[] }> }>(
+        '/tree/media/root?skip=0&take=100',
+      )
+      const item = media.items.find((m) => m.variants[0]?.name === 'Sweep leaflet')?.id
+      if (kept && item) return JSON.stringify({ type: kept, item })
+      const danish = await this.page.request.post(`${API}/language`, {
+        data: {
+          isoCode: 'da-DK',
+          name: 'Danish',
+          isDefault: false,
+          isMandatory: false,
+          fallbackIsoCode: 'en-US',
+        },
+      })
+      if (![201, 400].includes(danish.status())) throw new Error(`language: ${danish.status()}`)
+      const text = await this.#json<{ items: Array<{ id: string }> }>(
+        '/filter/data-type?editorUiAlias=Umb.PropertyEditorUi.TextBox&take=1',
+      )
+      const [type, group] = [crypto.randomUUID(), crypto.randomUUID()]
+      const property = (alias: string, name: string, variesByCulture: boolean) => ({
+        id: crypto.randomUUID(),
+        container: { id: group },
+        alias,
+        name,
+        description: null,
+        dataType: { id: text.items[0]?.id },
+        sortOrder: 0,
+        variesByCulture,
+        variesBySegment: false,
+        validation: { mandatory: false, mandatoryMessage: null, regEx: null, regExMessage: null },
+        appearance: { labelOnTop: false },
+      })
+      await this.#made('/media-type', {
+        id: type,
+        alias: 'sweepLeaflet',
+        name: 'Sweep leaflet',
+        description: null,
+        icon: 'icon-document',
+        allowedAsRoot: true,
+        variesByCulture: true,
+        variesBySegment: false,
+        isElement: false,
+        leaveOutWhereMissing: true,
+        parent: null,
+        collection: null,
+        allowedMediaTypes: [],
+        compositions: [],
+        containers: [{ id: group, parent: null, name: 'Leaflet', type: 'Group', sortOrder: 0 }],
+        properties: [
+          property('alternativeText', 'Alternative text', true),
+          property('credit', 'Credit', false),
+        ],
+      })
+      const made = await this.#made('/media', {
+        parent: null,
+        mediaType: { id: type },
+        values: [],
+        variants: [{ culture: 'en-US', segment: null, name: 'Sweep leaflet' }],
+      })
+      return JSON.stringify({ type, item: made })
+    }).then((found) => JSON.parse(found) as { type: string; item: string })
+  }
+
   userGroup(): Promise<string> {
     return this.#once('user-group', async () => {
       const groups = await this.#json<{ items: Array<{ id: string; alias: string }> }>(
@@ -369,6 +443,7 @@ async function twoWebsites(page: Page): Promise<void> {
     await route.fulfill({ response, json: body })
   })
 }
+const MEDIA = '/crombolo/section/content/media/workspace/media/edit'
 const DOCUMENT = '/crombolo/section/content/workspace/document/edit'
 const TYPE = '/crombolo/section/content/structure/workspace/document-type/edit'
 /** A form's type not saved yet: the suite's site has none of its own. */
@@ -962,6 +1037,34 @@ export const SCREENS: Screen[] = [
       await editor.locator('umb-block-list-entry').first().click()
       await editor.locator('crombolo-page-editor-block').getByRole('textbox').waitFor()
       return 'umb-preview'
+    },
+  },
+  {
+    name: "An item's languages",
+    covers: [],
+    open: async (page, find) => {
+      const { item } = await find.leaflet()
+      await page.goto(`${MEDIA}/${item}/da-DK`)
+      await page.getByRole('button', { name: 'Languages' }).click()
+      await page.getByText('Open in split view').first().waitFor()
+      return 'crombolo-media-variant-selector'
+    },
+  },
+  {
+    name: 'Two languages side by side',
+    covers: [],
+    open: async (page, find) =>
+      at(page, `${MEDIA}/${(await find.leaflet()).item}/en-US_&_da-DK`, '#variant-close'),
+  },
+  {
+    name: 'A type that varies by language',
+    covers: [],
+    open: async (page, find) => {
+      await page.goto(
+        `/crombolo/section/content/structure/workspace/media-type/edit/${(await find.leaflet()).type}`,
+      )
+      await page.getByText('Varies by language').first().waitFor()
+      return 'umb-content-type-design-editor-property'
     },
   },
   {

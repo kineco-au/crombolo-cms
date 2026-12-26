@@ -125,6 +125,7 @@ test('one language for Content, Media and Library, and a file for each', async (
   // Opened in the language chosen; the file and name given make it.
   await page.goto(`/crombolo/section/content/media/workspace/media/edit/${key}`)
   await expect(page).toHaveURL(/\/da-DK$/)
+  await expect(page.locator('umb-workspace-variant-menu-breadcrumb')).toContainText(`(Hours ${id})`)
   await nameField(page).fill(`Tider ${id}`)
   const chooser = page.waitForEvent('filechooser')
   await page.getByRole('button', { name: 'Choose a file' }).click()
@@ -151,9 +152,9 @@ test('one language for Content, Media and Library, and a file for each', async (
   await expect(page.getByText('hours.pdf')).toBeVisible()
 
   // Side by side, the picker leaves both be; with one closed it says the other's language.
-  await page.getByRole('button', { name: 'Open version selector' }).click()
+  await page.getByRole('button', { name: 'Languages' }).click()
   await expect(page.locator('crombolo-media-variant-selector')).toContainText('Has a file')
-  await page.getByRole('button', { name: /Open Danish.* in split view/ }).click()
+  await page.getByRole('button', { name: /Open in split view: Danish/ }).click()
   await expect(page).toHaveURL(/en-US_&_da-DK$/)
   await page.locator('#variant-close').first().click()
   await expect(page).toHaveURL(/\/da-DK$/)
