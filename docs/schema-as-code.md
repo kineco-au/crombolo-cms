@@ -1224,7 +1224,7 @@ Removing a property from a file does **not** delete anything:
   returns with a different data type, `check` flags a data-requiring change,
   and the old values are still there, in the old storage column, to migrate.
 - **Purge is separate, explicit and rare**: `crombolo types purge
-  --older-than 90d` deletes retired property types and their data. It is a
+  --older-than 90` deletes retired property types and their data, and types and data types nothing needs. It is a
   contract step — ledgered, shown by `upgrade --plan`, never automatic.
 
 Types are stricter, because hiding whole pages is a content decision rather than
@@ -1241,11 +1241,15 @@ at a workspace's publish, or with its file at a sync.
   Its key answers 404, unless items are made of the type: their editor reads it.
 - Nothing new is made of a deleted type: a page, Library item, media item or member of it is refused,
   400, by name (`deletedRefusal`).
-- A data type goes for good unless a property names it, a removed one too, since that property's kept
-  values are read by it. Then it is retired (`data_type.retired_at`), and goes with the last property
-  naming it: at `types purge`, or when the type that had it is deleted (`dropUnneededDataTypes`). A sync takes
-  away a data type whose file is gone, unless it is built in or a type uses it, and says so as
-  *removed data types*. A built-in one deleted is back when the site starts.
+- **A data type whose file is gone at a sync or a publish is retired** (`data_type.retired_at`), its settings
+  kept, and the sync names it under *retired data types*; not one that is built in, or that a type uses. One deleted in the
+  back office goes for good at once, unless a property names it, a removed one too, since that property's
+  kept values are read by it, or a retired type lists its items by it: then it is retired. `types purge` deletes
+  those retired long enough that nothing names (`dropUnneededDataTypes`); nothing else does.
+  A built-in one deleted is back when the site starts.
+- **What uses a data type** is a type's field, a form's included, or its collection (`typesUsing`); each keeps it from being
+  deleted, and a sync without its file is refused. A workspace has its own copy of each data type: one retired in
+  Main stays listed and usable there, and a type there that names it has to let it go before it is saved or published.
 - A type a sync or a publish removes is retired, items or none. `types purge` deletes it once nothing is made
   of it and no value, block or workspace needs it.
 - **One made again is the one there was.** A type made with a retired one's alias, or a data type with its

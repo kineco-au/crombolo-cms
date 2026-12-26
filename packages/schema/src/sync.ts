@@ -120,8 +120,8 @@ export interface SyncReport {
   updated: { types: number; dataTypes: number; languages: number }
   retired: string[]
   retiredTypes: string[]
-  /** Data types whose file is gone (story 903): deleted, or kept from every list while values need them. */
-  removedDataTypes: string[]
+  /** Data types whose file is gone (story 903), out of every list until a purge. */
+  retiredDataTypes: string[]
   revived: string[]
   assignedKeys: AssignedKey[]
   deferred: string[]
@@ -154,7 +154,7 @@ export const emptySyncReport = (
   updated: { types: 0, dataTypes: 0, languages: 0 },
   retired: [],
   retiredTypes: [],
-  removedDataTypes: [],
+  retiredDataTypes: [],
   revived: [],
   assignedKeys: [],
   deferred: [],
@@ -798,19 +798,20 @@ export async function syncSchema(
             }
           }
 
-          // Story 903: a data type goes with its file, as a type does; what ships has none.
+          // Story 903: a data type is retired with its file, as a type is; what ships has none.
           if (!workspace) {
             const inFiles = new Set(set.dataTypes.map((d) => d.alias))
             for (const { key, alias } of await dataTypes.all()) {
               if (!alias || inFiles.has(alias)) continue
               if (BUILTIN_DATA_TYPES.some((b) => b.alias === alias)) continue
-              if ((await dataTypes.referencedBy(key)).length > 0) continue
+              if ((await dataTypes.typesUsing(key)).length > 0) continue
+              if (await dataTypes.usedInWorkspace(key)) continue
               if (status === 'prepared') {
-                report.deferred.push(`${alias} (remove data type)`)
+                report.deferred.push(`${alias} (retire data type)`)
                 continue
               }
-              await dataTypes.delete(key)
-              report.removedDataTypes.push(alias)
+              await dataTypes.retire(key)
+              report.retiredDataTypes.push(alias)
             }
           }
 

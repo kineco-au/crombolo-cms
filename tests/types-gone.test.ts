@@ -526,11 +526,13 @@ describe(`a data type something uses stays (${dialectUnderTest})`, () => {
       expect(values.map((v) => v.value)).toEqual(['Kept'])
     }
     await usable()
-    // A save builds the workspace's types again, following Main.
-    await makeType(s, PAGE, here)
-    await usable()
     await purge(1)
     await usable()
+    // Its own types can't be built again on Main's files until the field goes.
+    const file = `${aliasOf(name)}.type.ts, which this site does not have`
+    const body = await s.read<object>(`/document-type/${type}`, here)
+    await s.refused(file, 'PUT', `/document-type/${type}`, { ...body, icon: 'icon-star' }, here)
+    await s.ok('PUT', `/document-type/${type}`, { ...body, properties: [] }, here)
   })
 
   test('a form’s field, and a type’s: a sync without its file is refused', async () => {

@@ -1346,7 +1346,9 @@ export class ContentTypeRepository {
    * Deletes property types retired before `olderThan`, with every value they
    * ever held. The contract step; nothing else in the system deletes values.
    */
-  async purgeRetired(olderThan: Date): Promise<Array<{ type: string; alias: string }>> {
+  async purgeRetired(
+    olderThan: Date,
+  ): Promise<Array<{ type: string; alias: string; dataType?: true }>> {
     const rows = await this.#db.q
       .selectFrom('property_type as p')
       .innerJoin('content_type as ct', 'ct.node_id', 'p.content_type_id')
@@ -1356,7 +1358,7 @@ export class ContentTypeRepository {
       // A workspace's copies are its own, and go when it does (story 376).
       .where('ct.workspace_id', 'is', null)
       .execute()
-    const purged: Array<{ type: string; alias: string }> = []
+    const purged: Array<{ type: string; alias: string; dataType?: true }> = []
     await this.#db.transaction(async (tx) => {
       for (const row of rows) {
         const id = Number(row.id)
@@ -1378,7 +1380,8 @@ export class ContentTypeRepository {
         await new ContentTypeRepository(tx, { kind: type.kind }).delete(type.key)
         purged.push({ type: type.alias, alias: '' })
       }
-      await dropUnneededDataTypes(tx)
+      for (const alias of await dropUnneededDataTypes(tx, { olderThan }))
+        purged.push({ type: alias, alias: '', dataType: true })
     })
     return purged
   }
@@ -1914,7 +1917,6 @@ export class ContentTypeRepository {
         .execute()
       await tx.q.deleteFrom('content_type').where('node_id', '=', node.id).execute()
       await tx.q.deleteFrom('node').where('id', '=', node.id).execute()
-      await dropUnneededDataTypes(tx)
       return true
     })
   }

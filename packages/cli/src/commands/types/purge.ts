@@ -9,12 +9,12 @@ import { needSchemaDir } from '../../support/types.ts'
 
 export default class TypesPurge extends BaseCommand {
   static override summary =
-    'delete properties and types retired more than N days ago, with their values'
+    'delete properties, types and data types retired more than N days ago, with their values'
   static override aliases = ['schema:purge']
   static override deprecateAliases = true
   static override flags = {
     'older-than': Flags.integer({
-      summary: 'how long, in days, a property or type must have been retired',
+      summary: 'how long, in days, a property, type or data type must have been retired',
       required: true,
       min: 0,
     }),
@@ -57,7 +57,7 @@ export default class TypesPurge extends BaseCommand {
       const before = new Date(Date.now() - days * 86_400_000)
       const started = performance.now()
       const purged = (await new ContentTypeRepository(db).purgeRetired(before)).map((p) =>
-        p.alias ? `${p.type}.${p.alias}` : p.type,
+        p.dataType ? `data type ${p.type}` : p.alias ? `${p.type}.${p.alias}` : p.type,
       )
       for (const name of purged) this.say(`  purged   ${name}`)
       if (purged.length === 0) this.say(`Nothing retired more than ${days} day(s) ago.`)

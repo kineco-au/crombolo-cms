@@ -35,10 +35,11 @@ Found while building `892`, 2026-12-26. The maintainer asked for every bug found
 - **Shown first:** `tests/types-gone.test.ts`, some thirty failures on the code before. All four are faults; the third, from reading only, is real: a sync after `types remove` left the data type in Main.
 - **Cause:** retiring a type or data type marked its row, and nothing that lists, searches or picks looked at the mark. A data type's delete removed the row even where a removed field still named it.
 - **Lists:** `NodeRepository` leaves out retired types and data types from children, siblings, search and counts. A folder holding only deleted ones can be deleted.
-- **A data type** named by any field, removed or not, is retired on delete; otherwise its row goes at once. `packages/data/src/repositories/retired.ts` takes retired ones away once no field names them, on a data type's delete, a type's delete and a purge.
+- **A data type** deleted in the back office goes at once, unless a field names it, removed or not, or a retired type lists by it; then it is retired. One a sync or a publish removes is always retired, its settings kept. Only `crombolo types purge` deletes retired ones, by `--older-than`, once nothing names them (`packages/data/src/repositories/retired.ts`).
 - **A type** a publish or a sync removes stays retired until `crombolo types purge`, which now also takes away retired types nothing needs. Its items keep opening: they still find the type, and their fields' data types, by key.
 - **Nothing is made of a deleted type:** pages, Library items, media and members are refused with the reason, where it was a 500 or was allowed. The system's own acts, such as an undo, are not.
 - **Made again:** one with the alias, name or key of a retired one is that one brought back. It keeps the retired one's key, and the API answers with that key.
-- **A sync** takes away a data type with no file, unless it is built in or a type uses it, and says so. A publish leaves it to the sync, so both end the same way.
-- **In use:** the refusal to delete a data type now names the types that use it.
+- **A sync** retires a data type with no file, unless it is built in or a type uses it, and names it. A publish leaves it to the sync, so both end the same way.
+- **In use:** a data type a type lists its items by (its collection) could be deleted; it is now refused as a field's is, and the refusal names the types.
+- **Other uses looked at:** a form's fields are a type's fields, and an extension's data types are files in the site, so both are covered. No data type's settings name another, and a site table's columns have kinds of their own. A workspace has its own copy of each data type, so a field only it has keeps working when Main's is retired.
 - No migration: `retired_at` was already there.

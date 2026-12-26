@@ -921,7 +921,7 @@ export function createDataTypePort(
         if (!before) return false
         const refused = files?.refuseDataType(before.alias ?? before.name)
         if (refused) return refused
-        if ((await repo.referencedBy(key)).length > 0) return 'in-use'
+        if ((await repo.typesUsing(key)).length > 0) return 'in-use'
         if (!workspace && (await repo.usedInWorkspace(key))) return 'in-use'
         const fileBefore =
           workspace || !before.alias ? undefined : files?.fileOf('data', before.alias)
@@ -942,6 +942,7 @@ export function createDataTypePort(
       filter: (criteria, paging) => repo.filter(criteria, paging),
       search: (query, paging) => repo.filter({ name: query }, paging),
       referencedBy: (key) => repo.referencedBy(key),
+      typesUsing: (key) => repo.typesUsing(key),
       isUsed: (key) => repo.isUsed(key),
       propertyIsUsed: (contentTypeKey, alias) => repo.isPropertyUsed(contentTypeKey, alias),
       async move(key, parentKey) {

@@ -145,13 +145,7 @@ export function registerDataTypeHandlers(router: ManagementApiRouter, port: Data
         }),
       )
     if (removed === 'in-use') {
-      const using = [
-        ...new Set(
-          (await port.referencedBy(ctx.params.id as string)).map(
-            (use) => `"${use.contentType.name}"`,
-          ),
-        ),
-      ]
+      const using = (await port.typesUsing(ctx.params.id as string)).map((name) => `"${name}"`)
       return problemResponse(
         problemDetails({
           title: 'The data type is in use',

@@ -261,7 +261,7 @@ the pre-upgrade phase creates it.
 
 That is safe because creating it is pure **expand**: a property type row, a
 column, a table — all additive, all tolerated by the running version (its queries
-name their columns, and the schema sync deletes only a data type no property names).
+name their columns, and the schema sync never deletes what files do not mention).
 And it is useful: **the new field appears in the live backoffice**, so editors
 fill it in with the site they already have, before any upgrade has happened.
 
@@ -645,7 +645,7 @@ bunx crombolo upgrade check --set article.summary="tbc"   # one value everywhere
 bunx crombolo upgrade                       # re-check, backup, framework steps, cut over, ledger
 bunx crombolo upgrade --plan                # the DDL pending framework migrations would run
 bunx crombolo upgrade ledger                # migration_history
-bunx crombolo types purge --older-than 90  # delete long-retired properties and their values
+bunx crombolo types purge --older-than 90  # delete long-retired properties, types and data types, with their values
 ```
 
 Templates are type-checked tag by tag in releases after 0.7.0: each tag's

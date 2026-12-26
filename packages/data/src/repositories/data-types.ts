@@ -463,6 +463,18 @@ export class DataTypeRepository {
     return (await this.#referring(key)).filter((use) => !use.inWorkspace)
   }
 
+  /** The names of the types with a field of it, or listing what is under their items by it. */
+  async typesUsing(key: string): Promise<string[]> {
+    const wanted = normaliseUuid(key)
+    return (await this.#types())
+      .filter(
+        (type) =>
+          type.collectionKey === wanted || type.properties.some((p) => p.dataTypeKey === wanted),
+      )
+      .map((type) => type.name)
+      .sort((a, b) => a.localeCompare(b))
+  }
+
   /** Whether a type of an open workspace names Main's own, which keeps it in Main. */
   async usedInWorkspace(key: string): Promise<boolean> {
     return (await this.#referring(key)).some((use) => use.inWorkspace)
@@ -627,27 +639,26 @@ export class DataTypeRepository {
         .execute()
       return true
     }
-    return this.#retire(key)
+    // For good unless something names it, a removed property too: its kept values are read by it.
+    return this.#db.transaction(async (tx) => {
+      const nodeId = await new DataTypeRepository(tx).retire(key)
+      if (nodeId !== undefined) await dropUnneededDataTypes(tx, { nodeId })
+      return nodeId !== undefined
+    })
   }
 
-  /**
-   * Main's, gone from every list and picker; for good unless a property names it, a removed
-   * one too, as its kept values are read by it.
-   */
-  async #retire(key: string): Promise<boolean> {
+  /** Main's, out of every list and picker, its settings kept until a purge; its node where it was live. */
+  async retire(key: string): Promise<number | undefined> {
     const node = await this.#nodes.byKey(key)
-    if (!node || node.objectType !== ObjectTypes.DataType) return false
-    return this.#db.transaction(async (tx) => {
-      const done = await tx.q
-        .updateTable('data_type')
-        .set({ retired_at: DbDate.toDb(new Date()) })
-        .where('node_id', '=', node.id)
-        .where('retired_at', 'is', null)
-        .returning('node_id')
-        .execute()
-      await dropUnneededDataTypes(tx)
-      return done.length > 0
-    })
+    if (!node || node.objectType !== ObjectTypes.DataType) return undefined
+    const done = await this.#db.q
+      .updateTable('data_type')
+      .set({ retired_at: DbDate.toDb(new Date()) })
+      .where('node_id', '=', node.id)
+      .where('retired_at', 'is', null)
+      .returning('node_id')
+      .execute()
+    return done.length > 0 ? node.id : undefined
   }
 
   async #remove(nodeId: number): Promise<boolean> {

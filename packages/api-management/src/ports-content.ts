@@ -337,6 +337,8 @@ export interface DataTypePort extends TreePort {
   isUsed?(key: string): Promise<boolean | undefined>
   /** Whether any current value is saved for a property; undefined when there is no such property. */
   propertyIsUsed?(contentTypeKey: string, alias: string): Promise<boolean | undefined>
+  /** The names of the types that keep it from being deleted. */
+  typesUsing(key: string): Promise<string[]>
   referencedBy(key: string): Promise<
     Array<{
       propertyKey: string
