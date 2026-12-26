@@ -37,10 +37,10 @@ and `tableView` in `site-tables.ts` then hides nothing. On the live site itself 
 - [ ] Shown to someone who may see it, that is in the audit log, as it is on a live site looked at from another copy.
 - [ ] Administrators and the *Sensitive data* group see them, as now. A table with no rule is unchanged on both sides.
 - [ ] The permission and the section are *Custom tables*: "Rows kept by the site's own code and its extensions, such as orders or
-      bookings. To read only." The toggle is *See personal details*, marked *Trusted people only* in amber, not by colour alone.
+      bookings. To read only." The toggle is *See personal details*. Story `853` marks the permission as for trusted people.
 - [ ] `data` is `tables`, `data:sensitive` is `tables:personal`, and `section/data` opens the new address. The old names are read
       until 1.0, with their old meaning, in a group file, a bundle, a command, an extension and an address.
-- [ ] `crombolo users groups sections` and the permissions list give the new names and mark the toggle. No new command: it adds
+- [ ] `crombolo users groups sections` and the permissions list give the new names. No new command: it adds
       no operation.
 - [ ] The migration gives and takes no permission. A server and a live site on the release before still work beside one on this.
 - [ ] The release notes say, under *Security*, who could see what, and that someone who relied on it needs the toggle.
