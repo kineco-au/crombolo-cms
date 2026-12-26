@@ -730,8 +730,8 @@ Its restore buttons are in the workspace's footer. The open tab says what they a
 `history-bar.js`, by the item's key; the workspace action `history-actions.js` draws them; and
 the condition `Crombolo.Condition.HistoryOpen`, appended to the Save, Save and preview and Save
 and publish actions with `match: false` (`history-views.js`), keeps those off while it is open.
-So it is to the buttons that take their place in a workspace and where a workflow covers the
-item in Main (story 867): a new one is named in `SAVING_ACTIONS` too, which
+It is appended too to the buttons that take their place in a workspace and where a workflow
+covers the item in Main (story 867): a new one is named in `SAVING_ACTIONS` too, which
 `tests/history-tab.test.ts` checks.
 
 A page's template is its type's (story 498). The page's Info names it and, for those who may
