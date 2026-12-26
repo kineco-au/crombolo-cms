@@ -56,6 +56,7 @@ interface Shown {
   sources: Record<string, string>
 }
 interface Field {
+  where: string
   field: string
   value: unknown
   source: string
@@ -125,6 +126,7 @@ describe('in a site folder', () => {
 
   test('set: each field, by its name in any case or kebab-case', () => {
     expect(json<Field>(run(['seo', 'set', 'indexable', 'off', '-o', 'json']))).toEqual({
+      where: 'Crombolo › local (main)',
       field: 'indexable',
       value: false,
       source: 'saved',
@@ -148,7 +150,12 @@ describe('in a site folder', () => {
     expect(kept.err).toContain('kept as an address')
 
     expect(json<Field>(run(['seo', 'set', 'notFoundPage', '/Home/Missing', '-o', 'json']))).toEqual(
-      { field: 'notFoundPage', value: [{ document: missing }], source: 'saved' },
+      {
+        where: 'Crombolo › local (main)',
+        field: 'notFoundPage',
+        value: [{ document: missing }],
+        source: 'saved',
+      },
     )
     expect(ok('seo', 'show').out).toContain(
       `notFoundPage  /Home/Missing (${missing})  (Saved here)`,

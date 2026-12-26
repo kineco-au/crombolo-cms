@@ -113,6 +113,8 @@ const REMOTE: Record<string, Hold | 'both' | string> = {
   pushes: 'both',
   'media/*key': 'a stored file no item points at until one is saved',
 }
+/** Those let through on a locked site, which write Main's content where it is not locked. */
+const REMOTE_ALLOWED: Record<string, Hold> = { 'seo-settings/*rest': 'files' }
 const holdOf = (id: string): Hold | string | undefined => {
   for (const [why, ids] of Object.entries(NOT_HELD)) if (ids.test(id)) return why
   if (
@@ -344,6 +346,9 @@ describe(`what writes to Main (${dialectUnderTest}, story 789)`, () => {
     expect(paths(remoteRoutes, 'content').sort()).toEqual(Object.keys(REMOTE).sort())
     expect(paths(pluginApiRoutes, 'allowed')).toEqual(
       expect.arrayContaining(Object.keys(BACK_OFFICE_ALLOWED)),
+    )
+    expect(paths(remoteRoutes, 'allowed')).toEqual(
+      expect.arrayContaining(Object.keys(REMOTE_ALLOWED)),
     )
   })
 

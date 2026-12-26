@@ -235,6 +235,8 @@ describe(`discovery (${dialectUnderTest})`, () => {
         // Story 839: a language deleted with all it holds.
         'language-deletion',
         'webhooks',
+        // Story 852: the search and sharing values.
+        'seo-settings',
         'content-inspect',
         'search-indexes',
         'content-history',
