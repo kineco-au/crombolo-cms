@@ -25,12 +25,12 @@ import {
   ownWorkspaceName,
   ownWorkspacesNamedMigration,
   pageRequestsRemovedMigration,
+  rejectionThreadsMigration,
   rolledBackToMigration,
   scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
   seedIdentity,
-  tableNamesMigration,
   WorkspaceRepository,
   webhooksInDatabaseMigration,
   workspaceActionsMigration,
@@ -142,7 +142,7 @@ describe(`migration 147, before and after (${dialectUnderTest})`, () => {
         formsTablesDroppedMigration.to,
         workspaceHoldsMigration.to,
         scheduledClashesMigration.to,
-        tableNamesMigration.to,
+        rejectionThreadsMigration.to,
       ],
     )
     await db.q

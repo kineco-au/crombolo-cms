@@ -126,7 +126,7 @@ import {
   type MiddlewareSwitch,
 } from './middleware-api.ts'
 import type { PageComments } from './page-comments.ts'
-import { COMMENTS, createPageCommentRoutes } from './page-comments-routes.ts'
+import { COMMENTS, createPageCommentRoutes, WORKSPACE_COMMENTS } from './page-comments-routes.ts'
 import { describeProvenance, provenanceProblem, verifyProvenance } from './provenance.ts'
 import { createApprovalRoutes } from './remote-approvals.ts'
 import { createBackgroundJobRoutes } from './remote-background-jobs.ts'
@@ -463,6 +463,7 @@ export function createRemote(options: RemoteOptions): Remote {
       INBOX_FILTERS,
       INBOX_TRANSLATIONS,
       ...(commentRoutes ? [COMMENTS] : []),
+      ...(commentRoutes && workspacesOn(config) ? [WORKSPACE_COMMENTS] : []),
       ...(translationRoutes ? [TRANSLATION, TRANSLATION_NAMED, TRANSLATION_SERVICE] : []),
       ...memberRoutes.capabilities,
       ...(membersHeldRoutes?.capabilities ?? []),

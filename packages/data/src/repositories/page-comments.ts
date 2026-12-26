@@ -1,12 +1,13 @@
 /**
  * Comments on a page (story 583): threads on it or one of its properties, each held by the
- * workspace it was written in, null for Main. Who may do what is the caller's to decide.
- * docs/comments.md.
+ * workspace it was written in, null for Main; and, story 849, on any item of a workspace that an
+ * approver rejected, one an item. Who may do what is the caller's to decide. docs/comments.md.
  */
 import { normaliseUuid } from '@crombolo/core'
 import { inboxChanged } from '../cluster.ts'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
+import { nodeOfItem, threadNotes } from '../schema/rejection-threads.ts'
 
 export interface CommentPerson {
   key: string
@@ -23,9 +24,19 @@ export interface PageComment {
   mentions: CommentPerson[]
 }
 
+/** An item of a workspace, as its marks name it. */
+export interface ThreadItem {
+  kind: string
+  key: string
+  name: string
+}
+
 export interface PageCommentThread {
   id: string
+  /** The page it is on; 0 for a rejection of anything else. */
   nodeId: number
+  /** Story 849: the item whose rejection it is about; null for a comment on a page. */
+  item: ThreadItem | null
   workspaceId: number | null
   /** Null for a thread on the page itself. */
   property: string | null
@@ -56,12 +67,20 @@ export interface UnreadComment {
   author: CommentPerson
   text: string
   at: Date
+  /** The page, or the item rejected. */
   page: { key: string; name: string }
+  /** Story 849: the item whose rejection it is about. */
+  item: ThreadItem | null
   workspace: { id: number; key: string; name: string } | null
   property: string | null
   culture: string | null
   read: boolean
 }
+
+const itemOf = (row: Record<string, unknown>): ThreadItem | null =>
+  row.item_kind
+    ? { kind: String(row.item_kind), key: String(row.item_key), name: String(row.item_name) }
+    : null
 
 const same = (a: string, b: string) => normaliseUuid(a) === normaliseUuid(b)
 
@@ -120,6 +139,7 @@ export class PageCommentRepository {
     return rows.map((row) => ({
       id: String(row.id),
       nodeId: Number(row.node_id),
+      item: itemOf(row),
       workspaceId: row.workspace_id === null ? null : Number(row.workspace_id),
       property: row.property_alias === null ? null : String(row.property_alias),
       culture: row.iso_code ? String(row.iso_code) : null,
@@ -159,6 +179,33 @@ export class PageCommentRepository {
       .orderBy('t.id')
       .execute()
     return this.#hydrate(rows)
+  }
+
+  /** Story 849: every thread in a workspace, oldest first. */
+  async inWorkspace(workspaceId: number): Promise<PageCommentThread[]> {
+    await threadNotes(this.#db, workspaceId)
+    const rows = await this.#threads()
+      .where('t.workspace_id', '=', workspaceId)
+      .orderBy('t.created_at')
+      .orderBy('t.id')
+      .execute()
+    return this.#hydrate(rows)
+  }
+
+  /** Story 849: each rejection's note put in its item's thread, where a server before wrote it. */
+  adoptNotes = (workspaceId: number): Promise<void> => threadNotes(this.#db, workspaceId)
+
+  /** Story 849: the thread on an item's rejection, if anyone wrote of it. */
+  async ofItem(
+    workspaceId: number,
+    item: Pick<ThreadItem, 'kind' | 'key'>,
+  ): Promise<PageCommentThread | undefined> {
+    const rows = await this.#threads()
+      .where('t.workspace_id', '=', workspaceId)
+      .where('t.item_kind', '=', item.kind)
+      .where('t.item_key', '=', item.key)
+      .execute()
+    return (await this.#hydrate(rows))[0]
   }
 
   async thread(id: string): Promise<PageCommentThread | undefined> {
@@ -239,6 +286,60 @@ export class PageCommentRepository {
     return { thread, comment }
   }
 
+  /**
+   * Story 849: a comment on an item's rejection, in its one thread, started or opened again
+   * where it must be. The first a rejecting approver writes is their mark's note.
+   */
+  async onRejection(input: {
+    workspaceId: number
+    item: ThreadItem
+    author: CommentPerson
+    text: string
+    told: readonly Told[]
+  }): Promise<{ thread: string; comment: string }> {
+    const { workspaceId, item } = input
+    return this.#db.transaction(async (tx) => {
+      await threadNotes(tx, workspaceId)
+      await tx.q
+        .insertInto('page_comment_thread')
+        .values({
+          id: crypto.randomUUID(),
+          node_id: await nodeOfItem(tx, item),
+          workspace_id: workspaceId,
+          property_alias: null,
+          language_id: null,
+          item_kind: item.kind,
+          item_key: item.key,
+          item_name: item.name.slice(0, 255),
+          created_at: DbDate.toDb(new Date()),
+          resolved_at: null,
+          resolved_by: null,
+        })
+        .onConflict((oc) => oc.columns(['workspace_id', 'item_kind', 'item_key']).doNothing())
+        .execute()
+      const own = new PageCommentRepository(tx)
+      const thread = (await own.ofItem(workspaceId, item))?.id as string
+      const comment = await this.#add(tx, thread, input.author, input.text, input.told)
+      await own.#read(input.author.key, thread)
+      await noteFrom(tx, workspaceId, item, input.author.key, { id: comment, text: input.text })
+      await inboxChanged(tx)
+      return { thread, comment }
+    })
+  }
+
+  /** Story 849: resolves a workspace's rejection threads on these items, or opens them again. */
+  async setItemsResolved(
+    workspaceId: number,
+    items: ReadonlyArray<Pick<ThreadItem, 'kind' | 'key'>>,
+    by: string | null,
+  ): Promise<void> {
+    for (const item of items) {
+      const thread = await this.ofItem(workspaceId, item)
+      if (thread && !thread.changeId && Boolean(thread.resolvedAt) !== (by !== null))
+        await this.setResolved(thread.id, by)
+    }
+  }
+
   /** Answers a thread; what its author had yet to read of it is read. */
   async reply(
     threadId: string,
@@ -247,8 +348,13 @@ export class PageCommentRepository {
     told: readonly Told[],
   ): Promise<string> {
     return this.#db.transaction(async (tx) => {
+      const own = new PageCommentRepository(tx)
+      const thread = await own.thread(threadId)
+      if (thread?.item && thread.workspaceId !== null) await threadNotes(tx, thread.workspaceId)
       const id = await this.#add(tx, threadId, author, text, told)
-      await new PageCommentRepository(tx).#read(author.key, threadId)
+      if (thread?.item && thread.workspaceId !== null)
+        await noteFrom(tx, thread.workspaceId, thread.item, author.key, { id, text })
+      await own.#read(author.key, threadId)
       await inboxChanged(tx)
       return id
     })
@@ -261,6 +367,11 @@ export class PageCommentRepository {
         .updateTable('page_comment')
         .set({ text, edited_at: DbDate.toDb(new Date()) })
         .where('id', '=', commentId)
+        .execute()
+      await tx.q
+        .updateTable('workspace_mark')
+        .set({ note: text })
+        .where('comment_id', '=', commentId)
         .execute()
       const before = await tx.q
         .selectFrom('page_comment_told')
@@ -294,6 +405,7 @@ export class PageCommentRepository {
       if (!thread) return
       if (thread.comments.length === 1) await dropThreads(tx, [thread.id])
       else {
+        await dropNotes(tx, [commentId])
         await tx.q.deleteFrom('page_comment_told').where('comment_id', '=', commentId).execute()
         await tx.q.deleteFrom('page_comment').where('id', '=', commentId).execute()
       }
@@ -334,7 +446,7 @@ export class PageCommentRepository {
       .selectFrom('page_comment_told as r')
       .innerJoin('page_comment as c', 'c.id', 'r.comment_id')
       .innerJoin('page_comment_thread as t', 't.id', 'c.thread_id')
-      .innerJoin('node as n', 'n.id', 't.node_id')
+      .leftJoin('node as n', 'n.id', 't.node_id')
       .leftJoin('workspace as w', 'w.id', 't.workspace_id')
       .leftJoin('language as l', 'l.id', 't.language_id')
       .select([
@@ -350,11 +462,15 @@ export class PageCommentRepository {
         'n.text as page_name',
         't.workspace_id',
         't.property_alias',
+        't.item_kind',
+        't.item_key',
+        't.item_name',
         'w.key as workspace_key',
         'w.name as workspace_name',
         'l.iso_code',
       ])
       .where('r.user_key', '=', normaliseUuid(userKey))
+      .where((eb) => eb.or([eb('n.id', 'is not', null), eb('t.item_kind', 'is not', null)]))
       .$if(which === 'unread', (q) => q.where('r.read_at', 'is', null))
       .$if(which === 'read', (q) => q.where('r.read_at', 'is not', null))
       .orderBy('c.created_at', 'desc')
@@ -367,7 +483,10 @@ export class PageCommentRepository {
       author: { key: normaliseUuid(String(row.author_key)), name: String(row.author_name) },
       text: String(row.text),
       at: DbDate.fromDb(row.created_at) ?? new Date(0),
-      page: { key: normaliseUuid(String(row.unique_id)), name: String(row.page_name ?? '') },
+      page: row.unique_id
+        ? { key: normaliseUuid(String(row.unique_id)), name: String(row.page_name ?? '') }
+        : { key: String(row.item_key), name: String(row.item_name) },
+      item: itemOf(row),
       workspace:
         row.workspace_id === null
           ? null
@@ -380,6 +499,20 @@ export class PageCommentRepository {
       culture: row.iso_code ? String(row.iso_code) : null,
       read: row.read_at !== null,
     }))
+  }
+
+  /** Which comments of these threads someone was told of and has yet to read. */
+  async unreadIn(userKey: string, threadIds: readonly string[]): Promise<Set<string>> {
+    if (threadIds.length === 0) return new Set()
+    const rows = await this.#db.q
+      .selectFrom('page_comment_told as r')
+      .innerJoin('page_comment as c', 'c.id', 'r.comment_id')
+      .select('c.id')
+      .where('r.user_key', '=', normaliseUuid(userKey))
+      .where('r.read_at', 'is', null)
+      .where('c.thread_id', 'in', [...threadIds])
+      .execute()
+    return new Set(rows.map((row) => String(row.id)))
   }
 
   async #read(userKey: string, threadId?: string): Promise<number> {
@@ -472,6 +605,36 @@ export class PageCommentRepository {
   }
 }
 
+/** Story 849: a rejection with no note takes the first comment its approver writes as its note. */
+async function noteFrom(
+  tx: Db,
+  workspaceId: number,
+  item: Pick<ThreadItem, 'kind' | 'key'>,
+  author: string,
+  comment: { id: string; text: string },
+): Promise<void> {
+  await tx.q
+    .updateTable('workspace_mark')
+    .set({ note: comment.text, comment_id: comment.id })
+    .where('workspace_id', '=', workspaceId)
+    .where('item_kind', '=', item.kind)
+    .where('item_key', '=', item.key)
+    .where('mark', '=', 'rejected')
+    .where('marked_by', '=', normaliseUuid(author))
+    .where('comment_id', 'is', null)
+    .execute()
+}
+
+/** Story 849: a rejection's note goes with the comment it is. */
+async function dropNotes(tx: Db, commentIds: readonly string[]): Promise<void> {
+  if (commentIds.length === 0) return
+  await tx.q
+    .updateTable('workspace_mark')
+    .set({ note: null, comment_id: null })
+    .where('comment_id', 'in', [...commentIds])
+    .execute()
+}
+
 async function dropThreads(tx: Db, ids: readonly string[]): Promise<void> {
   if (ids.length === 0) return
   const comments = () =>
@@ -479,6 +642,10 @@ async function dropThreads(tx: Db, ids: readonly string[]): Promise<void> {
       .selectFrom('page_comment')
       .select('id')
       .where('thread_id', 'in', [...ids])
+  await dropNotes(
+    tx,
+    (await comments().execute()).map((row) => String(row.id)),
+  )
   await tx.q.deleteFrom('page_comment_told').where('comment_id', 'in', comments()).execute()
   await tx.q
     .deleteFrom('page_comment')
@@ -501,6 +668,7 @@ export async function keepMergedComments(
   by: string | null,
 ): Promise<void> {
   if (workspaceIds.length === 0) return
+  for (const id of workspaceIds) await threadNotes(tx, id)
   const threads = () =>
     tx.q
       .selectFrom('page_comment_thread')

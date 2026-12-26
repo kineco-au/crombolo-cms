@@ -1704,6 +1704,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
           email,
           siteName: config.siteName,
           editUrl: (key) => documentEditUrl(config, key),
+          backOffice: backOfficeUrl(config),
           comments: operations.comments,
         })
       : undefined,

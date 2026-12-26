@@ -21,6 +21,8 @@ export interface WorkspaceMark {
   itemName: string
   mark: WorkspaceMarkKind
   note: string | null
+  /** Story 849: the comment the note is, in the item's thread. */
+  commentId?: string | null
   /** The item as it was when marked. */
   version: string
   /** The request it was made in. */
@@ -38,6 +40,7 @@ const markFrom = (row: Record<string, unknown>): WorkspaceMark => ({
   itemName: String(row.item_name),
   mark: String(row.mark) as WorkspaceMarkKind,
   note: row.note === null || row.note === undefined ? null : String(row.note),
+  commentId: row.comment_id ? String(row.comment_id) : null,
   version: String(row.version),
   requestId:
     row.request_id === null || row.request_id === undefined ? null : Number(row.request_id),
@@ -88,6 +91,7 @@ export class WorkspaceMarkRepository {
           item_name: mark.itemName,
           mark: mark.mark,
           note: mark.note,
+          comment_id: mark.commentId ?? null,
           version: mark.version,
           request_id: mark.requestId,
           marked_by: normaliseUuid(mark.markedBy),

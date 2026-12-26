@@ -111,6 +111,10 @@ export const workspaceDocumentChain = (db: Db, workspaceId: number, key: string)
 export const workspaceElementChain = (db: Db, workspaceId: number, key: string) =>
   chainMadeIn(db, workspaceId, key, ObjectTypes.WorkspaceElement)
 
+/** As `workspaceDocumentChain`, of a media item. */
+export const workspaceMediaChain = (db: Db, workspaceId: number, key: string) =>
+  chainMadeIn(db, workspaceId, key, ObjectTypes.WorkspaceMedia)
+
 async function chainMadeIn(
   db: Db,
   workspaceId: number,

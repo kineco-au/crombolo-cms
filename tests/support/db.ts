@@ -438,13 +438,25 @@ export const WORKSPACE_GO_LIVE_REWIND: readonly string[] = [
   "DELETE FROM migration_history WHERE name = 'AddWorkspaceGoLive'",
 ]
 
+/** The statements that undo 176 on SQLite and Postgres (story 849): comments on pages alone. */
+export const REJECTION_THREADS_REWIND: readonly string[] = [
+  'DROP INDEX ux_page_comment_thread_item',
+  'DELETE FROM page_comment_thread WHERE node_id = 0',
+  ...['item_kind', 'item_key', 'item_name'].map(
+    (column) => `ALTER TABLE page_comment_thread DROP COLUMN ${column}`,
+  ),
+  'ALTER TABLE workspace_mark DROP COLUMN comment_id',
+  "DELETE FROM migration_history WHERE name = 'AddRejectionThreads'",
+]
+
 /** The statement that undoes 174 on SQLite and Postgres (story 855): what it gave is given again. */
 export const TABLE_NAMES_REWIND: readonly string[] = [
   "DELETE FROM migration_history WHERE name = 'AddCustomTablesNames'",
 ]
 
-/** The statements that undo 172, and 174 after it, on SQLite and Postgres (story 581): media as one file an item. */
+/** The statements that undo 172, and 174 and 176 after it, on SQLite and Postgres (story 581): media as one file an item. */
 export const MEDIA_LANGUAGES_REWIND: readonly string[] = [
+  ...REJECTION_THREADS_REWIND,
   ...TABLE_NAMES_REWIND,
   'DROP TABLE media_file',
   'ALTER TABLE content_type DROP COLUMN leave_out_where_missing',

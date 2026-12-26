@@ -115,6 +115,7 @@ import { publishedNamesMigration } from './published-names.ts'
 import { pushDecisionCommentsMigration } from './push-decision-comments.ts'
 import { recycleBinMigration } from './recycle-bin.ts'
 import { redirectsMigration } from './redirects.ts'
+import { rejectionThreadsMigration } from './rejection-threads.ts'
 import { remoteMigration } from './remote.ts'
 import { remoteExchangeMigration } from './remote-exchange.ts'
 import { remoteTrustMigration } from './remote-trust.ts'
@@ -361,4 +362,5 @@ export const cromboloPlan = new MigrationPlan([
   extensionJobsMigration,
   mediaLanguagesMigration,
   tableNamesMigration,
+  rejectionThreadsMigration,
 ])

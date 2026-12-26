@@ -1,4 +1,7 @@
-/** Comments on a page over HTTP (story 583): one table, for the back office and the remote protocol. */
+/**
+ * Comments on a page (story 583), and in a workspace (story 849), over HTTP: one table, for the
+ * back office and the remote protocol.
+ */
 import type { Principal } from '@crombolo/api-management/domain'
 import { CommentRefused, type PageComments } from './page-comments.ts'
 import type { RemoteContext } from './remote-context.ts'
@@ -7,6 +10,9 @@ import { workspaceHeaderOf } from './workspace-header.ts'
 
 /** The capability a site offers comments under, over the remote protocol. */
 export const COMMENTS = 'comments'
+
+/** Story 849: offered beside it where a workspace's threads are listed, its rejections' too. */
+export const WORKSPACE_COMMENTS = 'workspace-comments'
 
 interface Problem {
   code: string
@@ -24,6 +30,7 @@ const CODES: Record<number, string> = {
   400: 'invalid',
   403: 'forbidden',
   404: 'not-found',
+  409: 'conflict',
   410: 'gone',
 }
 
@@ -71,6 +78,12 @@ export function createPageCommentRoutes(options: PageCommentRouteOptions) {
     return page
   }
 
+  const itemOf = (url: URL) => {
+    const item = url.searchParams.get('item')
+    const kind = url.searchParams.get('kind')
+    return item ? { item, ...(kind ? { kind } : {}) } : undefined
+  }
+
   return routeTable<RemoteContext>([
     read(
       'comments',
@@ -112,12 +125,29 @@ export function createPageCommentRoutes(options: PageCommentRouteOptions) {
         pages: await comments.counts(principal, workspaceHeaderOf(request)),
       })),
     ),
+    // Story 849: every thread in the workspace, and one on an item rejected there.
+    read(
+      'comments/workspace',
+      asPerson(({ principal, request }) =>
+        comments.inWorkspace(principal, workspaceHeaderOf(request)),
+      ),
+    ),
+    write(
+      'POST',
+      'comments/workspace',
+      'allowed',
+      asPerson(
+        async ({ principal, request }) =>
+          comments.onItem(principal, workspaceHeaderOf(request), await bodyOf(request)),
+        { writes: true },
+      ),
+    ),
     read(
       'comments/people',
       asPerson(async ({ principal, url, request }) => ({
         items: await comments.people(
           principal,
-          pageOf(url),
+          itemOf(url) ?? { page: pageOf(url) },
           workspaceHeaderOf(request),
           url.searchParams.get('q') ?? '',
         ),

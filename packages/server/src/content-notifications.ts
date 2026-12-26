@@ -209,6 +209,9 @@ export interface NotificationEmailContext {
   editUrl: (nodeKey: string) => string | undefined
   /** The thread a comment's e-mail opens, by the notification's id (story 583). */
   threads?: ReadonlyMap<string, string>
+  /** Those of an item an approver rejected, which open where it is answered (story 849). */
+  rejections?: ReadonlySet<string>
+  backOffice?: string | undefined
   /** The recipient's language. Only English so far; the others fall back to it. */
   language?: string | null
 }
@@ -238,7 +241,9 @@ export function notificationEmail(
         ? `[${context.siteName}] ${items.length} comments for you`
         : `[${context.siteName}] ${items.length} changes to pages you follow`
   const lines = items.map((item) => {
-    const page = context.editUrl(item.nodeKey)
+    const page = context.rejections?.has(item.id)
+      ? context.backOffice && `${context.backOffice}/section/content`
+      : context.editUrl(item.nodeKey)
     const thread = context.threads?.get(item.id)
     const link = page && thread ? `${page}?comments=${thread}` : page
     if (isCommentAction(item.actionId))
@@ -291,6 +296,7 @@ export function createContentNotificationRunner(deps: {
   email: EmailPort | undefined
   siteName: string
   editUrl: (nodeKey: string) => string | undefined
+  backOffice?: string | undefined
   comments?: Pick<PageComments, 'emailing'>
 }): ContentNotificationRunner {
   const { db } = deps
@@ -347,6 +353,7 @@ export function createContentNotificationRunner(deps: {
         }
         const allowed: ContentNotification[] = []
         const threads = new Map<string, string>()
+        const rejections = new Set<string>()
         for (const item of items) {
           if (isCommentAction(item.actionId)) {
             const found = (await deps.comments?.emailing(recipientKey, item.eventId)) ?? {
@@ -355,6 +362,7 @@ export function createContentNotificationRunner(deps: {
             if ('skip' in found) await skip([item], found.skip)
             else {
               threads.set(item.id, found.thread)
+              if (found.rejection) rejections.add(item.id)
               allowed.push(item)
             }
             continue
@@ -373,6 +381,8 @@ export function createContentNotificationRunner(deps: {
           siteName: deps.siteName,
           editUrl: deps.editUrl,
           threads,
+          rejections,
+          backOffice: deps.backOffice,
           language: user.languageIsoCode,
         })
         const result = await deps.email.send({

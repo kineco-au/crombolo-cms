@@ -85,7 +85,7 @@ import {
 } from './translation.ts'
 import type { WebhookService } from './webhooks.ts'
 import { mayDraftInMain } from './without-approval.ts'
-import { countsOf, lossesOf, type WeighedLoss } from './workspace-acceptance.ts'
+import { countsOf, LOSS_MARK, lossesOf, lossKey, type WeighedLoss } from './workspace-acceptance.ts'
 import { type ConflictWatch, createConflictWatch } from './workspace-conflicts.ts'
 import { type LosingPages, losingPages } from './workspace-loss-pages.ts'
 import {
@@ -94,6 +94,7 @@ import {
   skipInMain,
   withoutApprovalInMain,
   workflowApproves,
+  workspaceCoverage,
 } from './workspace-requests.ts'
 import { createWorkspaceSchema, type FileMergePlan } from './workspace-schema.ts'
 
@@ -556,6 +557,19 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     db,
     repository,
     canSend: () => emailReady(options.email),
+    itemsIn: async (workspace) => {
+      const coverage = await workspaceCoverage(db, workspace, await merge.preview(workspace))
+      return [
+        ...coverage.workflows.flatMap((w) => w.items),
+        ...coverage.uncovered,
+        ...((await merge.losses?.(workspace)) ?? []).map((loss) => ({
+          kind: LOSS_MARK,
+          key: lossKey(loss.id),
+          name: loss.title,
+          version: loss.version,
+        })),
+      ]
+    },
   })
   const translations = createTranslations({
     db,

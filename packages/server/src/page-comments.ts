@@ -1,11 +1,19 @@
 /**
  * Comments on a page (story 583): who may read and write them, who can be mentioned, and who
  * hears of one. Everything that takes or answers a comment goes through here: the back
- * office, the remote protocol and the Inbox. docs/comments.md.
+ * office, the remote protocol and the Inbox. Story 849: so does what is said of an item of a
+ * workspace an approver rejected. docs/comments.md.
  */
-import { hasSection, type Principal } from '@crombolo/api-management/domain'
+import { hasSection, mayChangeAt, type Principal } from '@crombolo/api-management/domain'
 import { AuthService, AuthStore } from '@crombolo/auth'
-import { hasPathAccess, normaliseUuid, ObjectTypes, permissionsForPath } from '@crombolo/core'
+import {
+  ElementPermissions,
+  fallbackPermissions,
+  hasPathAccess,
+  normaliseUuid,
+  ObjectTypes,
+  permissionsForPath,
+} from '@crombolo/core'
 import {
   ContentNotificationRepository,
   ContentTypeRepository,
@@ -17,18 +25,28 @@ import {
   PageCommentRepository,
   type PageCommentThread,
   resolveNodeRef,
+  type ThreadItem,
   type Told,
   type UserRecord,
   UserRepository,
   type Workspace,
+  type WorkspaceMark,
+  WorkspaceMarkRepository,
   WorkspaceRepository,
+  WorkspaceRequestRepository,
 } from '@crombolo/data'
-import { createNodeLookup } from './access.ts'
+import {
+  createNodeLookup,
+  workspaceDocumentChain,
+  workspaceElementChain,
+  workspaceMediaChain,
+} from './access.ts'
 import { DIGEST_DELAY_MS } from './content-notifications.ts'
 import { type MergedThread, mergedThreads } from './page-changes.ts'
 import { COMMENT_MENTION, COMMENT_REPLY } from './page-comment-actions.ts'
 import { principalOf } from './principal.ts'
-import { approverIn } from './workspace-approvers.ts'
+import { LOSS_MARK, lossKey } from './workspace-acceptance.ts'
+import { approverIn, tookPart } from './workspace-approvers.ts'
 import { mayUse } from './workspaces.ts'
 
 const MAX_TEXT = 4000
@@ -51,6 +69,8 @@ export interface CommentView {
   at: string
   editedAt: string | null
   mentions: Array<{ key: string; name: string }>
+  /** Whether the person asking was told of it and has yet to read it. */
+  unread: boolean
   /** What the person asking may do with it. */
   mayEdit: boolean
   mayDelete: boolean
@@ -58,6 +78,10 @@ export interface CommentView {
 
 export interface ThreadView {
   id: string
+  /** What it is on: a page, or story 849, an item of a workspace. */
+  item: ThreadItem
+  /** Story 849: whether it is about the item's rejection, resolved by accepting it. */
+  rejection: boolean
   property: { alias: string; name: string } | null
   culture: string | null
   resolved: { by: { key: string; name: string } | null; at: string } | null
@@ -71,10 +95,23 @@ export interface PageThreads {
   threads: ThreadView[]
 }
 
+/** Story 849: what is said in a workspace, and what is rejected with nothing said of it. */
+export interface WorkspaceThreads {
+  workspace: { key: string; name: string }
+  /** Whether the person asking may write: it is open, and they take part. */
+  mayReply: boolean
+  open: number
+  threads: ThreadView[]
+  rejected: ThreadItem[]
+}
+
 export interface UnreadView {
   key: string
   thread: string
   reason: 'mention' | 'reply'
+  /** Story 849: the item whose rejection it is about; null for a comment on a page. */
+  item: ThreadItem | null
+  /** The page, or the item rejected. */
   page: { key: string; name: string }
   workspace: { key: string; name: string } | null
   property: string | null
@@ -89,21 +126,33 @@ export interface PageCommentsOptions {
   db: Db
   repository: DocumentRepositoryOptions
   canSend: () => boolean
+  /** Story 849: what a workspace changes or loses now, each as its marks name it. */
+  itemsIn?(workspace: Workspace): Promise<Array<ThreadItem & { version: string }>>
 }
 
 interface Place {
+  /** The page; id 0 for the rejection of anything else. */
   node: { id: number; key: string; name: string }
+  item: ThreadItem | null
   workspace: Workspace | undefined
 }
 
 export type PageComments = ReturnType<typeof createPageComments>
+
+const idOf = (item: Pick<ThreadItem, 'kind' | 'key'>) => `${item.kind}:${item.key}`
+
+const markedItem = (mark: WorkspaceMark): ThreadItem => ({
+  kind: mark.itemKind,
+  key: mark.itemKey,
+  name: mark.itemName,
+})
 
 export const excerptOf = (text: string) => {
   const line = text.replace(/\s+/g, ' ').trim()
   return line.length > EXCERPT ? `${line.slice(0, EXCERPT - 1)}…` : line
 }
 
-export function createPageComments({ db, repository, canSend }: PageCommentsOptions) {
+export function createPageComments({ db, repository, canSend, itemsIn }: PageCommentsOptions) {
   const comments = new PageCommentRepository(db)
   const workspaces = new WorkspaceRepository(db)
   const lookup = createNodeLookup(db)
@@ -112,9 +161,15 @@ export function createPageComments({ db, repository, canSend }: PageCommentsOpti
   const gone = () => new CommentRefused(404, 'There is no such page.')
   const noThread = () => new CommentRefused(404, 'There is no such comment.')
 
-  async function mayReadPage(principal: Principal, key: string): Promise<boolean> {
+  async function mayReadPage(
+    principal: Principal,
+    key: string,
+    workspace?: Workspace,
+  ): Promise<boolean> {
     if (!hasSection(principal, 'site')) return false
-    const found = (await lookup.documents([key])).get(normaliseUuid(key))
+    const found =
+      (await lookup.documents([key])).get(normaliseUuid(key)) ??
+      (workspace && (await workspaceDocumentChain(db, workspace.id, key)))
     return (
       found !== undefined &&
       // In the recycle bin its comments wait with it, and nobody is told of them.
@@ -135,7 +190,52 @@ export function createPageComments({ db, repository, canSend }: PageCommentsOpti
     key: string,
     workspace: Workspace | undefined,
   ): Promise<boolean> =>
-    (!workspace || (await takesPart(workspace, principal))) && (await mayReadPage(principal, key))
+    (!workspace || (await takesPart(workspace, principal))) &&
+    (await mayReadPage(principal, key, workspace))
+
+  /** Story 849: whether someone may open what was rejected; a type, a file or a loss names itself. */
+  async function mayReadItem(
+    principal: Principal,
+    item: Pick<ThreadItem, 'kind' | 'key'>,
+    workspace: Workspace,
+  ): Promise<boolean> {
+    if (item.kind === 'page') return mayReadPage(principal, item.key, workspace)
+    if (item.kind === LOSS_MARK) {
+      const page = /:([0-9a-f]{8}-[0-9a-f-]{27})\b/i.exec(item.key)?.[1]
+      return page === undefined || mayReadPage(principal, page, workspace)
+    }
+    const kind = item.kind === 'media' ? 'media' : item.kind === 'library' ? 'element' : undefined
+    if (!kind) return true
+    const key = normaliseUuid(item.key)
+    const found =
+      kind === 'media'
+        ? ((await lookup.media([key])).get(key) ??
+          (await workspaceMediaChain(db, workspace.id, key)))
+        : ((await lookup.elements([key])).get(key) ??
+          (await workspaceElementChain(db, workspace.id, key)))
+    return (
+      found !== undefined &&
+      mayChangeAt(principal, kind, found.chain, [], found.trashed) &&
+      (kind === 'media' || fallbackPermissions(principal.groups).has(ElementPermissions.Read))
+    )
+  }
+
+  /** Whether someone may write where a thread is. */
+  const mayWrite = async (principal: Principal, place: Omit<Place, 'node'> & { key: string }) =>
+    place.item && place.workspace
+      ? (await takesPart(place.workspace, principal)) &&
+        (await mayReadItem(principal, place.item, place.workspace))
+      : mayOpen(principal, place.key, place.workspace)
+
+  /**
+   * Story 849: whether someone reads a workspace's rejections: whoever takes part, an
+   * administrator, and once it is published, whoever did.
+   */
+  const readsRejections = async (workspace: Workspace, principal: Principal): Promise<boolean> =>
+    principal.isAdmin ||
+    (workspace.state === 'open'
+      ? await takesPart(workspace, principal)
+      : mayUse(workspace, principal) || (await tookPart(db, workspace, principal)))
 
   /** The workspace a header names: none for Main. */
   async function workspaceNamed(key: string | undefined): Promise<Workspace | undefined> {
@@ -168,15 +268,39 @@ export function createPageComments({ db, repository, canSend }: PageCommentsOpti
     const madeIn = row?.workspace_id ?? null
     if (madeIn !== null && Number(madeIn) !== workspace?.id) throw gone()
     if (!(await mayOpen(principal, node.key, workspace))) throw gone()
-    return { node: { id: node.id, key: node.key, name: node.text ?? node.key }, workspace }
+    return {
+      node: { id: node.id, key: node.key, name: node.text ?? node.key },
+      item: null,
+      workspace,
+    }
   }
 
-  /** A thread someone may open, with where it is. */
+  /** Where an item of a workspace is, as a thread on it has it. */
+  const placeOfItem = (item: ThreadItem, workspace: Workspace, nodeId = 0): Place => ({
+    node: { id: nodeId, key: item.key, name: item.name },
+    item,
+    workspace,
+  })
+
+  /** A thread someone may write in, or with `reading` only read, with where it is. */
   async function openThread(
     principal: Principal,
     thread: PageCommentThread | undefined,
+    { reading = false } = {},
   ): Promise<{ thread: PageCommentThread } & Place> {
     if (!thread) throw noThread()
+    if (thread.item) {
+      const workspace =
+        thread.workspaceId === null ? undefined : await workspaces.byId(thread.workspaceId)
+      if (!workspace) throw noThread()
+      const place = placeOfItem(thread.item, workspace, thread.nodeId)
+      const allowed = reading
+        ? (await readsRejections(workspace, principal)) &&
+          (await mayReadItem(principal, thread.item, workspace))
+        : await mayWrite(principal, { ...place, key: thread.item.key })
+      if (!allowed) throw noThread()
+      return { thread, ...place }
+    }
     const node = await db.q
       .selectFrom('node')
       .select(['id', 'unique_id', 'text'])
@@ -190,11 +314,12 @@ export function createPageComments({ db, repository, canSend }: PageCommentsOpti
     return {
       thread,
       node: { id: Number(node.id), key, name: String(node.text ?? key) },
+      item: null,
       workspace,
     }
   }
 
-  async function propertiesOf({ node, workspace }: Place) {
+  async function propertiesOf({ node, workspace }: Omit<Place, 'item'>) {
     const page = await new DocumentRepository(
       db,
       workspace ? { ...repository, workspace: workspace.id } : repository,
@@ -209,13 +334,18 @@ export function createPageComments({ db, repository, canSend }: PageCommentsOpti
   const isAuthor = (principal: Principal, comment: PageComment) =>
     normaliseUuid(principal.id) === comment.author.key
 
-  const commentView = (principal: Principal, comment: PageComment): CommentView => ({
+  const commentView = (
+    principal: Principal,
+    comment: PageComment,
+    unread: ReadonlySet<string>,
+  ): CommentView => ({
     id: comment.id,
     author: comment.author,
     text: comment.text,
     at: comment.createdAt.toISOString(),
     editedAt: comment.editedAt?.toISOString() ?? null,
     mentions: comment.mentions,
+    unread: unread.has(comment.id),
     mayEdit: isAuthor(principal, comment),
     mayDelete: principal.isAdmin || isAuthor(principal, comment),
   })
@@ -230,14 +360,20 @@ export function createPageComments({ db, repository, canSend }: PageCommentsOpti
         ? (await propertiesOf(place)).map((p) => [p.alias, p.name || p.alias])
         : [],
     )
+    const unread = await comments.unreadIn(
+      principal.id,
+      threads.map((t) => t.id),
+    )
     return threads.map((t) => ({
       id: t.id,
+      item: t.item ?? { kind: 'page', key: place.node.key, name: place.node.name },
+      rejection: t.item !== null,
       property: t.property
         ? { alias: t.property, name: names.get(t.property) ?? t.property }
         : null,
       culture: t.culture,
       resolved: t.resolvedAt ? { by: t.resolvedBy, at: t.resolvedAt.toISOString() } : null,
-      comments: t.comments.map((c) => commentView(principal, c)),
+      comments: t.comments.map((c) => commentView(principal, c, unread)),
     }))
   }
 
@@ -255,7 +391,8 @@ export function createPageComments({ db, repository, canSend }: PageCommentsOpti
     for (const user of users) {
       if (found.length >= limit) break
       const principal = await principalFor(user)
-      if (principal && (await mayOpen(principal, place.node.key, place.workspace))) found.push(user)
+      if (principal && (await mayWrite(principal, { ...place, key: place.node.key })))
+        found.push(user)
     }
     return found
   }
@@ -282,16 +419,27 @@ export function createPageComments({ db, repository, canSend }: PageCommentsOpti
         : ((await users.byUserName(ref)) ?? (await users.byEmail(ref)))
       // Said alike of nobody and of someone who can't open it, so neither is revealed.
       if (!user || (await whoMayOpen([user], place)).length === 0)
-        throw new CommentRefused(400, `"${ref}" can't open this page here, so can't be mentioned.`)
+        throw new CommentRefused(
+          400,
+          `"${ref}" can't open this ${place.item ? '' : 'page '}here, so can't be mentioned.`,
+        )
       found.set(normaliseUuid(user.key), user)
     }
     return [...found.keys()]
   }
 
-  /** Who hears of a comment: those it mentions, and everyone else who wrote in the thread. */
-  function toldOf(author: string, mentions: readonly string[], thread?: PageCommentThread): Told[] {
+  /**
+   * Who hears of a comment: those it mentions, everyone else who wrote in the thread, and
+   * `also`: whoever rejected the item it is about.
+   */
+  function toldOf(
+    author: string,
+    mentions: readonly string[],
+    thread?: PageCommentThread,
+    also: readonly string[] = [],
+  ): Told[] {
     const me = normaliseUuid(author)
-    const others = new Set(thread?.comments.map((c) => c.author.key) ?? [])
+    const others = new Set([...(thread?.comments.map((c) => c.author.key) ?? []), ...also])
     return [
       ...mentions
         .filter((key) => key !== me)
@@ -318,7 +466,7 @@ export function createPageComments({ db, repository, canSend }: PageCommentsOpti
         .map((t) => ({
           recipientUserKey: t.userKey,
           actionId: t.reason === 'mention' ? COMMENT_MENTION : COMMENT_REPLY,
-          nodeKey: place.node.key,
+          nodeKey: place.item && place.workspace ? place.workspace.key : place.node.key,
           nodeName: place.node.name,
           actorUserKey: author.id,
           actorName: author.name,
@@ -335,7 +483,256 @@ export function createPageComments({ db, repository, canSend }: PageCommentsOpti
     return (await viewsOf(principal, place, [place.thread]))[0] as ThreadView
   }
 
+  const author = (principal: Principal) => ({ key: principal.id, name: principal.name })
+
+  const marksOf = (workspace: Workspace, item: Pick<ThreadItem, 'kind' | 'key'>) =>
+    new WorkspaceMarkRepository(db)
+      .forWorkspace(workspace.id)
+      .then((marks) => marks.filter((m) => idOf(markedItem(m)) === idOf(item)))
+
+  const rejectersOf = (marks: readonly WorkspaceMark[]) =>
+    marks.filter((m) => m.mark === 'rejected').map((m) => m.markedBy)
+
+  /**
+   * Story 849: a comment in an item's rejection thread. Everyone in the thread is told, those
+   * who can't open it now too, as the Inbox shows it to them only while they can: an approver
+   * reads what was answered while the workspace was taken back once it is sent again.
+   */
+  async function sayOnItem(
+    principal: Principal,
+    place: Place & { item: ThreadItem; workspace: Workspace },
+    text: string,
+    mentions: readonly string[],
+  ): Promise<{ thread: string; comment: string }> {
+    const { item, workspace } = place
+    const told = toldOf(
+      principal.id,
+      mentions,
+      await comments.ofItem(workspace.id, item),
+      rejectersOf(await marksOf(workspace, item)),
+    )
+    const said = await comments.onRejection({
+      workspaceId: workspace.id,
+      item,
+      author: author(principal),
+      text,
+      told,
+    })
+    await email(principal, place, said.comment, text, await reachableOf(told, place))
+    return said
+  }
+
+  /** Those told who can open the place now. */
+  async function reachableOf(told: readonly Told[], place: Place): Promise<Told[]> {
+    const users = await new UserRepository(db).byKeys(told.map((t) => t.userKey))
+    const open = new Set((await whoMayOpen(users, place)).map((u) => normaliseUuid(u.key)))
+    return told.filter((t) => open.has(t.userKey))
+  }
+
+  /** Story 849: a workspace by its key, published or not, whose rejections this person reads. */
+  async function rejectionsIn(principal: Principal, key: string | undefined): Promise<Workspace> {
+    const workspace = key && /^[0-9a-f-]{36}$/i.test(key) ? await workspaces.byKey(key) : undefined
+    if (!workspace || !(await readsRejections(workspace, principal)))
+      throw new CommentRefused(404, 'There is no such workspace.')
+    return workspace
+  }
+
+  /** The items of a workspace rejected as it has them now, which this person may open. */
+  async function rejectedIn(principal: Principal, workspace: Workspace): Promise<ThreadItem[]> {
+    if (workspace.state !== 'open') return []
+    const marks = await new WorkspaceMarkRepository(db).forWorkspace(workspace.id)
+    const rejected = new Map(
+      marks.filter((m) => m.mark === 'rejected').map((m) => [idOf(markedItem(m)), markedItem(m)]),
+    )
+    if (rejected.size === 0) return []
+    const now = await itemsIn?.(workspace).catch(() => undefined)
+    const here = now && new Set(now.map(idOf))
+    const out: ThreadItem[] = []
+    for (const [id, item] of rejected)
+      if ((!here || here.has(id)) && (await mayReadItem(principal, item, workspace))) out.push(item)
+    return out
+  }
+
+  /** Every thread in a workspace this person may read, each as its page or item has it. */
+  async function threadsIn(
+    principal: Principal,
+    workspace: Workspace,
+    part: boolean,
+  ): Promise<ThreadView[]> {
+    const all = await comments.inWorkspace(workspace.id)
+    const nodes = new Map<number, { key: string; name: string }>()
+    const ids = [...new Set(all.filter((t) => !t.item).map((t) => t.nodeId))]
+    if (ids.length > 0)
+      for (const row of await db.q
+        .selectFrom('node')
+        .select(['id', 'unique_id', 'text'])
+        .where('id', 'in', ids)
+        .execute()) {
+        const key = normaliseUuid(String(row.unique_id))
+        nodes.set(Number(row.id), { key, name: String(row.text ?? key) })
+      }
+    const groups = new Map<string, { place: Place; threads: PageCommentThread[] }>()
+    for (const thread of all) {
+      const node = nodes.get(thread.nodeId)
+      const item = thread.item ?? (node && { kind: 'page', ...node })
+      // Someone who only reads the request reads what was said of its rejections, no more.
+      if (!item || (!thread.item && !part)) continue
+      const id = `${thread.item ? 'item' : 'page'}:${idOf(item)}`
+      const place = placeOfItem(item, workspace, thread.nodeId)
+      const held = groups.get(id) ?? { place, threads: [] }
+      held.threads.push(thread)
+      groups.set(id, held)
+    }
+    const views: ThreadView[] = []
+    for (const { place, threads } of groups.values())
+      if (await mayReadItem(principal, place.item as ThreadItem, workspace))
+        views.push(...(await viewsOf(principal, place, threads)))
+    const order = new Map(all.map((t, at) => [t.id, at]))
+    return views.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0))
+  }
+
+  /** The rejected item a name, a key or an id means, among those this person may open. */
+  async function itemNamed(
+    principal: Principal,
+    workspace: Workspace,
+    said: { item?: unknown; kind?: unknown },
+  ): Promise<ThreadItem> {
+    const ref = typeof said.item === 'string' ? said.item.trim() : ''
+    if (!ref) throw new CommentRefused(400, 'Name the item.')
+    const known = new Map((await rejectedIn(principal, workspace)).map((i) => [idOf(i), i]))
+    for (const thread of await comments.inWorkspace(workspace.id))
+      if (thread.item && !known.has(idOf(thread.item)))
+        if (await mayReadItem(principal, thread.item, workspace))
+          known.set(idOf(thread.item), thread.item)
+    const all = [...known.values()].filter((i) => !said.kind || i.kind === said.kind)
+    const same = (a: string) => a.toLowerCase() === ref.toLowerCase()
+    const keyed = all.filter((i) => same(i.key) || i.key === lossKey(ref))
+    const found = keyed.length > 0 ? keyed : all.filter((i) => same(i.name))
+    // Said alike of nothing, of something never rejected and of a page they can't open.
+    if (found.length === 0)
+      throw new CommentRefused(404, `Nothing called "${ref}" was rejected in this workspace.`)
+    if (found.length > 1)
+      throw new CommentRefused(400, `More than one rejected item is called "${ref}": give its key.`)
+    return found[0] as ThreadItem
+  }
+
+  /** Whether an opened thread's item is one, for the rules a rejection's thread has. */
+  const onItem = (place: Place): place is Place & { item: ThreadItem; workspace: Workspace } =>
+    place.item !== null && place.workspace !== undefined
+
+  /** Story 849: where a rejection is answered, for a link that opens it. */
+  async function opensAt(principal: Principal, workspace: Workspace, changeId: string | null) {
+    if (workspace.state !== 'open') return { opens: 'published' as const, change: changeId }
+    const [latest] = await new WorkspaceRequestRepository(db).forWorkspace(workspace.id, 1)
+    return latest &&
+      latest.sentBy !== normaliseUuid(principal.id) &&
+      (!mayUse(workspace, principal) || (await approverIn(db, workspace, principal)))
+      ? { opens: 'request' as const, request: latest.key }
+      : { opens: 'workspace' as const }
+  }
+
   return {
+    /**
+     * Story 849: what is said in a workspace, oldest first: of its pages, and of what was
+     * rejected in it, with what is rejected and nobody has written of.
+     */
+    async inWorkspace(principal: Principal, key: string | undefined): Promise<WorkspaceThreads> {
+      const workspace = await rejectionsIn(principal, key)
+      const mayReply = await takesPart(workspace, principal)
+      const threads = await threadsIn(principal, workspace, mayReply || workspace.state !== 'open')
+      const written = new Set(threads.filter((t) => t.rejection).map((t) => idOf(t.item)))
+      return {
+        workspace: { key: workspace.key, name: workspace.name },
+        mayReply,
+        open: threads.filter((t) => !t.resolved).length,
+        threads,
+        rejected: (await rejectedIn(principal, workspace)).filter((i) => !written.has(idOf(i))),
+      }
+    },
+
+    /** Story 849: answers a rejected item's thread, or starts it. */
+    async onItem(
+      principal: Principal,
+      key: string | undefined,
+      said: { item?: unknown; kind?: unknown; text?: unknown; mentions?: unknown },
+    ): Promise<ThreadView> {
+      const workspace = await rejectionsIn(principal, key)
+      if (!(await takesPart(workspace, principal)))
+        throw new CommentRefused(
+          403,
+          workspace.state === 'open'
+            ? 'Only the people in a workspace and its approvers comment on it.'
+            : 'This workspace was published already.',
+        )
+      const item = await itemNamed(principal, workspace, said)
+      const place = { ...placeOfItem(item, workspace), item, workspace }
+      const text = textOf(said.text)
+      const { thread } = await sayOnItem(
+        principal,
+        place,
+        text,
+        await mentioned(said.mentions, place),
+      )
+      return threadNow(principal, thread)
+    },
+
+    /**
+     * Story 849: an item rejected with a note, which is the approver's comment in its thread, or
+     * with none, which keeps the one they gave of the item as it is. Answers what its marks keep.
+     */
+    async rejected(
+      principal: Principal,
+      workspace: Workspace,
+      item: ThreadItem,
+      note: string | null,
+      version: string,
+    ): Promise<{ note: string | null; commentId: string | null }> {
+      await comments.adoptNotes(workspace.id)
+      const own = (await marksOf(workspace, item)).filter(
+        (m) => m.mark === 'rejected' && m.commentId && m.markedBy === normaliseUuid(principal.id),
+      )
+      const kept = own.find((m) => (note === null ? m.version === version : m.note === note))
+      await comments.setItemsResolved(workspace.id, [item], null)
+      if (kept) return { note: kept.note, commentId: kept.commentId ?? null }
+      if (note === null) return { note: null, commentId: null }
+      const place = { ...placeOfItem(item, workspace), item, workspace }
+      const { comment } = await sayOnItem(principal, place, note, [])
+      return { note, commentId: comment }
+    },
+
+    /** Story 849: an item's thread closed, once no rejection of it stands. */
+    settled: (principal: Principal, workspace: Workspace, item: ThreadItem): Promise<void> =>
+      comments.setItemsResolved(workspace.id, [item], principal.id),
+
+    /**
+     * Story 849: the threads of what a workspace no longer changes closed, and those of an item
+     * changed again to what was rejected opened.
+     */
+    async settle(principal: Principal, workspace: Workspace): Promise<void> {
+      const threads = (await comments.inWorkspace(workspace.id)).filter((t) => t.item)
+      if (threads.length === 0) return
+      const now = await itemsIn?.(workspace).catch(() => undefined)
+      if (!now) return
+      const here = new Map(now.map((i) => [idOf(i), i.version]))
+      const items = threads.map((t) => t.item as ThreadItem)
+      const marks = await new WorkspaceMarkRepository(db).forWorkspace(workspace.id)
+      const stands = new Set(
+        marks
+          .filter((m) => m.mark === 'rejected' && here.get(idOf(markedItem(m))) === m.version)
+          .map((m) => idOf(markedItem(m))),
+      )
+      await comments.setItemsResolved(
+        workspace.id,
+        items.filter((i) => !here.has(idOf(i))),
+        principal.id,
+      )
+      await comments.setItemsResolved(
+        workspace.id,
+        items.filter((i) => stands.has(idOf(i))),
+        null,
+      )
+    },
+
     /** A page's threads where the request works, oldest first. */
     async list(principal: Principal, ref: string, workspace?: string): Promise<PageThreads> {
       const place = await placeOf(principal, ref, workspace)
@@ -383,17 +780,31 @@ export function createPageComments({ db, repository, canSend }: PageCommentsOpti
 
     /** Where a thread is, for a link that opens it. */
     async find(principal: Principal, id: string) {
-      const place = await openThread(principal, await comments.thread(id))
+      const place = await openThread(principal, await comments.thread(id), { reading: true })
       return {
         page: { key: place.node.key, name: place.node.name },
         workspace: workspaceView(place.workspace),
+        ...(onItem(place)
+          ? await opensAt(principal, place.workspace, place.thread.changeId)
+          : { opens: 'page' as const }),
         thread: (await viewsOf(principal, place, [place.thread]))[0] as ThreadView,
       }
     },
 
     /** People whose name has `query` in it who can be mentioned here. */
-    async people(principal: Principal, ref: string, workspace: string | undefined, query: string) {
-      const place = await placeOf(principal, ref, workspace)
+    async people(
+      principal: Principal,
+      at: { page: string } | { item: string; kind?: string },
+      workspace: string | undefined,
+      query: string,
+    ) {
+      let place: Place
+      if ('page' in at) place = await placeOf(principal, at.page, workspace)
+      else {
+        const here = await rejectionsIn(principal, workspace)
+        if (!(await takesPart(here, principal))) throw noThread()
+        place = placeOfItem(await itemNamed(principal, here, at), here)
+      }
       const wanted = query.trim().toLowerCase()
       const users = (await new UserRepository(db).all())
         .filter((u) => normaliseUuid(u.key) !== normaliseUuid(principal.id))
@@ -443,7 +854,7 @@ export function createPageComments({ db, repository, canSend }: PageCommentsOpti
         workspaceId: place.workspace?.id ?? null,
         property,
         languageId,
-        author: { key: principal.id, name: principal.name },
+        author: author(principal),
         text,
         told,
       })
@@ -458,16 +869,14 @@ export function createPageComments({ db, repository, canSend }: PageCommentsOpti
     ): Promise<ThreadView> {
       const place = await openThread(principal, await comments.thread(id))
       const text = textOf(said.text)
+      if (onItem(place)) {
+        await sayOnItem(principal, place, text, await mentioned(said.mentions, place))
+        return threadNow(principal, id)
+      }
       const told = toldOf(principal.id, await mentioned(said.mentions, place), place.thread)
       // Someone who wrote here and can't open it any more hears nothing of it.
-      const reachable = new Set(
-        (
-          await whoMayOpen(await new UserRepository(db).byKeys(told.map((t) => t.userKey)), place)
-        ).map((u) => normaliseUuid(u.key)),
-      )
-      const hearing = told.filter((t) => reachable.has(t.userKey))
-      const author = { key: principal.id, name: principal.name }
-      const comment = await comments.reply(place.thread.id, author, text, hearing)
+      const hearing = await reachableOf(told, place)
+      const comment = await comments.reply(place.thread.id, author(principal), text, hearing)
       await email(principal, place, comment, text, hearing)
       return threadNow(principal, id)
     },
@@ -502,6 +911,8 @@ export function createPageComments({ db, repository, canSend }: PageCommentsOpti
 
     async resolve(principal: Principal, id: string, resolved: boolean): Promise<ThreadView> {
       const { thread } = await openThread(principal, await comments.thread(id))
+      if (thread.item)
+        throw new CommentRefused(409, 'A rejection is resolved by accepting the item.')
       if (Boolean(thread.resolvedAt) !== resolved)
         await comments.setResolved(thread.id, resolved ? principal.id : null)
       return threadNow(principal, id)
@@ -536,16 +947,22 @@ export function createPageComments({ db, repository, canSend }: PageCommentsOpti
       const open = new Map<string, boolean>()
       const out: UnreadView[] = []
       for (const item of found) {
-        const at = `${item.page.key}|${item.workspace?.id ?? ''}`
+        const at = `${item.item ? idOf(item.item) : item.page.key}|${item.workspace?.id ?? ''}`
         if (!open.has(at)) {
           const workspace = item.workspace ? await workspaces.byId(item.workspace.id) : undefined
-          open.set(at, await mayOpen(principal, item.page.key, workspace))
+          open.set(
+            at,
+            // Its workspace discarded, what was said of it is gone too.
+            (!item.item || workspace !== undefined) &&
+              (await mayWrite(principal, { item: item.item, workspace, key: item.page.key })),
+          )
         }
         if (!open.get(at)) continue
         out.push({
           key: item.id,
           thread: item.threadId,
           reason: item.reason,
+          item: item.item,
           page: item.page,
           workspace: item.workspace ? { key: item.workspace.key, name: item.workspace.name } : null,
           property: item.property,
@@ -575,7 +992,7 @@ export function createPageComments({ db, repository, canSend }: PageCommentsOpti
     async emailing(
       userKey: string,
       commentId: string | null,
-    ): Promise<{ thread: string } | { skip: string }> {
+    ): Promise<{ thread: string; rejection: boolean } | { skip: string }> {
       const thread = commentId ? await comments.threadOf(commentId) : undefined
       if (!thread) return { skip: 'The comment was deleted.' }
       if (!(await comments.unreadOf(userKey)).some((item) => item.id === commentId))
@@ -588,7 +1005,9 @@ export function createPageComments({ db, repository, canSend }: PageCommentsOpti
             throw error
           })
         : undefined
-      return opened ? { thread: thread.id } : { skip: 'The user can no longer see the page.' }
+      return opened
+        ? { thread: thread.id, rejection: thread.item !== null }
+        : { skip: 'The user can no longer see the page.' }
     },
   }
 }

@@ -4,6 +4,7 @@
  * merges or is discarded, after it is sent back too. docs/comments.md, "Who may do what".
  */
 import type { Principal } from '@crombolo/api-management/domain'
+import { normaliseUuid } from '@crombolo/core'
 import {
   ApprovalRepository,
   type Db,
@@ -19,14 +20,37 @@ export async function approverIn(
   principal: Principal,
 ): Promise<boolean> {
   if (workspace.state !== 'open' || principal.ci) return false
+  const [latest] = await new WorkspaceRequestRepository(db).forWorkspace(workspace.id, 1)
+  return latest !== undefined && inProgress(latest) && decidesIn(db, latest, principal)
+}
+
+/** Whether someone can decide any stage of a workflow a request went to. */
+async function decidesIn(
+  db: Db,
+  request: WorkspaceRequest,
+  principal: Principal,
+): Promise<boolean> {
   const mine = new Set(principal.groups.map((g) => g.alias))
   if (mine.size === 0) return false
-  const [latest] = await new WorkspaceRequestRepository(db).forWorkspace(workspace.id, 1)
-  if (!latest || !inProgress(latest)) return false
-  const parts = await new ApprovalRepository(db).ofWorkspaceRequest(latest.id)
+  const parts = await new ApprovalRepository(db).ofWorkspaceRequest(request.id)
   return parts.some((part) =>
     part.workflow.stages.some((stage) => stage.approvers.some((alias) => mine.has(alias))),
   )
+}
+
+/**
+ * Story 849: whether someone sent a workspace since published, or could decide a stage of the
+ * request it was published by, so reads what was said of its rejections.
+ */
+export async function tookPart(
+  db: Db,
+  workspace: Workspace,
+  principal: Principal,
+): Promise<boolean> {
+  if (principal.ci) return false
+  const [latest] = await new WorkspaceRequestRepository(db).forWorkspace(workspace.id, 1)
+  if (!latest) return false
+  return normaliseUuid(principal.id) === latest.sentBy || decidesIn(db, latest, principal)
 }
 
 /**

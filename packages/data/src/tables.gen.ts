@@ -806,6 +806,9 @@ export interface CoreTables {
     change_id: string | null
     created_at: Timestamp
     id: string
+    item_key: string | null
+    item_kind: string | null
+    item_name: string | null
     language_id: number | null
     node_id: number
     property_alias: string | null
@@ -1431,6 +1434,7 @@ export interface CoreTables {
     workspace_id: number
   }
   workspace_mark: {
+    comment_id: string | null
     id: Generated<number>
     item_key: string
     item_kind: string

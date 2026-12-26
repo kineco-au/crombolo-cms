@@ -17,10 +17,10 @@ import {
   linkedWorkspacesMigration,
   migrate,
   pageRequestsRemovedMigration,
+  rejectionThreadsMigration,
   scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
-  tableNamesMigration,
   WorkspaceFileRepository,
   WorkspaceRepository,
   workspaceActionsMigration,
@@ -126,7 +126,7 @@ describe(`migration 153, before and after (${dialectUnderTest})`, () => {
         formsTablesDroppedMigration.to,
         workspaceHoldsMigration.to,
         scheduledClashesMigration.to,
-        tableNamesMigration.to,
+        rejectionThreadsMigration.to,
       ],
     )
     await migrate(db, cromboloPlan, { by: 'test' })

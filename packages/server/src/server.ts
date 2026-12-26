@@ -3310,6 +3310,7 @@ export async function createServer(
     editedAt: () => config.contentEditedAt ?? null,
     checks: () => workspaceChecks,
     merge: () => core.operations.merge,
+    comments: () => core.operations.comments,
     // Story 664: a workspace sent for approval goes through the same engine as a page.
     approvals: () => core.operations.approvals,
     // Story 672: an administrator's publish without approval, and the approvers told.

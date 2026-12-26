@@ -181,6 +181,8 @@ export interface MergedThread {
   workspace: { id: string; name: string; at: string; by: Who }
   property: { alias: string; name: string } | null
   culture: string | null
+  /** Story 849: whether it is about the page's rejection. */
+  rejection: boolean
   resolved: { by: Who; at: string } | null
   comments: Array<{
     id: string
@@ -230,6 +232,7 @@ export async function mergedThreads(
             ? { alias: t.property, name: names.get(t.property) ?? t.property }
             : null,
           culture: t.culture,
+          rejection: t.item !== null,
           resolved: t.resolvedAt ? { by: t.resolvedBy, at: t.resolvedAt.toISOString() } : null,
           comments: t.comments.map((c) => ({
             id: c.id,

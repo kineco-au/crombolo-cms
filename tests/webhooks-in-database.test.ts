@@ -21,10 +21,10 @@ import {
   migrate,
   pageRequestsRemovedMigration,
   readKeyValue,
+  rejectionThreadsMigration,
   scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
-  tableNamesMigration,
   WEBHOOK_FILES_TO_MOVE,
   WebhookRepository,
   WorkspaceFileRepository,
@@ -64,7 +64,7 @@ async function before151(db: Db): Promise<void> {
       formsTablesDroppedMigration.to,
       workspaceHoldsMigration.to,
       scheduledClashesMigration.to,
-      tableNamesMigration.to,
+      rejectionThreadsMigration.to,
     ],
   )
 }

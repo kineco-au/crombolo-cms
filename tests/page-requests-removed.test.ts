@@ -21,10 +21,10 @@ import {
   openPageRequestsRefusal,
   pageRequestsOpen,
   pageRequestsRemovedMigration,
+  rejectionThreadsMigration,
   scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
-  tableNamesMigration,
   WorkspaceRepository,
   WorkspaceRequestRepository,
   webhooksInDatabaseMigration,
@@ -152,7 +152,7 @@ describe(`migration 152, before and after (${dialectUnderTest})`, () => {
         formsTablesDroppedMigration.to,
         workspaceHoldsMigration.to,
         scheduledClashesMigration.to,
-        tableNamesMigration.to,
+        rejectionThreadsMigration.to,
       ],
     )
     return { db, requests, page, part, step }

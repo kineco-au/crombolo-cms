@@ -24,11 +24,11 @@ import {
   migrate,
   ownWorkspaceName,
   pageRequestsRemovedMigration,
+  rejectionThreadsMigration,
   rolledBackToMigration,
   scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
-  tableNamesMigration,
   WorkspaceRepository,
   webhooksInDatabaseMigration,
   workspaceActionsMigration,
@@ -385,7 +385,7 @@ describe('content commands in a named workspace', () => {
           formsTablesDroppedMigration.to,
           workspaceHoldsMigration.to,
           scheduledClashesMigration.to,
-          tableNamesMigration.to,
+          rejectionThreadsMigration.to,
         ],
       )
       await migrate(db, cromboloPlan, { by: 'test' })

@@ -26,12 +26,12 @@ import {
   migrate,
   ownWorkspacesNamedMigration,
   pageRequestsRemovedMigration,
+  rejectionThreadsMigration,
   remoteTrustGroupsMigration,
   rolledBackToMigration,
   scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
-  tableNamesMigration,
   translationServiceMigration,
   WorkspaceRepository,
   webhooksInDatabaseMigration,
@@ -198,7 +198,7 @@ describe(`migration 137 (${dialectUnderTest})`, () => {
         formsTablesDroppedMigration.to,
         workspaceHoldsMigration.to,
         scheduledClashesMigration.to,
-        tableNamesMigration.to,
+        rejectionThreadsMigration.to,
       ],
     )
     await migrate(db, cromboloPlan, { by: 'test' })

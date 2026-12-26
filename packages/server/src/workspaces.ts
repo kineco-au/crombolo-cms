@@ -97,6 +97,7 @@ import { lockedWrite } from './locked-writes.ts'
 import { GROUPS_DEFINED_OUTSIDE } from './managed-users.ts'
 import { groupLackingAt, groupsNotLookedUp, openPageSaid } from './members-remote.ts'
 import type { WorkspaceMerging } from './node-operations.ts'
+import type { PageComments } from './page-comments.ts'
 import type { PersonalDetailsGuard } from './personal-details.ts'
 import { createPublishing } from './publishing.ts'
 import { createReleaseRoutes } from './release-routes.ts'
@@ -1365,6 +1366,8 @@ export function createWorkspacesApi(
   options: {
     enabled: () => boolean
     merge?: () => WorkspaceMerging
+    /** Story 849: what is said of the items rejected. */
+    comments?: () => PageComments
     nodeState?: NodeSchemaState
     /** Story 460: the member groups a rule may name here. */
     memberGroups?: () => Promise<readonly string[]>
@@ -1743,6 +1746,7 @@ export function createWorkspacesApi(
       if (!merging) throw new Error('Publishing is not available here.')
       return merging.preview(one)
     },
+    comments: () => options.comments?.(),
     losing: async (one, id) => options.merge?.().pagesOf?.(one, id),
     losses: async (one) => (await options.merge?.().losses?.(one)) ?? [],
     clashesAt: (one, at, principal) => goLive.inTheWayAt(one, at, principal),
@@ -2527,6 +2531,7 @@ export function createWorkspacesApi(
         ? await undoPage(found, principal, item.page)
         : await undoFile(found, principal, item.path)
     if (undone instanceof Response) return undone
+    await options.comments?.()?.settle(principal, found)
     await audit(principal, 'Undo', found, `Undid the changes to "${undone.name}"`, client)
     return json({ undone })
   }
@@ -2809,6 +2814,7 @@ export function createWorkspacesApi(
         )
           kept.push(c.name)
       }
+      await options.comments?.()?.settle(principal, found)
     }
 
     const brought = comes.length > 0 ? `, with ${comes.map((n) => `"${n}"`).join(', ')}` : ''

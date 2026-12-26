@@ -357,6 +357,7 @@ describe('the upgrade of a site from before', () => {
       'AddExtensionJobs',
       'AddMediaLanguages',
       'AddCustomTablesNames',
+      'AddRejectionThreads',
     ])
     expect(result.blockMinimums).toHaveLength(1)
     expect(result.blockMinimums[0]).toContain('asks for at least 2')

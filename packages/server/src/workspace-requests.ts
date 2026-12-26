@@ -43,6 +43,7 @@ import {
   readWorkflows,
   requestOpen,
   type StoredWorkflow,
+  type ThreadItem,
   UserRepository,
   WORKSPACE_SCHEDULED,
   WORKSPACE_UNSCHEDULED,
@@ -72,6 +73,7 @@ import {
 import type { ReadyToMerge } from './approved-ready.ts'
 import { areaOfFile, type FileArea } from './change-areas.ts'
 import { isWorkflowKey } from './definition-tree.ts'
+import type { PageComments } from './page-comments.ts'
 import { principalOf } from './principal.ts'
 import { anythingScheduled, mainThen, touchesIn } from './scheduled-in-main.ts'
 import { type Told, withoutApprovalRefused } from './without-approval.ts'
@@ -905,6 +907,8 @@ export interface WorkspaceRequestsOptions {
    * import's rights stand in for its sender. Undefined when they may. Without it, none is sent.
    */
   mayStage?(principal: Principal, workspace: Workspace): Promise<string | undefined>
+  /** Story 849: what is said of the items rejected. */
+  comments?(): Pick<PageComments, 'rejected' | 'settled' | 'settle'> | undefined
   /** Story 842: what its merge asks to be accepted, as it stands. */
   losses?(workspace: Workspace): Promise<WeighedLoss[]>
   /** Story 842: the pages one of those takes something from; undefined for one that names none. */
@@ -1553,6 +1557,40 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       throw new RequestRefused(toAcceptWords(left.length), 409, left.map(acceptLine))
   }
 
+  /** Story 849: what a mark keeps of a rejection's note, which is a comment in its thread. */
+  async function saidOf(
+    principal: Principal,
+    workspace: Workspace,
+    item: ThreadItem,
+    mark: 'accepted' | 'rejected' | null,
+    note: string | null,
+    version: string,
+  ): Promise<{ note: string | null; commentId?: string | null }> {
+    if (mark !== 'rejected') return { note: null }
+    return (
+      (await options.comments?.()?.rejected(principal, workspace, item, note, version)) ?? { note }
+    )
+  }
+
+  /**
+   * Story 849: an item's thread closed as it is accepted, unless `stands` finds a rejection of it
+   * as it is now; and as a rejection is taken off, once there is no other.
+   */
+  async function settledOf(
+    principal: Principal,
+    workspace: Workspace,
+    item: ThreadItem,
+    mark: 'accepted' | 'rejected' | null,
+    stands: (marks: readonly WorkspaceMark[]) => boolean,
+  ): Promise<void> {
+    if (mark === 'rejected') return
+    const marks = (await new WorkspaceMarkRepository(db).forWorkspace(workspace.id)).filter(
+      (m) => m.itemKind === item.kind && m.itemKey === item.key,
+    )
+    const left = mark === 'accepted' ? stands(marks) : marks.some((m) => m.mark === 'rejected')
+    if (!left) await options.comments?.()?.settled(principal, workspace, item)
+  }
+
   /** Story 842: losses marked at these stages, or their marks taken away. */
   async function markLosses(
     principal: Principal,
@@ -1565,6 +1603,8 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
   ): Promise<void> {
     const marks = new WorkspaceMarkRepository(db)
     for (const loss of losses) {
+      const item = { kind: LOSS_MARK, key: lossKey(loss.id), name: loss.title }
+      const said = await saidOf(principal, workspace, item, mark, note, loss.version)
       for (const [workflow, stage] of stages)
         await marks.set(
           {
@@ -1578,13 +1618,22 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
             ? {
                 itemName: loss.title.slice(0, 255),
                 mark,
-                note,
+                ...said,
                 version: loss.version,
                 requestId: request.id,
                 markedBy: principal.id,
               }
             : null,
         )
+      await settledOf(principal, workspace, item, mark, (standing) => {
+        const [now] = lossStates([loss], {
+          marks: standing,
+          accepted: [],
+          sent: { by: { key: '', name: '' }, at: '' },
+          person: (key) => ({ key, name: key }),
+        })
+        return now?.rejected !== null
+      })
       await audit(
         principal,
         MARKED[mark ?? 'none'].action,
@@ -2321,6 +2370,8 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         await announce('Crombolo.ApprovalSent', about, { by: principal })
         await announceReached(about, await engine().ofWorkspace(principal, request.id))
       }
+      // Story 849: what it no longer changes has nothing left to say of.
+      await options.comments?.()?.settle(principal, sent)
       if (complete) await approvedWhole(principal, request, sent, about)
       return view(principal, (await records().byId(request.id)) as WorkspaceRequest, sent)
     },
@@ -3303,6 +3354,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       if (!stages.every((stage) => decidable(part).includes(stage)))
         throw new ApprovalRefused(SAID.noStage, 403)
       const note = asked.mark === 'rejected' ? asked.note?.trim() || null : null
+      const said = await saidOf(principal, workspace, item, asked.mark, note, item.version)
       const marks = new WorkspaceMarkRepository(db)
       for (const stage of stages)
         await marks.set(
@@ -3317,13 +3369,16 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
             ? {
                 itemName: item.name,
                 mark: asked.mark,
-                note,
+                ...said,
                 version: item.version,
                 requestId: request.id,
                 markedBy: principal.id,
               }
             : null,
         )
+      await settledOf(principal, workspace, item, asked.mark, (standing) =>
+        standing.some((m) => m.mark === 'rejected' && m.version === item.version),
+      )
       await audit(
         principal,
         asked.mark === 'rejected'
