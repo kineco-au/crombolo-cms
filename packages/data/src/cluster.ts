@@ -201,6 +201,14 @@ export async function publishedChanged(db: Db, by: string): Promise<void> {
 }
 
 /**
+ * Tells every node that someone's picture changed (story 868), so open back offices show the new
+ * one. An `inbox` instruction, as `releasesChanged` is.
+ */
+export async function pictureChanged(db: Db, person: string): Promise<void> {
+  await appendCacheInstruction(db, { kind: 'inbox', payload: { picture: person } })
+}
+
+/**
  * Moves the checkpoint on by `by`, holding its row until `tx` commits. An upsert,
  * so a row lost to a truncate is started again rather than silently not counted.
  */

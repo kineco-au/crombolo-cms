@@ -9,7 +9,6 @@ import {
   mediaLanguagesMigration,
   migrate,
   personPicturesMigration,
-  rejectionThreadsMigration,
 } from '@crombolo/data'
 import { dialectUnderTest, MEDIA_LANGUAGES_REWIND } from './support/db.ts'
 import { V1 } from './support/harness.ts'

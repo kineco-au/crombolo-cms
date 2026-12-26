@@ -12,7 +12,6 @@ import {
   extensionJobsMigration,
   migrate,
   personPicturesMigration,
-  rejectionThreadsMigration,
   sessionSignedInWithMigration,
 } from '@crombolo/data'
 import { hostOf, hostProblem } from '@crombolo/server'

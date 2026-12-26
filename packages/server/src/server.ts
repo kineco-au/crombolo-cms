@@ -1073,6 +1073,13 @@ export async function createServer(
         events.broadcast('notify', [RELEASES_CHANGED_EVENT])
       } catch {}
     },
+    onPictureChanged: (key) => {
+      try {
+        events.broadcast('notify', [
+          { eventSource: 'Crombolo:People', eventType: 'PictureChanged', key },
+        ])
+      } catch {}
+    },
     onPublished: () => {
       try {
         events.broadcast('notify', [PUBLISHED_EVENT])

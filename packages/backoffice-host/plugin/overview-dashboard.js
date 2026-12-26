@@ -13,15 +13,14 @@ import { umbOpenModal } from '@umbraco-cms/backoffice/modal'
 import { UMB_SYSINFO_MODAL, UmbSysinfoRepository } from '@umbraco-cms/backoffice/sysinfo'
 import { base, callerOf } from './api.js'
 import {
-  activityLine,
+  activityWords,
   ago,
-  avatarHue,
   codeSettingOf,
   firstName,
-  initials,
   STATES,
   workspacesSettingOf,
 } from './overview-format.js'
+import './person.js'
 import { workspacesApi } from './workspace-client.js'
 
 const overview = callerOf('overview', { strict: true })
@@ -217,7 +216,7 @@ export default class CromboloOverviewDashboardElement extends UmbLitElement {
                       <td>
                         ${
                           p.author
-                            ? html`<span class="avatar hue-${avatarHue(p.author)}" title=${p.author}>${initials(p.author)}</span>`
+                            ? html`<crombolo-person .key=${p.author.key} .name=${p.author.name}></crombolo-person>`
                             : nothing
                         }
                       </td>
@@ -266,7 +265,7 @@ export default class CromboloOverviewDashboardElement extends UmbLitElement {
     const activity = this._data?.activity
     return html`<uui-box>
       <div class="box-head" slot="header">
-        <span class="headline">Activity</span>
+        <span class="headline">Recent activity</span>
         ${
           this._data?.mayReadAudit
             ? html`<a class="link" href=${`${base()}/section/settings/dashboard/audit-log`}>View all ›</a>`
@@ -281,11 +280,11 @@ export default class CromboloOverviewDashboardElement extends UmbLitElement {
             : html`<ul class="feed">
                 ${activity.map(
                   (a) => html`<li>
-                    <span class="feed-icon ${a.action.includes('ublish') ? 'publish' : ''}">
-                      <uui-icon name="icon-document"></uui-icon>
+                    <crombolo-person alone size="32" .key=${a.by} .name=${a.who}></crombolo-person>
+                    <span>
+                      <a href=${`${base()}/section/content/workspace/document/edit/${a.key}`}>${activityWords(a)}</a>
+                      <span class="muted">${[ago(a.when), a.who].filter(Boolean).join(' · ')}</span>
                     </span>
-                    <a href=${`${base()}/section/content/workspace/document/edit/${a.key}`}>${activityLine(a)}</a>
-                    <span class="muted when">${ago(a.when)}</span>
                   </li>`,
                 )}
               </ul>`
@@ -400,24 +399,6 @@ export default class CromboloOverviewDashboardElement extends UmbLitElement {
     .state.draft::before { background: var(--uui-color-warning); }
     .state.changed::before { background: var(--uui-color-warning-emphasis, var(--uui-color-warning)); }
     .muted { color: var(--uui-color-text-alt); white-space: nowrap; }
-    .avatar {
-      display: inline-grid;
-      place-items: center;
-      width: 2.2em;
-      height: 2.2em;
-      border-radius: 50%;
-      background: var(--uui-color-surface-alt);
-      color: #54321f;
-      font-size: 0.85em;
-      font-weight: 700;
-    }
-    /* Soft colours, dark ink on each: the same in light and dark. */
-    .avatar.hue-0 { background: #f6dccf; }
-    .avatar.hue-1 { background: #dcebdc; }
-    .avatar.hue-2 { background: #ece0f3; }
-    .avatar.hue-3 { background: #f7e8c6; }
-    .avatar.hue-4 { background: #d9e8f2; }
-    .avatar.hue-5 { background: #f3dbe2; }
     .pager {
       display: flex;
       justify-content: space-between;
@@ -464,7 +445,7 @@ export default class CromboloOverviewDashboardElement extends UmbLitElement {
     }
     .stat strong { font-size: 2em; line-height: 1; }
     .stat .link { text-align: left; margin-top: var(--uui-size-space-3); }
-    .stat-icon, .feed-icon {
+    .stat-icon {
       display: inline-grid;
       place-items: center;
       width: 2.4em;
@@ -473,23 +454,23 @@ export default class CromboloOverviewDashboardElement extends UmbLitElement {
       background: color-mix(in srgb, var(--uui-color-interactive-emphasis) 14%, transparent);
       color: var(--uui-color-interactive-emphasis);
     }
-    .stat-icon.published, .feed-icon.publish {
+    .stat-icon.published {
       background: color-mix(in srgb, var(--uui-color-positive) 14%, transparent);
       color: var(--uui-color-positive);
     }
     .feed { list-style: none; margin: 0; padding: 0; }
     .feed li {
       display: grid;
-      grid-template-columns: auto 1fr auto;
+      grid-template-columns: auto minmax(0, 1fr);
       gap: var(--uui-size-space-4);
       align-items: center;
       padding: var(--uui-size-space-4) 0;
       border-bottom: 1px solid var(--uui-color-border);
     }
     .feed li:last-child { border-bottom: 0; }
-    .feed a { color: inherit; text-decoration: none; }
+    .feed a { color: inherit; font-weight: 700; text-decoration: none; overflow-wrap: anywhere; }
     .feed a:hover { text-decoration: underline; }
-    .feed-icon { border-radius: var(--uui-border-radius); }
+    .feed .muted { display: block; white-space: normal; }
   `
 }
 

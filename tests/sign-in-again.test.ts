@@ -8,7 +8,6 @@ import {
   cromboloPlan,
   migrate,
   personPicturesMigration,
-  rejectionThreadsMigration,
   STATE_DEVELOPER_REPORTS,
   sessionSignedInWithMigration,
 } from '@crombolo/data'

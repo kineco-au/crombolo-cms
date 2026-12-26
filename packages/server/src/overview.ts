@@ -93,7 +93,7 @@ export async function overview(db: Db, principal: Principal, query: OverviewQuer
       name: facts.get(key)?.name ?? entry.entityName ?? '',
       action: entry.action,
       who: entry.userName,
-      mine: entry.userKey !== null && entry.userKey === principal.id,
+      by: entry.userKey,
       when: entry.occurredAt.toISOString(),
     })
   }

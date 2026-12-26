@@ -6,13 +6,12 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { ContentTypeRepository } from '@crombolo/data'
+import { ContentTypeRepository, SUPER_USER_KEY } from '@crombolo/data'
 import {
-  activityLine,
+  activityWords,
   ago,
   codeSettingOf,
   firstName,
-  initials,
 } from '../packages/backoffice-host/plugin/overview-format.js'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
@@ -35,10 +34,16 @@ export const contentPage = pageType({
 interface Overview {
   pages: {
     total: number
-    items: Array<{ key: string; name: string; type: string; state: string; author: string | null }>
+    items: Array<{
+      key: string
+      name: string
+      type: string
+      state: string
+      author: { key: string; name: string } | null
+    }>
   }
   counts: { drafts: number; published: number }
-  activity: Array<{ key: string; name: string; action: string; who: string; mine: boolean }>
+  activity: Array<{ key: string; name: string; action: string; who: string; by: string | null }>
   newPageUnder: string | null
   mayReadAudit: boolean
 }
@@ -102,13 +107,13 @@ describe(`the Overview (${dialectUnderTest})`, () => {
       'Harbour lights',
     ])
     expect(overview.pages.items[0]).toMatchObject({ type: 'Story page', state: 'published' })
-    expect(overview.pages.items[0]?.author).toBeTruthy()
+    expect(overview.pages.items[0]?.author?.name).toBeTruthy()
     expect(overview.counts).toEqual({ drafts: 1, published: 3 })
     expect(overview.newPageUnder).toBeNull()
     expect(overview.mayReadAudit).toBe(true)
     // Newest first, and the administrator's own actions are theirs.
     expect(overview.activity[0]).toMatchObject({ name: 'Secret plans', action: 'Publish' })
-    expect(overview.activity.every((a) => a.mine)).toBe(true)
+    expect(overview.activity.every((a) => a.by === SUPER_USER_KEY)).toBe(true)
   })
 
   test('a list of drafts or of published pages, a page at a time', async () => {
@@ -144,7 +149,7 @@ describe(`the Overview (${dialectUnderTest})`, () => {
     expect(named).not.toContain('Secret plans')
     expect(named).not.toContain('Vault')
     expect(named).toContain('Harbour')
-    expect(overview.activity.every((a) => !a.mine)).toBe(true)
+    expect(overview.activity.every((a) => a.by === SUPER_USER_KEY)).toBe(true)
     expect(overview.newPageUnder).toBe(keys.harbour as string)
     expect(overview.mayReadAudit).toBe(false)
   })
@@ -159,13 +164,9 @@ describe(`the Overview (${dialectUnderTest})`, () => {
 })
 
 describe("the Overview's words", () => {
-  test('a greeting by first name, and initials for an avatar', () => {
+  test('a greeting by first name', () => {
     expect(firstName('Alex Morgan')).toBe('Alex')
     expect(firstName('')).toBe('')
-    expect(initials('Alex Morgan')).toBe('AM')
-    expect(initials('jordan van der wu')).toBe('JW')
-    expect(initials('admin')).toBe('A')
-    expect(initials('')).toBe('?')
   })
 
   test('how long ago, then the date', () => {
@@ -178,33 +179,11 @@ describe("the Overview's words", () => {
   })
 
   test('a line for each thing someone did', () => {
-    expect(activityLine({ mine: true, who: 'Admin', action: 'Publish', name: 'Home' })).toBe(
-      'You published “Home”',
+    expect(activityWords({ action: 'Publish', name: 'Home' })).toBe('Published “Home”')
+    expect(activityWords({ action: 'Trash', name: 'Old' })).toBe('Moved “Old” to the recycle bin')
+    expect(activityWords({ action: 'PublishWithDescendants', name: 'News' })).toBe(
+      'Published “News” and the pages below it',
     )
-    expect(activityLine({ mine: false, who: 'Jordan Wu', action: 'Trash', name: 'Old' })).toBe(
-      'Jordan Wu moved “Old” to the recycle bin',
-    )
-    expect(
-      activityLine({ mine: false, who: 'Sara', action: 'PublishWithDescendants', name: 'News' }),
-    ).toBe('Sara published “News” and the pages below it')
-    expect(activityLine({ mine: false, who: '', action: 'Save', name: 'About' })).toBe(
-      'Someone saved “About”',
-    )
-  })
-})
-
-describe("the Overview's avatars", () => {
-  test('a name always takes the same colour, and names spread across them', async () => {
-    const { AVATAR_HUES, avatarHue } = await import(
-      '../packages/backoffice-host/plugin/overview-format.js'
-    )
-    expect(avatarHue('Alex Morgan')).toBe(avatarHue('Alex Morgan'))
-    const hues = new Set(
-      ['Alex', 'Jordan Wu', 'Sara Kim', 'Riley Park', 'Sam', 'Admin'].map(avatarHue),
-    )
-    expect(hues.size).toBeGreaterThan(2)
-    for (const hue of hues) expect(hue).toBeLessThan(AVATAR_HUES)
-    expect(avatarHue('')).toBe(0)
   })
 })
 

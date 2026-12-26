@@ -13,7 +13,6 @@ import {
   keepDeveloperReport,
   migrate,
   personPicturesMigration,
-  rejectionThreadsMigration,
   sweepDeveloperReports,
   workspaceReleasesMigration,
 } from '@crombolo/data'

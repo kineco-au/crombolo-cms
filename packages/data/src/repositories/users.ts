@@ -13,6 +13,7 @@ import {
   type StartNodePath,
   withoutLoneReview,
 } from '@crombolo/core'
+import { pictureChanged } from '../cluster.ts'
 import type { Db } from '../database.ts'
 import { DbDate, fromDbBool } from '../dialect.ts'
 import { FolderRepository } from './folders.ts'
@@ -561,22 +562,26 @@ export class UserRepository {
 
   /** Changes a picture unless it has changed since `was` was read, saying whether it did. */
   async changePicture(was: PersonPicture, to: PersonPicture): Promise<boolean> {
-    const result = await this.#db.q
-      .updateTable('user_account')
-      .set({
-        avatar: to.avatar,
-        own_picture: this.#db.dialect.boolValue(to.own) as boolean,
-        service_picture: to.service,
-        service_picture_from: to.serviceFrom,
-        service_picture_hash: to.serviceHash,
-        picture_left: to.left.join('\n') || null,
-        update_date: DbDate.toDb(new Date()),
-      })
-      .where('key', '=', was.key)
-      .where('avatar', was.avatar === null ? 'is' : '=', was.avatar)
-      .where('service_picture', was.service === null ? 'is' : '=', was.service)
-      .executeTakeFirst()
-    return Number(result.numUpdatedRows) > 0
+    return this.#db.transaction(async (tx) => {
+      const result = await tx.q
+        .updateTable('user_account')
+        .set({
+          avatar: to.avatar,
+          own_picture: this.#db.dialect.boolValue(to.own) as boolean,
+          service_picture: to.service,
+          service_picture_from: to.serviceFrom,
+          service_picture_hash: to.serviceHash,
+          picture_left: to.left.join('\n') || null,
+          update_date: DbDate.toDb(new Date()),
+        })
+        .where('key', '=', was.key)
+        .where('avatar', was.avatar === null ? 'is' : '=', was.avatar)
+        .where('service_picture', was.service === null ? 'is' : '=', was.service)
+        .executeTakeFirst()
+      const changed = Number(result.numUpdatedRows) > 0
+      if (changed && was.avatar !== to.avatar) await pictureChanged(tx, was.key)
+      return changed
+    })
   }
 
   /** The files left by a change are deleted, unless another change has left more. */

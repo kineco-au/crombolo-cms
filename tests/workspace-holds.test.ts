@@ -11,7 +11,6 @@ import {
   DbDate,
   migrate,
   personPicturesMigration,
-  rejectionThreadsMigration,
   WorkspaceRepository,
   WorkspaceRequestRepository,
   workspaceHoldsMigration,

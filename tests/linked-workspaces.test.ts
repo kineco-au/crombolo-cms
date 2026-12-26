@@ -18,7 +18,6 @@ import {
   migrate,
   pauseWrites,
   personPicturesMigration,
-  rejectionThreadsMigration,
   resumeWrites,
   UserGroupRepository,
   WorkspaceFileRepository,

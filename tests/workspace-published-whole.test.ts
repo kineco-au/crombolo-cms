@@ -12,7 +12,6 @@ import {
   DocumentRepository,
   migrate,
   personPicturesMigration,
-  rejectionThreadsMigration,
   workspaceNowLiveMigration,
   workspacesNowLive,
 } from '@crombolo/data'

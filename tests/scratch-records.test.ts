@@ -18,7 +18,6 @@ import {
   keepScratchRecord,
   migrate,
   personPicturesMigration,
-  rejectionThreadsMigration,
   SCRATCH_LASTS_MS,
   scratchMemberBy,
   scratchRecord,

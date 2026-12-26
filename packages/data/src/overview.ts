@@ -3,7 +3,7 @@
  * answer (story 236): its type's name, who last changed it, and the keys from
  * the root down to it, which permissions are checked against.
  */
-import { ObjectTypes } from '@crombolo/core'
+import { normaliseUuid, ObjectTypes } from '@crombolo/core'
 import type { Db } from './database.ts'
 import { fromDbBool } from './dialect.ts'
 
@@ -12,7 +12,7 @@ export interface OverviewPageFacts {
   name: string
   contentTypeName: string
   /** The user who saved the current version, by name; null when nobody signed in did. */
-  author: string | null
+  author: { key: string; name: string } | null
   /** Ancestor keys, then the page's own. */
   chain: string[]
   trashed: boolean
@@ -42,7 +42,8 @@ export async function overviewPageFacts(
       'n.path as path',
       'n.trashed as trashed',
       'tn.text as typeName',
-      'u.user_name as author',
+      'u.key as author_key',
+      'u.user_name as author_name',
     ])
     .where('n.node_object_type', '=', ObjectTypes.Document)
     .where('n.unique_id', 'in', wanted)
@@ -69,7 +70,9 @@ export async function overviewPageFacts(
       key: String(row.key),
       name: String(row.name ?? ''),
       contentTypeName: String(row.typeName ?? ''),
-      author: row.author === null || row.author === undefined ? null : String(row.author),
+      author: row.author_key
+        ? { key: normaliseUuid(String(row.author_key)), name: String(row.author_name) }
+        : null,
       chain,
       trashed: fromDbBool(row.trashed),
     })

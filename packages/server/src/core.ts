@@ -249,6 +249,8 @@ export interface CoreHooks {
   onInboxChanged?: () => void
   /** A release, or what is scheduled, changed, on any node (story 791). */
   onReleasesChanged?: () => void
+  /** Someone's picture changed, on any node (story 868). */
+  onPictureChanged?: (person: string) => void
   /** Something went live or came down, on any node (story 829). */
   onPublished?: () => void
   /** Story 636: this server steps aside for an upgrade its release cannot follow, or stops doing so. */
@@ -1395,6 +1397,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       if (kind === 'public-files') return hooks.onSiteFiles?.('public')
       if (kind === 'inbox') {
         if (payload.releases === true) return hooks.onReleasesChanged?.()
+        if (typeof payload.picture === 'string') return hooks.onPictureChanged?.(payload.picture)
         return payload.published === true ? hooks.onPublished?.() : hooks.onInboxChanged?.()
       }
       if (kind === 'commerce') {
