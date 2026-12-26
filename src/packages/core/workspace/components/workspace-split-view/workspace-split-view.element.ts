@@ -147,6 +147,7 @@ export class UmbWorkspaceSplitViewElement extends UmbLitElement {
 
 			#header {
 				flex: 1 1 auto;
+				min-width: 0;
 				display: block;
 			}
 

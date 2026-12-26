@@ -122,8 +122,7 @@ export class UmbWorkspaceSplitViewVariantSelectorElement<
 			this.#observeCurrentVariant();
 
 			this.observe(
-				(workspaceContext as unknown as { contentTypeUnique?: Observable<string | undefined> })
-					?.contentTypeUnique,
+				(workspaceContext as unknown as { contentTypeUnique?: Observable<string | undefined> })?.contentTypeUnique,
 				(unique) => {
 					this._suffixes = unique ? umbCromboloHooks.nameSuffixes?.(unique) : undefined;
 					if (this._suffixes) this._suffix = this.#splitName(this._name).suffix;
@@ -563,17 +562,24 @@ export class UmbWorkspaceSplitViewVariantSelectorElement<
 								slot="append"
 								popovertarget="popover"
 								title=${this.#getVariantSpecInfo(this._activeVariant)}
-								label=${this._variantSelectorOpen
-									? this.localize.term('buttons_closeVersionSelector')
-									: this.localize.term('buttons_openVersionSelector')}>
-								${this.#getVariantSpecInfo(this._activeVariant)}
-								${this.#renderReadOnlyTag(this._activeVariant?.culture)}
-								<uui-symbol-expand .open=${this._variantSelectorOpen}></uui-symbol-expand>
+								label=${this.#getToggleLabel()}>
+								<!-- In "extra", where the text can shrink on a narrow side; the span keeps the button from drawing its label. -->
+								<span></span>
+								<span id="toggle-text" slot="extra">${this.#getToggleText()}</span>
+								${this.#isReadOnlyCulture(this._activeVariant?.culture ?? null)
+									? html`<span slot="extra">${this.#renderReadOnlyTag(this._activeVariant?.culture)}</span>`
+									: nothing}
+								<uui-symbol-expand slot="extra" .open=${this._variantSelectorOpen}></uui-symbol-expand>
 							</uui-button>
 							${!this._variantSelectorOpen ? this.#renderVariantSelectorHintBadge(firstHintOnInactiveVariant) : nothing}
 							${this._activeVariants.length > 1
 								? html`
-										<uui-button slot="append" compact id="variant-close" @click=${this.#closeSplitView}>
+										<uui-button
+											slot="append"
+											compact
+											id="variant-close"
+											label="${this.localize.term('general_close')}: ${this.#getVariantSpecInfo(this._activeVariant)}"
+											@click=${this.#closeSplitView}>
 											<uui-icon name="remove"></uui-icon>
 										</uui-button>
 									`
@@ -752,6 +758,24 @@ export class UmbWorkspaceSplitViewVariantSelectorElement<
 		return variantOption.language.name;
 	}
 
+	/** Side by side each names its language, as a segment always does; otherwise the picker under Site says which. */
+	#getToggleText() {
+		const named =
+			this._activeVariants.length > 1 || !this._variesByCulture || this.#isSegmentVariantOption(this._activeVariant);
+		return named ? this.#getVariantSpecInfo(this._activeVariant) : this.localize.term('treeHeaders_languages');
+	}
+
+	#getToggleLabel() {
+		const readOnly = this.#isReadOnlyCulture(this._activeVariant?.culture ?? null);
+		return [
+			this.#getToggleText(),
+			readOnly ? this.localize.term('general_readOnly') : '',
+			this.localize.term(this._variantSelectorOpen ? 'buttons_closeVersionSelector' : 'buttons_openVersionSelector'),
+		]
+			.filter(Boolean)
+			.join(', ');
+	}
+
 	// eslint-disable-next-line @typescript-eslint/no-unused-vars
 	protected _renderVariantDetails(variantOption: VariantOptionModelType): TemplateResult | typeof nothing {
 		return nothing;
@@ -779,7 +803,9 @@ export class UmbWorkspaceSplitViewVariantSelectorElement<
 				: html`
 						<uui-button
 							class="split-view"
-							label=${this.localize.term('content_openSplitViewForVariant', this.#getVariantSpecInfo(variant))}
+							look="outline"
+							compact
+							label="${this.localize.term('buttons_openInSplitView')}: ${this.#getVariantSpecInfo(variant)}"
 							@click=${() => this.#openSplitView(variant)}>
 							${this.localize.term('buttons_openInSplitView')}
 						</uui-button>
@@ -790,6 +816,11 @@ export class UmbWorkspaceSplitViewVariantSelectorElement<
 	static override styles = [
 		UmbTextStyles,
 		css`
+			:host {
+				display: block;
+				min-width: 0;
+			}
+
 			#name-suffix {
 				min-width: 9em;
 				--uui-select-border-color: transparent;
@@ -802,6 +833,20 @@ export class UmbWorkspaceSplitViewVariantSelectorElement<
 
 			#toggle {
 				white-space: nowrap;
+				flex: 0 1 auto;
+				min-width: 0;
+			}
+
+			#toggle-text {
+				overflow: hidden;
+				text-overflow: ellipsis;
+				min-width: 0;
+				padding-block: var(--uui-size-1);
+			}
+
+			#toggle uui-symbol-expand {
+				flex: none;
+				margin-left: var(--uui-size-1);
 			}
 
 			#popover {
@@ -821,6 +866,7 @@ export class UmbWorkspaceSplitViewVariantSelectorElement<
 			}
 
 			#variant-close {
+				flex: none;
 				white-space: nowrap;
 			}
 
@@ -858,12 +904,6 @@ export class UmbWorkspaceSplitViewVariantSelectorElement<
 				background: none;
 			}
 
-			.variant:hover > .split-view,
-			.variant:focus > .split-view,
-			.variant:focus-within > .split-view {
-				display: flex;
-			}
-
 			.variant:nth-last-of-type(1) {
 				margin-bottom: 0;
 			}
@@ -886,7 +926,8 @@ export class UmbWorkspaceSplitViewVariantSelectorElement<
 				align-items: center;
 				border: none;
 				background: transparent;
-				color: var(--uui-color-current-contrast);
+				color: var(--uui-color-text);
+				font-family: inherit;
 				padding: var(--uui-size-space-2) var(--uui-size-space-6);
 				font-weight: bold;
 				width: 100%;
@@ -912,22 +953,11 @@ export class UmbWorkspaceSplitViewVariantSelectorElement<
 				font-size: var(--uui-type-small-size);
 				font-weight: normal;
 			}
-			.switch-button .variant-details {
-				color: var(--uui-color-text-alt);
-				font-size: var(--uui-type-small-size);
-				font-weight: normal;
-			}
-			.switch-button.add-mode .variant-details {
-				color: var(--uui-palette-dusty-grey-dark);
-			}
 
 			.switch-button .specs-info {
 				color: var(--uui-color-text-alt);
 				font-size: var(--uui-type-small-size);
 				font-weight: normal;
-			}
-			.switch-button.add-mode .specs-info {
-				color: var(--uui-palette-dusty-grey-dark);
 			}
 
 			.switch-button i {
@@ -936,7 +966,7 @@ export class UmbWorkspaceSplitViewVariantSelectorElement<
 
 			.switch-button.add-mode {
 				position: relative;
-				color: var(--uui-palette-dusty-grey-dark);
+				color: var(--uui-color-text-alt);
 				padding-left: var(--uui-size-space-4);
 			}
 
@@ -975,14 +1005,10 @@ export class UmbWorkspaceSplitViewVariantSelectorElement<
 			}
 
 			.split-view {
-				position: absolute;
-				top: 0;
-				right: 0;
-				bottom: 1px;
-				display: none;
-				background-color: var(--uui-color-surface);
+				flex: none;
+				align-self: center;
+				margin-right: var(--uui-size-space-4);
 				font-size: var(--uui-type-small-size);
-				font-weight: 700;
 			}
 
 			umb-badge {

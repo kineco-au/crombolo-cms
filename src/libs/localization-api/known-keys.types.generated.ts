@@ -760,6 +760,7 @@ declare global {
 		contentTypeEditor_usingThisMember: string;
 		contentTypeEditor_variantsDescription: string;
 		contentTypeEditor_variantsHeading: string;
+		contentTypeEditor_variesByLanguage: string;
 		contentTypeEditor_yesDelete: string;
 		create_chooseNode: string;
 		create_composition: string;

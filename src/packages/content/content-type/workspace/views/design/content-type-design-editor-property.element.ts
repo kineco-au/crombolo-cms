@@ -233,9 +233,7 @@ export class UmbContentTypeDesignEditorPropertyElement extends UmbLitElement {
 				<uui-button
 					id="editor"
 					look="outline"
-					label=${this._dataTypeName
-						? `${this._dataTypeName}, ${this.localize.term('contentTypeEditor_editorSettings')}`
-						: this.localize.term('contentTypeEditor_editorSettings')}
+					label=${this.#getEditorLabel()}
 					data-mark="action:editor-settings"
 					href=${this.editPropertyTypePath +
 					UMB_EDIT_PROPERTY_TYPE_WORKSPACE_PATH_PATTERN.generateLocal({ unique: this.property.unique })}>
@@ -312,42 +310,41 @@ export class UmbContentTypeDesignEditorPropertyElement extends UmbLitElement {
 			: nothing;
 	}
 
+	#getVariantTags(): Array<{ kind: 'shared' | 'varies'; label: string }> {
+		if (!this.property) return [];
+		const shared = (term: string) => ({ kind: 'shared' as const, label: this.localize.term(term) });
+		const sharedByCulture = this.ownerVariesByCulture && !this.property.variesByCulture;
+		const sharedBySegment = this.ownerVariesBySegment && !this.property.variesBySegment;
+
+		if (sharedByCulture && sharedBySegment) return [shared('contentTypeEditor_cultureAndVariantInvariantLabel')];
+		if (sharedByCulture) return [shared('contentTypeEditor_cultureInvariantLabel')];
+		return [
+			...(this.ownerVariesByCulture
+				? [{ kind: 'varies' as const, label: this.localize.term('contentTypeEditor_variesByLanguage') }]
+				: []),
+			...(sharedBySegment ? [shared('contentTypeEditor_segmentInvariantLabel')] : []),
+		];
+	}
+
 	#renderVariantTags() {
-		if (!this.property) return nothing;
+		return this.#getVariantTags().map(({ kind, label }) => html`<uui-tag class=${kind}>${label}</uui-tag>`);
+	}
 
-		if (
-			this.ownerVariesByCulture &&
-			this.ownerVariesBySegment &&
-			!this.property.variesByCulture &&
-			!this.property.variesBySegment
-		) {
-			return html`
-				<uui-tag look="default">
-					<uui-icon name="icon-trending-up-down"></uui-icon> ${this.localize.term(
-						'contentTypeEditor_cultureAndVariantInvariantLabel',
-					)}
-				</uui-tag>
-			`;
-		}
-
-		if (this.ownerVariesByCulture && !this.property.variesByCulture) {
-			return html`<uui-tag look="default">
-				<uui-icon name="icon-trending-up-down"></uui-icon> ${this.localize.term(
-					'contentTypeEditor_cultureInvariantLabel',
-				)}
-			</uui-tag>`;
-		}
-
-		if (this.ownerVariesBySegment && !this.property.variesBySegment) {
-			return html`<uui-tag look="default">
-				<uui-icon name="icon-trending-up-down"></uui-icon> ${this.localize.term(
-					'contentTypeEditor_segmentInvariantLabel',
-				)}
-			</uui-tag>`;
-		}
-
-		// Not shared:
-		return nothing;
+	/** The editor's name and every tag beside it, as they are read on the button. */
+	#getEditorLabel() {
+		const property = this.property!;
+		return [
+			this._dataTypeName,
+			...this.#getVariantTags().map(({ label }) => label),
+			property.appearance?.labelOnTop ? this.localize.term('contentTypeEditor_displaySettingsLabelOnTop') : '',
+			property.validation.mandatory ? this.localize.term('general_mandatory') : '',
+			property.visibility?.memberCanView ? this.localize.term('contentTypeEditor_showOnMemberProfile') : '',
+			property.visibility?.memberCanEdit ? this.localize.term('contentTypeEditor_memberCanEdit') : '',
+			property.isSensitive ? this.localize.term('contentTypeEditor_isSensitiveData') : '',
+			this.localize.term('contentTypeEditor_editorSettings'),
+		]
+			.filter(Boolean)
+			.join(', ');
 	}
 
 	static override styles = [
@@ -496,6 +493,17 @@ export class UmbContentTypeDesignEditorPropertyElement extends UmbLitElement {
 				display: flex;
 				flex-flow: wrap;
 				gap: var(--uui-size-space-2);
+			}
+
+			.types .shared {
+				background-color: var(--crombolo-tag-shared, var(--uui-color-surface-alt));
+				color: var(--crombolo-tag-shared-text, var(--uui-color-text));
+				--uui-tag-border-color: var(--crombolo-tag-line, transparent);
+			}
+			.types .varies {
+				background-color: var(--crombolo-tag-varies, var(--uui-color-surface-alt));
+				color: var(--crombolo-tag-varies-text, var(--uui-color-text));
+				--uui-tag-border-color: var(--crombolo-tag-line, transparent);
 			}
 
 			#editor uui-action-bar {

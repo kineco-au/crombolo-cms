@@ -1989,6 +1989,7 @@ export default {
 		cultureVariantHeading: 'Allow vary by culture',
 		segmentVariantHeading: 'Allow segmentation',
 		cultureInvariantLabel: 'Shared across cultures',
+		variesByLanguage: 'Varies by language',
 		segmentInvariantLabel: 'Shared across segments',
 		cultureAndVariantInvariantLabel: 'Shared across cultures and segments',
 		cultureVariantLabel: 'Vary by culture',

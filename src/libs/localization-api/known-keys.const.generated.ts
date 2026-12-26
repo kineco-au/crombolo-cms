@@ -733,6 +733,7 @@ export const KNOWN_LOCALIZATION_KEYS: readonly UmbKnownLocalizationKey[] = [
 	'contentTypeEditor_usingThisMember',
 	'contentTypeEditor_variantsDescription',
 	'contentTypeEditor_variantsHeading',
+	'contentTypeEditor_variesByLanguage',
 	'contentTypeEditor_yesDelete',
 	'create_chooseNode',
 	'create_composition',

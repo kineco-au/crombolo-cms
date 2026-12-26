@@ -550,15 +550,14 @@ export class UmbPropertyElement extends UmbLitElement {
 			}
 
 			#variant-info {
-				opacity: 0;
-				transition: opacity 90ms;
 				margin-top: var(--uui-size-space-2);
 				margin-left: calc(var(--uui-size-space-1) * -1);
 			}
 
-			#layout:focus-within #variant-info,
-			#layout:hover #variant-info {
-				opacity: 1;
+			#variant-info uui-tag {
+				background-color: var(--crombolo-tag-shared, var(--uui-color-surface-alt));
+				color: var(--crombolo-tag-shared-text, var(--uui-color-text));
+				--uui-tag-border-color: var(--crombolo-tag-line, transparent);
 			}
 
 			#editor {

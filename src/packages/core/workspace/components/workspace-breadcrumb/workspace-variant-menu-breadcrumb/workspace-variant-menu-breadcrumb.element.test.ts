@@ -71,6 +71,8 @@ class UmbTestVariantWorkspaceContext {
 	#host: UmbControllerHost;
 	#unique: string | null = null;
 	#name = new UmbStringState('');
+	#variantOptions = new UmbArrayState<any>([], (x) => x.culture);
+	readonly variantOptions = this.#variantOptions.asObservable();
 	#activeVariantInfo = new UmbObjectState<{ culture: string | null; segment: string | null } | undefined>(undefined);
 	readonly splitView = { firstActiveVariantInfo: this.#activeVariantInfo.asObservable() };
 
@@ -88,6 +90,16 @@ class UmbTestVariantWorkspaceContext {
 
 	setUnique(unique: string | null) {
 		this.#unique = unique;
+	}
+
+	setNames(names: Record<string, string | undefined>) {
+		this.#variantOptions.setValue(
+			Object.entries(names).map(([culture, name]) => ({
+				culture,
+				segment: null,
+				variant: name === undefined ? undefined : { name },
+			})),
+		);
 	}
 
 	setActiveVariant(culture: string | null, segment: string | null = null) {
@@ -177,7 +189,9 @@ describe('UmbWorkspaceVariantMenuBreadcrumbElement', () => {
 			);
 		}
 
-		element = document.createElement('umb-workspace-variant-menu-breadcrumb') as UmbWorkspaceVariantMenuBreadcrumbElement;
+		element = document.createElement(
+			'umb-workspace-variant-menu-breadcrumb',
+		) as UmbWorkspaceVariantMenuBreadcrumbElement;
 		host.appendChild(element);
 
 		await waitUntil(() => !!element.shadowRoot?.querySelector('uui-breadcrumbs'));
@@ -313,6 +327,29 @@ describe('UmbWorkspaceVariantMenuBreadcrumbElement', () => {
 
 			variantWorkspace.setName('Renamed Item');
 			await waitUntil(() => getLastItem()?.textContent?.trim() === 'Renamed Item');
+		});
+
+		it('renders the last segment by the default name, parenthesized, where the item has none in the language', async () => {
+			variantWorkspace.setActiveVariant('da');
+			variantWorkspace.setName('');
+			variantWorkspace.setNames({ zz: 'Decoy', fr: 'Item FR', da: undefined });
+			menuStructureContext.setStructure([]);
+			await render({ variantWorkspace });
+
+			expect(getLastItem()?.textContent?.trim()).to.equal('(Item FR)');
+
+			variantWorkspace.setName('Item DA');
+			await waitUntil(() => getLastItem()?.textContent?.trim() === 'Item DA');
+		});
+
+		it('renders no last segment for an item with no name at all', async () => {
+			variantWorkspace.setActiveVariant('da');
+			variantWorkspace.setName('');
+			variantWorkspace.setNames({ da: undefined });
+			menuStructureContext.setStructure([]);
+			await render({ variantWorkspace });
+
+			expect(getLastItem()?.textContent?.trim()).to.equal('');
 		});
 
 		it('excludes the current item from the ancestor list', async () => {

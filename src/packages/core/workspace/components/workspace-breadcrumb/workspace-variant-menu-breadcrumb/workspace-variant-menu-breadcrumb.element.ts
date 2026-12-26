@@ -13,6 +13,7 @@ import type { UmbVariantStructureItemModel } from '@umbraco-cms/backoffice/menu'
 const observeDefaultLanguageSymbol = Symbol();
 const observeCurrentLanguageSymbol = Symbol();
 const observeWorkspaceActiveVariantSymbol = Symbol();
+const observeWorkspaceOwnNamesSymbol = Symbol();
 // Shared by the variant and named-detail name observers below - registering a second controller under the same
 // alias destroys the first, so this only works because a context can never satisfy both of their discriminators.
 const observeWorkspaceNameSymbol = Symbol();
@@ -21,6 +22,10 @@ const observeWorkspaceNameSymbol = Symbol();
 export class UmbWorkspaceVariantMenuBreadcrumbElement extends UmbLitElement {
 	@state()
 	private _name: string = '';
+
+	/** The open item's own names, for a language it has none in. */
+	@state()
+	private _ownNames: UmbVariantStructureItemModel['variants'] = [];
 
 	@state()
 	private _structure: Array<UmbVariantStructureItemModel> = [];
@@ -64,6 +69,7 @@ export class UmbWorkspaceVariantMenuBreadcrumbElement extends UmbLitElement {
 			if (!instance) return;
 			this.#variantWorkspaceContext = instance;
 			this.#observeWorkspaceActiveVariant();
+			this.#observeOwnNames();
 			this.#observeStructure();
 		});
 
@@ -103,6 +109,18 @@ export class UmbWorkspaceVariantMenuBreadcrumbElement extends UmbLitElement {
 				this.#observeActiveVariantName();
 			},
 			observeWorkspaceActiveVariantSymbol,
+		);
+	}
+
+	#observeOwnNames() {
+		this.observe(
+			this.#variantWorkspaceContext?.variantOptions,
+			(options) => {
+				this._ownNames = (options ?? [])
+					.filter((option) => option.segment === null && option.variant?.name?.trim())
+					.map((option) => ({ name: option.variant!.name, culture: option.culture }));
+			},
+			observeWorkspaceOwnNamesSymbol,
 		);
 	}
 
@@ -159,6 +177,12 @@ export class UmbWorkspaceVariantMenuBreadcrumbElement extends UmbLitElement {
 		return lastResort ? `(${lastResort})` : '(#general_unknown)';
 	}
 
+	/** The open item's name; in a language it has none in, the one it has, in parentheses, as in the tree. */
+	#getOwnName() {
+		if (this._name.trim() || this._ownNames.length === 0) return this._name;
+		return this.#getItemVariantName({ variants: this._ownNames } as UmbVariantStructureItemModel);
+	}
+
 	#getHref(structureItem: UmbVariantStructureItemModel) {
 		return this.#menuStructureContext?.getItemHref(structureItem);
 	}
@@ -172,7 +196,7 @@ export class UmbWorkspaceVariantMenuBreadcrumbElement extends UmbLitElement {
 							>${this.localize.string(this.#getItemVariantName(structureItem))}</uui-breadcrumb-item
 						>`,
 				)}
-				<uui-breadcrumb-item last-item>${this._name}</uui-breadcrumb-item>
+				<uui-breadcrumb-item last-item>${this.#getOwnName()}</uui-breadcrumb-item>
 			</uui-breadcrumbs>
 		`;
 	}
