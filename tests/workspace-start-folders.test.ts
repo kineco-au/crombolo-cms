@@ -137,6 +137,41 @@ describe(`a start folder in a workspace (${dialectUnderTest})`, () => {
     expect(await s.status(who, 'GET', `${V1}/document/${key}`)).toBe(200)
   }, 60_000)
 
+  for (const kind of ['document', 'element', 'media'] as const)
+    test(`${kind}: theirs is moved, binned and deleted there, and never into or out of what is outside`, async () => {
+      const s = await site()
+      const inside = await s.folder(kind, 'Inside')
+      const outside = await s.folder(kind, 'Outside')
+      const sale = await s.workspace('Sale')
+      const who = await s.person('limited', [sale], s.startingAt(kind, inside))
+      const nested = kind !== 'element'
+      const theirs = nested ? await s.make(kind, 'Their folder', outside, sale) : outside
+      const others = await s.make(kind, 'Theirs', theirs, sale)
+      const ours = nested ? await s.make(kind, 'Our folder', inside, sale) : inside
+      const [one, two, three] = [
+        await s.make(kind, 'One', inside, sale),
+        await s.make(kind, 'Two', ours, sale),
+        await s.make(kind, 'Three', ours, sale),
+      ]
+      const at = (key: string, act = '') => `${V1}/${kind}/${key}${act}`
+      const to = (id: string | null) => ({ target: id ? { id } : null })
+      for (const target of [theirs, outside, null])
+        expect(await s.status(who, 'PUT', at(one, '/move'), to(target), sale)).toBe(403)
+      expect(await s.status(who, 'PUT', at(others, '/move'), to(ours), sale)).toBe(403)
+      expect(await s.status(who, 'PUT', at(others, '/move-to-recycle-bin'), {}, sale)).toBe(403)
+      expect(await s.status(who, 'DELETE', at(others), undefined, sale)).toBe(403)
+      if (nested) {
+        const sorting = { parent: { id: theirs }, sorting: [{ id: others, sortOrder: 0 }] }
+        expect(await s.status(who, 'PUT', `${V1}/${kind}/sort`, sorting, sale)).toBe(403)
+      }
+      expect(await s.nameOf(kind, others, sale)).toBe('Theirs')
+      expect(await s.status(who, 'PUT', at(one, '/move'), to(ours), sale)).toBe(200)
+      expect(await s.status(who, 'PUT', at(two, '/move-to-recycle-bin'), {}, sale)).toBe(200)
+      expect(await s.status(who, 'DELETE', at(three), undefined, sale)).toBe(200)
+      for (const key of [two, three]) expect(await s.nameOf(kind, key, sale)).toBe(404)
+      expect(await s.nameOf(kind, one, sale)).toBe('One')
+    }, 60_000)
+
   test('publishing carries nothing taken from outside', async () => {
     const s = await workspaceSite()
     const inside = await s.folder('element', 'Inside')

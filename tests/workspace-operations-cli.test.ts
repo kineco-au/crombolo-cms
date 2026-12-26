@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { commandBeside } from './support/command.ts'
 import { ADMIN, BACKOFFICE } from './support/harness.ts'
 import { cli, keepSignIn, localSite, sessionFor } from './support/local-site.ts'
+import { pictureOf } from './support/workspace-content-tries.ts'
 import {
   type ContentKind,
   type OperationsSite,
@@ -192,6 +193,30 @@ for (const [where, start] of [
         expect((await t.one(key))?.parent).not.toBeNull()
       }, 60_000)
 
+      test(`a second update keeps what the first changed, on ${origin}`, async () => {
+        const library = await two('element')
+        const { s, here } = library
+        const promo = await s.item('element', origin, here)
+        const at = async () => `library:/${(await library.one(promo, here))?.name}`
+        await library.command('content', 'update', await at(), '--set', 'title=First')
+        const name = s.fresh('Second')
+        await library.command('content', 'update', await at(), '--name', name)
+        expect(await library.one(promo, here)).toMatchObject({ name, title: 'First' })
+
+        // `media update` takes no `--workspace` with `--profile`, saying so.
+        if (start === hosted) return
+        const media = await two('media')
+        const { key: image } = await pictureOf(s, origin, media.here)
+        await media.command('media', 'update', image, '--alt', 'A red door')
+        await media.command('media', 'update', image, '--name', name)
+        expect(await media.one(image, media.here)).toMatchObject({ name })
+        const { values } = await s.read<{ values: Array<{ value: unknown }> }>(
+          `/media/${image}`,
+          media.here,
+        )
+        expect(values.map((v) => v.value)).toContain('A red door')
+      }, 60_000)
+
       // Both refuse `--workspace` with `--profile`, saying so (below).
       if (start === hosted) continue
       test(`content rollback, on ${origin}`, async () => {
@@ -236,6 +261,7 @@ for (const [where, start] of [
         for (const args of [
           ['content', 'rollback', page, 'previous'],
           ['media', 'folder', 'new', '/New'],
+          ['media', 'update', page, '--name', 'New'],
         ]) {
           const done = await way.run([...args, '--workspace', here])
           expect(done.code).toBe(2)

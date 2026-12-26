@@ -44,7 +44,7 @@ const MEDIA: TypeKind = {
   element: false,
 }
 
-const property = (alias: string, name: string, dataType = TEXTSTRING) => ({
+export const property = (alias: string, name: string, dataType = TEXTSTRING) => ({
   id: crypto.randomUUID(),
   container: null,
   sortOrder: 0,
@@ -423,7 +423,7 @@ const library: Try = {
   },
 }
 
-async function makeData(s: OperationsSite, workspace?: string, name = s.fresh('Data')) {
+export async function makeData(s: OperationsSite, workspace?: string, name = s.fresh('Data')) {
   return s.keyOf(
     await s.ok(
       'POST',

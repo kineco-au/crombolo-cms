@@ -1257,15 +1257,11 @@ export function createWorkspaceSchema(
         refusals.push(
           `The definition ${shown(key)} is being changed in another workspace, so it cannot be removed until that work is published or discarded.`,
         )
-    const middleware = await mergedMiddleware(handle, workspaceId, writes, components.middleware)
     const leaving = await leavingWith(handle, workspaceId)
     for (const found of costed)
       if (found.kind === 'type-retired' && found.type) {
         const names = await itemsOfType(handle, found.type, leaving)
         if (names.length > 0) refusals.push(typeKept(found.type, names))
-      } else if (found.kind === 'data-type-removed') {
-        const kept = await dataTypeKept(handle, found.subject, middleware.workspace)
-        if (kept) refusals.push(kept)
       }
     if (definitions.length > 0 && conflicts.length === 0 && !languagesOut?.refusals.length)
       refusals.push(
@@ -1283,7 +1279,7 @@ export function createWorkspaceSchema(
       conflicts,
       problems: components.problems,
       routes: components.routes,
-      ...middleware,
+      ...(await mergedMiddleware(handle, workspaceId, writes, components.middleware)),
       refusals,
       change,
       items: costed,
@@ -1381,10 +1377,6 @@ export function createWorkspaceSchema(
     const dataTypesGone = [...described.values()]
       .flat()
       .flatMap((item) => (item.kind === 'data-type-removed' ? [item.subject] : []))
-    for (const alias of dataTypesGone) {
-      const kept = await dataTypeKept(tx, alias, plan.workspace)
-      if (kept) throw new FileMergeRefused(kept)
-    }
     const definitions = definitionWrites(plan.writes)
     // Story 900: the languages it adds, which undoing it takes out again.
     if (plan.writes[WORKSPACE_LANGUAGES]) {
@@ -2083,15 +2075,6 @@ export { FileMergeRefused }
 
 const typeKept = (type: string, names: readonly string[]) =>
   `The type "${type}" is removed, but ${names.length} item(s) are made of it: ${shownNames(names)}. Change or delete them first, or keep the type.`
-
-/** Why a data type cannot go: a type of another open workspace uses it, as a Main delete is refused. */
-async function dataTypeKept(db: Db, alias: string, workspace?: string) {
-  const dataTypes = new DataTypeRepository(db)
-  const found = await dataTypes.byAlias(alias)
-  return found && (await dataTypes.usedInWorkspace(found.key, workspace))
-    ? `The data type "${found.name}" is removed, but a type being changed in another workspace uses it, so it cannot be removed until that work is published or discarded.`
-    : undefined
-}
 
 /** The definitions among a merge's writes: `schema/`, and the types' files in `components/`. */
 const definitionWrites = (writes: Record<string, string | null>) =>

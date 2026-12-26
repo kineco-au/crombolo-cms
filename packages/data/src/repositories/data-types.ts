@@ -413,14 +413,12 @@ export class DataTypeRepository {
               contentType: { key: type.key, alias: type.alias, name: type.name, icon: type.icon },
             })),
         )
-    return (await this.#referring(key)).filter((use) => use.workspace === null)
+    return (await this.#referring(key)).filter((use) => !use.inWorkspace)
   }
 
-  /** Whether a type of an open workspace uses it, which keeps it in Main; `besides` one of them. */
-  async usedInWorkspace(key: string, besides?: string): Promise<boolean> {
-    return (await this.#referring(key)).some(
-      (use) => use.workspace !== null && use.workspace !== besides?.toLowerCase(),
-    )
+  /** Whether a type of an open workspace names Main's own, which keeps it in Main. */
+  async usedInWorkspace(key: string): Promise<boolean> {
+    return (await this.#referring(key)).some((use) => use.inWorkspace)
   }
 
   async #referring(key: string) {
@@ -430,7 +428,6 @@ export class DataTypeRepository {
       .selectFrom('property_type as p')
       .innerJoin('content_type as ct', 'ct.node_id', 'p.content_type_id')
       .innerJoin('node as ctn', 'ctn.id', 'ct.node_id')
-      .leftJoin('workspace as w', 'w.id', 'ct.workspace_id')
       .select([
         'p.unique_id',
         'p.alias',
@@ -439,7 +436,7 @@ export class DataTypeRepository {
         'ct.alias as type_alias',
         'ctn.text as type_name',
         'ct.icon',
-        'w.key as workspace_key',
+        'ct.workspace_id',
       ])
       .where('p.data_type_id', '=', node.id)
       .where('p.retired_at', 'is', null)
@@ -448,7 +445,7 @@ export class DataTypeRepository {
       .orderBy('p.sort_order')
       .execute()
     return rows.map((row) => ({
-      workspace: row.workspace_key === null ? null : String(row.workspace_key).toLowerCase(),
+      inWorkspace: row.workspace_id !== null,
       propertyKey: normaliseUuid(String(row.unique_id)),
       alias: String(row.alias),
       name: String(row.name),

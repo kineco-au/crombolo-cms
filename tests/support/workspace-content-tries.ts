@@ -624,7 +624,7 @@ async function image(s: OperationsSite, parent: string | null, workspace?: strin
   expect(existsSync(file)).toBe(true)
   return { key, src, file }
 }
-const pictureOf = async (s: OperationsSite, origin: Origin, workspace: string) => {
+export const pictureOf = async (s: OperationsSite, origin: Origin, workspace: string) => {
   const one = await image(s, null, origin === 'made' ? workspace : undefined)
   if (origin !== 'changed') return one
   const now = await s.read(`/media/${one.key}`, workspace)

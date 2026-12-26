@@ -3,6 +3,7 @@
  * is as it was, the workspace is kept and the reason is said.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { makeData, makeType, PAGE, property } from './support/workspace-definition-tries.ts'
 import { type OperationsSite, operationsSite, WORKSPACES } from './support/workspace-operations.ts'
 
 let s: OperationsSite
@@ -80,4 +81,18 @@ describe('a publish stops where Main refuses', () => {
       await refused(here, 'or beneath it there')
     })
   }
+})
+
+describe('a data type a workspace removes', () => {
+  test('goes from Main as a delete there, and a type of another that uses it is refused by name', async () => {
+    const key = await makeData(s, undefined, s.fresh('Data'))
+    const { name } = await s.read<{ name: string }>(`/data-type/${key}`)
+    const alias = name.toLowerCase().replaceAll(' ', '')
+    const [here, other] = [await s.opened(), await s.opened()]
+    await makeType(s, PAGE, other, { properties: [property('words', 'Words', key)] })
+    await s.ok('DELETE', `/data-type/${key}`, undefined, here)
+    await s.publish(here, [`data-type-removed:${alias}`])
+    expect(await s.status(`/data-type/${key}`)).toBe(404)
+    await refused(other, `imports ../data-types/${alias}.type.ts, which this site does not have`)
+  })
 })
