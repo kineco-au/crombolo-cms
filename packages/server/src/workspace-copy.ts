@@ -387,19 +387,22 @@ export function createWorkspaceCopy(
     return false
   }
 
-  /** The pages `workspace` made that are of the type a file defines, by name. */
-  async function pagesOfType(workspace: Workspace, key: string): Promise<string[]> {
+  /** The pages `workspace` made that are of the type a file defines. */
+  async function pagesOfType(
+    workspace: Workspace,
+    key: string,
+  ): Promise<Array<{ id: number; name: string }>> {
     const alias = /([^/]+)\.type\.ts$/.exec(key)?.[1]
     if (!alias) return []
     const rows = await db.q
       .selectFrom('content as c')
       .innerJoin('content_type as t', 't.node_id', 'c.content_type_id')
       .innerJoin('node as n', 'n.id', 'c.node_id')
-      .select('n.text')
+      .select(['n.id', 'n.text'])
       .where('t.workspace_id', '=', workspace.id)
       .where('t.alias', '=', alias)
       .execute()
-    return rows.map((row) => String(row.text ?? ''))
+    return rows.map((row) => ({ id: Number(row.id), name: String(row.text ?? '') }))
   }
 
   /** Whether a page `workspace` made has pages below it there. */

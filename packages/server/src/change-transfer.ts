@@ -134,6 +134,7 @@ import { logger } from './logging.ts'
 import type { MediaFileStore } from './media-files.ts'
 import { groupLackingAt, groupsNotLookedUp, openPageSaid } from './members-remote.ts'
 import type { WorkspaceMerging } from './node-operations.ts'
+import { problemsTold } from './openable.ts'
 import { type FilesHeld, filesHeld, openStaged, sweepStaged } from './staged-media.ts'
 import {
   IMPORT_SOURCE,
@@ -1991,12 +1992,13 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
             change: change.key,
             problems: error.message,
           })
+          const problems = await problemsTold(db, principal, error, workspace.id)
           await undo()
           return {
             workspace: undefined,
             skipped,
             refused: true,
-            conflicts: error.problems.map((p) => ({
+            conflicts: problems.map((p) => ({
               change: change.key,
               item: p.file,
               says: p.path ? `${p.path}: ${p.message}` : p.message,

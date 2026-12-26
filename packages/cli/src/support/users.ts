@@ -569,6 +569,11 @@ export const pageAccessFields = [
     description: 'the pages below with permissions of their own, which they keep',
     items: { type: 'object', fields: pagePlaceFields },
   },
+  {
+    name: 'hidden',
+    type: 'number',
+    description: 'how many more of those there are that you may not open',
+  },
 ] as const
 
 export const pageAccessChangedFields = [
@@ -587,7 +592,7 @@ const listed = (permissions: readonly string[]) => permissions.join(', ') || 'no
 
 /** What a group may do on a page, where that is set, and the pages below that differ. */
 export function describePageAccess(access: GroupPageAccess): string[] {
-  const { group, page, rule, setOn, permissions, elsewhere, below } = access
+  const { group, page, rule, setOn, permissions, elsewhere, below, hidden = 0 } = access
   const from =
     rule === 'own'
       ? 'set on this page, for it and those below'
@@ -600,6 +605,11 @@ export function describePageAccess(access: GroupPageAccess): string[] {
     `             ${from}`,
     ...(rule === 'none' ? [] : [`  elsewhere  ${listed(elsewhere)}`]),
     ...below.map((p) => `  except     ${p.path}, which has permissions of its own`),
+    ...(hidden === 0
+      ? []
+      : [
+          `  except     ${hidden === 1 ? '1 page you may not open, which has permissions of its own' : `${hidden} pages you may not open, which have permissions of their own`}`,
+        ]),
   ]
 }
 

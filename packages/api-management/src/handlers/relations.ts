@@ -38,7 +38,7 @@ export function registerRelationHandlers(router: ManagementApiRouter, port: Rela
   router.handle('GetRelationByRelationTypeId', async (ctx) => {
     const page = parseSkipTake(ctx.url.searchParams)
     if (!page.ok) return problemResponse(invalidSkipTake())
-    const result = await port.relations(String(ctx.params.id), page.value)
+    const result = await port.relations(String(ctx.params.id), page.value, ctx.principal)
     return result ? Response.json(paged(result.items, result.total)) : missing()
   })
 }

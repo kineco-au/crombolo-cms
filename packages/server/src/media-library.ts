@@ -55,7 +55,6 @@ import {
   type NodeRow,
   nodePlaces,
   ReferenceRepository,
-  type ReferencingNode,
   ruleOf,
   SETTINGS_MEDIA_ACCESS_FILE,
   WorkspaceFileRepository,
@@ -65,6 +64,7 @@ import { createMediaPort } from './adapters/media.ts'
 import { opensEverything, reachOf, resolveWithin } from './content-commands/reach.ts'
 import { type KeyedItem, readKeyedLines, writeKeyedLines } from './keyed-lines.ts'
 import type { MediaFileStore } from './media-files.ts'
+import { type ItemKind, kindOfItem, openable } from './openable.ts'
 import { FILE_PROPERTIES } from './seed/media-files.ts'
 import { schemaLookup, siteValueRefs, typedValue, valueWriter } from './seed/values.ts'
 import { recordSettingsEdit, settingsPlace } from './settings-edits.ts'
@@ -365,7 +365,7 @@ export async function findMedia(db: Db, actor: Actor, query: MediaQuery & { name
 export interface Reference {
   key: string
   name: string
-  kind: 'page' | 'media' | 'library' | 'member' | 'other'
+  kind: ItemKind
   path: string | null
   type: string | null
 }
@@ -376,52 +376,6 @@ export interface ReferencePage {
   /** How many of them the person asking may not open; absent from an older site. */
   hidden?: number
   items: Reference[]
-}
-
-const KINDS: Record<string, Reference['kind']> = {
-  [ObjectTypes.Document]: 'page',
-  [ObjectTypes.WorkspaceDocument]: 'page',
-  [ObjectTypes.Media]: 'media',
-  [ObjectTypes.WorkspaceMedia]: 'media',
-  [ObjectTypes.Element]: 'library',
-  [ObjectTypes.WorkspaceElement]: 'library',
-  [ObjectTypes.Member]: 'member',
-}
-
-const REFERENCE_SECTIONS: Partial<Record<Reference['kind'], Parameters<typeof hasSection>[1]>> = {
-  page: 'pages',
-  media: 'media',
-  library: 'library',
-  member: 'members',
-}
-
-/** Of these nodes, the ids of those a person may open, each where the workspace has it, or its own where it is one's. */
-export async function openableNodes(
-  db: Db,
-  person: Principal,
-  nodes: readonly NodeRow[],
-  workspace?: number,
-): Promise<ReadonlySet<number>> {
-  const theirs = nodes.filter((node) => {
-    const section = REFERENCE_SECTIONS[KINDS[node.objectType ?? ''] ?? 'other']
-    return !section || hasSection(person, section)
-  })
-  const out = new Set<number>()
-  for (const [place, some] of Map.groupBy(theirs, (node) => node.workspaceId ?? workspace))
-    for (const id of await reachOf(db, person, place).among(some)) out.add(id)
-  return out
-}
-
-/** Those of the items found that a person may open. */
-export async function openable(
-  db: Db,
-  person: Principal,
-  found: readonly ReferencingNode[],
-  workspace?: number,
-): Promise<ReferencingNode[]> {
-  const rows = await new NodeRepository(db).byIds(found.map((ref) => ref.id))
-  const theirs = await openableNodes(db, person, rows, workspace)
-  return found.filter((ref) => theirs.has(ref.id))
 }
 
 /**
@@ -446,7 +400,7 @@ export async function referencesTo(
     : await references.referencedBy(key, skip, take)
   const items: Reference[] = []
   for (const ref of found.items) {
-    const kind = (ref.objectType && KINDS[ref.objectType]) || 'other'
+    const kind = kindOfItem(ref.objectType)
     const named =
       kind === 'page'
         ? await namedPath(db, ref.key, 'content')
@@ -858,14 +812,18 @@ export async function makeFolders(
   const folderTypes = await createMediaPort(db).folderTypes()
   const folderType = folderTypes.find((t) => t.name === 'Folder') ?? folderTypes[0]
   const withFile = await fileTypeIds(db)
+  const reach = reachOf(db, mediaPrincipal(actor), workspace?.id)
   const made: string[] = []
   let parent: NodeRow | undefined
   for (const [index, name] of names.entries()) {
     const shown = `/${names.slice(0, index + 1).join('/')}`
     const at = parent?.id ?? SystemNodes.Root
-    const there = workspace
+    const named = workspace
       ? await nodes.childrenCalled(at, [ObjectTypes.Media], name, workspace.id)
       : await nodes.childrenNamed(at, [ObjectTypes.Media], name)
+    // What they may not be told of is as if it were not there: making one there is refused.
+    const there: NodeRow[] = []
+    for (const row of named) if (await reach.names(row)) there.push(row)
     if (there.length > 1)
       throw new MediaLibraryError('refused', `More than one item is named ${shown}.`)
     const found = there[0]

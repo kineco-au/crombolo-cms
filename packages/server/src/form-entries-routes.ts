@@ -284,7 +284,7 @@ export function createFormEntryRoutes(options: FormEntryRoutesOptions) {
   }
 
   /** Every form's entries as the Inbox narrows them (story 632), and how many unnarrowed. */
-  async function held(url: URL, access: EntryAccess): Promise<Response> {
+  async function held(url: URL, principal: Principal, access: EntryAccess): Promise<Response> {
     const asked = entryFiltersOf(url.searchParams)
     if (!asked) return said(400, 'There is no such choice of entries.')
     const skip = number(url.searchParams.get('skip'), 0)
@@ -298,7 +298,7 @@ export function createFormEntryRoutes(options: FormEntryRoutesOptions) {
         total: page.total,
         count: all.total,
         languages: asked.form ? await entries().languages(asked.form) : [],
-        pages: asked.form ? await entryPages(db, asked.form) : [],
+        pages: asked.form ? await entryPages(db, asked.form, principal) : [],
         ...(asked.form ? { columns: await columnsOf(known, asked.form, page.items) } : {}),
         items: await listedEntries(page.items, known, options.decisions),
       },
@@ -427,8 +427,8 @@ export function createFormEntryRoutes(options: FormEntryRoutesOptions) {
       if (!reading(request)) return readOnly()
       return part === 'csv' ? csv(form as string, access) : undefined
     }),
-    any('entries', 'allowed', ({ request, url, access }) =>
-      reading(request) ? held(url, access) : readOnly(),
+    any('entries', 'allowed', ({ request, url, principal, access }) =>
+      reading(request) ? held(url, principal, access) : readOnly(),
     ),
     any('entries/:id/state', 'allowed', ({ request, principal, access }, { id }) => {
       if (request.method !== 'POST') return said(405, 'Post the state.')
@@ -455,7 +455,7 @@ export function createFormEntryRoutes(options: FormEntryRoutesOptions) {
               access,
               options.decisions,
             )),
-            sentFrom: await entryPlace(db, entry),
+            sentFrom: await entryPlace(db, entry, principal),
           },
           { headers: NO_STORE },
         )

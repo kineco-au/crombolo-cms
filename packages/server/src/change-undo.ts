@@ -41,6 +41,7 @@ import { checkRevert } from '@crombolo/transfer'
 import { languagesIn, WORKSPACE_LANGUAGES } from './adapters/workspace-languages-read.ts'
 import { areaOfFile } from './change-areas.ts'
 import { DefinitionsRefused, isDefinitionKey } from './definition-tree.ts'
+import { problemsTold } from './openable.ts'
 import { languagesPutBack } from './workspace-language-removal.ts'
 import { shownPath } from './workspace-marks.ts'
 import { coverageOf, type WorkspaceCoverage } from './workspace-requests.ts'
@@ -943,10 +944,14 @@ export async function undoInWorkspace(
     for (const { parentKey, before } of undo.orders) await sortBack(own, parentKey, before)
     return { key: opened.key, name: opened.name, notBack }
   } catch (error) {
+    const problems =
+      error instanceof DefinitionsRefused
+        ? await problemsTold(db, principal, error, opened.id)
+        : undefined
     await store.discard(opened.id)
     await workspaces.discard(opened.id, principal.id, { quiet: true })
-    if (error instanceof DefinitionsRefused || error instanceof InvalidParentError)
-      throw new UndoRefused(error.message)
+    if (problems) throw new UndoRefused(new DefinitionsRefused(problems).message)
+    if (error instanceof InvalidParentError) throw new UndoRefused(error.message)
     throw error
   }
 }

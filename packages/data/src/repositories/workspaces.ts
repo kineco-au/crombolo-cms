@@ -561,17 +561,18 @@ export class WorkspaceRepository {
    */
   async typesUsedElsewhere(
     id: number,
-  ): Promise<Array<{ name: string; type: string; workspace: string | null }>> {
+  ): Promise<Array<{ id: number; name: string; type: string; workspace: string | null }>> {
     const rows = await this.#db.q
       .selectFrom('content as c')
       .innerJoin('content_type as t', 't.node_id', 'c.content_type_id')
       .innerJoin('node as n', 'n.id', 'c.node_id')
       .leftJoin('workspace as w', 'w.id', 'n.workspace_id')
-      .select(['n.text', 't.alias', 'w.name'])
+      .select(['n.id', 'n.text', 't.alias', 'w.name'])
       .where('t.workspace_id', '=', id)
       .where((eb) => eb.or([eb('n.workspace_id', 'is', null), eb('n.workspace_id', '!=', id)]))
       .execute()
     return rows.map((row) => ({
+      id: Number(row.id),
       name: String(row.text ?? ''),
       type: String(row.alias),
       workspace: row.name === null || row.name === undefined ? null : String(row.name),

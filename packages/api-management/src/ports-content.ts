@@ -615,8 +615,12 @@ export interface RelationTypeView {
 /** Umbraco's relation types, read-only, with relations derived for each (story 046). */
 export interface RelationPort {
   types(): readonly RelationTypeView[]
-  /** Undefined when there is no such type. */
-  relations(typeKey: string, paging: SkipTake): Promise<Page<unknown> | undefined>
+  /** Undefined when there is no such type. What `person` may not open is not named. */
+  relations(
+    typeKey: string,
+    paging: SkipTake,
+    person?: Principal,
+  ): Promise<Page<unknown> | undefined>
 }
 
 /** One redirect as the dashboard and the Info tab read it. */

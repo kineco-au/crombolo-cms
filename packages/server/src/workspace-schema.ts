@@ -787,7 +787,8 @@ export function createWorkspaceSchema(
     const repo = new ContentTypeRepository(handle)
     const names: string[] = []
     for (const type of types)
-      names.push(...(await repo.itemsStaying(String(type.unique_id), leaving)))
+      for (const { name } of await repo.itemsStaying(String(type.unique_id), leaving))
+        names.push(name)
     return names
   }
 

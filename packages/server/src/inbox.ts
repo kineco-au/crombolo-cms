@@ -567,7 +567,7 @@ export function createInbox({
       for (const each of found.slice(query.skip, limit)) items.push(await each.item())
       const form = may.entry && query.kind === 'entry' ? query.form : undefined
       const languages = form ? await new FormEntryRepository(db).languages(form) : []
-      const pages = form ? await entryPages(db, form) : []
+      const pages = form ? await entryPages(db, form, principal) : []
       return { total, counts, languages, pages, ...(columns ? { columns } : {}), items }
     },
 

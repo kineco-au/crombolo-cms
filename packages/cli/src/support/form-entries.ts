@@ -23,7 +23,13 @@ export interface ShownEntry {
   state: string
   culture: string | null
   /** Where it was sent from; only in one read in full. */
-  sentFrom?: { kind: 'page' | 'library'; key: string; name: string | null } | null
+  sentFrom?: {
+    kind: 'page' | 'library'
+    key: string
+    name: string | null
+    /** Its name stands in for one you may not open. */
+    hidden?: true
+  } | null
   spam: boolean
   /** What was to happen once it was decided has failed; why, for someone who may review it. */
   failed?: { reason?: string }

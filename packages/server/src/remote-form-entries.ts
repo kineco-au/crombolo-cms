@@ -221,12 +221,17 @@ export function createFormEntryRoutes(options: FormEntryRouteOptions) {
     })
   }
 
-  async function one(known: EntryForms, id: string, access: EntryAccess): Promise<Response> {
+  async function one(
+    known: EntryForms,
+    id: string,
+    principal: Principal,
+    access: EntryAccess,
+  ): Promise<Response> {
     const entry = await repo().byId(id)
     return entry
       ? Response.json({
           ...(await openedEntry(entry, known.of(entry), access, options.decisions)),
-          sentFrom: await entryPlace(db, entry),
+          sentFrom: await entryPlace(db, entry, principal),
         })
       : problem(404, { code: 'not-found', title: `There is no entry ${id}` })
   }
@@ -499,7 +504,9 @@ export function createFormEntryRoutes(options: FormEntryRouteOptions) {
     ),
     read(
       'form-entries/entry/:id',
-      reading(async (_context, access, id) => one(await options.entryForms(), id, access)),
+      reading(async ({ principal }, access, id) =>
+        one(await options.entryForms(), id, principal, access),
+      ),
     ),
     any('form-entries/:named', 'allowed', (context, { named }) => answer(context, named)),
     any('form-entries/:named/csv', 'allowed', (context, { named }) => answer(context, named, true)),

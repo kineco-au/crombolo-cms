@@ -53,7 +53,7 @@ export default class EntriesShow extends BaseCommand {
           entry.createDate.slice(0, 16).replace('T', ' '),
           entry.culture,
           entry.sentFrom &&
-            `from ${entry.sentFrom.name ?? `a deleted ${KINDS[entry.sentFrom.kind]}`}`,
+            `from ${entry.sentFrom.hidden ? `a ${KINDS[entry.sentFrom.kind]} you may not open` : (entry.sentFrom.name ?? `a deleted ${KINDS[entry.sentFrom.kind]}`)}`,
         ]
           .filter(Boolean)
           .join(', ')}`,

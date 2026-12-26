@@ -3,11 +3,12 @@
  * elsewhere (story 166): the same for the command line and the remote protocol, saved through the
  * group screen's own save. docs/permissions.md, "On one page".
  */
-import type {
-  HandoverAsked,
-  Principal,
-  UserGroupInput,
-  UserGroupStatus,
+import {
+  type HandoverAsked,
+  type Principal,
+  type UserGroupInput,
+  type UserGroupStatus,
+  withheldId,
 } from '@crombolo/api-management/domain'
 import {
   DocumentPermissions,
@@ -17,9 +18,10 @@ import {
   permissionName,
   permissionVerb,
 } from '@crombolo/core'
-import { type Db, describeRefFailure, type UserGroupRecord } from '@crombolo/data'
+import { type Db, describeRefFailure, NodeRepository, type UserGroupRecord } from '@crombolo/data'
 import { createNodeLookup } from './access.ts'
-import { resolveWithin } from './content-commands/reach.ts'
+import { reachOf, resolveWithin } from './content-commands/reach.ts'
+import { HIDDEN_PAGE, openableNodes } from './openable.ts'
 import {
   check,
   groupInput,
@@ -49,7 +51,7 @@ export interface GroupPageAccess {
   page: PagePlace
   /** Where what it may do here is set: on the page, on one above it, or nowhere. */
   rule: 'own' | 'ancestor' | 'none'
-  /** The page above that sets it. */
+  /** The page above that sets it; one the person asking may not be told of has no key of its own. */
   setOn: PagePlace | null
   /** What it may do on the page, by name; none is nothing at all. */
   permissions: string[]
@@ -57,6 +59,8 @@ export interface GroupPageAccess {
   elsewhere: string[]
   /** The pages below with permissions of their own, which keep them. */
   below: PagePlace[]
+  /** How many more there are that the person asking may not open; absent from an older site. */
+  hidden?: number
 }
 
 export interface GroupPageAccessChanged {
@@ -96,7 +100,12 @@ async function pageKey(db: Db, person: Principal, ref: string): Promise<string> 
   return normaliseUuid(found.node.key)
 }
 
-async function accessOf(db: Db, group: UserGroupRecord, page: string): Promise<GroupPageAccess> {
+async function accessOf(
+  db: Db,
+  person: Principal,
+  group: UserGroupRecord,
+  page: string,
+): Promise<GroupPageAccess> {
   const set = verbsByPage(group)
   const chains = await createNodeLookup(db).documents([...new Set([page, ...set.keys()])])
   const chain = (chains.get(page)?.chain ?? [page]).map(normaliseUuid)
@@ -104,16 +113,28 @@ async function accessOf(db: Db, group: UserGroupRecord, page: string): Promise<G
   const below = [...set.keys()].filter(
     (key) => key !== page && chains.get(key)?.chain.some((k) => normaliseUuid(k) === page),
   )
+  const above = nearest === undefined || nearest === page ? undefined : nearest
+  const nodes = new NodeRepository(db)
+  const rows = await nodes.byKeys(below)
+  const may = await openableNodes(db, person, rows, undefined, { anySection: true })
+  const theirs = rows.filter((row) => may.has(row.id)).map((row) => normaliseUuid(row.key))
+  const setter = above && (await nodes.byKey(above))
+  const setOn = above
+    ? setter && (await reachOf(db, person).names(setter))
+      ? await place(db, above)
+      : { key: withheldId(0), path: HIDDEN_PAGE.replace(/^A/, 'a') }
+    : null
   return {
     group: { key: group.key, alias: group.alias, name: group.name },
     page: await place(db, page),
     rule: nearest === undefined ? 'none' : nearest === page ? 'own' : 'ancestor',
-    setOn: nearest === undefined || nearest === page ? null : await place(db, nearest),
+    setOn,
     permissions: names(nearest === undefined ? group.permissions : (set.get(nearest) ?? [])),
     elsewhere: names(group.permissions),
-    below: (await Promise.all(below.map((key) => place(db, key)))).sort((a, b) =>
+    below: (await Promise.all(theirs.map((key) => place(db, key)))).sort((a, b) =>
       a.path.localeCompare(b.path),
     ),
+    hidden: below.length - theirs.length,
   }
 }
 
@@ -126,7 +147,7 @@ export async function groupPageAccess(
   const group = await groupNamed(ports.db, alias)
   if ((await ports.groups.get(principal, group.key)) === 'Forbidden')
     throw new UserAdminError('refused', 'You can only see a group you are in or own.')
-  return accessOf(ports.db, group, await pageKey(ports.db, principal, page))
+  return accessOf(ports.db, principal, group, await pageKey(ports.db, principal, page))
 }
 
 /** The verbs asked for, by name; `none` alone is nothing at all. */
@@ -173,7 +194,7 @@ export async function setGroupPageAccess(
   if (!principal.isAdmin) check('AdministratorsOnly')
   const verbs = permissions === null ? null : verbsOf(permissions)
   const key = await pageKey(ports.db, principal, page)
-  const before = await accessOf(ports.db, group, key)
+  const before = await accessOf(ports.db, principal, group, key)
   const had = verbsByPage(group).get(key)
   const changed =
     verbs === null
@@ -192,7 +213,7 @@ export async function setGroupPageAccess(
         }))),
   ]
   const answer = async (now: UserGroupRecord) => ({
-    access: await accessOf(ports.db, now, key),
+    access: await accessOf(ports.db, principal, now, key),
     was: before.permissions,
     changed,
   })

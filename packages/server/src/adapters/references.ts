@@ -7,7 +7,7 @@ import { type Principal, type ReferencePort, withWithheld } from '@crombolo/api-
 import { ObjectTypes } from '@crombolo/core'
 import { type Db, NodeRepository, ReferenceRepository, type ReferencingNode } from '@crombolo/data'
 import { opensEverything } from '../content-commands/reach.ts'
-import { openable, openableNodes } from '../media-library.ts'
+import { HIDDEN_ITEM, openable, openableNodes } from '../openable.ts'
 import { currentWorkspace } from '../workspaces.ts'
 
 const ALL = Number.MAX_SAFE_INTEGER
@@ -56,7 +56,7 @@ function toReference(node: ReferencingNode): unknown {
 const withheld = (id: string) => ({
   $type: 'DefaultReferenceResponseModel',
   id,
-  name: 'An item you may not open',
+  name: HIDDEN_ITEM,
   type: null,
   icon: 'icon-lock',
 })

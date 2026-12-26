@@ -11272,6 +11272,7 @@ crombolo users groups access clear writers /Home/News
 - `below` (array of object)
   - `key` (string)
   - `path` (string)
+- `hidden` (number)
 - `was` (array of string)
 - `changed` (boolean)
 - `dryRun` (boolean)
@@ -11321,6 +11322,7 @@ crombolo users groups access set writers /Home/Legal --permission none
 - `below` (array of object)
   - `key` (string)
   - `path` (string)
+- `hidden` (number)
 - `was` (array of string)
 - `changed` (boolean)
 - `dryRun` (boolean)
@@ -11366,6 +11368,7 @@ crombolo users groups access show writers /Home/News
 - `below` (array of object)
   - `key` (string)
   - `path` (string)
+- `hidden` (number)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `unavailable`.
 

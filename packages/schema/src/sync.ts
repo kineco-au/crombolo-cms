@@ -130,8 +130,13 @@ export interface SyncReport {
   userGroups?: { created: string[]; updated: string[] }
   /** The state holds 0.92's hash of these definitions, which the sync replaces with theirs (story 539). */
   rehashed?: true
-  /** Story 677: refused in a workspace for a type it removes that items still use, by name. */
-  inUse?: { alias: string; name: string; items: string[] }
+  /** Story 677: refused in a workspace for a type it removes that items still use; `named` is how `reason` names them. */
+  inUse?: {
+    alias: string
+    name: string
+    items: Array<{ id: number; name: string }>
+    named: string
+  }
   /** Story 854: refused for a sensitive field of a member type that whoever asks may not change. */
   sensitive?: SensitiveFieldKept
 }
@@ -741,7 +746,12 @@ export async function syncSchema(
                 if (staying.count > 0 && !options.forceRetireTypes)
                   throw new SchemaSyncRefused(
                     `${kind.noun} "${listed.alias}" was removed but ${staying.count} ${kind.items} of it exist${staying.named}; keep it, or retire it once they have gone`,
-                    { alias: listed.alias, name: listed.name, items: staying.names },
+                    {
+                      alias: listed.alias,
+                      name: listed.name,
+                      items: staying.items,
+                      named: staying.named,
+                    },
                   )
                 await kind.repo.delete(key)
                 report.retiredTypes.push(listed.alias)
@@ -835,16 +845,16 @@ async function itemsStaying(
   key: string,
   leaving: ReadonlySet<string> | undefined,
   named = false,
-): Promise<{ count: number; named: string; names: string[] }> {
+): Promise<{ count: number; named: string; items: Array<{ id: number; name: string }> }> {
   if (!named && (!leaving || leaving.size === 0))
-    return { count: await repo.contentCount(key), named: '', names: [] }
-  const names = await repo.itemsStaying(key, leaving ?? new Set())
-  const few = names.slice(0, 5).map((name) => JSON.stringify(name))
-  const more = names.length - few.length
+    return { count: await repo.contentCount(key), named: '', items: [] }
+  const items = await repo.itemsStaying(key, leaving ?? new Set())
+  const few = items.slice(0, 5).map((item) => JSON.stringify(item.name))
+  const more = items.length - few.length
   return {
-    count: names.length,
-    names,
-    named: names.length > 0 ? ` (${few.join(', ')}${more > 0 ? ` and ${more} more` : ''})` : '',
+    count: items.length,
+    items,
+    named: items.length > 0 ? ` (${few.join(', ')}${more > 0 ? ` and ${more} more` : ''})` : '',
   }
 }
 

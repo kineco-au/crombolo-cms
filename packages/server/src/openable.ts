@@ -1,0 +1,126 @@
+/** Of what a list or a refusal names, what the person asking may open; the rest is counted (stories 894 and 905). */
+import { hasSection, type Principal } from '@crombolo/api-management/domain'
+import { ObjectTypes } from '@crombolo/core'
+import {
+  type Db,
+  isWorkspaceMember,
+  NodeRepository,
+  type NodeRow,
+  type ReferencingNode,
+  WorkspaceRepository,
+} from '@crombolo/data'
+import { reachOf } from './content-commands/reach.ts'
+import type { DefinitionProblem, DefinitionsRefused } from './definition-tree.ts'
+
+export type ItemKind = 'page' | 'media' | 'library' | 'member' | 'other'
+
+const KINDS: Record<string, ItemKind> = {
+  [ObjectTypes.Document]: 'page',
+  [ObjectTypes.WorkspaceDocument]: 'page',
+  [ObjectTypes.Media]: 'media',
+  [ObjectTypes.WorkspaceMedia]: 'media',
+  [ObjectTypes.Element]: 'library',
+  [ObjectTypes.WorkspaceElement]: 'library',
+  [ObjectTypes.Member]: 'member',
+}
+
+export const kindOfItem = (objectType: string | null): ItemKind =>
+  KINDS[objectType ?? ''] ?? 'other'
+
+const SECTIONS: Partial<Record<ItemKind, Parameters<typeof hasSection>[1]>> = {
+  page: 'pages',
+  media: 'media',
+  library: 'library',
+  member: 'members',
+}
+
+/** What stands for something in a list the person may not open, where one is named at a time. */
+export const HIDDEN_PAGE = 'A page you may not open'
+export const HIDDEN_ITEM = 'An item you may not open'
+
+/** Of these workspaces, those a person may not use. */
+async function closedTo(db: Db, person: Principal, ids: readonly number[]): Promise<Set<number>> {
+  const all = ids.length > 0 ? await new WorkspaceRepository(db).byIds(ids) : []
+  const closed = all.filter((one) => !isWorkspaceMember(one, person.id, person.groupKeys ?? []))
+  return new Set(closed.map((one) => one.id))
+}
+
+/**
+ * Of these nodes, the ids of those a person may open, each where the workspace has it. One a
+ * workspace made is for those who may use that workspace, or are asking in it.
+ */
+export async function openableNodes(
+  db: Db,
+  person: Principal,
+  nodes: readonly NodeRow[],
+  workspace?: number,
+  /** `anySection`: whether they have the section it is worked on in is not asked. */
+  { anySection = false }: { anySection?: boolean } = {},
+): Promise<ReadonlySet<number>> {
+  const made = new Set(nodes.flatMap((node) => node.workspaceId ?? []))
+  if (workspace !== undefined) made.delete(workspace)
+  const closed = await closedTo(db, person, [...made])
+  const theirs = nodes.filter((node) => {
+    if (node.workspaceId && closed.has(node.workspaceId)) return false
+    const section = SECTIONS[kindOfItem(node.objectType)]
+    return anySection || !section || hasSection(person, section)
+  })
+  const out = new Set<number>()
+  for (const [place, some] of Map.groupBy(theirs, (node) => node.workspaceId ?? workspace))
+    for (const id of await reachOf(db, person, place).among(some)) out.add(id)
+  return out
+}
+
+/** Those of the items found that a person may open. */
+export async function openable<T extends Pick<ReferencingNode, 'id'>>(
+  db: Db,
+  person: Principal,
+  found: readonly T[],
+  workspace?: number,
+): Promise<T[]> {
+  const rows = await new NodeRepository(db).byIds(found.map((ref) => ref.id))
+  const theirs = await openableNodes(db, person, rows, workspace)
+  return found.filter((ref) => theirs.has(ref.id))
+}
+
+/** `A`, `A and B`, `A, B and C`; with some not named, `A and 2 you may not open`. Pure. */
+export function namesJoined(names: readonly string[], hidden = 0): string {
+  if (hidden > 0 && names.length === 0)
+    return `${hidden} ${hidden === 1 ? 'item' : 'items'} you may not open`
+  const all = hidden > 0 ? [...names, `${hidden} you may not open`] : names
+  return all.length <= 1 ? (all[0] ?? '') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`
+}
+
+/** What uses something, by name, as a refusal says it to this person. */
+export async function namesTold(
+  db: Db,
+  person: Principal,
+  items: ReadonlyArray<{ id: number; name: string }>,
+  workspace?: number,
+): Promise<string> {
+  const theirs = await openable(db, person, items, workspace)
+  return namesJoined(
+    theirs.map((item) => item.name),
+    items.length - theirs.length,
+  )
+}
+
+/** Why definitions are refused, the items still using a type named only where the person may open them. */
+export async function problemsTold(
+  db: Db,
+  person: Principal,
+  { problems, inUse }: DefinitionsRefused,
+  workspace?: number,
+): Promise<readonly DefinitionProblem[]> {
+  if (!inUse?.named) return problems
+  const theirs = await openable(db, person, inUse.items, workspace)
+  if (theirs.length === inUse.items.length) return problems
+  const told = namesJoined(
+    theirs.slice(0, 5).map((item) => JSON.stringify(item.name)),
+    inUse.items.length - theirs.length,
+  )
+  return problems.map((problem) => ({
+    ...problem,
+    message: problem.message.replace(inUse.named, () => ` (${told})`),
+  }))
+}

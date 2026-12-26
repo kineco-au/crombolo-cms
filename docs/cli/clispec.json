@@ -28464,6 +28464,11 @@
           }
         },
         {
+          "name": "hidden",
+          "type": "number",
+          "description": "how many more of those there are that you may not open"
+        },
+        {
           "name": "was",
           "type": "array",
           "description": "what it could do there before",
@@ -28608,6 +28613,11 @@
               }
             ]
           }
+        },
+        {
+          "name": "hidden",
+          "type": "number",
+          "description": "how many more of those there are that you may not open"
         },
         {
           "name": "was",
@@ -28760,6 +28770,11 @@
               }
             ]
           }
+        },
+        {
+          "name": "hidden",
+          "type": "number",
+          "description": "how many more of those there are that you may not open"
         }
       ],
       "args": [

@@ -118,6 +118,7 @@ import { lockedWrite } from './locked-writes.ts'
 import { GROUPS_DEFINED_OUTSIDE } from './managed-users.ts'
 import { groupLackingAt, groupsNotLookedUp, openPageSaid } from './members-remote.ts'
 import type { WorkspaceMerging } from './node-operations.ts'
+import { namesJoined, namesTold, openable, problemsTold } from './openable.ts'
 import type { PageComments } from './page-comments.ts'
 import type { PersonalDetailsGuard } from './personal-details.ts'
 import { createPublishing } from './publishing.ts'
@@ -376,6 +377,8 @@ const KINDS_SAVED: ReadonlySet<string> = new Set(['media', 'library', 'types', '
 export function usedElsewhereWords(
   workspace: { name: string },
   uses: ReadonlyArray<{ name: string; type: string; workspace: string | null }>,
+  /** How many more use them that the person asking may not open. */
+  hidden = 0,
 ): string {
   const shown = uses
     .slice(0, 5)
@@ -383,8 +386,12 @@ export function usedElsewhereWords(
       (use) =>
         `"${use.name}" (${use.type}) ${use.workspace === null ? 'in Main' : `in the workspace "${use.workspace}"`}`,
     )
-  const more = uses.length > 5 ? `, and ${uses.length - 5} more` : ''
-  return `"${workspace.name}" cannot be discarded: content types it made are used by ${shown.join(', ')}${more}. Change or remove those first.`
+  const more = uses.length > 5 ? `${uses.length - 5} more` : ''
+  const by =
+    hidden > 0
+      ? namesJoined(more ? [...shown, more] : shown, hidden)
+      : `${shown.join(', ')}${more && `, and ${more}`}`
+  return `"${workspace.name}" cannot be discarded: content types it made are used by ${by}. Change or remove those first.`
 }
 
 const userIdOf = async (db: Db, principal: Principal): Promise<{ userId?: number }> => {
@@ -1460,10 +1467,6 @@ export async function mergeRefusals(
   }
   return out
 }
-
-/** Names joined as said: `A`, `A and B`, `A, B and C`. Pure. */
-const namesJoined = (names: readonly string[]): string =>
-  names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
 
 /** Story 677: the tree each area of file is listed in, as a Changes row says where it is. */
 const FILE_PLACES: Partial<Record<ReturnType<typeof areaOfFile>, string>> = {
@@ -2966,6 +2969,14 @@ export function createWorkspacesApi(
     return { page: key, name }
   }
 
+  /** Why it cannot be discarded for the types it made, as this person may be told; undefined where it can. */
+  const usedElsewhere = async (found: Workspace, person: Principal) => {
+    const uses = await workspaces.typesUsedElsewhere(found.id)
+    if (uses.length === 0) return undefined
+    const theirs = await openable(db, person, uses)
+    return usedElsewhereWords(found, theirs, uses.length - theirs.length)
+  }
+
   const undoFile = async (
     found: Workspace,
     principal: Principal,
@@ -2989,7 +3000,7 @@ export function createWorkspacesApi(
       if (!(error instanceof DefinitionsRefused)) throw error
       if (error.inUse)
         return refused(
-          `${error.inUse.name} is used by ${namesJoined(error.inUse.items)}, so its changes can't be undone.`,
+          `${error.inUse.name} is used by ${await namesTold(db, principal, error.inUse.items, found.id)}, so its changes can't be undone.`,
           409,
         )
       return json(
@@ -3119,7 +3130,7 @@ export function createWorkspacesApi(
       const using = isCopiedPage(item) ? [] : await copier.pagesOfType(found, item.path)
       if (using.length > 0)
         return refused(
-          `${item.name} is used by ${namesJoined(using)}, so it can only be copied.`,
+          `${item.name} is used by ${await namesTold(db, principal, using, found.id)}, so it can only be copied.`,
           409,
         )
     }
@@ -3156,14 +3167,13 @@ export function createWorkspacesApi(
       await copier.apply(found, to, planned)
     } catch (error) {
       if (error instanceof CopyRefused) return refused(error.message, 409)
-      if (error instanceof DefinitionsRefused)
+      if (error instanceof DefinitionsRefused) {
+        const why = (await problemsTold(db, principal, error, to.id)).map((p) => p.message)
         return json(
-          {
-            message: `${item.name} can't be copied: ${error.problems.map((p) => p.message).join('; ')}`,
-            refusals: error.problems.map((p) => p.message),
-          },
+          { message: `${item.name} can't be copied: ${why.join('; ')}`, refusals: why },
           409,
         )
+      }
       if (error instanceof UnknownPropertyError || error instanceof UnknownLanguageError)
         return refused(error.message, 409)
       throw error
@@ -3408,11 +3418,9 @@ export function createWorkspacesApi(
         done = await schema.updateFile({ id: found.id, key: found.key }, item.path, answers)
       } catch (error) {
         if (!(error instanceof DefinitionsRefused)) throw error
+        const why = (await problemsTold(db, principal, error, found.id)).map((p) => p.message)
         return json(
-          {
-            message: `${item.name} can't be updated from Main: ${error.problems.map((p) => p.message).join('; ')}`,
-            refusals: error.problems.map((p) => p.message),
-          },
+          { message: `${item.name} can't be updated from Main: ${why.join('; ')}`, refusals: why },
           409,
         )
       }
@@ -4128,8 +4136,8 @@ export function createWorkspacesApi(
         if (options.locked?.() && !onlyStaged(found)) return lockedRefusal(options.editedAt?.())
         if (!owner && !principal.isAdmin)
           return refused('Only its owner discards a workspace.', 403)
-        const inUse = await workspaces.typesUsedElsewhere(found.id)
-        if (inUse.length > 0) return refused(usedElsewhereWords(found, inUse), 409)
+        const inUse = await usedElsewhere(found, principal)
+        if (inUse) return refused(inUse, 409)
         const files = await filesNamedBy(db, found.id)
         await workspaces.discard(found.id, principal.id)
         options.onClosed?.(found.key)
@@ -4651,8 +4659,8 @@ export function createWorkspacesApi(
           return refused('Only its owner rejects a staged workspace.', 403)
         const closed = await notTakenBy(found, principal)
         if (closed) return closed
-        const inUse = await workspaces.typesUsedElsewhere(found.id)
-        if (inUse.length > 0) return refused(usedElsewhereWords(found, inUse), 409)
+        const inUse = await usedElsewhere(found, principal)
+        if (inUse) return refused(inUse, 409)
         const sent = await transfer.sendBack(found, principal)
         if (!sent.ok) return json({ message: sent.says, holders: sent.holders }, 409)
         const files = await filesNamedBy(db, found.id)

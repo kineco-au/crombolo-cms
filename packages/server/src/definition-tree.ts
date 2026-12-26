@@ -17,7 +17,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, relative, sep } from 'node:path'
 import { type Db, isPlainKey, WorkspaceFileRepository } from '@crombolo/data/store'
-import type { DefinitionSaid } from '@crombolo/schema'
+import type { DefinitionSaid, SyncReport } from '@crombolo/schema'
 import {
   COMPONENT_DEFINITION_DIRS,
   DEFINITION_DIRS,
@@ -220,8 +220,8 @@ export interface DefinitionProblem {
 export class DefinitionsRefused extends Error {
   constructor(
     readonly problems: readonly DefinitionProblem[],
-    /** Story 677: a type the definitions remove that items still use, by name. */
-    readonly inUse?: { alias: string; name: string; items: string[] },
+    /** Story 677: a type the definitions remove that items still use. */
+    readonly inUse?: SyncReport['inUse'],
   ) {
     super(
       `The workspace's definitions cannot be used: ${problems
