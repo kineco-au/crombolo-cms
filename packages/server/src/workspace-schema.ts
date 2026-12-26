@@ -137,7 +137,7 @@ import {
 import { syncOptionsFor } from './schema.ts'
 import { publishSchema, type SchemaStore } from './schema-store.ts'
 import { schemaFilesIn, schemaPathOf } from './schema-transfer.ts'
-import { mergeSynonyms, settingsLabel } from './settings-files.ts'
+import { mergeSynonyms, settingsLabel, synonymsLeft } from './settings-files.ts'
 import { reconcileSiteFiles } from './site-files.ts'
 import { readTurnedOff, siteMiddlewareNow } from './site-middleware.ts'
 import { routesBeside, siteRoutesNow } from './site-routes.ts'
@@ -1278,6 +1278,20 @@ export function createWorkspaceSchema(
         accept: false,
         says,
       })
+    if (published || SETTINGS_SYNONYMS_FILE in writes)
+      for (const { isoCode, says } of await synonymsLeftBy(
+        handle,
+        writes,
+        published?.removed ?? [],
+      ))
+        costed.push({
+          id: `synonyms-without-language:${isoCode}`,
+          kind: 'synonyms-without-language',
+          class: 'none',
+          subject: isoCode,
+          accept: true,
+          says,
+        })
     const components = await componentProblems(writes)
     const routed = Object.keys(writes).filter(isRoutePath)
     for (const address of components.lost)
@@ -1351,6 +1365,34 @@ export function createWorkspaceSchema(
       leaving: [...leaving],
       ...(languagesOut ? { languages: languagesOut.gone, domains: languagesOut.domains } : {}),
     }
+  }
+
+  /** Story 910: the synonyms a publish leaves for a language that Main will not have. */
+  async function synonymsLeftBy(
+    handle: Db,
+    writes: Readonly<Record<string, string | null>>,
+    removed: readonly SchemaLanguage[],
+  ) {
+    // In a release, Main as those published before this one leave it.
+    const over = laid.getStore()
+    const inFile = (text: string | null | undefined) =>
+      (text ? languagesIn(WORKSPACE_LANGUAGES, text) : undefined)?.map((l) => l.iso)
+    const here =
+      inFile(over?.get(WORKSPACE_LANGUAGES)) ??
+      (await new LanguageRepository(handle).all()).map((l) => l.isoCode)
+    const laidNow = over?.get(SETTINGS_SYNONYMS_FILE)
+    const now =
+      laidNow === undefined ? await databaseFileText(handle, SETTINGS_SYNONYMS_FILE) : laidNow
+    const next = writes[SETTINGS_SYNONYMS_FILE]
+    return synonymsLeft(
+      { synonyms: now, languages: here },
+      {
+        synonyms: next === undefined ? now : next,
+        languages: [...here, ...(inFile(writes[WORKSPACE_LANGUAGES]) ?? [])].filter(
+          (iso) => !removed.some((l) => sameIso(l.iso, iso)),
+        ),
+      },
+    )
   }
 
   /** What deleting the languages a workspace removed changes in Main's files beside, laid in `writes`. */

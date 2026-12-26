@@ -17,6 +17,7 @@ import {
   synonymWord,
 } from '@crombolo/data'
 import { recordAudit } from './adapters/audit.ts'
+import { workspaceLanguages } from './adapters/workspace-languages-read.ts'
 import { type CromboloConfig, contentLocked } from './config.ts'
 import { type Gate, read, routeTable, write } from './route-table.ts'
 import { inSettingsPlace, type SettingsScope, settingsPlace } from './settings-edits.ts'
@@ -84,6 +85,13 @@ export function createSynonyms(options: {
   const provider = () => searchProvidersOf(db).site
   const place = () => settingsPlace(db, SETTINGS_SYNONYMS_FILE)
 
+  /** The languages of where the request works: the workspace's own, else Main's. */
+  const languagesHere = async (): Promise<string[]> => {
+    const workspace = currentWorkspace()
+    const own = workspace && (await workspaceLanguages(db, workspace.id))
+    return (own ?? (await new LanguageRepository(db).all())).map((l) => l.isoCode)
+  }
+
   const answering = async () => {
     const { health } = provider()
     if (!health) return true
@@ -109,17 +117,13 @@ export function createSynonyms(options: {
 
   async function list(): Promise<Response> {
     if (!provider().synonyms) return Response.json({ takes: false }, { headers: NO_STORE })
-    const [text, up, languages] = await Promise.all([
-      place().read(),
-      answering(),
-      new LanguageRepository(db).all(),
-    ])
+    const [text, up, languages] = await Promise.all([place().read(), answering(), languagesHere()])
     return Response.json(
       {
         takes: true,
         answering: up,
         locked: contentLocked(config),
-        languages: languages.map((l) => l.isoCode),
+        languages,
         items: listed(readSynonyms(text)),
       },
       { headers: NO_STORE },
@@ -141,15 +145,15 @@ export function createSynonyms(options: {
     let culture = was?.culture ?? null
     if (body.culture !== undefined && body.culture !== was?.culture) {
       const named = body.culture === null ? null : String(body.culture)
-      const languages = await new LanguageRepository(db).all()
-      const found = languages.find((l) => l.isoCode.toLowerCase() === named?.toLowerCase())
+      const languages = await languagesHere()
+      const found = languages.find((iso) => iso.toLowerCase() === named?.toLowerCase())
       if (named !== null && !found)
         return refuse(
           400,
           'bad-query',
-          `The site has no language “${named}”: it has ${languages.map((l) => l.isoCode).join(', ')}.`,
+          `The site has no language “${named}”: it has ${languages.join(', ')}.`,
         )
-      culture = found?.isoCode ?? null
+      culture = found ?? null
     }
     for (const word of words) {
       const other = groupWith(groups, word, was?.id)

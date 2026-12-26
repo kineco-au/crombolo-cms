@@ -52,6 +52,8 @@ export const CHANGE_CLASSES = {
   'rows-left-out': 'none',
   // Story 769: an address nothing will answer, which other code may still call.
   'route-removed': 'none',
+  // Story 910: synonyms kept in Main for a language it will not have.
+  'synonyms-without-language': 'none',
 } as const satisfies Record<string, ChangeClass>
 
 export type ChangeKind = keyof typeof CHANGE_CLASSES
@@ -69,6 +71,7 @@ export const ACCEPTED_BY_NAME: ReadonlySet<ChangeKind> = new Set<ChangeKind>([
   'page-deleted',
   'settings-overwritten',
   'route-removed',
+  'synonyms-without-language',
 ])
 
 /** Whether a change must be accepted before it merges or applies: it loses data, removes or renames. */

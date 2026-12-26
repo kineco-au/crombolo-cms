@@ -22,6 +22,7 @@ import {
   SETTINGS_SYNONYMS_FILE,
   SearchSynonymRepository,
   SITE_REDIRECTS_FILE,
+  sameIso,
   searchSettingsChanged,
   synonymWord,
   tableOfRowsFile,
@@ -322,6 +323,37 @@ export function mergeSynonyms(
   const settled = writeSynonyms(oneGroupEach(groups, put)) ?? ''
   if (settled === merged.text) return merged
   return options.prefer === 'mine' ? { text: settled } : null
+}
+
+const NAMED = 5
+
+/**
+ * Story 910: the synonyms a publish leaves in Main for a language it will not have, by language,
+ * in words. Those that were so before it are not said again. Pure.
+ */
+export function synonymsLeft(
+  before: { synonyms: string | null; languages: readonly string[] },
+  after: { synonyms: string | null; languages: readonly string[] },
+): Array<{ isoCode: string; says: string }> {
+  const left = (at: typeof before) =>
+    readSynonyms(at.synonyms).filter(
+      (group) => group.culture && !at.languages.some((iso) => sameIso(iso, group.culture ?? '')),
+    )
+  const known = new Set(left(before).map((group) => JSON.stringify(synonymLine(group))))
+  const byLanguage = new Map<string, SynonymGroup[]>()
+  for (const group of left(after)) {
+    if (known.has(JSON.stringify(synonymLine(group)))) continue
+    const isoCode = group.culture as string
+    byLanguage.set(isoCode, [...(byLanguage.get(isoCode) ?? []), group])
+  }
+  return [...byLanguage].map(([isoCode, groups]) => {
+    const named = groups.slice(0, NAMED).map((group) => group.words.join(', '))
+    const more = groups.length - named.length
+    return {
+      isoCode,
+      says: `Synonyms are left for ${isoCode}, a language Main won’t have: ${named.join('; ')}${more > 0 ? `, and ${more} more` : ''}.`,
+    }
+  })
 }
 
 export const synonymsFile: DatabaseFileKind = {
