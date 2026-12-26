@@ -13,7 +13,14 @@ import { commandBeside, type Ran } from './command.ts'
 import { CONTENT_SITE } from './content-site.ts'
 import { ADMIN, signInAsGroup } from './harness.ts'
 import { hostedContent } from './hosted-content.ts'
-import { keepSignIn, localSite, serveSite, sessionFor, withSiteDb } from './local-site.ts'
+import {
+  keepSignIn,
+  type LocalSite,
+  localSite,
+  serveSite,
+  sessionFor,
+  withSiteDb,
+} from './local-site.ts'
 import { writeFiles } from './schema-files.ts'
 import { BULLETIN, bulletinLive, DE, valuesSaid } from './two-languages.ts'
 
@@ -25,6 +32,7 @@ export interface Place {
   run(who: Who, ...args: string[]): Promise<Ran>
   live(): Promise<Record<string, unknown>>
   draft(): Promise<Record<string, unknown>>
+  inDb<T>(work: (db: Db) => Promise<T>): Promise<T>
 }
 
 const GERMAN = { languages: [DE], hasAccessToAllLanguages: false }
@@ -52,6 +60,7 @@ export async function hostedSite(
     run: (who, ...args) => (who === 'admin' ? site.run(...args) : site.runAs(german, ...args)),
     live: async () => (await read()).live,
     draft: async () => (await read()).draft,
+    inDb: (work) => work(site.db),
   }
   return { ...place, site }
 }
@@ -61,7 +70,7 @@ export async function folderSite(
   cleanup: Cleanup,
   config: Partial<CromboloConfig>,
   drafted = true,
-): Promise<Place> {
+): Promise<Place & { here: LocalSite }> {
   const here = localSite('one-language')
   cleanup.push(() => rmSync(here.dir, { recursive: true, force: true }))
   writeFiles(here.dir, { ...CONTENT_SITE, ...BULLETIN })
@@ -99,11 +108,13 @@ export async function folderSite(
   }
   const read = () => withSiteDb(here, (db) => pageIn(db, here.config, key))
   return {
+    here,
     async run(who, ...args) {
       await keepSignIn(here, sessions[who])
       return command(...args)
     },
     live: async () => (await read()).live,
     draft: async () => (await read()).draft,
+    inDb: (work) => withSiteDb(here, work),
   }
 }

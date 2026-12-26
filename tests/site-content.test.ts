@@ -49,6 +49,16 @@ export const listing = pageType({
 })
 `
 
+const NOTICE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
+
+export const notice = pageType({
+  name: 'Notice',
+  allowAtRoot: true,
+  variesByCulture: true,
+  properties: { title: { type: textstring, name: 'Title', variesByCulture: true } },
+})
+`
+
 const tables = defineSiteTables([
   {
     name: 'listing-index',
@@ -76,6 +86,7 @@ async function site(
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
     'components/content-types/listing.type.ts': LISTING,
+    'components/content-types/notice.type.ts': NOTICE,
     'components/content-types/listing.tsx':
       'export default function Listing({ model }) { return <h1>{model.name}</h1> }\n',
   })
@@ -116,6 +127,20 @@ export const gated = workflow({
             name: body.name,
             values: body.values,
           }),
+        )
+      },
+    }),
+    route('/notices', {
+      async POST(request, { site }) {
+        const { key, culture, name } = (await request.json()) as Record<string, string>
+        const content = (site() as SiteServices).content
+        const values = { title: name }
+        return answer(
+          key
+            ? await content.update(key, { culture, name, values } as never)
+            : await content.create({
+                ...{ parent: null, contentType: 'notice', culture, name, values },
+              } as never),
         )
       },
     }),
@@ -231,6 +256,27 @@ describe('site().content', () => {
     expect(
       ((await missing.json()) as { errors: { field: string }[] }).errors.map((e) => e.field),
     ).toContain('title')
+  })
+
+  test('a language the site lacks is refused, and nothing is saved (story 897)', async () => {
+    const { h } = await site()
+    const send = async (body: object) =>
+      (await (
+        await h.call('/notices', {
+          method: 'POST',
+          body: JSON.stringify(body),
+          headers: { 'content-type': 'application/json' },
+        })
+      ).json()) as { key: string }
+    const refused = { ok: false, status: 400, message: 'The site has no language "fr-FR".' }
+    expect(await send({ culture: 'fr-FR', name: 'Avis' })).toMatchObject(refused)
+    const { key } = await send({ culture: 'en-US', name: 'Notice' })
+    expect(await send({ key, culture: 'fr-FR', name: 'Avis' })).toMatchObject(refused)
+    const page = await h.json<{ variants: Array<{ name: string }>; values: unknown[] }>(
+      `${V1}/document/${key}`,
+    )
+    expect(page.variants.map((v) => v.name)).toEqual(['Notice'])
+    expect(page.values).toHaveLength(1)
   })
 
   test('a write outside the API user’s start node answers forbidden', async () => {
