@@ -6,6 +6,14 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A language in use is not deleted (838).** Deleting one in the back office that only media used took every item's name and
+  file in it for good, without saying so, and one that a page or a user group used failed with a server error. Now it is
+  refused, saying how many pages, Library items, media items, dictionary words, host names and schedules use it, and which
+  user groups; earlier versions and the recycle bin count. `crombolo languages remove` refuses for the same things, before
+  it writes the site's file. No migration.
+
+  *Upgrading:* until every server is on this release, delete no language that media is in: its files can't be brought back.
+
 ## v0.113.0 — 2026-12-26
 
 Tried beside 0.112.0.

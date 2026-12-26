@@ -1467,7 +1467,7 @@ crombolo languages list
 
 ### `crombolo languages remove`
 
-Remove a language no content is written in. Safe to run again: a second run changes nothing more.
+Remove a language nothing uses. Safe to run again: a second run changes nothing more.
 
 ```
 crombolo languages remove <iso> [--accept <accept>] [--dry-run] [--no-apply]

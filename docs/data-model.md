@@ -227,7 +227,11 @@ within it only the properties that say so too; every other has one value for all
   item has its words and no file. One is kept while another item, another language or an open
   workspace holds it, or a language kept while its type does not vary.
 - **A type starting to vary** gives its items the default language; one that stops shows the
-  default's and keeps the others for its return. Deleting a language deletes its names, values and files.
+  default's and keeps the others for its return. Deleting a language takes those with it.
+- **A language in use is not deleted** (story `838`): `409`, or a refusal from `crombolo languages remove`, saying how many
+  pages, Library items, media items, dictionary words, host names and schedules use it, and which user groups. Earlier
+  versions, the recycle bin and open workspaces count. In a workspace it is taken out of the workspace's languages, and
+  publishing asks for the loss to be accepted.
 - **Segments** are refused on a media type, and a member type may vary by neither.
 
 `packages/core/src/media-languages.ts` answers an item as one language has it, for everything that

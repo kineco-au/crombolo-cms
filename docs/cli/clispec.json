@@ -12185,7 +12185,7 @@
     },
     {
       "name": "languages remove",
-      "description": "remove a language no content is written in",
+      "description": "remove a language nothing uses",
       "effects": "idempotent",
       "cardinality": "single",
       "output_fields": [

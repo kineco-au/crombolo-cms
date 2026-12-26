@@ -101,6 +101,9 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `274` | Who else is editing a page | could | L | ready | 172 |
 | `826` | The preview follows as you type | should | L | ready | 582 |
 | `827` | Click to edit on a separate front end (0.114.0) | should | L | ready | 582 |
+| `844` | The language screens are as they were drawn | should | S | ready | 581 |
+| `846` | Media can be rolled back to an earlier file | should | L | ready | 581 |
+| `847` | The header reads well in High contrast | should | S | ready | — |
 
 ### Epic D — Members and identity
 
@@ -160,6 +163,8 @@ requests, only server-side and build-time front ends can call it.
 | `331` | An extension intercepts the paths it names | could | L | ready | 311, 327 |
 | `622` | Security tested before 1.0 | must | L | ready | 277, 581, 596, 600, 602, 621, 625, 626, 643 |
 | `779` | Servers sharing a components cache leave each other's copies alone | should | S | backlog | — |
+| `838` | A language in use is not deleted | must | S | in progress | 581 |
+| `839` | A language is deleted with what it holds, once someone has seen what goes | should | M | backlog | 838 |
 
 ### Epic J — Forms
 
@@ -174,6 +179,7 @@ requests, only server-side and build-time front ends can call it.
 |---|---|---|---|---|---|
 | `100` | Clone an environment, anonymised | should | L | ready | 108 |
 | `495` | A template made through the API is a workspace's, where workspaces are required | should | S | abandoned | superseded by 498 |
+| `837` | An import into a workspace deletes the files it names | should | M | ready | — |
 
 ### Epic L — Routing
 
@@ -242,6 +248,7 @@ files kept as the committed record nobody has to open.
 | `261` | Crombolo on Windows | could | L | on hold | — |
 | `369` | A person lets a tool skip a workflow, through their provider | could | S | on hold | 367 |
 | `831` | Content is changed on a hosted site from the command line | must | XL | ready | — |
+| `845` | Media is imported to and exported from a remote site | could | M | ready | 581 |
 
 ### Epic R — Architecture and reliability
 
@@ -301,6 +308,10 @@ it.
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `715` | A page opened as it was at a version in its history | should | M | backlog | 368, 592, 714 |
 | `835` | The code a workspace needs goes in as it is published | should | XL | ready | — |
+| `840` | Undo says what it can't put back, and keeps a new page as a draft | should | M | ready | 833 |
+| `841` | A tab goes back to Main when its workspace has gone | should | S | ready | — |
+| `842` | An approver accepts what a workspace takes away | must | M | ready | 832 |
+| `843` | `--keep-edits` replaces a workspace nobody has opened | should | S | ready | 834 |
 
 ### Epic T — Types and templates
 

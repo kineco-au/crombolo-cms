@@ -23,3 +23,5 @@ not saved; and that nothing unsaved is kept or reaches anyone else.
 - [ ] It works in Main, in a workspace and in each language.
 - [ ] No command: it adds no operation.
 - [ ] Tests, docs and release notes.
+- [ ] *Page tools* shows *Publish* to someone who may publish the page and not edit it, its fields read-only, as the
+      page's own editor does (decided 2026-12-26).
