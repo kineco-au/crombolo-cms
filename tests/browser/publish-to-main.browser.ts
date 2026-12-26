@@ -376,6 +376,7 @@ test('Schedule publish goes to Main in one step, asking only the times; cancelle
 
 test('Publish with descendants over a page a workflow covers keeps the change in its workspace, saying why (story 785)', async ({
   page,
+  diagnostics,
 }) => {
   const site = MERGE_ONLY_URL
   await signInTo(page, site)
@@ -439,8 +440,9 @@ test('Publish with descendants over a page a workflow covers keeps the change in
       }
     ).items.filter((w) => w.name === MERGE_ONLY_MENU_PAGE && w.state === 'open')
     expect(kept.map((w) => Boolean(w.sent))).toEqual([false])
-    // What the page still asks for in the workspace would answer 404 once it is gone.
+    // What the page still asks for in the workspace answers 404 once it is gone.
     await settle(page)
+    diagnostics.allowed.push(`${WORKSPACES}/${kept[0]?.key}/`)
     const discarded = await page.request.delete(`${site}${WORKSPACES}/${kept[0]?.key}`)
     expect(discarded.ok(), await discarded.text()).toBe(true)
   } finally {

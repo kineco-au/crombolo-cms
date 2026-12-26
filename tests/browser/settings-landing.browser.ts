@@ -3,7 +3,7 @@
  * way back; Structure and Code each open their own tree, which shows beside
  * their editors and nowhere else; addresses from before still open.
  */
-import { expect, signIn, test, treeRow } from './fixtures.ts'
+import { expect, settle, signIn, test, treeRow } from './fixtures.ts'
 
 const SETTINGS = '/crombolo/section/settings'
 const STRUCTURE_TREE = 'section-sidebar:Crombolo.SectionSidebarMenu.Structure'
@@ -84,6 +84,7 @@ test('Settings opens on cards, and each tool or tree opens from one', async ({ p
   // Content opened in full first: leaving its workspace half made is not what is tried here.
   await expect(page.getByTestId('section-sidebar:Umb.SidebarMenu.Content')).toBeVisible()
   await expect(page.locator('umb-workspace')).toBeVisible()
+  await settle(page)
   await menu.getByRole('link', { name: 'Components' }).click()
   await expect(page.getByTestId(STRUCTURE_TREE)).toBeVisible()
   await expect(page.locator(`crombolo-type-tree ${treeRow('Content types')}`)).toBeVisible()
