@@ -1,8 +1,6 @@
-import { validationPath } from '@crombolo/core'
-import { storedBlockProblems } from '@crombolo/data'
-import { bootstrapDatabase } from '@crombolo/server'
+import { checkContent } from '@crombolo/server/content-commands'
 import { BaseCommand } from '../../base.ts'
-import { siteConfig } from '../../support/site.ts'
+import { askedHere } from '../../support/asked.ts'
 
 /** Story 456: the stored pages whose blocks their next save would refuse, and where. */
 export default class ContentCheck extends BaseCommand {
@@ -53,33 +51,14 @@ export default class ContentCheck extends BaseCommand {
 
   async run() {
     await this.parse(ContentCheck)
-    const config = await siteConfig()
-    const { db } = await bootstrapDatabase(config)
-    try {
-      const found = await storedBlockProblems(db)
-      const items = found.map((item) => ({
-        kind: item.kind,
-        key: item.key,
-        name: item.name,
-        problems: item.errors.map((e) => ({
-          property: e.alias,
-          culture: e.culture,
-          path: validationPath(e),
-          messages: e.messages,
-        })),
-      }))
-      if (items.length === 0) this.say('Every page’s blocks would be accepted on its next save.')
-      for (const item of items) {
-        this.say(
-          `${item.kind === 'element' ? 'Library item' : 'Page'} "${item.name}" (${item.key})`,
-        )
-        for (const problem of item.problems)
-          this.say(`  ${problem.path}: ${problem.messages.join(' ')}`)
-      }
-      if (items.length > 0) this.outcome = 'problems_found'
-      return { items }
-    } finally {
-      await db.close()
+    const { items } = await checkContent(askedHere())
+    if (items.length === 0) this.say('Every page’s blocks would be accepted on its next save.')
+    for (const item of items) {
+      this.say(`${item.kind === 'element' ? 'Library item' : 'Page'} "${item.name}" (${item.key})`)
+      for (const problem of item.problems)
+        this.say(`  ${problem.path}: ${problem.messages.join(' ')}`)
     }
+    if (items.length > 0) this.outcome = 'problems_found'
+    return { items }
   }
 }
