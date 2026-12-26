@@ -13,6 +13,11 @@ export const TEMPLATE_DIRS = { type: 'content-types', form: 'forms' } as const
 export type TemplateKind = keyof typeof TEMPLATE_DIRS
 
 const NAME = /^([A-Za-z0-9_-]+)\.tsx$/
+const FOLDER = /^[A-Za-z0-9_-]+$/
+
+/** Stories 570, 738: a catalogue's product template and a cart's order are named by their folder too. */
+const typeNamed = (folder: string | undefined, name: string) =>
+  SHOP_TEMPLATE_ALIASES.includes(`${folder}/${name}`) ? `${folder}/${name}` : name
 
 /**
  * Every template of a kind under a components folder, by the type alias it
@@ -24,6 +29,17 @@ export function templatesIn(componentsDir: string, kind: TemplateKind): Map<stri
   for (const [name, aliases] of allTemplates(componentsDir, kind))
     found.set(name, aliases[0] as string)
   return found
+}
+
+/** The type alias a file under `content-types/` draws by its name, given its path in `components/`. */
+export function templateTypeOf(path: string): string | undefined {
+  const parts = path.split('/')
+  const file = parts.pop() as string
+  const [root, ...folders] = parts
+  if (root !== TEMPLATE_DIRS.type || !folders.every((folder) => FOLDER.test(folder)))
+    return undefined
+  const name = NAME.exec(file)?.[1]
+  return name === undefined ? undefined : typeNamed(parts.at(-1), name)
 }
 
 /** Type aliases with more than one template file, with each file's alias. */
@@ -45,15 +61,12 @@ function allTemplates(componentsDir: string, kind: TemplateKind): Map<string, st
     )
     for (const entry of entries) {
       if (entry.isDirectory()) {
-        if (/^[A-Za-z0-9_-]+$/.test(entry.name))
-          walk(join(dir, entry.name), `${alias}/${entry.name}`)
+        if (FOLDER.test(entry.name)) walk(join(dir, entry.name), `${alias}/${entry.name}`)
         continue
       }
       const name = NAME.exec(entry.name)?.[1]
       if (!name) continue
-      // Stories 570, 738: a catalogue's product template and a cart's order are named by their folder too.
-      const inFolder = `${alias.split('/').at(-1)}/${name}`
-      const type = SHOP_TEMPLATE_ALIASES.includes(inFolder) ? inFolder : name
+      const type = typeNamed(alias.split('/').at(-1), name)
       found.set(type, [...(found.get(type) ?? []), `${alias}/${name}`])
     }
   }

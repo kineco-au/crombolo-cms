@@ -52,9 +52,14 @@ export async function losingPages(
   if (!taken) return undefined
   const doingOf = await doingIn(db, workspaceId)
   const pages: LosingPage[] = []
-  const [counted] = await eachAffected(db, [taken], (_ask, item) => {
-    if (item.counts === 'pages') pages.push({ ...item, does: doingOf(item) })
-  })
+  const [counted] = await eachAffected(
+    db,
+    [taken],
+    (_ask, item) => {
+      if (item.counts === 'pages') pages.push({ ...item, does: doingOf(item) })
+    },
+    workspaceId,
+  )
   if (!counted) return undefined
   const order = new Map(DOING.map(([doing], n) => [doing, n]))
   const rank = (page: LosingPage) => (page.does ? (order.get(page.does) ?? 0) : DOING.length)
@@ -122,7 +127,7 @@ export async function losingPagesFor(
         does: page.does ?? null,
         was: node?.trashed
           ? 'in-recycle-bin'
-          : page.live
+          : page.live || page.does === 'new'
             ? null
             : published.has(page.nodeId)
               ? 'down'

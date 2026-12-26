@@ -12,6 +12,8 @@ import { currentValues, liveValues, losingLanguages } from './language-setting.t
 /** What a change takes away; `losing`, only a language's or an environment's own value. */
 export type TakenAway =
   | { what: 'type'; type: string }
+  /** Story 837: what draws a page or block type. */
+  | { what: 'template'; type: string }
   | {
       what: 'property'
       type: string
@@ -104,6 +106,12 @@ interface InBlock {
   losing: 'languages' | undefined
 }
 
+/** Story 837: what a workspace made itself, which only a template taken away affects. */
+const MADE_IN_WORKSPACE: Readonly<Record<string, AffectedItem['counts']>> = {
+  [ObjectTypes.WorkspaceDocument]: 'pages',
+  [ObjectTypes.WorkspaceElement]: 'libraryItems',
+}
+
 /** Each thing's changes, by the change's place in the list. */
 type Asks<K> = Map<K, number[]>
 
@@ -181,36 +189,58 @@ export async function countAffected(
   )
   const doingOf =
     workspaceId === undefined || asked.length === 0 ? undefined : await doingIn(db, workspaceId)
-  const counted = await eachAffected(db, asked, (ask, item) => {
-    const count = counts[ask] as AffectedItems
-    count[item.counts]++
-    const doing = doingOf?.(item)
-    if (doing) {
-      count.does ??= {}
-      count.does[item.counts] ??= {}
-      const does = count.does[item.counts] as Partial<Record<WorkspaceDoing, number>>
-      does[doing] = (does[doing] ?? 0) + 1
-    }
-    if (item.live && item.counts === 'pages') count.livePages++
-    if (item.live && item.counts === 'libraryItems') count.liveLibraryItems++
-  })
+  const counted = await eachAffected(
+    db,
+    asked,
+    (ask, item) => {
+      const count = counts[ask] as AffectedItems
+      count[item.counts]++
+      const doing = doingOf?.(item)
+      if (doing) {
+        count.does ??= {}
+        count.does[item.counts] ??= {}
+        const does = count.does[item.counts] as Partial<Record<WorkspaceDoing, number>>
+        does[doing] = (does[doing] ?? 0) + 1
+      }
+      if (item.live && item.counts === 'pages') count.livePages++
+      if (item.live && item.counts === 'libraryItems') count.liveLibraryItems++
+    },
+    workspaceId,
+  )
   return counts.map((count, ask) => (counted[ask] ? count : undefined))
 }
 
 /**
  * Calls `found` for each item each change affects, once and in the order of their ids. False for a
- * change naming what Main does not have, so it cannot be counted.
+ * change naming what Main does not have, so it cannot be counted. Given a workspace, the pages it
+ * made count for a template.
  */
 export async function eachAffected(
   db: Db,
   asked: readonly TakenAway[],
   found: (ask: number, item: AffectedItem) => void,
+  workspaceId?: number,
 ): Promise<boolean[]> {
   if (asked.length === 0) return []
   const { types, properties, dataTypes, carrying } = await definitionsOf(db)
   const languages = asked.some((a) => a.what === 'language')
     ? await db.q.selectFrom('language').select(['id', 'iso_code']).execute()
     : []
+
+  const drawn = asked.flatMap((a) => (a.what === 'template' ? [a.type] : []))
+  const drawnTypes =
+    drawn.length === 0
+      ? []
+      : await db.q
+          .selectFrom('content_type')
+          .select(['node_id', 'alias'])
+          .where('alias', 'in', drawn)
+          .where((eb) =>
+            workspaceId === undefined
+              ? eb('workspace_id', 'is', null)
+              : eb.or([eb('workspace_id', 'is', null), eb('workspace_id', '=', workspaceId)]),
+          )
+          .execute()
 
   const values: Asks<number> = new Map()
   const ownByEnvironment: Asks<number> = new Map()
@@ -230,6 +260,12 @@ export async function eachAffected(
       if (!language) return false
       add(inLanguage, Number(language.id), ask)
       add(inBlockLanguage, one.language.toLowerCase(), ask)
+    } else if (one.what === 'template') {
+      const drawing = drawnTypes.filter((t) => String(t.alias) === one.type)
+      if (drawing.length === 0) return false
+      for (const type of drawing) add(ofType, Number(type.node_id), ask)
+      const key = types.find((t) => t.alias === one.type)?.key
+      if (key) add(inBlocks, key, { ask, aliases: 'whole', losing: undefined })
     } else if (one.what === 'data-type') {
       if (!dataTypes.some((alias) => same(alias, one.dataType))) return false
       for (const p of properties) {
@@ -406,15 +442,30 @@ export async function eachAffected(
       .select(['n.id', 'n.node_object_type', 'n.trashed', 'n.path', 'd.published'])
       .where('n.id', '>=', from)
       .where('n.id', '<', to)
-      .where('n.node_object_type', 'in', Object.keys(KIND))
+      .where((eb) =>
+        eb.or([
+          eb('n.node_object_type', 'in', Object.keys(KIND)),
+          ...(drawn.length > 0 && workspaceId !== undefined
+            ? [
+                eb.and([
+                  eb('n.node_object_type', 'in', Object.keys(MADE_IN_WORKSPACE)),
+                  eb('n.workspace_id', '=', workspaceId),
+                ]),
+              ]
+            : []),
+        ]),
+      )
       .orderBy('n.id')
       .execute()) {
-      const kind = KIND[normaliseUuid(String(row.node_object_type))]
+      const objectType = normaliseUuid(String(row.node_object_type))
+      const made = MADE_IN_WORKSPACE[objectType]
+      const kind = KIND[objectType] ?? made
       if (!kind) continue
       const live = !fromDbBool(row.trashed) && row.published !== null && fromDbBool(row.published)
       const nodeId = Number(row.id)
       for (const ask of taken.get(nodeId) ?? [])
-        if (counted[ask]) found(ask, { nodeId, counts: kind, live, path: String(row.path) })
+        if (counted[ask] && (!made || asked[ask]?.what === 'template'))
+          found(ask, { nodeId, counts: kind, live, path: String(row.path) })
     }
     await giveWay()
   }

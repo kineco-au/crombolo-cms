@@ -14,6 +14,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import {
   cpSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -48,6 +49,7 @@ import {
   type WorkspaceScope,
 } from '@crombolo/data'
 import type { LoadedMiddleware } from '@crombolo/render'
+import { templateTypeOf } from '@crombolo/render'
 import {
   type ChangeClass,
   type ChangeItem,
@@ -962,6 +964,39 @@ export function createWorkspaceSchema(
     return one && other && lines(one) === lines(other) ? one : undefined
   }
 
+  /** Story 837: the types nothing draws once these are written, by the template each took away. */
+  function undrawnTypes(
+    writes: Record<string, string | null>,
+    items: readonly ChangeItem[],
+  ): Map<string, string> {
+    const typeOf = (key: string) =>
+      key.startsWith('components/') ? templateTypeOf(key.slice('components/'.length)) : undefined
+    const removed = Object.keys(writes).filter((key) => writes[key] === null && typeOf(key))
+    if (removed.length === 0) return new Map()
+    const files = layOver(
+      new Map(
+        [...filesOfArea(areas.find((a) => a.prefix === 'components/') as FileArea)].map(
+          ([path, text]) => [`components/${path}`, text] as const,
+        ),
+      ),
+      (key) => key,
+    )
+    for (const [key, text] of Object.entries(writes))
+      if (text === null) files.delete(key)
+      else files.set(key, text)
+    const drawn = new Set([...files.keys()].flatMap((key) => typeOf(key) ?? []))
+    // A type renamed with its template is drawn under its new name.
+    const renamed = new Map(
+      items.flatMap((i) => (i.kind === 'type-renamed' && i.type ? [[i.subject, i.type]] : [])),
+    )
+    return new Map(
+      removed.flatMap((key) => {
+        const type = typeOf(key) as string
+        return drawn.has(type) || drawn.has(renamed.get(type) ?? type) ? [] : [[key, type] as const]
+      }),
+    )
+  }
+
   /** Each changed file merged with Main's now: what would be written, and what conflicts. */
   async function planOf(workspaceId: number, handle: Db): Promise<FileMergePlan> {
     const held = await new WorkspaceFileRepository(handle).changes(workspaceId)
@@ -1048,11 +1083,16 @@ export function createWorkspaceSchema(
         ? 'the languages'
         : fileName(writes[key] ?? befores[key] ?? null, key),
     })
+    const described = [...(await describeWrites(handle, writes, nowOf))].flatMap(([key, items]) =>
+      items.map((item) => ({ ...item, file: named(key) })),
+    )
+    const undrawn = undrawnTypes(writes, described)
     const costed: FileMergePlan['items'] = await withLosses(
       handle,
-      [...(await describeWrites(handle, writes, nowOf))].flatMap(([key, items]) =>
-        items.map((item) => ({ ...item, file: named(key) })),
-      ),
+      described.map((item) => {
+        const template = item.kind === 'file-removed' ? undrawn.get(item.subject) : undefined
+        return template ? { ...item, template } : item
+      }),
       workspaceId,
     )
     for (const { path, count } of overwritten)
@@ -1317,6 +1357,28 @@ export function createWorkspaceSchema(
 
     /** A file as Main has it now, by its full path: a definition's, or any other's. */
     textNow: sharedTextNow,
+
+    /** Story 837: whether a file of an area is a link on this site's disk, or below one. */
+    throughLink(key: string): boolean {
+      const area = areaOf(key)
+      if (!area) return false
+      let at = area.dir
+      for (const part of key.slice(area.prefix.length).split('/')) {
+        at = join(at, part)
+        if (lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink()) return true
+      }
+      return false
+    },
+
+    /** Story 837: the site's own code, which it reads as it starts, by its path in the site. */
+    startUpCode(): Map<string, string> {
+      const out = new Map<string, string>()
+      if (!existsSync(config.siteDir)) return out
+      for (const each of ['crombolo.config.ts', '{routes,jobs,middleware,handlers}/**/*'])
+        for (const path of new Bun.Glob(each).scanSync(config.siteDir))
+          if (SITE_FILES.test(path)) out.set(path, readFileSync(join(config.siteDir, path), 'utf8'))
+      return out
+    },
 
     /**
      * Story 493: brings the list of the site's files to the disk as it is, so a save made

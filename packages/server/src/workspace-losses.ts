@@ -2,7 +2,7 @@
  * What a change to the definitions costs, which only the site's data says. Story 392: a language
  * with values and a workflow with open requests become a change that loses something, accepted by
  * name first. Stories 832 and 842: each item that takes something from pages says how many, what
- * they lose, and what else the workspace does to them.
+ * they lose, and what else the workspace does to them. Story 837: a template removed is one of them.
  */
 import { CHANGE_CLASSES, type ChangeKind, needsAcceptance } from '@crombolo/core'
 import {
@@ -26,6 +26,8 @@ interface Item {
   title?: string
   lost?: string | undefined
   pageType?: true
+  /** Story 837: the type a removed file drew, which nothing draws after it. */
+  template?: string
 }
 
 /** What an item costs here; `loses` in words, "12 pages lose their subtitle, 2 edited". */
@@ -54,7 +56,7 @@ export function takenAway(items: readonly Item[]): Array<TakenAway | undefined> 
     if (kind === 'property-renamed' && type && property)
       properties.set(`${type}.${property}`, subject.slice(subject.lastIndexOf('.') + 1))
   }
-  return items.map(({ kind, subject, type, property }) => {
+  return items.map(({ kind, subject, type, property, template }) => {
     const held = (losing?: 'languages' | 'environments'): TakenAway | undefined =>
       type && property
         ? {
@@ -67,6 +69,8 @@ export function takenAway(items: readonly Item[]): Array<TakenAway | undefined> 
     switch (kind) {
       case 'type-retired':
         return { what: 'type', type: subject }
+      case 'file-removed':
+        return template ? { what: 'template', type: template } : undefined
       case 'property-retired':
       case 'property-purged':
         return type && property
@@ -110,9 +114,10 @@ const within = (name: string) =>
   /^\p{Lu}(\p{Ll}|$)/u.test(name) ? name.charAt(0).toLowerCase() + name.slice(1) : name
 
 /** What an item takes, said of one item or of several. */
-function lossOf({ kind, lost }: Item, one: boolean): string {
+function lossOf({ kind, lost, template }: Item, one: boolean): string {
   const its = one ? 'its' : 'their'
   const loses = one ? 'loses' : 'lose'
+  if (template !== undefined) return `${loses} ${its} template`
   if (lost === undefined) return `${loses} ${its} ${kind === 'type-retired' ? 'type' : 'values'}`
   switch (kind) {
     case 'language-removed':
@@ -139,7 +144,11 @@ export function losesWords(item: Item, n: AffectedItems): string {
       return some > 0 ? [`, ${some} ${word}`] : []
     })
     const [one, several] = NOUNS[counts]
-    return [`${many} ${many === 1 ? one : several} ${lossOf(item, many === 1)}${does.join('')}`]
+    const live =
+      item.template !== undefined && counts === 'pages' ? `, ${n.livePages || 'none'} live` : ''
+    return [
+      `${many} ${many === 1 ? one : several} ${lossOf(item, many === 1)}${live}${does.join('')}`,
+    ]
   })
   return said.length > 0 ? said.join('. ') : 'No pages'
 }
