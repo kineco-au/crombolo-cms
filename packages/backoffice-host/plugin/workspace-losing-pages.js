@@ -12,6 +12,8 @@ export class CromboloLosingPages extends LitElement {
     loss: { attribute: false },
     /** `(id, skip, take)`, answering `{ total, hidden, items }`. */
     read: { attribute: false },
+    /** Its links open beside, as from a dialog over the page. */
+    apart: { type: Boolean },
     _open: { state: true },
     _found: { state: true },
     _more: { state: true },
@@ -75,7 +77,10 @@ export class CromboloLosingPages extends LitElement {
     return html`<ul>
       ${shown.pages.map(
         (page) => html`<li>
-          <a href=${`${backOffice()}/${itemPath('page', page.key)}`}>${page.name}</a>
+          <a
+            href=${`${backOffice()}/${itemPath('page', page.key)}`}
+            target=${this.apart ? '_blank' : '_self'}
+          >${page.name}</a>
           ${page.where.length > 0 ? html`<span class="none">${page.where.join(' › ')}</span>` : nothing}
           ${pageTags(page).map((tag) => html`<span class=${`tag ${tag.color}`}>${tag.says}</span>`)}
         </li>`,

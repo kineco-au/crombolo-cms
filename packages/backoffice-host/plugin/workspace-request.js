@@ -170,11 +170,11 @@ function acceptList(doc, losses, read, accepted, changed) {
   heading.id = 'crombolo-to-accept'
   heading.textContent = LOSS_WORDS.toAccept
   const list = doc.createElement('ul')
-  list.className = 'rows'
+  list.className = 'rows to-accept'
   list.setAttribute('aria-labelledby', heading.id)
   for (const [at, loss] of lossRows(losses).entries()) {
     const item = doc.createElement('li')
-    item.className = 'row'
+    item.className = 'row tick'
     const box = doc.createElement('input')
     box.type = 'checkbox'
     box.id = `crombolo-accept-${at}`
@@ -193,6 +193,7 @@ function acceptList(doc, losses, read, accepted, changed) {
     const pages = doc.createElement('crombolo-losing-pages')
     pages.loss = loss
     pages.read = read
+    pages.apart = true
     name.append(label, pages)
     item.append(box, name)
     list.append(item)

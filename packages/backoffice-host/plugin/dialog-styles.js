@@ -135,6 +135,10 @@ dialog.crombolo-without-approval-dialog { width: min(36rem, calc(100vw - 2rem));
 dialog.crombolo-without-approval-dialog h3 { margin: 0 0 var(--uui-size-space-2, 6px); font-size: 15px; font-weight: 700; }
 dialog.crombolo-without-approval-dialog ul.rows { gap: 0; border-top: 1px solid var(--uui-color-divider, #e9e9eb); }
 dialog.crombolo-without-approval-dialog li.row { display: flex; justify-content: space-between; align-items: center; gap: var(--uui-size-space-4, 16px); padding: var(--uui-size-space-3, 12px) 0; border-bottom: 1px solid var(--uui-color-divider, #e9e9eb); }
+dialog.crombolo-without-approval-dialog li.tick { justify-content: flex-start; align-items: flex-start; }
+dialog.crombolo-without-approval-dialog li.tick input { flex: none; margin: 3px 0 0; }
+dialog.crombolo-without-approval-dialog li.tick label { display: block; margin: 0; }
+dialog.crombolo-without-approval-dialog ul.to-accept { max-height: 40vh; overflow: auto; }
 dialog.crombolo-without-approval-dialog .name { display: flex; flex-direction: column; }
 dialog.crombolo-without-approval-dialog .hint { color: var(--uui-color-text-alt, #515054); }
 dialog.crombolo-save-into-dialog { width: min(32rem, calc(100vw - 2rem)); }
