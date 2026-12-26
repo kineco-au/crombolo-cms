@@ -245,7 +245,7 @@ files kept as the committed record nobody has to open.
 | `369` | A person lets a tool skip a workflow, through their provider | could | S | on hold | 367 |
 | `831` | Content is changed on a hosted site from the command line (0.115.0) | must | XL | ready | — |
 | `852` | Search settings are changed on a hosted site (0.115.0) | should | S | ready | — |
-| `845` | Media is imported to and exported from a remote site (0.115.0) | could | M | ready | 581 |
+| `845` | Media is imported to and exported from a remote site (0.115.0) | could | M | in progress | 581 |
 
 ### Epic R — Architecture and reliability
 
