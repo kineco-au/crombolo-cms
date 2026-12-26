@@ -329,6 +329,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `887` | A language permission holds when no language is named | must | M | done | 862 |
 | `890` | Nobody gets past their start folder through a workspace (0.116.0) | must | M | done | — |
 | `863` | Finding and showing content keeps to a person's start folders (0.116.0) | should | S | done | — |
+| `893` | What a workspace holds is shown only to who may see it (0.116.0) | must | M | done | 890 |
 
 ### Epic J — Forms
 

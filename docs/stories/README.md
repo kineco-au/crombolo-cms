@@ -159,8 +159,8 @@ requests, only server-side and build-time front ends can call it.
 | `315` | A typed SDK for extensions | could | L | ready | 308 |
 | `331` | An extension intercepts the paths it names | could | L | ready | 311, 327 |
 | `622` | Security tested before 1.0 | must | L | ready | 277, 581, 596, 600, 602, 621, 625, 626, 643 |
-| `893` | What a workspace holds is shown only to who may see it (0.116.0) | must | M | in progress | 890 |
 | `894` | Host names, "Used by" and suggestions keep to what someone may open (0.116.0) | must | M | ready | 863, 890 |
+| `902` | Conflicts and exports of a workspace keep to what someone may open (0.116.0) | must | S | in progress | 893 |
 | `779` | Servers sharing a components cache leave each other's copies alone | should | S | backlog | — |
 
 ### Epic J — Forms
@@ -350,6 +350,8 @@ locked where the code is locked. The stories record decisions to settle before e
 |---|---|---|---|---|---|
 | `506` | A type imported with several templates keeps one | should | S | abandoned | superseded by 498, 508 |
 | `512` | A big site's content checked by the compiler | could | M | backlog | 504, 373 |
+| `903` | A data type that is deleted is gone from every list (0.116.0) | must | M | backlog | 892 |
+| `904` | A block type composed of another stops no workspace (0.116.0) | must | S | backlog | 892 |
 
 ### Epic U — The Components tab
 
