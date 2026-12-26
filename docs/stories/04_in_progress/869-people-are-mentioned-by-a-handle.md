@@ -43,20 +43,20 @@ Nobody has a handle today: an account has a name, a sign-in name, often an e-mai
 ## Acceptance criteria
 
 - [x] The design is approved.
-- [ ] Every account that a person signs in with has a handle of letters only, unique on the site; those there today are given one as
+- [x] Every account that a person signs in with has a handle of letters only, unique on the site; those there today are given one as
       the site is upgraded.
-- [ ] A person changes theirs in their profile, and is told at once if it is taken or isn't letters. An administrator changes
+- [x] A person changes theirs in their profile, and is told at once if it is taken or isn't letters. An administrator changes
       anyone's, also where the site's users are managed elsewhere.
-- [ ] *@* offers people by handle and by any part of their name, each with their name and handle.
-- [ ] A handle typed by hand mentions the person, as one picked does, in the back office, in `--text` and over the remote protocol.
-- [ ] Only someone who may open the item can be mentioned, as now; a comment naming anyone else is refused, saying who, and what was
+- [x] *@* offers people by handle and by any part of their name, each with their name and handle.
+- [x] A handle typed by hand mentions the person, as one picked does, in the back office, in `--text` and over the remote protocol.
+- [x] Only someone who may open the item can be mentioned, as now; a comment naming anyone else is refused, saying who, and what was
       written is kept.
-- [ ] A mention shows the handle, and the person's name and picture when pointed at or reached with the keyboard.
-- [ ] A handle changed later leaves earlier mentions with the right person, and another person's handle never takes them over.
-- [ ] Comments from before are shown, and edited, as they were.
-- [ ] Users and invitations carry the handle: the Users screens, the users file, and the remote protocol.
-- [ ] `crombolo users new`, `update`, `show` and `list` take and give it, and `--mention` takes one, here and with `--profile`.
-- [ ] The docs say so, with tests on SQLite and Postgres and release notes.
+- [x] A mention shows the handle, and the person's name and picture when pointed at or reached with the keyboard.
+- [x] A handle changed later leaves earlier mentions with the right person, and another person's handle never takes them over.
+- [x] Comments from before are shown, and edited, as they were.
+- [x] Users and invitations carry the handle: the Users screens, the users file, and the remote protocol.
+- [x] `crombolo users new`, `update`, `show` and `list` take and give it, and `--mention` takes one, here and with `--profile`.
+- [x] The docs say so, with tests on SQLite and Postgres and release notes.
 
 ## Implementation
 
