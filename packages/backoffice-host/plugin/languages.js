@@ -19,6 +19,22 @@ export const LANGUAGE_FOLLOW = {
   conditions: [{ alias: 'Umb.Condition.WorkspaceAlias', oneOf: ITEM_WORKSPACES }],
 }
 
+/** Umbraco's delete of a language, which only asks its name (story 839). */
+const UMBRACO_DELETE = 'Umb.EntityAction.Language.Delete'
+
+export const LANGUAGE_DELETE = {
+  type: 'entityAction',
+  kind: 'delete',
+  alias: 'Crombolo.EntityAction.Language.Delete',
+  name: 'Crombolo Delete Language',
+  forEntityTypes: ['language'],
+  api: () => import('./language-delete.js'),
+  meta: {
+    itemRepositoryAlias: 'Umb.Repository.LanguageItem',
+    detailRepositoryAlias: 'Umb.Repository.Language.Detail',
+  },
+}
+
 /** Whether a call changes the site's languages. */
 export const changesLanguages = (method, url) =>
   method !== 'GET' && /\/management\/api\/v\d+\/language(\/|\?|$)/.test(url ?? '')
@@ -37,6 +53,8 @@ export function rereadLanguages(extensionRegistry) {
 export const onInit = async (_host, extensionRegistry) => {
   extensionRegistry.exclude(TREE_PICKER)
   extensionRegistry.register(LANGUAGE_FOLLOW)
+  extensionRegistry.exclude(UMBRACO_DELETE)
+  extensionRegistry.register(LANGUAGE_DELETE)
   const { umbHttpClient } = await import('@umbraco-cms/backoffice/http-client')
   umbHttpClient.interceptors.response.use((response, request) => {
     if (response?.ok && changesLanguages(request?.method, request?.url))
