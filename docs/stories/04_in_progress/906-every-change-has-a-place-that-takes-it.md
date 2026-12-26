@@ -23,14 +23,14 @@ types still does, as they say which member fields are sensitive: an administrato
 
 ## Acceptance criteria
 
-- [ ] A test goes through every operation a workspace refuses, with the setting on and with a workflow covering its kind, and shows which have no place first. One added later to neither list fails it.
-- [ ] In a workspace a Library item is copied as a page is, and a type is copied, imported, and given its template. Each is published, undone and discarded as one made there.
-- [ ] A page type made in a workspace is given its template there, by either way of making one (`POST /template` answers *There is no page type* today), so a new kind of page takes one publish. (Built by 892 for `POST /template`.)
-- [ ] Main takes directly, whatever the setting or a workflow says: making, renaming, moving and deleting folders, and moving a type in its tree. Who may do each is unchanged, and it is recorded.
-- [ ] A folder that is not empty is not a way past the rule: one that would take items with it, to the bin or for good, is refused as those items are.
+- [x] A test goes through every operation a workspace refuses, with the setting on and with a workflow covering its kind, and shows which have no place first. One added later to neither list fails it.
+- [x] In a workspace a Library item is copied as a page is, and a type is copied, imported, and given its template. Each is published, undone and discarded as one made there.
+- [x] A page type made in a workspace is given its template there, by either way of making one (`POST /template` answers *There is no page type* today), so a new kind of page takes one publish. (Built by 892 for `POST /template`.)
+- [x] Main takes directly, whatever the setting or a workflow says: making, renaming, moving and deleting folders, and moving a type in its tree. Who may do each is unchanged, and it is recorded.
+- [x] A folder that is not empty is not a way past the rule: one that would take items with it, to the bin or for good, is refused as those items are.
 - [ ] The back office offers each action only where it is taken, and says nothing that sends a person to a place that refuses.
 - [ ] The same from the command line, here and with `--profile`, and for an extension and an agent. No new command.
-- [ ] The docs list which place takes what, with tests on SQLite and Postgres and release notes.
+- [x] The docs list which place takes what, with tests on SQLite and Postgres and release notes.
 
 ## Implementation
 
@@ -48,4 +48,6 @@ types still does, as they say which member fields are sensitive: an administrato
 - Found on the way: `DELETE /element/{id}` was never asked of Main's gate. It is now.
 - Back office: `MAIN_ALONE` (`workspace-bar-model.js`) hides in a workspace what none takes; a member type's prompt asks for the reason alone.
 - Not built: Settings → Schema's import and apply have no workspace, and stay refused in Main under the setting.
+- Not seen running: the back office's part was tried by its models' tests, not in a browser; an extension and an agent go through the same
+  operations and commands, with no test of their own.
 - Docs: `docs/workspaces.md`, "Which place takes what"; `docs/workflows.md`, "What Main takes all the same".
