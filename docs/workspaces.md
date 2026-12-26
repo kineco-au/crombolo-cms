@@ -626,7 +626,10 @@ approved publish is made as its sender, so *by* is its last approver.
 
 - **Languages** are the workspace's copy of `schema/languages.ts`, read and written
   there by the language operations with the header. The publish brings the file in with
-  the other definitions, and the sync applies it.
+  the other definitions, and the sync applies it. Where Main has no such file, as on a site whose
+  languages were only ever set in the database, the workspace's are compared with the languages Main
+  has (`mainLanguagesFile`, story `861`): only what it adds, changes or removes is said, and one it
+  removes is accepted as below.
 - **The dictionary** is a file of the workspace's own, `content/dictionary.jsonl`: one
   item per line, with its key, parent and translations, in name order. Until the
   workspace first changes it, it reads Main's rows. It merges three ways by item,

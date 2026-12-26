@@ -20,10 +20,25 @@ languages already read (`languagesFileOf`). `describeWrites` in `workspace-schem
 
 ## Acceptance criteria
 
-- [ ] A test shows it first: Main with two languages and no `schema/languages.ts`, and a workspace that removes one.
-- [ ] Where Main has no languages file, the workspace is compared with the languages Main has.
-- [ ] The removal is listed and has to be accepted as `842` has it: in the review, for an approver, at a scheduled publish and in a
+- [x] A test shows it first: Main with two languages and no `schema/languages.ts`, and a workspace that removes one.
+- [x] Where Main has no languages file, the workspace is compared with the languages Main has.
+- [x] The removal is listed and has to be accepted as `842` has it: in the review, for an approver, at a scheduled publish and in a
       release.
-- [ ] Adding or changing a language there is described rightly too, not as every language being added.
-- [ ] `crombolo workspace publish` refuses it until it is accepted with `--accept`, and lists it in `-o json`. No new command.
-- [ ] The docs say so, with tests on SQLite and Postgres and release notes.
+- [x] Adding or changing a language there is described rightly too, not as every language being added.
+- [x] `crombolo workspace publish` refuses it until it is accepted with `--accept`, and lists it in `-o json`. No new command.
+- [x] The docs say so, with tests on SQLite and Postgres and release notes.
+
+## Implementation
+
+How it works is in [`workspaces.md`](../../workspaces.md#languages-the-dictionary-blueprints-and-forms-story-392).
+
+- **Built:** `describeWrites` (`workspace-schema.ts`) reads Main's languages from the database where Main has no
+  `schema/languages.ts`, as the file they would be written as (`mainLanguagesFile`, `adapters/workspace-languages.ts`). The
+  review, an approval, a scheduled publish, a release and the command line all read that one plan.
+- **`crombolo workspace publish` accepts it with `--accept-lossy`,** the flag it has for what a workspace takes away. Its
+  `--accept` takes only `scheduled`; `--accept <item>` is on `crombolo approvals approve`.
+- **As `842` has it,** a language nothing is held in is listed and needs no acceptance.
+- **Tests:** `workspace-languages-unfiled.test.ts` and `workspace-languages-unfiled-cli.test.ts`.
+- **Found, not changed:** publishing a workspace that removes a language takes it out of `schema/languages.ts` and leaves it in
+  Main's database with all its values, with or without a file before. The sync adds and changes languages and never removes
+  one (`upsertAll`), while the item to accept says "Its values go with it."

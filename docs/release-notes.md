@@ -60,6 +60,16 @@ point at `docs/stories/`.
   *Upgrading:* the site needs this release; an older one is told apart before anything is sent. A workspace imported into before the
   upgrade and opened since can't be updated this way, as what was changed there isn't known: publish it or discard it, or name another.
 
+- **A language a workspace removes is said before it is published (861).** On a site with no `schema/languages.ts`, a workspace
+  that removed a language was published without saying so, and its list of changes named every language as added. Its languages are
+  now compared with those the site has: only what it adds, changes or removes is listed. One that is removed and has pages in it has
+  to be accepted, as on any other site: in the review, by an approver, at a set time, in a release, and by `crombolo workspace
+  publish` with `--accept-lossy`, whose `toAccept` has it in `-o json`. No migration. `docs/workspaces.md`, "Languages, the
+  dictionary, blueprints and forms".
+
+  *Upgrading:* on a site with no `schema/languages.ts`, a workspace that removes a language with pages in it, already scheduled or
+  approved, stops at its publish until the language is accepted.
+
 ## v0.115.0 — 2026-12-26
 
 Tried beside 0.114.0.
