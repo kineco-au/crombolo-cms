@@ -29,11 +29,11 @@ working, and the tests there are mostly act on Main's items.
 
 ## Acceptance criteria
 
-- [ ] Every operation on the list is tried on an item made in the workspace, on one of Main's it hasn't touched and on one of Main's it has changed,
+- [x] Every operation on the list is tried on an item made in the workspace, on one of Main's it hasn't touched and on one of Main's it has changed,
       for every type that has it.
-- [ ] Each is judged by what it did: read back in the workspace, Main and another workspace unchanged, and Main the same as the workspace once
+- [x] Each is judged by what it did: read back in the workspace, Main and another workspace unchanged, and Main the same as the workspace once
       published.
-- [ ] The tests are committed failing, before any fix, and each failure is then fixed, or is a limit decided before that is refused with its reason.
-- [ ] An operation added to the list without being tried fails the suite.
-- [ ] The same is tried with the command line's `--workspace`.
-- [ ] No new command. The docs say what changed, with tests on SQLite and Postgres and release notes.
+- [x] The tests are committed failing, before any fix, and each failure is then fixed, or is a limit decided before that is refused with its reason.
+- [x] An operation added to the list without being tried fails the suite.
+- [x] The same is tried with the command line's `--workspace`.
+- [x] No new command. The docs say what changed, with tests on SQLite and Postgres and release notes.

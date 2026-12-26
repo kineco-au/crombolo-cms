@@ -795,6 +795,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `900` | Undoing a publish that added a language takes it out again (0.116.0) | should | S | done | 888 |
 | `892` | Everything a workspace is meant to do is tried, for every type (0.116.0) | must | L | done | 375 |
 | `891` | A picture added in a workspace can be moved and deleted there (0.116.0) | should | S | done | 890 |
+| `901` | A definition is saved while another workspace is published (0.116.0) | must | S | done | 376 |
 
 
 ### Epic T — Types and templates
