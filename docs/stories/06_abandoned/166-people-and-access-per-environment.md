@@ -3,6 +3,9 @@
 **Epic:** Q — A site from the command line · **Priority:** should · **Size:** M
 **Depends on:** —
 
+**Abandoned 2026-12-26** by the maintainer: the command line already does what users need. Not built: adding a user with a
+password at once, a user's own start nodes, and adding or removing API clients.
+
 ## Story
 
 As a developer setting up an environment from the command line, I want to add
