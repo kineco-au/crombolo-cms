@@ -7,6 +7,7 @@
 import { normaliseUuid } from '@crombolo/core'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
+import { deleteKeyValue, writeKeyValue } from '../migrations.ts'
 
 /** One version of a file, as a change left it. */
 export interface FileVersion {
@@ -161,11 +162,22 @@ export class ServedChangeRepository {
 /** A notice a host left for someone in the back office (story 395). */
 export interface BackofficeNotice {
   id: number
-  kind: 'success' | 'failure'
+  kind: NoticeKind
   message: string
   link: string | null
+  /** Its heading, and the words of its link's button, where the host gives them (story 858). */
+  headline: string | null
+  linkLabel: string | null
   createdAt: Date
 }
+
+export type NoticeKind = 'success' | 'failure' | 'info'
+
+/**
+ * A notice's heading and label, by its id: beside the table rather than in it, so that a server
+ * of an earlier release shows the notice as it always did.
+ */
+const NOTICE_WORDS_PREFIX = 'crombolo:notice:'
 
 /** How long a notice waits to be seen. */
 export const NOTICE_KEPT_MS = 30 * 24 * 3600_000
@@ -179,23 +191,61 @@ export class BackofficeNoticeRepository {
 
   async add(notice: {
     userKey: string
-    kind: 'success' | 'failure'
+    kind: NoticeKind
     message: string
     link: string | null
+    headline?: string | null
+    linkLabel?: string | null
     now?: Date
   }): Promise<number> {
-    const row = await this.#db.q
-      .insertInto('backoffice_notice')
-      .values({
-        user_key: normaliseUuid(notice.userKey),
-        kind: notice.kind,
-        message: notice.message,
-        link: notice.link,
-        created_at: DbDate.toDb(notice.now ?? new Date()),
-      })
-      .returning('id')
-      .executeTakeFirstOrThrow()
-    return Number(row.id)
+    const { headline = null, linkLabel = null } = notice
+    return this.#db.transaction(async (tx) => {
+      const row = await tx.q
+        .insertInto('backoffice_notice')
+        .values({
+          user_key: normaliseUuid(notice.userKey),
+          kind: notice.kind,
+          message: notice.message,
+          link: notice.link,
+          created_at: DbDate.toDb(notice.now ?? new Date()),
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow()
+      const id = Number(row.id)
+      if (headline || linkLabel)
+        await writeKeyValue(
+          tx,
+          `${NOTICE_WORDS_PREFIX}${id}`,
+          JSON.stringify({ headline, linkLabel }),
+        )
+      return id
+    })
+  }
+
+  /** Each waiting notice's words, those of one seen on an earlier server or dropped deleted. */
+  async #words(): Promise<Map<number, { headline?: string | null; linkLabel?: string | null }>> {
+    const rows = await this.#db.q
+      .selectFrom('key_value')
+      .select(['key', 'value'])
+      .where('key', 'like', `${NOTICE_WORDS_PREFIX}%`)
+      .execute()
+    if (rows.length === 0) return new Map()
+    const waiting = new Set(
+      (
+        await this.#db.q
+          .selectFrom('backoffice_notice')
+          .select('id')
+          .where('seen_at', 'is', null)
+          .execute()
+      ).map((r) => Number(r.id)),
+    )
+    const words = new Map<number, { headline?: string | null; linkLabel?: string | null }>()
+    for (const row of rows) {
+      const id = Number(row.key.slice(NOTICE_WORDS_PREFIX.length))
+      if (waiting.has(id)) words.set(id, JSON.parse(row.value ?? '{}'))
+      else await deleteKeyValue(this.#db, row.key)
+    }
+    return words
   }
 
   /** The person's notices not yet seen, oldest first, marked seen as they are taken. */
@@ -215,6 +265,7 @@ export class BackofficeNoticeRepository {
       .orderBy('id')
       .execute()
     if (rows.length === 0) return []
+    const words = await this.#words()
     await this.#db.q
       .updateTable('backoffice_notice')
       .set({ seen_at: DbDate.toDb(now) })
@@ -224,11 +275,16 @@ export class BackofficeNoticeRepository {
         rows.map((r) => Number(r.id)),
       )
       .execute()
+    for (const row of rows)
+      if (words.has(Number(row.id)))
+        await deleteKeyValue(this.#db, `${NOTICE_WORDS_PREFIX}${row.id}`)
     return rows.map((r) => ({
       id: Number(r.id),
-      kind: r.kind === 'failure' ? 'failure' : 'success',
+      kind: r.kind === 'failure' || r.kind === 'info' ? r.kind : 'success',
       message: String(r.message),
       link: (r.link as string | null) ?? null,
+      headline: words.get(Number(r.id))?.headline ?? null,
+      linkLabel: words.get(Number(r.id))?.linkLabel ?? null,
       createdAt: DbDate.fromDb(r.created_at) ?? now,
     }))
   }

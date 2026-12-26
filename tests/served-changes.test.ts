@@ -533,6 +533,69 @@ describe(`what is live, where a site is made (${dialectUnderTest})`, () => {
     ])
     expect(await mine()).toEqual([])
   }, 30_000)
+
+  test('a notice may carry a heading, a label for its link, and be for information (story 858)', async () => {
+    const s = await site()
+    const me = (await s.h.json<{ id: string }>(`${V1}/user/current`)).id
+    const token = await s.h.bearer()
+    const post = (body: object) =>
+      s.bearer(token, NOTICES, {
+        method: 'POST',
+        body: JSON.stringify({ user: me, message: 'A deployment is waiting.', ...body }),
+      })
+    const mine = async () =>
+      ((await (await s.send('GET', `${NOTICES}/mine`)).json()) as { items: unknown[] }).items
+    const link = '/crombolo/section/work/site/boards?tab=publishing'
+    const [headline, linkLabel] = ['h'.repeat(60), 'l'.repeat(40)]
+    for (const body of [
+      { kind: 'info', headline: '  Waiting\n to be <b>published</b> ', link, linkLabel: 'Publish' },
+      { kind: 'failure', headline, link, linkLabel },
+      { kind: 'info', headline: '', linkLabel: '' },
+      {},
+    ])
+      expect((await post(body)).status).toBe(201)
+    for (const [body, says] of [
+      [{ headline: `${headline}h` }, 'A heading is at most 60 characters.'],
+      [{ headline: 5 }, 'A heading is at most 60 characters.'],
+      [{ link, linkLabel: `${linkLabel}l` }, "A link's label is at most 40 characters."],
+      [{ linkLabel: 'Publish' }, 'A label needs the link it is for.'],
+      [{ kind: 'warning' }, 'A notice is a success, a failure or info.'],
+    ] as const) {
+      const refused = await post(body)
+      expect(refused.status).toBe(400)
+      expect(await refused.json()).toEqual({ message: says })
+    }
+    const plain = { headline: null, linkLabel: null, link: null }
+    expect(await mine()).toEqual([
+      expect.objectContaining({
+        kind: 'info',
+        headline: 'Waiting to be <b>published</b>',
+        link,
+        linkLabel: 'Publish',
+      }),
+      expect.objectContaining({ kind: 'failure', headline, link, linkLabel }),
+      expect.objectContaining({ kind: 'info', ...plain }),
+      expect.objectContaining({ kind: 'success', ...plain }),
+    ])
+    const kept = () =>
+      s.h.server.db.q
+        .selectFrom('key_value')
+        .select('key')
+        .where('key', 'like', 'crombolo:notice:%')
+        .execute()
+    expect(await kept()).toEqual([])
+
+    // One a server of the release before showed, which knows nothing of its words.
+    await post({ headline: 'Shown there' })
+    expect(await kept()).toHaveLength(1)
+    await s.h.server.db.q
+      .updateTable('backoffice_notice')
+      .set({ seen_at: DbDate.toDb(new Date()) })
+      .execute()
+    await post({ headline: 'Shown here' })
+    expect(await mine()).toEqual([expect.objectContaining({ headline: 'Shown here' })])
+    expect(await kept()).toEqual([])
+  }, 30_000)
 })
 
 const EVENT = `import { pageType } from '@crombolo/crombolo/schema'
@@ -726,7 +789,37 @@ describe('what the served copy lacks, taken out of what is offered', () => {
     expect(noticeLink(undefined)).toBeNull()
     expect(noticeLink('/section/content')).toBe('/section/content')
     expect(noticeLink('https://ci.example.com/run/1')).toBe('https://ci.example.com/run/1')
-    expect(noticeLink('//evil.example.com')).toBeUndefined()
+    expect(noticeLink('http://ci.example.com/run/1')).toBe('http://ci.example.com/run/1')
     expect(noticeLink('javascript:alert(1)')).toBeUndefined()
+  })
+
+  test('a path a browser could take for another site is refused (story 858)', () => {
+    for (const path of [
+      '//evil.example.com',
+      '/\\evil.example.com',
+      '/ /evil.example.com',
+      '/\t/evil.example.com',
+      '/\n\\evil.example.com',
+      '/\r\n//evil.example.com',
+      '/\u0000/evil.example.com',
+      '/%2Fevil.example.com',
+      '/%5cevil.example.com',
+      '/%09/evil.example.com',
+      '/%0a%5Cevil.example.com',
+      '/%20/evil.example.com',
+      '/%252Fevil.example.com',
+      '/.//evil.example.com',
+      '/section/..//evil.example.com',
+      '/section/%2e%2e/%2fevil.example.com',
+      '/section\\..\\\\evil.example.com',
+    ])
+      expect(noticeLink(path), JSON.stringify(path)).toBeUndefined()
+    for (const path of [
+      '/',
+      '/crombolo/section/work/site/boards?tab=publishing',
+      '/crombolo/section/content?back=https%3A%2F%2Fexample.com%2Fa#one',
+      '/section/S%C3%B8g/100%25',
+    ])
+      expect(noticeLink(path), path).toBe(path)
   })
 })
