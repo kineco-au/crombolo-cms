@@ -11,9 +11,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { hasSection, type Principal } from '@crombolo/api-management/domain'
 import { type MediaOperations, userActor } from '@crombolo/content'
-import { hasPathAccess, ObjectTypes } from '@crombolo/core'
-import { type Db, describeRefFailure, NodeRepository, resolveNodeRef } from '@crombolo/data'
+import { ObjectTypes } from '@crombolo/core'
+import { type Db, describeRefFailure } from '@crombolo/data'
 import { recordAudit } from './adapters/audit.ts'
+import { resolveWithin } from './content-commands/reach.ts'
 import type { MediaFileStore } from './media-files.ts'
 import { mediaStorage } from './media-history.ts'
 import { createMediaHistoryAnswers } from './media-history-routes.ts'
@@ -320,22 +321,16 @@ export function createMediaLibraryRoutes(options: MediaLibraryRouteOptions) {
         detail: 'Sign in as yourself: CI cannot do this.',
       })
     if (!hasSection(principal, 'site'))
-      return problem(403, { code: 'forbidden', title: 'You may not see pages here' })
-    const ref = named
-    const resolved = await resolveNodeRef(db, [ObjectTypes.Document], ref)
-    if (!resolved.ok || resolved.node.objectType !== ObjectTypes.Document)
-      return problem(404, {
-        code: 'not-found',
-        title: resolved.ok ? `"${ref}" is not a page.` : describeRefFailure(ref, resolved),
+      return problem(403, {
+        code: 'forbidden',
+        title: "Pages need the Pages section, which your groups don't give you.",
       })
-    const node = resolved.node
-    const ids = node.path
-      .split(',')
-      .map(Number)
-      .filter((id) => id > 0)
-    const chain = (await new NodeRepository(db).byIds(ids)).map((row) => row.key)
-    if (!hasPathAccess(principal.startNodes.document, chain, node.trashed))
-      return problem(403, { code: 'forbidden', title: `You may not see "${ref}".` })
+    const ref = named
+    // One they may not open is answered as one that is not there.
+    const resolved = await resolveWithin(db, principal, [ObjectTypes.Document], ref)
+    if (!resolved.ok)
+      return problem(404, { code: 'not-found', title: describeRefFailure(ref, resolved) })
+    const { node } = resolved
     const page = await pageShown(db, node.key)
     if (!page) return problem(404, { code: 'not-found', title: `"${ref}" is not a page.` })
     return Response.json({

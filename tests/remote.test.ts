@@ -237,6 +237,16 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'webhooks',
         // Story 852: the search and sharing values.
         'seo-settings',
+        // Story 831: the commands that change content.
+        'content-changes',
+        'content-publish',
+        'content-blocks',
+        'content-menus',
+        'content-blueprints',
+        'content-check',
+        'media-changes',
+        'dictionary',
+        'recycle-bin-empty',
         'content-inspect',
         'search-indexes',
         'content-history',

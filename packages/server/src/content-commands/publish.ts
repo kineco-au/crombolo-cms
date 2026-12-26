@@ -115,6 +115,8 @@ export async function publishContent(
   }
   needSection(asked.person, false)
   refusePublishThere(asked, now)
+  if (input.dryRun)
+    throw new CommandRefusal('usage', 'What publishing a page would do is asked of publishing.')
   const { publishTime, unpublishTime } = scheduleTimes(publishing, input)
   const actor = asked.actor()
   return asked.withSite(async (site) => {

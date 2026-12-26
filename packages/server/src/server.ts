@@ -471,6 +471,7 @@ import {
   type RestartOutcome,
 } from './remote.ts'
 import { createChangeRoutes, mayApplyChanges, streamBody } from './remote-changes.ts'
+import { createRemoteContent } from './remote-content.ts'
 import { createPeopleExchange } from './remote-people.ts'
 import { createRemoteSeo } from './remote-seo.ts'
 import { createUndoRoutes } from './remote-undo.ts'
@@ -1360,6 +1361,18 @@ export async function createServer(
     // Declared further down.
     changed: () => seo.changed(),
   })
+  const remoteContent = createRemoteContent({
+    db,
+    config,
+    nodeId: core.schema.nodeId,
+    operations: core.operations,
+    actorOf: (request, principal, past) =>
+      past
+        ? requestActorOf(request, principal)
+        : userActor(principal as ContentPrincipal, clientAddress(request)),
+    clientAddress,
+    dictionaryChanged: () => cache.invalidate(),
+  })
   // Story 839: a language deleted with all it holds, for the back office and the command line.
   const languageDeletion = createLanguageDeletion({
     db,
@@ -2067,6 +2080,7 @@ export async function createServer(
     developerTools: () => developerTools,
     webhooks: remoteWebhooks,
     seo: remoteSeo,
+    content: remoteContent,
     onSearchQueued: () => wake('search'),
     restart: serverOptions.restart,
     lastRestart: serverOptions.lastRestart,

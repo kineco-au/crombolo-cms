@@ -15,7 +15,10 @@ const JOBS: Record<string, RegExp> = {
     'i',
   ),
   PUT: /^(changes(\/from-site)?|media-import\/file)$/i,
-  POST: new RegExp(`^(workspaces/(${ID}/)?publish|media-import/file)$`, 'i'),
+  POST: new RegExp(
+    `^(workspaces/(${ID}/)?publish|media-import/file|publishing/[a-z-]+|(content|media)-changes/.+|dictionary-items/import|recycle-bin/empty)$`,
+    'i',
+  ),
 }
 
 /** Whether `pathname` is one of them, below any of the `roots` they are answered at. */

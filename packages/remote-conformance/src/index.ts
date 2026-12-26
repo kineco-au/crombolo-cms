@@ -481,6 +481,47 @@ export async function runConformance(options: ConformanceOptions): Promise<Confo
     },
   )
 
+  /** Each group of routes that change content: one that asks for a part, and one that reads. */
+  const CONTENT_ROUTES: Record<string, { post?: string; get?: string }> = {
+    'content-changes': { post: 'content-changes/update' },
+    'content-publish': { post: 'content-changes/publish' },
+    'content-blocks': { post: 'content-blocks/remove' },
+    'content-menus': { post: 'menus/main/remove', get: `menus/${crypto.randomUUID()}` },
+    'content-blueprints': { post: 'content-blueprints', get: 'content-blueprints' },
+    'media-changes': { post: 'media-changes/delete' },
+    dictionary: { post: 'dictionary-items/set', get: 'dictionary-items' },
+    'content-check': { get: 'content-check' },
+    'recycle-bin-empty': { post: 'recycle-bin/empty' },
+  }
+  for (const [capability, { post, get }] of Object.entries(CONTENT_ROUTES))
+    await check(
+      `${capability}: ${post ? 'refuses a request that leaves out what it needs' : 'answers'}`,
+      async () => {
+        const capabilities = (state.discovery?.capabilities as string[] | undefined) ?? []
+        if (!capabilities.includes(capability)) return 'skip'
+        const env = `environments/${state.environment}`
+        if (get) {
+          const read = await api(`${env}/${get}`)
+          assert([200, 403, 404].includes(read.status), `${get} answered ${read.status}`)
+          if (read.status !== 200) assert(isProblem(read), 'not application/problem+json')
+        }
+        if (!post) return
+        const send = (body: string) =>
+          api(`${env}/${post}`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body,
+          })
+        for (const body of ['{}', '[]', 'nothing']) {
+          const refused = await send(body)
+          assert(isProblem(refused), 'not application/problem+json')
+          if (refused.status === 403) return
+          assert(refused.status === 400, `${body} answered ${refused.status}`)
+          assert(((await refused.json()) as Json).code === 'usage', 'its code is not usage')
+        }
+      },
+    )
+
   await check('site-search: answers pages, and refuses a bad query', async () => {
     const capabilities = (state.discovery?.capabilities as string[] | undefined) ?? []
     if (!capabilities.includes('site-search')) return 'skip'

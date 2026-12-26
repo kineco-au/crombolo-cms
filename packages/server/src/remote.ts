@@ -140,6 +140,7 @@ import {
   streamBody,
 } from './remote-changes.ts'
 import { createCiSignIn, readRuleInput, trustedIssuers, unverifiedIssuer } from './remote-ci.ts'
+import { CONTENT_CAPABILITIES, type RemoteContentHost } from './remote-content.ts'
 import type { RemoteContext } from './remote-context.ts'
 import { createExtensionActivityRoutes } from './remote-extension-activity.ts'
 import { createFormEntryRoutes, type FormEntryRouteOptions } from './remote-form-entries.ts'
@@ -247,6 +248,8 @@ export interface RemoteOptions {
   webhooks?: RemoteWebhooksHost
   /** Story 852: the search and sharing values, for `crombolo seo`. */
   seo?: RemoteSeoHost
+  /** Story 831: the commands that change content. */
+  content?: RemoteContentHost
   /** Something was queued for search to index. */
   onSearchQueued?: () => void
   restart?: () => Promise<RestartOutcome>
@@ -471,6 +474,7 @@ export function createRemote(options: RemoteOptions): Remote {
       ...(options.languageDeletion ? [LANGUAGE_DELETION] : []),
       ...(options.webhooks ? [WEBHOOKS] : []),
       ...(options.seo ? [SEO_SETTINGS] : []),
+      ...(options.content ? CONTENT_CAPABILITIES : []),
       ...(options.developerTools ? [CONTENT_INSPECT] : []),
       ...searchIndexRoutes.capabilities,
       ...(options.operations ? ['content-history', 'recycle-bin'] : []),
@@ -2408,6 +2412,16 @@ export function createRemote(options: RemoteOptions): Remote {
         return notAtLevel('content', 'changes to its search settings')
       return options.seo.handle(request, rest ?? '', principal)
     }),
+    ...(options.content
+      ? [
+          mount(
+            '',
+            options.content.routes(() =>
+              atLeast('content') ? undefined : notAtLevel('content', 'changes to content'),
+            ),
+          ),
+        ]
+      : []),
     // Story 799: it changes nothing a visitor or an editor sees, so a locked site allows it.
     any('inspect/*rest', 'allowed', async ({ request, url, principal }, { rest }) =>
       options.developerTools
