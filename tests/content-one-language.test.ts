@@ -4,19 +4,19 @@
  */
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { Principal } from '@crombolo/api-management/domain'
-import { systemActor, userActor } from '@crombolo/content'
-import { DocumentRepository, LanguageRepository } from '@crombolo/data'
-import { siteDocumentOperations } from '@crombolo/server'
+import { userActor } from '@crombolo/content'
+import { DocumentRepository } from '@crombolo/data'
 import {
   addBlock,
   moveBlock,
+  newContent,
   removeBlock,
   updateBlock,
   updateContent,
 } from '@crombolo/server/content-commands'
 import { askedOf, contentSite, someone } from './support/content-site.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { BULLETIN, bulletinInput, DE, EN, quote } from './support/two-languages.ts'
+import { BULLETIN, bulletinLive, DE, EN, quote, valuesSaid } from './support/two-languages.ts'
 
 setDefaultTimeout(120_000)
 
@@ -30,38 +30,14 @@ async function site() {
   const opened = await contentSite({}, BULLETIN)
   cleanup.push(opened.close)
   const { db, config } = opened.h.server
-  await new LanguageRepository(db).save({
-    isoCode: DE,
-    cultureName: 'German',
-    isDefault: false,
-    isMandatory: false,
-    fallbackIsoCode: null,
-  })
-  const { operations } = await siteDocumentOperations(db, config)
-  const input = await bulletinInput(db)
-  const system = systemActor('test')
-  const made = await operations.createAndPublish(system, input({ en: 'Hello', de: 'Hallo' }), null)
-  if (!made.ok) throw new Error(made.reason)
-  const { key } = made
-  const drafted = await operations.save(
-    system,
-    key,
-    { ...input({ en: 'English draft', de: 'Hallo' }), key },
-    { overwrite: true },
-  )
-  if (!drafted.ok) throw new Error(drafted.reason)
-
-  const said = (values: ReadonlyArray<{ alias: string; culture: string | null; value: unknown }>) =>
-    Object.fromEntries(
-      values.map((v) => [`${v.alias}${v.culture ? `@${v.culture}` : ''}`, v.value]),
-    )
+  const { key, input, operations } = await bulletinLive(db, config)
   const docs = new DocumentRepository(db, { nodeState: opened.h.server.schema.nodeState })
   const draft = async (workspace?: number) =>
-    said(
+    valuesSaid(
       (await (workspace === undefined ? docs : docs.inWorkspace(workspace)).byKey(key))?.values ??
         [],
     )
-  const live = async () => said((await docs.byKeyPublished(key))?.values ?? [])
+  const live = async () => valuesSaid((await docs.byKeyPublished(key))?.values ?? [])
   const as = (person: Principal | undefined, workspace?: string) =>
     askedOf(opened, person, workspace)
   return { ...opened, db, key, input, operations, draft, live, as, docs }
@@ -152,6 +128,18 @@ describe(`a page updated in one language (${dialectUnderTest})`, () => {
     expect(JSON.stringify((await live())[`own@${DE}`])).toContain('Zwei')
     expect((await draft())[`own@${EN}`]).toEqual(english)
     expect((await live())[`title@${EN}`]).toBe('Hello')
+  })
+
+  test('a Library element is published in the language named alone', async () => {
+    const { as } = await site()
+    const ref = 'library:/Motto'
+    const here = as(undefined)
+    await newContent(here, { path: ref, type: 'quote', sets: [['words', 'One']], publish: true })
+    const german = { ref, culture: DE, publish: true }
+    const done = await updateContent(here, { ...german, name: 'Motto', sets: [['words', 'Eins']] })
+    expect(done).toMatchObject({ library: true, published: true, cultures: [DE] })
+    const every = await updateContent(here, { ref, sets: [['colour', 'red']], publish: true })
+    expect([...every.cultures].sort()).toEqual([DE, EN])
   })
 
   test('in a workspace, which holds that language alone', async () => {

@@ -14,10 +14,10 @@ export function sayBlocks(
   done: BlocksChanged,
   property: string,
   said: string,
-  publish: boolean,
+  publish: boolean | undefined,
 ) {
   const { key, path, changed, workspace, cultures = [] } = done
-  const published = changed && publish
+  const published = changed && publish === true
   const line = `${path}  ${property}: ${said}`
   if (changed) {
     io.say(`  changed  ${line}`)
