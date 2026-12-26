@@ -163,7 +163,7 @@ describe('workspace records', () => {
         state: 'made',
       }),
     ])
-    expect(JSON.stringify(items)).not.toContain('0400')
+    expect(JSON.stringify(items)).not.toContain('0400 ')
     expect(ok('workspace', 'records', 'Spring sale').out).toContain('entry   Trade sign-up  new')
   }, 120_000)
 

@@ -250,7 +250,7 @@ describe(`an answer whose form or field is gone (${dialectUnderTest}, story 758)
       ['held, the survey entry', (by) => s.remote(by, `form-entries-held/entries/${s.sam.id}`)],
       ['held, every entry', (by) => s.remote(by, `form-entries-held/entries?${everything}`)],
     ]
-    const secrets = ['Bluebell', 'Foxglove', 'sam@example.com', '0400', 'k-17', 'Asthma']
+    const secrets = ['Bluebell', 'Foxglove', 'sam@example.com', '0400 ', 'k-17', 'Asthma']
     // What each answer is, is read in an entry opened alone: a list says it to nobody (story 744).
     const opened = ['the clinic entry', 'the survey entry', 'held, the clinic entry']
     opened.push('held, the survey entry')
@@ -409,10 +409,10 @@ describe(`the other ways to a sensitive answer (${dialectUnderTest}, story 758)`
     ]) {
       const refused = await read(CLINIC)
       expect(refused.status).toBe(403)
-      expect(await refused.text()).not.toContain('0400')
+      expect(await refused.text()).not.toContain('0400 ')
       const csv = await (await read(SURVEY)).text()
       expect(csv).toContain('ana@example.com')
-      expect(csv).not.toContain('0499')
+      expect(csv).not.toContain('0499 ')
     }
     await s.forget()
     expect((await s.reader.call(`${ENTRIES}/forms/${SURVEY}/csv`)).status).toBe(404)

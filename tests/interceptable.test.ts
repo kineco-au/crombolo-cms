@@ -242,7 +242,7 @@ describe('what is logged (story 725)', () => {
       'the action notes.save',
       async () => {
         await sendMail('secret@example.test', 'Private subject')
-        await interceptable('Charge a card', async () => {}, { shows: '4242' })
+        await interceptable('Charge a card', async () => {}, { shows: 'ending 4242' })
       },
       list,
     )
@@ -263,7 +263,7 @@ describe('what is logged (story 725)', () => {
     const text = lines.map((line) => JSON.stringify(line)).join('\n')
     expect(text).not.toContain('secret@example.test')
     expect(text).not.toContain('Private subject')
-    expect(text).not.toContain('4242')
+    expect(text).not.toContain('ending 4242')
   })
 
   test('each place in words', () => {
