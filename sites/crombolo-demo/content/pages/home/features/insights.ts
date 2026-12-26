@@ -6,7 +6,7 @@ export default page(feature, {
   order: 23,
   values: {
     role: ['editors'],
-    stage: ['run'],
+    stage: ['reach'],
     image: '/insights.jpg',
     'en-US': {
       title: 'Insights',

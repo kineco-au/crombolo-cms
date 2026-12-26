@@ -452,7 +452,7 @@ describe('the Crombolo demo, in English', () => {
       expect(heads.slice(1, 4)).toEqual([walkthroughs, `${base}/${guides}`, `${base}/${templates}`])
       expect(heads).toHaveLength(6)
       for (const [section, pages] of [
-        [guides, 13],
+        [guides, 14],
         [templates, templateInfos().length],
       ] as const) {
         const below = linksIn(index).filter((href) => href.startsWith(`${base}/${section}/`))
@@ -500,7 +500,7 @@ describe('the Crombolo demo, in English', () => {
       const { status, html } = await page(list)
       expect([list, status]).toEqual([list, 200])
       const topics = linksIn(mainOf(html)).filter((href) => href.startsWith(`${list}/`))
-      expect(topics).toHaveLength(41)
+      expect(topics).toHaveLength(49)
       for (const path of topics) {
         const topic = await page(path)
         expect([path, topic.status]).toEqual([path, 200])
@@ -533,9 +533,9 @@ describe('the Crombolo demo, in English', () => {
       ])
       const under = (part = '') => linksIn(part).filter((href) => href.startsWith(`${list}/`))
       const [byCommand, byHand] = main.slice(main.indexOf(`>${developers}<`)).split(`>${office}<`)
-      expect(under(byCommand)).toHaveLength(30)
+      expect(under(byCommand)).toHaveLength(34)
       expect(under(byCommand).filter((href) => href.endsWith('-in-the-back-office'))).toEqual([])
-      expect(under(byHand)).toHaveLength(11)
+      expect(under(byHand)).toHaveLength(15)
       expect(under(byHand).every((href) => href.endsWith('-in-the-back-office'))).toBe(true)
     }
   })
@@ -545,10 +545,13 @@ describe('the Crombolo demo, in English', () => {
       ['/walkthroughs', 'Prefer the back office?', 'Prefer the command line?'],
       ['/es/tutoriales', '¿Prefieres el panel?', '¿Prefieres la línea de comandos?'],
     ] as const) {
-      const halves = linksIn(mainOf((await page(list)).html)).filter((href) =>
-        href.endsWith('-in-the-back-office'),
+      const halves = linksIn(mainOf((await page(list)).html)).filter(
+        // A page's history and its times are for the back office alone.
+        (href) =>
+          href.endsWith('-in-the-back-office') &&
+          href !== `${list}/go-back-and-plan-ahead-in-the-back-office`,
       )
-      expect(halves).toHaveLength(11)
+      expect(halves).toHaveLength(14)
       for (const office of halves) {
         const command = office.replace('-in-the-back-office', '')
         const there = mainOf((await page(command)).html)
@@ -639,7 +642,7 @@ describe('the Crombolo demo, in English', () => {
       '/docs/reference/command-line/',
       ...cliReferencePages(manifest).map((p) => `/docs/reference/command-line/${p.slug}/`),
     ]
-    expect(old).toHaveLength(41)
+    expect(old).toHaveLength(42)
     for (const path of old) {
       const response = await h.server.fetch(new Request(`${ORIGIN}${path}`))
       expect([path, response.status]).toEqual([path, 200])
@@ -740,9 +743,9 @@ describe('the Crombolo demo, in English', () => {
 
   test('Next leads from the first feature of each path to its end, in both languages', async () => {
     for (const [first, length, end, start, language] of [
-      ['/features/blocks', 15, '/contact', '/for-editors', 'en'],
+      ['/features/blocks', 16, '/contact', '/for-editors', 'en'],
       ['/features/next-js-front-ends', 8, '/documentation', '/for-developers', 'en'],
-      ['/es/funciones/bloques', 15, '/es/contacto', '/es/para-editores', 'es'],
+      ['/es/funciones/bloques', 16, '/es/contacto', '/es/para-editores', 'es'],
       [
         '/es/funciones/sitios-con-next-js',
         8,
@@ -803,7 +806,7 @@ describe('the Crombolo demo, in English', () => {
     const features = linksIn(mainOf((await page('/features')).html)).filter((href) =>
       href.startsWith('/features/'),
     )
-    expect(new Set(features).size).toBe(23)
+    expect(new Set(features).size).toBe(24)
     for (const path of ['/', '/for-editors', '/for-developers', '/shopify', ...new Set(features)]) {
       const main = mainOf((await page(path)).html)
       const alts = [...main.matchAll(/<img [^>]*alt="([^"]*)"/g)].map((m) => m[1] as string)

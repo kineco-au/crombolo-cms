@@ -1474,7 +1474,7 @@ describe('a site built from the command line, and shipped as a bundle', () => {
         },
       })
       const top = runs.findLast((run) => run.args.join(' ') === 'analytics top --days 7')
-      expect(top?.out).toMatch(/120\s+localhost\//)
+      expect(top?.out).toMatch(/120\s+Home/)
     } finally {
       await server.stop()
       await google.stop()
@@ -1529,7 +1529,17 @@ describe('a site built from the command line, and shipped as a bundle', () => {
         by: {
           'Read the list': () =>
             saying('the searches are counted', 'rolls', 'site-searches', 'list'),
-          'Add the words': () => saying('the new search is filled', 'Home', 'search', 'home'),
+        },
+        instead: {
+          'Add the words': async (at) => {
+            await saying('the new search is filled', 'Home', 'search', 'home')
+            const added = await ok(at, 'synonyms', 'add', 'rolls', 'home')
+            const first = await cli(at, 'synonyms', 'check')
+            // Straight after, the running site may not have sent them yet: the step says so.
+            if (first.code !== 0) expect(first.out).toContain('missing  rolls, home')
+            await saying('Typesense has them', 'holds the same synonyms.', 'synonyms', 'check')
+            return `${added.out}missing\n${runs.at(-1)?.out}`
+          },
         },
       })
       const found = runs.findLast((run) => run.args.join(' ') === 'search rolls')
@@ -1543,7 +1553,7 @@ describe('a site built from the command line, and shipped as a bundle', () => {
   test('Use your content in an app: read by anyone, then only with the key (story 874)', async () => {
     const site = await bakery('app')
     const server = await serve(site)
-    const item = new URL('/umbraco/delivery/api/v2/content/item/', server.url)
+    const item = new URL('/crombolo/delivery/api/v2/content/item/', server.url)
     const status = async (key?: string) =>
       (await fetch(item, { headers: key ? { 'Api-Key': key } : {} })).status
     const KEY = 'riverside-screens-read-with-this-key'

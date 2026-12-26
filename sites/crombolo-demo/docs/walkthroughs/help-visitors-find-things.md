@@ -17,8 +17,8 @@ Visitors don't always use your words. You will see what they search for, and mak
 Your site has no search box yet, so ask as an app would, twice.
 
 ```sh
-curl "http://localhost:8080/umbraco/delivery/api/v2/search?term=rolls"
-curl "http://localhost:8080/umbraco/delivery/api/v2/search?term=rolls"
+curl "http://localhost:8080/crombolo/delivery/api/v2/search?term=rolls"
+curl "http://localhost:8080/crombolo/delivery/api/v2/search?term=rolls"
 ```
 
 > You'll see `"total":0`: nothing on the site says *rolls*.
@@ -81,7 +81,7 @@ bunx crombolo synonyms add rolls home
 bunx crombolo synonyms check
 ```
 
-> You'll see `added    rolls, home`, then `Typesense holds the same synonyms.`
+> You'll see `added    rolls, home`, then `Typesense holds the same synonyms.` If it says `missing`, check again in a few seconds.
 
 ### Search again
 
@@ -102,4 +102,4 @@ bunx crombolo synonyms remove rolls --yes
 
 ### Where next
 
-[The search commands](/docs/reference/command-line/synonyms/) keep words for one language alone.
+[The search commands](/docs/reference/command-line/content/#synonyms-add) keep words for one language alone.

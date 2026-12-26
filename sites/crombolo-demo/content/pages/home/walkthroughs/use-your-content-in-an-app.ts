@@ -17,13 +17,13 @@ export default page(walkthroughPage, {
       body: html`<p>Everything you publish can be read as data too, by a phone app, a screen in the shop or another site.</p>
 <h2 id="read-it">Read it</h2>
 <h3 id="ask-for-the-home-page">Ask for the home page</h3>
-<pre><code class="language-sh">curl &quot;http://localhost:8080/umbraco/delivery/api/v2/content/item/&quot;
+<pre><code class="language-sh">curl &quot;http://localhost:8080/crombolo/delivery/api/v2/content/item/&quot;
 </code></pre>
 <blockquote>
 <p>You&#39;ll see the home page as data: its <code>name</code>, its address, and its <code>title</code> under <code>properties</code>.</p>
 </blockquote>
 <h3 id="ask-for-the-pages-below-it">Ask for the pages below it</h3>
-<pre><code class="language-sh">curl &quot;http://localhost:8080/umbraco/delivery/api/v2/content?fetch=children:/&quot;
+<pre><code class="language-sh">curl &quot;http://localhost:8080/crombolo/delivery/api/v2/content?fetch=children:/&quot;
 </code></pre>
 <blockquote>
 <p>You&#39;ll see a <code>total</code>, then each page. Drafts are never included.</p>
@@ -40,8 +40,8 @@ CROMBOLO_DELIVERY_API_KEY=&lt;a long key of your own&gt;
 <p>You&#39;ll see <code>the new server is serving</code>. The site itself is still open to everyone.</p>
 </blockquote>
 <h3 id="read-it-with-the-key">Read it with the key</h3>
-<pre><code class="language-sh">curl -i &quot;http://localhost:8080/umbraco/delivery/api/v2/content/item/&quot;
-curl -H &quot;Api-Key: &lt;your key&gt;&quot; &quot;http://localhost:8080/umbraco/delivery/api/v2/content/item/&quot;
+<pre><code class="language-sh">curl -i &quot;http://localhost:8080/crombolo/delivery/api/v2/content/item/&quot;
+curl -H &quot;Api-Key: &lt;your key&gt;&quot; &quot;http://localhost:8080/crombolo/delivery/api/v2/content/item/&quot;
 </code></pre>
 <blockquote>
 <p>You&#39;ll see <code>401</code> without the key, and the page with it. Keep the key on a server: anyone can read what is in a phone app or a web page.</p>
@@ -50,7 +50,7 @@ curl -H &quot;Api-Key: &lt;your key&gt;&quot; &quot;http://localhost:8080/umbrac
 <p>Change the key in <code>.env</code> and restart: the old one stops working. Remove both lines to open the content to everyone again.</p>
 <h3 id="where-next">Where next</h3>
 <p><a href="/walkthroughs/harbourstone-with-nextjs">Harbourstone with Next.js</a> builds a whole site this way.</p>`,
-      walkthrough: `{"intro":"<p>Everything you publish can be read as data too, by a phone app, a screen in the shop or another site.</p>","stages":[{"id":"read-it","title":"Read it","steps":[{"id":"ask-for-the-home-page","title":"Ask for the home page","text":"","code":[{"lang":"sh","text":"curl \\"http://localhost:8080/umbraco/delivery/api/v2/content/item/\\""}],"see":"<p>You&#39;ll see the home page as data: its <code>name</code>, its address, and its <code>title</code> under <code>properties</code>.</p>"},{"id":"ask-for-the-pages-below-it","title":"Ask for the pages below it","text":"","code":[{"lang":"sh","text":"curl \\"http://localhost:8080/umbraco/delivery/api/v2/content?fetch=children:/\\""}],"see":"<p>You&#39;ll see a <code>total</code>, then each page. Drafts are never included.</p>"}]},{"id":"choose-who-may-read-it","title":"Choose who may read it","steps":[{"id":"ask-for-a-key","title":"Ask for a key","text":"<p>Anyone can read what is already public on your site. To let in only your own apps, add two lines to <code>.env</code>, with a long key of your own.</p>","code":[{"lang":"sh","file":".env","text":"CROMBOLO_DELIVERY_API_PRIVATE=true\\nCROMBOLO_DELIVERY_API_KEY=<a long key of your own>"},{"lang":"sh","text":"bunx crombolo restart"}],"see":"<p>You&#39;ll see <code>the new server is serving</code>. The site itself is still open to everyone.</p>"},{"id":"read-it-with-the-key","title":"Read it with the key","text":"","code":[{"lang":"sh","text":"curl -i \\"http://localhost:8080/umbraco/delivery/api/v2/content/item/\\"\\ncurl -H \\"Api-Key: <your key>\\" \\"http://localhost:8080/umbraco/delivery/api/v2/content/item/\\""}],"see":"<p>You&#39;ll see <code>401</code> without the key, and the page with it. Keep the key on a server: anyone can read what is in a phone app or a web page.</p>"},{"id":"take-the-key-away","title":"Take the key away","text":"<p>Change the key in <code>.env</code> and restart: the old one stops working. Remove both lines to open the content to everyone again.</p>","code":[]},{"id":"where-next","title":"Where next","text":"<p><a href=\\"/walkthroughs/harbourstone-with-nextjs\\">Harbourstone with Next.js</a> builds a whole site this way.</p>","code":[]}]}]}`,
+      walkthrough: `{"intro":"<p>Everything you publish can be read as data too, by a phone app, a screen in the shop or another site.</p>","stages":[{"id":"read-it","title":"Read it","steps":[{"id":"ask-for-the-home-page","title":"Ask for the home page","text":"","code":[{"lang":"sh","text":"curl \\"http://localhost:8080/crombolo/delivery/api/v2/content/item/\\""}],"see":"<p>You&#39;ll see the home page as data: its <code>name</code>, its address, and its <code>title</code> under <code>properties</code>.</p>"},{"id":"ask-for-the-pages-below-it","title":"Ask for the pages below it","text":"","code":[{"lang":"sh","text":"curl \\"http://localhost:8080/crombolo/delivery/api/v2/content?fetch=children:/\\""}],"see":"<p>You&#39;ll see a <code>total</code>, then each page. Drafts are never included.</p>"}]},{"id":"choose-who-may-read-it","title":"Choose who may read it","steps":[{"id":"ask-for-a-key","title":"Ask for a key","text":"<p>Anyone can read what is already public on your site. To let in only your own apps, add two lines to <code>.env</code>, with a long key of your own.</p>","code":[{"lang":"sh","file":".env","text":"CROMBOLO_DELIVERY_API_PRIVATE=true\\nCROMBOLO_DELIVERY_API_KEY=<a long key of your own>"},{"lang":"sh","text":"bunx crombolo restart"}],"see":"<p>You&#39;ll see <code>the new server is serving</code>. The site itself is still open to everyone.</p>"},{"id":"read-it-with-the-key","title":"Read it with the key","text":"","code":[{"lang":"sh","text":"curl -i \\"http://localhost:8080/crombolo/delivery/api/v2/content/item/\\"\\ncurl -H \\"Api-Key: <your key>\\" \\"http://localhost:8080/crombolo/delivery/api/v2/content/item/\\""}],"see":"<p>You&#39;ll see <code>401</code> without the key, and the page with it. Keep the key on a server: anyone can read what is in a phone app or a web page.</p>"},{"id":"take-the-key-away","title":"Take the key away","text":"<p>Change the key in <code>.env</code> and restart: the old one stops working. Remove both lines to open the content to everyone again.</p>","code":[]},{"id":"where-next","title":"Where next","text":"<p><a href=\\"/walkthroughs/harbourstone-with-nextjs\\">Harbourstone with Next.js</a> builds a whole site this way.</p>","code":[]}]}]}`,
     },
     'es-ES': {
       title: 'Usar tu contenido en una aplicación',
@@ -58,13 +58,13 @@ curl -H &quot;Api-Key: &lt;your key&gt;&quot; &quot;http://localhost:8080/umbrac
       body: html`<p>Todo lo que publicas se puede leer también como datos: desde una aplicación móvil, una pantalla de la tienda u otro sitio.</p>
 <h2 id="leelo">Léelo</h2>
 <h3 id="pide-la-pagina-de-inicio">Pide la página de inicio</h3>
-<pre><code class="language-sh">curl &quot;http://localhost:8080/umbraco/delivery/api/v2/content/item/&quot;
+<pre><code class="language-sh">curl &quot;http://localhost:8080/crombolo/delivery/api/v2/content/item/&quot;
 </code></pre>
 <blockquote>
 <p>Verás la página de inicio como datos: su <code>name</code>, su dirección y su <code>title</code> dentro de <code>properties</code>.</p>
 </blockquote>
 <h3 id="pide-las-paginas-que-tiene-debajo">Pide las páginas que tiene debajo</h3>
-<pre><code class="language-sh">curl &quot;http://localhost:8080/umbraco/delivery/api/v2/content?fetch=children:/&quot;
+<pre><code class="language-sh">curl &quot;http://localhost:8080/crombolo/delivery/api/v2/content?fetch=children:/&quot;
 </code></pre>
 <blockquote>
 <p>Verás un <code>total</code> y después cada página. Los borradores nunca se incluyen.</p>
@@ -81,8 +81,8 @@ CROMBOLO_DELIVERY_API_KEY=&lt;a long key of your own&gt;
 <p>Verás <code>the new server is serving</code>. El sitio sigue abierto para todo el mundo.</p>
 </blockquote>
 <h3 id="leelo-con-la-clave">Léelo con la clave</h3>
-<pre><code class="language-sh">curl -i &quot;http://localhost:8080/umbraco/delivery/api/v2/content/item/&quot;
-curl -H &quot;Api-Key: &lt;your key&gt;&quot; &quot;http://localhost:8080/umbraco/delivery/api/v2/content/item/&quot;
+<pre><code class="language-sh">curl -i &quot;http://localhost:8080/crombolo/delivery/api/v2/content/item/&quot;
+curl -H &quot;Api-Key: &lt;your key&gt;&quot; &quot;http://localhost:8080/crombolo/delivery/api/v2/content/item/&quot;
 </code></pre>
 <blockquote>
 <p>Verás <code>401</code> sin la clave, y la página con ella. Guarda la clave en un servidor: cualquiera puede leer lo que hay en una aplicación móvil o en una página web.</p>
@@ -91,7 +91,7 @@ curl -H &quot;Api-Key: &lt;your key&gt;&quot; &quot;http://localhost:8080/umbrac
 <p>Cambia la clave en <code>.env</code> y reinicia: la anterior deja de funcionar. Quita las dos líneas para volver a abrir el contenido a todo el mundo.</p>
 <h3 id="y-ahora-que">Y ahora qué</h3>
 <p><a href="/es/tutoriales/harbourstone-with-nextjs">Harbourstone con Next.js</a> construye así un sitio entero.</p>`,
-      walkthrough: `{"intro":"<p>Todo lo que publicas se puede leer también como datos: desde una aplicación móvil, una pantalla de la tienda u otro sitio.</p>","stages":[{"id":"leelo","title":"Léelo","steps":[{"id":"pide-la-pagina-de-inicio","title":"Pide la página de inicio","text":"","code":[{"lang":"sh","text":"curl \\"http://localhost:8080/umbraco/delivery/api/v2/content/item/\\""}],"see":"<p>Verás la página de inicio como datos: su <code>name</code>, su dirección y su <code>title</code> dentro de <code>properties</code>.</p>"},{"id":"pide-las-paginas-que-tiene-debajo","title":"Pide las páginas que tiene debajo","text":"","code":[{"lang":"sh","text":"curl \\"http://localhost:8080/umbraco/delivery/api/v2/content?fetch=children:/\\""}],"see":"<p>Verás un <code>total</code> y después cada página. Los borradores nunca se incluyen.</p>"}]},{"id":"elige-quien-puede-leerlo","title":"Elige quién puede leerlo","steps":[{"id":"pide-una-clave","title":"Pide una clave","text":"<p>Cualquiera puede leer lo que ya es público en tu sitio. Para dejar pasar solo a tus aplicaciones, añade dos líneas a <code>.env</code>, con una clave larga tuya.</p>","code":[{"lang":"sh","file":".env","text":"CROMBOLO_DELIVERY_API_PRIVATE=true\\nCROMBOLO_DELIVERY_API_KEY=<a long key of your own>"},{"lang":"sh","text":"bunx crombolo restart"}],"see":"<p>Verás <code>the new server is serving</code>. El sitio sigue abierto para todo el mundo.</p>"},{"id":"leelo-con-la-clave","title":"Léelo con la clave","text":"","code":[{"lang":"sh","text":"curl -i \\"http://localhost:8080/umbraco/delivery/api/v2/content/item/\\"\\ncurl -H \\"Api-Key: <your key>\\" \\"http://localhost:8080/umbraco/delivery/api/v2/content/item/\\""}],"see":"<p>Verás <code>401</code> sin la clave, y la página con ella. Guarda la clave en un servidor: cualquiera puede leer lo que hay en una aplicación móvil o en una página web.</p>"},{"id":"retira-la-clave","title":"Retira la clave","text":"<p>Cambia la clave en <code>.env</code> y reinicia: la anterior deja de funcionar. Quita las dos líneas para volver a abrir el contenido a todo el mundo.</p>","code":[]},{"id":"y-ahora-que","title":"Y ahora qué","text":"<p><a href=\\"/es/tutoriales/harbourstone-with-nextjs\\">Harbourstone con Next.js</a> construye así un sitio entero.</p>","code":[]}]}]}`,
+      walkthrough: `{"intro":"<p>Todo lo que publicas se puede leer también como datos: desde una aplicación móvil, una pantalla de la tienda u otro sitio.</p>","stages":[{"id":"leelo","title":"Léelo","steps":[{"id":"pide-la-pagina-de-inicio","title":"Pide la página de inicio","text":"","code":[{"lang":"sh","text":"curl \\"http://localhost:8080/crombolo/delivery/api/v2/content/item/\\""}],"see":"<p>Verás la página de inicio como datos: su <code>name</code>, su dirección y su <code>title</code> dentro de <code>properties</code>.</p>"},{"id":"pide-las-paginas-que-tiene-debajo","title":"Pide las páginas que tiene debajo","text":"","code":[{"lang":"sh","text":"curl \\"http://localhost:8080/crombolo/delivery/api/v2/content?fetch=children:/\\""}],"see":"<p>Verás un <code>total</code> y después cada página. Los borradores nunca se incluyen.</p>"}]},{"id":"elige-quien-puede-leerlo","title":"Elige quién puede leerlo","steps":[{"id":"pide-una-clave","title":"Pide una clave","text":"<p>Cualquiera puede leer lo que ya es público en tu sitio. Para dejar pasar solo a tus aplicaciones, añade dos líneas a <code>.env</code>, con una clave larga tuya.</p>","code":[{"lang":"sh","file":".env","text":"CROMBOLO_DELIVERY_API_PRIVATE=true\\nCROMBOLO_DELIVERY_API_KEY=<a long key of your own>"},{"lang":"sh","text":"bunx crombolo restart"}],"see":"<p>Verás <code>the new server is serving</code>. El sitio sigue abierto para todo el mundo.</p>"},{"id":"leelo-con-la-clave","title":"Léelo con la clave","text":"","code":[{"lang":"sh","text":"curl -i \\"http://localhost:8080/crombolo/delivery/api/v2/content/item/\\"\\ncurl -H \\"Api-Key: <your key>\\" \\"http://localhost:8080/crombolo/delivery/api/v2/content/item/\\""}],"see":"<p>Verás <code>401</code> sin la clave, y la página con ella. Guarda la clave en un servidor: cualquiera puede leer lo que hay en una aplicación móvil o en una página web.</p>"},{"id":"retira-la-clave","title":"Retira la clave","text":"<p>Cambia la clave en <code>.env</code> y reinicia: la anterior deja de funcionar. Quita las dos líneas para volver a abrir el contenido a todo el mundo.</p>","code":[]},{"id":"y-ahora-que","title":"Y ahora qué","text":"<p><a href=\\"/es/tutoriales/harbourstone-with-nextjs\\">Harbourstone con Next.js</a> construye así un sitio entero.</p>","code":[]}]}]}`,
     },
   },
 })

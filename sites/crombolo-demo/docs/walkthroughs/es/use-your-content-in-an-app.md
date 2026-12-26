@@ -10,7 +10,7 @@ Todo lo que publicas se puede leer también como datos: desde una aplicación m�
 ### Pide la página de inicio
 
 ```sh
-curl "http://localhost:8080/umbraco/delivery/api/v2/content/item/"
+curl "http://localhost:8080/crombolo/delivery/api/v2/content/item/"
 ```
 
 > Verás la página de inicio como datos: su `name`, su dirección y su `title` dentro de `properties`.
@@ -18,7 +18,7 @@ curl "http://localhost:8080/umbraco/delivery/api/v2/content/item/"
 ### Pide las páginas que tiene debajo
 
 ```sh
-curl "http://localhost:8080/umbraco/delivery/api/v2/content?fetch=children:/"
+curl "http://localhost:8080/crombolo/delivery/api/v2/content?fetch=children:/"
 ```
 
 > Verás un `total` y después cada página. Los borradores nunca se incluyen.
@@ -43,8 +43,8 @@ bunx crombolo restart
 ### Léelo con la clave
 
 ```sh
-curl -i "http://localhost:8080/umbraco/delivery/api/v2/content/item/"
-curl -H "Api-Key: <your key>" "http://localhost:8080/umbraco/delivery/api/v2/content/item/"
+curl -i "http://localhost:8080/crombolo/delivery/api/v2/content/item/"
+curl -H "Api-Key: <your key>" "http://localhost:8080/crombolo/delivery/api/v2/content/item/"
 ```
 
 > Verás `401` sin la clave, y la página con ella. Guarda la clave en un servidor: cualquiera puede leer lo que hay en una aplicación móvil o en una página web.

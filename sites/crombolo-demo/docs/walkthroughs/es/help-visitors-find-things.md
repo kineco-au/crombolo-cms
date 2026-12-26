@@ -12,8 +12,8 @@ Los visitantes no siempre usan tus palabras. Verás qué buscan y harás que *ro
 Tu sitio aún no tiene un cuadro de búsqueda, así que pregunta como lo haría una aplicación, dos veces.
 
 ```sh
-curl "http://localhost:8080/umbraco/delivery/api/v2/search?term=rolls"
-curl "http://localhost:8080/umbraco/delivery/api/v2/search?term=rolls"
+curl "http://localhost:8080/crombolo/delivery/api/v2/search?term=rolls"
+curl "http://localhost:8080/crombolo/delivery/api/v2/search?term=rolls"
 ```
 
 > Verás `"total":0`: nada en el sitio dice *rolls*.
@@ -76,7 +76,7 @@ bunx crombolo synonyms add rolls home
 bunx crombolo synonyms check
 ```
 
-> Verás `added    rolls, home` y después `Typesense holds the same synonyms.`
+> Verás `added    rolls, home` y después `Typesense holds the same synonyms.` Si dice `missing`, vuelve a comprobarlo en unos segundos.
 
 ### Busca otra vez
 
@@ -97,4 +97,4 @@ bunx crombolo synonyms remove rolls --yes
 
 ### Y ahora qué
 
-[Los comandos de sinónimos](/docs/reference/command-line/synonyms/) guardan palabras para un solo idioma.
+[Los comandos de sinónimos](/docs/reference/command-line/content/#synonyms-add) guardan palabras para un solo idioma.

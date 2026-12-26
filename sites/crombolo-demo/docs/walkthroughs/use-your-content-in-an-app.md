@@ -14,7 +14,7 @@ Everything you publish can be read as data too, by a phone app, a screen in the 
 ### Ask for the home page
 
 ```sh
-curl "http://localhost:8080/umbraco/delivery/api/v2/content/item/"
+curl "http://localhost:8080/crombolo/delivery/api/v2/content/item/"
 ```
 
 > You'll see the home page as data: its `name`, its address, and its `title` under `properties`.
@@ -22,7 +22,7 @@ curl "http://localhost:8080/umbraco/delivery/api/v2/content/item/"
 ### Ask for the pages below it
 
 ```sh
-curl "http://localhost:8080/umbraco/delivery/api/v2/content?fetch=children:/"
+curl "http://localhost:8080/crombolo/delivery/api/v2/content?fetch=children:/"
 ```
 
 > You'll see a `total`, then each page. Drafts are never included.
@@ -47,8 +47,8 @@ bunx crombolo restart
 ### Read it with the key
 
 ```sh
-curl -i "http://localhost:8080/umbraco/delivery/api/v2/content/item/"
-curl -H "Api-Key: <your key>" "http://localhost:8080/umbraco/delivery/api/v2/content/item/"
+curl -i "http://localhost:8080/crombolo/delivery/api/v2/content/item/"
+curl -H "Api-Key: <your key>" "http://localhost:8080/crombolo/delivery/api/v2/content/item/"
 ```
 
 > You'll see `401` without the key, and the page with it. Keep the key on a server: anyone can read what is in a phone app or a web page.

@@ -5,7 +5,7 @@ order: 35
 start: your-first-site
 feature: insights
 way: command-line
-pair: see-what-visitors-read
+pair: connect-google-analytics-in-the-back-office
 ---
 
 You will connect a site to Google Analytics. You need a Google Analytics property of your own; the IDs here are examples.
@@ -31,6 +31,8 @@ export default defineConfig({
 ```
 
 Keep anything else your configuration already has.
+
+> You'll see `installed @crombolo/google-analytics`, with its version.
 
 ### Connect your property
 
@@ -74,4 +76,4 @@ bunx crombolo analytics page /
 
 ### Where next
 
-[The analytics commands](/docs/reference/command-line/analytics/) also leave a website out of the count.
+[The analytics commands](/docs/reference/command-line/content/#analytics-leave-out) also leave a website out of the count.

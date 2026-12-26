@@ -27,6 +27,8 @@ export default defineConfig({
 
 Conserva lo demás que ya tenga tu configuración.
 
+> Verás `installed @crombolo/google-analytics`, con su versión.
+
 ### Conecta tu propiedad
 
 En Google Analytics, busca el *Measurement ID* de tu flujo web y el *Property ID*. Indica los dos.
@@ -69,4 +71,4 @@ bunx crombolo analytics page /
 
 ### Y ahora qué
 
-[Los comandos de analítica](/docs/reference/command-line/analytics/) también dejan un sitio web fuera del recuento.
+[Los comandos de analítica](/docs/reference/command-line/content/#analytics-leave-out) también dejan un sitio web fuera del recuento.

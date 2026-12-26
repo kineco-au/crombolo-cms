@@ -278,6 +278,14 @@ describe('a walkthrough', () => {
       ['move-media-in-and-out', 'your-first-site'],
       ['undo-a-published-workspace-in-the-back-office', 'work-in-a-workspace-in-the-back-office'],
       ['undo-a-published-workspace', 'your-first-site'],
+      ['connect-google-analytics', 'your-first-site'],
+      ['connect-google-analytics-in-the-back-office', 'your-first-site'],
+      ['add-an-extension', 'your-first-site'],
+      ['add-an-extension-in-the-back-office', 'your-first-site'],
+      ['help-visitors-find-things', 'your-first-site'],
+      ['help-visitors-find-things-in-the-back-office', 'your-first-site'],
+      ['go-back-and-plan-ahead-in-the-back-office', 'your-first-site'],
+      ['use-your-content-in-an-app', 'your-first-site'],
     ])
     for (const page of children)
       for (const step of page.walkthrough?.stages.flatMap((s) => s.steps) ?? [])
