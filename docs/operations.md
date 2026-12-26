@@ -1398,6 +1398,9 @@ back office's.
   (`members-held/members/link`, for a principal with Members there), and
   prints the report it answers; each link is in that site's audit as the person.
 - **Member groups** change the database: each environment has its own.
+  A renamed group keeps the pages and media it opens (story 850). The site's own code and
+  settings are not rewritten: `crombolo health --group Content` names what still has a name no
+  group has, and `members.groups` in the config must be changed before the next restart.
   A page's rule names a group by its name, so removing a group drops it from every
   rule that names it, and a page whose rule named only that group is then open to no
   member: `members groups remove` lists those pages and asks first, unless `--yes`.

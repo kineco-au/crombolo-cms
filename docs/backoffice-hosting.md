@@ -1029,7 +1029,7 @@ nothing below shows.
   reason where one is given, Try again, and an extension's action as a link. Once a check
   finds it answering, the section opens in its place. It replaces 461's own not-answering
   screens in Members, which are gone; the Members section keeps its line on where members
-  are kept and the warning before a group is renamed.
+  are kept, and the warning before a group is renamed where that site is before 0.115.0.
 - **Live Content and Live Media** (story 546, `live-content-section.js`): the live site's
   pages and media as published there, read-only. `Crombolo.Section.LiveContent` (tab
   "Content", `live/section/content`) and `Crombolo.Section.LiveMedia`

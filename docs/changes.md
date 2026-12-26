@@ -844,8 +844,8 @@ made on can manage those members from its own Members section (story `444`,
 docs/configuration.md, "The live site"): they are written there directly,
 never moved by a change. A page's Public Access rule travels with the page in its changes
 (story `460`) and names the serving site's groups by name; the locked site refuses setting
-one itself, as it refuses a page write; a group renamed from the content site rewrites its rules
-there, and the next change carries them. Locked content locks the code too, as `CROMBOLO_CODE=locked` does.
+one itself, as it refuses a page write; a group renamed from either site is
+renamed in both sites' rules, with no change to carry (story `850`). Locked content locks the code too, as `CROMBOLO_CODE=locked` does.
 Languages, the dictionary, blueprints, form definitions and workflow set-up, which
 changes carry since story `392`, are refused too (story `543`): every write the site has
 is classified, and docs/configuration.md, "What a locked site takes", lists what it

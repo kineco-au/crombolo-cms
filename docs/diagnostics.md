@@ -27,6 +27,7 @@ the Settings section.
 | Content | Approval workflows | each workflow stage nobody could approve, its groups, and how many pages wait at it (story 229) |
 | Content | Blocks | each page and Library item whose blocks its next save would refuse, with the path into its value and Umbraco's words for each problem; they keep rendering meanwhile. `crombolo content check` lists the same (story 456, [`api-contract.md`](api-contract.md), "Blocks are validated as Umbraco's are") |
 | Content | Workspaces | each open workspace made before 0.94, which is neither opened nor published until `crombolo upgrade definitions` converts it; it can still be discarded (story 529) |
+| Content | Member groups | each page and media item in Main, outside the recycle bin, whose access names a member group that doesn't exist, as a rename before 0.115.0 left it; and each setting, sign-in service and route of the site's code that names one. An Error for `members.groups`, which stops the site's next start. Where the live site holds the members, its groups are asked for, and a Warning says when it isn't answering (story 850). From the command line, routes are not looked at |
 | Site | Routes and pages | a route in the site's code answering at an address a published page also has, which hides the page |
 | Site | Site settings | each site has at most one settings page, directly below its top page |
 | Site | Installing code | who may install code, code waiting for a restart, and installed extensions that cannot be used |

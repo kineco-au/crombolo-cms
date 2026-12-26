@@ -142,7 +142,9 @@ The rules a members or users file is applied by:
   with `--resolve <key>=skip`, or `take-bundle` under `--update` (the person here takes the
   file's details and keeps their key and password). Findings name people by key only.
 - **Groups**: a member group is matched by key, then by name; a user group by key, then by
-  alias, and one that exists here keeps its permissions.
+  alias, and one that exists here keeps its permissions. Under `--update` a member group takes the
+  file's name, here and wherever it is named (story 850); where another group here has that
+  name it keeps its own (`member-group-name-taken`).
 - **A member's sign-in links** (story 432), `externalLogins: [{ provider, subject }]`, travel
   with them, and a member the file carries ends with exactly those. One another member here
   holds is left out (`login-held`, naming both); one to a provider this site does not declare

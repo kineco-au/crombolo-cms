@@ -962,9 +962,8 @@ stored. What pages hold did not change.
   rule_value)` — Umbraco's `umbracoAccess` and `umbracoAccessRule`. The rules are
   **values, not foreign keys**: a member group's *name* or a member's *username*,
   as Umbraco stores them, because a rule is evaluated against what a signed-in
-  member carries. Renaming the group is therefore what breaks the rule, not
-  deleting a row — which is the behaviour Umbraco has, and the reason not to
-  "improve" it into a foreign key. The three pages are foreign keys (story `816`):
+  member carries. Renaming a group writes its new name wherever this site keeps the old
+  one, in the same transaction ("A member group's new name", below). The three pages are foreign keys (story `816`):
   a page's rule is deleted with it (`deleteNodeRows`), and a page that another uses as
   its sign-in or no-access page is not removed. `repositories/access-pages.ts` asks it, for
   every removal and restore, inside the content tree's lock: a page in the tree needs both of
@@ -973,6 +972,19 @@ stored. What pages hold did not change.
   A caller that removes several pages as one asks `assertAccess` of all of them, then passes
   `accessChecked`; one that deletes them for good calls `dropAccess` first, as a page's sign-in
   page may go before it does.
+- **A member group's new name** (story `850`, `packages/server/src/member-group-names.ts`): a
+  rename in the back office, the API, or a members file, inside the content tree's lock, also
+  rewrites `public_access_rule` and `media_access_rule`; the access each open workspace
+  holds and the access it began from; a workspace's and the site's `settings/media-access.jsonl`;
+  what an approval, a schedule, a mark or an answer was given for, so none lapses or is asked
+  again; the changes recorded here; the groups a sign-in service was given in the back office;
+  and the groups of a tester's own copy of a member. It asks and tells no scheduled workspace, and
+  every server drops its pages. A name is matched in any case, except where another group has
+  that name in another case. Rights of two entries that become one group are joined.
+  **Not rewritten:** the site's own files (a template that reads `member.roles`, a route's
+  `members.groups`, the config's `members.groups`, `memberIdentityProviders` and
+  `CROMBOLO_MEMBER_REGISTRATION_GROUPS`), which health names where the site can tell;
+  what another site sent, kept as it came; the audit log and history; and files exported before.
 - **Migration 015, story `042`:** `redirect_url` — Umbraco's `umbracoRedirectUrl`,
   widened for redirects a site declares in code rather than earns by being
   renamed. Umbraco's row is always an exact route pointing at a document; ours

@@ -733,10 +733,13 @@ The members are the live site's: they sign up, change their details and sign in 
   here but the group list, for a minute, for rendering and preview. A member a directory
   keeps there (story 445) is read-only here too.
 - **Public Access stays this site's:** its rules name the live site's groups and members
-  by name, as Umbraco stores them, and travel with the page. Renaming a group from here
-  rewrites this site's rules naming it, through the content operations, so the next change
-  carries them; the back office first warns how many pages' rules name it
-  (`<backoffice>/crombolo/api/member-groups/{key}/rules`).
+  by name, as Umbraco stores them, and travel with the page. A group renamed from here is
+  renamed in both sites' rules (story 850). One renamed on the live site itself is followed
+  here the next time this site lists its groups, at most a minute after they were last asked
+  for, as long as this site had listed them before. A live site before 0.115.0 (no
+  `member-groups-followed`) leaves its own rules as they were, and no change carries the new name
+  by itself: the back office first warns how many pages' rules name the group
+  (`<backoffice>/crombolo/api/member-groups/{key}/rules`), and their access is set again there.
 - **This site holds no members or member groups.** Member sign-in, registration, reset,
   external sign-in and the Delivery API's member routes answer 404; `members export` and
   `members import` are refused with a sentence naming that site (story 477). Member types stay

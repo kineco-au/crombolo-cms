@@ -108,6 +108,8 @@ wrote it.
   `public_access`, which a publish writes; a workspace's address reads its own rules over
   Main's (`PublicAccessRepository.entryFor` and `allRules` given the workspace). A page used as a
   sign-in or no-access page, by the workspace's rules over Main's, is not removed there (story `816`).
+  A member group's new name is written into both, and into what an approval, a schedule or a
+  mark was given for, so the workspace neither looks changed nor waits again (story `850`).
 - **Per-language state** is `workspace_document_culture`, a copy of the page's
   `document_culture_variation` rows taken when the workspace first writes it.
 - **Pending moves, reorders and deletes** are `workspace_pending` rows, with where the
