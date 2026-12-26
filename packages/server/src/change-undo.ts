@@ -18,6 +18,7 @@ import {
   type Db,
   DocumentRepository,
   InvalidParentError,
+  LanguageRepository,
   LEVELLED,
   NodeRepository,
   type NodeRow,
@@ -28,13 +29,15 @@ import {
   PLACE_PREFIX,
   SCHEDULE_PREFIX,
   type ServedLanguage,
+  sameIso,
   type TransferChange,
   TransferRunRepository,
   WorkspaceFileRepository,
   WorkspaceRepository,
 } from '@crombolo/data'
-import { saidOfText } from '@crombolo/schema'
+import { type SchemaLanguage, saidOfText } from '@crombolo/schema'
 import { checkRevert } from '@crombolo/transfer'
+import { languagesIn, WORKSPACE_LANGUAGES } from './adapters/workspace-languages-read.ts'
 import { areaOfFile } from './change-areas.ts'
 import { DefinitionsRefused, isDefinitionKey } from './definition-tree.ts'
 import { shownPath } from './workspace-marks.ts'
@@ -747,12 +750,13 @@ export class UndoRefused extends Error {}
 /** What does not go back as it was. */
 export interface NotBack {
   name: string
-  what: 'draft' | 'schedule'
+  what: 'draft' | 'schedule' | 'language'
 }
 
 /**
  * What undoing it, in Main or in a workspace, does not put back. What it scheduled keeps its
- * times, as no change keeps the ones before; a page it made had none.
+ * times, as no change keeps the ones before; a page it made had none. A language it deleted
+ * comes back with nothing in it (story 888).
  */
 export async function notBackOf(
   db: Db,
@@ -764,12 +768,28 @@ export async function notBackOf(
       ? [{ name: p.name, what: 'schedule' }]
       : [],
   )
+  for (const { name } of await languagesEmptied(db, undo.files))
+    out.push({ name, what: 'language' })
   if (!inWorkspace) return out
   const documents = new DocumentRepository(db, { nodeState: undo.nodeState })
   for (const page of undo.pages)
     if (await losesDraft(documents.ofKind(page.kind), page))
       out.push({ name: page.name, what: 'draft' })
   return out
+}
+
+/** The languages undoing it brings back that Main has not got, so what was in them is gone. */
+async function languagesEmptied(db: Db, files: readonly ChangeItem[]): Promise<SchemaLanguage[]> {
+  const file = files.find((f) => f.path === WORKSPACE_LANGUAGES)
+  if (!file?.before) return []
+  const read = (text: string | null) =>
+    (text === null ? undefined : languagesIn(WORKSPACE_LANGUAGES, text)) ?? []
+  const after = read(file.after)
+  const here = await new LanguageRepository(db).all()
+  return read(file.before).filter(
+    ({ iso }) =>
+      !after.some((l) => sameIso(l.iso, iso)) && !here.some((l) => sameIso(l.isoCode, iso)),
+  )
 }
 
 /** The pages it leaves as drafts. */

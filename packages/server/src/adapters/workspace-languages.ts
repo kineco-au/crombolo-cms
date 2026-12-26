@@ -14,7 +14,12 @@ import {
   WORKSPACE_LANGUAGES,
 } from './workspace-languages-read.ts'
 
-export { WORKSPACE_LANGUAGES, workspaceLanguages } from './workspace-languages-read.ts'
+export {
+  languagesIn,
+  toInput,
+  WORKSPACE_LANGUAGES,
+  workspaceLanguages,
+} from './workspace-languages-read.ts'
 
 const toSchema = (l: LanguageInput): SchemaLanguage => ({
   iso: l.isoCode,
@@ -58,9 +63,10 @@ export function workspaceLocalizationPort(
   const save = async (languages: LanguageInput[]) => {
     const own = await languagesFileOf(store, workspaceId)
     const text = writeLanguagesFile(languages, own?.text)
-    // The workspace took every file Main had as it opened: without one, Main had none.
+    // The workspace took every file Main had as it opened: without one, Main had none, and it
+    // began from Main's languages as they are.
     if (own !== undefined) await store.write(workspaceId, WORKSPACE_LANGUAGES, text)
-    else await store.rebase(workspaceId, WORKSPACE_LANGUAGES, null, text)
+    else await store.rebase(workspaceId, WORKSPACE_LANGUAGES, await mainLanguagesFile(db), text)
   }
   return {
     cultures: () => shared.cultures(),

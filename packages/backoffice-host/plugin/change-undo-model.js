@@ -17,7 +17,7 @@ const BECOMES = {
   removed: 'Removed',
   unpublished: 'Unpublished',
 }
-const NOT_BACK = { schedule: 'Its schedule', draft: 'Its draft' }
+const NOT_BACK = { schedule: 'Its schedule', draft: 'Its draft', language: 'What was in it' }
 
 /** What is not put back; where the workspace is only one of two ways, a draft is lost only there. */
 function notBackRows({ notBack = [], mayChoose }, inWorkspace) {

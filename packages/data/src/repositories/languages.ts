@@ -104,13 +104,39 @@ export class LanguageRepository {
     return row && { id: Number(row.id), isoCode }
   }
 
-  /** What would go with one, and what keeps it from going; undefined for no such language. */
-  async deletion(isoCode: string): Promise<LanguageDeletion | undefined> {
+  /**
+   * What would go with one, and what keeps it from going; undefined for no such language.
+   * `lock` keeps anything else from being written in it until the transaction ends.
+   */
+  async deletion(
+    isoCode: string,
+    options: { lock?: boolean } = {},
+  ): Promise<LanguageDeletion | undefined> {
     const language = await this.byIso(isoCode)
-    const row = language && (await this.#row(language.isoCode))
+    const row = language && (await this.#row(language.isoCode, options.lock ? 'update' : undefined))
     if (!row) return undefined
     const { use, seen } = await languageHoldings(this.#db, row.id)
     return { language, use, seen, heldBy: await languageHeldBy(this.#db, row) }
+  }
+
+  /**
+   * Deletes one with all it holds, on the caller's transaction and under its locks: what may not
+   * go is the caller's to refuse. Answers the files to remove once that is committed.
+   */
+  async drop(isoCode: string): Promise<string[]> {
+    const language = await this.byIso(isoCode)
+    const row = language && (await this.#row(language.isoCode, 'update'))
+    if (!row) return []
+    await this.#db.q
+      .updateTable('language')
+      .set({ fallback_language_id: null })
+      .where('fallback_language_id', '=', row.id)
+      .execute()
+    const held = await languageHoldings(this.#db, row.id)
+    await dropLanguage(this.#db, row, held)
+    await appendCacheInstruction(this.#db, { kind: 'content', payload: { types: true } })
+    await this.#searchedInOthers()
+    return held.files
   }
 
   /** A provider outside the database keeps invariant pages in each of the site's languages (story 596). */

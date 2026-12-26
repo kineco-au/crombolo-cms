@@ -438,6 +438,7 @@ export function createChangesApi(
     let applied: { after(): Promise<void> } | undefined
     let revertId: string
     let drafts: ReturnType<typeof draftsLeft> = []
+    const notBack = await notBackOf(db, reading, false)
     try {
       revertId = await asOne(items.length > 0 && schema !== undefined, async (tx) => {
         const written = new ChangeRepository(tx)
@@ -552,7 +553,7 @@ export function createChangesApi(
     return json({
       revertId,
       ...(reopened ? { workspace: reopened } : {}),
-      notBack: await notBackOf(db, reading, false),
+      notBack,
       drafts,
     })
   }

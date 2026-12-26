@@ -18,14 +18,16 @@ import {
   publishedChanged,
   sameIso,
 } from '@crombolo/data'
-import { DefinitionWriteError, loadSchemaDirectory, setupText } from '@crombolo/schema'
+import { DefinitionWriteError, loadSchemaDirectory } from '@crombolo/schema'
 import { recordAudit } from './adapters/audit.ts'
 import { recordEdit } from './adapters/change-recording.ts'
 import { createSchemaFileWriter, schemaFiles } from './adapters/schema-files.ts'
 import { writeLanguagesFile } from './adapters/workspace-languages.ts'
 import { writeFileAtomic } from './atomic-write.ts'
 import type { CromboloConfig } from './config.ts'
-import { DOMAINS_TS_FILE, domainsFilePath, readDomainsFile } from './domains.ts'
+import { DOMAINS_TS_FILE } from './domains.ts'
+import { ADMINISTRATORS_ONLY, DEFAULT, FALLEN_BACK_TO } from './language-refusals.ts'
+import { domainsWithout, groupsWithout } from './languages-in-files.ts'
 import { logger } from './logging.ts'
 import type { MediaFileStore } from './media-files.ts'
 import { type Gate, read, routeTable, write } from './route-table.ts'
@@ -47,43 +49,15 @@ type FileEdit = FileWrite & { file: string; after: string }
 /** The user groups and hostnames that name a language in the site's files, written without it. */
 function namedInFiles(config: CromboloConfig, isoCode: string): FileEdit[] {
   if (!config.schemaWritable || !existsSync(config.schemaDir)) return []
-  const { schemaDir } = config
-  const edits: FileEdit[] = []
-  const loaded = loadSchemaDirectory(schemaDir, { componentsDir: config.componentsDir })
-  for (const group of loaded.set.userGroups ?? []) {
-    const file = loaded.files.get(`user-group:${group.alias}`)
-    if (!file || group.languages === 'all') continue
-    const languages = group.languages.filter((iso) => !sameIso(iso, isoCode))
-    if (languages.length === group.languages.length) continue
-    const before = readFileSync(file, 'utf8')
-    edits.push({
-      file,
-      path: `schema/${relative(schemaDir, file).split(sep).join('/')}`,
-      before,
-      after: setupText(
-        file,
-        before,
-        { kind: 'userGroup', group: { ...group, languages } },
-        { schemaDir },
-      ),
-    })
-  }
-  const domains = readDomainsFile(config.siteDir)?.declarations ?? []
-  const kept = domains
-    .filter((d) => !sameIso(d.culture, isoCode))
-    .map((d) => (sameIso(d.defaultCulture, isoCode) ? { ...d, defaultCulture: undefined } : d))
-    .filter((d) => d.host || d.defaultCulture)
-  if (JSON.stringify(kept) !== JSON.stringify(domains)) {
-    const file = domainsFilePath(config.siteDir)
-    const before = readFileSync(file, 'utf8')
-    edits.push({
-      file,
-      path: DOMAINS_TS_FILE,
-      before,
-      after: setupText(file, before, { kind: 'domains', domains: kept }, { schemaDir }),
-    })
-  }
-  return edits
+  const { schemaDir, componentsDir } = config
+  const groups = groupsWithout(loadSchemaDirectory(schemaDir, { componentsDir }), schemaDir, [
+    isoCode,
+  ]).map((edit) => ({
+    ...edit,
+    path: `schema/${relative(schemaDir, edit.file).split(sep).join('/')}`,
+  }))
+  const domains = domainsWithout(config, [isoCode])
+  return domains ? [...groups, { ...domains, path: DOMAINS_TS_FILE }] : groups
 }
 
 /** Deletes a language from Main and from the site's files, each file recorded as `by`'s change. */
@@ -173,9 +147,6 @@ const shown = ({ language, use, seen, heldBy }: LanguageDeletion) => ({
   heldBy,
 })
 
-const DEFAULT = 'The default language cannot be deleted'
-const FALLEN_BACK_TO = 'Another language falls back to this one'
-
 export function createLanguageDeletion(options: {
   db: Db
   nodeId: string
@@ -245,12 +216,7 @@ export function createLanguageDeletion(options: {
 
   return {
     async handle(request, rest, principal) {
-      if (!principal.isAdmin)
-        return refuse(
-          403,
-          'forbidden',
-          'Only an administrator may delete a language with what it holds.',
-        )
+      if (!principal.isAdmin) return refuse(403, 'forbidden', ADMINISTRATORS_ONLY)
       return (
         (await routes.handle(request, rest, { request, principal }, options.gate)) ??
         refuse(404, 'not-found', 'Nothing here')

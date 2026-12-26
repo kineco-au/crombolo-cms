@@ -10,6 +10,9 @@ import {
   type AffectedItems,
   countAffected,
   type Db,
+  LanguageRepository,
+  type LanguageUse,
+  languageUseWords,
   type TakenAway,
   type WorkspaceDoing,
 } from '@crombolo/data'
@@ -31,7 +34,12 @@ interface Item {
 }
 
 /** What an item costs here; `loses` in words, "12 pages lose their subtitle, 2 edited". */
-export type Costed<T> = T & Partial<AffectedItems> & { loses?: string }
+export type Costed<T> = T &
+  Partial<AffectedItems> & {
+    loses?: string
+    /** Story 888: stands for all a language takes with it, and changes with any of it. */
+    seen?: string
+  }
 
 const OPEN_REQUESTS = ['waiting', 'scheduled']
 
@@ -172,25 +180,29 @@ async function composing(db: Db, items: readonly Item[]): Promise<Set<string>> {
   return new Set(rows.map((r) => String(r.alias)))
 }
 
-/** The languages removed that hold values. */
-async function languagesHeld(db: Db, items: readonly Item[]): Promise<Set<string>> {
-  const removed = items.flatMap((i) => (i.kind === 'language-removed' ? [i.subject] : []))
-  if (removed.length === 0) return new Set()
-  const rows = await db.q
-    .selectFrom('language as l')
-    .select('l.iso_code')
-    .where('l.iso_code', 'in', removed)
-    .where((eb) =>
-      eb.exists(
-        eb
-          .selectFrom('property_value as pv')
-          .select('pv.id')
-          .whereRef('pv.language_id', '=', 'l.id'),
-      ),
-    )
-    .execute()
-  return new Set(rows.map((r) => String(r.iso_code)))
+/** The languages removed that hold anything, with what goes in words and what stands for it. */
+async function languagesHeld(
+  db: Db,
+  items: readonly Item[],
+): Promise<Map<string, { words: string; use: LanguageUse; seen: string }>> {
+  const languages = new LanguageRepository(db)
+  const out = new Map<string, { words: string; use: LanguageUse; seen: string }>()
+  for (const { kind, subject } of items) {
+    if (kind !== 'language-removed') continue
+    const found = await languages.deletion(subject)
+    const words = found && languageUseWords(found.language.cultureName, found.use)
+    // As long as a mark of what was accepted has room for.
+    if (words) out.set(subject, { words, use: found.use, seen: found.seen.slice(0, 12) })
+  }
+  return out
 }
+
+/** What a language takes that its pages, media and Library items as they are now do not say. */
+const saysMore = (use: LanguageUse, n: AffectedItems): boolean =>
+  use.words + use.hostNames + use.schedules + use.groups.length > 0 ||
+  use.pages > n.pages ||
+  use.media > n.media ||
+  use.libraryItems > n.libraryItems
 
 /** Each item as it costs on this site; `workspaceId`, whose change it is. */
 export async function withLosses<T extends Item>(
@@ -208,20 +220,33 @@ export async function withLosses<T extends Item>(
     const one = taken[at]
     if (one) {
       const n = counts[asked.indexOf(one)]
-      const item = held.has(found.subject)
+      const language = found.kind === 'language-removed' ? held.get(found.subject) : undefined
+      const item = language
         ? raised(found, 'language-values-dropped', `${found.says} Its values go with it.`)
         : found
       if (!n) {
         out.push(item)
         continue
       }
-      const loses = losesWords(
+      const counted = losesWords(
         item.kind === 'type-retired' && item.pageType
           ? { ...item, lost: composed.has(item.subject) ? `${item.lost} fields` : undefined }
           : item,
         n,
       )
-      out.push({ ...item, ...n, loses, says: `${item.says} ${loses}.` })
+      const loses =
+        language && saysMore(language.use, n)
+          ? [...(n.pages + n.media + n.libraryItems > 0 ? [counted] : []), language.words]
+              .join('. ')
+              .replace(/\.$/, '')
+          : counted
+      out.push({
+        ...item,
+        ...n,
+        ...(language ? { seen: language.seen } : {}),
+        loses,
+        says: `${item.says} ${loses}.`,
+      })
     } else if (found.kind === 'workflow-removed') {
       // Each request holds the workflow it was made under, whole.
       const open = await db.q

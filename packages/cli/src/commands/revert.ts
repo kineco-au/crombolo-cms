@@ -6,7 +6,7 @@ import { onSite, siteFlags, whereField } from '../support/workspace-commands.ts'
 
 interface NotBack {
   name: string
-  what: 'draft' | 'schedule'
+  what: 'draft' | 'schedule' | 'language'
 }
 interface Preview {
   items: Array<{ kind: string; key: string; name: string; becomes: keyof typeof BECOMES }>
@@ -28,6 +28,7 @@ const BECOMES = {
 const LEFT = {
   draft: 'the draft it had is in its history, not in the workspace',
   schedule: 'its schedule stays as it is',
+  language: 'what was in it stays deleted',
 }
 
 export default class Revert extends BaseCommand {
@@ -85,7 +86,8 @@ export default class Revert extends BaseCommand {
         name: 'notBack',
         type: 'array',
         items: { type: 'object' },
-        description: 'what is not put back: each name, and whether its schedule or its draft',
+        description:
+          'what is not put back: each name, and whether its schedule, its draft or what was in a language',
       },
       {
         name: 'drafts',

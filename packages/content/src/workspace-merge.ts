@@ -453,19 +453,27 @@ export interface LossCounts {
   media: number
   members: number
   libraryItems: number
+  /** Stands for all that goes, where more than these goes: it holds only while that is the same. */
+  seen?: string
 }
 
-/** Story 842: what an agreement to a loss was to: "p12.m0.u0.l0". Pure. */
+/** Story 842: what an agreement to a loss was to: "p12.m0.u0.l0", and what stands for it all. Pure. */
 export const lossVersion = (n: LossCounts): string =>
-  `p${n.pages}.m${n.media}.u${n.members}.l${n.libraryItems}`
+  `p${n.pages}.m${n.media}.u${n.members}.l${n.libraryItems}${n.seen ? `.s${n.seen}` : ''}`
+
+const VERSION = /^p(\d+)\.m(\d+)\.u(\d+)\.l(\d+)(?:\.s([0-9a-f]+))?$/
 
 const countsIn = (version: string): number[] | undefined =>
-  /^p(\d+)\.m(\d+)\.u(\d+)\.l(\d+)$/.exec(version)?.slice(1).map(Number)
+  VERSION.exec(version)?.slice(1, 5).map(Number)
+
+const seenIn = (version: string): string | undefined => VERSION.exec(version)?.[5]
 
 /** Whether no more is lost of any kind now than at a version agreed to; undefined where either is not counted. Pure. */
 export function lossWithin(now: string, agreed: string): boolean | undefined {
   const [a, b] = [countsIn(now), countsIn(agreed)]
-  return a && b ? a.every((n, at) => n <= (b[at] as number)) : undefined
+  if (!a || !b) return undefined
+  const seen = seenIn(now)
+  return seen ? seen === seenIn(agreed) : a.every((n, at) => n <= (b[at] as number))
 }
 
 /**

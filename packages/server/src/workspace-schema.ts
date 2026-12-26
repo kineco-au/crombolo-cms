@@ -39,6 +39,7 @@ import {
   isDatabaseFile,
   isSettingsFile,
   isTableRowsFile,
+  LanguageRepository,
   Locks,
   type NodeSchemaState,
   SETTINGS_SYNONYMS_FILE,
@@ -53,10 +54,12 @@ import { templateTypeOf } from '@crombolo/render'
 import {
   type ChangeClass,
   type ChangeItem,
+  DefinitionWriteError,
   describeDefinitionChange,
   describeFileChange,
   exportSchemaSet,
   nextSchemaVersion,
+  type SchemaLanguage,
   type SyncReport,
   setupText,
   siteFiles,
@@ -75,7 +78,13 @@ import { fileClass } from './adapters/change-recording.ts'
 import { WORKSPACE_SCHEMA_PREFIX } from './adapters/schema-files.ts'
 import { applyDictionaryLines, WORKSPACE_DICTIONARY } from './adapters/workspace-dictionary.ts'
 import { WORKSPACE_FILE_LIMIT } from './adapters/workspace-file-port.ts'
-import { mainLanguagesFile, WORKSPACE_LANGUAGES } from './adapters/workspace-languages.ts'
+import {
+  languagesIn,
+  mainLanguagesFile,
+  toInput,
+  WORKSPACE_LANGUAGES,
+  writeLanguagesFile,
+} from './adapters/workspace-languages.ts'
 import { checkComponents } from './components.ts'
 import { type CromboloConfig, contentFilesLocked, contentLocked } from './config.ts'
 import {
@@ -104,6 +113,8 @@ import {
   withMainOnly,
 } from './definition-tree.ts'
 import { importedBySite } from './extension-process.ts'
+import type { LanguageGone } from './language-refusals.ts'
+import { domainsWithout, type LanguageEdit } from './languages-in-files.ts'
 import { logger } from './logging.ts'
 import { type MiddlewareChange, middlewareChanges } from './middleware-changes.ts'
 import { databaseId, openJournal, recoverPublishes } from './publish-journal.ts'
@@ -123,6 +134,12 @@ import { reconcileSiteFiles } from './site-files.ts'
 import { readTurnedOff, siteMiddlewareNow } from './site-middleware.ts'
 import { routesBeside, siteRoutesNow } from './site-routes.ts'
 import { tableRowsLeftOut, tableRowsRefusal } from './table-rows-files.ts'
+import {
+  groupFilesWithout,
+  importedLanguages,
+  languagesGoing,
+  languagesPublished,
+} from './workspace-language-removal.ts'
 import { type Costed, withLosses } from './workspace-losses.ts'
 import { fileName } from './workspace-marks.ts'
 import { mergeTurnedOff, readWorkspaceTurned, workspaceOff } from './workspace-middleware-switch.ts'
@@ -168,6 +185,10 @@ export interface FileMergePlan {
   befores: Record<string, string | null>
   /** Story 604: the pages the merge deletes, by key. */
   leaving?: string[]
+  /** Story 888: the languages the workspace removed, deleted from Main with all they hold. */
+  languages?: LanguageGone[]
+  /** `domains.ts` without the hostnames of those. */
+  domains?: LanguageEdit | undefined
   /** Story 790: those published with it, before it: their files are Main's as this one is planned. */
   onTopOf?: readonly FileMergePlan[]
   /** The file the definitions' version is in, as applying this wrote it. */
@@ -876,7 +897,7 @@ export function createWorkspaceSchema(
       return out
     }
     const shared = await sharedDefinitions(handle)
-    const unfiled = typed.includes(WORKSPACE_LANGUAGES) && beforeOf(WORKSPACE_LANGUAGES) === null
+    const unfiled = typed.includes(WORKSPACE_LANGUAGES) && !shared.has(WORKSPACE_LANGUAGES)
     if (unfiled) shared.set(WORKSPACE_LANGUAGES, await mainLanguagesFile(handle))
     const merged = new Map(shared)
     for (const [key, text] of Object.entries(writes))
@@ -933,6 +954,15 @@ export function createWorkspaceSchema(
     if (isDatabaseFile(key)) return databaseFileText(db, key)
     return sharedText(key, await sharedFiles())
   }
+  /** Main's text a workspace's file is compared with: its languages, where Main has no file of them. */
+  const mainFor = async (
+    { path, base }: { path: string; base: string | null },
+    text: string | null,
+    handle: Db = db,
+  ) =>
+    text === null && base !== null && path === WORKSPACE_LANGUAGES
+      ? mainLanguagesFile(handle)
+      : text
   /** Story 679: see `fileAgainstMain` below. */
   async function fileAgainstMain(
     workspaceId: number,
@@ -947,7 +977,7 @@ export function createWorkspaceSchema(
       (c) => c.path === key,
     )
     if (!change) return undefined
-    const now = await sharedTextNow(key)
+    const now = await mainFor(change, await sharedTextNow(key))
     return { key, base: change.base, mine: change.now, now, behind: now !== change.base }
   }
 
@@ -1043,8 +1073,18 @@ export function createWorkspaceSchema(
         const before = laid.getStore()?.get(c.path)
         rows.set(c.path, before === undefined ? await databaseFileText(handle, c.path) : before)
       }
+    // Story 888: Main's languages, where it has no file of them, as the workspace began from them.
+    const languages = changes.find((c) => c.path === WORKSPACE_LANGUAGES)
+    const unfiled =
+      languages && sharedText(WORKSPACE_LANGUAGES, schema) === null
+        ? await mainLanguagesFile(handle)
+        : null
     const nowOf = (key: string) =>
-      isDatabaseFile(key) ? (rows.get(key) ?? null) : sharedText(key, schema)
+      isDatabaseFile(key)
+        ? (rows.get(key) ?? null)
+        : key === WORKSPACE_LANGUAGES && languages?.base
+          ? (sharedText(key, schema) ?? unfiled)
+          : sharedText(key, schema)
     const writes: Record<string, string | null> = {}
     const conflicts: FileConflict[] = []
     const locked = contentLocked(config)
@@ -1052,6 +1092,7 @@ export function createWorkspaceSchema(
     // Story 481: a key that names no one place inside the site is never read or written.
     const misplaced = changes.filter((c) => !isPlainFilePath(c.path)).map((c) => c.path)
     let change: ChangeClass = 'none'
+    let published: Awaited<ReturnType<typeof languagesPublished>> | undefined
     const shared = lazyTree(() => sharedDefinitions(handle))
     try {
       for (const c of changes) {
@@ -1092,6 +1133,16 @@ export function createWorkspaceSchema(
           })
           continue
         }
+        if (c === languages && merged.text !== null) {
+          published = await languagesPublished({
+            base: c.base,
+            mine: c.now,
+            now: now ?? unfiled ?? '',
+            merged: merged.text,
+            imported: () => importedLanguages(handle, workspaceId),
+          })
+          merged = { text: published.text }
+        }
         if (merged.text !== now) writes[c.path] = merged.text
         if (!definition) continue
         const own = (c.class ?? 'additive') as ChangeClass
@@ -1100,6 +1151,10 @@ export function createWorkspaceSchema(
     } finally {
       shared.close()
     }
+    const languagesOut =
+      published && published.removed.length > 0
+        ? await languagesTakenOut(handle, workspaceId, published, languages?.base ?? null, writes)
+        : undefined
     const befores: Record<string, string | null> = {}
     for (const key of Object.keys(writes)) befores[key] = nowOf(key)
     // What each written file's change is, against Main now, and what it takes from pages.
@@ -1110,7 +1165,10 @@ export function createWorkspaceSchema(
         : fileName(writes[key] ?? befores[key] ?? null, key),
     })
     const described = [...(await describeWrites(handle, writes, nowOf))].flatMap(([key, items]) =>
-      items.map((item) => ({ ...item, file: named(key) })),
+      items
+        // One an import did not bring is still Main's.
+        .filter((i) => i.kind !== 'language-removed' || !published?.lacked.includes(i.subject))
+        .map((item) => ({ ...item, file: named(key) })),
     )
     const undrawn = undrawnTypes(writes, described)
     const costed: FileMergePlan['items'] = await withLosses(
@@ -1168,6 +1226,7 @@ export function createWorkspaceSchema(
       (path) =>
         `${JSON.stringify(path)} is not written as one place inside the site, so it is not published. Discard it from the workspace.`,
     )
+    refusals.push(...(languagesOut?.refusals ?? []))
     // Story 549: rows for a table this site does not have yet wait for its code.
     for (const [key, text] of Object.entries(writes)) {
       const refused = text === null ? undefined : tableRowsRefusal(handle, key)
@@ -1186,7 +1245,7 @@ export function createWorkspaceSchema(
         const names = await itemsOfType(handle, found.type, leaving)
         if (names.length > 0) refusals.push(typeKept(found.type, names))
       }
-    if (definitions.length > 0 && conflicts.length === 0)
+    if (definitions.length > 0 && conflicts.length === 0 && !languagesOut?.refusals.length)
       refusals.push(
         ...(await inTree((await mergedDefinitions(handle, definitions, change)).files, (tree) =>
           shownProblems(
@@ -1208,7 +1267,40 @@ export function createWorkspaceSchema(
       items: costed,
       befores,
       leaving: [...leaving],
+      ...(languagesOut ? { languages: languagesOut.gone, domains: languagesOut.domains } : {}),
     }
+  }
+
+  /** What deleting the languages a workspace removed changes in Main's files beside, laid in `writes`. */
+  async function languagesTakenOut(
+    handle: Db,
+    workspaceId: number,
+    { removed, text }: { removed: readonly SchemaLanguage[]; text: string },
+    base: string | null,
+    writes: Record<string, string | null>,
+  ) {
+    const { gone, refusals } = await languagesGoing(
+      handle,
+      workspaceId,
+      { removed, base, text },
+      handle !== db,
+    )
+    const isoCodes = removed.map((l) => l.iso)
+    const { files } = await mergedDefinitions(handle, definitionWrites(writes), 'none')
+    const still = [...(languagesIn(WORKSPACE_LANGUAGES, text) ?? []), ...removed]
+    files.set(WORKSPACE_LANGUAGES, writeLanguagesFile(still.map(toInput), text))
+    const groups = await inTree(files, (tree) => groupFilesWithout(tree, isoCodes))
+    Object.assign(writes, groups.writes)
+    refusals.push(...groups.refusals)
+    let domains: LanguageEdit | undefined
+    try {
+      if (config.schemaWritable && existsSync(config.schemaDir))
+        domains = domainsWithout(config, isoCodes)
+    } catch (error) {
+      if (!(error instanceof DefinitionWriteError)) throw error
+      refusals.push(error.message)
+    }
+    return { gone, refusals, domains }
   }
 
   async function applyOf(
@@ -1218,7 +1310,10 @@ export function createWorkspaceSchema(
   ): Promise<{
     after(): Promise<void>
     afterPages(): Promise<void>
+    atEnd(): Promise<void>
     items: ChangeItemInput[]
+    /** Files nothing names once this is committed, by address. */
+    left: readonly string[]
   }> {
     const misplaced = Object.keys(plan.writes).find((key) => !isPlainFilePath(key))
     if (misplaced !== undefined)
@@ -1245,7 +1340,12 @@ export function createWorkspaceSchema(
       return {
         path: key,
         kind: before === null ? 'file-added' : text === null ? 'file-removed' : 'file-changed',
-        class: own.reduce<ChangeClass>((worst, i) => costlier(worst, i.class), 'none'),
+        class: own.reduce<ChangeClass>(
+          (worst, i) => costlier(worst, i.class),
+          key === WORKSPACE_LANGUAGES && plan.languages?.some((l) => l.inUse)
+            ? CHANGE_CLASSES['language-values-dropped']
+            : 'none',
+        ),
         before,
         after: text,
       }
@@ -1322,8 +1422,16 @@ export function createWorkspaceSchema(
       Object.entries(plan.writes).filter(([key]) => isSettingsFile(key)),
     )
     const views = Object.keys(plan.writes).some((key) => key.startsWith('components/'))
+    if (plan.domains) write([[plan.domains.file, plan.domains.after]])
+    const left: string[] = []
     return {
       items,
+      left,
+      async atEnd() {
+        const languages = new LanguageRepository(tx)
+        for (const { isoCode } of plan.languages ?? [])
+          left.push(...(await languages.drop(isoCode)))
+      },
       async afterPages() {
         for (const [key, text] of settings)
           await applyDatabaseFile(tx, key, text, plan.befores[key] ?? null)
@@ -1523,8 +1631,10 @@ export function createWorkspaceSchema(
           const write = by.get(c.path) as (typeof writes)[number]
           if (settled(c.path, write.after) || write.after === c.now) continue
           const tree = definedKindOfKey(c.path) ? await shared.get() : undefined
-          const merges = (now: string | null) =>
-            mergeOf(c.path, c.base, c.now, now, 'merge', tree) !== undefined
+          const merges = (text: string | null) => {
+            const now = text === null && c.path === WORKSPACE_LANGUAGES ? c.base : text
+            return mergeOf(c.path, c.base, c.now, now, 'merge', tree) !== undefined
+          }
           if (!merges(write.after) && merges(write.before)) out.push(c.path)
         }
         return out
@@ -1664,7 +1774,7 @@ export function createWorkspaceSchema(
         if (c.path.startsWith('site/') || !isPlainFilePath(c.path)) continue
         const now = isDatabaseFile(c.path)
           ? await databaseFileText(db, c.path)
-          : sharedText(c.path, schema)
+          : await mainFor(c, sharedText(c.path, schema))
         if (now !== c.base) out.add(c.path)
       }
       return out
@@ -1853,9 +1963,13 @@ export function createWorkspaceSchema(
     ): Promise<boolean> {
       const key = keyFor(path)
       const store = new WorkspaceFileRepository(db)
+      const [held] = await store.changes(workspace.id, key)
       const theirs = isDatabaseFile(key)
         ? await databaseFileText(db, key)
-        : sharedText(key, await sharedFiles())
+        : await mainFor(
+            { path: key, base: held?.path === key ? held.base : null },
+            sharedText(key, await sharedFiles()),
+          )
       const mine = (await store.files(workspace.id)).get(key) ?? null
       const text = 'text' in answer ? answer.text : answer.side === 'mine' ? mine : theirs
       if ('text' in answer && /^(<{7}|={7}|>{7})/m.test(answer.text)) return false

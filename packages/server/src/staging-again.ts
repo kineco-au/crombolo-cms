@@ -44,6 +44,7 @@ import {
   stateOf,
   timesOf,
 } from './change-transfer.ts'
+import { IMPORT_SOURCE } from './import-source.ts'
 import {
   DELETED,
   type End,
@@ -94,8 +95,7 @@ type Again = StageOutcome & {
   backToMain?: KeptEdit[]
 }
 
-/** Story 877: what an import's workspace is remembered as staged from, before the bundle's id. */
-export const IMPORT_SOURCE = 'import:'
+export { IMPORT_SOURCE }
 
 /** Something edited in the workspace since the source was staged there. */
 interface Edit {

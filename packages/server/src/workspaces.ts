@@ -89,6 +89,7 @@ import type { ChangeTransfer, StageOutcome } from './change-transfer.ts'
 import { imagesAmong } from './changes-api.ts'
 import { DefinitionsRefused, isWorkflowKey } from './definition-tree.ts'
 import { workflowsCovering } from './kinds-in-main.ts'
+import { languageRefusals } from './language-refusals.ts'
 import {
   isLinkedState,
   type LinkedWorkspaces,
@@ -157,7 +158,7 @@ import {
   workflowApproves,
   workspaceCoverage,
 } from './workspace-requests.ts'
-import { FileMergeRefused, type WorkspaceSchema } from './workspace-schema.ts'
+import { type FileMergePlan, FileMergeRefused, type WorkspaceSchema } from './workspace-schema.ts'
 import {
   answersOf,
   fileCards,
@@ -1280,6 +1281,16 @@ export function fileRefusals(
   return out
 }
 
+/** The same of all a publish writes, with the languages it deletes from Main (story 888). */
+const planRefusals = (
+  principal: Principal,
+  plan: Pick<FileMergePlan, 'writes' | 'languages'>,
+  staged: boolean,
+): string[] => [
+  ...fileRefusals(principal, plan.writes, staged),
+  ...languageRefusals(principal, plan.languages),
+]
+
 /**
  * Story 460: each group a rule the merge takes names that the site has not got: the rule
  * goes in, and nobody is in the group here until someone is. None when the groups can't be read.
@@ -1529,8 +1540,7 @@ export function createWorkspacesApi(
     const own = await mergeRefusals(db, principal, await merging.preview(one), one)
     // Its files need what saving them directly would (stories 376, 377, 650).
     const schema = options.schema?.()
-    if (schema)
-      own.push(...fileRefusals(principal, (await schema.plan(one.id)).writes, !!one.stagedChanges))
+    if (schema) own.push(...planRefusals(principal, await schema.plan(one.id), !!one.stagedChanges))
     return own
   }
 
@@ -1661,9 +1671,7 @@ export function createWorkspacesApi(
     const refusals = await mergeRefusals(db, principal, plan, one, { approved })
     const schema = options.schema?.()
     if (schema)
-      refusals.push(
-        ...fileRefusals(principal, (await schema.plan(one.id)).writes, !!one.stagedChanges),
-      )
+      refusals.push(...planRefusals(principal, await schema.plan(one.id), !!one.stagedChanges))
     return refusals
   }
 
@@ -4577,7 +4585,7 @@ export function createWorkspacesApi(
                 ? await requests.refusedToMerge(principal, found)
                 : [
                     ...(await mergeRefusals(db, principal, plan, found)),
-                    ...(files ? fileRefusals(principal, files.writes, !!found.stagedChanges) : []),
+                    ...(files ? planRefusals(principal, files, !!found.stagedChanges) : []),
                   ]),
               // Stories 656 and 659: a page's open request; a live file a staged one replaces.
               ...((await merging.stateRefusals?.(found, plan, principal)) ?? []),

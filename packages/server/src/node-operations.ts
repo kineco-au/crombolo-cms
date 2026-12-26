@@ -73,6 +73,7 @@ import { createFileIntake, TemporaryFileMissingError } from './file-intake.ts'
 import { createFileItemCheck, type FileWinners } from './file-items.ts'
 import { kindGate } from './kinds-in-main.ts'
 import { letGo } from './let-go.ts'
+import { logger } from './logging.ts'
 import type { MediaFileStore } from './media-files.ts'
 import { createPageComments, type PageComments } from './page-comments.ts'
 import { createRedirectTracker, NO_REDIRECT_TRACKING, type RedirectTracker } from './redirects.ts'
@@ -522,6 +523,13 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         async after() {
           await applied.after()
           for (const path of written) await conflicts.fileWritten(db, path)
+          for (const src of applied.left)
+            await options.mediaFiles.remove(src).catch((error: unknown) =>
+              logger('languages').error('Could not remove the file {src}: {error}', {
+                src,
+                error: String(error),
+              }),
+            )
         },
       }
     },

@@ -159,6 +159,8 @@ export interface WorkspaceFileMerging {
     items?: ChangeItemInput[]
     /** On the same transaction, once the workspace's pages and media are in Main. */
     afterPages?(): Promise<void>
+    /** On the same transaction, once all of it is written and recorded. */
+    atEnd?(): Promise<void>
   }>
 }
 
@@ -766,7 +768,7 @@ export async function runWorkspaceMerge(
   const documents = new DocumentRepository(options.db, options.repository)
   const events: DocumentEvent[] = []
   let outcome: WorkspaceMergeOutcome | undefined
-  const written: Array<{ after(): Promise<void> }> = []
+  const written: Array<{ after(): Promise<void>; atEnd?(): Promise<void> }> = []
   const undo = new MergeUndo(
     list.map((w) => w.id),
     options.rehearse === true,
@@ -1111,6 +1113,7 @@ export async function runWorkspaceMerge(
             )
           if (!options.rehearse) await options.closing?.(tx, { id: changeId, key: made.key })
         }
+        for (const each of written) await each.atEnd?.()
         outcome = {
           ok: true,
           merged,

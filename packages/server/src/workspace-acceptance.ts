@@ -34,6 +34,8 @@ export interface Loss extends Partial<AffectedItems> {
 
 /** A loss as the server weighs it. */
 export interface WeighedLoss extends Loss {
+  /** What `version` ends with, where more goes than is counted. */
+  seen?: string
   /** What accepting it accepts: its counts, or the draft it publishes; '' for its name alone. */
   version: string
   /** The page it deletes, which the approval of that page's workflow decides. */
@@ -49,7 +51,9 @@ export const lossKey = (id: string): string =>
     ? id
     : `${id.slice(0, 200)}#${new Bun.CryptoHasher('sha1').update(id).digest('hex')}`
 
-export const countsOf = (item: Partial<AffectedItems>): LossCounts | undefined =>
+export const countsOf = (
+  item: Partial<AffectedItems> & { seen?: string },
+): LossCounts | undefined =>
   item.pages === undefined
     ? undefined
     : {
@@ -57,6 +61,7 @@ export const countsOf = (item: Partial<AffectedItems>): LossCounts | undefined =
         media: item.media ?? 0,
         members: item.members ?? 0,
         libraryItems: item.libraryItems ?? 0,
+        ...(item.seen ? { seen: item.seen } : {}),
       }
 
 /** The kinds of loss that are a page's, beside those of the definitions and files. */
@@ -80,6 +85,7 @@ export function lossesOf(
       says: string
       title?: string
       loses?: string
+      seen?: string
       file?: { path: string; name: string }
     }
   >,
@@ -146,8 +152,12 @@ export function lossesOf(
 }
 
 /** A loss as it is answered, without what only the server weighs. */
-export const shownLoss = ({ version: _version, deletes: _deletes, ...loss }: WeighedLoss): Loss =>
-  loss
+export const shownLoss = ({
+  version: _version,
+  deletes: _deletes,
+  seen: _seen,
+  ...loss
+}: WeighedLoss): Loss => loss
 
 /** What accepting a loss at a version is kept as; what a publish asked with it accepts. */
 export const agreementTo = (loss: Pick<WeighedLoss, 'id' | 'kind'>, version: string): string =>
