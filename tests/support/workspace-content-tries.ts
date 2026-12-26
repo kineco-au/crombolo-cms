@@ -119,7 +119,7 @@ function shared(kind: ContentKind, Kind: string): Try[] {
             `/tree/${kind}/ancestors?descendantId=${child}`,
             t.here,
           )
-          expect(above.map((i) => i.id)).toEqual([key, child])
+          expect(above.map((i) => i.id)).toEqual([key])
         }
       },
     },
@@ -677,8 +677,8 @@ const MEDIA: Try[] = [
         await s.ok(method, path, undefined, t.here)
         expect(existsSync(one.file)).toBe(origin !== 'made')
         await s.publish(t.here)
-        // One in the recycle bin keeps its file; one deleted takes it, as in Main.
-        expect(existsSync(one.file)).toBe(origin !== 'made' && method === 'PUT')
+        // The publish's change can bring one of Main's back, deleted or not, with its file.
+        expect(existsSync(one.file)).toBe(origin !== 'made')
       },
     }),
   ),

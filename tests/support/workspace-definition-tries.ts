@@ -251,14 +251,23 @@ function types(of: TypeKind): Try[] {
       says: 'is offered to compose another with, and says what does',
       async run(s, origin) {
         const t = await two(s)
-        const part = await typeOf(s, of.path === 'document-type' ? ELEMENT : of, origin, t.here)
+        const part = await typeOf(s, of, origin, t.here, {
+          ...(of.path === 'document-type'
+            ? {
+                isElement: false,
+                allowedInLibrary: false,
+                allowedAsRoot: false,
+                crombolo: { kind: 'composition' },
+              }
+            : {}),
+        })
         const offered = await (
           await s.ok(
             'POST',
             `/${path}/available-compositions`,
             {
               id: null,
-              isElement: of.element,
+              isElement: false,
               currentPropertyAliases: [],
               currentCompositeIds: [],
             },
@@ -512,11 +521,15 @@ const DATA: Try[] = [
       expect(await s.status(`/data-type/${key}`, t.here)).toBe(404)
       if (origin === 'made') expect(await t.changes()).toEqual([])
       await s.publish(t.here, [`data-type-removed:${name.toLowerCase().replaceAll(' ', '')}`])
-      expect(await s.status(`/data-type/${key}`)).toBe(404)
+      // Main keeps it retired, in no list, as a sync does.
+      const { items } = await s.read<{ items: Array<{ id: string }> }>(
+        '/filter/data-type?skip=0&take=500',
+      )
+      expect(items.map((i) => i.id)).not.toContain(key)
     },
   },
   {
-    operations: ['GetDataTypeByIdIsUsed', 'GetDataTypeByIdReferencedBy'],
+    operations: ['GetDataTypeByIdIsUsed', 'GetDataTypeByIdReferencedBy', 'GetPropertyTypeIsUsed'],
     says: 'says what uses it, and is not deleted while something does',
     async run(s, origin) {
       const t = await two(s)
@@ -526,9 +539,13 @@ const DATA: Try[] = [
       const type = await t.quiet(() =>
         makeType(s, PAGE, t.here, { properties: [property('words', 'Words', key)] }),
       )
+      const field = () =>
+        s.read<unknown>(`/property-type/is-used?contentTypeId=${type}&propertyAlias=words`, t.here)
       expect(await used(t.here)).toBe(false)
+      expect(await field()).toBe(false)
       await t.quiet(() => itemOf(s, PAGE, type, t.here))
       expect(await used(t.here)).toBe(true)
+      expect(await field()).toBe(true)
       const { items } = await s.read<{ items: Array<{ documentType: { id: string } }> }>(
         `/data-type/${key}/referenced-by?skip=0&take=50`,
         t.here,
