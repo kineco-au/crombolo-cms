@@ -3307,6 +3307,14 @@ export async function createServer(
     gate: pluginGate,
     personal,
     enabled: () => workspacesOn(config),
+    previewGone: async (request) => {
+      const place = await previewPlaceOf(request)
+      if (!place || !('gone' in place)) return undefined
+      return readPreviewWorkspace(
+        previewSecret,
+        readCookie(request, PREVIEW_WORKSPACE_COOKIE) ?? '',
+      )?.workspace
+    },
     // Story 460: the groups a rule may name, for the merge view to say which it lacks.
     memberGroups: async () => (await memberGroupsNamed()).map((g) => g.name),
     membersHeldAt: () => membersSource?.source,

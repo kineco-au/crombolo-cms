@@ -308,6 +308,51 @@ describe(`a preview from a workspace (${dialectUnderTest})`, () => {
   })
 })
 
+describe(`whether a tab may go on in its workspace, and the browser's preview (story 841, ${dialectUnderTest})`, () => {
+  test('published, deleted and taken away, told apart only for those in it', async () => {
+    const s = await site()
+    const writer = await signInAsGroup(s.h, 'writer')
+    const key = await s.sale()
+    const standing = async (who: Harness, asked: string) =>
+      (await who.json(`${WORKSPACES}/standing?${asked}`)) as object
+    const nobodys = '00000000-0000-4000-8000-000000000000'
+
+    expect(await standing(s.h, `of=${key}`)).toEqual({ state: 'open' })
+    expect(await standing(s.h, 'preview=true')).toEqual({ state: 'open' })
+    // Someone else's is said as one that is not there is, open or published.
+    expect(await standing(writer, `of=${key}`)).toEqual(await standing(writer, `of=${nobodys}`))
+    expect(await standing(writer, 'of=nonsense')).toEqual({ state: 'gone' })
+
+    const userKey = await s.share(key, writer)
+    expect(await standing(writer, `of=${key}`)).toEqual({ state: 'open' })
+    expect((await s.enter(writer, s.home, key)).status).toBe(200)
+    expect(await standing(writer, 'preview=true')).toEqual({ state: 'open' })
+    await s.send(s.h, 'DELETE', `${WORKSPACES}/${key}/members/${userKey}`)
+    expect(await standing(writer, `of=${key}`)).toEqual({ state: 'gone' })
+    expect(await standing(writer, 'preview=true')).toEqual({ state: 'gone', key })
+
+    expect((await s.enter(s.h, s.home, key)).status).toBe(200)
+    const published = await s.send(s.h, 'POST', `${WORKSPACES}/${key}/publish`, {
+      accept: [`publishes-shared-draft:${s.home}`],
+    })
+    expect(published.status, await published.clone().text()).toBe(200)
+    expect(await standing(s.h, `of=${key}`)).toEqual({ state: 'published' })
+    expect(await standing(s.h, 'preview=true')).toEqual({
+      state: 'published',
+      key,
+      name: 'Spring sale',
+    })
+    expect(await standing(writer, `of=${key}`)).toEqual({ state: 'gone' })
+    // Asked for in Main again, as the preview does, it is Main's and nothing has gone.
+    expect((await s.enter(s.h, s.home)).status).toBe(200)
+    expect(await standing(s.h, 'preview=true')).toEqual({ state: 'open' })
+
+    const other = await s.opened('Autumn')
+    expect((await s.send(s.h, 'DELETE', `${WORKSPACES}/${other}`)).status).toBe(204)
+    expect(await standing(s.h, `of=${other}`)).toEqual({ state: 'gone' })
+  })
+})
+
 describe(`a preview link made in a workspace (${dialectUnderTest})`, () => {
   test("shows the workspace's draft at the site's own address, and its site elsewhere", async () => {
     const { h, db, home, sale, visit } = await site()

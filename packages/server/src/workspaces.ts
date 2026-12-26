@@ -1370,6 +1370,8 @@ export function createWorkspacesApi(
   db: Db,
   options: {
     enabled: () => boolean
+    /** Story 841: the workspace the browser's preview shows, once it is no longer theirs to see. */
+    previewGone?: (request: Request) => Promise<string | undefined>
     merge?: () => WorkspaceMerging
     /** Story 849: what is said of the items rejected. */
     comments?: () => PageComments
@@ -3415,6 +3417,26 @@ export function createWorkspacesApi(
         mainWorkspaceOnly: options.workspaceOnly?.() === true,
       })
     }),
+
+    // Story 841: whether a tab may go on in its workspace (`of`), or what the browser's preview
+    // shows (`preview=true`). One published says so to those in it; any other reason is `gone`.
+    read(
+      'standing',
+      guarded(async ({ request, principal }) => {
+        const query = new URL(request.url).searchParams
+        const previewed = query.get('preview') === 'true'
+        const key = previewed ? await options.previewGone?.(request) : query.get('of')
+        if (previewed && !key) return json({ state: 'open' })
+        const found = key && UUID.test(key) ? await workspaces.byKey(key) : undefined
+        if (found && found.state !== 'open' && mayUse(found, principal))
+          return json({ state: 'published', ...(previewed ? { key, name: found.name } : {}) })
+        const open =
+          !previewed &&
+          found?.state === 'open' &&
+          (mayUse(found, principal) || (await looksRound(principal, found)))
+        return json({ state: open ? 'open' : 'gone', ...(previewed ? { key } : {}) })
+      }),
+    ),
 
     // Story 703: whether Save and publish of this page in Main goes there in one step: Main
     // takes changes only from a workspace, no workflow covers it and the person could publish it
