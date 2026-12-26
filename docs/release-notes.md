@@ -37,6 +37,29 @@ point at `docs/stories/`.
   stdout, and its words on stderr: a script that read the second line of its output should read the first, or `secret` in
   `-o json`. An older live site says it needs a newer crombolo.
 
+- **Content is changed on a hosted site from the command line (831).** Every command that makes, changes, publishes or removes
+  content now takes `--profile` and `--env`: `crombolo content new`, `update`, `copy`, `move`, `sort`, `delete`, `publish`,
+  `unpublish`, `unschedule`, `bring-back` and `check`, `content block`, `content menu`, `content blueprint`, `media move` and
+  `delete`, `dictionary` and `recycle-bin empty`. Each does there what it does in a site's own folder, as the person signed in
+  to that site, with the same words, exit codes and `-o json`. `--workspace` names a workspace there, and `--to-main` works
+  there too. A connection lost part-way is asked again once where that is safe, and makes nothing twice; otherwise the command
+  says which command shows whether the change went in. A CI job is refused every change. No migration.
+  `docs/operations.md`, "Changing a hosted site's content"; for people who host Crombolo, `docs/remote-protocol.md`, "Changing
+  content".
+
+  *Upgrading:* the hosted site needs this release; an older one is told apart before anything is sent. In a site's own folder,
+  for someone signed in, these commands now keep to what the back office lets them reach:
+  - A page, media item or Library item outside someone's start folders is *not found* (exit code 5), and never named. It was
+    refused as not theirs to change (8). Someone whose groups have no start folder for pages reaches none: give the group one.
+  - `content sort`, `content block` and `content blueprint new` need *Pages*, and `content menu` *Library*.
+    `recycle-bin empty` needs a start folder at the top of what it empties.
+  - A CI job could save, publish or take down a page of a hosted site by sending `publishing/{action}` itself, though no
+    command did. It is now refused. A pipeline still publishes a workspace.
+  - `--dry-run` publishes nothing of a Library item. `content publish library:/… --dry-run` used to publish it.
+  - `media delete` and `recycle-bin empty` say when a media item could not be deleted, and exit with 8. They said it was.
+  - A workspace that `--workspace` names and nobody has opened is opened only by a change that passes its checks. A refused
+    change and a dry run used to leave an empty one open.
+
 - **Media is imported to and exported from a hosted site (845).** `crombolo media import` and `crombolo media export` take
   `--profile`, so a folder of photos goes straight to a site elsewhere, and its library comes back as files in folders, with no
   local copy of the site. Every option works as it does here, files named for a language included. An import asks the site about
@@ -89,6 +112,10 @@ point at `docs/stories/`.
   migration. `docs/extensions.md`, "The live site".
 
 ### Security
+
+- **A CI job can't change a page through the publishing request (831).** A CI job signed in to a hosted site, whose group may
+  publish, could save, publish, schedule or take down a page by sending `publishing/{action}` itself, though no command did and
+  every other change to a page refused it. It is now refused with a 403, `needs-person`. A pipeline still publishes a workspace.
 
 - **A blocked file type stays blocked however its name is written (845).** An upload named `page.aspx ` with a space after it, or
   with another character that storing it drops, passed the check and was kept as `page.aspx`. The back office, forms and
@@ -268,29 +295,6 @@ Tried beside 0.113.1.
   *Upgrading:* a group *Releases* was taken from can no longer make, publish or schedule one: give it back where its people do.
   A CI job that makes or publishes one needs a group with *Releases*: `crombolo remote trust groups`. A server still on 0.113
   beside this one goes by the old rule.
-
-- **Content is changed on a hosted site from the command line (831).** Every command that makes, changes, publishes or removes
-  content now takes `--profile` and `--env`: `crombolo content new`, `update`, `copy`, `move`, `sort`, `delete`, `publish`,
-  `unpublish`, `unschedule`, `bring-back` and `check`, `content block`, `content menu`, `content blueprint`, `media move` and
-  `delete`, `dictionary` and `recycle-bin empty`. Each does there what it does in a site's own folder, as the person signed in
-  to that site, with the same words, exit codes and `-o json`. `--workspace` names a workspace there, and `--to-main` works
-  there too. A connection lost part-way is asked again once where that is safe, and makes nothing twice; otherwise the command
-  says which command shows whether the change went in. A CI job is refused every change. No migration.
-  `docs/operations.md`, "Changing a hosted site's content"; for people who host Crombolo, `docs/remote-protocol.md`, "Changing
-  content".
-
-  *Upgrading:* the hosted site needs this release; an older one is told apart before anything is sent. In a site's own folder,
-  for someone signed in, these commands now keep to what the back office lets them reach:
-  - A page, media item or Library item outside someone's start folders is *not found* (exit code 5), and never named. It was
-    refused as not theirs to change (8). Someone whose groups have no start folder for pages reaches none: give the group one.
-  - `content sort`, `content block` and `content blueprint new` need *Pages*, and `content menu` *Library*.
-    `recycle-bin empty` needs a start folder at the top of what it empties.
-  - A CI job could save, publish or take down a page of a hosted site by sending `publishing/{action}` itself, though no
-    command did. It is now refused. A pipeline still publishes a workspace.
-  - `--dry-run` publishes nothing of a Library item. `content publish library:/… --dry-run` used to publish it.
-  - `media delete` and `recycle-bin empty` say when a media item could not be deleted, and exit with 8. They said it was.
-  - A workspace that `--workspace` names and nobody has opened is opened only by a change that passes its checks. A refused
-    change and a dry run used to leave an empty one open.
 
 ### Security
 
