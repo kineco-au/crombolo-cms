@@ -316,7 +316,6 @@ it.
 | `892` | Everything a workspace is meant to do is tried, for every type (0.116.0) | must | L | in progress | 375 |
 | `895` | Undoing one dictionary change takes no other away (0.116.0) | must | M | ready | 864 |
 | `896` | Two workspaces can each add a language | should | M | ready | 888 |
-| `897` | What is written in a language the site lacks is refused, and never dropped (0.116.0) | must | M | in progress | 862 |
 | `898` | Pages are written in a language before it is published | should | L | backlog | 888, 896, 897 |
 | `900` | Undoing a publish that added a language takes it out again (0.116.0) | should | S | ready | 888 |
 | `901` | A definition is saved while another workspace is published (0.116.0) | must | S | ready | 376 |
