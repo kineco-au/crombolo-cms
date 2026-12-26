@@ -33,6 +33,7 @@ import { principalOf } from '../packages/server/src/principal.ts'
 import {
   dialectUnderTest,
   migratedDb,
+  PERSON_PICTURES_REWIND,
   REJECTION_THREADS_REWIND,
   TABLE_NAMES_REWIND,
 } from './support/db.ts'
@@ -380,7 +381,11 @@ describe('the upgrade', () => {
     try {
       for (const [name, sections, verbs] of KINDS) await before(db, name, sections, verbs)
       // As the release before left it: 0.114's step still to run.
-      for (const statement of [...REJECTION_THREADS_REWIND, ...TABLE_NAMES_REWIND])
+      for (const statement of [
+        ...PERSON_PICTURES_REWIND,
+        ...REJECTION_THREADS_REWIND,
+        ...TABLE_NAMES_REWIND,
+      ])
         await db.exec(statement)
       await db.exec('UPDATE key_value SET value = ? WHERE key = ?', [
         tableNamesMigration.from,

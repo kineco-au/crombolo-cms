@@ -11,6 +11,7 @@ import {
   type ExtensionJobStart,
   extensionJobsMigration,
   migrate,
+  personPicturesMigration,
   rejectionThreadsMigration,
   sessionSignedInWithMigration,
 } from '@crombolo/data'
@@ -64,7 +65,7 @@ describe(`migration 171 (${dialectUnderTest})`, () => {
       await db.exec(statement)
     await db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       sessionSignedInWithMigration.to,
-      rejectionThreadsMigration.to,
+      personPicturesMigration.to,
     ])
     await migrate(db, cromboloPlan, { by: 'test' })
     expect(await new ExtensionJobRepository(db).all()).toEqual([])

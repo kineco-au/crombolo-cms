@@ -106,6 +106,7 @@ import { ownWorkspacesNamedMigration } from './own-workspaces-named.ts'
 import { pageCommentsMigration } from './page-comments.ts'
 import { pageRequestsRemovedMigration } from './page-requests-removed.ts'
 import { pageTemplatesDroppedMigration } from './page-templates-dropped.ts'
+import { personPicturesMigration } from './person-pictures.ts'
 import { propertyAfterVersionMigration } from './property-after-version.ts'
 import { propertySearchableMigration } from './property-searchable.ts'
 import { prunedPermissionsMigration } from './pruned-permissions.ts'
@@ -363,4 +364,5 @@ export const cromboloPlan = new MigrationPlan([
   mediaLanguagesMigration,
   tableNamesMigration,
   rejectionThreadsMigration,
+  personPicturesMigration,
 ])

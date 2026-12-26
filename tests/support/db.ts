@@ -449,6 +449,16 @@ export const REJECTION_THREADS_REWIND: readonly string[] = [
   "DELETE FROM migration_history WHERE name = 'AddRejectionThreads'",
 ]
 
+/** The statements that undo 175 on SQLite and Postgres (story 868). */
+export const PERSON_PICTURES_REWIND: readonly string[] = [
+  'ALTER TABLE user_account DROP COLUMN picture_left',
+  'ALTER TABLE user_account DROP COLUMN service_picture_hash',
+  'ALTER TABLE user_account DROP COLUMN service_picture_from',
+  'ALTER TABLE user_account DROP COLUMN service_picture',
+  'ALTER TABLE user_account DROP COLUMN own_picture',
+  "DELETE FROM migration_history WHERE name = 'AddPersonPictures'",
+]
+
 /** The statement that undoes 174 on SQLite and Postgres (story 855): what it gave is given again. */
 export const TABLE_NAMES_REWIND: readonly string[] = [
   "DELETE FROM migration_history WHERE name = 'AddCustomTablesNames'",
@@ -456,6 +466,7 @@ export const TABLE_NAMES_REWIND: readonly string[] = [
 
 /** The statements that undo 172, and 174 and 176 after it, on SQLite and Postgres (story 581): media as one file an item. */
 export const MEDIA_LANGUAGES_REWIND: readonly string[] = [
+  ...PERSON_PICTURES_REWIND,
   ...REJECTION_THREADS_REWIND,
   ...TABLE_NAMES_REWIND,
   'DROP TABLE media_file',

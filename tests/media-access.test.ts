@@ -1253,6 +1253,7 @@ describe(`the migration (${dialectUnderTest})`, () => {
       'AddMediaLanguages',
       'AddCustomTablesNames',
       'AddRejectionThreads',
+      'AddPersonPictures',
     ])
     const found = await new MediaAccessRepository(db).byUrl(photo.src)
     expect(found?.key).toBe(photo.key)

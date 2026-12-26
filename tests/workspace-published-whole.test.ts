@@ -11,6 +11,7 @@ import {
   cromboloPlan,
   DocumentRepository,
   migrate,
+  personPicturesMigration,
   rejectionThreadsMigration,
   workspaceNowLiveMigration,
   workspacesNowLive,
@@ -643,7 +644,7 @@ describe(`migration 164 (${dialectUnderTest}, story 793)`, () => {
     await undoWorkspaceNowLive(s.db)
     await s.db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       workspaceNowLiveMigration.from,
-      rejectionThreadsMigration.to,
+      personPicturesMigration.to,
     ])
     // Counted before the upgrade, and the same after it.
     const names = ['Home', 'Offers']

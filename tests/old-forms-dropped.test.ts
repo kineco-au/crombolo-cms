@@ -21,7 +21,7 @@ import {
   readLedger,
   readState,
   STATE_ENTRY_WORK,
-  STATE_REJECTION_THREADS,
+  STATE_PERSON_PICTURES,
   STATE_SITE_FILES,
   UpgradeRefusedError,
 } from '@crombolo/data'
@@ -257,8 +257,9 @@ describe(`migration 162 (${dialectUnderTest}, story 765)`, () => {
       'AddMediaLanguages',
       'AddCustomTablesNames',
       'AddRejectionThreads',
+      'AddPersonPictures',
     ])
-    expect(await readState(db)).toBe(STATE_REJECTION_THREADS)
+    expect(await readState(db)).toBe(STATE_PERSON_PICTURES)
     expect((await readLedger(db)).find((step) => step.name === 'DropOldForms')).toMatchObject({
       kind: 'contract',
     })

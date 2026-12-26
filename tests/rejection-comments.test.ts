@@ -8,10 +8,11 @@ import {
   ContentTypeRepository,
   cromboloPlan,
   migrate,
+  personPicturesMigration,
   rejectionThreadsMigration,
   UserGroupRepository,
 } from '@crombolo/data'
-import { dialectUnderTest, REJECTION_THREADS_REWIND } from './support/db.ts'
+import { dialectUnderTest, PERSON_PICTURES_REWIND, REJECTION_THREADS_REWIND } from './support/db.ts'
 import { type Harness, signInAsGroup, V1 } from './support/harness.ts'
 import { API, closeSites, type Site, site, WORKSPACES } from './support/waiting-workspaces.ts'
 
@@ -443,15 +444,17 @@ describe(`a rejection's thread (${dialectUnderTest}, story 849)`, () => {
     await s.db.exec('DELETE FROM page_comment_told')
     await s.db.exec('DELETE FROM page_comment')
     await s.db.exec('DELETE FROM page_comment_thread')
-    for (const statement of REJECTION_THREADS_REWIND) await s.db.exec(statement)
+    for (const statement of [...PERSON_PICTURES_REWIND, ...REJECTION_THREADS_REWIND])
+      await s.db.exec(statement)
     await s.db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       rejectionThreadsMigration.from,
-      rejectionThreadsMigration.to,
+      personPicturesMigration.to,
     ])
     const at = '2026-12-01T09:00:00.000Z'
     await s.db.exec('UPDATE workspace_mark SET marked_at = ?', [at])
     expect((await migrate(s.db, cromboloPlan, { by: 'test' })).applied).toEqual([
       'AddRejectionThreads',
+      'AddPersonPictures',
     ])
     const { threads } = await said(s, s.people.legal, key)
     expect(threads.map((t) => [t.item.kind, t.comments[0]]).sort()).toMatchObject([

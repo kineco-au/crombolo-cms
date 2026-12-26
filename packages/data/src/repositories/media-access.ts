@@ -975,8 +975,7 @@ export class MediaAccessRepository {
 
   /**
    * Whether something other than a media item owns this file — a page's,
-   * element's or member's upload value, or a back-office user's avatar — and
-   * so is served as before.
+   * element's or member's upload value — and so is served as before.
    */
   async ownedElsewhere(urls: readonly string[]): Promise<boolean> {
     if (urls.length === 0) return false
@@ -984,9 +983,7 @@ export class MediaAccessRepository {
       .selectFrom('node_file')
       .select('node_id')
       .where('url', 'in', urls)
-      .unionAll((eb) =>
-        eb.selectFrom('user_account').select('id as node_id').where('avatar', 'in', urls),
-      )
+      .limit(1)
       .execute()
     return rows.length > 0
   }

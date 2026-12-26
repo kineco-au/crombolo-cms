@@ -289,6 +289,7 @@ describe('the media verbs (story 088)', () => {
       'AddMediaLanguages',
       'AddCustomTablesNames',
       'AddRejectionThreads',
+      'AddPersonPictures',
     ])
     const held = async (key: string) =>
       (

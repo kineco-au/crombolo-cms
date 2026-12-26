@@ -60,6 +60,22 @@ export interface UserRecord {
   startNodes: Record<StartNodeTree, StartNodeSelection>
 }
 
+/** Story 868: a person's picture and where it came from. */
+export interface PersonPicture {
+  key: string
+  name: string
+  /** The one shown. */
+  avatar: string | null
+  /** They set or removed their own, so their sign-in service's is not used unless they ask. */
+  own: boolean
+  /** Their sign-in service's, the provider it came from and the hash of what it gave. */
+  service: string | null
+  serviceFrom: string | null
+  serviceHash: string | null
+  /** Files replaced and not deleted yet. */
+  left: string[]
+}
+
 /** Story 433: a client id an account holds. */
 export interface ClientCredentialDetail {
   clientId: string
@@ -211,6 +227,17 @@ const USER_COLUMNS = [
   'update_date',
 ] as const
 
+const PICTURE_COLUMNS = [
+  'key',
+  'user_name',
+  'avatar',
+  'own_picture',
+  'service_picture',
+  'service_picture_from',
+  'service_picture_hash',
+  'picture_left',
+] as const
+
 const NODE_COLUMNS = [
   'id',
   'unique_id',
@@ -225,6 +252,24 @@ const NODE_COLUMNS = [
 ] as const
 
 const TREES: StartNodeTree[] = ['document', 'media', 'element', 'blueprint']
+
+const pictures = (db: Db) => db.q.selectFrom('user_account').select(PICTURE_COLUMNS)
+
+const mapPicture = (row: Record<string, unknown>): PersonPicture => {
+  const avatar = (row.avatar as string | null) || null
+  const service = (row.service_picture as string | null) ?? null
+  return {
+    key: normaliseUuid(String(row.key)),
+    name: String(row.user_name),
+    avatar,
+    // A server of a release before 0.116.0 changes `avatar` alone, so one differing is their own.
+    own: fromDbBool(row.own_picture) || avatar !== service,
+    service,
+    serviceFrom: (row.service_picture_from as string | null) ?? null,
+    serviceHash: (row.service_picture_hash as string | null) ?? null,
+    left: ((row.picture_left as string | null) ?? '').split('\n').filter(Boolean),
+  }
+}
 
 const users = (db: Db) => db.q.selectFrom('user_account').select(USER_COLUMNS)
 
@@ -477,11 +522,70 @@ export class UserRepository {
       .execute()
   }
 
-  async setAvatar(key: string, avatar: string | null): Promise<void> {
+  async picture(key: string): Promise<PersonPicture | undefined> {
+    const row = await pictures(this.#db).where('key', '=', normaliseUuid(key)).executeTakeFirst()
+    return row && mapPicture(row)
+  }
+
+  /** Everyone with a picture, or a file of one still to be deleted. */
+  async withPictures(): Promise<PersonPicture[]> {
+    const rows = await pictures(this.#db)
+      .where((eb) => eb.or([eb('avatar', 'is not', null), eb('picture_left', 'is not', null)]))
+      .orderBy('id')
+      .execute()
+    return rows.map(mapPicture)
+  }
+
+  /** The pictures these people have, those with none left out. */
+  async picturesOf(keys: readonly string[]): Promise<Array<{ key: string; avatar: string }>> {
+    if (keys.length === 0) return []
+    const rows = await this.#db.q
+      .selectFrom('user_account')
+      .select(['key', 'avatar'])
+      .where('key', 'in', keys.map(normaliseUuid))
+      .where('avatar', 'is not', null)
+      .execute()
+    return rows.map((row) => ({ key: normaliseUuid(String(row.key)), avatar: String(row.avatar) }))
+  }
+
+  /** Whether one of these addresses is someone's picture. */
+  async isPicture(urls: readonly string[]): Promise<boolean> {
+    if (urls.length === 0) return false
+    const row = await this.#db.q
+      .selectFrom('user_account')
+      .select('id')
+      .where('avatar', 'in', urls)
+      .executeTakeFirst()
+    return row !== undefined
+  }
+
+  /** Changes a picture unless it has changed since `was` was read, saying whether it did. */
+  async changePicture(was: PersonPicture, to: PersonPicture): Promise<boolean> {
+    const result = await this.#db.q
+      .updateTable('user_account')
+      .set({
+        avatar: to.avatar,
+        own_picture: this.#db.dialect.boolValue(to.own) as boolean,
+        service_picture: to.service,
+        service_picture_from: to.serviceFrom,
+        service_picture_hash: to.serviceHash,
+        picture_left: to.left.join('\n') || null,
+        update_date: DbDate.toDb(new Date()),
+      })
+      .where('key', '=', was.key)
+      .where('avatar', was.avatar === null ? 'is' : '=', was.avatar)
+      .where('service_picture', was.service === null ? 'is' : '=', was.service)
+      .executeTakeFirst()
+    return Number(result.numUpdatedRows) > 0
+  }
+
+  /** The files left by a change are deleted, unless another change has left more. */
+  async pictureFilesDeleted(key: string, left: readonly string[]): Promise<void> {
     await this.#db.q
       .updateTable('user_account')
-      .set({ avatar, update_date: DbDate.toDb(new Date()) })
+      .set({ picture_left: null })
       .where('key', '=', normaliseUuid(key))
+      .where('picture_left', '=', left.join('\n'))
       .execute()
   }
 

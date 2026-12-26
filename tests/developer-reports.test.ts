@@ -12,6 +12,7 @@ import {
   developerReportsMigration,
   keepDeveloperReport,
   migrate,
+  personPicturesMigration,
   rejectionThreadsMigration,
   sweepDeveloperReports,
   workspaceReleasesMigration,
@@ -60,7 +61,7 @@ describe(`migration 169 (${dialectUnderTest})`, () => {
       await db.exec(statement)
     await db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       workspaceReleasesMigration.to,
-      rejectionThreadsMigration.to,
+      personPicturesMigration.to,
     ])
     await migrate(db, cromboloPlan, { by: 'test' })
     expect(await db.query('SELECT * FROM developer_report')).toEqual([])

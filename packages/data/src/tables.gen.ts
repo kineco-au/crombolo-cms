@@ -1190,9 +1190,14 @@ export interface CoreTables {
     last_login_date: Timestamp | null
     last_password_change_date: Timestamp | null
     login: string
+    own_picture: Default<Bool>
     password_config: string | null
     password_hash: string | null
+    picture_left: string | null
     security_stamp: string | null
+    service_picture: string | null
+    service_picture_from: string | null
+    service_picture_hash: string | null
     update_date: Timestamp
     user_name: string
   }

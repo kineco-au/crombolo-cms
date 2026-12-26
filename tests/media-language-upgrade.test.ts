@@ -8,6 +8,7 @@ import {
   extensionJobsMigration,
   mediaLanguagesMigration,
   migrate,
+  personPicturesMigration,
   rejectionThreadsMigration,
 } from '@crombolo/data'
 import { dialectUnderTest, MEDIA_LANGUAGES_REWIND } from './support/db.ts'
@@ -27,7 +28,7 @@ const rewind = async (s: MediaLanguageSite) => {
   for (const statement of MEDIA_LANGUAGES_REWIND) await s.db.exec(statement)
   await s.db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
     extensionJobsMigration.to,
-    rejectionThreadsMigration.to,
+    personPicturesMigration.to,
   ])
 }
 const upgrade = async (s: MediaLanguageSite) => {
@@ -35,6 +36,7 @@ const upgrade = async (s: MediaLanguageSite) => {
     'AddMediaLanguages',
     'AddCustomTablesNames',
     'AddRejectionThreads',
+    'AddPersonPictures',
   ])
   await s.h.server.poll()
 }
