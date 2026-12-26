@@ -207,12 +207,14 @@ function types(of: TypeKind): Try[] {
         const key = await typeOf(s, of, origin, t.here)
         const now = await typeAt(s, of, key, t.here)
         const alias = `${now.alias}Renamed`
+        // Its own: types of one name come in any order.
+        const name = s.fresh('Renamed')
         await t.quiet(() =>
-          s.ok('PUT', at(key), { ...now, alias, name: 'Renamed', description: 'Why' }, t.here),
+          s.ok('PUT', at(key), { ...now, alias, name, description: 'Why' }, t.here),
         )
         expect(await typeAt(s, of, key, t.here)).toMatchObject({
           alias,
-          name: 'Renamed',
+          name,
           description: 'Why',
         })
         await live(s, path, t.here, [key])
