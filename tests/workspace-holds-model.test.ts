@@ -118,33 +118,16 @@ describe('story 787: an approved workspace, in its bar and on its screen', () =>
   test('the lists tag it, with whose it is and how much it changes', () => {
     const at = { state: 'open', member: true, conflicts: 0, staged: false, sent: true }
     const workspaces = [
-      {
-        ...at,
-        key: 'a',
-        name: 'Spring sale',
-        ownerKey: 'p',
-        owner: 'Priya Nair',
-        changes: 9,
-        approvedAt: 'x',
-      },
-      {
-        ...at,
-        key: 'b',
-        name: 'Footer links',
-        ownerKey: 't',
-        owner: 'Tomás Ruiz',
-        changes: 1,
-        approvedAt: null,
-      },
+      { ...at, key: 'a', name: 'Spring sale', owner: 'Priya Nair', changes: 9, approvedAt: 'x' },
+      { ...at, key: 'b', name: 'Footer links', owner: 'Tomás Ruiz', changes: 1, approvedAt: null },
     ]
     const rows = workspaceRows({ current: null, workspaces } as never) as Array<{
       about?: string
-      who?: { key: string; name: string }
       tag?: { says: string }
     }>
-    expect(rows.slice(1).map((r) => [r.who, r.about, r.tag?.says])).toEqual([
-      [{ key: 'p', name: 'Priya Nair' }, '9 changes', 'Approved'],
-      [{ key: 't', name: 'Tomás Ruiz' }, '1 change', 'Waiting for approval'],
+    expect(rows.slice(1).map((r) => [r.about, r.tag?.says])).toEqual([
+      ['Priya Nair · 9 changes', 'Approved'],
+      ['Tomás Ruiz · 1 change', 'Waiting for approval'],
     ])
     const grid = mergeRows([
       { ...workspaces[0], conflicts: 2, mayPublish: true },

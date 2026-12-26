@@ -17,6 +17,7 @@ import {
 import { dialectUnderTest } from './support/db.ts'
 import { type FakeOidc, startFakeOidc } from './support/fake-oidc.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import { png } from './support/media-commands.ts'
 
 const DIRECTORY = { id: 'crombolo-back-office-directory', secret: 'a-directory-secret-1' }
 const AT = 'https://people.example.test/users/{email}?key={key}'
@@ -180,6 +181,7 @@ describe(`users managed from outside the site (${dialectUnderTest})`, () => {
 
   test('a person keeps their own language, avatar and password', async () => {
     const { h } = await site()
+    const users = new UserRepository(h.server.db)
     expect((await h.put(`${V1}/user/current/profile`, { languageIsoCode: 'da-DK' })).status).toBe(
       200,
     )
@@ -188,10 +190,16 @@ describe(`users managed from outside the site (${dialectUnderTest})`, () => {
       newPassword: 'a-new-long-password',
     })
     expect(password.status).toBe(200)
+    const id = crypto.randomUUID()
+    const form = new FormData()
+    form.set('Id', id)
+    form.set('File', new File([await png()], 'me.png'))
+    expect((await h.call(`${V1}/temporary-file`, { method: 'POST', body: form })).status).toBe(201)
+    expect((await h.post(`${V1}/user/current/avatar`, { file: { id } })).status).toBe(200)
+    expect((await users.picture(SUPER_USER_KEY))?.avatar).toStartWith('/media/people/')
     expect((await h.del(`${V1}/user/current/avatar`)).status).toBe(200)
-    expect((await new UserRepository(h.server.db).byKey(SUPER_USER_KEY))?.languageIsoCode).toBe(
-      'da-DK',
-    )
+    expect((await users.picture(SUPER_USER_KEY))?.avatar).toBeNull()
+    expect((await users.byKey(SUPER_USER_KEY))?.languageIsoCode).toBe('da-DK')
   })
 
   test("API users and a group's permissions are the administrator's as before", async () => {
