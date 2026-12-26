@@ -25,8 +25,8 @@ added; `875` has the smaller gaps.
 ## Acceptance criteria
 
 - [x] The text of each is shown to the maintainer and agreed before it goes in. (The English, 2026-12-26.)
-- [ ] Each step is run as written, and its result is what the text says (`docs/testing.md`, "The walkthroughs"). All but one: clearing
-  a schedule published the page, which `911` puts right.
+- [x] Each step is run as written, and its result is what the text says (`docs/testing.md`, "The walkthroughs"). Clearing
+  a schedule published the page until `911`: "cleared, its draft stays a draft and what is live stays as it was" in `tests/schedule-cleared.test.ts`.
 - [x] Each walkthrough and the feature page have their Spanish.
 - [x] Each is reached from the walkthroughs or guides page, and from its feature's page.
 - [x] No key or account of anyone's is in a text, a picture or a test: Google Analytics is shown against a stand-in.
