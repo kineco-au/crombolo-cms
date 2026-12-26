@@ -76,19 +76,13 @@ export async function withDeveloperScript(
   })
 }
 
-/** Styled through the CSSOM and never `innerHTML`, so a strict content security policy allows it. */
-export const DEVELOPER_SCRIPT = String.raw`/* crombolo: page tools in preview */
-(() => {
-  const { report, office } = document.currentScript.dataset
-  const parent = window.parent
-  if (parent === window || window.__cromboloTools) return
-  window.__cromboloTools = true
-
-  const NAME = '${DEVELOPER_MESSAGE}'
+/** Whose each message is, and the colour of what is drawn. */
+export const NAMES = `  const NAME = '${DEVELOPER_MESSAGE}'
   const BLUE = '#1b6fd1'
-  const say = (does, more) => parent.postMessage({ crombolo: NAME, does, ...more }, office)
+`
 
-  let marks
+/** The parts of a page Crombolo drew: between the numbered comments it wrote. */
+const COMMENTED = String.raw`  let marks
   /** Each mark's two comments, in the page's order: a drawing's by its number, a field's by 'f' and its. */
   const found = () => {
     if (marks) return marks
@@ -114,7 +108,24 @@ export const DEVELOPER_SCRIPT = String.raw`/* crombolo: page tools in preview */
     return [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0)
   }
 
-  /** Where a drawing is in the window; null for one that shows nothing. */
+  const before = (a, b) => (a.compareDocumentPosition(b) & 4) !== 0
+  const isRound = ({ from, to }, target) => before(from, target) && before(target, to)
+  const startOf = ({ from }) => from
+  const idsOf = (id) => [id]
+  /** What is scrolled to for a mark. */
+  const elementOf = ({ from, to }) => {
+    let node = from.nextSibling
+    while (node && node !== to && !(node.nodeType === 1 && node.getClientRects().length > 0))
+      node = node.nextSibling
+    return node && node !== to ? node : from.parentElement
+  }
+`
+
+/**
+ * What is drawn over a page and what the pointer and the keyboard say, whatever finds the page's parts.
+ * Styled through the CSSOM and never `innerHTML`, so a strict content security policy allows it.
+ */
+export const OVERLAY = `  /** Where a drawing is in the window; null for one that shows nothing. */
   const boxOf = (id) => {
     const mark = found().get(id)
     // What is kept off the page's top or left, as a skip link is, is no part of its outline.
@@ -131,8 +142,6 @@ export const DEVELOPER_SCRIPT = String.raw`/* crombolo: page tools in preview */
       height: Math.max(...all.map((r) => r.bottom)) - y,
     }
   }
-
-  const before = (a, b) => (a.compareDocumentPosition(b) & 4) !== 0
 
   const isField = (id) => typeof id === 'string'
 
@@ -151,12 +160,11 @@ export const DEVELOPER_SCRIPT = String.raw`/* crombolo: page tools in preview */
     let inside = null
     for (const [id, mark] of found()) {
       if (isField(id) !== (mode === 'fields')) continue
-      const round = before(mark.from, target) && before(target, mark.to)
       // Text with no element of its own is told by where it is.
       const text = () =>
-        target.contains(mark.from) &&
+        target.contains(startOf(mark)) &&
         rects(mark).some((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom)
-      if (round || text()) inside = id
+      if (isRound(mark, target) || text()) inside = id
     }
     return inside
   }
@@ -194,10 +202,12 @@ export const DEVELOPER_SCRIPT = String.raw`/* crombolo: page tools in preview */
   }
 
   const draw = () => {
-    const outlines = shown.flatMap(({ id, label, field }) => {
-      const box = boxOf(field ? 'f' + id : id)
-      return box ? [outline(box, label)] : []
-    })
+    const outlines = shown.flatMap(({ id, label, field }) =>
+      idsOf(field ? 'f' + id : id).flatMap((one) => {
+        const box = boxOf(one)
+        return box ? [outline(box, label)] : []
+      }),
+    )
     const parts = picks() ? [shield, ...outlines] : outlines
     root.replaceChildren(...parts)
     if (parts.length === 0) host.remove()
@@ -221,11 +231,7 @@ export const DEVELOPER_SCRIPT = String.raw`/* crombolo: page tools in preview */
     const middle = window.innerHeight / 2
     const end = box.y + box.height
     if (tall ? box.y < middle && end > middle : box.y >= 0 && end <= window.innerHeight) return
-    const mark = found().get(id)
-    let node = mark.from.nextSibling
-    while (node && node !== mark.to && !(node.nodeType === 1 && node.getClientRects().length > 0))
-      node = node.nextSibling
-    const target = node && node !== mark.to ? node : mark.from.parentElement
+    const target = elementOf(found().get(id))
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     target?.scrollIntoView({
       block: tall ? 'start' : 'center',
@@ -253,7 +259,7 @@ export const DEVELOPER_SCRIPT = String.raw`/* crombolo: page tools in preview */
   /** Says something of a mark: a field's by its number and that it is one. */
   const tell = (does, id) =>
     say(does, {
-      id: isField(id) ? Number(id.slice(1)) : id,
+      id: isField(id) ? Number.parseInt(id.slice(1), 10) : id,
       rect: id === null ? null : boxOf(id),
       ...(mode === 'fields' ? { field: true } : {}),
     })
@@ -306,14 +312,6 @@ export const DEVELOPER_SCRIPT = String.raw`/* crombolo: page tools in preview */
   for (const type of ['click', 'auxclick', 'dblclick', 'mousedown', 'mouseup', 'pointerdown', 'pointerup', 'keydown', 'keyup', 'submit'])
     window.addEventListener(type, hold, true)
 
-  // ------------------------------------------------------------ an island's post, which loads no page
-  if (window.PerformanceObserver)
-    new window.PerformanceObserver((list) => {
-      const posted = list.getEntries().some(({ name }) =>
-        new URL(name).pathname.startsWith('${ACTIONS_PATH}/'))
-      if (posted) say('posted')
-    }).observe({ type: 'resource' })
-
   // ------------------------------------------------------------ the page moving
   window.addEventListener('scroll', () => { redraw(); look() }, { capture: true, passive: true })
   window.addEventListener('resize', redraw)
@@ -321,15 +319,11 @@ export const DEVELOPER_SCRIPT = String.raw`/* crombolo: page tools in preview */
   new MutationObserver(() => {
     marks = undefined
     redraw()
-  }).observe(document, { childList: true, subtree: true })
+    changed()
+  }).observe(document, WATCHED)
 
-  // ------------------------------------------------------------ the back office
-  window.addEventListener('message', (event) => {
-    if (event.origin !== office || event.source !== parent) return
-    const said = event.data
-    if (said?.crombolo !== NAME) return
-    event.stopImmediatePropagation()
-    if (said.does === 'hello') say('ready', { report })
+  /** What the back office says of the pointer and of what is outlined. */
+  const asked = (said) => {
     if (said.does === 'mode') {
       mode = said.mode
       over = null
@@ -341,8 +335,41 @@ export const DEVELOPER_SCRIPT = String.raw`/* crombolo: page tools in preview */
       shown = said.shown
       dashed = said.dashed === true
       draw()
-      if (said.scroll && shown[0]) reveal(shown[0].field ? 'f' + shown[0].id : shown[0].id)
+      const [first] = shown.slice(0, 1).flatMap((one) => idsOf(one.field ? 'f' + one.id : one.id))
+      if (said.scroll && first !== undefined) reveal(first)
     }
+  }
+`
+
+export const DEVELOPER_SCRIPT = `/* crombolo: page tools in preview */
+(() => {
+${NAMES}  const { report, office } = document.currentScript.dataset
+  const parent = window.parent
+  if (parent === window || window.__cromboloTools) return
+  window.__cromboloTools = true
+
+  const say = (does, more) => parent.postMessage({ crombolo: NAME, does, ...more }, office)
+  const WATCHED = { childList: true, subtree: true }
+  const changed = () => {}
+
+${COMMENTED}
+${OVERLAY}
+  // ------------------------------------------------------------ an island's post, which loads no page
+  if (window.PerformanceObserver)
+    new window.PerformanceObserver((list) => {
+      const posted = list.getEntries().some(({ name }) =>
+        new URL(name).pathname.startsWith('${ACTIONS_PATH}/'))
+      if (posted) say('posted')
+    }).observe({ type: 'resource' })
+
+  // ------------------------------------------------------------ the back office
+  window.addEventListener('message', (event) => {
+    if (event.origin !== office || event.source !== parent) return
+    const said = event.data
+    if (said?.crombolo !== NAME) return
+    event.stopImmediatePropagation()
+    if (said.does === 'hello') say('ready', { report })
+    asked(said)
   })
   window.addEventListener('pageshow', (event) => {
     if (event.persisted) say('ready', { report })

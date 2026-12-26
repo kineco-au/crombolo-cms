@@ -26,6 +26,14 @@ interface Said {
   readBy: Set<number | undefined>
 }
 
+/** Something a field said, and the mark it is known by. */
+export interface SaidField {
+  as: 'text' | 'picture' | 'markup'
+  words: string
+  alias: string
+  mark: number
+}
+
 /** Where a block is: the field that holds it, and that field's holder. */
 interface Place {
   type: string | null
@@ -234,6 +242,26 @@ export class DrawnFields {
   /** The number of the mark a whole block gets. */
   block(key: string): number {
     return this.#markOf({ holder: { kind: 'block', key } })
+  }
+
+  /** Everything said, each with its field's mark, for a page something else drew (story 827). */
+  everySaid(): SaidField[] {
+    const of = (all: ReadonlyMap<string, SaidBy>, as: 'text' | 'picture' | 'markup') =>
+      [...all].flatMap(([words, by]) =>
+        by.all.map(
+          (said): SaidField => ({ as, words, alias: said.alias, mark: this.#markOf(said) }),
+        ),
+      )
+    return [
+      ...of(this.#texts, 'text'),
+      ...of(this.#markup, 'markup'),
+      ...of(this.#pictures, 'picture'),
+    ]
+  }
+
+  /** The number of a mark for a field by its name, or for all of what holds it. */
+  named(holder: FieldHolder, alias?: string): number {
+    return this.#markOf({ holder, ...(alias === undefined ? {} : { alias }) })
   }
 
   /** The head says this: the page's field it came from, or begins with, as a title has the site's name after it. */
