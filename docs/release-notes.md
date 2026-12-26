@@ -117,6 +117,13 @@ point at `docs/stories/`.
   *Upgrading:* a script that keeps the workspace's key should read it from each answer, as a replaced one has a new key. People
   it was shared with have to be given it again, as when it is staged without the option.
 
+- **Undo says what it can't put back, and can keep a new page as a draft (840).** Before a published workspace is undone, the
+  dialog lists what won't go back, by name: a schedule it replaced and, where the undo is made in a workspace, a draft that
+  was on top of a live page. Someone who may publish and unpublish but not delete can undo one that made pages: those are
+  unpublished and stay as drafts, and lose any schedule it gave them. Someone who may delete still has them put in the recycle
+  bin. The published workspace's page lists them under *Kept as drafts*. `crombolo revert` says and does the same, here and
+  with `--profile`, with `notBack` and `drafts` in `-o json`. No migration. `docs/changes.md`, "What a revert leaves".
+
 ### Security
 
 - **A sensitive field of a member type is the Sensitive data group's to change (854).** Someone who could change member types

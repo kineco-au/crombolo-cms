@@ -10998,6 +10998,8 @@ crombolo revert 6f1c… --to-workspace "Spring sale, again" --yes
 - `workspace` (string)
 - `undoWorkspace` (string)
 - `items` (array of object)
+- `notBack` (array of object)
+- `drafts` (array of object)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `confirmation_required`.
 

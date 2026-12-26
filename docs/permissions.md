@@ -321,7 +321,8 @@ Story `854` took two areas away in 0.114. They are read wherever a name arrives,
 
 - **Whoever may publish everything in a change may undo it,** on the rights they hold now: each page,
   file and definition is asked as the table below says. Lacking one, they are refused and told which.
-- **What undoing does is asked too:** a page the change made goes to the recycle bin, which needs Delete, and
+- **What undoing does is asked too:** a page the change made goes to the recycle bin, which needs Delete, or without it is unpublished and stays as a draft,
+  which needs Unpublish, and
   one it moved needs Move at both places.
 - **Where a workflow covers any of it, or Main takes changes only from a workspace,** the undo is put in a
   workspace, to send or publish. An administrator may undo it at once.

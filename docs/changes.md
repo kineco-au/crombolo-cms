@@ -203,11 +203,11 @@ At `<backoffice>/crombolo/api/changes`, for people with Content:
 | | |
 | --- | --- |
 | `GET /` `?skip&take` | the changes, newest first: kind (`publish`, `edit`, `bundle`, `replace`, `revert`, `outside`), name, who, when, how many files and pages |
-| `GET /{id}` | one: each file with its text before and after, each page and what it did, and a direct edit's page saves counted; reverted, `undone` `{ id, by, at }`. `?undo=true` adds `mayUndo`, for the person asking |
+| `GET /{id}` | one: each file with its text before and after, each page and what it did, and a direct edit's page saves counted; reverted, `undone` `{ id, by, at, drafts }`, `drafts` the keys of the pages it made that stayed as drafts. `?undo=true` adds `mayUndo`, for the person asking |
 | `GET /versions?path=` | a file's versions: each change that touched it |
 | `GET /{id}/compare?path=` | that change's version of the file against the file now |
-| `GET /{id}/revert` | what undoing it would do, for the person asking, changing nothing: `items` (each with what it `becomes`: `back`, `bin` or `removed`), `covered`, `inWorkspace`, `mayChoose`, `inTheWay`, `says`, `notBack` ([below](#who-may-revert-story-833)) |
-| `POST /{id}/revert` `{ toWorkspace?, name?, inWorkspace? }` | puts it back, as a change of its own, or in a workspace: `{ revertId, workspace?, notBack }`, or `{ revertId: null, undoWorkspace: { key, name }, notBack }` |
+| `GET /{id}/revert` | what undoing it would do, for the person asking, changing nothing: `items` (each with what it `becomes`: `back`, `bin`, `removed` or `unpublished`), `covered`, `inWorkspace`, `mayChoose`, `inTheWay`, `says`, `notBack` ([below](#who-may-revert-story-833)). `?inWorkspace=true` asks it of the revert put in a workspace |
+| `POST /{id}/revert` `{ toWorkspace?, name?, inWorkspace? }` | puts it back, as a change of its own, or in a workspace: `{ revertId, workspace?, notBack, drafts }`, or `{ revertId: null, undoWorkspace: { key, name }, notBack, drafts }` |
 | `POST /check` `{ since?, all? }` | checks what the site shares as a whole (below) |
 
 ### Main checked since a change (story 406)
@@ -375,13 +375,26 @@ The rights and what is in the way are asked again under the locks, before anythi
 - `POST runs/{id}/revert`, which undoes an import, refuses a change made here to anyone but an
   administrator: it is reverted here instead.
 
+### What a revert leaves (story 840)
+
+- **A page the change made** goes to the recycle bin for someone who may delete it. For someone who may take it down
+  and not delete it, it is unpublished and stays as a draft (`becomes` says `unpublished`). So does a Library item; media
+  asks one right for both. Someone with neither is refused. It is asked of each page where it is: one above a page that
+  stays has to stay too, and needs Unpublish as well. A page of a type the change made can't stay, as its type goes.
+- **One edited since, or with pages added below it since,** is in the way, as it is for someone who may delete it.
+- **Its schedule goes,** so it does not go live by itself. Where a page that comes back has its name, the draft takes
+  another, "Offers (1)".
+- **`notBack`** names what does not go back, before (`GET`) and after (`POST`) alike: a schedule the change set on a page
+  that was there, whose earlier times no change records, and in a workspace a draft a page had on top of its live
+  version. `POST` answers the pages that stayed as `drafts`. The back office's dialog and `crombolo revert` say both.
+
 ### Reverted in a workspace (story 833)
 
 Where a workflow covers anything in it, or Main takes changes only from a workspace
 (`mainWorkspaceOnly`), the revert of anyone but an administrator is put in a new workspace of theirs,
 *Undo <name>*, and nothing in Main changes until that is published. An administrator reverts at once
 unless they send `inWorkspace: true`, which anyone may. It holds each page at its earlier values, what
-the change made as moved to the recycle bin, what it moved there as brought back, the earlier place
+the change made as moved to the recycle bin or unpublished, what it moved there as brought back, the earlier place
 and order, and each file and definition as it was. If any of it is refused, the workspace is discarded.
 
 - **Not held, and named in `notBack`:** a draft a page had on top of its live version (it stays in

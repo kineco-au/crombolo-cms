@@ -6,7 +6,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { CliTokenPermissions } from '@crombolo/core'
+import { CliTokenPermissions, DocumentPermissions } from '@crombolo/core'
 import { UserGroupRepository } from '@crombolo/data'
 import { bootstrapDatabase } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
@@ -25,6 +25,7 @@ import {
 const PLUGIN = `${BACKOFFICE}/crombolo/api`
 const EDITOR = 'editor@example.com'
 const WRITER = 'writer@example.com'
+const NO_DELETE = 'nodelete@example.com'
 
 type Run = { code: number | null; out: string; err: string }
 interface Reverted {
@@ -32,6 +33,8 @@ interface Reverted {
   workspace: string | null
   undoWorkspace: string | null
   items: Array<{ name: string; becomes: string }>
+  notBack: Array<{ name: string; what: string }>
+  drafts: Array<{ key: string; name: string }>
 }
 
 const json = <T>(run: Run): T => {
@@ -44,8 +47,39 @@ const titleOf = async (h: Harness, key: string) =>
     await h.json<{ values: Array<{ alias: string; value: unknown }> }>(`${V1}/document/${key}`)
   ).values.find((v) => v.alias === 'title')?.value
 
-/** The page retitled in a workspace of the administrator's and published: the change's id. */
-async function published(h: Harness, home: string, name: string, title: string): Promise<string> {
+/** An editor who may publish and unpublish, and not delete. */
+async function signInNoDelete(h: Harness): Promise<Harness> {
+  const groups = new UserGroupRepository(h.server.db)
+  const editor = (await groups.byAlias('editor')) as NonNullable<
+    Awaited<ReturnType<typeof groups.byAlias>>
+  >
+  await groups.save({
+    ...editor,
+    key: crypto.randomUUID(),
+    alias: 'nodelete',
+    name: 'nodelete',
+    permissions: [
+      ...editor.permissions.filter((p) => p !== DocumentPermissions.Delete),
+      CliTokenPermissions.Create,
+    ],
+  })
+  return signInAsGroup(h, 'nodelete', NO_DELETE)
+}
+
+const stateOf = async (h: Harness, key: string) =>
+  (await h.json<{ variants: Array<{ state: string }> }>(`${V1}/document/${key}`)).variants[0]?.state
+
+/**
+ * The page retitled in a workspace of the administrator's and published, with a draft it had and
+ * a page made where asked: the change's id.
+ */
+async function published(
+  h: Harness,
+  home: string,
+  name: string,
+  title: string,
+  more: { draft?: string; makes?: string } = {},
+): Promise<string> {
   const send = async (method: string, path: string, body: unknown, workspace?: string) => {
     const done = await h.call(path, {
       method,
@@ -61,16 +95,24 @@ async function published(h: Harness, home: string, name: string, title: string):
   const { key } = (await (await send('POST', `${PLUGIN}/workspaces`, { name })).json()) as {
     key: string
   }
-  await send(
-    'PUT',
-    `${V1}/document/${home}`,
-    {
-      template: null,
-      values: [{ alias: 'title', culture: null, segment: null, value: title }],
-      variants: [{ culture: null, segment: null, name: 'Home' }],
-    },
-    key,
-  )
+  const titled = (value: string, called = 'Home') => ({
+    template: null,
+    values: [{ alias: 'title', culture: null, segment: null, value }],
+    variants: [{ culture: null, segment: null, name: called }],
+  })
+  if (more.draft) await send('PUT', `${V1}/document/${home}`, titled(more.draft))
+  await send('PUT', `${V1}/document/${home}`, titled(title), key)
+  if (more.makes) {
+    const { documentType } = await h.json<{ documentType: { id: string } }>(
+      `${V1}/document/${home}`,
+    )
+    await send(
+      'POST',
+      `${V1}/document`,
+      { ...titled(more.makes, more.makes), documentType, parent: { id: home } },
+      key,
+    )
+  }
   const plan = await h.json<{ findings?: Array<{ id: string }> }>(
     `${PLUGIN}/workspaces/${key}/publish`,
   )
@@ -161,6 +203,28 @@ describe('crombolo revert in a site folder', () => {
     )
     expect(items.find((w) => w.key === done.workspace)?.name).toBe('Sale again')
   }, 120_000)
+
+  test('a page it made stays as a draft for someone who may not delete, and what is lost is named', async () => {
+    const offers = await served(async (h) => {
+      await signInNoDelete(h)
+      return published(h, home, 'Offers', 'Offers on', { draft: 'Half', makes: 'Offers' })
+    })
+    await keepSignIn(here, await sessionFor(here, NO_DELETE))
+    const asked = json<Reverted>(run('revert', offers, '--in-workspace', '-o', 'json'))
+    expect(asked.items).toContainEqual(
+      expect.objectContaining({ name: 'Offers', becomes: 'unpublished' }),
+    )
+    expect(asked.notBack).toEqual([{ name: 'Home', what: 'draft' }])
+    expect(json<Reverted>(run('revert', offers, '-o', 'json')).notBack).toEqual([])
+    const inOne = json<Reverted>(run('revert', offers, '--in-workspace', '--yes', '-o', 'json'))
+    expect(inOne).toMatchObject({ reverted: false, notBack: asked.notBack })
+    expect(inOne.drafts.map((d) => d.name)).toEqual(['Offers'])
+    const said = run('revert', offers, '--yes')
+    expect(said.out).toContain('"Offers": unpublished, and stays as a draft')
+    expect(said.code, said.err).toBe(0)
+    const key = inOne.drafts[0]?.key as string
+    expect(await served((h) => stateOf(h, key))).toBe('Draft')
+  }, 120_000)
 })
 
 describe('crombolo revert with --profile', () => {
@@ -238,5 +302,26 @@ describe('crombolo revert with --profile', () => {
       undoWorkspace: null,
     })
     expect(await titleOf(site.h, home)).toBe(was)
+
+    const limited = await as(await signInNoDelete(site.h))
+    const offers = await published(site.h, home, 'Offers', 'Offers on', {
+      draft: 'Half',
+      makes: 'Offers',
+    })
+    const asked = json<Reverted>(await limited('revert', offers, '--in-workspace', '-o', 'json'))
+    expect(asked.items).toContainEqual(
+      expect.objectContaining({ name: 'Offers', becomes: 'unpublished' }),
+    )
+    expect(asked.notBack).toEqual([{ name: 'Home', what: 'draft' }])
+    expect(json<Reverted>(await limited('revert', offers, '-o', 'json')).notBack).toEqual([])
+    const inOne = json<Reverted>(
+      await limited('revert', offers, '--in-workspace', '--yes', '-o', 'json'),
+    )
+    expect(inOne).toMatchObject({ reverted: false, notBack: asked.notBack })
+    expect(inOne.drafts.map((d) => d.name)).toEqual(['Offers'])
+    const said = await limited('revert', offers, '--yes')
+    expect(said.out).toContain('"Offers": unpublished, and stays as a draft')
+    expect(said.code, said.err).toBe(0)
+    expect(await stateOf(site.h, inOne.drafts[0]?.key as string)).toBe('Draft')
   }, 120_000)
 })

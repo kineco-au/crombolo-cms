@@ -4,16 +4,26 @@ import { acceptFlag } from '../support/accept.ts'
 import { jsonOf } from '../support/work-site.ts'
 import { onSite, siteFlags, whereField } from '../support/workspace-commands.ts'
 
+interface NotBack {
+  name: string
+  what: 'draft' | 'schedule'
+}
 interface Preview {
-  items: Array<{ kind: string; key: string; name: string; becomes: 'back' | 'bin' | 'removed' }>
+  items: Array<{ kind: string; key: string; name: string; becomes: keyof typeof BECOMES }>
   covered: Array<{ workflow: string; items: string[] }>
   inWorkspace: boolean
   mayChoose: boolean
   inTheWay: Array<{ name: string; by: string | null }>
   says: string[]
+  notBack?: NotBack[]
 }
 
-const BECOMES = { back: 'goes back', bin: 'to the recycle bin', removed: 'removed' }
+const BECOMES = {
+  back: 'goes back',
+  bin: 'to the recycle bin',
+  removed: 'removed',
+  unpublished: 'unpublished, and stays as a draft',
+}
 
 const LEFT = {
   draft: 'the draft it had is in its history, not in the workspace',
@@ -24,7 +34,8 @@ export default class Revert extends BaseCommand {
   static override summary =
     'undo a change as a change of its own, in Main or in a workspace, or reopen its work to carry on with'
   static override description = [
-    'Whoever may publish everything in the change may undo it.',
+    'Whoever may publish everything in the change may undo it. A page it made goes to the recycle bin, or is unpublished and stays as a draft for someone who may not delete it.',
+    'What is not put back is named: a schedule the change replaced and, where the undo is put in a workspace, a draft a page had on top of its live version.',
     'Where a workflow covers something in it, or Main takes changes only from a workspace, the undo is put in a workspace, ready to send or publish. An administrator undoes it at once, or chooses the workspace with --in-workspace.',
   ].join('\n\n')
   static override examples = [
@@ -70,6 +81,18 @@ export default class Revert extends BaseCommand {
         description: 'the workspace the undo was put in',
       },
       { name: 'items', type: 'array', items: { type: 'object' } },
+      {
+        name: 'notBack',
+        type: 'array',
+        items: { type: 'object' },
+        description: 'what is not put back: each name, and whether its schedule or its draft',
+      },
+      {
+        name: 'drafts',
+        type: 'array',
+        items: { type: 'object' },
+        description: 'the pages the change made that were unpublished and stay as drafts',
+      },
     ],
     errors: ['usage', 'auth', 'not_found', 'conflict', 'confirmation_required'],
   } as const
@@ -79,7 +102,10 @@ export default class Revert extends BaseCommand {
     return onSite(this, flags, undefined, async (site) => {
       const path = `changes/${args.change}/revert`
       if (!flags.yes) {
-        const answered = await site.call('GET', path)
+        const answered = await site.call(
+          'GET',
+          flags['in-workspace'] ? `${path}?inWorkspace=true` : path,
+        )
         // A site from before 0.113.0 has no such route.
         const preview = answered.status === 404 ? undefined : await jsonOf<Preview>(answered)
         if (preview) this.#would(preview, flags['in-workspace'])
@@ -90,12 +116,15 @@ export default class Revert extends BaseCommand {
           workspace: null,
           undoWorkspace: null,
           items: preview?.items ?? [],
+          notBack: preview?.notBack ?? [],
+          drafts: [],
         }
       }
       const done = await site.json<{
         workspace?: string
         undoWorkspace?: { key: string; name: string }
-        notBack?: Array<{ name: string; what: keyof typeof LEFT }>
+        notBack?: NotBack[]
+        drafts?: Array<{ key: string; name: string }>
       }>('POST', path, {
         ...(flags['to-workspace'] ? { toWorkspace: true, name: flags['to-workspace'] } : {}),
         ...(flags['in-workspace'] ? { inWorkspace: true } : {}),
@@ -104,18 +133,27 @@ export default class Revert extends BaseCommand {
         this.say(`  put in the workspace "${done.undoWorkspace.name}": Main is as it was`)
       else
         this.say(flags['to-workspace'] ? `  reopened as "${flags['to-workspace']}"` : '  reverted')
-      for (const left of done.notBack ?? []) this.say(`  "${left.name}": ${LEFT[left.what]}`)
+      for (const page of done.drafts ?? []) this.say(`  "${page.name}": ${BECOMES.unpublished}`)
+      this.#left(done.notBack)
       return {
         reverted: !done.undoWorkspace,
         workspace: done.workspace ?? null,
         undoWorkspace: done.undoWorkspace?.key ?? null,
         items: [],
+        notBack: done.notBack ?? [],
+        drafts: done.drafts ?? [],
       }
     })
   }
 
+  #left(notBack: NotBack[] = []) {
+    for (const left of notBack) this.say(`  "${left.name}": ${LEFT[left.what]}`)
+  }
+
   #would(preview: Preview, inWorkspace: boolean) {
-    for (const item of preview.items) this.say(`  ${item.name}  ${BECOMES[item.becomes]}`)
+    for (const item of preview.items)
+      this.say(`  ${item.name}  ${BECOMES[item.becomes] ?? item.becomes}`)
+    this.#left(preview.notBack)
     for (const by of preview.covered) this.say(`  ${by.workflow} covers ${by.items.join(', ')}.`)
     for (const row of preview.inTheWay)
       this.say(`  "${row.name}" was changed again since${row.by ? ` by "${row.by}"` : ''}.`)

@@ -17963,6 +17963,22 @@
           "items": {
             "type": "object"
           }
+        },
+        {
+          "name": "notBack",
+          "type": "array",
+          "description": "what is not put back: each name, and whether its schedule or its draft",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "drafts",
+          "type": "array",
+          "description": "the pages the change made that were unpublished and stay as drafts",
+          "items": {
+            "type": "object"
+          }
         }
       ],
       "confirmation_bypass_arg": "--yes",
