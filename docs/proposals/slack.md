@@ -131,14 +131,15 @@ comments. The first is a third of the work and shows whether people use it. Keep
 **Decided** (maintainer, 2026-12-26): the first version is notifications and approvals, steps 1 to 5 below. Releases made in Slack and
 comments in both directions come after, if at all.
 
-One thing to settle before any of it: **Slack's terms**, below.
+One risk to accept before any of it: **Slack's terms**, below.
 
 ## The Marketplace, or an app of each company's own
 
 [Slack's API terms](https://slack.com/terms-of-service/api) (in force since 2025-10-10) forbid distributing an app commercially without a separate agreement,
 which usually means its Marketplace. They count as commercial a free app that connects to a paid product, and a template given to customers to make their own
 app, which is what this proposes. They don't mention open source or software people run themselves. If nobody could pay for anything, the
-definition seems not to apply; paid hosting, support or features would probably bring it in. Only Slack can say.
+definition seems not to apply; paid hosting, support or features would probably bring it in. Nothing technical
+stands in the way of an app of each company's own: what is left is the risk that Slack reads its terms that way.
 
 | | Each company's own app | One app in the Marketplace |
 |---|---|---|
@@ -147,7 +148,7 @@ definition seems not to apply; paid hosting, support or features would probably 
 | What we run | Nothing | A service that must always be up: Slack calls one address for an app, so it has to pass each call to the right site |
 | A site on a private network | Works | Needs a connection of its own out to that service |
 | Listing | None | Ten active Slack workspaces first; a review of up to ten weeks, and up to six for each change of features or permissions; no fee |
-| We also need | Slack's word on its terms | A privacy policy, a support page answered in two working days, a page for the app, and a security review |
+| We also need | Nothing | A privacy policy, a support page answered in two working days, a page for the app, and a security review |
 | Comments in both directions | Allowed by the app's owner | At risk: apps that export message data are refused, and broad reading of channels is restricted |
 
 The review's times and conditions are from its [guidelines](https://docs.slack.dev/slack-marketplace/slack-marketplace-app-guidelines-and-requirements) and
@@ -165,15 +166,15 @@ The review's times and conditions are from its [guidelines](https://docs.slack.d
 6. **What a channel is shown** unless changed. a. Names only (recommended). b. Names and comments.
 7. **How someone is linked.** a. By themselves, signed in to the back office (recommended). b. An administrator may also link people, for a site where
    everyone signs in through one provider.
-8. **Which app,** if Slack says a template needs an agreement. a. Ask for one (recommended). b. The Marketplace, with a service of ours in the middle. c. Leave
-   Slack to webhooks.
+8. **Which app.** Decided (maintainer, 2026-12-26): each company's own. No Marketplace listing and no agreement with Slack: if it can't be
+   built without them, it isn't built.
 9. **Teams.** a. Slack alone, with what isn't Slack's kept apart so that Teams can follow (recommended). b. Both designed together.
 
 ## Outline of the work
 
 | Step | What | Size |
 |---|---|---|
-| 1 | Slack's terms settled, and a trial of the connection, both ways in, on a site with two servers | S |
+| 1 | A trial of the connection, both ways in, on a site with two servers | S |
 | 2 | Connecting a site: the screen, the app's manifest, keys, `crombolo slack connect`, `status`, `test`, `disconnect` | L |
 | 3 | Linking a person's account, in *Your profile* and from the command line | M |
 | 4 | Told: approvals, releases and mentions, to channels and people, with one message kept up to date | L |
