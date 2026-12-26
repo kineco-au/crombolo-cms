@@ -34,7 +34,7 @@ point at `docs/stories/`.
   `content block add`, `move`, `remove` and `update`, here, with `--profile` and, for `content update`, with `--to-main` and for a
   Library element. Without `--culture`, `--publish` publishes every language, as before. Each says which languages it published,
   and in `-o json` as `cultures`; the block commands now answer `published` too. Someone whose groups allow only some languages
-  can save a page that has others, where they were refused; the back office's own save follows the same rule. They are still
+  can save a page that has others with these commands, where they were refused. They are still
   refused another language, a publish of every language, what every language shares where their groups leave it, and another
   language's words in a shared block. A language they may not edit is kept where a save leaves it out: one sent to the
   Management API without it used to clear it. No migration. `docs/operations.md`, "One language of a page".
