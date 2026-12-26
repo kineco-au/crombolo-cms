@@ -273,7 +273,7 @@ export function createUndoRoutes(options: UndoRouteOptions) {
     const level = options.levelRefusal()
     if (level) return level
     const keeping = (await body(request)).keep !== false
-    const version = await pageVersion(db, id, { workspace: workspace() })
+    const version = await pageVersion(db, id)
     if (!version || !(await maySeeVersion(principal, version.page.key)))
       return notHere('There is no such version')
     const repo = new DocumentRepository(db, { workspace: workspace() })
@@ -446,7 +446,6 @@ export function createUndoRoutes(options: UndoRouteOptions) {
       if (request.method !== 'GET') return new Response(null, { status: 405 })
       const shown = await pageVersion(db, id as string, {
         diff: url.searchParams.get('diff') === 'true',
-        workspace: workspace(),
       })
       return shown && (await maySeeVersion(principal, shown.page.key))
         ? Response.json(shown)

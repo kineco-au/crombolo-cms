@@ -70,7 +70,6 @@ const waysTo = (kind: 'document' | 'element' | 'media', key: string, version: st
   return [
     ['GET', `${V1}/${kind}-version/${version}`],
     ['GET', `${HISTORY}/${key}/compare?from=${version}`],
-    ['GET', `${HISTORY}/versions/${version}`],
     ['GET', `${HISTORY}/versions/${version}/rolls-back`],
     ['POST', `${HISTORY}/versions/${version}/plan`],
     ['POST', `${HISTORY}/versions/${version}/rollback`],
