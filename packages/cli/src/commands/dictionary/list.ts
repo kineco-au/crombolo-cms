@@ -1,7 +1,7 @@
-import { listDictionary } from '@crombolo/server/content-commands'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
-import { askedHere } from '../../support/asked.ts'
+import { contentSite } from '../../support/content-site.ts'
+import { profileFlags } from '../../support/remote.ts'
 
 export default class DictionaryList extends BaseCommand {
   static override summary = "the dictionary's items and the languages each is in"
@@ -13,6 +13,7 @@ export default class DictionaryList extends BaseCommand {
       summary: 'only the items not translated into this language',
       helpValue: '<iso>',
     }),
+    ...profileFlags,
   }
   static override access = 'site' as const
   static override section = 'translation' as const
@@ -39,7 +40,8 @@ export default class DictionaryList extends BaseCommand {
   async run() {
     const { flags } = await this.parse(DictionaryList)
     const { missing } = flags
-    const { items } = await listDictionary(askedHere(), { missing })
+    const site = await contentSite(this, flags)
+    const { items } = await site.listDictionary({ missing })
     if (items.length === 0)
       this.say(missing ? `Everything is translated into ${missing}.` : 'No items.')
     for (const item of items)

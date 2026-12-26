@@ -1,9 +1,9 @@
-import { setDictionaryItem } from '@crombolo/server/content-commands'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { acceptFlag } from '../../support/accept.ts'
-import { askedHere } from '../../support/asked.ts'
+import { contentSite } from '../../support/content-site.ts'
 import { dryRun } from '../../support/flags.ts'
+import { profileFlags } from '../../support/remote.ts'
 
 export default class DictionarySet extends BaseCommand {
   static override summary = 'one translation of a dictionary item, making the item if it is new'
@@ -28,6 +28,7 @@ export default class DictionarySet extends BaseCommand {
       helpValue: '<name>',
     }),
     'dry-run': dryRun,
+    ...profileFlags,
   }
   static override audit = {
     category: 'settings',
@@ -50,7 +51,9 @@ export default class DictionarySet extends BaseCommand {
   async run() {
     const { args, flags } = await this.parse(DictionarySet)
     const dry = flags['dry-run']
-    const { key, action, changed } = await setDictionaryItem(askedHere(), {
+    const site = await contentSite(this, flags)
+    this.auditedElsewhere = site.hosted !== undefined
+    const { key, action, changed } = await site.setDictionaryItem({
       name: args.key,
       culture: flags.culture,
       value: args.value,

@@ -1,9 +1,9 @@
-import { renameDictionaryItem } from '@crombolo/server/content-commands'
 import { Args } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { acceptFlag } from '../../support/accept.ts'
-import { askedHere } from '../../support/asked.ts'
+import { contentSite } from '../../support/content-site.ts'
 import { dryRun } from '../../support/flags.ts'
+import { profileFlags } from '../../support/remote.ts'
 
 /** A dictionary item renamed, its translations kept (story 591). */
 export default class DictionaryRename extends BaseCommand {
@@ -15,7 +15,7 @@ export default class DictionaryRename extends BaseCommand {
     name: Args.string({ required: true, description: "the item's name" }),
     'new-name': Args.string({ required: true, description: 'what it is called from now on' }),
   }
-  static override flags = { accept: acceptFlag, 'dry-run': dryRun }
+  static override flags = { accept: acceptFlag, 'dry-run': dryRun, ...profileFlags }
   static override audit = {
     category: 'settings',
     action: 'Save',
@@ -37,7 +37,9 @@ export default class DictionaryRename extends BaseCommand {
   async run() {
     const { args, flags } = await this.parse(DictionaryRename)
     const dry = flags['dry-run']
-    const { key, name, changed } = await renameDictionaryItem(askedHere(), {
+    const site = await contentSite(this, flags)
+    this.auditedElsewhere = site.hosted !== undefined
+    const { key, name, changed } = await site.renameDictionaryItem({
       name: args.name,
       to: args['new-name'],
       dryRun: dry,

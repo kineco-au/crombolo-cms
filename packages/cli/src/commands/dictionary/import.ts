@@ -1,10 +1,11 @@
 import { existsSync } from 'node:fs'
-import { dictionaryFormat, importDictionary } from '@crombolo/server/content-commands'
+import { dictionaryFormat } from '@crombolo/server/content-commands'
 import { Args } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { acceptFlag } from '../../support/accept.ts'
-import { askedHere } from '../../support/asked.ts'
+import { contentSite } from '../../support/content-site.ts'
 import { dryRun } from '../../support/flags.ts'
+import { profileFlags } from '../../support/remote.ts'
 
 export default class DictionaryImport extends BaseCommand {
   static override summary = 'apply a .udt or .ts file: items upsert, and none is deleted'
@@ -17,7 +18,7 @@ export default class DictionaryImport extends BaseCommand {
   static override args = {
     file: Args.string({ required: true, description: 'the .udt or .ts file' }),
   }
-  static override flags = { accept: acceptFlag, 'dry-run': dryRun }
+  static override flags = { accept: acceptFlag, 'dry-run': dryRun, ...profileFlags }
   static override audit = {
     category: 'settings',
     action: 'Import',
@@ -61,7 +62,9 @@ export default class DictionaryImport extends BaseCommand {
     dictionaryFormat(file)
     const dryRun = flags['dry-run']
     const text = await Bun.file(file).text()
-    const { format, unchanged, ...done } = await importDictionary(askedHere(), {
+    const site = await contentSite(this, flags)
+    this.auditedElsewhere = site.hosted !== undefined
+    const { format, unchanged, ...done } = await site.importDictionary({
       file,
       text,
       dryRun,

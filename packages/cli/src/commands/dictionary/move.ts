@@ -1,9 +1,9 @@
-import { moveDictionaryItem } from '@crombolo/server/content-commands'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { acceptFlag } from '../../support/accept.ts'
-import { askedHere } from '../../support/asked.ts'
+import { contentSite } from '../../support/content-site.ts'
 import { dryRun } from '../../support/flags.ts'
+import { profileFlags } from '../../support/remote.ts'
 
 /** A dictionary item moved under another, or to the top, with what is below it (story 591). */
 export default class DictionaryMove extends BaseCommand {
@@ -25,6 +25,7 @@ export default class DictionaryMove extends BaseCommand {
     }),
     top: Flags.boolean({ summary: 'to the top of the dictionary', exactlyOne: ['parent', 'top'] }),
     'dry-run': dryRun,
+    ...profileFlags,
   }
   static override audit = {
     category: 'settings',
@@ -47,7 +48,9 @@ export default class DictionaryMove extends BaseCommand {
   async run() {
     const { args, flags } = await this.parse(DictionaryMove)
     const dry = flags['dry-run']
-    const { key, parent, same, changed } = await moveDictionaryItem(askedHere(), {
+    const site = await contentSite(this, flags)
+    this.auditedElsewhere = site.hosted !== undefined
+    const { key, parent, same, changed } = await site.moveDictionaryItem({
       name: args.name,
       parent: flags.parent,
       dryRun: dry,

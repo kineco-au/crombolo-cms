@@ -1,9 +1,9 @@
-import { removeDictionaryItem } from '@crombolo/server/content-commands'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { acceptFlag } from '../../support/accept.ts'
-import { askedHere } from '../../support/asked.ts'
+import { contentSite } from '../../support/content-site.ts'
 import { dryRun } from '../../support/flags.ts'
+import { profileFlags } from '../../support/remote.ts'
 
 /** A dictionary item removed, and with --children what is below it (story 591). */
 export default class DictionaryRemove extends BaseCommand {
@@ -21,6 +21,7 @@ export default class DictionaryRemove extends BaseCommand {
     accept: acceptFlag,
     children: Flags.boolean({ summary: 'remove the items below it too' }),
     'dry-run': dryRun,
+    ...profileFlags,
   }
   static override audit = {
     category: 'settings',
@@ -47,7 +48,9 @@ export default class DictionaryRemove extends BaseCommand {
   async run() {
     const { args, flags } = await this.parse(DictionaryRemove)
     const dry = flags['dry-run']
-    const { key, removed, changed } = await removeDictionaryItem(askedHere(), {
+    const site = await contentSite(this, flags)
+    this.auditedElsewhere = site.hosted !== undefined
+    const { key, removed, changed } = await site.removeDictionaryItem({
       name: args.name,
       children: flags.children,
       dryRun: dry,

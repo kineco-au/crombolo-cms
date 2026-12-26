@@ -1,11 +1,11 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { printDictionaryFile, writeDictionaryUdt } from '@crombolo/server'
-import { exportDictionary } from '@crombolo/server/content-commands'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
-import { askedHere } from '../../support/asked.ts'
+import { contentSite } from '../../support/content-site.ts'
 import { here } from '../../support/describe.ts'
+import { profileFlags } from '../../support/remote.ts'
 
 /**
  * The dictionary stays in the database, because translators work in
@@ -25,6 +25,7 @@ export default class DictionaryExport extends BaseCommand {
       summary: 'only this item and its children',
       helpValue: '<name|uuid>',
     }),
+    ...profileFlags,
   }
   static override access = 'site' as const
   static override section = 'translation' as const
@@ -40,17 +41,16 @@ export default class DictionaryExport extends BaseCommand {
 
   async run() {
     const { flags } = await this.parse(DictionaryExport)
-    const { items } = await exportDictionary(askedHere(), { item: flags.key })
-    await mkdir(join(flags.out, '..'), { recursive: true })
-    const readable = flags.out.toLowerCase().endsWith('.ts')
-    await writeFile(
-      flags.out,
-      readable ? printDictionaryFile(resolve(flags.out), items) : writeDictionaryUdt(items),
-    )
+    const [out, wrote] = [resolve(flags.out), here(flags.out)]
+    const site = await contentSite(this, flags)
+    const { items } = await site.exportDictionary({ item: flags.key })
+    await mkdir(join(out, '..'), { recursive: true })
+    const readable = out.toLowerCase().endsWith('.ts')
+    await writeFile(out, readable ? printDictionaryFile(out, items) : writeDictionaryUdt(items))
     const count = (list: typeof items): number =>
       list.reduce((total, item) => total + 1 + count(item.children), 0)
-    this.say(`  wrote    ${here(flags.out)}`)
+    this.say(`  wrote    ${wrote}`)
     this.say(`  items    ${count(items)}`)
-    return { wrote: here(flags.out), items: count(items) }
+    return { wrote, items: count(items) }
   }
 }
