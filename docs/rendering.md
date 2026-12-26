@@ -507,6 +507,9 @@ export default function Page({ model, member }: PageProps) {
 }
 ```
 
+Renaming a group changes the rules but not the site's own files, so its name here is changed by
+hand (story `850`).
+
 A page whose scripts call a server bundle's member routes puts
 `<AntiforgeryMeta />` in its layout's `<head>`: it writes the signed-in
 member's anti-forgery token, which `/crombolo/bundle.js` sends with their
