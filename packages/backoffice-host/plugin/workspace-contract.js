@@ -19,6 +19,12 @@ export const WORKSPACE_CHOSEN = 'crombolo:workspace-chosen'
  */
 export const CHOOSE_WORKSPACE = 'crombolo:choose-workspace'
 
+/**
+ * On `window`, with no detail: an extension says what its `liveSite` answers has changed, such as
+ * `attention` (story 859), and the back office reads it again.
+ */
+export const LIVE_SITE_CHANGED = 'crombolo:live-site-changed'
+
 export const MAIN = Object.freeze({ key: 'main', name: 'Main' })
 
 /** Why a choice is refused, the same wherever it is made. */

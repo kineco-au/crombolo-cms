@@ -22,6 +22,7 @@ import {
   sidesOf,
   withSide,
 } from './sides.js'
+import { LIVE_SITE_CHANGED } from './workspace-contract.js'
 
 const ask = async (send, path = '', init = undefined) => {
   const answer = await callerOf('live-site', { send })(path, init).catch(() => null)
@@ -83,7 +84,8 @@ export const PUBLISHED_EVENT_SOURCE = 'Crombolo:Published'
 
 /**
  * Story 829: reads again as the tab shows, after a publishing call, as the Inbox changes, as the
- * person moves to another section, and every five minutes, as `liveSiteAsks` allows. Answers
+ * person moves to another section, and every five minutes, as `liveSiteAsks` allows; and sooner as
+ * an extension says something changed (`LIVE_SITE_CHANGED`, story 859). Answers
  * `ask`, for the server's events, and `stop`.
  *
  * @param {EventTarget & { location: { pathname: string } }} [win]
@@ -107,6 +109,7 @@ export function keepCurrent(win = window, doc = document, read = readAgain, cloc
   doc.addEventListener('visibilitychange', asks.shown)
   win.addEventListener(PUBLISHED, asks.ask)
   win.addEventListener(INBOX_CHANGED, asks.ask)
+  win.addEventListener(LIVE_SITE_CHANGED, asks.soon)
   win.addEventListener('navigationend', moved)
   return {
     ask: asks.ask,
@@ -114,6 +117,7 @@ export function keepCurrent(win = window, doc = document, read = readAgain, cloc
       doc.removeEventListener('visibilitychange', asks.shown)
       win.removeEventListener(PUBLISHED, asks.ask)
       win.removeEventListener(INBOX_CHANGED, asks.ask)
+      win.removeEventListener(LIVE_SITE_CHANGED, asks.soon)
       win.removeEventListener('navigationend', moved)
       asks.stop()
     },

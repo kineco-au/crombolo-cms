@@ -8,7 +8,7 @@ import { testClock } from './support/test-clock.ts'
 const PLUGIN = '../packages/backoffice-host/plugin'
 // biome-ignore lint/suspicious/noExplicitAny: the back office's own scripts have no types
 type Loose = any
-const { AT_MOST_EVERY_MS, EVERY_MS, liveSiteAsks } = (await import(
+const { AT_MOST_EVERY_MS, EVERY_MS, liveSiteAsks, SOON_MS } = (await import(
   `${PLUGIN}/live-site-asks-model.js`
 )) as Loose
 
@@ -112,6 +112,60 @@ describe('when the live site is read again', () => {
     expect(reads).toEqual([])
     hide(false)
     expect(reads).toEqual([EVERY_MS])
+  })
+
+  test('something changed is read sooner, the many said at once in one read (story 859)', () => {
+    expect(SOON_MS).toBe(2_000)
+    const { clock, reads, asks } = setUp()
+    clock.advance(10_000)
+    for (let i = 0; i < 50; i++) asks.soon()
+    clock.advance(0)
+    expect(reads).toEqual([10_000])
+    clock.advance(500)
+    for (let i = 0; i < 50; i++) asks.soon()
+    clock.advance(1_499)
+    expect(reads).toEqual([10_000])
+    clock.advance(1)
+    expect(reads).toEqual([10_000, 12_000])
+    clock.advance(EVERY_MS - 1)
+    expect(reads).toEqual([10_000, 12_000])
+  })
+
+  test('raised over and over, it is read once in 2 seconds', () => {
+    const { clock, reads, asks } = setUp()
+    for (let i = 0; i < 100; i++) {
+      asks.soon()
+      clock.advance(100)
+    }
+    expect(reads).toEqual([2_000, 4_000, 6_000, 8_000, 10_000])
+  })
+
+  test('something changed is read before one waiting for its 30 seconds, and in its place', () => {
+    const { clock, reads, asks } = setUp()
+    clock.advance(5_000)
+    asks.ask()
+    asks.soon()
+    asks.ask()
+    clock.advance(60_000)
+    expect(reads).toEqual([5_000])
+  })
+
+  test('what changed as the tab was hidden, or before it was, is read as it shows', () => {
+    const { clock, reads, asks, hide } = setUp()
+    clock.advance(500)
+    asks.soon()
+    hide(true)
+    expect(clock.pending()).toBe(0)
+    asks.soon()
+    clock.advance(3_000)
+    expect(reads).toEqual([])
+    hide(false)
+    clock.advance(0)
+    expect(reads).toEqual([3_500])
+    hide(true)
+    clock.advance(3_000)
+    hide(false)
+    expect(reads).toEqual([3_500])
   })
 
   test('stopped, it asks nothing more', () => {

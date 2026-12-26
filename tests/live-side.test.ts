@@ -52,6 +52,7 @@ import {
   WORKSPACE_HEADER,
   workspaceHeaders,
 } from '../packages/backoffice-host/plugin/workspace-client.js'
+import { LIVE_SITE_CHANGED } from '../packages/backoffice-host/plugin/workspace-contract.js'
 import { testClock } from './support/test-clock.ts'
 
 const section = (alias: string, pathname: string, cromboloSide?: string, allowedWith?: string) => ({
@@ -470,6 +471,29 @@ describe('what is shown is read again (story 829)', () => {
     } finally {
       stop()
     }
+  })
+
+  test('an extension saying it changed is read within 2 seconds, and the Inbox as before', () => {
+    const { clock, reads, stop, after } = setUp()
+    try {
+      after(10_000, 'crombolo:inbox-changed')
+      for (let i = 0; i < 20; i++) after(0, LIVE_SITE_CHANGED)
+      clock.advance(0)
+      expect(reads).toEqual([10_000])
+      after(500, LIVE_SITE_CHANGED)
+      clock.advance(1_500)
+      expect(reads).toEqual([10_000, 12_000])
+      after(0, 'crombolo:inbox-changed')
+      clock.advance(29_999)
+      expect(reads).toEqual([10_000, 12_000])
+      clock.advance(1)
+      expect(reads).toEqual([10_000, 12_000, 42_000])
+    } finally {
+      stop()
+    }
+    after(AT_MOST_EVERY_MS, LIVE_SITE_CHANGED)
+    clock.advance(0)
+    expect(reads).toHaveLength(3)
   })
 
   test("the server's word that anyone published asks, as the others do", () => {
