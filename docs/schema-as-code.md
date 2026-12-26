@@ -54,7 +54,7 @@ and where it sits here:
 | External login provider configuration | Files and code: `appsettings.json`, `AddBackOfficeExternalLogins()` | **Files** `crombolo.config.ts` | |
 | External login links | DB: `umbracoExternalLogin` | DB | per-person |
 | API keys, Delivery API access | Files: `appsettings.json` | Files `crombolo.config.ts` | |
-| Member groups | DB: nodes of the member-group object type | DB — not yet files (story `162`) | roles, referenced by public-access rules |
+| Member groups | DB: nodes of the member-group object type | DB, set by `crombolo members groups` on each environment | roles, referenced by public-access rules |
 | Public access rules | DB: `umbracoAccess`, `umbracoAccessRule`, per node | DB | a per-page editorial decision |
 
 ### Relations, integration, operations

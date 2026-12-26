@@ -1394,7 +1394,7 @@ back office's.
   members and the member identity providers it declares
   (`members-held/members/link`, for a principal with Members there), and
   prints the report it answers; each link is in that site's audit as the person.
-- **Member groups** change the database until story 162 decides where they live.
+- **Member groups** change the database: each environment has its own.
   A page's rule names a group by its name, so removing a group drops it from every
   rule that names it, and a page whose rule named only that group is then open to no
   member: `members groups remove` lists those pages and asks first, unless `--yes`.

@@ -3,6 +3,10 @@
 **Epic:** Q — A site from the command line · **Priority:** should · **Size:** M
 **Depends on:** —
 
+**Abandoned 2026-12-26** by the maintainer: the command line already does what is needed, and no more needs to be in files.
+User groups became files in story `228`. Member groups, users and members stay in each environment's database, set by
+command.
+
 ## Story
 
 As a developer setting a site up from the command line, I want user groups and

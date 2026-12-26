@@ -1,10 +1,7 @@
 # 166 — People and access per environment
 
 **Epic:** Q — A site from the command line · **Priority:** should · **Size:** M
-**Depends on:** 162
-
-**Abandoned 2026-12-26** by the maintainer: the command line already does what users need, and people are not kept in files.
-Since this was written, `crombolo users` and `crombolo content access` have grown to cover most of it.
+**Depends on:** —
 
 ## Story
 
@@ -34,6 +31,8 @@ is decided there, and its criteria are finalised with it.
 Carried from story 162: whether public access rules and per-user start nodes
 are commands run in each environment, or entries in seed files (story 163) that
 travel with the content they protect.
+
+Story `162` was abandoned on 2026-12-26: no more of this goes in files, so what is left here is commands.
 
 ## Acceptance criteria
 

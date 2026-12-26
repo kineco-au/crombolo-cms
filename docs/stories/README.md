@@ -236,14 +236,14 @@ declared as content files compiled to a bundle and applied through the
 existing import (`163`), not mirrored as imperative commands. A CI job signs in
 to a remote with its provider's identity token (`160`), and a remote takes a
 bundle short of a whole push, bounded by `CROMBOLO_REMOTE_ACCESS` (`167`).
-Where groups and access live (`162`) is still open. Stories `247`–`252` make
+User groups are files (`228`); member groups, users and members are each environment's, set by command. Stories `247`–`252` make
 the CLI the way a site's definitions are set up and changed, with the schema's
 files kept as the committed record nobody has to open.
 
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
-| `162` | User and member groups as files | should | M | ready | — |
-| `166` | People and access per environment | should | M | abandoned | dropped: the command line does what users need |
+| `162` | User and member groups as files | should | M | abandoned | dropped: user groups are files since 228, the rest is set by command |
+| `166` | People and access per environment | should | M | backlog | — |
 | `261` | Crombolo on Windows | could | L | on hold | — |
 | `369` | A person lets a tool skip a workflow, through their provider | could | S | on hold | 367 |
 | `831` | Content is changed on a hosted site from the command line | must | XL | ready | — |
