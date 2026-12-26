@@ -18861,7 +18861,7 @@
         {
           "name": "notBack",
           "type": "array",
-          "description": "what is not put back: each name, and whether its schedule or its draft",
+          "description": "what is not put back: each name, and whether its schedule, its draft or what was in a language",
           "items": {
             "type": "object"
           }

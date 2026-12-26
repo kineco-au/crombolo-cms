@@ -348,6 +348,53 @@ describe(`what publishing a workspace that removes a language takes (${dialectUn
     expect(await guideIn(s)).toEqual(['da-DK', 'en-US'])
   })
 
+  /** Danish in Main and in no file, as an earlier release left it. */
+  const leftBehind = async () => {
+    const s = await languages(true)
+    writeFileSync(s.file, LANGUAGES.replace(/export const daDK.*\n/, ''))
+    expect(await s.listed()).toContain('da-DK')
+    expect(await s.listed(await s.opened('Lacking'))).toEqual(['en-US', 'fr-FR'])
+    return s
+  }
+
+  test('one an earlier release left in Main is deleted there', async () => {
+    const s = await leftBehind()
+    const at = `${API}/languages/da-DK`
+    const { seen } = await s.admin.json<{ seen: string }>(`${at}/deletion`)
+    await s.ok(await s.call(s.admin, 'DELETE', `${at}?seen=${seen}`))
+    expect(await s.listed()).toEqual(['en-US', 'fr-FR'])
+  })
+
+  test('or it is added in a workspace, published, and removed in another', async () => {
+    const s = await leftBehind()
+    const again = await s.opened('Danish again')
+    const danish = {
+      isoCode: 'da-DK',
+      name: 'Danish',
+      isDefault: false,
+      isMandatory: false,
+      fallbackIsoCode: null,
+    }
+    await s.ok(await s.call(s.admin, 'POST', `${V1}/language`, danish, again), 201)
+    await s.ok(await s.post(again, 'publish'))
+    expect(await guideIn(s)).toEqual(['da-DK', 'en-US'])
+    const key = await s.removing('da-DK')
+    await s.ok(await s.post(key, 'publish', { accept: [DANISH] }))
+    expect(await s.listed()).toEqual(['en-US', 'fr-FR'])
+  })
+
+  test('one missing from a copy kept before this release stays in Main and its file', async () => {
+    const s = await languages(false)
+    const key = await s.opened('Kept before')
+    const { id } = (await new WorkspaceRepository(s.db).byKey(key)) as { id: number }
+    const text = LANGUAGES.replace(/export const daDK.*\n/, '')
+    await new WorkspaceFileRepository(s.db).rebase(id, 'schema/languages.ts', null, text)
+    expect((await s.planOf(key)).files.items.filter((i) => /removed/.test(i.id))).toEqual([])
+    await s.ok(await s.post(key, 'publish'))
+    expect(await s.listed()).toEqual(['da-DK', 'en-US', 'fr-FR'])
+    expect(s.inFile()).toContain('da-DK')
+  })
+
   test('user groups and hostnames in the site’s files go without it, and undoing says what stays gone', async () => {
     const s = await languages(true)
     const group = join(s.root, 'schema/user-groups/nordic.ts')

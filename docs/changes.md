@@ -386,6 +386,9 @@ before 0.113.0, or deleted straight in Main, goes last, as its place was not kep
 It is refused, 409, where one of its pages was moved, deleted or restored since, the page it goes
 back under is gone, or the pages beside it were sorted since.
 
+A language the change deleted comes back with nothing in it (story `888`): its values, words, hostnames and schedules are gone for
+good. The preview and the answer list it in `notBack` with `what: "language"`.
+
 ### Who may revert (story 833)
 
 Whoever may publish everything in the change may revert it, on the rights they hold now. There is

@@ -43,6 +43,10 @@ describe('the undo dialog', () => {
       line: 'Not put back:',
       rows: [{ name: 'Home', says: 'Its schedule' }],
     })
+    const emptied = [{ name: 'Danish', what: 'language' }]
+    expect(undoDialog('No Danish', { ...preview, notBack: emptied }).notBack?.rows).toEqual([
+      { name: 'Danish', says: 'What was in it' },
+    ])
     const held = undoDialog('Spring sale', { ...preview, inWorkspace: true, notBack: drafts })
     expect(held.notBack?.rows).toEqual([
       { name: 'Home', says: 'Its schedule' },

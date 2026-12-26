@@ -255,7 +255,7 @@ within it only the properties that say so too; every other has one value for all
 - **A language in use is not deleted** (story `838`): `409`, or a refusal from `crombolo languages remove`, saying how many
   pages, Library items, media items, dictionary words, host names and schedules use it, and which user groups. Earlier
   versions, the recycle bin and open workspaces count. In a workspace it is taken out of the workspace's languages, and
-  publishing asks for the loss to be accepted.
+  publishing asks for the loss to be accepted, then deletes it from Main (story `888`).
 - **Segments** are refused on a media type, and a member type may vary by neither.
 
 `packages/core/src/media-languages.ts` answers an item as one language has it, for everything that

@@ -67,8 +67,8 @@ point at `docs/stories/`.
   publish` with `--accept-lossy`, whose `toAccept` has it in `-o json`. No migration. `docs/workspaces.md`, "Languages, the
   dictionary, blueprints and forms".
 
-  *Upgrading:* on a site with no `schema/languages.ts`, a workspace that removes a language with pages in it, already scheduled or
-  approved, stops at its publish until the language is accepted.
+  *Upgrading:* on a site with no `schema/languages.ts`, a workspace opened and changed before this release did not keep which
+  languages it began from. The ones it removed stay as they are when it is published: remove them again afterwards (888).
 
 - **Five corrections to what Crombolo says and does (876).** No migration.
   - Changing a type with `--workspace` from the command line starts from Main as it is now. Removing or changing a field that Main
@@ -188,6 +188,24 @@ point at `docs/stories/`.
 
   *Upgrading:* someone who works in or approves a workspace no longer opens what is in it outside their start folders. Where
   they should, give a group of theirs that folder.
+
+- **A language a workspace removes is gone once it is published (888).** Publishing took it out of `schema/languages.ts` and left it
+  in Main, with its values, though whoever published it was told they went. With nothing in it, nothing was asked, and Main still listed a
+  language no new workspace had. Publishing now deletes it from Main with all it holds, as deleting it in Main does (839), in the
+  same transaction: by hand, on approval, at a set time and in a release. User groups and `domains.ts` are written without
+  it. What goes is listed, and has to be accepted where the language holds anything: dictionary words, host names, schedules, user
+  groups and earlier versions count now, not only pages. What was accepted holds only while what is in the language is the same.
+  Refused, with the workspace kept: a language Main has made the default, one another falls back to, and one that another workspace,
+  sent for approval or scheduled, has changes in. Only an administrator may publish it where the language holds anything. Undoing it
+  brings the language back with nothing in it, and says so before it is undone. Only what the workspace removed goes: a
+  language that an import does not bring, or that `schema/languages.ts` lacks because it was changed by hand, stays in Main. No migration.
+  `docs/workspaces.md`, "Languages, the dictionary, blueprints and forms".
+
+  *Upgrading:* a workspace that removes a language now deletes it for good when it is published. One waiting for approval or
+  scheduled has to have the language accepted again. A site may still have a language its `schema/languages.ts` lacks,
+  left by an earlier release: Settings, *Languages*, in Main lists it, and a new workspace does not. Delete it there, or with
+  `crombolo languages remove <code> --accept deleted --profile <site>`. Where Main is only changed by a workspace, add the
+  language in a workspace and publish that, then remove it in another and publish that. To keep it instead, do only the first.
 
 ## v0.115.0 — 2026-12-26
 

@@ -640,7 +640,24 @@ approved publish is made as its sender, so *by* is its last approver.
   the other definitions, and the sync applies it. Where Main has no such file, as on a site whose
   languages were only ever set in the database, the workspace's are compared with the languages Main
   has (`mainLanguagesFile`, story `861`): only what it adds, changes or removes is said, and one it
-  removes is accepted as below.
+  removes is accepted as below. The first change to them keeps Main's languages then as what it began from.
+- **A language it removes** (story `888`) is deleted from Main as the workspace is published, with all it holds, as one
+  deleted in Main is ([Deleting a language](data-model.md#deleting-a-language)). `workspace-language-removal.ts` plans it, and
+  `LanguageRepository.drop` does it last in the publish's transaction (`atEnd`), once the pages, the schedules and the change are
+  written, as those may name it. The files it leaves unnamed go after the commit.
+  - Only what the workspace took out goes: in the copy it began from or was last updated from, not in its own, and still in Main's.
+    Any other language the published file would lack is kept in it. One an import into the workspace did not bring is left out of
+    the file, stays in Main, and is not listed as removed.
+  - Anything it holds has to be accepted (`language-values-dropped`), said with its counts. What is accepted as the
+    workspace is sent, approved or scheduled carries `seen`, which stands for all the language holds, so a value written in it
+    since asks again. One with nothing in it goes with nothing asked.
+  - Refused as in Main: the default, unless the workspace began with it so and chose another, one another falls back to, and
+    one that another workspace sent for approval or scheduled has changes in. The language's row is locked as the publish plans, so nothing is written in it meanwhile.
+  - An administrator alone publishes one that holds anything. Someone limited to languages does not publish one outside theirs.
+  - The user groups' files are written without it as part of the change, and `domains.ts` beside it: the change does not
+    carry that file, as its hostnames are each site's own.
+  - Undoing it writes the files back, so the language returns with nothing in it and its hostnames do not. The undo says so first
+    (`notBack`, `language`).
 - **The dictionary** is a file of the workspace's own, `content/dictionary.jsonl`: one
   item per line, with its key, parent and translations, in name order. Until the
   workspace first changes it, it reads Main's rows. It merges three ways by item,

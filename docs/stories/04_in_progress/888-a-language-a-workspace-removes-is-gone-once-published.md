@@ -21,12 +21,32 @@ accept, and as `839` does in Main. That choice was made while building, not by t
 
 ## Acceptance criteria
 
-- [ ] A test shows it first, with a languages file in Main and without.
-- [ ] After the publish, the site has what the person was told, by hand, on approval, at a scheduled time and in a release.
-- [ ] What `839` refuses is refused here, only someone who may do it in Main can publish it, what goes is listed with its counts, and all of it is
+- [x] A test shows it first, with a languages file in Main and without.
+- [x] After the publish, the site has what the person was told, by hand, on approval, at a scheduled time and in a release.
+- [x] What `839` refuses is refused here, only someone who may do it in Main can publish it, what goes is listed with its counts, and all of it is
       in the publish's transaction.
-- [ ] A language with no values in it goes too, though nothing is asked; one that Main has put to use since is refused, saying so.
-- [ ] A site left with a language its file no longer has, by an earlier release, is told how to put it right in the release notes.
-- [ ] What undoing the publish brings back is said.
-- [ ] A languages file changed any other way, by an import or by hand, removes no language by itself, as now.
-- [ ] No new command. The docs say so, with tests on SQLite and Postgres and release notes.
+- [x] A language with no values in it goes too, though nothing is asked; one that Main has put to use since is refused, saying so.
+- [x] A site left with a language its file no longer has, by an earlier release, is told how to put it right in the release notes.
+- [x] What undoing the publish brings back is said.
+- [x] A languages file changed any other way, by an import or by hand, removes no language by itself, as now.
+- [x] No new command. The docs say so, with tests on SQLite and Postgres and release notes.
+
+## Implementation
+
+- `workspace-language-removal.ts` works out, as the publish plans its files, which languages the workspace took out: in what it
+  began from or was last updated from, not in its own copy, still in Main's. `LanguageRepository.drop` deletes them last in the
+  publish's transaction (`atEnd` in `workspace-merge-run.ts`), under its locks, after the pages, schedules and change are written.
+- Where Main has no `schema/languages.ts`, a workspace's first change to its languages keeps Main's as what it began from. A copy
+  made before this release has nothing kept, so the languages it lacks stay in Main and are written into the file.
+- Any other language the published file would lack is kept in it. One an import into the workspace did not bring stays in Main, is
+  left out of the file as before, and is no longer listed as removed.
+- What goes is counted by `languageHoldings`, as `839` counts it, so words, hostnames, schedules, groups and earlier versions ask
+  too. An acceptance kept with an approval or a time carries a mark of all that is in the language, and holds only while that is
+  the same.
+- Refused as in `839`; the workspace itself does not count among those waiting that hold the language. Permission: an
+  administrator where it holds anything; otherwise whoever may change languages, and not someone limited to others.
+- User groups' files are written without it as part of the change. `domains.ts` is written beside it and is not in the change,
+  which another site could not take.
+- Undoing brings the language back empty, without its hostnames, and says so first: *Not put back: Danish, What was in it*.
+- **Not changed:** undoing at once a publish that *added* a language takes it out of the file and leaves it in Main.
+- **Not run:** browser tests.
