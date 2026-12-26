@@ -394,6 +394,7 @@ import { createMemberAuth, MEMBER_ROUTE_PREFIX } from './member-auth.ts'
 import { noNodesPage } from './no-nodes.ts'
 import { NotImplementedLog } from './not-implemented.ts'
 import { overview, readOverviewQuery } from './overview.ts'
+import { createPersonalDetails } from './personal-details.ts'
 import { createDeps, PREVIEW_COOKIE, resolveUserLinkSender } from './ports.ts'
 import { watchPost } from './post-activity.ts'
 import { isNavigation, mayLabel, PREVIEW_EXIT_PAGE, withPreviewLabel } from './preview-label.ts'
@@ -1950,6 +1951,7 @@ export async function createServer(
         ? config.database?.anonymise
         : core.bundlePackages.find((pkg) => pkg.id === owner)?.field.anonymise,
   }
+  const personal = createPersonalDetails({ db, source: siteTables })
   const remote = createRemote({
     db,
     config,
@@ -3288,6 +3290,7 @@ export async function createServer(
   if (workspaceProcesses) await processRows.nodeStarted(schema.nodeId).catch(() => {})
   const workspacesApi = createWorkspacesApi(db, {
     gate: pluginGate,
+    personal,
     enabled: () => workspacesOn(config),
     // Story 460: the groups a rule may name, for the merge view to say which it lacks.
     memberGroups: async () => (await memberGroupsNamed()).map((g) => g.name),
@@ -3653,6 +3656,7 @@ export async function createServer(
     },
   })
   const changesApi = createChangesApi(db, {
+    personal,
     schema: () => workspaceSchema,
     nodeState: core.schema.nodeState,
     onReverted: () => core.cache.invalidate(),
@@ -6950,6 +6954,7 @@ export async function createServer(
   }
   // Story 549: the Data section, this site's tables and, through its client, the live site's.
   const dataApi = createDataApi({
+    db,
     source: siteTables,
     ...(core.liveSite ? { reach: core.liveSite } : {}),
     siteName: config.siteName,

@@ -1,11 +1,13 @@
 /**
  * Story 549: the Data section's reads. `data/…` lists this site's own tables and its
- * extensions' and reads a table's rows, every column shown; `live/data/…` asks the live site's
+ * extensions' and reads a table's rows, hiding what the person may not see (story 855) and
+ * recording what they were shown; `live/data/…` asks the live site's
  * `site-tables` routes as the person, saying whether they may see hidden columns here. GET
  * only, under the Data grant on each site; nothing writes a row. docs/backoffice-hosting.md,
  * "The two sides".
  */
 import type { Principal } from '@crombolo/api-management/domain'
+import type { Db } from '@crombolo/data'
 import { liveFailure } from './live-published.ts'
 import type { LiveSiteReach } from './live-site.ts'
 import { actingForPrincipal, type ClientWords } from './members-remote.ts'
@@ -14,6 +16,7 @@ import {
   dataAccess,
   listTables,
   problemCode,
+  recordShown,
   rowsBody,
   SENSITIVE_HEADER,
   SITE_TABLES,
@@ -34,6 +37,7 @@ const WORDS: ClientWords = {
 const ROW_PARAMS = ['skip', 'take', 'sort', 'dir', 'filter', 'value'] as const
 
 export interface DataApiOptions {
+  db: Db
   source: TablesSource
   /** The live site, where one is named. */
   reach?: Pick<LiveSiteReach, 'client' | 'site'>
@@ -44,20 +48,36 @@ export interface DataApiOptions {
 type Call = { request: Request; url: URL; principal: Principal }
 
 export function createDataApi(options: DataApiOptions) {
-  const { source, reach } = options
+  const { db, source, reach } = options
   const forbidden = () => json({ code: 'forbidden', title: 'You may not see Data' }, 403)
-  const here = { live: false, sensitive: true }
+  const here = (principal: Principal) => ({
+    live: false,
+    sensitive: dataAccess(principal).sensitive,
+  })
 
   async function list({ principal }: Call) {
     if (!dataAccess(principal).read) return forbidden()
-    return json({ owners: await listTables(source, here) })
+    return json({ owners: await listTables(source, here(principal)) })
   }
 
   async function rows({ url, principal }: Call, { owner, table }: Params) {
     if (!dataAccess(principal).read) return forbidden()
-    const answer = await tableRows(source, owner ?? '', table ?? '', url.searchParams, here)
+    const answer = await tableRows(
+      source,
+      owner ?? '',
+      table ?? '',
+      url.searchParams,
+      here(principal),
+    )
     if (!answer.ok)
       return json({ code: problemCode(answer.status), title: answer.title }, answer.status)
+    if (answer.revealed.length > 0)
+      await recordShown(db, principal, {
+        owner: owner ?? '',
+        table: table ?? '',
+        columns: answer.revealed,
+        rows: answer.items.length,
+      })
     return json(rowsBody(answer))
   }
 

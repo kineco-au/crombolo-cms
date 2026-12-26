@@ -8,6 +8,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import {
+  AuditLog,
   ChangeRepository,
   compileTables,
   type Db,
@@ -22,11 +23,14 @@ import {
   SiteFileRepository,
   tableRowsFile,
   tablesDatabase,
+  WorkspaceFileRepository,
   WorkspaceRepository,
 } from '@crombolo/data'
 import { REMOTE_API_PATH } from '@crombolo/server'
+import type { AnonymiseRules } from '@crombolo/transfer'
 import { databaseFileText } from '../packages/server/src/database-files.ts'
 import { settingsLabel } from '../packages/server/src/settings-files.ts'
+import { HIDDEN_SHOWN } from '../packages/server/src/site-tables.ts'
 import {
   TABLE_ROWS_LIMIT,
   tableRowsFiles,
@@ -35,7 +39,14 @@ import {
 } from '../packages/server/src/table-rows-files.ts'
 import { createWorkspaceSchema } from '../packages/server/src/workspace-schema.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { BACKOFFICE, type Harness, ORIGIN, signedInServer } from './support/harness.ts'
+import {
+  BACKOFFICE,
+  type Harness,
+  ORIGIN,
+  signedInServer,
+  signInAsGroup,
+  V1,
+} from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
@@ -143,7 +154,7 @@ describe('story 549: a table says it is made here on its step', () => {
 })
 
 /** A site with the tables above, its own folder and the remote protocol on. */
-async function site(): Promise<Harness & { rows: () => Promise<Db> }> {
+async function site(anonymise?: AnonymiseRules): Promise<Harness & { rows: () => Promise<Db> }> {
   const root = mkdtempSync(join(process.cwd(), 'output', 'table-rows-'))
   dirs.push(root)
   mkdirSync(join(root, 'components'), { recursive: true })
@@ -156,7 +167,7 @@ async function site(): Promise<Harness & { rows: () => Promise<Db> }> {
       componentsCacheDir: join(root, '.cache', 'components'),
       mediaDir: join(root, 'media'),
       workspaces: true,
-      database: { tables: siteTables },
+      database: { tables: siteTables, ...(anonymise ? { anonymise } : {}) },
       remote: {
         enabled: true,
         environment: 'production',
@@ -437,5 +448,132 @@ describe(`story 549: a change carries rows to another site (${dialectUnderTest})
       [1, 'Wren'],
       [2, 'Robin'],
     ])
+  }, 60_000)
+})
+
+/** Someone who looks after content, in a group of their own with these verbs besides. */
+async function editor(h: Harness, alias: string, verbs: string[] = []) {
+  const made = await h.post(`${V1}/user-group`, {
+    name: alias,
+    alias,
+    sections: ['Umb.Section.Content'],
+    languages: [],
+    hasAccessToAllLanguages: true,
+    documentRootAccess: true,
+    documentStartNode: null,
+    mediaRootAccess: true,
+    mediaStartNode: null,
+    elementRootAccess: false,
+    elementStartNode: null,
+    fallbackPermissions: ['Crombolo.Remote.Pull', ...verbs],
+    permissions: [],
+  })
+  expect(made.status, await made.clone().text()).toBe(201)
+  const signed = await signInAsGroup(h, alias, `${alias}@example.com`)
+  open.push(signed)
+  return signed
+}
+
+const hiddenShown = (h: Harness) =>
+  new AuditLog(h.server.db).query({ action: HIDDEN_SHOWN }, { skip: 0, take: 50 })
+
+describe(`story 855: a change's rows hide personal details (${dialectUnderTest})`, () => {
+  const API = `${BACKOFFICE}/crombolo/api`
+  const row = (id: number, name: string, place = 1) =>
+    `{"key":"${id}","row":{"id":${id},"name":"${name}","rare":false,"weight":"${place}.00"}}\n`
+
+  test('in Changes, on the remote and against the rows now, but for who may see them', async () => {
+    const s = await site({ species: { name: 'scrub' } })
+    const db = s.server.db
+    const k = handleOn(await s.rows())
+    await k.insertInto('species').values({ id: 1, name: 'Wren' }).execute()
+    await new ChangeRepository(db).begin({ kind: 'edit', name: null, madeBy: 'a' })
+    const made = (await new ChangeRepository(db).list()).items.find((c) => c.kind === 'outside')
+    await k.updateTable('species').set({ name: 'Robin' }).where('id', '=', 1).execute()
+
+    const plain = await editor(s, 'plainEditor')
+    const paths = [
+      `${API}/changes/${made?.id}`,
+      `${API}/changes/${made?.id}/compare?path=${SPECIES}`,
+      `${REMOTE_API_PATH}/environments/production/changes/${made?.id}`,
+    ]
+    for (const path of paths) {
+      const answered = await plain.call(path)
+      const text = await answered.text()
+      expect([path, answered.status]).toEqual([path, 200])
+      expect(text).toContain('hidden')
+      expect(text).toContain('rare')
+      expect(text).not.toMatch(/Wren|Robin/)
+    }
+    expect((await hiddenShown(s)).total).toBe(0)
+
+    const trusted = await editor(s, 'trustedEditor', ['Crombolo.Data.Sensitive'])
+    for (const path of paths) expect(await (await trusted.call(path)).text()).toContain('Wren')
+    const seen = await hiddenShown(s)
+    expect(seen.total).toBe(3)
+    expect(seen.items[0]?.detail).toStartWith(
+      'trustedEditor@example.com saw name of species (1 row)',
+    )
+  }, 60_000)
+
+  test('in a workspace: what it changed, what both changed and what it would merge', async () => {
+    const s = await site({ species: { name: 'scrub' } })
+    const db = s.server.db
+    const k = handleOn(await s.rows())
+    await k.insertInto('species').values({ id: 1, name: 'Wren' }).execute()
+    const plain = await editor(s, 'plainEditor')
+    const opened = await plain.post(`${API}/workspaces`, { name: 'Birds' })
+    expect(opened.status, await opened.clone().text()).toBe(201)
+    const { key } = (await opened.json()) as { key: string }
+    const workspace = await new WorkspaceRepository(db).byKey(key)
+    await new WorkspaceFileRepository(db).rebase(
+      workspace?.id as number,
+      SPECIES,
+      row(1, 'Goldcrest'),
+      row(1, 'Firecrest', 2),
+    )
+    const at = `${API}/workspaces/${key}`
+    const secret = /Wren|Goldcrest|Firecrest/
+    for (const path of [
+      `changes/diff?path=${SPECIES}`,
+      'files',
+      'diff',
+      'diff?against=base',
+      'conflicts',
+      'publish',
+    ]) {
+      const answered = await plain.call(`${at}/${path}`)
+      const text = await answered.text()
+      expect([path, answered.status]).toEqual([path, 200])
+      expect([path, secret.exec(text)?.[0]]).toEqual([path, undefined])
+      expect(text).toContain(SPECIES)
+    }
+    const asked = await plain.post(`${at}/changes/update`, { path: SPECIES })
+    expect(await asked.text()).not.toMatch(secret)
+    // Nor is a text written over what they were not shown.
+    for (const answered of [
+      await plain.post(`${at}/files/resolve`, { path: SPECIES, text: row(1, 'Mine') }),
+      await plain.post(`${at}/changes/update`, {
+        path: SPECIES,
+        answers: { 'lines:0': { text: row(1, 'Mine') } },
+      }),
+    ])
+      expect(answered.status, await answered.clone().text()).toBe(403)
+    expect((await hiddenShown(s)).total).toBe(0)
+  }, 60_000)
+
+  test('a table with no rule, or kept, is shown as it was', async () => {
+    for (const rules of [undefined, { species: 'keep' } as const]) {
+      const s = await site(rules)
+      const db = s.server.db
+      const k = handleOn(await s.rows())
+      await k.insertInto('species').values({ id: 1, name: 'Wren' }).execute()
+      await new ChangeRepository(db).begin({ kind: 'edit', name: null, madeBy: 'a' })
+      const made = (await new ChangeRepository(db).list()).items.find((c) => c.kind === 'outside')
+      const plain = await editor(s, 'plainEditor')
+      expect(await (await plain.call(`${API}/changes/${made?.id}`)).text()).toContain('Wren')
+      expect((await hiddenShown(s)).total).toBe(0)
+      await s.db.close()
+    }
   }, 60_000)
 })

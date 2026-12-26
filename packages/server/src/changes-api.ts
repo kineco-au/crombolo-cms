@@ -7,6 +7,7 @@
  * the same file or page, and which can reopen the work as a workspace. `POST
  * /check { since?, all? }` checks Main as a whole since a change (story 406).
  */
+
 import { hasSection, type Principal } from '@crombolo/api-management/domain'
 import { MergeUndo, mayOpenPage, userActor } from '@crombolo/content'
 import { normaliseUuid, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
@@ -45,6 +46,7 @@ import {
 } from './change-undo.ts'
 import { isWorkflowKey } from './definition-tree.ts'
 import { openPageSaid } from './members-remote.ts'
+import type { PersonalDetailsGuard } from './personal-details.ts'
 import { type Gate, read, routeTable, write } from './route-table.ts'
 import { filesInTheWay } from './scheduled-in-main.ts'
 import type { SharedCheck } from './shared-check.ts'
@@ -196,6 +198,8 @@ export function createChangesApi(
     locked?: () => boolean
     /** Story 543: asked before each write; refuses a content write on a locked site. */
     gate?: Gate
+    /** Story 855: hides the personal details in a table's rows from whoever may not see them. */
+    personal?: PersonalDetailsGuard
   },
 ) {
   const changes = new ChangeRepository(db)
@@ -653,10 +657,10 @@ export function createChangesApi(
       client: Client,
     ): Promise<Response> {
       const call = { request, url: new URL(request.url), principal, client }
-      return (
+      const answer =
         (await routes.handle(request, rest, call, options.gate)) ??
         refused('There is nothing here.', 404)
-      )
+      return options.personal ? options.personal.answered(principal, answer) : answer
     },
   }
 }

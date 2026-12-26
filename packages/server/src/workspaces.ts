@@ -97,6 +97,7 @@ import { lockedWrite } from './locked-writes.ts'
 import { GROUPS_DEFINED_OUTSIDE } from './managed-users.ts'
 import { groupLackingAt, groupsNotLookedUp, openPageSaid } from './members-remote.ts'
 import type { WorkspaceMerging } from './node-operations.ts'
+import type { PersonalDetailsGuard } from './personal-details.ts'
 import { createPublishing } from './publishing.ts'
 import { createReleaseRoutes } from './release-routes.ts'
 import { createReleases, type ReleasesService } from './releases.ts'
@@ -616,6 +617,7 @@ export const isMainName = (name: string) => name.trim().toLowerCase() === 'main'
 const COPY_MAIN = 'A change is copied between workspaces, never to or from Main.'
 
 /** Story 678: the changes of a page a copy carries; a new order alone, or a page Main lost, is not. */
+const ROWS_HIDDEN = 'Some of these rows are hidden from you, so choose one side.'
 const COPIED_KINDS = new Set(['changed', 'made', 'move', 'trash', 'delete'])
 
 /** Story 716: why a page saved from Main into this workspace is refused. */
@@ -1459,8 +1461,14 @@ export function createWorkspacesApi(
     documents?: (workspace?: Workspace) => DocumentOperations | undefined
     /** Story 793: a workspace's Library operations, for bringing an item back. */
     elements?: (workspace: Workspace) => ElementOperations | undefined
+    /** Story 855: hides the personal details in a table's rows from whoever may not see them. */
+    personal?: PersonalDetailsGuard
   },
 ) {
+  const shownTo = async (principal: Principal, answer: Response): Promise<Response> =>
+    options.personal ? options.personal.answered(principal, answer) : answer
+  const mayWriteText = (principal: Principal, path: string) =>
+    options.personal?.mayWrite(principal, path) ?? true
   const workspaces = new WorkspaceRepository(db)
   const mayApply = options.mayApplyChanges
   const NOBODY_ASKING: Client = { ipAddress: null, forwardedFor: null, source: 'job' }
@@ -2985,6 +2993,11 @@ export function createWorkspacesApi(
         )
       )
         return refused('The text still holds conflict markers.', 400)
+      if (
+        Object.values(answers).some((a) => typeof a === 'object') &&
+        !mayWriteText(principal, item.path)
+      )
+        return refused(ROWS_HIDDEN, 403)
       let done: Awaited<ReturnType<WorkspaceSchema['updateFile']>>
       try {
         done = await schema.updateFile({ id: found.id, key: found.key }, item.path, answers)
@@ -4414,6 +4427,7 @@ export function createWorkspacesApi(
           return refused('The site’s code is locked, so this file is not changed here.', 409)
         if ('text' in answer && /^(<{7}|={7}|>{7})/m.test(answer.text))
           return refused('The text still holds conflict markers.', 400)
+        if ('text' in answer && !mayWriteText(principal, key)) return refused(ROWS_HIDDEN, 403)
         // Story 730: one with its copy on another site, rather than with Main.
         if (linked) {
           const outcome = await linked.settleFile(found, key, answer, principal)
@@ -4764,6 +4778,16 @@ export function createWorkspacesApi(
         ? refused('Workspaces are for people who look after content.', 403)
         : undefined
 
+  const releaseRoutes = createReleaseRoutes({
+    releases,
+    refusal: refusalFor,
+    requestRefused,
+    publishedAs,
+    timeAsked,
+    answersAsked,
+    ...(options.gate ? { gate: options.gate } : {}),
+  })
+
   return {
     routes,
     /** Story 664: workspaces sent for approval, for the approval routes to decide. */
@@ -4773,15 +4797,10 @@ export function createWorkspacesApi(
     looksRound,
     /** Story 790: the workspaces that go live together, and their routes. */
     releases,
-    releaseRoutes: createReleaseRoutes({
-      releases,
-      refusal: refusalFor,
-      requestRefused,
-      publishedAs,
-      timeAsked,
-      answersAsked,
-      ...(options.gate ? { gate: options.gate } : {}),
-    }),
+    releaseRoutes: {
+      handle: async (request: Request, principal: Principal, rest: string) =>
+        shownTo(principal, await releaseRoutes.handle(request, principal, rest)),
+    },
 
     /**
      * Story 785: one publishing action in one request (`publishing.ts`), at
@@ -4796,11 +4815,14 @@ export function createWorkspacesApi(
       if (request.method !== 'POST') return new Response(null, { status: 405 })
       const body = ((await request.json().catch(() => ({}))) ?? {}) as Record<string, unknown>
       if (action !== 'workspace' && options.locked?.()) return lockedRefusal(options.editedAt?.())
-      return publishingFor(client).handle(
+      return shownTo(
         principal,
-        action,
-        body,
-        workspaceHeaderOf(request) ?? null,
+        await publishingFor(client).handle(
+          principal,
+          action,
+          body,
+          workspaceHeaderOf(request) ?? null,
+        ),
       )
     },
 
@@ -4830,7 +4852,7 @@ export function createWorkspacesApi(
           ((await request.json().catch(() => ({}))) ?? {}) as Record<string, unknown>,
       }
       const answer = await routes.handle(request, rest, call, options.gate)
-      if (answer) return answer
+      if (answer) return shownTo(principal, answer)
       if (refusal) return refusal
       if (call.parts().length === 0) return new Response(null, { status: 405 })
       const w = await call.workspace()

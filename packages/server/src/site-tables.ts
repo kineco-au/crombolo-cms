@@ -1,9 +1,9 @@
 /**
  * Story 549: the site's own tables and its extensions' (062, 189), read only: the list by
  * owner, and a table's rows a page at a time, newest first, sorted and filtered by one
- * declared column. This side shows every column. The live site answers a working copy under
- * capability `site-tables`, hiding the columns an owner's anonymise rules name unless the
- * person may see them, and showing only the row count of a table with no rule.
+ * declared column, the columns an owner's anonymise rules name hidden from whoever may not see
+ * them (story 855). The live site answers a working copy under capability `site-tables`, and
+ * shows only the row count of a table with no rule.
  * docs/data-model.md, "The Data section"; docs/remote-protocol.md, "The site's own tables".
  */
 import { hasSection, type Principal } from '@crombolo/api-management/domain'
@@ -30,8 +30,11 @@ export const SENSITIVE_HEADER = 'Crombolo-Sensitive'
 export const ROWS_TAKE = 50
 export const ROWS_TAKE_MAX = 100
 
-/** The audit action a read showing hidden columns is recorded under, on the live site. */
+/** The audit action a read showing hidden columns is recorded under. */
 export const HIDDEN_SHOWN = 'Hidden columns shown'
+
+/** What a hidden value is answered as. */
+export const HIDDEN = { hidden: true } as const
 
 /** Whether someone may look at Data, and see the columns it hides. Pure. */
 export function dataAccess(principal: Principal) {
@@ -87,17 +90,17 @@ export interface TableView {
 }
 
 /**
- * What a table shows of itself. This side: everything. The live site: the count alone with no
- * rule; every column with `keep`; otherwise the columns the rule names hidden unless the
- * person may see them. Pure.
+ * What a table shows of itself. With no rule, all of it on this side and the count alone from
+ * the live site; every column with `keep`; otherwise the columns the rule names hidden unless
+ * the person may see them. Pure.
  */
 export function tableView(
   rule: AnonymiseTable | undefined,
   columns: readonly string[],
   as: { live: boolean; sensitive: boolean },
 ): TableView {
-  if (!as.live) return { shows: 'rows', hidden: new Set(), revealed: [] }
-  if (rule === undefined) return { shows: 'count', hidden: new Set(), revealed: [] }
+  if (rule === undefined)
+    return { shows: as.live ? 'count' : 'rows', hidden: new Set(), revealed: [] }
   if (rule === 'keep') return { shows: 'rows', hidden: new Set(), revealed: [] }
   const named = columns.filter((column) => Object.hasOwn(rule, column))
   return as.sensitive
@@ -210,11 +213,12 @@ type Row = Record<string, unknown>
 // biome-ignore lint/suspicious/noExplicitAny: an owner's tables are known only at run time
 type AnyQuery = any
 
-/** One page of a table's rows, and how many match, by a checked query. */
+/** One page of a table's rows, and how many match, by a checked query; ordered by no hidden column. */
 export async function readRows(
   chain: TablesChain,
   table: ResolvedTable,
   query: RowsQuery,
+  hidden: ReadonlySet<string> = new Set(),
 ): Promise<{ total: number; items: Row[] }> {
   const handle = databaseFor(chain) as AnyQuery
   const where = (q: AnyQuery) => {
@@ -231,12 +235,19 @@ export async function readRows(
   const counted = await where(handle.selectFrom(table.name))
     .select(sql<number>`count(*)`.as('n'))
     .executeTakeFirst()
-  const keys = [...table.columns.values()]
-    .filter((column) => column.spec.primaryKey && column.name !== query.sort.column)
+  const columns = [...table.columns.values()]
+  const keys = columns.filter((column) => column.spec.primaryKey)
+  // Where the key is hidden, ties fall by what is shown, so a row's place tells nothing of it.
+  const ties = (
+    keys.some((key) => hidden.has(key.name))
+      ? columns.filter((column) => !hidden.has(column.name) && column.spec.type !== 'json')
+      : keys
+  )
     .map((column) => column.name)
+    .filter((name) => name !== query.sort.column)
   let rows = where(handle.selectFrom(table.name)).selectAll()
   if (query.sort.column) rows = rows.orderBy(sql.ref(query.sort.column), query.sort.dir)
-  for (const key of keys) rows = rows.orderBy(sql.ref(key), 'desc')
+  for (const name of ties) rows = rows.orderBy(sql.ref(name), 'desc')
   const items = (await rows.limit(query.take).offset(query.skip).execute()) as Row[]
   return { total: Number(counted?.n ?? 0), items }
 }
@@ -256,13 +267,11 @@ export const withHidden = (row: Row, hidden: ReadonlySet<string>): Row =>
   hidden.size === 0
     ? row
     : Object.fromEntries(
-        Object.entries(row).map(([column, value]) => [
-          column,
-          hidden.has(column) ? { hidden: true } : value,
-        ]),
+        Object.entries(row).map(([column, value]) => [column, hidden.has(column) ? HIDDEN : value]),
       )
 
-const ruleOf = (source: TablesSource, owner: string, table: string) => {
+/** What an owner's rules say of one table. */
+export const ruleOf = (source: TablesSource, owner: string, table: string) => {
   const rules = source.rules(owner)
   return rules && Object.hasOwn(rules, table) ? rules[table] : undefined
 }
@@ -328,7 +337,7 @@ export async function tableRows(
     }
   const query = rowsQuery(table, params, view.hidden)
   if (typeof query === 'string') return { ok: false, status: 400, title: query }
-  const page = await readRows(chain, table, query)
+  const page = await readRows(chain, table, query, view.hidden)
   return {
     ok: true,
     total: page.total,
@@ -348,6 +357,27 @@ export const problemCode = (status: number) =>
 export const rowsBody = (answer: Extract<RowsAnswer, { ok: true }>) => {
   const { ok: _ok, revealed: _revealed, ...body } = answer
   return body
+}
+
+/** Who saw which hidden columns, and from which other site: "Jo on Staging saw email of orders (2 rows)". */
+export async function recordShown(
+  db: Db,
+  principal: Principal,
+  seen: { owner: string; table: string; columns: readonly string[]; rows: number; site?: string },
+): Promise<void> {
+  const acting = currentAuditContext()?.actingFor?.actor
+  const person = acting?.name ?? acting?.id ?? principal.name
+  const from = seen.site ? ` on ${seen.site}` : ''
+  await recordAudit(db, {
+    category: 'system',
+    action: HIDDEN_SHOWN,
+    source: 'request',
+    userKey: principal.id,
+    userName: principal.name,
+    entityType: 'Table',
+    entityName: `${seen.owner}.${seen.table}`,
+    detail: `${person}${from} saw ${seen.columns.join(', ')} of ${seen.table} (${seen.rows} row${seen.rows === 1 ? '' : 's'})`,
+  })
 }
 
 interface Problem {
@@ -403,31 +433,14 @@ export function createSiteTablesRoutes(options: SiteTablesRouteOptions) {
         title: answer.title,
       })
     if (answer.revealed.length > 0)
-      await shown(context, owner ?? '', table ?? '', answer.revealed, answer.items.length)
+      await recordShown(db, context.principal, {
+        owner: owner ?? '',
+        table: table ?? '',
+        columns: answer.revealed,
+        rows: answer.items.length,
+        site: context.url.searchParams.get('site')?.trim().slice(0, 100) || 'another site',
+      })
     return Response.json(rowsBody(answer), { headers: NO_STORE })
-  }
-
-  /** Who saw a table's hidden columns, from which site: "Jo on Staging saw email of orders". */
-  async function shown(
-    { url, principal }: RemoteContext,
-    owner: string,
-    table: string,
-    columns: readonly string[],
-    count: number,
-  ) {
-    const acting = currentAuditContext()?.actingFor?.actor
-    const person = acting?.name ?? acting?.id ?? principal.name
-    const site = url.searchParams.get('site')?.trim().slice(0, 100) || 'another site'
-    await recordAudit(db, {
-      category: 'system',
-      action: HIDDEN_SHOWN,
-      source: 'request',
-      userKey: principal.id,
-      userName: principal.name,
-      entityType: 'Table',
-      entityName: `${owner}.${table}`,
-      detail: `${person} on ${site} saw ${columns.join(', ')} of ${table} (${count} row${count === 1 ? '' : 's'})`,
-    })
   }
 
   const routes = routeTable<RemoteContext>([

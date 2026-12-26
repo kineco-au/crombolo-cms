@@ -1,6 +1,6 @@
 /**
  * Story 549: the site's own tables, read in Data on each side. This side's
- * `<backoffice>/crombolo/api/data/…` (every column, under the Data grant), the live site's
+ * `<backoffice>/crombolo/api/data/…` (personal details hidden, story 855), the live site's
  * `site-tables` routes (hidden columns, count-only tables, the sensitive header honoured only
  * for an account that may, the audit of what was shown), and two sites: the working copy's
  * `live/data/…` passing them through as the person, GET only.
@@ -188,6 +188,9 @@ async function asGroup(h: Harness, alias: string, sections: string[], permission
 
 const names = (rows: Rows) => rows.items.map((row) => row.name)
 
+const shownAudit = (h: Harness) =>
+  new AuditLog(h.server.db).query({ action: HIDDEN_SHOWN }, { skip: 0, take: 10 })
+
 describe(`this side's Data (${dialectUnderTest}, story 549)`, () => {
   test('needs the Data grant, which nobody holds to begin with', async () => {
     const s = await site()
@@ -201,7 +204,7 @@ describe(`this side's Data (${dialectUnderTest}, story 549)`, () => {
     )
   }, 60_000)
 
-  test('lists the tables with their counts, and every column of every table', async () => {
+  test('lists the tables with their counts, and hides the columns the rules name', async () => {
     const s = await site()
     await s.seed()
     const reader = await asGroup(s.h, 'dataReader', ['Crombolo.Section.Data'], [])
@@ -215,17 +218,107 @@ describe(`this side's Data (${dialectUnderTest}, story 549)`, () => {
       ['species', false, 'rows', 1, 2],
       ['secrets', false, 'rows', 1, 2],
     ])
-    expect(owner?.tables[0]?.columns.some((column) => column.hidden)).toBe(false)
+    expect(owner?.tables.map((t) => t.columns.filter((c) => c.hidden).map((c) => c.name))).toEqual([
+      ['email', 'name'],
+      [],
+      [],
+    ])
 
-    // Newest first by when an order was placed; nothing is hidden here.
-    const rows = await reader.json<Rows>(`${DATA}/site/orders/rows`)
+    // Newest first by when an order was placed; what is hidden is nowhere in the answer.
+    const answered = await reader.call(`${DATA}/site/orders/rows`)
+    const sent = await answered.text()
+    for (const order of ORDERS) {
+      expect(sent).not.toContain(order.email)
+      expect(sent).not.toContain(`"${order.name}"`)
+    }
+    const rows = JSON.parse(sent) as Rows
     expect(rows.total).toBe(3)
     expect(rows.sort).toEqual({ column: 'placed_at', dir: 'desc' })
-    expect(names(rows)).toEqual(['Ben', 'Cy', 'Ana'])
-    expect(rows.items[0]).toMatchObject({ id: 2, email: 'BEN@example.com', total: 12 })
-    // A table with no rule is read whole on this side.
+    expect(rows.items.map((row) => row.id)).toEqual([2, 3, 1])
+    expect(rows.items[0]).toEqual({
+      id: 2,
+      email: { hidden: true },
+      name: { hidden: true },
+      total: 12,
+      placed_at: '2026-12-03T10:00:00.000Z',
+    })
+    // A table with no rule, and a kept one, are read whole on this side.
     const secrets = await reader.json<Rows>(`${DATA}/site/secrets/rows`)
     expect(secrets.items).toEqual([{ id: 1, word: 'swordfish' }])
+    const species = await reader.json<Rows>(`${DATA}/site/species/rows`)
+    expect(species.items).toEqual([{ id: 1, name: 'Wren' }])
+    expect((await shownAudit(s.h)).total).toBe(0)
+  }, 60_000)
+
+  test('sorts and filters by nothing it hides, saying no more than of a column not there', async () => {
+    const s = await site()
+    await s.seed()
+    const reader = await asGroup(s.h, 'dataReader', ['Crombolo.Section.Data'], [])
+    for (const query of [
+      'sort=email',
+      'sort=name&dir=desc',
+      'filter=email&value=ana',
+      'filter=email&value=nobody',
+      'filter=name&value=Ben&sort=id',
+    ]) {
+      const refused = await reader.call(`${DATA}/site/orders/rows?${query}`)
+      expect([query, refused.status]).toEqual([query, 400])
+      expect(await refused.json()).not.toHaveProperty('total')
+    }
+  }, 60_000)
+
+  test('orders by no hidden key, so where a row falls does not tell it', async () => {
+    const s = await site({
+      database: { tables, anonymise: { orders: { ...RULES.orders, id: 'scrub' } } },
+    })
+    await s.seed()
+    const reader = await asGroup(s.h, 'dataReader', ['Crombolo.Section.Data'], [])
+    const rows = await reader.json<Rows>(`${DATA}/site/orders/rows?sort=total`)
+    expect(rows.items[0]?.id).toEqual({ hidden: true })
+    // Two totals of 12: by when each was placed, not by the key.
+    expect(rows.items.map((row) => row.placed_at)).toEqual([
+      '2026-12-03T10:00:00.000Z',
+      '2026-12-02T10:00:00.000Z',
+      '2026-12-01T10:00:00.000Z',
+    ])
+  }, 60_000)
+
+  test('shows them to who may see them, and says so in the audit log', async () => {
+    const s = await site()
+    await s.seed()
+    const personal = await asGroup(
+      s.h,
+      'dataPersonal',
+      ['Crombolo.Section.Data'],
+      ['Crombolo.Data.Sensitive'],
+    )
+    const shown = await personal.json<Rows>(`${DATA}/site/orders/rows?filter=email&value=ben`)
+    expect(shown.items.map((row) => row.email)).toEqual(['BEN@example.com'])
+    const [entry] = (await shownAudit(s.h)).items
+    expect(entry).toMatchObject({
+      entityType: 'Table',
+      entityName: 'site.orders',
+      userName: 'dataPersonal@example.com',
+      detail: 'dataPersonal@example.com saw email, name of orders (1 row)',
+    })
+    // A table that hides nothing, a list and a page of no rows are not recorded.
+    await personal.json(DATA)
+    await personal.json(`${DATA}/site/species/rows`)
+    await personal.json(`${DATA}/site/secrets/rows`)
+    await personal.json(`${DATA}/site/orders/rows?skip=50`)
+    expect((await shownAudit(s.h)).total).toBe(1)
+
+    // The Sensitive data group, and an administrator, as before.
+    await grantData(s.h, 'sensitiveData')
+    const trusted = await signInAsGroup(s.h, 'sensitiveData', 'trusted-855@example.com')
+    open.push(trusted)
+    await grantData(s.h, 'admin')
+    for (const who of [trusted, s.h]) {
+      const rows = await who.json<Rows>(`${DATA}/site/orders/rows?sort=email`)
+      expect(rows.items.some((row) => row.email === 'ana@example.com')).toBe(true)
+      expect(rows.columns.some((column) => column.hidden)).toBe(false)
+    }
+    expect((await shownAudit(s.h)).total).toBe(3)
   }, 60_000)
 
   test('pages, sorts by one column and filters on one, checking each against the table', async () => {
