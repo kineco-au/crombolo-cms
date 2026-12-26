@@ -10,7 +10,13 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ChangeRepository, MemberRepository, TransferRunRepository } from '@crombolo/data'
+import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
+import {
+  ChangeRepository,
+  MediaAccessRepository,
+  MemberRepository,
+  TransferRunRepository,
+} from '@crombolo/data'
 import {
   type CromboloConfig,
   createMembersFileRoutes,
@@ -164,6 +170,49 @@ describe(`a members file (${dialectUnderTest}, story 477)`, () => {
 
     const withPasswords = opened((await written(h, { withPasswords: true })).dir).people
     expect(withPasswords?.members[0]?.passwordHash).toStartWith('$argon2')
+  })
+
+  test('a group renamed by one keeps what its access opens; a name taken here is left (story 850)', async () => {
+    const { h } = await site()
+    const gold = await groupNamed(h, 'Gold')
+    const staff = await groupNamed(h, 'Staff')
+    expect((await h.put(`${V1}/member-group/${gold}`, { name: 'Premium' })).status).toBe(200)
+    expect((await h.put(`${V1}/member-group/${staff}`, { name: 'Drivers' })).status).toBe(200)
+    const { dir: file } = await written(h)
+    for (const [key, name] of [
+      [gold, 'Gold'],
+      [staff, 'Staff'],
+    ])
+      expect((await h.put(`${V1}/member-group/${key}`, { name })).status).toBe(200)
+    await groupNamed(h, 'drivers')
+    const made = await h.post(`${V1}/media`, {
+      mediaType: { id: SYSTEM_MEDIA_TYPE_KEYS.Folder },
+      parent: null,
+      values: [],
+      variants: [{ culture: null, segment: null, name: 'Private' }],
+    })
+    const folder = made.headers.get('umb-generated-resource') as string
+    const access = new MediaAccessRepository(h.server.db)
+    const group = (name: string) => ({ name, read: true, write: false })
+    await access.save({
+      nodeKey: folder,
+      publicRead: false,
+      groups: [group('Gold'), group('Staff')],
+      newRead: null,
+      newWrite: null,
+      memberTypes: [],
+      memberMaxBytes: null,
+    })
+    const done = await importMembers(h.server.db, h.server.config, {
+      file,
+      passphrase: PASSPHRASE,
+      update: true,
+    })
+    expect(JSON.stringify(done)).toContain('another here is called \\"Drivers\\"')
+    expect((await access.byNodeKey(folder))?.groups.map((g) => g.name)).toEqual([
+      'Premium',
+      'Staff',
+    ])
   })
 
   test('--group carries those groups alone; --anonymise hides who they are', async () => {

@@ -26,6 +26,7 @@ import { CommandError } from './bundle-install.ts'
 import type { CromboloConfig } from './config.ts'
 import type { EmailPort } from './email.ts'
 import { siteEmail } from './email-settings.ts'
+import { renameGroupIn, renamingGroups } from './member-group-names.ts'
 import { createMemberResetLinks } from './member-reset.ts'
 import {
   auditPeopleFile,
@@ -172,7 +173,7 @@ export async function importMembers(
 
   const state = await currentSchemaState(db)
   const nodeState = { version: state.version, revision: state.revision }
-  const decided = await db.transaction(async (tx) => {
+  const decided = await renamingGroups(db, async (tx) => {
     const planned = await planPeople(tx, people, {
       resolutions: options.resolutions ?? {},
       resolveAll: options.resolveAll,
@@ -194,6 +195,7 @@ export async function importMembers(
       nodeState,
       nodeId: config.nodeId,
       source: options.source ?? 'cli',
+      renameMemberGroup: (key, name) => renameGroupIn(tx, key, name),
     })
     await runs.finish(runId, applied.length)
     return { planned, outstanding, runId }

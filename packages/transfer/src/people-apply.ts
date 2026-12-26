@@ -146,10 +146,23 @@ export async function planPeople(
   for (const group of people.memberGroups) {
     const here = await nodes.byKey(group.key)
     if (here && here.objectType === ObjectTypes.MemberGroup) {
+      const renames = here.text !== group.name && !options.createOnly
+      const holder = renames ? await memberGroupNamed(db, group.name) : undefined
+      const taken = holder !== undefined && holder !== here.key
+      if (taken)
+        findings.push(
+          finding(
+            'auto',
+            'member-group-name-taken',
+            'member-group',
+            group.key,
+            `the member group "${here.text}" keeps its name: another here is called "${group.name}"`,
+          ),
+        )
       plan.push({
         kind: 'member-group',
         key: group.key,
-        action: here.text === group.name || options.createOnly ? 'unchanged' : 'update',
+        action: renames && !taken ? 'update' : 'unchanged',
       })
       continue
     }
@@ -572,6 +585,8 @@ export async function applyPeople(
     runs: TransferRunRepository
     nodeState: NodeSchemaState
     nodeId?: string
+    /** Story 850: renames a group here and what names it; by default, the group alone. */
+    renameMemberGroup?: (key: string, name: string) => Promise<unknown>
     /** Where the import came from, for the audit of the links it makes (story 432). */
     source?: AuditSource
   },
@@ -608,7 +623,8 @@ export async function applyPeople(
       await record('member-group', group.key, 'create')
     } else if (p.action === 'update') {
       const here = await nodes.byKey(group.key)
-      if (here) await nodes.rename(here.id, group.name)
+      if (run.renameMemberGroup) await run.renameMemberGroup(group.key, group.name)
+      else if (here) await nodes.rename(here.id, group.name)
       await record('member-group', group.key, 'update')
     }
   }
