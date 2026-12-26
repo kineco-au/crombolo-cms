@@ -714,6 +714,20 @@ describe('on a hosted site, with --profile', () => {
     }
   }, 180_000)
 
+  test('someone there is mentioned by handle, in the text and with --mention (869)', async () => {
+    const { site, run } = await hosted()
+    await signInAsGroup(site.h, 'editor', 'kit@example.com')
+    const page = await createPage(site, 'Blog')
+    for (const said of [
+      ['--text', 'Shorter, @kit?'],
+      ['--text', 'Shorter?', '--mention', '@kit'],
+    ]) {
+      const posted = await run(['content', 'comment', page, ...said, '-o', 'json'])
+      const { thread } = json<{ thread: { comments: Array<{ mentions: object[] }> } }>(posted)
+      expect(thread.comments[0]?.mentions).toMatchObject([{ handle: 'kit' }])
+    }
+  }, 120_000)
+
   test("a person's picture set and taken away there (868)", async () => {
     const { site, run } = await hosted()
     await signInAsGroup(site.h, 'writer', 'writer@example.com')
