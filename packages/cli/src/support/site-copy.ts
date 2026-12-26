@@ -59,6 +59,7 @@ import {
   sayHeldChanges,
 } from './describe.ts'
 import { backupTaken } from './flags.ts'
+import { codeDetails } from './not-staged-now.ts'
 import { confirm } from './prompt.ts'
 import { connectSite, needEnvironment, openInBrowser } from './remote.ts'
 import { startFromFile } from './serve.ts'
@@ -462,7 +463,9 @@ export async function copySite(
       return result
     }
     result.job = pushed.job
-    if (pushed.job.problem?.code === SCHEDULED_CHANGE) throw new RemoteError(pushed.job.problem)
+    const { problem } = pushed.job
+    if (problem && (problem.code === SCHEDULED_CHANGE || codeDetails(new RemoteError(problem))))
+      throw new RemoteError(problem)
     if (pushed.job.state !== 'done')
       throw new CliError(
         'refused',

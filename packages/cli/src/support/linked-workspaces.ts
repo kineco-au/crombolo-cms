@@ -8,6 +8,7 @@ import { CliError } from '../errors.ts'
 import { chooseSite } from '../profiles/choose.ts'
 import { expandHome, isFolder, readProfiles } from '../profiles/profiles-file.ts'
 import { problemOf } from '../remote/client.ts'
+import { notStagedNow } from './not-staged-now.ts'
 import type { Io } from './site.ts'
 import type { WorkSite } from './work-site.ts'
 import type { ChangedActions } from './workspace-commands.ts'
@@ -309,6 +310,8 @@ export async function exchange(
   )
   if (!answered.ok && answered.status !== 409) {
     const problem = await problemOf(answered)
+    const unavailable = notStagedNow(problem)
+    if (unavailable) throw unavailable
     throw new CliError(
       answered.status === 403 ? 'auth' : answered.status === 404 ? 'not_found' : 'refused',
       problem.message,

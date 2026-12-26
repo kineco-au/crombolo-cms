@@ -11,8 +11,10 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { join } from 'node:path'
 import { connect, DocumentRepository, WorkspaceRepository } from '@crombolo/data'
 import { REMOTE_API_PATH, seedKey } from '@crombolo/server'
+import { classify } from '../packages/cli/src/classify.ts'
 import { conflictPaths } from '../packages/cli/src/commands/workspace/sync.ts'
 import { ERROR_KINDS, OUTCOMES } from '../packages/cli/src/errors.ts'
+import { RemoteError } from '../packages/cli/src/remote/client.ts'
 import { command, commandBeside } from './support/command.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
@@ -641,6 +643,75 @@ describe('workspaces from the command line', () => {
       await old.stop(true)
     }
   }, 60_000)
+
+  test('a site that may not take a staging now ends each command as unavailable, with why and its code (story 860)', async () => {
+    let answer: { code?: string; title: string; detail?: string } = { title: '' }
+    const busy: ReturnType<typeof Bun.serve> = Bun.serve({
+      port: 0,
+      fetch: async (request): Promise<Response> => {
+        const { pathname } = new URL(request.url)
+        await request.arrayBuffer()
+        if (pathname !== '/.well-known/crombolo-remote')
+          return request.method === 'PUT'
+            ? Response.json({ status: 503, ...answer }, { status: 503 })
+            : new Response('Not Found', { status: 404 })
+        return Response.json({
+          protocol: 'crombolo-remote',
+          versions: ['1'],
+          name: 'Busy site',
+          api: `http://localhost:${busy.port}${REMOTE_API_PATH}`,
+          auth: {},
+          capabilities: ['changes'],
+          environments: [{ id: 'production', name: 'production', protected: false }],
+        })
+      },
+    })
+    try {
+      writeFileSync(join(root, 'profiles-860'), `[busy]\nurl = "http://localhost:${busy.port}"\n`)
+      const commands = [
+        ['changes', 'stage', siteB(), '--into', 'CI', '--source', 'ci', '--profile', 'busy'],
+      ]
+      const run = async (args: string[]) =>
+        commandBeside(args, {
+          cwd: siteB(),
+          env: {
+            ...env(siteB()),
+            CROMBOLO_PROFILES_FILE: join(root, 'profiles-860'),
+            CROMBOLO_TOKEN: 'crombolo_pat_unused',
+          },
+        })
+      for (const said of [
+        { code: 'server-behind', title: 'This site is being updated. Try again shortly.' },
+        { code: 'editing-paused', title: 'Editing is paused', detail: 'a restore' },
+      ]) {
+        answer = said
+        for (const args of commands) {
+          const failed = await run([...args, '-o', 'json'])
+          expect(failed.code, `${args.join(' ')}\n${failed.err}`).toBe(
+            ERROR_KINDS.unavailable.exitCode,
+          )
+          const { error } = JSON.parse(failed.err.slice(failed.err.indexOf('{'))) as {
+            error: { kind: string; message: string; details?: unknown }
+          }
+          expect(error).toMatchObject({ kind: 'unavailable', details: { code: said.code } })
+          expect(error.message).toContain(said.title)
+          expect(error.message).toContain(said.detail ?? '')
+        }
+        // As `crombolo push` ends, whose own folder would need this site's token too.
+        expect(classify(new RemoteError({ status: 503, ...said }))).toMatchObject({
+          kind: 'unavailable',
+          details: { code: said.code },
+        })
+      }
+      // One from a proxy, or a host that names no code.
+      answer = { title: 'Down for a moment' }
+      const plain = await run(commands[0] as string[])
+      expect(plain.code, plain.err).toBe(ERROR_KINDS.unavailable.exitCode)
+      expect(plain.err).toContain('Down for a moment')
+    } finally {
+      await busy.stop(true)
+    }
+  }, 180_000)
 
   test('changes expect declares an import before the restart; changes lists it; --cancel ends it (story 690)', () => {
     const out = join(root, 'expected-690.tgz')

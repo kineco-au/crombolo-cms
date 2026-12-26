@@ -17,6 +17,7 @@ import {
   siteArgs,
   waitingRefusal,
 } from '../../support/linked-workspaces.ts'
+import { notStagedNow } from '../../support/not-staged-now.ts'
 import { type WorkSite, workSite } from '../../support/work-site.ts'
 import {
   onSite,
@@ -72,7 +73,15 @@ export default class WorkspacePush extends BaseCommand {
       { name: 'toBring', type: 'integer', nullable: true },
     ],
     outcomes: ['conflicts_found'],
-    errors: ['usage', 'auth', 'not_found', 'conflict', 'refused', 'confirmation_required'],
+    errors: [
+      'usage',
+      'auth',
+      'not_found',
+      'conflict',
+      'refused',
+      'unavailable',
+      'confirmation_required',
+    ],
   } as const
 
   async run() {
@@ -319,5 +328,7 @@ async function sentUnlinked(
   if (answered.ok || answered.status === 409)
     return { status: answered.status, body: (await answered.json()) as Exchanged }
   const problem = await problemOf(answered)
+  const unavailable = notStagedNow(problem)
+  if (unavailable) throw unavailable
   throw new CliError(answered.status === 403 ? 'auth' : 'refused', problem.message)
 }

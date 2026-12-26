@@ -3154,7 +3154,7 @@
           "description": "say what staging it would do, and stage nothing"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused"],
+      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"],
       "outcomes": ["conflicts_found"]
     },
     {
@@ -32152,7 +32152,7 @@
           "description": "with --from: bring them and open it, rather than only saying what would come"
         }
       ],
-      "errors": ["usage", "internal", "auth", "refused", "not_found", "conflict"],
+      "errors": ["usage", "internal", "auth", "refused", "not_found", "conflict", "unavailable"],
       "outcomes": ["conflicts_found"]
     },
     {
@@ -32632,6 +32632,7 @@
         "not_found",
         "conflict",
         "refused",
+        "unavailable",
         "confirmation_required"
       ],
       "outcomes": ["conflicts_found"]
@@ -32744,6 +32745,7 @@
         "not_found",
         "conflict",
         "refused",
+        "unavailable",
         "confirmation_required"
       ],
       "outcomes": ["conflicts_found"]
@@ -33105,7 +33107,7 @@
           "description": "a file’s merged text, given here"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused"]
+      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
     },
     {
       "name": "workspace send",

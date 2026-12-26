@@ -62,7 +62,15 @@ export default class WorkspacePull extends BaseCommand {
       { name: 'toBring', type: 'integer', nullable: true },
     ],
     outcomes: ['conflicts_found'],
-    errors: ['usage', 'auth', 'not_found', 'conflict', 'refused', 'confirmation_required'],
+    errors: [
+      'usage',
+      'auth',
+      'not_found',
+      'conflict',
+      'refused',
+      'unavailable',
+      'confirmation_required',
+    ],
   } as const
 
   async run() {

@@ -2,6 +2,8 @@ import { basename, resolve } from 'node:path'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
+import { problemOf } from '../../remote/client.ts'
+import { notStagedNow } from '../../support/not-staged-now.ts'
 import { onSite, siteFlags, whereField } from '../../support/workspace-commands.ts'
 
 export default class ChangesStage extends BaseCommand {
@@ -74,7 +76,7 @@ export default class ChangesStage extends BaseCommand {
       { name: 'notes', type: 'array', items: { type: 'object' } },
     ],
     outcomes: ['conflicts_found'],
-    errors: ['usage', 'auth', 'not_found', 'refused'],
+    errors: ['usage', 'auth', 'not_found', 'refused', 'unavailable'],
   } as const
 
   async run() {
@@ -107,6 +109,7 @@ export default class ChangesStage extends BaseCommand {
         'content-type': 'application/gzip',
         'crombolo-sha256': new Bun.CryptoHasher('sha256').update(bytes).digest('hex'),
       })
+      if (answered.status === 503) throw notStagedNow(await problemOf(answered))
       const body = (await answered.json().catch(() => ({}))) as {
         workspace?: string | null
         opened?: boolean

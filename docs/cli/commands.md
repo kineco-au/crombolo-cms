@@ -9708,7 +9708,7 @@ crombolo workspace open "Spring sale" --from riverside --from-env production --y
 - `linked` (boolean)
 - `partner` (string)
 
-**Fails with:** `usage`, `internal`, `auth`, `refused`, `not_found`, `conflict`.
+**Fails with:** `usage`, `internal`, `auth`, `refused`, `not_found`, `conflict`, `unavailable`.
 
 **Outcomes:** `conflicts_found`.
 
@@ -9863,7 +9863,7 @@ crombolo workspace pull "Spring sale" --yes
 - `toSend` (integer)
 - `toBring` (integer)
 
-**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `confirmation_required`.
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`, `confirmation_required`.
 
 **Outcomes:** `conflicts_found`.
 
@@ -9907,7 +9907,7 @@ crombolo workspace push "Spring sale" --yes
 - `toSend` (integer)
 - `toBring` (integer)
 
-**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `confirmation_required`.
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`, `confirmation_required`.
 
 **Outcomes:** `conflicts_found`.
 
@@ -10084,7 +10084,7 @@ crombolo workspace resolve "Spring sale" linked:components/banner.tsx --theirs
 - `item` (string)
 - `resolved` (boolean)
 
-**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`.
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
 
 ### `crombolo workspace send`
 
@@ -10981,7 +10981,7 @@ crombolo changes stage site.tgz --into "CI" --source ci/main --keep-edits
 - `workflows` (array of string)
 - `notes` (array of object)
 
-**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`.
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
 
 **Outcomes:** `conflicts_found`.
 

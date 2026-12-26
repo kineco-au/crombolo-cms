@@ -104,7 +104,13 @@ export async function mayOpenFrom(
       answer.conflicts?.[0]?.says ||
       `it answered ${asked.status}`
     throw new CliError(
-      asked.status === 403 ? 'auth' : asked.status === 404 ? 'not_found' : 'refused',
+      asked.status === 403
+        ? 'auth'
+        : asked.status === 404
+          ? 'not_found'
+          : asked.status === 503
+            ? 'unavailable'
+            : 'refused',
       `${there.where()}: ${sentence(why)} ${NOTHING}`,
     )
   }

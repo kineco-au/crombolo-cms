@@ -50,7 +50,7 @@ export default class WorkspaceOpen extends BaseCommand {
       { name: 'partner', type: 'string', nullable: true },
     ],
     outcomes: ['conflicts_found'],
-    errors: ['usage', 'auth', 'refused', 'not_found', 'conflict'],
+    errors: ['usage', 'auth', 'refused', 'not_found', 'conflict', 'unavailable'],
   } as const
 
   async run() {

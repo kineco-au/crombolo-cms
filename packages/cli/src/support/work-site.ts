@@ -20,6 +20,7 @@ import { acceptHeaders, SCHEDULED_CHANGE } from './accept.ts'
 import { signedInPerson } from './acting.ts'
 import { runningServer, siteOrigin } from './local-sign-in.ts'
 import { SAYS_PUBLISH, throughNamesBefore } from './names-before.ts'
+import { notStagedNow } from './not-staged-now.ts'
 import { connectSite, needEnvironment } from './remote.ts'
 import { siteConfig } from './site.ts'
 
@@ -68,6 +69,8 @@ export async function jsonOf<T>(response: Response): Promise<T> {
   if (!response.ok) {
     const problem = await problemOf(response)
     if (problem.problem.code === SCHEDULED_CHANGE) throw problem
+    const unavailable = notStagedNow(problem)
+    if (unavailable) throw unavailable
     throw new CliError(
       response.status === 409
         ? 'conflict'
@@ -75,9 +78,7 @@ export async function jsonOf<T>(response: Response): Promise<T> {
           ? 'auth'
           : response.status === 404
             ? 'not_found'
-            : response.status === 503
-              ? 'unavailable'
-              : 'refused',
+            : 'refused',
       problem.message,
     )
   }

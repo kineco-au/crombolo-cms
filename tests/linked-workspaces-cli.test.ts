@@ -11,6 +11,7 @@ import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { seedKey } from '@crombolo/server'
 import {
+  exchange,
   linkWords,
   profileFor,
   standingWords,
@@ -418,6 +419,32 @@ describe('what the command line says of a link', () => {
     expect(standingWords({ ...standing, ended: 'discarded' })).toBe(
       'Spring on b.example, discarded there',
     )
+  })
+
+  test('a site that may not take it now ends as unavailable, with why and its code (story 860)', async () => {
+    const end = (answer: () => Response) =>
+      ({
+        site: { link: { name: 's.example' }, call: async () => answer() },
+        key: 'k',
+        name: 'S',
+      }) as unknown as Parameters<typeof exchange>[0]
+    const send = (status: number, body: object) =>
+      exchange(
+        end(() => new Response('change')),
+        end(() => Response.json(body, { status })),
+        { check: false, editable: false },
+      ).catch((error: unknown) => error)
+    expect(
+      await send(503, { code: 'editing-paused', title: 'Editing is paused', detail: 'a restore' }),
+    ).toMatchObject({
+      kind: 'unavailable',
+      message: 'Editing is paused: a restore',
+      details: { code: 'editing-paused' },
+    })
+    const other = await send(503, { title: 'Down for a moment' })
+    expect(other).toMatchObject({ kind: 'unavailable', message: 'Down for a moment' })
+    expect((other as { details?: unknown }).details).toBeUndefined()
+    expect(await send(400, { title: 'Not a change' })).toMatchObject({ kind: 'refused' })
   })
 
   test('sent by the one pushing it gives the command; by someone else it names them and no command', () => {

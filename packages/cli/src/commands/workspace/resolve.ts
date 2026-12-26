@@ -45,7 +45,7 @@ export default class WorkspaceResolve extends BaseCommand {
       { name: 'item', type: 'string' },
       { name: 'resolved', type: 'boolean' },
     ],
-    errors: ['usage', 'auth', 'not_found', 'refused'],
+    errors: ['usage', 'auth', 'not_found', 'refused', 'unavailable'],
   } as const
 
   async run() {

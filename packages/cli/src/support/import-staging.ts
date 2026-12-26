@@ -228,10 +228,12 @@ export async function sharedServer(
 
 /** A staging refused, as the command line says it: nothing was staged. */
 export async function orStagingRefused<T>(work: () => Promise<T>): Promise<T> {
-  const { ImportStagingRefused } = await import('@crombolo/server')
+  const { ImportStagingRefused, StagingUnavailable } = await import('@crombolo/server')
   try {
     return await work()
   } catch (error) {
+    if (error instanceof StagingUnavailable)
+      throw new CliError('unavailable', error.message, { details: { code: error.code } })
     if (!(error instanceof ImportStagingRefused)) throw error
     throw new CliError(
       error.status === 403 ? 'auth' : 'refused',

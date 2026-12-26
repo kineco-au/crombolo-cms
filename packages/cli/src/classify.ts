@@ -22,6 +22,7 @@ import {
 import { CliError, ERROR_KINDS, type ErrorKind } from './errors.ts'
 import { RemoteError, TimedOut } from './remote/client.ts'
 import { SCHEDULED_CHANGE, SCHEDULED_HINT } from './support/accept.ts'
+import { codeDetails } from './support/not-staged-now.ts'
 import { cliRefusal } from './support/refusals.ts'
 
 const REMOTE_CODES: Record<string, ErrorKind> = {
@@ -32,6 +33,8 @@ const REMOTE_CODES: Record<string, ErrorKind> = {
   'ci-sign-in-unsupported': 'auth',
   'host-refused': 'refused',
   'not-staged': 'refused',
+  'server-behind': 'unavailable',
+  'editing-paused': 'unavailable',
   'insecure-remote': 'usage',
   unreachable: 'unavailable',
   'not-a-remote': 'not_found',
@@ -88,7 +91,7 @@ export function classify(error: unknown): CliError {
     })
   if (error instanceof RemoteError)
     return new CliError(remoteKind(error), error.message, {
-      details: error.problem.scheduled ?? error.problem.items,
+      details: error.problem.scheduled ?? error.problem.items ?? codeDetails(error),
       ...(error.problem.code === SCHEDULED_CHANGE ? { hint: SCHEDULED_HINT } : {}),
     })
   if (error instanceof InTheWayError)
