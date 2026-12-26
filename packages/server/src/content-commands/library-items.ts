@@ -144,13 +144,11 @@ export function trashLibrary(
   })
 }
 
-/** An element copied into a folder, as a draft with a free name; in Main only (story 684). */
+/** An element copied into a folder, as a draft with a free name; in a workspace too (story 906). */
 export function copyElement(
   asked: ContentAsked,
   { key: asKey, ref, to, dryRun }: Omit<CopyContent, 'descendants'>,
 ): Promise<Copied> {
-  if (asked.workspace !== undefined)
-    throw new CommandRefusal('usage', 'A Library item is shown and copied in Main only.')
   needSection(asked.person, true)
   return withLibrary(asked, async (site) => {
     const element = await findElement(site, ref).catch((error) => {
@@ -182,6 +180,7 @@ export function copyElement(
       ...ELEMENT,
       contentTypeKey: doc.contentTypeKey,
       parentKey: target?.key ?? null,
+      workspace: madeIn(site.place),
     }
     return makeOnce(
       async () =>

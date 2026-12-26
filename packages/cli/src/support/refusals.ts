@@ -12,9 +12,15 @@ import { approvalHint } from './acting.ts'
 export const COVERED_HINT =
   'Add --workspace <name> to make the change in a workspace, opened if there is none.'
 
-/** The words a refusal is given in: a covered page's with `--workspace` named. */
-export const refusalWords = (result: { kind: string; reason: string }): string =>
-  result.kind === 'covered' ? `${result.reason} ${COVERED_HINT}` : result.reason
+/** The words a refusal is given in: with `--workspace` named, where a workspace takes the change. */
+export const refusalWords = (result: {
+  kind: string
+  reason: string
+  covered?: { mainOnly?: boolean }
+}): string =>
+  result.kind === 'covered' && !result.covered?.mainOnly
+    ? `${result.reason} ${COVERED_HINT}`
+    : result.reason
 
 export const cliRefusal = ({ kind, message, hint, details }: CommandRefusal): CliError =>
   new CliError(

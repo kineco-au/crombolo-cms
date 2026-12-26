@@ -18,9 +18,13 @@ import {
   WORKSPACES,
 } from './support/workspace-operations.ts'
 
+const MAIN_ONLY = 'Main takes changes only from a workspace'
+
 interface Way {
   s: OperationsSite
   run(args: readonly string[]): Promise<{ code: number | null; out: string; err: string }>
+  /** Main takes changes only from a workspace from here on. */
+  workspaceOnly(): void
   close(): Promise<void>
 }
 
@@ -28,9 +32,13 @@ async function folder(): Promise<Way> {
   const here = localSite('workspace-operations-cli')
   const s = await operationsSite({ folder: here })
   await keepSignIn(here, await sessionFor(here, ADMIN.username))
+  const env: Record<string, string> = { CROMBOLO_WORKSPACES: 'true' }
   return {
     s,
-    run: async (args) => cli(here, [...args], { CROMBOLO_WORKSPACES: 'true' }),
+    run: async (args) => cli(here, [...args], env),
+    workspaceOnly: () => {
+      env.CROMBOLO_MAIN_WORKSPACE_ONLY = 'true'
+    },
     close: () => s.close(),
   }
 }
@@ -70,6 +78,9 @@ async function hosted(): Promise<Way> {
           CROMBOLO_TOKEN: token,
         },
       }),
+    workspaceOnly: () => {
+      s.h.server.config.mainWorkspaceOnly = true
+    },
     async close() {
       await listening.stop(true)
       await s.close()
@@ -174,6 +185,23 @@ for (const [where, start] of [
         expect(await t.look()).toEqual(was)
       }, 60_000)
 
+      test(`content copy of a Library item, on ${origin}`, async () => {
+        const t = await two('element')
+        const { s, here } = t
+        const key = await s.item('element', origin, here)
+        const holder = s.fresh('Menus')
+        await s.ok('POST', '/element/folder', { name: holder, parent: null })
+        const source = await t.one(key, here)
+        const copied = await t.command(
+          ...['content', 'copy', `library:/${source?.name}`, '--to', `library:/${holder}`],
+        )
+        const copy = copied.key as string
+        expect((await t.one(copy, here))?.title).toBe(source?.title)
+        await s.publish(here)
+        expect((await t.one(copy))?.title).toBe(source?.title)
+        expect((await t.one(copy))?.parent).not.toBeNull()
+      }, 60_000)
+
       test(`content update, move and delete of a Library item, on ${origin}`, async () => {
         const t = await two('element')
         const { s, here } = t
@@ -253,6 +281,36 @@ for (const [where, start] of [
       }, 60_000)
     }
 
+    // The last on its site: Main is as this leaves it.
+    const last = () =>
+      test('where Main takes changes only from a workspace, it takes the Library’s folders', async () => {
+        const { s } = way
+        const folder = async (name: string) =>
+          s.keyOf(await s.ok('POST', '/element/folder', { name, parent: null }))
+        const [holding] = [await folder('Holding'), await folder('Empty'), await folder('Old')]
+        const item = await s.make('element', 'Kept', holding)
+        way.workspaceOnly()
+        const ok = async (...args: string[]) => {
+          const done = await way.run(args)
+          expect(done.code, `${args.join(' ')}: ${done.err}${done.out}`).toBe(0)
+        }
+        const refused = async (says: string, ...args: string[]) => {
+          const done = await way.run(args)
+          expect(done.code, done.out).not.toBe(0)
+          expect(done.err + done.out).toContain(says)
+        }
+        await ok('content', 'update', 'library:/Old', '--name', 'Older')
+        await ok('content', 'move', 'library:/Empty', '--to', 'library:/Older')
+        await ok('content', 'delete', 'library:/Older/Empty')
+        await refused('This folder has items in it', 'content', 'delete', 'library:/Holding')
+        await refused(MAIN_ONLY, 'content', 'delete', 'library:/Holding/Kept')
+        await refused(
+          ...([MAIN_ONLY, 'content', 'copy', 'library:/Holding/Kept', '--to'] as const),
+          'library:/Older',
+        )
+        expect(await s.status(`/element/${item}`)).toBe(200)
+      }, 60_000)
+
     if (start === hosted)
       test('is refused where a command has it for a site’s folder alone', async () => {
         const { s } = way
@@ -268,6 +326,7 @@ for (const [where, start] of [
           expect(done.err).toContain('--workspace is for this site')
         }
       })
+    last()
   })
 
 describe('--workspace on the commands that write the site’s files', () => {

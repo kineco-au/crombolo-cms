@@ -237,8 +237,8 @@ describe('content commands in a named workspace', () => {
     const off = cli([...update, ...IN], { CROMBOLO_WORKSPACES: 'false' })
     expect(off.code).toBe(ERROR_KINDS.refused.exitCode)
     expect(off.out + off.err).toContain('workspaces turned off')
-    // Story 684: Library items change in a workspace; showing and copying one are Main's.
-    refused(['content', 'show', 'library:/Footer', ...IN], 'usage', 'shown and copied in Main only')
+    // Story 684: Library items change in a workspace; showing one is Main's.
+    refused(['content', 'show', 'library:/Footer', ...IN], 'usage', 'shown in Main only')
     refused(['content', 'show', '/Home', '--references', ...IN], 'usage', 'what the site holds')
     refused(['content', 'publish', '/Home', '--for-approval', ...IN], 'usage', 'is retired')
   }, 120_000)
