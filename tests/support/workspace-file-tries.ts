@@ -833,9 +833,11 @@ const SETTINGS: Try[] = [
       )
       const key = await s.item('media', origin, t.here)
       const at = `${API}/media-access/${key}`
-      const rule = { publicRead: false, groups: [{ name: 'Staff', read: true, write: false }] }
+      const group = s.fresh('Staff')
+      await s.ok('POST', '/member-group', { name: group })
+      const rule = { publicRead: false, groups: [{ name: group, read: true, write: false }] }
       const says = async (workspace?: string) =>
-        JSON.stringify(await s.read(at, workspace)).includes('Staff')
+        JSON.stringify((await s.read<{ own: unknown }>(at, workspace)).own).includes(group)
       expect(await says(t.here)).toBe(false)
       await t.quiet(() => s.ok('PUT', at, { rule }, t.here))
       expect(await says(t.here)).toBe(true)

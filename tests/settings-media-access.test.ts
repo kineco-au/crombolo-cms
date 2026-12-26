@@ -95,6 +95,8 @@ async function site(extra: Record<string, unknown> = {}) {
         if (item.path === SETTINGS_MEDIA_ACCESS_FILE) found.push(item)
     return found
   }
+  for (const name of ['Staff', 'Editors'])
+    expect((await h.post(`${V1}/member-group`, { name })).status).toBe(201)
   const access = new MediaAccessRepository(h.server.db)
   return { h, send, folder, opened, held, recorded, access }
 }

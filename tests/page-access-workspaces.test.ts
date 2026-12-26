@@ -93,6 +93,7 @@ async function site() {
   const group = async (name: string) => {
     const made = await send('POST', `${V1}/member-group`, { name })
     expect(made.status).toBe(201)
+    return made.headers.get('umb-generated-resource') as string
   }
   const opened = async (name: string) => {
     const response = await send('POST', WORKSPACES, { name })
@@ -121,7 +122,7 @@ async function site() {
     send('POST', `${WORKSPACES}/${workspace}/publish`, { accept })
   const visit = (url: string, cookie?: string) =>
     h.server.fetch(new Request(url, { headers: cookie ? { cookie } : {}, redirect: 'manual' }))
-  return { h, send, page, opened, home, login, denied, rule, groupsOn, merge, visit }
+  return { h, send, page, group, opened, home, login, denied, rule, groupsOn, merge, visit }
 }
 
 describe(`who may see a page, in a workspace (${dialectUnderTest}, story 460)`, () => {
@@ -251,7 +252,9 @@ describe(`who may see a page, in a workspace (${dialectUnderTest}, story 460)`, 
   test('a rule naming a group the site lacks merges, and the merge view says so', async () => {
     const s = await site()
     const work = await s.opened('Platinum')
+    const platinum = await s.group('Platinum')
     await s.send('POST', `${V1}/document/${s.home}/public-access`, s.rule(['Platinum']), work)
+    expect((await s.h.del(`${V1}/member-group/${platinum}`)).status).toBe(200)
     const preview = (await (await s.send('GET', `${WORKSPACES}/${work}/publish`)).json()) as {
       notes?: Array<{ key: string; group: string }>
     }

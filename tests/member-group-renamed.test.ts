@@ -106,6 +106,7 @@ describe(`a renamed member group (${dialectUnderTest}, story 850)`, () => {
       variants: [{ culture: null, segment: null, name: 'Private' }],
     })
     const folder = made.headers.get('umb-generated-resource') as string
+    const readers = await s.group('readers')
     const set = await s.send('PUT', `${BACKOFFICE}/crombolo/api/media-access/${folder}`, {
       rule: {
         publicRead: false,
@@ -119,6 +120,7 @@ describe(`a renamed member group (${dialectUnderTest}, story 850)`, () => {
       },
     })
     expect(set.status, await set.clone().text()).toBe(200)
+    expect((await s.h.del(`${V1}/member-group/${readers}`)).status).toBe(200)
     const listed = async () => {
       const files = new SiteFileRepository(db)
       const hash = (await files.list()).get(SETTINGS_MEDIA_ACCESS_FILE) as string

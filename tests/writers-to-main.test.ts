@@ -7,7 +7,12 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { SYSTEM_CONTENT_TYPE_KEYS, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
-import { ContentTypeRepository, WorkspaceFileRepository, WorkspaceRepository } from '@crombolo/data'
+import {
+  ContentTypeRepository,
+  SYSTEM_MEMBER_TYPE,
+  WorkspaceFileRepository,
+  WorkspaceRepository,
+} from '@crombolo/data'
 import { sharedDictionaryLines } from '../packages/server/src/adapters/workspace-dictionary.ts'
 import { databaseFileText } from '../packages/server/src/database-files.ts'
 import { MANAGEMENT_WRITES } from '../packages/server/src/locked-writes.ts'
@@ -255,6 +260,18 @@ async function held() {
   })
   const audio = await typed('media-type', 'Podcast', { allowedMediaTypes: [], compositions: [] })
   const person = await typed('member-type', 'Patron', { compositions: [] })
+  // Whom a page's rule names.
+  for (const username of ['a@example.com', 'b@example.com', 'c@example.com'])
+    await made('member', {
+      memberType: { id: SYSTEM_MEMBER_TYPE.key },
+      email: username,
+      username,
+      password: 'correct-horse-battery',
+      isApproved: true,
+      groups: [],
+      values: [],
+      variants: variant(username),
+    })
   const folderOf = (area: string) => made(`${area}/folder`, { name: 'Kept', parent: null })
   const typeFolder = await folderOf('document-type')
   const dataFolder = await folderOf('data-type')

@@ -602,6 +602,36 @@ describe(`members held by another site (${dialectUnderTest})`, () => {
     expect((await rules.byNodeKey(home))?.memberGroupNames).toEqual(['Premium'])
   }, 30_000)
 
+  test('a rule for a group or member that site has not got is refused by name; one added there a moment ago is found (914)', async () => {
+    const s = await sites()
+    await s.made(await s.holding.post(`${V1}/member-group`, { name: 'Gold' }))
+    const home = await ruledPage(s, 'Home', ['Gold'])
+    const rules = new PublicAccessRepository(s.content.server.db)
+    const named = (memberGroupNames: string[], memberUserNames: string[] = []) =>
+      s.content.put(`${V1}/document/${home}/public-access`, {
+        memberUserNames,
+        memberGroupNames,
+        loginDocument: { id: home },
+        errorDocument: { id: home },
+      })
+    for (const [answer, name] of [
+      [await named(['Gold', 'Silver']), 'member group "Silver"'],
+      [await named([], ['ada']), 'member "ada"'],
+    ] as const) {
+      expect(answer.status).toBe(400)
+      expect(await answer.json()).toMatchObject({ detail: `There is no ${name}.` })
+    }
+    expect((await rules.byNodeKey(home))?.memberGroupNames).toEqual(['Gold'])
+
+    await s.made(await s.holding.post(`${V1}/member-group`, { name: 'Silver' }))
+    expect((await named(['silver'])).status).toBe(200)
+    expect((await rules.byNodeKey(home))?.memberGroupNames).toEqual(['Silver'])
+
+    s.front.mode = 'fail'
+    expect((await named(['Bronze'])).status).toBe(503)
+    expect((await rules.byNodeKey(home))?.memberGroupNames).toEqual(['Silver'])
+  }, 30_000)
+
   test('groups renamed at the live site itself are followed here once they are next listed (850)', async () => {
     const s = await sites({ workspaces: true })
     const gold = await s.made(await s.holding.post(`${V1}/member-group`, { name: 'Gold' }))
@@ -636,7 +666,9 @@ describe(`members held by another site (${dialectUnderTest})`, () => {
     const s = await sites()
     await s.made(await s.holding.post(`${V1}/member-group`, { name: 'Gold' }))
     await ruledPage(s, 'Home', ['Gold'])
+    const silver = await s.made(await s.content.post(`${V1}/member-group`, { name: 'Silver' }))
     await ruledPage(s, 'Old', ['Silver'])
+    expect((await s.content.del(`${V1}/member-group/${silver}`)).status).toBe(200)
     const { config, db } = s.content.server
     const found = async () =>
       (
@@ -1214,7 +1246,9 @@ describe(`a check looks for a rule's groups where the members are (494, ${dialec
     const opened = await content.post(`${BACKOFFICE}/crombolo/api/workspaces`, { name: 'Platinum' })
     expect(opened.status, await opened.clone().text()).toBe(201)
     const work = ((await opened.json()) as { key: string }).key
+    const platinum = await made(await content.post(`${V1}/member-group`, { name: 'Platinum' }))
     await protectedFor(content, home, ['Platinum'], work)
+    expect((await content.del(`${V1}/member-group/${platinum}`)).status).toBe(200)
     const view = () =>
       content.json<{ notes?: Array<{ key: string; group: string; says: string }> }>(
         `${BACKOFFICE}/crombolo/api/workspaces/${work}/publish`,

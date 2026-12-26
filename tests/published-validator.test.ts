@@ -173,6 +173,7 @@ describe('a page answered from what was published', () => {
     const h = await boot(site(), { validator: 'published' })
     const home = await page(h, 'contentPage', 'Home')
     const story = await page(h, 'contentPage', 'Story', home)
+    expect((await h.post(`${V1}/member-group`, { name: 'Staff' })).status).toBe(201)
     const etag = (await visit(h, '/')).headers.get('etag') as string
     const before = await latestCheckpoint(h.server.db)
     const saved = await h.post(`${V1}/document/${story}/public-access`, {

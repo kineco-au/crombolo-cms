@@ -124,7 +124,7 @@ const who = (body: string) => /class="who">([^<]*)</.exec(body)?.[1]
 
 describe(`public access (${process.env.CROMBOLO_DB ?? 'sqlite'})`, () => {
   test('an entry is created, read back with its group resolved, changed and removed', async () => {
-    const { h, page, group } = await site()
+    const { h, page, group, member } = await site()
     const home = await page('Home')
     const login = await page('Login')
     const denied = await page('Denied')
@@ -151,6 +151,7 @@ describe(`public access (${process.env.CROMBOLO_DB ?? 'sqlite'})`, () => {
     expect(read.members).toEqual([])
     expect(read.isProtectedByAncestor).toBe(false)
 
+    const ada = await member('ada')
     // A rule may name members instead, and replacing the entry replaces its rules.
     expect(
       (
@@ -166,9 +167,12 @@ describe(`public access (${process.env.CROMBOLO_DB ?? 'sqlite'})`, () => {
       `${V1}/document/${home}/public-access`,
     )
     expect(replaced.groups).toEqual([])
-    // "ada" is not a member yet, so the name resolves to nothing — which is
-    // exactly what the rule means once a member is renamed away from it.
-    expect(replaced.members).toEqual([])
+    expect(replaced.members).toHaveLength(1)
+
+    // A member deleted since drops out of the rule as it is read.
+    expect((await h.del(`${V1}/member/${ada}`)).status).toBe(200)
+    const gone = await h.json<{ members: unknown[] }>(`${V1}/document/${home}/public-access`)
+    expect(gone.members).toEqual([])
 
     expect((await h.del(`${V1}/document/${home}/public-access`)).status).toBe(200)
     expect((await h.call(`${V1}/document/${home}/public-access`)).status).toBe(404)
@@ -246,7 +250,8 @@ describe(`public access (${process.env.CROMBOLO_DB ?? 'sqlite'})`, () => {
   })
 
   test('refuse a rule with nothing in it, a rule with both kinds, and unknown pages', async () => {
-    const { h, page } = await site()
+    const { h, page, group } = await site()
+    await group('Subscribers')
     const home = await page('Home')
     const login = await page('Login')
     const both = {
@@ -398,6 +403,7 @@ export default function Page({ model, member }) {
     const { h, page, member, get } = await site()
     const area = await page('Area')
     const login = await page('Sign in', area)
+    await member('ada')
 
     await h.post(`${V1}/document/${area}/public-access`, {
       memberUserNames: ['ada'],
@@ -405,7 +411,6 @@ export default function Page({ model, member }) {
       loginDocument: { id: login },
       errorDocument: { id: login },
     })
-    await member('ada')
 
     // Without this exception the substitution would never terminate.
     expect(heading((await get('/sign-in')).body)).toBe('Sign in')

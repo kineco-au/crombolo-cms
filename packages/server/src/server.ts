@@ -627,6 +627,7 @@ import {
   ACTING_FOR_HEADER,
   createMembersSourceApi,
   deliveryMembersOff,
+  groupNamesAt,
   memberAuthOff,
   membersSourceResponse,
   readActingFor,
@@ -2421,7 +2422,7 @@ export async function createServer(
     principal: (request) => callerOf(siteRequestAsked.getStore() ?? request),
     ...(membersSource
       ? {
-          memberGroups: async () => (await membersSource.groups()).map((g) => g.name),
+          memberGroups: (fresh?: boolean) => groupNamesAt(membersSource, fresh),
           memberName: async (key: string) =>
             (await membersSource.members.byKey(key))?.variants[0]?.name,
         }

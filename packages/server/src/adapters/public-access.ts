@@ -25,6 +25,41 @@ import {
   PublicAccessRepository,
 } from '@crombolo/data'
 
+/** The site's member groups, by name. */
+export async function groupNamesHere(db: Db): Promise<string[]> {
+  const rows = await db.q
+    .selectFrom('node')
+    .select('text')
+    .where('node_object_type', '=', ObjectTypes.MemberGroup)
+    .orderBy('text')
+    .execute()
+  return rows.flatMap((row) => (row.text ? [String(row.text)] : []))
+}
+
+/**
+ * Story 914: names as the groups have them, whatever the casing, and those that name none. A name
+ * missing from a list kept a while is looked for again in a fresh one.
+ */
+export async function namedGroups(
+  names: readonly string[],
+  all: (fresh?: boolean) => Promise<string[]>,
+): Promise<{ found: string[]; absent: string[] }> {
+  if (names.length === 0) return { found: [], absent: [] }
+  const among = async (fresh: boolean) => {
+    const byName = new Map((await all(fresh)).map((name) => [name.toLowerCase(), name]))
+    const found: string[] = []
+    const absent: string[] = []
+    for (const name of names) {
+      const held = byName.get(name.trim().toLowerCase())
+      if (held) found.push(held)
+      else absent.push(name.trim())
+    }
+    return { found, absent }
+  }
+  const kept = await among(false)
+  return kept.absent.length > 0 ? among(true) : kept
+}
+
 export interface PublicAccessOptions {
   nodeId?: string
   /** Story 460: the workspace the request is in, whose rules it reads. */
@@ -34,6 +69,10 @@ export interface PublicAccessOptions {
   named?: {
     groups(names: readonly string[]): Promise<MemberGroupItem[]>
     members(usernames: readonly string[]): Promise<MemberItem[]>
+    /** Every group's name; `fresh` asks the other site again. */
+    groupNames(fresh?: boolean): Promise<string[]>
+    /** A member's login as they have it, whatever the casing. */
+    login(username: string): Promise<string | undefined>
   }
 }
 
@@ -84,6 +123,16 @@ export function createPublicAccessPort(
     return found
   }
 
+  const loginHere = async (username: string): Promise<string | undefined> => {
+    const rows = await db.q
+      .selectFrom('member')
+      .select('login_name')
+      .where((eb) => eb(eb.fn('lower', ['login_name']), '=', username.toLowerCase()))
+      .execute()
+    const logins = rows.map((row) => String(row.login_name))
+    return logins.find((login) => login === username) ?? logins[0]
+  }
+
   const membersNamed = async (usernames: readonly string[]): Promise<MemberItem[]> => {
     const found: MemberItem[] = []
     for (const username of usernames) {
@@ -123,6 +172,25 @@ export function createPublicAccessPort(
         : await access.byNodeKey(documentKey, workspace)
       if (!found) return { status: 'entry-not-found' }
       return { status: 'ok', entry: await toResponse(found, documentKey) }
+    },
+
+    async named({ memberGroupNames, memberUserNames }) {
+      const groups = await namedGroups(
+        memberGroupNames,
+        options.named?.groupNames ?? (() => groupNamesHere(db)),
+      )
+      const found = { groups: new Set(groups.found), members: new Set<string>() }
+      const absent = { groups: groups.absent, members: [] as string[] }
+      for (const username of memberUserNames) {
+        const login = await (options.named?.login ?? loginHere)(username.trim())
+        if (login) found.members.add(login)
+        else absent.members.push(username.trim())
+      }
+      return {
+        memberGroupNames: [...found.groups],
+        memberUserNames: [...found.members],
+        absent,
+      }
     },
 
     async save(documentKey, input: PublicAccessInput): Promise<PublicAccessStatus> {

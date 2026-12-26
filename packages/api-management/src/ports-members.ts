@@ -103,6 +103,12 @@ export interface PublicAccessPort {
     documentKey: string,
     includeAncestors: boolean,
   ): Promise<{ status: PublicAccessStatus; entry?: PublicAccessResponse }>
+  /** Story 914: the names a rule gives as the groups and members have them, and those that name none. */
+  named(input: Pick<PublicAccessInput, 'memberGroupNames' | 'memberUserNames'>): Promise<{
+    memberGroupNames: string[]
+    memberUserNames: string[]
+    absent: { groups: string[]; members: string[] }
+  }>
   save(documentKey: string, input: PublicAccessInput): Promise<PublicAccessStatus>
   remove(documentKey: string): Promise<PublicAccessStatus>
 }

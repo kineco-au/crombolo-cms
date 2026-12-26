@@ -44,6 +44,7 @@ import {
   type RuleBody,
   saveMediaAccess,
 } from './media-library.ts'
+import { membersSourceResponse } from './members-remote.ts'
 import { any, type Gate, routeTable } from './route-table.ts'
 import { inSettingsPlace, type SettingsScope } from './settings-edits.ts'
 import { currentWorkspace } from './workspaces.ts'
@@ -63,7 +64,7 @@ export interface MediaAccessDeps {
   /** The folders wired bundles declare (story 198), by bundle name and node path. */
   bundleFolders?(): ReadonlyArray<{ bundle: string; nodePath: string }>
   /** Story 444: member groups and names from the site that holds the members. */
-  memberGroups?(): Promise<string[]>
+  memberGroups?(fresh?: boolean): Promise<string[]>
   memberName?(key: string): Promise<string | undefined>
   /** Story 543: asked before each write; refuses a content write on a locked site. */
   gate?: Gate
@@ -269,7 +270,14 @@ export function createMediaAccess(deps: MediaAccessDeps) {
         if (typeof parsed === 'string') return Response.json({ reason: parsed }, { status: 400 })
         rule = parsed
       }
-      const refused = await saveMediaAccess(context, key, { rule, item }, principal.id)
+      let refused: string | undefined
+      try {
+        refused = await saveMediaAccess(context, key, { rule, item }, principal.id)
+      } catch (error) {
+        const unanswered = membersSourceResponse(error)
+        if (unanswered) return unanswered
+        throw error
+      }
       if (refused) return Response.json({ reason: refused }, { status: 400 })
     }
     return Response.json(await describe(normaliseUuid(key)))

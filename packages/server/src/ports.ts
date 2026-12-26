@@ -143,6 +143,7 @@ import { MediaFileStore } from './media-files.ts'
 import {
   createRemoteMemberGroupPort,
   createRemoteMemberPort,
+  groupNamesAt,
   type MembersSource,
   rulesFollowRenames,
 } from './members-remote.ts'
@@ -1128,6 +1129,8 @@ function remoteNames(source: MembersSource) {
       }
       return source.members.items(keys)
     },
+    groupNames: (fresh?: boolean) => groupNamesAt(source, fresh),
+    login: async (username: string) => (await source.members.byUsername(username))?.username,
   }
 }
 

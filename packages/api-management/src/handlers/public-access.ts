@@ -10,7 +10,7 @@ import type { DocumentOperations } from '@crombolo/content'
 import { userActor } from '@crombolo/content/rules'
 import { coveredProblem, notFound, problemDetails, problemResponse } from '@crombolo/core'
 import type { PublicAccessPort, PublicAccessStatus } from '../ports-members.ts'
-import { publicAccessRuleBreak } from '../public-access-rules.ts'
+import { absentFromRule, publicAccessRuleBreak } from '../public-access-rules.ts'
 import type { ManagementApiRouter, RequestContext } from '../router.ts'
 import { readBody } from './document.ts'
 
@@ -125,11 +125,16 @@ export function registerPublicAccessHandlers(
           }),
         )
     }
+    const { absent, ...found } = await port.named({ memberGroupNames, memberUserNames })
+    const missing = absentFromRule(absent)
+    if (missing)
+      return problemResponse(
+        problemDetails({ title: 'Could not change public access', detail: missing, status: 400 }),
+      )
     const input = {
       loginDocumentKey: login as string,
       errorDocumentKey: error as string,
-      memberGroupNames,
-      memberUserNames,
+      ...found,
     }
     const status = operations
       ? await operations.setPublicAccess(actorOf(ctx), ctx.params.id as string, input, change)

@@ -834,6 +834,12 @@ export function rulesFollowRenames(db: Db, onChange?: () => void): GroupRenames 
   }
 }
 
+/** The other site's member groups by name, kept for a minute unless `fresh`. */
+export async function groupNamesAt(source: MembersSource, fresh = false): Promise<string[]> {
+  if (fresh) source.forgetGroups()
+  return (await source.groups()).map((g) => g.name)
+}
+
 const GROUPS_FOR_MS = 60_000
 /**
  * Story 461: `/health`'s `members` entry. `degraded` while the other site isn't

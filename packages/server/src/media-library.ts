@@ -7,7 +7,7 @@
  * allow, as in the back office. Writes go through the media operations.
  */
 import type { Principal } from '@crombolo/api-management/domain'
-import { hasSection } from '@crombolo/api-management/domain'
+import { absentFromRule, hasSection } from '@crombolo/api-management/domain'
 import {
   formFor,
   inheritedForm,
@@ -51,6 +51,7 @@ import {
   type MediaAccessMember,
   MediaAccessRepository,
   MemberRepository,
+  mediaGroupsRenamed,
   NodeRepository,
   type NodeRow,
   nodePlaces,
@@ -61,6 +62,7 @@ import {
   type WorkspaceScope,
 } from '@crombolo/data'
 import { createMediaPort } from './adapters/media.ts'
+import { groupNamesHere, namedGroups } from './adapters/public-access.ts'
 import { opensEverything, reachOf, resolveWithin } from './content-commands/reach.ts'
 import { type KeyedItem, readKeyedLines, writeKeyedLines } from './keyed-lines.ts'
 import type { MediaFileStore } from './media-files.ts'
@@ -870,7 +872,7 @@ export interface MediaAccessContext {
   /** This server's name, on the cache instruction an item's change appends. */
   nodeId?: string
   /** Story 444: the member groups by name, and a creator's name, when another site holds the members. */
-  memberGroups?(): Promise<string[]>
+  memberGroups?(fresh?: boolean): Promise<string[]>
   memberName?(key: string): Promise<string | undefined>
 }
 
@@ -896,17 +898,6 @@ const ruleBody = (entry: MediaAccessEntry): RuleBody => ({
   memberTypes: entry.memberTypes,
   memberMaxBytes: entry.memberMaxBytes,
 })
-
-/** The site's member groups, by name. */
-export async function memberGroupNames(db: Db): Promise<string[]> {
-  const rows = await db.q
-    .selectFrom('node')
-    .select('text')
-    .where('node_object_type', '=', ObjectTypes.MemberGroup)
-    .orderBy('text')
-    .execute()
-  return rows.flatMap((row) => (row.text ? [String(row.text)] : []))
-}
 
 /** The bundles that use a folder: those declaring it, or one below it. Sorted, each once. */
 export const bundlesUsing = (context: MediaAccessContext, id: number): string[] =>
@@ -973,7 +964,7 @@ export async function describeMediaAccess(context: MediaAccessContext, key: stri
     protected: node.trashed || isProtectedMedia(item, effective ? ruleOf(effective) : undefined),
     memberGroups: context.memberGroups
       ? await context.memberGroups().catch(() => [])
-      : await memberGroupNames(db),
+      : await groupNamesHere(db),
     memberFileTypes: MEMBER_FILE_TYPES.map((type) => ({ id: type.id, label: type.label })),
     usedBy: bundlesUsing(context, node.id),
   }
@@ -1002,6 +993,57 @@ export async function mediaAccessRefusal(
  * edit. The refusal's words, or undefined once saved.
  */
 export async function saveMediaAccess(
+  context: MediaAccessContext,
+  key: string,
+  asked: {
+    rule?: RuleBody | null
+    item?: { readPolicy: MediaPolicy; writePolicy: MediaPolicy }
+  },
+  by?: string,
+): Promise<string | undefined> {
+  const rule = asked.rule && (await ruleNamed(context, key, asked.rule))
+  if (typeof rule === 'string') return rule
+  return saveNamed(context, key, { ...asked, rule }, by)
+}
+
+/**
+ * Story 914: a rule with its groups as they are named; the words where a group or member it names
+ * doesn't exist. One deleted since the rule here, or above, named it is kept: it lets nobody in.
+ */
+async function ruleNamed(
+  context: MediaAccessContext,
+  key: string,
+  rule: RuleBody,
+): Promise<RuleBody | string> {
+  const { db } = context
+  const state = await describeMediaAccess(context, key)
+  const held = [state?.own, state?.inherited].flatMap((one) => one ?? [])
+  const heldGroups = new Set(held.flatMap((one) => one.groups.map((g) => g.name)))
+  const heldMembers = new Set(held.flatMap((one) => (one.members ?? []).map((m) => m.key)))
+  const { found, absent } = await namedGroups(
+    rule.groups.map((g) => g.name).filter((name) => !heldGroups.has(name)),
+    context.memberGroups ?? (() => groupNamesHere(db)),
+  )
+  const members: string[] = []
+  for (const { key: member } of rule.members ?? []) {
+    if (heldMembers.has(member)) continue
+    const there = context.memberName
+      ? (await context.memberName(member)) !== undefined
+      : (await new MemberRepository(db).byKey(member)) !== undefined
+    if (!there) members.push(member)
+  }
+  const missing = absentFromRule({ groups: absent, members })
+  if (missing) return missing
+  const called = new Map(found.map((name) => [name.toLowerCase(), name]))
+  return {
+    ...rule,
+    groups: mediaGroupsRenamed(rule.groups, (name) =>
+      heldGroups.has(name) ? name : (called.get(name.toLowerCase()) ?? name),
+    ),
+  }
+}
+
+async function saveNamed(
   context: MediaAccessContext,
   key: string,
   body: {
