@@ -6,6 +6,18 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **What is written in a language the site lacks is refused (897).** A page, Library item or blueprint saved with a language the
+  site doesn't have was answered as saved, and what was written in that language was gone. That happened most in a workspace that adds a
+  language, which Main has only once the workspace is published. Such a save is now refused, naming the language, and nothing of
+  it is saved: in the back office, by `crombolo`, here and with `--profile`, through an agent, from a site's own code and through the
+  Management API. For a language the workspace added, it says that you can write in it once the workspace is published. Media
+  was refused already, and now says the same. In a workspace, the back office offers only the languages you can write
+  in; the Languages screen and the dictionary still show the new one. An empty version in a language the site lacks is left out, and
+  the rest is saved, for media too. No migration. `docs/workspaces.md`, "Languages, the dictionary, blueprints and forms".
+
+  *Upgrading:* a script that sends a language the site lacks to the Management API now gets a 400, where it got a 200 or 201 and lost
+  the text. Add the language to the site first, or publish the workspace that adds it.
+
 - **An extension is installed at a version this site can run (871).** With no version asked for, or a range, the newest stable
   version made for the site's own Crombolo is installed or upgraded to: in the Marketplace, by `crombolo extension install` and
   `upgrade`, and through a site's host. The latest was taken before, whatever it needed. The version, what it asks for and what it

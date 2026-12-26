@@ -660,6 +660,12 @@ approved publish is made as its sender, so *by* is its last approver.
     carry that file, as its hostnames are each site's own.
   - Undoing it writes the files back, so the language returns with nothing in it and its hostnames do not. The undo says so first
     (`notBack`, `language`).
+- **Nothing is written in a language only the workspace has**, until the publish (story `897`): a page's
+  values are kept against a language of Main's. A save with a name or a value in one is refused, saying so, as one in a
+  language nobody has is, and nothing of it is saved; an empty version in one is left out. `DocumentRepository` checks every
+  create and update of a page, a Library item, a blueprint and media, so every way in is covered. In the workspace the back
+  office leaves the language out of the picker and the editors (`app-languages.js`); the Languages screen and the dictionary
+  have it. Writing in it before the publish is story `898`.
 - **The dictionary** is a file of the workspace's own, `content/dictionary.jsonl`: one
   item per line, with its key, parent and translations, in name order. Until the
   workspace first changes it, it reads Main's rows. It merges three ways by item,
