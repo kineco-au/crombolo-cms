@@ -237,6 +237,42 @@ within it only the properties that say so too; every other has one value for all
 `packages/core/src/media-languages.ts` answers an item as one language has it, for everything that
 shows media, and `media-save.ts` decides what a save writes.
 
+## Deleting a language
+
+Story `839`. A language in use is deleted with all it holds, for good, once an administrator has been shown what goes. The
+Languages screen and `crombolo languages remove` ask; the Management API's own `DELETE language/{iso}` asks nobody, so it
+refuses one in use, whoever calls it (story `838`). One nothing uses is deleted as before.
+
+`languageHoldings` (`language-use.ts`) counts it: Main, earlier versions, the recycle bin and open workspaces, and what is
+kept in it for a type or a property that no longer varies. With the counts comes `seen`, which stands for all of them and for
+the newest value and name. The delete takes the counts again under its locks, and does nothing where `seen` differs: it
+answers with the new ones. A file is counted, and deleted, only where no value of another language, version or workspace
+names it.
+
+`dropLanguage` (`language-removal.ts`) deletes it in one transaction, under the Schema, MediaTree and ContentTree locks and
+with the language's row locked, so nothing is saved in it meanwhile:
+
+- its values, names, versions' names, schedules, host names, dictionary words, comments and user groups' rows;
+- its text inside a block a value shares between languages;
+- what unsent workspaces keep in it: their items, staged changes, schedules and dictionary;
+- the search index's rows for it, and the redirects kept by themselves as its pages moved;
+- translations still out, which are cancelled, and page approvals waiting on it alone, which are withdrawn.
+
+What was live in it alone is unpublished, and stays, with no language until it is given one. Files leave the store after the
+transaction commits; one that can't be removed is logged. Every server drops its caches. Last, `languages.ts`, `domains.ts`
+and the user groups' files are written without it, each recorded as a change.
+
+**What stops it.** The default language, and one another falls back to. A workspace waiting for approval, approved or
+scheduled that holds anything in it: what was approved is published as it was, so its rows are never changed, even where
+only another language of the same page was edited. Its dictionary holds the language only where it changed that language's
+words.
+
+**What stays.** Synonyms, redirects a person wrote, form entries, what visitors searched for, the audit log and the history of
+changes: none of it does anything without the language.
+
+A site whose files can't be written keeps the language in them, and its next deploy adds it back, empty: take it out of the
+files too. The same goes for content kept in files (`content/`) that names it.
+
 ## Only a node at the current schema state may write
 
 Every write transaction reads the latest `current` row of `schema_state` —

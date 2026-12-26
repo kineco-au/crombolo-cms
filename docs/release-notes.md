@@ -12,6 +12,18 @@ point at `docs/stories/`.
   *Languages*; with two languages side by side, each side names its own. A field shared by every language always says
   *All languages*, not only under the pointer. In a type's design, each property that varies says *Varies by language*. An
   item with no name in the language ends its breadcrumb with its default language's name, in brackets. No migration.
+- **A language in use can be deleted with what it holds (839).** An administrator who deletes one is shown how many pages,
+  Library items, media items and files, dictionary words, host names and schedules go with it, which pages are live in no
+  other language and so are taken down, and which user groups are left with no language. *Delete* takes all of it for good,
+  earlier versions, the recycle bin and open workspaces included, and leaves every other language as it was. It is refused
+  while a workspace waiting for approval, approved or scheduled holds changes in it, naming them, and shown again where
+  something was added meanwhile. What a type that no longer varies still keeps in the language now counts as using it.
+  `crombolo languages remove` does the same with `--accept deleted`, here and with `--profile`; `--dry-run` and `-o json`
+  say what would go. Without it, one in use now ends with the exit code for something to confirm (7) instead of refused (8).
+  No migration. `docs/data-model.md`, "Deleting a language".
+
+  *Upgrading:* delete a language only once every server is on this release. On a site whose files can't be written, take it
+  out of `schema/languages.ts` too, or the next deploy adds it back, empty.
 
 ### Security
 
