@@ -888,6 +888,10 @@ Migration 173 (story `855`) does the same for `data` and `Crombolo.Data.Sensitiv
 `Crombolo.Tables.Personal`. A site's definitions keep their version: a group is also hashed by those names alone
 (`hashBeforeTables`), as 0.111 to 0.113 took it.
 
+Story `854` took areas away with no step at all: `types`, `approvals`, and `form-entries:manage` held without
+`form-entries:sensitive` stay stored for the release before, and are dropped as they are read (`droppedArea`,
+`withoutLoneReview`). `docs/permissions.md`, "Names from before 0.105".
+
 What one site asks of another over the remote protocol is in `docs/remote-protocol.md`, "Names
 from before 0.111".
 

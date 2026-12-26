@@ -144,7 +144,7 @@ Main's store, applying `onChange` (story `689`, `docs/content-transfer.md`, "Rep
 - **Settings to read, Code as well to change** (`mayChangeWorkflows` in `approvals-api.ts`;
   the area `workflow` in `CHANGE_NEEDS`). Without Code the card is read only and says *You
   don't have permissions to edit this page*; where the code is locked, or the site's files are
-  not writable, it says so as before. Types and forms is no longer asked.
+  not writable, it says so as before.
 - **The routes** (`<backoffice>/crombolo/api/approvals/workflows…`) need Settings, and ignore
   the `Crombolo-Workspace` header. Saving needs Settings and Code, the code not locked and the
   site writable. A save in Main is not recorded as a person's change: a workflow is not a
@@ -944,10 +944,8 @@ typed reason, always recorded, and the approvers passed over are told.
     `{ item, mark, note?, workflow? }`, `…/approve` `{ note?, workflow?, accept? }` and
     `…/send-back` `{ note?, workflow? }`. Read by whoever decides or decided
     it, sent it, works in it, or an administrator.
-- **Who sees it** — Admin, Editors and Writers have Approvals; any group can be given it. Its
-  area is `approvals`, shown in the group editor as *Approvals* under *Inbox*, beside
-  *Form entries*. The section shows to whoever holds either or has Content, and a pill only to who
-  may open what it lists. Where a live site is named (story 547), the Inbox is on both sides: this
+- **Who sees it** — whoever has *Site*, may read form entries, or has a request that involves them, and no group is given
+  it (story 854, [permissions](permissions.md#the-inbox)). A request is listed to whoever it involves and to administrators. Where a live site is named (story 547), the Inbox is on both sides: this
   side has its own requests, entries and comments, the live side that site's form entries and
   received files (docs/forms.md, "The live site's entries, on the live side"). With no workflow set
   up, *Approvals* says so above the list, with a link to make one.

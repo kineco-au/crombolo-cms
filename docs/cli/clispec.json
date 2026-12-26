@@ -25967,6 +25967,27 @@
           }
         },
         {
+          "name": "groupsLosing",
+          "type": "array",
+          "description": "each user group the upgrade takes something from, and what (story 854)",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "group",
+                "type": "string"
+              },
+              {
+                "name": "loses",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
+        },
+        {
           "name": "schema",
           "type": "object",
           "nullable": true
@@ -26404,6 +26425,27 @@
               }
             }
           ]
+        },
+        {
+          "name": "groupsLosing",
+          "type": "array",
+          "description": "each user group the upgrade takes something from, and what (story 854)",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "group",
+                "type": "string"
+              },
+              {
+                "name": "loses",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
         },
         {
           "name": "ciWithoutGroup",

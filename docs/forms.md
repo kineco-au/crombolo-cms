@@ -1488,20 +1488,20 @@ details worth stating:
 
 ## Permissions
 
-**Built.** Making a form is Components' (Structure, and Code to save it, story 542). Its
+**Built.** Making a form is Code's (story 854). Its
 entries have three verbs, joining the existing group-permission machinery rather than
 inventing a parallel one:
 
 | Verb | Allows |
 | --- | --- |
 | `Crombolo.FormEntry.Read` | reading submissions |
-| `Crombolo.FormEntry.Manage` | approving, rejecting, deleting them |
+| `Crombolo.FormEntry.Manage` | approving, rejecting, deleting them, with `Sensitive` |
 | `Crombolo.FormEntry.Sensitive` | seeing sensitive answers, in an entry opened |
 
-The group editor shows them under **Inbox**, beside Approvals (the
-`Crombolo.Section.Approvals` grant): **Form entries** is None, Read or Review, with **See
-sensitive answers** beside it. The Inbox shows to whoever holds either, each part only to who
-may open it. `Crombolo.Form.Read` and `Crombolo.Form.Manage` (stories 025–026) are retired:
+The group editor has a **Form entries** switch on *Access*: on, the group reads them, and may be given **See sensitive
+answers** and, with that, **Approve, reject and delete** (story 854). Every route that changes an entry asks for both
+(`entryAccess`, `form-entries-api.ts`); an extension acting as itself needs `formEntries.write` alone. The Inbox shows to
+whoever may read entries ([permissions](permissions.md#the-inbox)). `Crombolo.Form.Read` and `Crombolo.Form.Manage` (stories 025–026) are retired:
 migration 119 takes them and the `forms` section from every group, and a group file naming
 them still loads, without them.
 

@@ -20,18 +20,37 @@ A group's areas are the places of the back office its people open. Each has one 
 | Media | `media` | `Umb.Section.Media` | Images, documents and other files |
 | Library | `library` | `Umb.Section.Library` | Shared pieces pages are built from: blocks, menus, promos, and blueprints |
 | Translation | `translation` | `Umb.Section.Translation` | The dictionary and the languages |
-| Types and forms | `types` | `Crombolo.Section.Types` | Content, media and member types, data types and forms |
-| Code | `code` | `Crombolo.Section.Code` | Templates, shared code, server actions, routes, middleware, stylesheets, scripts and workflows |
-| Approvals | `approvals` | `Crombolo.Section.Approvals` | Workspaces sent for approval, waiting for someone to approve them |
+| Code | `code` | `Crombolo.Section.Code` | Content, media and data types, forms, blueprints, templates, shared code, server actions, routes, middleware, stylesheets, scripts and workflows |
 | Insights | `insights` | `Crombolo.Section.Insights` | What visitors search the site for |
-| Members | `members` | `Umb.Section.Members` | The people who sign in to the site itself |
+| Members | `members` | `Umb.Section.Members` | The people who sign in to the site itself, and their member types |
 | Custom tables | `tables` | `Crombolo.Section.Tables` | Rows kept by the site's own code and its extensions, such as orders or bookings, to read only |
 | Releases | `releases` | `Crombolo.Section.Releases` | Workspaces that go live together, where workspaces are on |
 | Settings | `settings` | `Umb.Section.Settings` | Redirects, logs, webhooks, extensions and the site's other tools |
 | Users | `users` | `Umb.Section.Users` | The people who use the back office, and their groups; see "Changing how someone signs in" |
 
 `Umb.*` aliases are Umbraco's, and stay as its client knows them. The back office's own
-Components tab is opened by Types and forms and by Code, each showing its part.
+Components tab (`Crombolo.Section.Types`) is no area of its own: whoever has Code has it.
+
+### The Inbox
+
+The Inbox (`Crombolo.Section.Approvals`) is no area either (story `854`). It is shown to whoever has *Site*, may read
+form entries, or has a request for approval that involves them, whatever their group holds.
+
+A request is listed only to an administrator and to whoever it involves: someone asked to decide it, someone who
+decided it, who sent it, and who works in its workspace. That holds for the Inbox and its count, `crombolo inbox` and
+`crombolo approvals`. Who may approve is the workflow's to say (`workflows.md`). `mayRead` in `workspace-requests.ts`
+answers it, and `involves` whether there is any.
+
+### Sensitive fields of a member type
+
+*Members* opens and changes member types, while code is locked too, and never in a workspace. A field marked sensitive is
+the *Sensitive data* group's (story `854`): nobody else may change it, unmark it or take it away, delete its type, or remove
+a composition that brings it. They may move it, and change everything else.
+
+- **Every way in asks the same:** the back office and the Management API (403), a type's file, the remote protocol, a revert,
+  `crombolo types` and a CI job, which is in the groups its rule names. The check is where the type is written
+  (`packages/data/src/sensitive-fields.ts`), and before a file is (`sensitive-in-files.ts`).
+- **The site's own start is not asked:** definitions deployed with the site apply as they are.
 
 ### What Code reaches
 
@@ -68,10 +87,12 @@ permissions that match no level read back as *Custom*.
 | Pages | nothing | `pages:read` | and create, update, move, copy, sort, protected values | and publish, unpublish, roll back | and delete, restore, who may see it, hostnames, permissions |
 | Library | nothing | `library:read` | and create, update, move, copy | and publish, unpublish, roll back | and delete |
 | Media | nothing | `media:read` | *Upload and edit*: `media:update` | | |
-| Form entries | nothing | *Read*: `form-entries:read` | *Review*: and `form-entries:manage` | | |
+| Form entries | nothing | `form-entries:read` | *See sensitive answers*: and `form-entries:sensitive` | *Approve, reject and delete*: and `form-entries:manage` | |
 
-*Sensitive answers* (`form-entries:sensitive`) is a toggle beside the form entries level,
-and *See personal details* (`tables:personal`) one beside Custom tables. Pages and the Library may be
+Form entries are a switch on **Access**, with the two below it as tick boxes, the second only with the first.
+Approving, rejecting, deleting and adding entries needs their sensitive answers seen (story `854`): a group holding
+`form-entries:manage` without `form-entries:sensitive` reads them only, and is not saved so. Someone whose groups hold
+one each has both. *See personal details* (`tables:personal`) is a toggle beside Custom tables. Pages and the Library may be
 given a different level below a place, on **Exceptions**.
 
 ## Permissions
@@ -108,7 +129,7 @@ the verb a group stores, and what it allows.
 | `media:read` | `Crombolo.Media.Read` | See media |
 | `media:update` | `Crombolo.Media.Update` | Add, change, move and remove media |
 | `form-entries:read` | `Crombolo.FormEntry.Read` | Read form entries |
-| `form-entries:manage` | `Crombolo.FormEntry.Manage` | Approve, reject and delete form entries |
+| `form-entries:manage` | `Crombolo.FormEntry.Manage` | Approve, reject and delete form entries; needs `form-entries:sensitive` |
 | `form-entries:sensitive` | `Crombolo.FormEntry.Sensitive` | See the answers a form marks sensitive |
 | `tables:personal` | `Crombolo.Tables.Personal` | See personal details in custom tables: the columns the site's `anonymise` rules name |
 | `remote:pull` | `Crombolo.Remote.Pull` | Pull a site's content |
@@ -195,9 +216,9 @@ them (story `619`).
 | Before | Now |
 | --- | --- |
 | `content` (the area) | `site` |
-| `structure`, `Crombolo.Section.Structure` | `types`, `Crombolo.Section.Types` |
+| `structure`, `Crombolo.Section.Structure` | nothing since story `854`, below |
 | `components`, `Crombolo.Section.Components` | `code`, `Crombolo.Section.Code` |
-| `workflow`, `Crombolo.Section.Workflow` | `approvals`, `Crombolo.Section.Approvals` |
+| `workflow`, `Crombolo.Section.Workflow` | nothing since story `854`, below |
 | `content:read` … `content:recycle-bin-restore` | `pages:read` … `pages:recycle-bin-restore` |
 | `form-entries:view` | `form-entries:read` |
 | `remote:apply-structure`, `Crombolo.Remote.ApplyStructure`, `--may apply-structure` | `remote:apply-types`, `Crombolo.Remote.ApplyTypes`, `--may apply-types` |
@@ -212,7 +233,7 @@ them (story `619`).
   before as well, so renaming them is not a change to the definitions.
 - **A server on a release before 0.105 does not know the new names.** Beside an upgraded
   database it serves the site as before, and in its back office anyone who is not an
-  administrator is without Site and the places under it, Types and forms, Code and Approvals,
+  administrator is without Site, the places under it and Code,
   until it is upgraded too. The migration only rewrites rows, so it is not a contract and
   `crombolo upgrade` does not hold such a server.
 
@@ -229,6 +250,23 @@ Story `855` renamed Data in 0.114, read and refused the same way:
   saved again holds only the new, and in that server's back office is without Data until it is upgraded too.
 - **A site on a release before 0.114 does not know the new names,** so it refuses a change or a push carrying a group file
   that gives them. Upgrade it first, or leave the file with the names from before, which this release reads.
+
+Story `854` took two areas away in 0.114. They are read wherever a name arrives, dropped, and said; never read as another:
+
+| Before | Now |
+| --- | --- |
+| `types`, `structure`, their section aliases | Dropped. Types and forms are *Code*'s, member types *Members*' |
+| `approvals`, `workflow`, their section aliases | Dropped. A request is shown to whoever it involves |
+| `form-entries:manage` without `form-entries:sensitive` | Read as reading only |
+
+- **No group is given anything in their place.** `crombolo upgrade check` and `crombolo upgrade` name each group that loses
+  something, and what (`groupsLosing`), and so does the log of a server that upgrades itself.
+- **There is no migration.** The rows stay as they were stored, for a server on 0.113 beside this one, and are dropped as
+  they are read here. A group saved again no longer has them.
+- **A group file** naming one is read without it. `crombolo upgrade check --fix` takes it out and raises the version of the
+  definitions.
+- **An extension** whose screen or section asks for *Types and forms* is shown to those with *Code*, and one asking for
+  *Approvals* to those who see the Inbox.
 
 ## Who may publish a workspace
 
@@ -281,14 +319,14 @@ function per kind, used both ways (`mayChangeAt` and `mayChangeArea`,
 | Media | Media, `media:update`, media start place | The same |
 | Library items | Library, `library:*`, Library start folder | The same |
 | Library and blueprint folders a staged change makes | Library, `library:create`, start folder | The same, where the folder is made |
-| Blueprints | Types and forms or Library, blueprint start place | The same |
-| Types and data types | Types and forms, and Code | The same |
-| Member types | Types and forms | The same |
+| Blueprints | Code or Library, blueprint start place | The same |
+| Types and data types | Code | The same |
+| Member types | Members; a sensitive field the *Sensitive data* group too | Never in a workspace; the same in a staged change |
 | Languages | Translation | The same |
 | Dictionary | Translation | The same |
 | Templates, shared code, server actions, routes, stylesheets, scripts | Code | The same (stories 723 and 769 for a workspace's actions and routes) |
 | Middleware, and turning one off or on | Code | The same for its files; one off live may be turned on for the workspace alone, and a publish leaves it off (story 771) |
-| Forms | Types and forms, and Code | The same |
+| Forms | Code | The same |
 | Workflows | Settings and Code, in Main only (story 674) | Never in a workspace |
 | Webhooks | Settings | The same |
 | Settings: SEO, synonyms, extensions' settings, hand-made redirects | Settings | The same |

@@ -669,7 +669,7 @@ the plugin's own requests: a 401 renews the session or opens the sign-in dialog,
 request waits and is sent again. The client's calls have their own queue and are left alone.
 
 **The menu under Content (story 289)** is `content-strip.js`: the workspace switch, then Pages,
-Components (once Structure, story 522; with Code in it since 524), Media, Library and Translation, each at its address under Content
+Components (once Structure, story 522; Code's alone since 854), Media, Library and Translation, each at its address under Content
 (story 385), for whoever holds each, and nothing for someone with one. In a workspace it takes the
 workspace's colour (`stripTint`, from `colourOf`), so it shows what the workspace holds. It is a row of its own under the header, which the fork draws and a
 `backofficeEntryPoint` defines, shown wherever one of them is open;
@@ -689,6 +689,11 @@ workspace, which sends only the languages edited (`media-language-workspace.js`)
 list (`media-language-split-view.js`), its file (`media-language-file.js`), the picker on a page
 (`media-language-picker.js`) and a media type's *Languages* settings (`media-language-type.js`).
 An item missing from the language shows its default language's name in brackets.
+
+**A member type's sensitive field (story 854)** is drawn read only for whoever is outside the *Sensitive data* group.
+The client has no hook on a field in its design editor, so `sensitive-fields.js` wraps the `render` of
+`umb-content-type-design-editor-property`; which fields is `sensitive-fields-model.js`. The server refuses the change
+whatever it shows.
 
 Forms is a node in Components, below Data Types: a `menuItem` whose element is
 `definition-tree.js`, told which tree by `meta.kind`. It lists the forms by their
@@ -728,8 +733,8 @@ A page's template is its type's (story 498). The page's Info names it and, for t
 change it, offers "Edit template", which opens the type's Template tab: the fork asks
 `umbCromboloHooks.typeTemplateHref`, which `type-tabs.js` answers from the type's files.
 
-The Inbox is the `approvals` section (`workflow` before story 663), its tab after Site. It is always there for whoever holds
-it, and has no sidebar (story `632`): `inbox-view.js` is the list with its pills and filters,
+The Inbox is the section `Crombolo.Section.Approvals`, its tab after Site. It is no area a group holds (story 854): the current
+user's `allowedSections` has it for whoever `seesInbox` (`ports.ts`), as [permissions](permissions.md#the-inbox) says. It has no sidebar (story `632`): `inbox-view.js` is the list with its pills and filters,
 `inbox-item.js` the chosen item beside it, and `inbox-model.js` the address, the pills and the rows.
 The views `approvals`, `entries` and `received` in the manifest are addresses from before, which open the
 same element.
@@ -1055,7 +1060,7 @@ nothing below shows.
     fails otherwise checks the live site afresh and shows the away page above if it no
     longer answers.
 - **The Inbox on both sides** (story 547): with a live site named, `Crombolo.Section.Approvals`
-  is `both` (`LIVE_SITE_SECTIONS`), one grant, at `section/inbox` and
+  is `both` (`LIVE_SITE_SECTIONS`), at `section/inbox` and
   `live/section/inbox`. `live-site.js` registers its layout then (`approvals-section.js`):
   Umbraco's own section on this side, and the same in the live frame (`bare`) on the live
   side. The list and the chosen item read

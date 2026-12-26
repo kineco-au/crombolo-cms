@@ -74,9 +74,36 @@ point at `docs/stories/`.
   *Upgrading:* a program that reads or sets `note` on a mark goes on working. Until every server is on this release, one on
   0.113 shows a page's rejection among its comments as an ordinary thread, lets it be resolved, and does not open or close
   one as an item is marked. The two new commands need the site on this release.
+- **Types and forms, and Approvals, are no longer permissions (854).** *Code* now opens and changes types, forms and blueprints,
+  and *Members* opens and changes member types. A request for approval is shown to the people it involves, whatever their
+  group holds: who is asked to decide it, who decided it, who sent it and who works in its workspace, and to administrators.
+  So someone a workflow names always finds it in their Inbox, and nobody else sees it. *Form entries* is a switch, with *See
+  sensitive answers* below it and *Approve, reject and delete* below that. `crombolo types` and `crombolo forms` ask for
+  *Code*, and for a member type *Members*; `users groups sections` no longer lists `types` or `approvals`. No migration.
+  `docs/permissions.md`, "The Inbox" and "Names from before 0.105".
+
+  *Upgrading:* no group is given anything. `crombolo upgrade check`, before, and `crombolo upgrade` name each group that loses
+  something:
+  - A group with *Types and forms* and not *Code* no longer opens types and forms, and one without *Members* no longer opens
+    member types. Give it *Code* or *Members* only if you want its people to have all that those open: *Code* runs on the server.
+  - A group with *Approvals* sees only the requests that involve its people.
+  - A group that approves, rejects or deletes form entries without *See sensitive answers*, the built-in *Editors* among them,
+    now only reads them. Someone also in a group with sensitive answers, such as *Sensitive data*, may still do both.
+
+  A group file or an extension naming `types`, `structure`, `approvals` or `workflow` is still read, without it, and
+  `crombolo upgrade check --fix` takes them out of the group files. An extension's screen for *Types and forms* is shown to those
+  with *Code*, and one for *Approvals* to those who see the Inbox. A server still on 0.113 beside this one goes on as it was.
+  It gives a group saved here only what it holds now.
 
 ### Security
 
+- **A sensitive field of a member type is the Sensitive data group's to change (854).** Someone who could change member types
+  could unmark a sensitive field and so read what members had put in it. Only the *Sensitive data* group now changes, unmarks
+  or removes one, deletes a type that has one, or removes a composition that brings one: in the back office, through the
+  Management API, in the type's file, from the command line, on another copy and from CI. Anyone else still changes the rest.
+- **Reviewing form entries needs seeing their sensitive answers (854).** Someone who could not see them could still approve,
+  reject, delete or add entries holding them. Each is now refused, in the back office, from the command line, and on a live
+  site looked at from another copy.
 - **Looking after users no longer lets someone sign in as them (857).** Someone with *Users* who was not an administrator could
   set or reset the password of anyone but an administrator or a service account, change their e-mail address or user name, reset
   their two-factor or send their invitation again, and so sign in as a person with more access than they have: with *Code*, for
