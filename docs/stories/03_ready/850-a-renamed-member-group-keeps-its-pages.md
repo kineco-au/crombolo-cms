@@ -1,6 +1,6 @@
 # 850 — A renamed member group keeps the pages it opens
 
-**Epic:** I — Hardening · **Priority:** must · **Size:** S · **Release:** 0.114.0
+**Epic:** I — Hardening · **Priority:** must · **Size:** S · **Release:** 0.115.0
 **Depends on:** —
 
 ## Story

@@ -164,7 +164,7 @@ requests, only server-side and build-time front ends can call it.
 | `331` | An extension intercepts the paths it names | could | L | ready | 311, 327 |
 | `622` | Security tested before 1.0 | must | L | ready | 277, 581, 596, 600, 602, 621, 625, 626, 643 |
 | `779` | Servers sharing a components cache leave each other's copies alone | should | S | backlog | — |
-| `850` | A renamed member group keeps the pages it opens (0.114.0) | must | S | ready | — |
+| `850` | A renamed member group keeps the pages it opens (0.115.0) | must | S | ready | — |
 | `853` | A user group says which permissions are for trusted people only (0.114.0) | should | S | backlog | 854, 855, 856, 857 |
 | `854` | Types and forms, and Approvals, stop being permissions (0.114.0) | should | L | in progress | — |
 | `856` | Releases says who creates and schedules a release (0.114.0) | should | S | ready | — |
@@ -252,7 +252,7 @@ files kept as the committed record nobody has to open.
 | `369` | A person lets a tool skip a workflow, through their provider | could | S | on hold | 367 |
 | `831` | Content is changed on a hosted site from the command line (0.115.0) | must | XL | ready | — |
 | `852` | Search settings are changed on a hosted site (0.115.0) | should | S | ready | — |
-| `845` | Media is imported to and exported from a remote site (0.114.0) | could | M | ready | 581 |
+| `845` | Media is imported to and exported from a remote site (0.115.0) | could | M | ready | 581 |
 
 ### Epic R — Architecture and reliability
 
