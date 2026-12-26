@@ -278,8 +278,11 @@ async function placeIn(
 export interface ContentTypePortOptions extends ContentTypeRepositoryOptions {
   /** Content types by default; media types share the port. */
   kind?: ContentTypeKind
-  /** Lets "Create template" write the type's template file (story 498). */
-  templates?: TypeTemplateFiles
+  /**
+   * Lets "Create template" write the type's template file (story 498): `use` run on the site's
+   * files, or on a workspace's own.
+   */
+  templates?: <T>(use: (files: TypeTemplateFiles) => Promise<T>) => Promise<T>
   /** Whether a page type has a template. */
   hasTemplate?: (typeAlias: string) => boolean
   /** Called before a type is written in a workspace: its own types are built first (story 376). */
@@ -527,7 +530,7 @@ export function createContentTypePort(
 
       hasTemplate: options.hasTemplate,
 
-      async createTemplate(key, template, principal: Principal) {
+      async createTemplate(key, _template, principal: Principal) {
         const aggregate = await repo.byKey(key)
         if (!aggregate) {
           const failure: PortFailure = {
@@ -547,31 +550,25 @@ export function createContentTypePort(
           }
           return failure
         }
-        // Story 337: a site that keeps its templates read-only adds them in its code.
-        if (options.templates.readOnly) {
-          const failure: PortFailure = {
-            ok: false,
-            reason: `${CONTENT_FILES_READ_ONLY} Add the template to the site's code.`,
-            status: 403,
-          }
-          return failure
-        }
-        void template
-        if ((await options.templates.read(aggregate)) === undefined) {
-          const written = await options.templates.write(
-            aggregate,
-            options.templates.scaffold(aggregate),
-            principal.id,
-          )
-          if (!written.ok) {
-            const failure: PortFailure = {
+        const written = await options.templates(async (files): Promise<PortFailure | undefined> => {
+          // Story 337: a site that keeps its templates read-only adds them in its code.
+          if (files.readOnly)
+            return {
               ok: false,
-              reason: written.detail ?? 'The template could not be written.',
-              status: 400,
+              reason: `${CONTENT_FILES_READ_ONLY} Add the template to the site's code.`,
+              status: 403,
             }
-            return failure
-          }
-        }
+          if ((await files.read(aggregate)) !== undefined) return undefined
+          const done = await files.write(aggregate, files.scaffold(aggregate), principal.id)
+          return done.ok
+            ? undefined
+            : {
+                ok: false,
+                reason: done.detail ?? 'The template could not be written.',
+                status: 400,
+              }
+        })
+        if (written) return written
         return { ok: true as const, key: typeTemplateKey(aggregate.key) }
       },
 

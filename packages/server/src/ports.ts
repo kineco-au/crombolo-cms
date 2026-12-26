@@ -57,6 +57,7 @@ import {
   TagRepository,
   UserRepository,
   type Workspace,
+  type WorkspaceScope,
 } from '@crombolo/data'
 import { type PublishedCache, templatesIn } from '@crombolo/render'
 import {
@@ -100,7 +101,11 @@ import {
 import { createSearchIndexPort } from './adapters/search-index.ts'
 import { createTemplateFileStore } from './adapters/template-files.ts'
 import { createTemplateQueryPort } from './adapters/template-query.ts'
-import { createTypeTemplateFiles, createTypeTemplatePort } from './adapters/type-templates.ts'
+import {
+  createTypeTemplateFiles,
+  createTypeTemplatePort,
+  type TypeTemplateFiles,
+} from './adapters/type-templates.ts'
 import { createUserPorts, type DeclaredGroups } from './adapters/users.ts'
 import { createWebhookPort } from './adapters/webhooks.ts'
 import {
@@ -905,21 +910,10 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
         readOnly: contentFilesLocked(options.config),
       })
     const typeTemplates = templatesFor(options.config)
-    const typePort = (kind: 'document' | 'media' | 'member', workspace?: Workspace) =>
-      createContentTypePort(db, schemaFiles(options.config), {
-        nodeState: options.schema?.nodeState,
-        kind,
-        onSaved: () => (kind === 'media' ? everythingChanged() : options.cache?.invalidate()),
-        ...(kind === 'document' ? { templates: typeTemplates, hasTemplate } : {}),
-        ...(workspace ? inWorkspace(workspace) : {}),
-      })
-    deps.contentTypes = inWorkspaces(typePort('document'), (w) => typePort('document', w))
-    deps.mediaTypes = inWorkspaces(typePort('media'), (w) => typePort('media', w))
-    deps.memberTypes = inWorkspaces(typePort('member'), (w) => typePort('member', w))
-    deps.dataTypes = inWorkspaces(createDataTypePort(db, schemaFiles(options.config)), (w) =>
-      createDataTypePort(db, schemaFiles(options.config), inWorkspace(w)),
-    )
-    deps.templates = createTypeTemplatePort(options.db, typeTemplates, async (use) => {
+    /** A page type's templates where the request is: a workspace's own files, or the site's. */
+    const templatesHere = <T>(
+      use: (files: TypeTemplateFiles, workspace?: WorkspaceScope) => Promise<T>,
+    ): Promise<T> => {
       const workspace = currentWorkspace()
       return workspace
         ? inWorkspaceTypes(
@@ -931,7 +925,22 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
             async () => {},
           )
         : use(typeTemplates)
-    })
+    }
+    const typePort = (kind: 'document' | 'media' | 'member', workspace?: Workspace) =>
+      createContentTypePort(db, schemaFiles(options.config), {
+        nodeState: options.schema?.nodeState,
+        kind,
+        onSaved: () => (kind === 'media' ? everythingChanged() : options.cache?.invalidate()),
+        ...(kind === 'document' ? { templates: templatesHere, hasTemplate } : {}),
+        ...(workspace ? inWorkspace(workspace) : {}),
+      })
+    deps.contentTypes = inWorkspaces(typePort('document'), (w) => typePort('document', w))
+    deps.mediaTypes = inWorkspaces(typePort('media'), (w) => typePort('media', w))
+    deps.memberTypes = inWorkspaces(typePort('member'), (w) => typePort('member', w))
+    deps.dataTypes = inWorkspaces(createDataTypePort(db, schemaFiles(options.config)), (w) =>
+      createDataTypePort(db, schemaFiles(options.config), inWorkspace(w)),
+    )
+    deps.templates = createTypeTemplatePort(options.db, typeTemplates, templatesHere)
     deps.logViewer = createLogViewerPort(options.db, options.config)
     deps.modelsBuilder = createModelsBuilderPort(options.config)
     const ownMembers = createMemberPort(options.db, {

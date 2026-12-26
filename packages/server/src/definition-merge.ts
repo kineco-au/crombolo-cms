@@ -32,11 +32,15 @@ function readType(
   return built.value ? { def: read.definition, model: built.value as SchemaContentType } : undefined
 }
 
+/** The call a definition is made with: `pageType`, `blockType`, `composition`. */
+const calledAs = (text: string) => /^export const \w+ = (\w+)\(/m.exec(text)?.[1]
+
 /**
  * A type written in TypeScript merged as a type (story 505): the three sides read
  * against `tree`, Main's definitions now, merged as a type's model is (story 474), and
  * the result written into Main's file in place, so its comments stay. Undefined
- * where a side does not read here, which is left to the line merge.
+ * where a side does not read here, or one made it another kind (story 906), which is left to
+ * the line merge.
  */
 export function mergeTypeDefinition(
   tree: DefinitionTree,
@@ -50,6 +54,7 @@ export function mergeTypeDefinition(
   const m = readType(tree, key, mine)
   const t = readType(tree, key, theirs)
   if (!m || !t || (base !== null && !b)) return undefined
+  if (calledAs(mine) !== calledAs(theirs)) return undefined
   const merged = mergeTypeModels(b?.model, m.model, t.model, options)
   if (!('model' in merged)) return merged
   try {

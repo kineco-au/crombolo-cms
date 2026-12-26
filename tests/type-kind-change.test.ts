@@ -290,9 +290,11 @@ describe('where nothing may change, nothing is offered', () => {
     expect((await send('POST', 'landing', { to: 'blocks' })).status).toBe(403)
     expect(read('components/content-types/landing.type.ts')).toBe(LANDING)
   })
+})
 
-  test('in a workspace', async () => {
-    const { h, send } = await site({ workspaces: true })
+describe('in a workspace (story 906)', () => {
+  test('its own copy changes, and Main’s does not', async () => {
+    const { h, send, read } = await site({ workspaces: true })
     const made = await h.post(`${BACKOFFICE}/crombolo/api/workspaces`, { name: 'Sale' })
     const workspace = ((await made.json()) as { key: string }).key
     const listed = async (header?: string) =>
@@ -300,7 +302,12 @@ describe('where nothing may change, nothing is offered', () => {
         await h.call(TYPES, { headers: header ? { 'crombolo-workspace': header } : {} })
       ).json()) as { kindChangeable: boolean }
     expect((await listed()).kindChangeable).toBe(true)
-    expect((await listed(workspace)).kindChangeable).toBe(false)
-    expect((await send('POST', 'landing', { to: 'blocks' }, workspace)).status).toBe(403)
+    expect((await listed(workspace)).kindChangeable).toBe(true)
+    expect((await send('POST', 'heroBlock', { to: 'pages' }, workspace)).ok).toBe(false)
+    expect((await send('POST', 'landing', { to: 'blocks' }, workspace)).status).toBe(200)
+    const kind = async (header?: string) =>
+      ((await (await send('GET', 'landing', undefined, header)).json()) as Choices).kind
+    expect([await kind(workspace), await kind()]).toEqual(['blocks', 'pages'])
+    expect(read('components/content-types/landing.type.ts')).toBe(LANDING)
   })
 })

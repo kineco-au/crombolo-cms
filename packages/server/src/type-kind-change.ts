@@ -2,7 +2,8 @@
  * Story 510: a page type, block type or composition made another kind. What uses it as
  * what it is refuses the change, named; what it would lose is said before. Changed, its
  * file is rewritten in place and applied as a Source save is, and a template becoming a
- * composition's is kept as shared code or deleted. Nothing is changed in a workspace.
+ * composition's is kept as shared code or deleted. In a workspace it is its own copy that changes
+ * (story 906), built once it is written.
  */
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
@@ -41,7 +42,9 @@ const posix = (path: string) => path.split(sep).join('/')
 
 /** The type, its file and definition, its kind, and its template on disk. */
 async function found(options: TypeFilesOptions, key: string) {
-  const type = await new ContentTypeRepository(options.db).byKey(key)
+  const type = await new ContentTypeRepository(options.db, { workspace: options.workspace }).byKey(
+    key,
+  )
   if (!type) return undefined
   const loaded = loadSchemaDirectory(options.schemaDir, { componentsDir: options.componentsDir })
   const file = loaded.files.get(type.alias)
@@ -74,7 +77,10 @@ async function usedBy(
     loaded.set.dataTypes.find((d) => d.alias === of)?.name ??
     of
   const out: string[] = []
-  const made = await new ContentTypeRepository(options.db).contentCount(key)
+  const types = new ContentTypeRepository(options.db, { workspace: options.workspace })
+  const made = options.workspace
+    ? (await types.itemsStaying(key, new Set())).length
+    : await types.contentCount(key)
   if (made > 0 && kind !== 'compositions')
     out.push(
       kind === 'pages'
@@ -101,8 +107,7 @@ const shown = (options: TypeFilesOptions, file: string) =>
     : `schema/${posix(relative(options.schemaDir, file))}`
 
 function mayChange(options: TypeFilesOptions) {
-  if (!options.may.source || options.inWorkspace)
-    return refused(403, 'This type cannot be changed here.')
+  if (!options.may.source) return refused(403, 'This type cannot be changed here.')
   return undefined
 }
 
@@ -162,12 +167,13 @@ export async function changeKind(
   let removed: { file: string; text: string } | undefined
   const sharedAt = join(options.componentsDir, 'shared', `${at.type.alias}.tsx`)
   const goes = kind === 'compositions' ? at.template : undefined
-  await filesInTheWay(options.db, [
-    { path: shown(options, at.file), before, after: text },
-    ...(goes
-      ? [{ path: shown(options, goes), before: readFileSync(goes, 'utf8'), after: null }]
-      : []),
-  ])
+  if (!options.inWorkspace)
+    await filesInTheWay(options.db, [
+      { path: shown(options, at.file), before, after: text },
+      ...(goes
+        ? [{ path: shown(options, goes), before: readFileSync(goes, 'utf8'), after: null }]
+        : []),
+    ])
   writeFileSync(at.file, text)
   if (kind === 'compositions' && at.template) {
     if (choice === 'keep') {
@@ -198,7 +204,18 @@ export async function changeKind(
     }
     if (removed) writeFileSync(removed.file, removed.text)
   }
-  const applied = await options.apply()
+  const already = new Set(at.loaded.problems.map((p) => p.message))
+  const applied = options.inWorkspace
+    ? {
+        problems: loadSchemaDirectory(options.schemaDir, {
+          componentsDir: options.componentsDir,
+        }).problems.filter((p) => !already.has(p.message)),
+        reason: undefined,
+        get applied() {
+          return this.problems.length === 0
+        },
+      }
+    : await options.apply()
   if (!applied.applied) {
     putBack()
     return refused(
@@ -206,6 +223,7 @@ export async function changeKind(
       applied.problems[0]?.message ?? applied.reason ?? 'The site did not take this change.',
     )
   }
+  if (options.inWorkspace) return { ok: true, kind }
   await recordEdit(options.db, options.by, shown(options, at.file), before, text)
   for (const file of moved)
     await recordEdit(options.db, options.by, shown(options, file.path), file.before, file.after)
