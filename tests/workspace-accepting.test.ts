@@ -21,6 +21,7 @@ interface Loss {
   rejected: { by: { name: string }; note: string | null } | null
   mine: string | null
   was: string | null
+  undo?: { path?: string; page?: string; name: string }
 }
 interface Full {
   key: string
@@ -254,9 +255,13 @@ describe(`what a workspace takes away (${dialectUnderTest}, story 842)`, () => {
     expect((await full(s, s.people.legal, key)).toAccept[0]?.rejected).not.toBeNull()
     await s.ok(await post(s, s.admin, `${key}/withdraw`))
 
+    const before = await s.ok(await post(s, s.admin, `${key}/send`, { check: true }))
+    const [lost] = ((await before.json()) as { toAccept: Loss[] }).toAccept
+    const undo = lost?.undo
+    expect(undo).toEqual({ path: 'components/content-types/policy.type.ts', name: 'Policy' })
     await s.ok(
       await s.call(s.admin, 'DELETE', `${WORKSPACES}/${key}/changes`, {
-        path: 'components/content-types/policy.type.ts',
+        path: undo?.path,
       }),
     )
     const checked = await s.ok(await post(s, s.admin, `${key}/send`, { check: true }))

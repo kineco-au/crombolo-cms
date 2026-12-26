@@ -18,6 +18,9 @@ const SAID =
 const COUNTED = {
   id: 'property-retired:contentPage.summary',
   kind: 'property-retired',
+  title: 'Summary removed from Page',
+  loses: '3 pages lose their summary',
+  losing: { total: 3, hidden: 0 },
   says: SAID,
   pages: 3,
   livePages: 2,
