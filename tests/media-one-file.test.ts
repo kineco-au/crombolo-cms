@@ -99,17 +99,20 @@ describe(`media with one file for every language (${dialectUnderTest})`, () => {
     })
   })
 
-  test('a save that replaces or clears the file deletes the earlier one', async () => {
+  test('a save that replaces or clears the file keeps the earlier one for its version (story 846)', async () => {
     const s = await site()
     const key = await s.create('Hours', [await s.file(null, 'hours.png')])
     const first = await s.src(key)
     await s.save(key, 'Hours', [await s.file(null, 'hours.png')])
     const second = await s.src(key)
     expect(second).not.toBe(first)
-    expect([s.stored(first), s.stored(second)]).toEqual([false, true])
+    expect([s.stored(first), s.stored(second)]).toEqual([true, true])
     expect(await s.served(first)).toBe(404)
     await s.save(key, 'Hours', [])
-    expect(s.stored(second)).toBe(false)
+    expect(s.stored(second)).toBe(true)
+    expect(await s.served(second)).toBe(404)
+    await s.done(await s.h.del(`${V1}/media/${key}`))
+    expect([first, second].map((src) => s.stored(src))).toEqual([false, false])
   })
 
   test('deleting, and emptying the bin, delete the file; the bin alone does not', async () => {

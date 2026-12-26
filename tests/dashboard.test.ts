@@ -240,6 +240,7 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'workspaceView:Crombolo.WorkspaceView.Document.Analytics',
       'workspaceView:Crombolo.WorkspaceView.Document.History',
       'workspaceView:Crombolo.WorkspaceView.Element.History',
+      'workspaceView:Crombolo.WorkspaceView.Media.History',
       // Story 692: the workflows covering a page, on its Info tab.
       'workspaceInfoApp:Crombolo.WorkspaceInfoApp.Document.Workflow',
       // A new content type's kind, asked first (story 523).

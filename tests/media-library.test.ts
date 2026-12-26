@@ -263,7 +263,7 @@ describe(`the media library core (${dialectUnderTest})`, () => {
     await refused(updateMedia(w, person([s.brand]), '/Gallery/hero', { alt: 'x' }), 'forbidden')
   })
 
-  test('update: name, alternative text and focal point saved; a new file keeps the key, the old file goes', async () => {
+  test('update: name, alternative text and focal point saved; a new file keeps the key, the old file no visitor’s', async () => {
     const s = await site()
     const w = await s.writer()
     const dry = await updateMedia(
@@ -305,7 +305,8 @@ describe(`the media library core (${dialectUnderTest})`, () => {
     expect(after.file).toEndWith('dawn.png')
     expect(after).toMatchObject({ width: 8, height: 6, focal: { left: 0.1, top: 0.2 } })
     expect((await s.h.call(after.file as string)).status).toBe(200)
-    expect((await s.h.call(s.hero.src)).status).toBe(404)
+    const visitor = await s.h.server.fetch(new Request(new URL(s.hero.src, 'http://localhost')))
+    expect(visitor.status).toBe(404)
     const audit = await s.db.query<{ action: string; entity_key: string }>(
       "SELECT action, entity_key FROM audit_entry WHERE category = 'media' AND action = 'Save'",
     )

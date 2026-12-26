@@ -298,6 +298,7 @@ describe(`discovery (${dialectUnderTest})`, () => {
         // Story 355: the media library, who may see media, and a page shown.
         'media-library',
         'media-access',
+        'media-history',
         'content-show',
         // Story 546: what this site has published, for a working copy that names it its live site.
         'published-items',
