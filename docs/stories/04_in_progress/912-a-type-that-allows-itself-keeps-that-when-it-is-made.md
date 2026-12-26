@@ -20,7 +20,7 @@ To settle first: whether 2 is so for any type in a workspace, or only for one ma
 ## Acceptance criteria
 
 - [x] A test shows each first, in Main and in a workspace, for page, media and element types.
-- [x] A type made with itself among those it allows keeps it, in the back office, over the API and from the command line.
+- [ ] A type made with itself among those it allows keeps it, in the back office, over the API and from the command line.
 - [x] A type named there that does not exist is refused by its key and nothing is made, or the story says what Umbraco does and why this differs.
 - [x] An item is made, moved or copied under a parent in a workspace only where the workspace's types allow it, with the answer Main gives.
 - [x] No new command. The docs say so, with tests on SQLite and Postgres and release notes.
@@ -38,4 +38,4 @@ To settle first: whether 2 is so for any type in a workspace, or only for one ma
 - Found on the way: `types new --workspace` in a workspace whose types were not built yet left the type out of it until something else built them, so
   `content new --type` did not find it. Now the edit builds them.
 - An element type has nothing beneath it, so a list sent for one is left out, as before.
-- `tests/type-allows-itself.test.ts`, in Main and in a workspace, over the API and from the command line. The back office saves through the same API; it was not tried in a browser.
+- `tests/type-allows-itself.test.ts`, in Main and in a workspace, over the API and from the command line. The back office saves through the same API, but was not tried in a browser, so its criterion is left open.
