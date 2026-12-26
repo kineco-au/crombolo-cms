@@ -1,6 +1,6 @@
 # 837 — An import into a workspace deletes the files it names
 
-**Epic:** K — Moving content · **Priority:** should · **Size:** M · **Release:** to be decided
+**Epic:** K — Moving content · **Priority:** should · **Size:** M · **Release:** 0.114.0
 **Depends on:** —
 
 ## Story

@@ -1,6 +1,6 @@
 # 845 — Media is imported to and exported from a remote site
 
-**Epic:** Q — A site from the command line · **Priority:** could · **Size:** M · **Release:** to be decided
+**Epic:** Q — A site from the command line · **Priority:** could · **Size:** M · **Release:** 0.114.0
 **Depends on:** 581
 
 ## Story

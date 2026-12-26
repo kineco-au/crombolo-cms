@@ -170,7 +170,7 @@ crombolo languages add en-GB --default</code></pre>
 <p>The site's languages. Changes nothing.</p>
 <pre><code>crombolo languages list</code></pre>
 <h2 id="languages-remove"><code>crombolo languages remove</code></h2>
-<p>Remove a language no content is written in. Safe to run again: a second run changes nothing more.</p>
+<p>Remove a language nothing uses. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo languages remove &lt;iso&gt; [--accept &lt;accept&gt;] [--dry-run] [--no-apply]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>iso</code></td><td>The language code, such as fr-FR. Required.</td></tr><tr><td><code>--accept</code></td><td>Scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>scheduled</code>.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--no-apply</code></td><td>Change it, and leave the database as it is.</td></tr></tbody></table>
 <p>For example:</p>
@@ -476,7 +476,7 @@ crombolo languages add en-GB --default</code></pre>
 <p>The site's languages. Changes nothing.</p>
 <pre><code>crombolo languages list</code></pre>
 <h2 id="languages-remove"><code>crombolo languages remove</code></h2>
-<p>Remove a language no content is written in. Safe to run again: a second run changes nothing more.</p>
+<p>Remove a language nothing uses. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo languages remove &lt;iso&gt; [--accept &lt;accept&gt;] [--dry-run] [--no-apply]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>iso</code></td><td>The language code, such as fr-FR. Required.</td></tr><tr><td><code>--accept</code></td><td>Scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>scheduled</code>.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--no-apply</code></td><td>Change it, and leave the database as it is.</td></tr></tbody></table>
 <p>For example:</p>

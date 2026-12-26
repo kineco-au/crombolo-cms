@@ -1,6 +1,6 @@
 # 843 — `--keep-edits` replaces a workspace nobody has opened
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** S · **Release:** to be decided
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** S · **Release:** 0.114.0
 **Depends on:** 834
 
 ## Story

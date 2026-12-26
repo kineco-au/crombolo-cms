@@ -288,6 +288,24 @@ export default page(contentPage, {
     await withDb((db) => mediaOn(db).delete(key))
   })
 
+  test('a language refused while a user group is limited to it, the file unwritten (story 838)', async () => {
+    const limit = (hasAccessToAllLanguages: boolean, languages: string[]) =>
+      withDb(async (db) => {
+        const groups = new UserGroupRepository(db)
+        const editor = await groups.byAlias('editor')
+        if (!editor) throw new Error('no editor group')
+        await groups.save({ ...editor, hasAccessToAllLanguages, languages })
+      })
+    await limit(false, ['de-DE'])
+    for (const dry of [[], ['--dry-run']]) {
+      const refused = run('languages', 'remove', 'de-DE', ...dry)
+      expect(refused.code).toBe(ERROR_KINDS.refused.exitCode)
+      expect(refused.out).toContain('the user group')
+    }
+    expect(read('languages.ts')).toContain('de-DE')
+    await limit(true, [])
+  })
+
   test('a language nothing is in removed from the site and its database', async () => {
     const dry = run('languages', 'remove', 'de-DE', '--dry-run')
     expect(dry.code, dry.out).toBe(0)

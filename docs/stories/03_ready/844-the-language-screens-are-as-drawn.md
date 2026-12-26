@@ -1,6 +1,6 @@
 # 844 — The language screens are as they were drawn
 
-**Epic:** C — The backoffice, end to end · **Priority:** should · **Size:** S · **Release:** to be decided
+**Epic:** C — The backoffice, end to end · **Priority:** should · **Size:** S · **Release:** 0.114.0
 **Depends on:** 581
 
 ## Story

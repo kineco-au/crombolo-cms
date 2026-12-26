@@ -1,6 +1,6 @@
 # 840 — Undo says what it can't put back, and keeps a new page as a draft
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** M · **Release:** to be decided
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** M · **Release:** 0.114.0
 **Depends on:** 833
 
 ## Story

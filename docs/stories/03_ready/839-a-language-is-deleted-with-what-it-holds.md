@@ -1,6 +1,6 @@
 # 839 — A language is deleted with what it holds, once someone has seen what goes
 
-**Epic:** I — Hardening · **Priority:** should · **Size:** M · **Release:** to be decided
+**Epic:** I — Hardening · **Priority:** should · **Size:** M · **Release:** 0.114.0
 **Depends on:** 838
 
 ## Story
@@ -13,16 +13,14 @@ step, so that I need not clear it from each page and media item first.
 Story `838` refuses a language that anything uses, and a site with years of pages in one has no practical way to clear
 it: earlier versions count too. **Decided** (2026-12-26): a dialog says what goes, and an administrator confirms.
 
-To settle as it is planned:
+**The design** was approved on 2026-12-26. It is deleted for good, and the dialog says so. A user group limited to that
+language alone is named as left with no language, and doesn't stop the delete.
 
-- **The dialog,** drawn on a design board and approved first.
-- **Whether it can be undone.** Nothing brings media files back once they are deleted; story `846` keeps replaced ones.
-- **What happens to a user group** limited to that language alone, which would be left with none.
-- **Translations kept for a type that no longer varies,** which nothing counts today.
+To settle as it is planned: translations kept for a type that no longer varies, which nothing counts today.
 
 ## Acceptance criteria
 
-- [ ] The design is approved.
+- [x] The design is approved.
 - [ ] Deleting a language in use says how many pages, how many of them live, Library items, media items and files,
       dictionary words, host names, schedules and user groups are affected, and asks. Only an administrator may go on.
 - [ ] Confirmed, all of it goes in one transaction, files after it, and every other language is untouched.

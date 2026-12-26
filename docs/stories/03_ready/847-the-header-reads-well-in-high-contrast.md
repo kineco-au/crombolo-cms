@@ -1,6 +1,6 @@
 # 847 — The header reads well in High contrast
 
-**Epic:** C — The backoffice, end to end · **Priority:** should · **Size:** S · **Release:** to be decided
+**Epic:** C — The backoffice, end to end · **Priority:** should · **Size:** S · **Release:** 0.114.0
 **Depends on:** —
 
 ## Story

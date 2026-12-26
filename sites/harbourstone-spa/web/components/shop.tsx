@@ -1,5 +1,6 @@
 import type { ApiMoney, ApiProduct } from '@crombolo/delivery-client'
 import { type FormEvent, useState } from 'react'
+import { mediaUrl } from '@/lib/address'
 import { addToCart } from '@/lib/cart'
 import { AppLink } from './app-link'
 
@@ -83,7 +84,11 @@ export function ProductCard({ product, href }: { product: ApiProduct; href?: str
     <li className="flex flex-col border border-line bg-card">
       {image ? (
         // biome-ignore lint/performance/noImgElement: the shop's own pictures, from wherever it keeps them
-        <img className="aspect-square w-full object-cover" src={image.url} alt={image.alt ?? ''} />
+        <img
+          className="aspect-square w-full object-cover"
+          src={mediaUrl(image.url)}
+          alt={image.alt ?? ''}
+        />
       ) : null}
       <div className="p-5">
         <h3 className="heading-display text-2xl leading-tight">

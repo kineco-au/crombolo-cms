@@ -1,6 +1,6 @@
 {
   "name": "@crombolo/shopify",
-  "version": "0.113.0",
+  "version": "0.113.1",
   "description": "Shopify for Crombolo: a commerce connector over the Storefront and Admin APIs, for products, collections, the cart and webhooks.",
   "license": "Apache-2.0",
   "author": "Crombolo",

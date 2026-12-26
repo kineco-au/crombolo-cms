@@ -5,6 +5,7 @@ import { fromDbBool } from '../dialect.ts'
 import { Locks } from '../locks.ts'
 import { queuePagesForSearch } from '../search.ts'
 import { searchesOutsideDatabase } from '../search-providers.ts'
+import { languageUse, languageUseWords } from './language-use.ts'
 import { filesNotNeeded, forgetFiles } from './media-access.ts'
 import { dropMediaLanguage } from './media-language-removal.ts'
 
@@ -66,19 +67,31 @@ export class LanguageRepository {
     return (await this.byIso(language.isoCode)) as LanguageModel
   }
 
+  /** Why one may not be deleted, said by what uses it; undefined where nothing does. */
+  async usedBy(isoCode: string): Promise<string | undefined> {
+    const language = await this.byIso(isoCode)
+    if (!language) return undefined
+    const row = await this.#db.q
+      .selectFrom('language')
+      .select('id')
+      .where('iso_code', '=', language.isoCode)
+      .executeTakeFirstOrThrow()
+    return languageUseWords(language.cultureName, await languageUse(this.#db, Number(row.id)))
+  }
+
   /** A provider outside the database keeps invariant pages in each of the site's languages (story 596). */
   async #searchedInOthers(): Promise<void> {
     if (searchesOutsideDatabase(this.#db)) await queuePagesForSearch(this.#db)
   }
 
   /**
-   * Never the default, and never one another language falls back to. What media holds in it goes
-   * with it; `files` is where its files are kept.
+   * Never the default, one another language falls back to, or one anything uses. What media kept
+   * in it, of a type that no longer varies, goes with it; `files` is where its files are.
    */
   async delete(
     isoCode: string,
     files?: { remove(src: string): Promise<void> },
-  ): Promise<'deleted' | 'default' | 'in-use' | 'not-found'> {
+  ): Promise<'deleted' | 'default' | 'in-use' | 'not-found' | { refused: string }> {
     const language = await this.byIso(isoCode)
     if (!language) return 'not-found'
     if (language.isDefault) return 'default'
@@ -90,13 +103,19 @@ export class LanguageRepository {
           .select('id')
           .where('iso_code', '=', language.isoCode)
           .executeTakeFirstOrThrow()
-        const held = await dropMediaLanguage(tx, Number(row.id))
-        await tx.q.deleteFrom('language').where('id', '=', Number(row.id)).execute()
+        const id = Number(row.id)
+        const refused = await new LanguageRepository(tx).usedBy(language.isoCode)
+        if (refused) return { refused }
+        const held = await dropMediaLanguage(tx, id)
+        // Empty translations, saved with the words they are of.
+        await tx.q.deleteFrom('dictionary_text').where('language_id', '=', id).execute()
+        await tx.q.deleteFrom('language').where('id', '=', id).execute()
         if (held.nodeIds.length > 0)
           await appendCacheInstruction(tx, { kind: 'content', payload: { types: true } })
         return held
       }),
     )
+    if ('refused' in gone) return gone
     if (files && gone.files.length > 0) {
       const unneeded = await filesNotNeeded(this.#db, gone.files, gone.nodeIds)
       for (const src of unneeded) await files.remove(src)

@@ -269,6 +269,38 @@ describe('Harbourstone sells its bottlings', () => {
     }
   })
 
+  test('story 848: on the sample shop, each product has a picture the site has, as its page does', async () => {
+    const env = { ...process.env }
+    for (const name of Object.keys(process.env))
+      if (name.startsWith('SHOPIFY_')) delete process.env[name]
+    try {
+      for (const demo of ['harbourstone', 'harbourstone-next', 'harbourstone-spa']) {
+        const made = (await import(`../sites/${demo}/shop.ts`)) as { shop: typeof shop }
+        const signal = AbortSignal.timeout(5_000)
+        const products = await made.shop().products(
+          catalogue.products.map(({ handle }) => ({ kind: 'product' as const, handle })),
+          { context: { culture: 'en-AU' }, signal },
+        )
+        expect(products).toHaveLength(catalogue.products.length)
+        for (const product of products) {
+          const url = product.images[0]?.url ?? ''
+          if (product.handle === 'harbourstone-glass') {
+            expect(url).toStartWith('data:image/svg+xml')
+            continue
+          }
+          const answer = await h.server.fetch(new Request(`${ORIGIN}${url}`))
+          expect(answer.status, `${product.handle}: ${url}`).toBe(200)
+          expect(answer.headers.get('content-type')).toBe('image/jpeg')
+          const page = join(SITE, 'content/pages/harbourstone/bottlings', `${product.handle}.ts`)
+          if (existsSync(page))
+            expect(readFileSync(page, 'utf8')).toContain(`bottleImage: '/${url.split('/').at(-1)}'`)
+        }
+      }
+    } finally {
+      Object.assign(process.env, env)
+    }
+  })
+
   test('its catalogue passes the conformance suite', async () => {
     const report = await commerceConnectorConformance({
       connector: sampleCommerce({ catalogue }),

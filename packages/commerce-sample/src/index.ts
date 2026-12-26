@@ -102,7 +102,6 @@ export const SAMPLE_VERSION = '1'
 /** The topics `subscribeWebhooks` answers. */
 export const SAMPLE_TOPICS = ['products/update', 'collections/update'] as const
 
-/** A variant as the sample keeps it: its SKU is its id. */
 /** A variant as the sample keeps it: a catalogue's (story 578). */
 export type SampleVariant = CatalogueVariant
 
@@ -578,7 +577,7 @@ export function sampleCommerce(options: SampleCommerceOptions = {}): CommerceCon
             title: variant.title,
             options: product.option ? { [product.option]: variant.title } : {},
             price,
-            image: imageOf(product.handle, product.title),
+            image: imageOf(product.handle, product.title, product.image),
           },
           cost: {
             amount: (Math.round(cost * rate * 100) / 100).toFixed(2),

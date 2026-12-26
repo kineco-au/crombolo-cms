@@ -5,16 +5,10 @@
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import {
-  ADMIN_GROUP_ALIAS,
-  ContentVariation,
-  ENVIRONMENT_VARIATION,
-  ObjectTypes,
-} from '@crombolo/core'
+import { ADMIN_GROUP_ALIAS } from '@crombolo/core'
 import {
   connect,
   type Db,
-  LanguageRepository,
   type UserGroupRecord,
   UserGroupRepository,
   UserRepository,
@@ -77,36 +71,6 @@ export async function withDatabase<T>(
   } finally {
     await db.close()
   }
-}
-
-/** How many pages have a version in a language, which removing it would delete. */
-export const pagesIn = (db: Db, iso: string) => itemsIn(db, iso, false)
-
-/** How many media items are in a language, of types that vary by language now. */
-export const mediaIn = (db: Db, iso: string) => itemsIn(db, iso, true)
-
-async function itemsIn(db: Db, iso: string, media: boolean): Promise<number> {
-  const language = await new LanguageRepository(db).byIso(iso)
-  if (!language) return 0
-  const rows = await db.q
-    .selectFrom('document_culture_variation as v')
-    .innerJoin('language as l', 'l.id', 'v.language_id')
-    .innerJoin('node as n', 'n.id', 'v.node_id')
-    .innerJoin('content as c', 'c.node_id', 'n.id')
-    .innerJoin('content_type as ct', 'ct.node_id', 'c.content_type_id')
-    .select((eb) => eb.fn.countAll().as('n'))
-    .where('n.node_object_type', media ? '=' : '<>', ObjectTypes.Media)
-    .$if(media, (q) =>
-      q
-        .where('v.name', '<>', '')
-        .where('ct.variations', 'in', [
-          ContentVariation.Culture,
-          ContentVariation.Culture | ENVIRONMENT_VARIATION,
-        ]),
-    )
-    .where('l.iso_code', '=', language.isoCode)
-    .execute()
-  return Number(rows[0]?.n ?? 0)
 }
 
 export const groupFile = (config: CromboloConfig, files: Map<string, string>, alias: string) =>

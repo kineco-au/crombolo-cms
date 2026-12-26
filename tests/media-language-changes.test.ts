@@ -194,7 +194,7 @@ describe(`media types and languages that change (${dialectUnderTest})`, () => {
     expect([en, de].map(s.stored)).toEqual([false, false])
   })
 
-  test('a language deleted takes its names, values and files, and nobody else’s', async () => {
+  test('a language media is in is not deleted, and one nothing is in goes (story 838)', async () => {
     const s = await site({ varies: true })
     const upload = await s.file(EN, 'both.png')
     const key = await s.create({ [EN]: 'Hours', [DE]: 'Zeiten', [FR]: 'Horaires' }, [
@@ -207,16 +207,28 @@ describe(`media types and languages that change (${dialectUnderTest})`, () => {
     const spring = await s.workspace()
     await s.save(key, { [DE]: 'Frühling' }, [await s.file(DE, 'spring.png')], { workspace: spring })
     const theirs = await s.src(key, DE, { workspace: spring })
-    await s.done(await s.h.del(`${V1}/language/${DE}`))
-    expect((await s.held(key)).names).toEqual({ [EN]: 'Hours', [FR]: 'Horaires' })
-    expect((await s.held(key, { workspace: spring })).names).toEqual({
-      [EN]: 'Hours',
-      [FR]: 'Horaires',
-    })
-    expect([both, de, theirs].map(s.stored)).toEqual([true, false, false])
-    await s.done(await s.h.del(`${V1}/language/${FR}`))
-    expect(s.stored(both)).toBe(true)
+    const before = await s.held(key)
+    const refused = await s.h.del(`${V1}/language/${DE}`)
+    expect(refused.status).toBe(409)
+    expect(((await refused.json()) as { title: string }).title).toContain('media item')
+    expect(await s.held(key)).toEqual(before)
+    expect([both, de, theirs].map(s.stored)).toEqual([true, true, true])
+    await s.language('es-ES', 'Spanish')
+    await s.done(await s.h.del(`${V1}/language/es-ES`))
+    expect((await s.h.call(`${V1}/language/es-ES`)).status).toBe(404)
     expect(await s.served(both)).toBe(200)
+  })
+
+  test('of a type that no longer varies, what media kept in a language goes with it', async () => {
+    const s = await site({ varies: true })
+    const key = await s.create({ [EN]: 'Hours', [DE]: 'Zeiten' }, [
+      await s.file(EN, 'en.png'),
+      await s.file(DE, 'de.png'),
+    ])
+    const [en, de] = [await s.src(key, EN), await s.src(key, DE)]
+    await s.retype({ varies: false })
+    await s.done(await s.h.del(`${V1}/language/${DE}`))
+    expect([en, de].map(s.stored)).toEqual([true, false])
   })
 
   test('a language added has nothing until it is given a name', async () => {

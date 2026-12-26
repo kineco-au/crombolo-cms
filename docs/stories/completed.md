@@ -306,6 +306,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `659` | A change's media waits for the merge | should | M | done | — |
 | `663` | Every area and permission is named as it is shown | must | L | done | 650 |
 | `758` | A sensitive answer is held back from search, and once its form or field is gone | must | S | done | — |
+| `838` | A language in use is not deleted | must | S | done | 581 |
 
 ### Epic J — Forms
 
@@ -804,3 +805,4 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `580` | A site open only to its users still takes its shop's notices | should | S | done | 446, 568 |
 | `578` | Harbourstone sells from a real Shopify store | should | L | done | 576 |
 | `641` | A shop set up from the command line | should | S | done | — |
+| `848` | The demo shop shows its bottles | must | S | done | 576 |
