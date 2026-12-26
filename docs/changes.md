@@ -1039,7 +1039,20 @@ which ones it applied (story `395`), so editors there are offered only what is l
 - **The event says who made the change:** `By: "person"`, or `"tool"` for a sign-in
   exchanged with an actor (story `364`), named in `Tool`.
 - **A host leaves the person a notice** of how it went with
-  `POST <backoffice>/crombolo/api/notices { user, message, link?, kind }` (`kind` is
-  `success` or `failure`; `link` a back office path or a web address), needing Apply
-  changes. The back office shows it once, while open or the next time it opens; one
-  not seen in 30 days is dropped.
+  `POST <backoffice>/crombolo/api/notices { user, message, kind, link?, linkLabel?, headline? }`,
+  needing Apply changes. The back office shows it once, while open or the next time it opens; one
+  not seen in 30 days is dropped. Every part is plain text, and no markup is taken from it.
+  - `kind` is `success`, `failure` or `info`: something to know or do that is neither, in the
+    neutral colour.
+  - `headline`, at most 60 characters, is the heading. Without one a success says *Live*, a
+    failure *Not live yet*, and `info` shows its message alone.
+  - `link` is a back office path (`/crombolo/section/…`) or an `http` or `https` address, at most
+    1000 characters. The notice has a button that follows it, never the address, and stays until
+    it is closed. A path in the back office opens there without a reload, held by the question on
+    unsaved changes; anything else opens in a new tab. A path a browser could take for another site
+    (`//`, `/\`, or either with whitespace, dots or encoding between) is refused with a 400.
+  - `linkLabel`, at most 40 characters, names the button, which says *Open* without one. Without a
+    `link` it is refused.
+  - **Beside an earlier server** (story `858`): the heading and label are in `key_value`
+    (`crombolo:notice:<id>`), so one shows the notice as it always did, `info` as a success. An
+    earlier server ignores `headline` and `linkLabel` as it is sent them, and refuses `info`.

@@ -34,15 +34,33 @@ Approved by the maintainer, 2026-12-26, with board 13 of "Designs for 0.114.0":
 ## Acceptance criteria
 
 - [x] The design is approved: a notice with its button.
-- [ ] A notice's link is a button, by keyboard and to a screen reader too, and its address is in none of the words.
-- [ ] A back office path opens without a reload, held by the usual question where there are unsaved changes. A web address opens in
+- [x] A notice's link is a button, by keyboard and to a screen reader too, and its address is in none of the words.
+- [x] A back office path opens without a reload, held by the usual question where there are unsaved changes. A web address opens in
       a new tab that can't reach back.
-- [ ] A path that could lead to another site is refused as the notice is left. `http` goes on being accepted.
-- [ ] `linkLabel` is refused when too long, or given without a link. A host sending none goes on working.
-- [ ] A notice with a link stays until it is closed.
-- [ ] A notice may carry a `headline`, refused when too long, and be of the kind `info`, shown in the neutral colour in every theme.
-- [ ] A host sending neither sees no change, and any other kind is refused as today.
-- [ ] A server of the release before, running beside this one, shows a notice of either sort without failing.
-- [ ] The message, the heading and the label are shown as text: no markup is taken from them.
-- [ ] No command: a notice is left by a host, through the API, as in `395`.
-- [ ] `docs/changes.md` says so, with tests and release notes.
+- [x] A path that could lead to another site is refused as the notice is left. `http` goes on being accepted.
+- [x] `linkLabel` is refused when too long, or given without a link. A host sending none goes on working.
+- [x] A notice with a link stays until it is closed.
+- [x] A notice may carry a `headline`, refused when too long, and be of the kind `info`, shown in the neutral colour in every theme.
+- [x] A host sending neither sees no change, and any other kind is refused as today.
+- [x] A server of the release before, running beside this one, shows a notice of either sort without failing.
+- [x] The message, the heading and the label are shown as text: no markup is taken from them.
+- [x] No command: a notice is left by a host, through the API, as in `395`.
+- [x] `docs/changes.md` says so, with tests and release notes.
+
+## Implementation
+
+- `served-api.ts`: `POST …/notices` takes `headline` (60 characters), `linkLabel` (40) and the kind `info`; `GET …/notices/mine`
+  answers `headline` and `linkLabel`, null for none. `noticeLink` reads a path as a browser would, decoding it until nothing
+  changes, and refuses one that leaves the site at any step.
+- `BackofficeNoticeRepository` keeps the two in `key_value`, by the notice's id, written with it and deleted as it is shown. No
+  migration, so a server of the release before shows the notice without them, and an `info` as a success.
+- `notices-model.js`: colour, words and where a link goes, checked again there for one an earlier server took.
+  `notices.js`: `crombolo-notice`, drawn for a notice with a link, a heading or the kind `info`; any other is Umbraco's own toast.
+
+**Choices.** Information takes the surface's own colours with an edge: Umbraco's `default` is the accent, not a neutral. Following
+the link leaves the notice open until it is closed. A path on this site outside the back office opens in a new tab. Whitespace in a
+heading or label is made one space, and a blank one is none.
+
+**Gaps.** `tests/browser/notice-link.browser.ts` is written and runs in CI. The same steps, with the question on unsaved changes and the
+new tab, were seen by hand in the light, dark and High contrast themes. Two releases side by side were not run: what an earlier server
+does is read from its code.

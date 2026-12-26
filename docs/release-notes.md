@@ -17,6 +17,12 @@ point at `docs/stories/`.
 
   *Upgrading:* a script that stages changes should try again on exit code 9, or on a 503. An older command line ends
   `changes stage` and `workspace push` as `refused` (8) there, with the same sentence.
+- **A notice's link is a button (858).** The address a host leaves with a notice was put on the end of its words, where it
+  couldn't be followed. The notice now has a button, *Open* or the words the host gives as `linkLabel`, and stays until it is
+  closed. A back office path opens there, asking first about unsaved changes; anything else opens in a new tab. A host may also
+  give the heading, as `headline`, in place of *Live* and *Not live yet*, and leave a notice of the kind `info`, for what is
+  neither a success nor a failure. A path a browser could take for another site is refused. A notice sent as before without a
+  link looks as it did. No migration. `docs/changes.md`, "A host leaves the person a notice".
 
 ## v0.114.0 — 2026-12-26
 
