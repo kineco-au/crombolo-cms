@@ -1,6 +1,7 @@
 import { css, html, customElement, state } from '@umbraco-cms/backoffice/external/lit';
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element';
 import { UmbTextStyles } from '@umbraco-cms/backoffice/style';
+import { UMB_THEME_CONTEXT, UMB_THEME_HIGH_CONTRAST_ALIAS } from '@umbraco-cms/backoffice/themes';
 
 /**
  * The backoffice header logo element. Crombolo: a link home, which is the Home view for
@@ -15,6 +16,21 @@ export class UmbBackofficeHeaderLogoElement extends UmbLitElement {
 	// Crombolo: the live side's header is dark in every theme (story 545), so the lettering is cream there.
 	@state()
 	private _live = false;
+
+	// Crombolo: High contrast has a dark header too.
+	@state()
+	private _highContrast = false;
+
+	constructor() {
+		super();
+		this.consumeContext(UMB_THEME_CONTEXT, (context) => {
+			this.observe(
+				context?.theme,
+				(theme) => (this._highContrast = theme === UMB_THEME_HIGH_CONTRAST_ALIAS),
+				'_observeTheme',
+			);
+		});
+	}
 
 	#side = new MutationObserver(() => this.#readSide());
 
@@ -40,7 +56,7 @@ export class UmbBackofficeHeaderLogoElement extends UmbLitElement {
 					id="header-logo"
 					loading="eager"
 					override-theme="umb-dark-theme"
-					?on-dark=${this._live}></umb-app-logo>
+					?on-dark=${this._live || this._highContrast}></umb-app-logo>
 			</uui-button>
 		`;
 	}
