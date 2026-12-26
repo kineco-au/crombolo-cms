@@ -1,7 +1,7 @@
 # 853 — A user group says what Settings and Code let someone do
 
 **Epic:** I — Hardening · **Priority:** should · **Size:** S · **Release:** 0.114.0
-**Depends on:** —
+**Depends on:** 854
 
 ## Story
 
@@ -15,7 +15,7 @@ Asked for on 2026-12-26. A group's *Access* tab says one mild line for each area
 - **Settings:** "Redirects, logs, webhooks, extensions and the site's other tools." It does not say that someone with it can
   hide the site from search engines, tell any address when content changes, change how extensions are set up, finish a
   waiting content import, or read who signed in, from where, and every change made.
-- **Code:** "Templates, components, stylesheets, scripts and workflows." It does not say that what they write runs on the
+- **Code:** "Templates, components, stylesheets, scripts and workflows", and types and forms once `854` is built. It does not say that what they write runs on the
   server, as the site, which `docs/permissions.md` ("What Code reaches") does.
 
 What *Settings* alone does not give, so the words must not suggest it: installing or removing an extension and setting up
@@ -30,11 +30,10 @@ A CI job acts as user groups too, chosen with `crombolo remote trust add --group
 
 ## Plan
 
-1. A design board: the *Access* tab with both areas on and off, and the final words. Approved before anything is built.
-   A first draft of the words, which must stay true where changes wait in a workspace or for approval:
-   - **Settings:** "Search engine visibility, redirects, webhooks, extension settings and the audit log."
-   - **Code:** "Templates, components, scripts and workflows. Code runs on the server, so give it only to people you'd let
-     deploy."
+1. The design: boards 10 and 11 of "Designs for 0.114.0". Each of the two keeps its description, and has an amber tag, *Trusted
+   people only*, and a line of its own:
+   - **Settings:** "They can hide the site from search engines, redirect visitors, and see who signed in and from where."
+   - **Code:** "What they write runs on the server and can reach everything on it."
 2. The words and the amber mark on the *Access* tab.
 3. The same words from the command line, and in `docs/permissions.md`.
 
