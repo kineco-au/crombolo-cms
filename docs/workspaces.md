@@ -192,8 +192,9 @@ wrote it.
   `breaking`). It is checked against the workspace's own definitions (story 344's
   check), and refused where the site's schema files are read-only.
 - **With the header,** the type and data-type operations listed in `WORKSPACE_OPERATIONS`
-  work in the workspace; copying, moving, importing, folders and making a template are
-  refused (`WORKSPACE_REFUSALS`); the trees, item lookups, search and configuration are
+  work in the workspace; copying, moving, importing, folders and making a template through
+  the Management API are refused (`WORKSPACE_REFUSALS`), but a type made there gets its template file as it is
+  made in Components (story `892`); the trees, item lookups, search and configuration are
   the site's (`WORKSPACE_SHARED_SCHEMA_READS`). A guard test holds every type and
   data-type operation to one of the three.
 - **Merging** merges each changed file three ways (its text at open, the workspace's,
@@ -227,6 +228,11 @@ wrote it.
   file stays a conflict. A conflict is answered with `POST /{key}/files/resolve { path,
   side | text }`, which takes Main's file as the base and the workspace's, Main's
   or the given text as the workspace's.
+- **What is in use is not deleted there,** 409, as in Main: a type while the workspace holds an item of it,
+  its own or Main's, leaving out those it deletes too; a data type while a type there names it (story `892`).
+  What uses a data type, what a type composes and where it may go are read there as well.
+- **A data type a workspace deleted leaves Main** at the publish. Its row stays where a property already
+  removed names it, as that property's kept values are read by it.
 - **A Main delete of a type or data type an open workspace changed** is refused, 409,
   naming no workspace; an administrator may force it (`?force=true`), and the
   workspace's publish then finds the file changed on its side and removed on Main's: a
@@ -605,12 +611,24 @@ approved publish is made as its sender, so *by* is its last approver.
 - **A Library item's** history lists its versions alone.
 - `crombolo content history` names each version's publish, who published it and who sent it.
 
+## Every operation is tried (story 892)
+
+`tests/workspace-operations-*.test.ts` try each operation in `WORKSPACE_OPERATIONS` on an item made in the workspace, on
+one of Main's and on one of Main's changed there, for each type. Each is judged by what it did: read back there, Main
+and another workspace unchanged, and Main the same once published. An operation added to the list needs a try in
+`tests/support/workspace-*-tries.ts`, or the suite fails.
+
+A publish goes ahead whole or not at all: a move, order, removal or schedule Main refuses stops it, with the reason,
+and the workspace is kept.
+
 ## Media and the Library (story 390)
 
 - **Made and changed as pages are,** through the media and Library operations with the
   header (`WORKSPACE_OPERATIONS`): an item made there is a node of the workspace's own
   (`WorkspaceMedia`, `WorkspaceElement`), and a change to a Main item is a version of
-  the workspace's, its moves and deletes waiting for the publish. Their recycle bins, the
+  the workspace's, its moves and deletes waiting for the publish. An item made there is moved at
+  once, and binning or deleting it takes it away, with its file unless something else names that
+  (story `891`). The order items are put in is published too (story `892`). Their recycle bins, the
   Library's folders and copying a Library item are Main's. A Library item is rolled back in a
   workspace as a page is (story 691).
 - **A file is placed as any upload is,** at a path never reused in the site's one store,
@@ -628,6 +646,9 @@ approved publish is made as its sender, so *by* is its last approver.
   own kinds' Main writes, under the media tree's lock too; the published save points the
   ownership index at the file. A file replaced on both sides is a conflict on its
   `umbracoFile`, settled by choosing one.
+- **Paths are those it has there.** `library:/…` and a media path name an item by where and what it is in
+  the workspace, so a second `--workspace` update starts from what the first left. `media folder new` makes
+  a folder under one made or renamed there, and is refused where one it needs is not found.
 - **Discarding** removes the workspace's items, then, once committed, each file its values
   named that nothing else in the site names.
 - **A file the live site received, added by hand** (story 548, the live side's Received
@@ -675,16 +696,18 @@ approved publish is made as its sender, so *by* is its last approver.
   words, name or place changed on both is a conflict,
   settled by choosing one (`files/resolve`). An item the workspace removes is accepted
   by name or kind at the publish (`dictionary-item-removed`, story `402`), as a deleted page
-  is. The publish writes the result into Main's rows in its own transaction. Exporting
+  is. The publish writes the result into Main's rows in its own transaction, a name used again or traded
+  included, and is refused where Main has given a name to another item or deleted what one is under (story `892`). Exporting
   and importing a dictionary file are done in Main.
 - **Blueprints** are held as pages are: one made there is a node of its own
   (`WorkspaceDocumentBlueprint`), and a change to Main's is a version of the
   workspace's, its delete waiting for the publish. One can be made in a folder (story `616`).
-  Their folders, moves and history are Main's.
+  Their folders, moves and history are Main's. A type is offered those of the workspace.
 - **Forms** are set up through Crombolo's own routes, which read and write
   `components/forms/` as files. With the header (the back office sends it on these calls too), a
   request runs against a folder holding the workspace's copy (`inSchemaPlace`), and
-  whatever the request changed there becomes the workspace's files.
+  whatever the request changed there becomes the workspace's files. `forms new` and `forms remove` with
+  `--workspace` read its copy too, and removing a form made there leaves nothing to publish.
 - **What a removal costs is checked against the site.** A language that holds values becomes a
   change that loses something (`language-values-dropped`), accepted by name before the publish goes
   ahead. Each removal says how many pages it affects and how many are live (story `832`,
@@ -713,10 +736,10 @@ card in Settings, in Main, and take effect at once ([workflows](workflows.md#whe
 ## Settings (story 544)
 
 Search and sharing's content settings, each extension's settings but its secrets, media
-access rules and item policies, and the redirects added by hand are held as the dictionary
+access rules and item policies (`crombolo media access` too, story `892`), and the redirects added by hand are held as the dictionary
 is: a file of the workspace's own once it changes one (`settings/…`,
 `content/redirects.jsonl`), merged with its other changes by item. Its site renders with
-its own search and sharing and redirects; media access and an extension's settings take
+its own search and sharing and redirects, and every server reads what was published at once; media access and an extension's settings take
 effect once published. Secrets, e-mail, the sitemap, indexing and robots.txt are Main's,
 written there from any workspace. [`changes.md`](changes.md#settings-in-a-change-story-544).
 

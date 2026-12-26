@@ -491,7 +491,7 @@ What the commands that make, change and publish content do is in `packages/serve
 - **It refuses with a `CommandRefusal`,** in the words the command gives. `cliRefusal` adds the hint naming a flag and
   the exit code. One refused part-way carries what was done before it in `done`, which `saying` tells first.
 - **One reference, two kinds:** `library:/…`, or the key of a Library item, is the Library's; anything else is a page.
-  The operation decides, so a command calls one operation for both.
+  The operation decides, so a command calls one operation for both. With a workspace, both are read as it has them.
 
 | File | Commands |
 | --- | --- |
