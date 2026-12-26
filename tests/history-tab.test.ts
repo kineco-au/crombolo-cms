@@ -11,6 +11,7 @@ import {
   comparedWith,
   compareGroups,
   firstPick,
+  historyWords,
   inOrder,
   pageNumbers,
   pendingChanges,
@@ -176,6 +177,9 @@ describe('merges in the list (story 714)', () => {
     expect(before).toBe('1')
     expect(sides.map((s: Side) => s.version)).toEqual(['5', '1'])
     expect(sides[0].name).toBe('The draft')
+    const inWorkspace = historyWords(true)
+    expect(comparedWith(entries, picked, inWorkspace).sides[0].name).toBe('Current')
+    expect(inOrder(entries[0], sides[1], inWorkspace).newer.name).toBe('Current')
     const older = inOrder(picked, sides[1])
     expect([older.older.version, older.newer.version, older.to]).toEqual(['1', '4', '4'])
     const draft = inOrder(picked, sides[0])
@@ -223,6 +227,29 @@ describe('the bar at the foot (story 714)', () => {
     expect(labels(entry, { varies: true, show: 'fr-FR' })[1]?.[0]).toBe('Restore French as draft')
     expect(labels(entry, { varies: true, show: 'shared' })).toHaveLength(1)
     expect(labels(entry, { ticked: ['hours|'], busy: true }).every(([, off]) => off)).toBe(true)
+  })
+
+  test('in a workspace, which holds no drafts, says none (story 851)', () => {
+    const words = historyWords(true)
+    const said = (extra = {}) => labels(entry, { words, ...extra }).map(([label]) => label)
+    expect(said()).toEqual(['Restore selected properties', 'Restore'])
+    expect(said({ varies: true })[1]).toBe('Restore all languages')
+    expect(said({ varies: true, show: 'fr-FR' })[1]).toBe('Restore French')
+    expect([words.tag, words.newest]).toEqual(['Current', 'Current'])
+    const asked = [words.asks('French', '3 May'), words.replaces('Title, saved 4 May by Ada')]
+    expect(asked[0]).toBe('Restore French from 3 May?')
+    expect(asked[1]).toContain('Title, saved 4 May by Ada')
+    for (const line of [...asked, words.chosen, words.replace, ...said({ varies: true })])
+      expect(line).not.toMatch(/draft|published/i)
+    // Main's are as they were.
+    const main = historyWords(false)
+    expect([main.tag, main.newest, main.chosen, main.replace]).toEqual([
+      'Draft',
+      'The draft',
+      'This is the draft.',
+      'Replace draft and restore',
+    ])
+    expect(main.asks('French', '3 May')).toBe('Restore French from 3 May as draft?')
   })
 
   test('offers nothing for the draft, nor for a merge with no version kept', () => {

@@ -2,8 +2,8 @@
  * The History tab of a page or a Library item (story 592): its versions, the merges into it
  * (story 714), the saves cleanup removed and what was done without a version, newest first,
  * five a page, in one language or all; the one chosen compared word by word with the version
- * before it or another, and for a merge the comments it kept. Restoring it as the draft, whole,
- * in one language, or the properties ticked, is in the bar at the foot (`history-bar.js`).
+ * before it or another, and for a merge the comments it kept. Restoring it, whole, in one
+ * language, or the properties ticked, as the draft or in the workspace, is in the bar at the foot (`history-bar.js`).
  * The workings are in `history-model.js`.
  */
 import { UMB_DOCUMENT_WORKSPACE_CONTEXT } from '@umbraco-cms/backoffice/document'
@@ -25,6 +25,7 @@ import {
   comparedWith,
   compareGroups,
   firstPick,
+  historyWords,
   inOrder,
   languageName,
   PAGE_SIZE,
@@ -36,6 +37,7 @@ import {
   when,
 } from './history-model.js'
 import { historyPages } from './history-pages.js'
+import { tabWorkspace } from './workspace-client.js'
 
 export default class CromboloHistoryTabElement extends UmbElementMixin(LitElement) {
   static properties = {
@@ -54,6 +56,7 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
   }
 
   #workspace
+  #words = historyWords(false)
   #started = false
   #asked = 0
   #compares = 0
@@ -107,6 +110,7 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
       languages: this._history?.languages ?? [],
       ticked: this._ticked,
       busy: this._busy,
+      words: this.#words,
     }).map(({ scope, ...action }) => ({ ...action, run: () => this.#restore(scope) }))
     showBar(this, this._key, actions)
   }
@@ -121,6 +125,7 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
     }
     if (!answer.varies) this._show = 'all'
     this._history = answer
+    this.#words = historyWords(Boolean(tabWorkspace()))
     this._entries = timeline(answer, this._show)
     this._page = Math.min(this._page, Math.max(0, Math.ceil(this._entries.length / PAGE_SIZE) - 1))
     this._picked = (this.#pickedEntry() ?? firstPick(this._entries))?.id
@@ -149,10 +154,10 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
   #sides() {
     const picked = this.#pickedEntry()
     if (!picked?.version || (picked.draft && picked.type === 'version')) return undefined
-    const { sides, first } = comparedWith(this._entries, picked)
+    const { sides, first } = comparedWith(this._entries, picked, this.#words)
     const against = this._against ?? first
     const other = sides.find((s) => s.version === against)
-    return { ...inOrder(picked, other), others: sides, against }
+    return { ...inOrder(picked, other, this.#words), others: sides, against }
   }
 
   #pick(id) {
@@ -185,6 +190,7 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
   async #restore(scope) {
     const history = this._history
     const entry = this.#pickedEntry()
+    const words = this.#words
     if (!history || !entry?.version) return
     const body = restoreBody({
       ticked: scope === 'ticked' ? this._ticked : [],
@@ -209,13 +215,11 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
     if (pending.length > 0 || notes.length > 0) {
       const lines = pending.map((p) => `${p.names}, saved ${p.when} by ${p.who}`).join('. ')
       const go = await ask(this, {
-        headline: `Restore ${what} from ${entry.when} as draft?`,
+        headline: words.asks(what, entry.when),
         content: html`${
-          pending.length > 0
-            ? html`<p>There are changes that aren't published: ${lines}. Restoring replaces them; they stay in the history. Nothing is published.</p>`
-            : nothing
+          pending.length > 0 ? html`<p>${words.replaces(lines)}</p>` : nothing
         }${notes.map((note) => html`<p>${note}</p>`)}`,
-        confirmLabel: pending.length > 0 ? 'Replace draft and restore' : 'Restore',
+        confirmLabel: pending.length > 0 ? words.replace : 'Restore',
         color: 'positive',
       })
       if (!go) return
@@ -309,7 +313,7 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
         <span class="tags"
           >${e.where ? html`<uui-tag look="secondary">${e.where}</uui-tag>` : nothing}
           ${e.goesLive ? html`<uui-tag look="secondary">Goes live ${e.goesLive}</uui-tag>` : nothing}
-          ${e.draft ? html`<uui-tag look="secondary">Draft</uui-tag>` : nothing}
+          ${e.draft ? html`<uui-tag look="secondary">${this.#words.tag}</uui-tag>` : nothing}
           ${e.live ? html`<uui-tag color="positive">${e.live}</uui-tag>` : nothing}</span
         >
         ${changes}
@@ -330,7 +334,7 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
       ${this._message ? html`<p class="refused" role="alert">${this._message}</p>` : nothing}
       ${
         picked.draft && !merge
-          ? html`<p class="none part">This is the draft.</p>`
+          ? html`<p class="none part">${this.#words.chosen}</p>`
           : this.#changes(history, picked)
       }
       ${merge ? this.#comments(picked) : nothing}`

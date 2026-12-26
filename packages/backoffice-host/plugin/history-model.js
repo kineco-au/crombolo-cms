@@ -13,6 +13,33 @@ const KIND = { save: 'Saved', publish: 'Published', rollback: 'Restored', migrat
 /** Story 691: in a workspace, whose version each is. */
 export const WHERE = { main: 'Main', workspace: 'This workspace' }
 
+/**
+ * What the newest version is called and what restoring says: the draft in Main; in a workspace,
+ * which holds no drafts, the current version (story 851).
+ */
+export const historyWords = (inWorkspace) =>
+  inWorkspace
+    ? {
+        tag: 'Current',
+        newest: 'Current',
+        chosen: 'This is the current version.',
+        restore: (what) => ['Restore', what].filter(Boolean).join(' '),
+        asks: (what, from) => `Restore ${what} from ${from}?`,
+        replaces: (changes) =>
+          `Restoring replaces these changes: ${changes}. They stay in the history.`,
+        replace: 'Restore',
+      }
+    : {
+        tag: 'Draft',
+        newest: 'The draft',
+        chosen: 'This is the draft.',
+        restore: (what) => ['Restore', what, 'as draft'].filter(Boolean).join(' '),
+        asks: (what, from) => `Restore ${what} from ${from} as draft?`,
+        replaces: (changes) =>
+          `There are changes that aren't published: ${changes}. Restoring replaces them; they stay in the history. Nothing is published.`,
+        replace: 'Replace draft and restore',
+      }
+
 /** A language's name by its code, the code itself when the site has no such language. */
 export const languageName = (languages, culture) =>
   culture === null
@@ -107,15 +134,15 @@ export const firstPick = (entries) =>
 const mergeName = (e) => `${e.title}, ${e.when}`
 
 /** What a comparison calls an entry. */
-export const entryName = (e) =>
-  e.draft ? 'The draft' : e.type === 'published-workspace' ? mergeName(e) : e.when
+export const entryName = (e, words = historyWords(false)) =>
+  e.draft ? words.newest : e.type === 'published-workspace' ? mergeName(e) : e.when
 
 /** Nothing, which an item's first version is compared with. */
 export const NOTHING = { version: 'none', name: 'Nothing', at: -1 }
 
-const side = (e) => ({
+const side = (e, words) => ({
   version: e.version,
-  name: entryName(e),
+  name: entryName(e, words),
   at: e.draft ? Number.POSITIVE_INFINITY : Number(e.version),
   draft: e.draft,
 })
@@ -124,8 +151,8 @@ const side = (e) => ({
  * What an entry can be compared with, newest first, and the one it is at first: the version
  * before it, listed though the language shown leaves it out.
  */
-export function comparedWith(entries, picked) {
-  const sides = entries.filter((e) => e.version && e.id !== picked.id).map(side)
+export function comparedWith(entries, picked, words) {
+  const sides = entries.filter((e) => e.version && e.id !== picked.id).map((e) => side(e, words))
   const first = picked.before ? picked.before.id : NOTHING.version
   if (!picked.before) sides.push(NOTHING)
   else if (!sides.some((s) => s.version === first))
@@ -134,9 +161,9 @@ export function comparedWith(entries, picked) {
 }
 
 /** The two sides of a comparison, the older first whichever was chosen. */
-export function inOrder(picked, other) {
+export function inOrder(picked, other, words) {
   const mine = {
-    ...side(picked),
+    ...side(picked, words),
     ...(picked.type === 'published-workspace' ? { name: mergeName(picked) } : {}),
   }
   const [older, newer] = other.at < mine.at ? [other, mine] : [mine, other]
@@ -156,18 +183,21 @@ export function pageNumbers(total, page = 0, size = PAGE_SIZE) {
 }
 
 /** The bar's buttons for the entry chosen: none for the draft, or where no version is kept. */
-export function restoreActions(picked, { show, varies, languages, ticked, busy }) {
+export function restoreActions(
+  picked,
+  { show, varies, languages, ticked, busy, words = historyWords(false) },
+) {
   if (!picked?.version || picked.draft) return []
   const whole =
     show === 'shared'
       ? []
       : show === 'all'
-        ? [{ scope: 'all', label: varies ? 'Restore all languages as draft' : 'Restore as draft' }]
-        : [{ scope: 'language', label: `Restore ${languageName(languages, show)} as draft` }]
+        ? [{ scope: 'all', label: words.restore(varies ? 'all languages' : '') }]
+        : [{ scope: 'language', label: words.restore(languageName(languages, show)) }]
   return [
     {
       scope: 'ticked',
-      label: 'Restore selected properties as draft',
+      label: words.restore('selected properties'),
       look: 'outline',
       disabled: busy || ticked.length === 0,
     },
