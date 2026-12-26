@@ -122,7 +122,7 @@ question: "the news pages updated this month that have no summary". It is one
 query over the drafts, not a walk through the tree.
 
 `POST <backoffice>/crombolo/api/content-query`, behind the back-office
-session and the Content section:
+session and the Pages section:
 
 ```json
 { "entity": "document",

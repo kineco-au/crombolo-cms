@@ -4,6 +4,7 @@ import { packageNameFor } from '@crombolo/transfer'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import * as ops from '../../operations/commands.ts'
+import { signedInPerson } from '../../support/acting.ts'
 import { counted, describeBytes, describeContentMode, here } from '../../support/describe.ts'
 import { contentFlags, contentMode, many } from '../../support/flags.ts'
 import { passphraseToSeal } from '../../support/prompt.ts'
@@ -83,6 +84,7 @@ export default class SiteExport extends BaseCommand {
       const out = flags.out as string
       const content = contentMode(this, flags)
       const result = await ops.contentExport(await siteConfig(), {
+        person: signedInPerson(),
         content,
         roots: flags.subtree,
         only: flags.only,

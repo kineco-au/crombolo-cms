@@ -236,7 +236,8 @@ describe('media import on a hosted site', () => {
     const hers = (...args: string[]) => h.runAs(token, ['media', 'import', 'files', ...args])
     for (const args of [[], ['--under', '/Gallery'], ['--dry-run']]) {
       h.asked()
-      expect((await hers(...args)).code, args.join(' ')).toBe(refused.exitCode)
+      const kind = args[0] === '--under' ? not_found : refused
+      expect((await hers(...args)).code, args.join(' ')).toBe(kind.exitCode)
       expect(h.asked().filter((each) => !each.startsWith('GET '))).toEqual(['POST media-import'])
     }
     expect(json(await hers('--under', '/Brand', '-o', 'json'))).toMatchObject({
@@ -265,7 +266,7 @@ describe('media import on a hosted site', () => {
       return [answer.status, await answer.json()]
     }
     const none = await look('none.txt', sha('none'))
-    expect(none[0]).toBe(403)
+    expect(none[0]).toBe(404)
     expect(await look('one.txt', sha('one'))).toEqual(none)
   }, 120_000)
 

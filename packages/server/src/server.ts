@@ -8425,7 +8425,7 @@ export async function createServer(
     if (pathname === contentQueryPath) {
       const principal = await authenticate(request)
       if (!principal) return new Response('Unauthorized', { status: 401 })
-      if (!hasSection(principal, 'site')) return new Response('Forbidden', { status: 403 })
+      if (!hasSection(principal, 'pages')) return new Response('Forbidden', { status: 403 })
       if (request.method !== 'POST') return new Response('Method Not Allowed', { status: 405 })
       const body = await request.json().catch(() => undefined)
       return answerContentQuery(db, contentQueryScope(principal), body)

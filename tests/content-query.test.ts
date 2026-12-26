@@ -385,7 +385,7 @@ describe(`the endpoint (${dialectUnderTest})`, () => {
     })
   })
 
-  test('needs a session and the Content section', async () => {
+  test('needs a session and the Pages section', async () => {
     const anonymous = await h.server.fetch(
       new Request(`http://localhost${QUERY}`, { method: 'POST', body: '{}' }),
     )

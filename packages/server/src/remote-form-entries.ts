@@ -165,10 +165,10 @@ export function createFormEntryRoutes(options: FormEntryRouteOptions) {
     return Response.json({ items })
   }
 
-  async function filters(url: URL) {
+  async function filters(url: URL, principal: Principal) {
     const library = await libraryNamed(url.searchParams.get('library'))
     const from = url.searchParams.get('sentFrom')
-    const pageKey = from ? await entryPageNamed(db, from) : undefined
+    const pageKey = from ? await entryPageNamed(db, from, principal) : undefined
     const since = dateParam(url.searchParams.get('since'))
     const until = dateParam(url.searchParams.get('until'))
     if (library === 'bad')
@@ -188,12 +188,13 @@ export function createFormEntryRoutes(options: FormEntryRouteOptions) {
   /** The entries of one form, or of every form, as `filters` and the query narrow them. */
   async function list(
     url: URL,
+    principal: Principal,
     known: EntryForms,
     form: EntryForm | undefined,
     sensitive: boolean,
   ): Promise<Response> {
     const query = url.searchParams
-    const found = await filters(url)
+    const found = await filters(url, principal)
     if (found instanceof Response) return found
     const skip = Number(query.get('skip') ?? 0)
     const take = Number(query.get('take') ?? 100)
@@ -230,8 +231,13 @@ export function createFormEntryRoutes(options: FormEntryRouteOptions) {
       : problem(404, { code: 'not-found', title: `There is no entry ${id}` })
   }
 
-  async function csv(url: URL, form: EntryForm, sensitive: boolean): Promise<Response> {
-    const found = await filters(url)
+  async function csv(
+    url: URL,
+    principal: Principal,
+    form: EntryForm,
+    sensitive: boolean,
+  ): Promise<Response> {
+    const found = await filters(url, principal)
     if (found instanceof Response) return found
     const result = await formEntriesCsv(db, form, found, { includeSensitive: sensitive })
     if (!result.ok) return problem(403, { code: 'needs-sensitive', title: result.reason })
@@ -475,18 +481,20 @@ export function createFormEntryRoutes(options: FormEntryRouteOptions) {
     const form = await formNamed(known, named)
     // What a deleted form asked is gone, so nothing says what its columns are.
     if (!form || (csvAsked && !form.fields)) return noForm()
-    return csvAsked ? csv(url, form, access.sensitive) : list(url, known, form, access.sensitive)
+    return csvAsked
+      ? csv(url, principal, form, access.sensitive)
+      : list(url, principal, known, form, access.sensitive)
   }
 
   const routes = routeTable<RemoteContext>([
     any('form-entries', 'allowed', (context) => answer(context)),
     read(
       'form-entries/all/list',
-      reading(async ({ url }, { sensitive }) => {
+      reading(async ({ url, principal }, { sensitive }) => {
         const known = await options.entryForms()
         const named = url.searchParams.get('form')
         const form = named ? await formNamed(known, named) : undefined
-        return named && !form ? noForm() : list(url, known, form, sensitive)
+        return named && !form ? noForm() : list(url, principal, known, form, sensitive)
       }),
     ),
     read(

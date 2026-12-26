@@ -296,16 +296,16 @@ describe('in a site folder', () => {
     expect(run(['media', 'list', '--under', '/Brand', '-o', 'json'], env).code).toBe(0)
     const listed = json<Listed>(run(['media', 'find', '--name', 'o', '-o', 'json'], env))
     expect(listed.items.map((i) => i.path)).toEqual(['/Brand/logo'])
-    for (const args of [
-      ['media', 'show', '/Gallery/hero'],
-      ['media', 'update', '/Gallery/hero', '--alt', 'x'],
-      ['media', 'folder', 'new', '/Gallery/Mine'],
-      ['media', 'import', 'dawn.png'],
-      ['media', 'import', 'dawn.png', '--under', '/Gallery'],
-      ['media', 'export', '/Gallery', '--out', 'gallery'],
-    ]) {
-      const refused = run(args, env)
-      expect(refused.code, args.join(' ')).toBe(ERROR_KINDS.refused.exitCode)
+    for (const [kind, ...args] of [
+      ['not_found', 'media', 'show', '/Gallery/hero'],
+      ['not_found', 'media', 'update', '/Gallery/hero', '--alt', 'x'],
+      ['refused', 'media', 'folder', 'new', '/Gallery/Mine'],
+      ['refused', 'media', 'import', 'dawn.png'],
+      ['not_found', 'media', 'import', 'dawn.png', '--under', '/Gallery'],
+      ['not_found', 'media', 'export', '/Gallery', '--out', 'gallery'],
+    ] as const) {
+      const refused = run([...args], env)
+      expect(refused.code, args.join(' ')).toBe(ERROR_KINDS[kind].exitCode)
     }
     // Story 845: files in and out start where the person does.
     writeFileSync(join(here.dir, 'sign.png'), await png(9, 9))

@@ -97,6 +97,7 @@ import {
   type RemoteAccess,
   workspacesOn,
 } from './config.ts'
+import { PAGES_NEEDED } from './content-commands/library.ts'
 import { resolveWithin } from './content-commands/reach.ts'
 import { answerContentQuery, contentQueryScope } from './content-query.ts'
 import { CONTENT_INSPECT, type DeveloperTools } from './developer-tools.ts'
@@ -2467,8 +2468,8 @@ export function createRemote(options: RemoteOptions): Remote {
     ),
     // Finding pages by their facts (story 183), as the signed-in user, as in the back office.
     write('POST', 'content/query', 'allowed', async ({ request, principal }) => {
-      if (!hasSection(principal, 'site'))
-        return problem(403, { code: 'forbidden', title: 'You may not search content here' })
+      if (!hasSection(principal, 'pages'))
+        return problem(403, { code: 'forbidden', title: PAGES_NEEDED })
       const asked: unknown = await request.json().catch(() => undefined)
       // A place they may not open is answered as one that is not there.
       const { under, parent } = (asked ?? {}) as { under?: unknown; parent?: unknown }

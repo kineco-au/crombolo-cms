@@ -163,8 +163,8 @@ describe(`the media library core (${dialectUnderTest})`, () => {
       'logo',
     ])
     expect((await listMedia(s.db, brandOnly, { under: '/Brand' })).total).toBe(1)
-    await refused(listMedia(s.db, brandOnly, { under: '/Gallery' }), 'forbidden')
-    await refused(showMedia(s.db, brandOnly, '/Gallery/hero'), 'forbidden')
+    await refused(listMedia(s.db, brandOnly, { under: '/Gallery' }), 'not_found')
+    await refused(showMedia(s.db, brandOnly, '/Gallery/hero'), 'not_found')
     expect((await findMedia(s.db, person('root'), { name: 'o' })).total).toBe(4)
   })
 
@@ -260,7 +260,7 @@ describe(`the media library core (${dialectUnderTest})`, () => {
     expect(wrong.message).toContain('does not take a .pdf file')
     expect(wrong.hint).toContain('File')
     await refused(updateMedia(w, operator, '/Gallery/hero', { name: ' ' }), 'usage')
-    await refused(updateMedia(w, person([s.brand]), '/Gallery/hero', { alt: 'x' }), 'forbidden')
+    await refused(updateMedia(w, person([s.brand]), '/Gallery/hero', { alt: 'x' }), 'not_found')
   })
 
   test('update: name, alternative text and focal point saved; a new file keeps the key, the old file no visitor’s', async () => {
@@ -383,7 +383,7 @@ describe(`the media library core (${dialectUnderTest})`, () => {
       setMediaAccess(context, person('root', false), '/Gallery', { see: 'anyone' }),
       'forbidden',
     )
-    await refused(mediaAccess(context, person([s.brand]), '/Gallery'), 'forbidden')
+    await refused(mediaAccess(context, person([s.brand]), '/Gallery'), 'not_found')
   })
 
   test('the form a change comes to is the dialog’s, and a focal point is two numbers from 0 to 1', () => {

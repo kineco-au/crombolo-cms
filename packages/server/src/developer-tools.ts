@@ -23,7 +23,6 @@ import {
   describeRefFailure,
   developerReport,
   keepDeveloperReport,
-  resolveNodeRef,
   type Workspace,
   WorkspaceFileRepository,
   WorkspaceRepository,
@@ -35,6 +34,7 @@ import {
   lineText,
 } from '@crombolo/render'
 import type { CromboloConfig } from './config.ts'
+import { resolveWithin } from './content-commands/reach.ts'
 import type { TypeChecks, TypeFindings } from './live-reload.ts'
 import { logger } from './logging.ts'
 import { fieldsOfTypes, type PageToolsAsked, pageToolsOf } from './page-tools.ts'
@@ -410,7 +410,13 @@ export function createDeveloperTools(options: DeveloperToolsOptions) {
             !(await options.mayPreviewIn(workspace, principal)))
         )
           return problem(404, { code: 'no-such-workspace', title: 'There is no such workspace' })
-        const resolved = await resolveNodeRef(db, [ObjectTypes.Document], ref, workspace?.id)
+        const resolved = await resolveWithin(
+          db,
+          principal,
+          [ObjectTypes.Document],
+          ref,
+          workspace?.id,
+        )
         if (!resolved.ok)
           return problem(404, { code: 'not-found', title: describeRefFailure(ref, resolved) })
         const report = await options.draw(request, resolved.node.key, {

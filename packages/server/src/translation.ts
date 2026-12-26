@@ -44,7 +44,6 @@ import {
   type DocumentRepositoryOptions,
   describeRefFailure,
   LanguageRepository,
-  resolveNodeRef,
   type SentUnit,
   type TranslationItemKind,
   type TranslationJob,
@@ -68,6 +67,7 @@ import {
 import { createNodeLookup } from './access.ts'
 import { recordAudit } from './adapters/audit.ts'
 import { translateWorkspaceDictionary } from './adapters/workspace-dictionary.ts'
+import { resolveNamed } from './content-commands/reach.ts'
 import { logger } from './logging.ts'
 
 /** Story 600: someone to share a job with, by key, e-mail, username or name, or a group by alias. */
@@ -331,7 +331,7 @@ export function createTranslations(options: TranslationOptions) {
     hasSection(principal, 'translation') || hasSection(principal, 'settings')
 
   async function pageNamed(principal: Principal, ref: string): Promise<DocumentAggregate> {
-    const found = await resolveNodeRef(db, [ObjectTypes.Document], ref)
+    const found = await resolveNamed(db, principal, [ObjectTypes.Document], ref)
     if (!found.ok && found.reason === 'ambiguous') throw refuse(400, describeRefFailure(ref, found))
     const page = found.ok ? await documents.byKey(found.node.key) : undefined
     if (!page || !(await mayOnPage(principal, page.key, D.Read)))

@@ -17,8 +17,9 @@ import {
   permissionName,
   permissionVerb,
 } from '@crombolo/core'
-import { type Db, describeRefFailure, resolveNodeRef, type UserGroupRecord } from '@crombolo/data'
+import { type Db, describeRefFailure, type UserGroupRecord } from '@crombolo/data'
 import { createNodeLookup } from './access.ts'
+import { resolveWithin } from './content-commands/reach.ts'
 import {
   check,
   groupInput,
@@ -87,8 +88,8 @@ function verbsByPage(group: UserGroupRecord): Map<string, string[]> {
   return out
 }
 
-async function pageKey(db: Db, ref: string): Promise<string> {
-  const found = await resolveNodeRef(db, [ObjectTypes.Document], ref.trim())
+async function pageKey(db: Db, person: Principal, ref: string): Promise<string> {
+  const found = await resolveWithin(db, person, [ObjectTypes.Document], ref.trim())
   if (!found.ok) throw new UserAdminError('not_found', describeRefFailure(ref, found))
   if (found.node.objectType !== ObjectTypes.Document)
     throw new UserAdminError('not_found', `"${ref}" is not a page.`)
@@ -125,7 +126,7 @@ export async function groupPageAccess(
   const group = await groupNamed(ports.db, alias)
   if ((await ports.groups.get(principal, group.key)) === 'Forbidden')
     throw new UserAdminError('refused', 'You can only see a group you are in or own.')
-  return accessOf(ports.db, group, await pageKey(ports.db, page))
+  return accessOf(ports.db, group, await pageKey(ports.db, principal, page))
 }
 
 /** The verbs asked for, by name; `none` alone is nothing at all. */
@@ -171,7 +172,7 @@ export async function setGroupPageAccess(
   const group = await groupNamed(ports.db, alias)
   if (!principal.isAdmin) check('AdministratorsOnly')
   const verbs = permissions === null ? null : verbsOf(permissions)
-  const key = await pageKey(ports.db, page)
+  const key = await pageKey(ports.db, principal, page)
   const before = await accessOf(ports.db, group, key)
   const had = verbsByPage(group).get(key)
   const changed =

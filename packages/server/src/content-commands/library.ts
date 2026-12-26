@@ -143,6 +143,9 @@ export async function libraryPathOf(db: Db, node: NodeRow | null): Promise<strin
   return `${LIBRARY_SCHEME}/${names.join('/')}`
 }
 
+/** Refused for want of what opens pages, here and on a hosted site. */
+export const PAGES_NEEDED = "Pages need the Pages section, which your groups don't give you."
+
 /**
  * The section a path needs, for someone signed in: Library for the Library, else Pages,
  * which is what opens pages since story 385; Content alone opens nothing (story 419).
@@ -153,7 +156,7 @@ export function needSection(person: Principal | undefined, library: boolean): vo
       'refused',
       library
         ? "The Library needs the Library section, which your groups don't give you."
-        : "Pages need the Pages section, which your groups don't give you.",
+        : PAGES_NEEDED,
     )
 }
 

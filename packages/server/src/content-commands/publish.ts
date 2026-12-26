@@ -13,7 +13,7 @@ import { refusePublishThere } from './content.ts'
 import { libraryHint, needSection, refersToLibrary } from './library.ts'
 import { bringBackElement, publishElement } from './library-items.ts'
 import { kindOf, languageHint } from './pages.ts'
-import { resolveWithin } from './reach.ts'
+import { reachOf, resolveWithin } from './reach.ts'
 
 export interface PublishContent {
   /** A page's path or key, or a Library element's. */
@@ -294,6 +294,7 @@ export async function unscheduleContent(
       changed: false,
       workspace: place.name,
     }
+    const reach = reachOf(site.db, asked.person, workspace?.id)
     const timed = []
     for (const node of [page, ...(await nodes.namedIn(below, workspace?.id))]) {
       const all = unopened ? [] : await operations.repository.scheduleEntries(node.key)
@@ -306,7 +307,7 @@ export async function unscheduleContent(
         continue
       }
       const scheduled = main ? timesOf(await main.scheduleEntries(node.key)) : []
-      if (scheduled.length > 0)
+      if (scheduled.length > 0 && (await reach.holds(node)))
         answer.scheduledInMain.push({ key: node.key, name: nameOf(node), scheduled })
     }
     // Asked of every page first, so that a page below does not refuse it half done.

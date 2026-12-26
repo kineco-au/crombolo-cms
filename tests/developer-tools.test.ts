@@ -237,7 +237,7 @@ describe('on a site', () => {
     expect(writer.status).toBe(403)
     expect(((await writer.json()) as { title: string }).title).toContain('Code permission')
     const unread = await inspect(await someone('unread', ['content', 'code'], false), home)
-    expect(unread.status).toBe(403)
+    expect(unread.status).toBe(404)
     expect((await inspect(h, '/Nowhere')).status).toBe(404)
     expect(await kept()).toBe(before)
   })

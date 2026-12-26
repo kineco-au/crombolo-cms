@@ -65,7 +65,6 @@ import {
   type NodeSchemaState,
   nodePlaces,
   readWorkflows,
-  resolveNodeRef,
   type StoredWorkflow,
   scratchRecordsOf,
   UnknownPropertyError,
@@ -88,6 +87,7 @@ import { vouchedWorkspaceOf } from './bundle-api.ts'
 import { areaOfFile } from './change-areas.ts'
 import type { ChangeTransfer, StageOutcome } from './change-transfer.ts'
 import { imagesAmong } from './changes-api.ts'
+import { resolveNamed, resolveWithin } from './content-commands/reach.ts'
 import { DefinitionsRefused, isWorkflowKey } from './definition-tree.ts'
 import { workflowsCovering } from './kinds-in-main.ts'
 import { languageRefusals } from './language-refusals.ts'
@@ -2680,7 +2680,7 @@ export function createWorkspacesApi(
       return { page: ref, name: change.name }
     }
     // Paths name pages; a key names a page, a media item or a Library item.
-    const resolved = await resolveNodeRef(db, [ObjectTypes.Document], ref, found.id)
+    const resolved = await resolveNamed(db, principal, [ObjectTypes.Document], ref, found.id)
     if (!resolved.ok) return refused(describeRefFailure(ref, resolved), 404)
     const node = resolved.node
     const kind = node.objectType ? KIND_OF[node.objectType] : undefined
@@ -2768,7 +2768,7 @@ export function createWorkspacesApi(
     const page = typeof asked.page === 'string' ? asked.page.trim() : ''
     const path = typeof asked.path === 'string' ? asked.path.trim() : ''
     if (page) {
-      const resolved = await resolveNodeRef(db, [ObjectTypes.Document], page, found.id)
+      const resolved = await resolveNamed(db, principal, [ObjectTypes.Document], page, found.id)
       if (!resolved.ok) return refused(describeRefFailure(page, resolved), 404)
       const node = resolved.node
       const kind = node.objectType ? KIND_OF[node.objectType] : undefined
@@ -2973,12 +2973,13 @@ export function createWorkspacesApi(
   /** Story 679: the page or file a request names, as the workspace changed it, or why not. */
   const changedItem = async (
     found: Workspace,
+    principal: Principal,
     asked: { page?: unknown; path?: unknown },
   ): Promise<Response | UpdatedItem> => {
     const page = typeof asked.page === 'string' ? asked.page.trim() : ''
     const path = typeof asked.path === 'string' ? asked.path.trim() : ''
     if (page) {
-      const resolved = await resolveNodeRef(db, [ObjectTypes.Document], page, found.id)
+      const resolved = await resolveNamed(db, principal, [ObjectTypes.Document], page, found.id)
       if (!resolved.ok) return refused(describeRefFailure(page, resolved), 404)
       const node = resolved.node
       const kind = node.objectType ? KIND_OF[node.objectType] : undefined
@@ -3033,7 +3034,7 @@ export function createWorkspacesApi(
     principal: Principal,
     asked: URLSearchParams,
   ): Promise<Response> => {
-    const item = await changedItem(found, {
+    const item = await changedItem(found, principal, {
       page: asked.get('page') ?? undefined,
       path: asked.get('path') ?? undefined,
     })
@@ -3080,7 +3081,7 @@ export function createWorkspacesApi(
     if (found.stagedReadOnly) return refused(STAGED_WHOLE, 409)
     const keep = asked.keep === 'mine' ? 'mine' : asked.keep === 'main' ? 'theirs' : undefined
     if (asked.keep !== undefined && !keep) return refused('Keep "mine" or "main".', 400)
-    const item = await changedItem(found, asked)
+    const item = await changedItem(found, principal, asked)
     if (item instanceof Response) return item
     const clashed = (clashes: readonly UpdateCard[]) =>
       json(
@@ -3797,7 +3798,7 @@ export function createWorkspacesApi(
         if (named.length === 1 && UUID.test(page)) return json(await draftsOf(principal, page))
         // The command line names a page by its path too, `touched/Home/Visit`.
         const path = `/${named.join('/')}`
-        const found = await resolveNodeRef(db, [ObjectTypes.Document], path)
+        const found = await resolveWithin(db, principal, [ObjectTypes.Document], path)
         if (!found.ok) return refused(describeRefFailure(path, found), 404)
         return json(await draftsOf(principal, found.node.key))
       }),

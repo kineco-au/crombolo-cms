@@ -11,7 +11,6 @@ import {
   describeRefFailure,
   looksLikeKey,
   type NodeRefResolution,
-  resolveNodeRef,
   SETTINGS_SEO_FILE,
   type Workspace,
 } from '@crombolo/data'
@@ -23,6 +22,7 @@ import {
 } from './command-place.ts'
 import { CommandRefusal } from './command-refusal.ts'
 import type { CromboloConfig, NotFoundRule } from './config.ts'
+import { resolveWithin } from './content-commands/reach.ts'
 import {
   parseSettingsBody,
   readSeoSettings,
@@ -132,17 +132,15 @@ export interface SeoChanged {
 export const hasScopedRules = (rules: readonly NotFoundRule[]): boolean =>
   rules.some((rule) => rule.host || rule.culture)
 
-/** Why a path names nothing; what is there instead only for someone who may see all of it. */
+/** Why a path names nothing; what is there instead only for someone with its section. */
 function refFailure(
   ref: string,
   failure: NodeRefResolution,
   person: Principal | undefined,
   tree: 'document' | 'media',
 ): string {
-  const seesAll =
-    !person ||
-    (hasSection(person, tree === 'document' ? 'site' : 'media') && person.startNodes[tree].root)
-  return describeRefFailure(ref, failure.ok || seesAll ? failure : { ...failure, candidates: [] })
+  const told = !person || hasSection(person, tree === 'document' ? 'pages' : 'media')
+  return describeRefFailure(ref, failure.ok || told ? failure : { ...failure, candidates: [] })
 }
 
 const ON = new Set(['on', 'yes', 'true'])
@@ -164,7 +162,13 @@ async function typed(
     case 'defaultImage': {
       const trimmed = value.trim()
       if (!trimmed || /^https?:\/\//i.test(trimmed)) return trimmed
-      const resolved = await resolveNodeRef(db, [ObjectTypes.Media], trimmed, who.workspaceId)
+      const resolved = await resolveWithin(
+        db,
+        who.person,
+        [ObjectTypes.Media],
+        trimmed,
+        who.workspaceId,
+      )
       if (resolved.ok) return resolved.node.key
       if (trimmed.startsWith('/') && !looksLikeKey(trimmed)) {
         who.notes.push(`No media item is at ${trimmed}, so it is kept as an address.`)
@@ -178,7 +182,13 @@ async function typed(
     }
     case 'notFoundPage':
     case 'holdingPage': {
-      const resolved = await resolveNodeRef(db, [ObjectTypes.Document], value, who.workspaceId)
+      const resolved = await resolveWithin(
+        db,
+        who.person,
+        [ObjectTypes.Document],
+        value,
+        who.workspaceId,
+      )
       if (!resolved.ok)
         throw new CommandRefusal('not_found', refFailure(value, resolved, who.person, 'document'))
       return [{ document: resolved.node.key }]

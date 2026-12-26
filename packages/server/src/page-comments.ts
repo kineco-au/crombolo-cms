@@ -28,7 +28,6 @@ import {
   type PageComment,
   PageCommentRepository,
   type PageCommentThread,
-  resolveNodeRef,
   type ThreadItem,
   type Told,
   type UserRecord,
@@ -41,6 +40,7 @@ import {
 } from '@crombolo/data'
 import { createNodeLookup } from './access.ts'
 import { MentionRefused, mentionsIn } from './comment-mentions.ts'
+import { resolveNamed } from './content-commands/reach.ts'
 import { DIGEST_DELAY_MS } from './content-notifications.ts'
 import { type MergedThread, mergedThreads } from './page-changes.ts'
 import { COMMENT_MENTION, COMMENT_REPLY } from './page-comment-actions.ts'
@@ -256,7 +256,7 @@ export function createPageComments({ db, repository, canSend, itemsIn }: PageCom
     const workspace = await workspaceNamed(workspaceKey)
     if (workspace && !(await takesPart(workspace, principal)))
       throw new CommentRefused(404, 'There is no such workspace.')
-    const resolved = await resolveNodeRef(db, [ObjectTypes.Document], ref)
+    const resolved = await resolveNamed(db, principal, [ObjectTypes.Document], ref)
     if (!resolved.ok) {
       if (resolved.reason === 'ambiguous')
         throw new CommentRefused(400, describeRefFailure(ref, resolved))
@@ -760,7 +760,7 @@ export function createPageComments({ db, repository, canSend, itemsIn }: PageCom
       ref: string,
       { skip = 0, take = 50 }: { skip?: number; take?: number } = {},
     ): Promise<{ page: { key: string; name: string }; total: number; threads: MergedThread[] }> {
-      const resolved = await resolveNodeRef(db, [ObjectTypes.Document], ref)
+      const resolved = await resolveNamed(db, principal, [ObjectTypes.Document], ref)
       if (!resolved.ok) {
         if (resolved.reason === 'ambiguous')
           throw new CommentRefused(400, describeRefFailure(ref, resolved))

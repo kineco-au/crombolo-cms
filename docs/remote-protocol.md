@@ -635,8 +635,8 @@ other (`remote-bad-environment`), as the id goes into addresses and file names.
 
 `POST <api>/environments/{id}/content/query` takes the same body as the back
 office's `content-query` endpoint and answers the same way, as the signed-in
-person: their start nodes, their Browse permission and the properties they may
-read ([`search.md`](search.md), "Finding content by its properties").
+person, who needs the Pages section (story 894; Content before 0.116.0): their
+start nodes, their Browse permission and the properties they may read ([`search.md`](search.md), "Finding content by its properties").
 
 ```json
 { "entity": "document", "contentTypes": ["newsPage"],
@@ -1599,15 +1599,15 @@ confused with `media/{key}`, a push's or a pull's file.
 - **References** are `{ total, items }`, each `{ key, name, kind, path, type }`, `kind`
   one of `page`, `media`, `library`, `member` and `other`: what names the item in its
   values now, as the back office's "Used by" finds it.
-- **Refusals:** an item not found, or in the recycle bin, answers 404 `not-found`; one
-  outside the person's start nodes, or a change their permissions do not allow, 403
-  `forbidden`; alternative text or a focal point its type cannot hold, a file it does
+- **Refusals:** an item not found, in the recycle bin or outside the person's start nodes
+  (403 before 0.116.0) answers 404 `not-found`, suggesting only names they may be told; a
+  change their permissions do not allow, 403 `forbidden`; alternative text or a focal point its type cannot hold, a file it does
   not take, or a file where a folder is asked for, 422 `refused`, with the types that
   would take the file in `detail`; an unknown member group, 404 with the site's groups
   in `detail`; a body that is not one, 400 `bad-request`. A file past the site's upload
   limit answers 413 `too-large`.
-- **Who:** a person with the Media section for `media-items`, or Content for
-  `content-items`, within their start nodes; never CI (403
+- **Who:** a person with the Media section for `media-items`, or Pages for
+  `content-items` (Content before 0.116.0), within their start nodes; never CI (403
   `ci-cannot-change-media`, "Reading media needs a person" or "Changing media needs a
   person"; `ci-cannot-read-pages` for a page); without the section, 403 `forbidden`.
 - **The level:** a change needs `content` (403 `access-level`).

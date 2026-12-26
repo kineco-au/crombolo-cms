@@ -2,6 +2,7 @@
  * Where form entries were sent from (story 749): the page, by its name, or for an entry from
  * before 0.109.0 the Library form it came through. docs/forms.md, "Entries in the Inbox".
  */
+import type { Principal } from '@crombolo/api-management/domain'
 import { normaliseUuid, ObjectTypes } from '@crombolo/core'
 import {
   type Db,
@@ -9,8 +10,8 @@ import {
   type FormEntry,
   FormEntryRepository,
   looksLikeKey,
-  resolveNodeRef,
 } from '@crombolo/data'
+import { resolveWithin } from './content-commands/reach.ts'
 import { namedPath } from './undo.ts'
 
 /** The word that asks for the entries sent from no page. */
@@ -76,9 +77,10 @@ export async function entryPages(
 export async function entryPageNamed(
   db: Db,
   named: string,
+  person: Principal,
 ): Promise<string | null | { why: string }> {
   if (named === NO_PAGE) return null
   if (looksLikeKey(named)) return normaliseUuid(named)
-  const found = await resolveNodeRef(db, [ObjectTypes.Document], named)
+  const found = await resolveWithin(db, person, [ObjectTypes.Document], named)
   return found.ok ? found.node.key : { why: describeRefFailure(named, found) }
 }

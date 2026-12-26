@@ -114,11 +114,11 @@ describe('media export from a hosted site', () => {
     ).toBe(1)
     expect(tree(join(h.dir, 'hers'))).toEqual(['brand/logo.txt'])
     expect((await h.runAs(token, ['media', 'export', '/Board', '--out', 'board'])).code).toBe(
-      refused.exitCode,
+      not_found.exitCode,
     )
     const minutes = await h.route(`media-files/${await key('/Board/minutes.txt')}`, {}, token)
-    expect(minutes.status).toBe(403)
-    expect((await h.route(`media-files?under=${await key('/Board')}`, {}, token)).status).toBe(403)
+    expect(minutes.status).toBe(404)
+    expect((await h.route(`media-files?under=${await key('/Board')}`, {}, token)).status).toBe(404)
   }, 120_000)
 })
 

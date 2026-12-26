@@ -9,6 +9,7 @@ import { existsSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { userInfo } from 'node:os'
 import { basename, join, resolve } from 'node:path'
+import type { Principal } from '@crombolo/api-management/domain'
 import { createMediaOperations, systemActor } from '@crombolo/content'
 import {
   CONVERT_FORMS,
@@ -43,7 +44,6 @@ import {
   readWorkflowsSwitch,
   readWritesPaused,
   recordedOwner,
-  resolveNodeRef,
   resumeWrites,
   tablesStateKey,
   UserGroupRepository,
@@ -129,6 +129,7 @@ import {
   type Vouch,
   webhookFilesLeft,
 } from '@crombolo/server'
+import { resolveWithin } from '@crombolo/server/content-commands'
 import {
   bundleIdFor,
   bundlePeerRange,
@@ -456,6 +457,8 @@ export async function siteExport(
 }
 
 export interface ContentExportInput {
+  /** Who asks, whose start folders the roots keep to; nobody for the command line itself. */
+  person?: Principal | undefined
   /** Paths or keys of the subtrees to export. */
   roots: string[]
   only?: boolean
@@ -510,7 +513,7 @@ export async function contentExport(
     // what lands in the bundle, so the artifact is identity-stable either way.
     const roots: NodeRow[] = []
     for (const ref of input.roots) {
-      const resolved = await resolveNodeRef(db, CONTENT_OBJECT_TYPES, ref)
+      const resolved = await resolveWithin(db, input.person, CONTENT_OBJECT_TYPES, ref)
       if (!resolved.ok) throw new CommandError(describeRefFailure(ref, resolved))
       roots.push(resolved.node)
     }

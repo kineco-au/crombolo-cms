@@ -27,13 +27,13 @@ import {
   handleTyped,
   isHandle,
   NodeRepository,
-  resolveNodeRef,
   type UserGroupRecord,
   UserGroupRepository,
   type UserRecord,
   UserRepository,
   userState,
 } from '@crombolo/data'
+import { resolveWithin } from './content-commands/reach.ts'
 import { GROUPS_DEFINED_OUTSIDE, MANAGED_OUTSIDE } from './managed-users.ts'
 
 export type UserAdminKind = 'not_found' | 'refused' | 'usage' | 'conflict'
@@ -685,6 +685,7 @@ export async function groupNamed(db: Db, alias: string): Promise<UserGroupRecord
 
 async function placeFor(
   db: Db,
+  person: Principal,
   tree: Tree,
   ref: string,
 ): Promise<{ root: boolean; key: string | null }> {
@@ -692,7 +693,7 @@ async function placeFor(
   if (plain.toLowerCase() === 'root') return { root: true, key: null }
   if (plain.toLowerCase() === 'none') return { root: false, key: null }
   const { types, what } = TREES[tree]
-  const resolved = await resolveNodeRef(db, types, plain)
+  const resolved = await resolveWithin(db, person, types, plain)
   if (!resolved.ok) throw new UserAdminError('not_found', describeRefFailure(plain, resolved))
   if (!(types as readonly string[]).includes(resolved.node.objectType ?? ''))
     throw new UserAdminError('not_found', `"${ref}" is not a ${what}.`)
@@ -718,7 +719,7 @@ export async function placeGroup(
   for (const tree of Object.keys(TREES) as Tree[]) {
     const ref = change[tree]
     if (ref === undefined) continue
-    const next = await placeFor(ports.db, tree, ref)
+    const next = await placeFor(ports.db, principal, tree, ref)
     const was = group.startNodes[TREES[tree].tree]
     if (next.root !== was.root || (next.key ?? null) !== (was.key ?? null)) changed.push(tree)
     starts[TREES[tree].tree] = next

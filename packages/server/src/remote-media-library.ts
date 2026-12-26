@@ -14,6 +14,7 @@ import { type MediaOperations, userActor } from '@crombolo/content'
 import { ObjectTypes } from '@crombolo/core'
 import { type Db, describeRefFailure } from '@crombolo/data'
 import { recordAudit } from './adapters/audit.ts'
+import { PAGES_NEEDED } from './content-commands/library.ts'
 import { resolveWithin } from './content-commands/reach.ts'
 import type { MediaFileStore } from './media-files.ts'
 import { mediaStorage } from './media-history.ts'
@@ -320,11 +321,8 @@ export function createMediaLibraryRoutes(options: MediaLibraryRouteOptions) {
         title: 'Reading pages needs a person',
         detail: 'Sign in as yourself: CI cannot do this.',
       })
-    if (!hasSection(principal, 'site'))
-      return problem(403, {
-        code: 'forbidden',
-        title: "Pages need the Pages section, which your groups don't give you.",
-      })
+    if (!hasSection(principal, 'pages'))
+      return problem(403, { code: 'forbidden', title: PAGES_NEEDED })
     const ref = named
     // One they may not open is answered as one that is not there.
     const resolved = await resolveWithin(db, principal, [ObjectTypes.Document], ref)
