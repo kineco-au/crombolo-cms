@@ -12,6 +12,7 @@ import {
   fatesOf,
   leftWithout,
   NodeRepository,
+  nodePlaces,
   type PageAccess,
   type PageUsing,
   usesOf,
@@ -31,13 +32,8 @@ export function mayOpenPage(
     const nodes = new NodeRepository(db, { workspace })
     const node = await nodes.byKey(key)
     if (!node) return false
-    const ids = node.path
-      .split(',')
-      .map(Number)
-      .filter((id) => id > 0)
-    const byId = new Map((await nodes.byIds(ids)).map((row) => [row.id, row.key]))
-    const chain = ids.flatMap((id) => byId.get(id) ?? [])
-    return mayAt(actor.principal, [D.Read], chain, node.trashed)
+    const place = (await nodePlaces(db, [node], workspace)).get(node.id)
+    return place !== undefined && mayAt(actor.principal, [D.Read], place.chain, place.trashed)
   }
 }
 

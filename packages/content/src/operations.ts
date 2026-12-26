@@ -31,6 +31,7 @@ import {
   NodeRepository,
   type NodeRow,
   nameTakenWords,
+  nodePlaces,
   type PageAccess,
   type PageMarkers,
   PublicAccessRepository,
@@ -498,19 +499,13 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
   /** A document's place: its ancestors' keys then its own, root first. */
   const placeOf = async (
     key: string,
+    /** Where the workspace has moved it, and not where Main has it. */
+    moved = false,
   ): Promise<{ node: NodeRow; chain: string[]; trashed: boolean } | undefined> => {
     const node = await nodes.byKey(key)
     if (!node || !repo.sees(node)) return undefined
-    const ids = node.path
-      .split(',')
-      .map(Number)
-      .filter((id) => id > 0)
-    const byId = new Map((await nodes.byIds(ids)).map((row) => [row.id, row]))
-    const chain = ids.flatMap((id) => {
-      const row = byId.get(id)
-      return row && repo.sees(row) ? [row.key] : []
-    })
-    return { node, chain, trashed: node.trashed }
+    const place = (await nodePlaces(db, [node], moved ? workspace : undefined)).get(node.id)
+    return place && { node, ...place }
   }
 
   /**
@@ -528,15 +523,19 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     if ((actor as { kind: string }).kind === 'member') return false
     if (actor.kind !== 'user') return true
     if (key === 'root' || key === 'bin') return mayAt(actor.principal, WRITE_VERBS[kind], key)
-    const place = await placeOf(key)
-    if (!place) return true
-    if (mayAt(actor.principal, WRITE_VERBS[kind], place.chain, place.trashed)) return true
-    return (
-      (kind === 'publish' || kind === 'unpublish') &&
-      options.approvedHere !== undefined &&
-      mayAt(actor.principal, WRITE_VERBS.save, place.chain, place.trashed) &&
-      (await options.approvedHere(actor.principal, key, kind))
-    )
+    // Story 890: in a workspace, where Main has it and where the workspace does.
+    for (const moved of workspace === undefined ? [false] : [false, true]) {
+      const place = await placeOf(key, moved)
+      if (!place) return true
+      if (mayAt(actor.principal, WRITE_VERBS[kind], place.chain, place.trashed)) continue
+      const approved =
+        (kind === 'publish' || kind === 'unpublish') &&
+        options.approvedHere !== undefined &&
+        mayAt(actor.principal, WRITE_VERBS.save, place.chain, place.trashed) &&
+        (await options.approvedHere(actor.principal, key, kind))
+      if (!approved) return false
+    }
+    return true
   }
 
   /** Story 816: pages that may not go or come back, naming those this actor may open. */

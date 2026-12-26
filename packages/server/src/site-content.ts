@@ -233,7 +233,8 @@ export function createSiteContent(deps: SiteContentDeps): SiteContent {
       : { workspace: undefined, documents: deps.documents, repo: mainRepo }
   }
   const types = new ContentTypeRepository(db)
-  const nodes = createNodeLookup(db)
+  /** Where pages are, as the place an action runs in has them. */
+  const places = () => createNodeLookup(db, at().workspace?.id)
 
   const notActing = () => Outcome.forbidden(CODE_CHANGES_NO_CONTENT)
 
@@ -527,10 +528,10 @@ export function createSiteContent(deps: SiteContentDeps): SiteContent {
         const held = await stored(place, key)
         if (held?.deleted) return Outcome.notFound()
         if (held?.made) return ok(await shownPage(normaliseUuid(key), held))
-        if (held && (await canReadDocument(who, key, nodes)))
+        if (held && (await canReadDocument(who, key, places())))
           return ok(await shownPage(normaliseUuid(key), held))
       }
-      if (!UUID.test(key) || !(await canReadDocument(who, key, nodes))) return Outcome.notFound()
+      if (!UUID.test(key) || !(await canReadDocument(who, key, places()))) return Outcome.notFound()
       const found = await read(key)
       return found ? ok(found) : Outcome.notFound()
     },
@@ -538,13 +539,13 @@ export function createSiteContent(deps: SiteContentDeps): SiteContent {
     async children(key) {
       const who = await principal()
       if (!who) return notActing()
-      if (key !== null && (!UUID.test(key) || !(await canReadDocument(who, key, nodes))))
+      if (key !== null && (!UUID.test(key) || !(await canReadDocument(who, key, places()))))
         return Outcome.notFound()
       const page = await at().repo.children(key, 0, 10_000)
       const out: SiteDocument[] = []
       for (const row of page.items) {
         const childKey = normaliseUuid(row.key)
-        if (!(await canReadDocument(who, childKey, nodes))) continue
+        if (!(await canReadDocument(who, childKey, places()))) continue
         const found = await read(childKey)
         if (found) out.push(found)
       }

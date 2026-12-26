@@ -230,7 +230,7 @@ import {
 import { formComponentFiles, loadSchemaDirectory, type SyncReport } from '@crombolo/schema'
 import { choicesFor } from '@crombolo/transfer'
 import type { Server } from 'bun'
-import { createNodeLookup, workspaceDocumentChain, workspaceElementChain } from './access.ts'
+import { createNodeLookup } from './access.ts'
 import { actionScaffold, componentSources } from './action-modules.ts'
 import {
   ACTION_FLASH_COOKIE,
@@ -2704,13 +2704,9 @@ export async function createServer(
 
   const nodeLookup = createNodeLookup(db)
 
-  /** Whether `principal` may read a page: Main's, or one the workspace made (story 721). */
-  async function mayReadDraft(principal: Principal, key: string, workspace?: { id: number }) {
-    if (await canReadDocument(principal, key, nodeLookup)) return true
-    if (!workspace) return false
-    const made = await workspaceDocumentChain(db, workspace.id, key)
-    return made !== undefined && canReadDocumentAt(principal, made.chain, made.trashed)
-  }
+  /** Whether `principal` may read a page, where Main has it or, named, a workspace (story 721). */
+  const mayReadDraft = (principal: Principal, key: string, workspace?: { id: number }) =>
+    canReadDocument(principal, key, workspace ? createNodeLookup(db, workspace.id) : nodeLookup)
 
   /**
    * A document's latest saved version, as preview shows it, in the published
@@ -3114,6 +3110,10 @@ export async function createServer(
     authenticate,
     nodes: {
       ...nodeLookup,
+      async inWorkspace(request, principal, operation) {
+        const workspace = await workspaceScope.answeredIn(request, principal, operation)
+        return workspace && createNodeLookup(db, workspace.id)
+      },
       // Story 665: the same rule the workspace's own operations ask.
       async approvedHere(request, principal, key, act) {
         const named = workspaceHeaderOf(request)
@@ -7709,7 +7709,7 @@ export async function createServer(
       if (
         !node ||
         !isOfType(node, ObjectTypes.Media, currentWorkspace()?.id) ||
-        !(await maySeeMedia(db, call.principal, node))
+        !(await maySeeMedia(db, call.principal, node, currentWorkspace()?.id))
       )
         return Response.json({ message: 'There is no such media item' }, { status: 404 })
       return answer(call, requestActorOf(call.request, call.principal), node, params)
@@ -9636,9 +9636,8 @@ export async function createServer(
         if (!(await mayReadDraft(principal, key, workspace))) return undefined
         return (await cache.byKey(key, culture))?.name
       }
-      const chain =
-        (await nodeLookup.elements([key])).get(key.toLowerCase()) ??
-        (workspace && (await workspaceElementChain(db, workspace.id, key)))
+      const places = workspace ? createNodeLookup(db, workspace.id) : nodeLookup
+      const chain = (await places.elements([key])).get(key.toLowerCase())
       if (
         !chain ||
         !mayChangeAt(principal, 'element', chain.chain, [], chain.trashed) ||

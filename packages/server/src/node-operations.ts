@@ -442,6 +442,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     createElementOperations({
       db,
       inWorkspace: true,
+      workspace: workspace.id,
       store: (tx) =>
         createElementPort(tx, {
           nodeState: options.nodeState,

@@ -622,13 +622,21 @@ export class NodeRepository {
     /** With a workspace, its own are found too (story 627). */
     workspaceId?: number,
   ): Promise<NodeRow[]> {
+    return (await this.below(node, objectTypes, workspaceId)).filter((row) => !row.trashed)
+  }
+
+  /** `descendants`, those in the recycle bin too. */
+  async below(
+    node: NodeRow,
+    objectTypes: readonly string[],
+    workspaceId?: number,
+  ): Promise<NodeRow[]> {
     if (objectTypes.length === 0) return []
     const rows = await this.#db.q
       .selectFrom('node')
       .select(NODE_COLUMNS)
       .where('path', 'like', `${node.path},%`)
       .where(ofTypes(objectTypes, workspaceId))
-      .where('trashed', '=', this.#db.dialect.boolValue(false))
       .orderBy('level')
       .orderBy('sort_order')
       .orderBy('id')

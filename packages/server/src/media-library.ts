@@ -53,6 +53,7 @@ import {
   MemberRepository,
   NodeRepository,
   type NodeRow,
+  nodePlaces,
   ReferenceRepository,
   resolveNodeRef,
   ruleOf,
@@ -105,7 +106,7 @@ export const mediaPrincipal = (actor: Actor): Principal | undefined =>
   actor.kind === 'user' ? (actor.principal as Principal) : undefined
 
 /** A media node's ancestors' keys then its own, root first. */
-export async function mediaChain(db: Db, path: string, workspace?: number): Promise<string[]> {
+export async function mediaChain(db: Db, path: string): Promise<string[]> {
   const ids = path
     .split(',')
     .map(Number)
@@ -113,24 +114,21 @@ export async function mediaChain(db: Db, path: string, workspace?: number): Prom
   const byId = new Map((await new NodeRepository(db).byIds(ids)).map((row) => [row.id, row]))
   return ids.flatMap((id) => {
     const row = byId.get(id)
-    return row && isOfType(row, ObjectTypes.Media, workspace) ? [row.key] : []
+    return row && isOfType(row, ObjectTypes.Media) ? [row.key] : []
   })
 }
 
-/** Whether a person may see a media node: the Media section, within their start nodes. */
+/** Whether a person may see a media node, where Main or a workspace has it: the Media section, within their start nodes. */
 export async function maySeeMedia(
   db: Db,
   principal: Principal,
   node: NodeRow,
   workspace?: number,
 ): Promise<boolean> {
+  if (!hasSection(principal, 'media')) return false
+  const place = (await nodePlaces(db, [node], workspace)).get(node.id)
   return (
-    hasSection(principal, 'media') &&
-    hasPathAccess(
-      principal.startNodes.media,
-      await mediaChain(db, node.path, workspace),
-      node.trashed,
-    )
+    place !== undefined && hasPathAccess(principal.startNodes.media, place.chain, place.trashed)
   )
 }
 

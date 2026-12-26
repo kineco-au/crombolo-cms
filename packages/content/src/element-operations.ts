@@ -20,8 +20,10 @@ import {
 } from '@crombolo/core'
 import {
   type Db,
+  isOfType,
   Locks,
   NodeRepository,
+  nodePlaces,
   type RollbackScope,
   UnknownPropertyError,
 } from '@crombolo/data'
@@ -147,6 +149,8 @@ export interface ElementOperationsOptions {
   coveredKind?: KindGate
   /** Story 793: a workspace's, whose items go live with it and are not published in it. */
   inWorkspace?: boolean
+  /** Story 890: that workspace, once it is open: a write is checked by where it has an item, and Main. */
+  workspace?: number
   /** Story 831: every write is made, then undone: it says only whether it would be refused. */
   checkOnly?: boolean
 }
@@ -249,24 +253,18 @@ export function createElementOperations(options: ElementOperationsOptions) {
   /** Whether every place is in the user's Library folder; one not found is left to the write's 404. */
   const within = async (actor: Actor, places: readonly Place[]): Promise<boolean> => {
     if (actor.kind !== 'user') return true
-    const nodes = new NodeRepository(db)
+    const nodes = new NodeRepository(db, { workspace: options.workspace })
     for (const place of places) {
       if (place === null || place === 'bin') {
         if (!withinLibrary(actor.principal, place ?? 'root')) return false
         continue
       }
       const node = await nodes.byKey(place)
-      if (!node || !LIBRARY_TYPES.includes(node.objectType ?? '')) continue
-      const ids = node.path
-        .split(',')
-        .map(Number)
-        .filter((id) => id > 0)
-      const byId = new Map((await nodes.byIds(ids)).map((row) => [row.id, row]))
-      const chain = ids.flatMap((id) => {
-        const row = byId.get(id)
-        return row && LIBRARY_TYPES.includes(row.objectType ?? '') ? [row.key] : []
-      })
-      if (!withinLibrary(actor.principal, chain, node.trashed)) return false
+      if (!node || !LIBRARY_TYPES.some((type) => isOfType(node, type, options.workspace))) continue
+      for (const workspace of new Set([undefined, options.workspace])) {
+        const at = (await nodePlaces(db, [node], workspace)).get(node.id)
+        if (!at || !withinLibrary(actor.principal, at.chain, at.trashed)) return false
+      }
     }
     return true
   }

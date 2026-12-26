@@ -19,6 +19,7 @@ import {
   type NodeRefResolution,
   NodeRepository,
   type NodeRow,
+  nodePlaces,
   pathSegments,
   resolveNodeRef,
 } from '@crombolo/data'
@@ -26,8 +27,11 @@ import { CommandRefusal } from '../command-refusal.ts'
 
 const KIND: Record<string, 'document' | 'media' | 'element'> = {
   [ObjectTypes.Document]: 'document',
+  [ObjectTypes.WorkspaceDocument]: 'document',
   [ObjectTypes.Media]: 'media',
+  [ObjectTypes.WorkspaceMedia]: 'media',
   [ObjectTypes.Element]: 'element',
+  [ObjectTypes.WorkspaceElement]: 'element',
   [ObjectTypes.ElementContainer]: 'element',
 }
 
@@ -56,16 +60,13 @@ export function reachOf(db: Db, person: Principal | undefined, workspace?: numbe
   }
   const holds = async (node: NodeRow) => {
     const start = startOf(node)
-    const page = node.objectType === ObjectTypes.Document
+    const page = KIND[node.objectType ?? ''] === 'document'
     if (start.root && !page) return true
-    const byId = new Map((await nodes.byIds(idsOf(node))).map((row) => [row.id, row]))
-    const chain = idsOf(node).flatMap((id) => {
-      const row = byId.get(id)
-      return row && KIND[row.objectType ?? ''] ? [row.key] : []
-    })
+    const place = (await nodePlaces(db, [node], workspace)).get(node.id)
+    if (!place) return false
     return page
-      ? mayAt(person, [DocumentPermissions.Read], chain, node.trashed)
-      : hasPathAccess(start, chain, node.trashed)
+      ? mayAt(person, [DocumentPermissions.Read], place.chain, place.trashed)
+      : hasPathAccess(start, place.chain, place.trashed)
   }
   return {
     holds,

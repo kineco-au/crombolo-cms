@@ -73,6 +73,15 @@ export interface NodeLookup {
   /** The document a version belongs to. */
   versionDocument(versionId: string): Promise<string | undefined>
   /**
+   * Story 890: where nodes sit in the workspace a request is answered in; undefined in Main, and
+   * for a workspace that is not this person's, which is answered as one that is not there.
+   */
+  inWorkspace?(
+    request: Request,
+    principal: Principal,
+    operation: OperationInfo,
+  ): Promise<NodeLookup | undefined>
+  /**
    * Story 665: in the request's workspace, whether a covering workflow approves this person
    * publishing (or scheduling) or taking down the page, which then needs Update instead.
    */
@@ -721,6 +730,22 @@ export async function authorize(
   // Administrators are not exempt: their group holds every verb and the root, as in Umbraco
   if (!nodes) return true
 
+  const held = await nodes.inWorkspace?.(request, principal, operation)
+  const reads = operation.method === 'get'
+  type Trees = 'documents' | 'media' | 'elements' | 'blueprints'
+  /** Where each node is: in the workspace a request is in, and for a change in Main as well. */
+  const placesOf = async (tree: Trees, keys: readonly string[]) => {
+    const wanted = keys.filter((key) => key !== 'root' && key !== 'bin')
+    const found = [await (held ?? nodes)[tree](wanted)]
+    if (held && !reads) found.push(await nodes[tree](wanted))
+    return (key: string) => found.flatMap((places) => places.get(key.toLowerCase()) ?? [])
+  }
+  /** Every page below one, in the same places. */
+  const branchOf = async (key: string) => [
+    ...(await (held ?? nodes).documentDescendants(key)),
+    ...(held && !reads ? await nodes.documentDescendants(key) : []),
+  ]
+
   const url = new URL(request.url)
   let parsed: Promise<unknown> | undefined
   const body = () => {
@@ -734,18 +759,16 @@ export async function authorize(
   for (const rule of DOCUMENT_RULES[operation.operationId] ?? []) {
     const start = startOf(principal, 'document')
     const keys = await resolveKeys(rule.node, params, url, body, nodes)
-    const real = keys.filter((k): k is string => k !== 'root' && k !== 'bin')
-    const found = await nodes.documents(real)
+    const at = await placesOf('documents', keys)
     for (const key of keys) {
       if (key === 'root' || key === 'bin') {
         if (!fixedPlaceAllows(start, principal, rule.verbs)) return false
         continue
       }
-      const node = found.get(key.toLowerCase())
+      const places = at(key)
       // A missing node is not denied: the handler answers 404
-      if (!node) continue
-      const targets = rule.branch ? [node, ...(await nodes.documentDescendants(key))] : [node]
-      for (const target of targets) {
+      if (places.length === 0) continue
+      for (const target of rule.branch ? [...places, ...(await branchOf(key))] : places) {
         if (!hasPathAccess(start, target.chain, target.trashed)) return false
         const granted = grantedOn(principal, 'document', target.chain)
         if (rule.verbs.every((v) => granted.has(v))) continue
@@ -763,21 +786,16 @@ export async function authorize(
 
   const fallback = fallbackPermissions(principal.groups)
   /** Whether every node a rule names is within `start`; the root and the bin need all of it. */
-  const within = async (
-    start: StartNodes,
-    refs: readonly NodeRef[],
-    lookup: (keys: readonly string[]) => Promise<Map<string, NodeChain>>,
-  ) => {
+  const within = async (start: StartNodes, refs: readonly NodeRef[], tree: Trees) => {
     for (const ref of refs) {
       const keys = await resolveKeys(ref, params, url, body, nodes)
-      const found = await lookup(keys.filter((k): k is string => k !== 'root' && k !== 'bin'))
+      const at = await placesOf(tree, keys)
       for (const key of keys) {
         if (key === 'root' || key === 'bin') {
           if (!start.root) return false
           continue
         }
-        const node = found.get(key.toLowerCase())
-        if (node && !hasPathAccess(start, node.chain, node.trashed)) return false
+        if (!at(key).every((node) => hasPathAccess(start, node.chain, node.trashed))) return false
       }
     }
     return true
@@ -786,26 +804,26 @@ export async function authorize(
   const element = ELEMENT_RULES[operation.operationId]
   if (element) {
     if (!element.verbs.every((v) => fallback.has(v))) return false
-    if (!(await within(startOf(principal, 'element'), element.nodes, (k) => nodes.elements(k))))
-      return false
+    if (!(await within(startOf(principal, 'element'), element.nodes, 'elements'))) return false
   }
 
   for (const ref of BLUEPRINT_RULES[operation.operationId] ?? []) {
     const start = startOf(principal, 'blueprint')
     const keys = await resolveKeys(ref, params, url, body, nodes)
-    const found = await nodes.blueprints(keys.filter((k) => k !== 'root'))
-    for (const key of keys) {
-      const node = found.get(key.toLowerCase())
-      if (key === 'root' ? !start.root : node && !hasPathAccess(start, node.chain, false))
+    const at = await placesOf('blueprints', keys)
+    for (const key of keys)
+      if (
+        key === 'root'
+          ? !start.root
+          : !at(key).every((node) => hasPathAccess(start, node.chain, false))
+      )
         return false
-    }
   }
 
   const media = MEDIA_RULES[operation.operationId]
   if (media) {
     if (!media.verbs.every((v) => fallback.has(v))) return false
-    if (!(await within(startOf(principal, 'media'), media.nodes, (k) => nodes.media(k))))
-      return false
+    if (!(await within(startOf(principal, 'media'), media.nodes, 'media'))) return false
   }
   return true
 }

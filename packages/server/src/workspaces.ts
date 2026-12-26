@@ -256,7 +256,34 @@ export function createWorkspaceScope(db: Db, settings: WorkspaceScopeOptions | (
     typeof settings === 'function' ? { enabled: settings } : settings
   const workspaces = new WorkspaceRepository(db)
   const files = new WorkspaceFileRepository(db)
-  return async (
+  /** The workspace a request names, where this person may make the request in it. */
+  const admitted = async (
+    request: Request,
+    principal: Principal | undefined,
+  ): Promise<Workspace | undefined> => {
+    const key = workspaceHeaderOf(request)
+    const found = key && principal && UUID.test(key) ? await workspaces.byKey(key) : undefined
+    if (!found || !principal) return undefined
+    if (mayUse(found, principal)) return found
+    if (request.method !== 'GET') return undefined
+    // Story 459: an extension answering a visitor on this workspace's site reads it there.
+    // Story 667: whoever decides its waiting request reads it, to look round it; story 675:
+    // and its approvers once it is sent back, to take part in its comments.
+    return vouchedWorkspaceOf(request) === found.key ||
+      (await options.approves?.(found, principal)) === true
+      ? found
+      : undefined
+  }
+  /** Story 890: the workspace an operation is answered in, for whether it may be. */
+  const answeredIn = async (
+    request: Request,
+    principal: Principal,
+    operation: { operationId: string },
+  ): Promise<Workspace | undefined> =>
+    options.enabled() && WORKSPACE_OPERATIONS.has(operation.operationId)
+      ? admitted(request, principal)
+      : undefined
+  const scope = async (
     request: Request,
     principal: Principal | undefined,
     operation: { operationId: string },
@@ -282,21 +309,9 @@ export function createWorkspaceScope(db: Db, settings: WorkspaceScopeOptions | (
       return problem(400, 'Workspaces are not turned on for this site.', 'Leave out the workspace.')
     const refusal = WORKSPACE_REFUSALS.get(operation.operationId)
     if (!pages && !refusal) return undefined
-    const found = principal && UUID.test(key) ? await workspaces.byKey(key) : undefined
+    const found = await admitted(request, principal)
     // Someone else's workspace answers as one that is not there, so none is revealed.
-    // Story 459: an extension answering a visitor on this workspace's site reads it there.
-    const vouched =
-      request.method === 'GET' && found !== undefined && vouchedWorkspaceOf(request) === found.key
-    // Story 667: whoever decides its waiting request reads it, to look round it; story 675:
-    // and its approvers once it is sent back, to take part in its comments.
-    const reviewing =
-      request.method === 'GET' &&
-      found !== undefined &&
-      principal !== undefined &&
-      !mayUse(found, principal) &&
-      (await options.approves?.(found, principal)) === true
-    if (!found || !principal || !(vouched || reviewing || mayUse(found, principal)))
-      return problem(404, 'There is no such workspace.')
+    if (!found) return problem(404, 'There is no such workspace.')
     if (found.state === 'merged')
       return problem(409, 'This workspace was published', 'Open another to go on working.')
     if ((await files.leftBehind(found.id)).length > 0)
@@ -332,6 +347,7 @@ export function createWorkspaceScope(db: Db, settings: WorkspaceScopeOptions | (
       },
     }
   }
+  return Object.assign(scope, { answeredIn })
 }
 
 /** Story 720: the kinds whose bar `save-choices` answers, beside a page's. */

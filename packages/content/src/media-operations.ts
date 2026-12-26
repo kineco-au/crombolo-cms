@@ -38,6 +38,7 @@ import {
   MediaAccessRepository,
   NodeRepository,
   type NodeRow,
+  nodePlaces,
   type RollbackScope,
   ruleOf,
   UnknownPropertyError,
@@ -546,7 +547,12 @@ export function createMediaOperations(options: MediaOperationsOptions) {
     if (key === 'root' || key === 'bin') return mayChangeMedia(actor.principal, key)
     const place = await placeOf(key)
     if (!place) return mayChangeMedia(actor.principal, [])
-    return mayChangeMedia(actor.principal, place.chain, place.node.trashed)
+    if (!mayChangeMedia(actor.principal, place.chain, place.node.trashed)) return false
+    // Story 890: in a workspace, where the workspace has it too.
+    const workspace = options.repository?.workspace
+    if (workspace === undefined) return true
+    const there = (await nodePlaces(db, [place.node], workspace)).get(place.node.id)
+    return there !== undefined && mayChangeMedia(actor.principal, there.chain, there.trashed)
   }
   const forbidden = () => refuse('forbidden', 403, 'You may not do that to this media item.')
 

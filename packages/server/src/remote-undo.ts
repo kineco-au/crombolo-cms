@@ -10,11 +10,18 @@ import {
   type ElementOperations,
   MEDIA_JOBS,
   type MediaOperations,
+  mayAt,
   type Refusal,
   userActor,
 } from '@crombolo/content'
-import { hasPathAccess } from '@crombolo/core'
-import { type Db, DocumentRepository, JobRepository, NodeRepository } from '@crombolo/data'
+import { DocumentPermissions, hasPathAccess, ROOT_ACCESS } from '@crombolo/core'
+import {
+  type Db,
+  DocumentRepository,
+  JobRepository,
+  NodeRepository,
+  nodePlaces,
+} from '@crombolo/data'
 import { languageHint } from './content-commands/pages.ts'
 import { mergedThreads, pageChange, pageChanges } from './page-changes.ts'
 import { compareVersions, historyKindOf, itemHistory, rollsBack } from './page-history.ts'
@@ -89,19 +96,25 @@ export function createUndoRoutes(options: UndoRouteOptions) {
   const noSection = (what: string) =>
     problem(403, { code: 'forbidden', title: `You may not ${what} here` })
 
-  /** Whether a page is within where this person may work (story 489), as `content-items` asks. */
-  async function maySeePage(principal: Principal, key: string): Promise<boolean> {
-    const start = principal.startNodes.document
-    if (start.root) return true
+  /**
+   * Whether a page is one this person may read, or a Library item within their Library folder, where
+   * the request's place has it (stories 489, 890).
+   */
+  async function maySee(
+    principal: Principal,
+    key: string,
+    kind: 'document' | 'element',
+  ): Promise<boolean> {
+    const start = principal.startNodes[kind] ?? ROOT_ACCESS
+    if (start.root && kind === 'element') return true
     const nodes = new NodeRepository(db, { workspace: workspace() })
     const node = await nodes.byKey(key)
     if (!node) return false
-    const ids = node.path
-      .split(',')
-      .map(Number)
-      .filter((id) => id > 0)
-    const chain = (await nodes.byIds(ids)).map((row) => row.key)
-    return hasPathAccess(start, chain, node.trashed)
+    const place = (await nodePlaces(db, [node], workspace())).get(node.id)
+    if (!place) return false
+    return kind === 'document'
+      ? mayAt(principal, [DocumentPermissions.Read], place.chain, place.trashed)
+      : hasPathAccess(start, place.chain, place.trashed)
   }
 
   /** The recycle bin is its own place: theirs only who starts at the root, as a restore asks. */
@@ -123,7 +136,7 @@ export function createUndoRoutes(options: UndoRouteOptions) {
         detail: 'Sign in with your own command-line sign-in to skip it.',
       })
     const version = await versionOwner(id)
-    if (!version || !(await maySeeItem(principal, version.key, version.kind)))
+    if (!version || !(await maySee(principal, version.key, version.kind)))
       return notHere('There is no such version')
     const actor = actorOf(principal, request, skipApproval)
     // Story 592: one language, some, or chosen properties, as the request says.
@@ -183,7 +196,7 @@ export function createUndoRoutes(options: UndoRouteOptions) {
   /** What a rollback would do, writing nothing (story 599). */
   async function rollbackPlan(request: Request, principal: Principal, id: string) {
     const version = await versionOwner(id)
-    if (!version || !(await maySeeItem(principal, version.key, version.kind)))
+    if (!version || !(await maySee(principal, version.key, version.kind)))
       return notHere('There is no such version')
     const scope = scopeOf(await body(request))
     if (scope instanceof Response) return scope
@@ -214,10 +227,6 @@ export function createUndoRoutes(options: UndoRouteOptions) {
     const kind = await historyKindOf(db, key, workspace())
     return kind ? { key, name: String(row.text ?? key), kind } : undefined
   }
-
-  /** A Library item is anyone's with the Content section; a page, within where they work. */
-  const maySeeItem = (principal: Principal, key: string, kind: 'document' | 'element') =>
-    kind === 'element' ? Promise.resolve(true) : maySeePage(principal, key)
 
   function scopeOf(asked: Record<string, unknown>) {
     const cultures =
@@ -259,7 +268,7 @@ export function createUndoRoutes(options: UndoRouteOptions) {
     if (level) return level
     const keeping = (await body(request)).keep !== false
     const version = await pageVersion(db, id)
-    if (!version || !(await maySeePage(principal, version.page.key)))
+    if (!version || !(await maySee(principal, version.page.key, 'document')))
       return notHere('There is no such version')
     await new DocumentRepository(db).setPreventCleanup(id, keeping)
     return Response.json({ version: id, kept: keeping })
@@ -351,7 +360,7 @@ export function createUndoRoutes(options: UndoRouteOptions) {
       if (request.method !== 'GET') return new Response(null, { status: 405 })
       const kind = await historyKindOf(db, key as string, workspace())
       const found =
-        kind && (await maySeeItem(principal, key as string, kind))
+        kind && (await maySee(principal, key as string, kind))
           ? await itemHistory(db, key as string, {
               workspace: workspace(),
               show: url.searchParams.get('show') ?? 'all',
@@ -375,7 +384,7 @@ export function createUndoRoutes(options: UndoRouteOptions) {
         return problem(400, { code: 'bad-query', title: 'from and to are versions, by number' })
       const kind = await historyKindOf(db, key as string, workspace())
       const compared =
-        kind && (await maySeeItem(principal, key as string, kind))
+        kind && (await maySee(principal, key as string, kind))
           ? await compareVersions(
               db,
               key as string,
@@ -393,7 +402,7 @@ export function createUndoRoutes(options: UndoRouteOptions) {
       const refusal = historyRefusal(principal)
       if (refusal) return refusal
       if (request.method !== 'GET') return new Response(null, { status: 405 })
-      const found = (await maySeePage(principal, key as string))
+      const found = (await maySee(principal, key as string, 'document'))
         ? await pageChanges(db, key as string, {
             skip: Math.max(0, Number(url.searchParams.get('skip')) || 0),
             take: Math.min(100, Math.max(1, Number(url.searchParams.get('take')) || 5)),
@@ -406,7 +415,7 @@ export function createUndoRoutes(options: UndoRouteOptions) {
       const refusal = historyRefusal(principal)
       if (refusal) return refusal
       if (request.method !== 'GET') return new Response(null, { status: 405 })
-      const found = (await maySeePage(principal, key as string))
+      const found = (await maySee(principal, key as string, 'document'))
         ? await pageChange(db, key as string, id as string)
         : undefined
       return found ? Response.json(found) : notHere('There is no such change')
@@ -419,7 +428,7 @@ export function createUndoRoutes(options: UndoRouteOptions) {
         const refusal = historyRefusal(principal)
         if (refusal) return refusal
         if (request.method !== 'GET') return new Response(null, { status: 405 })
-        const threads = (await maySeePage(principal, key as string))
+        const threads = (await maySee(principal, key as string, 'document'))
           ? await mergedThreads(db, key as string, (id as string).slice('workspace-'.length))
           : undefined
         return threads ? Response.json({ threads }) : notHere('There is no such change')
@@ -433,7 +442,7 @@ export function createUndoRoutes(options: UndoRouteOptions) {
       const shown = await pageVersion(db, id as string, {
         diff: url.searchParams.get('diff') === 'true',
       })
-      return shown && (await maySeePage(principal, shown.page.key))
+      return shown && (await maySee(principal, shown.page.key, 'document'))
         ? Response.json(shown)
         : notHere('There is no such version')
     }),
@@ -445,7 +454,7 @@ export function createUndoRoutes(options: UndoRouteOptions) {
       if (request.method !== 'GET') return new Response(null, { status: 405 })
       const version = await versionOwner(id as string)
       const found =
-        version && (await maySeeItem(principal, version.key, version.kind))
+        version && (await maySee(principal, version.key, version.kind))
           ? await rollsBack(db, id as string, workspace())
           : undefined
       return found ? Response.json(found) : notHere('There is no such version')

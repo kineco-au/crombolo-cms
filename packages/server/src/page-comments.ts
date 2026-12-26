@@ -35,12 +35,7 @@ import {
   WorkspaceRepository,
   WorkspaceRequestRepository,
 } from '@crombolo/data'
-import {
-  createNodeLookup,
-  workspaceDocumentChain,
-  workspaceElementChain,
-  workspaceMediaChain,
-} from './access.ts'
+import { createNodeLookup } from './access.ts'
 import { DIGEST_DELAY_MS } from './content-notifications.ts'
 import { type MergedThread, mergedThreads } from './page-changes.ts'
 import { COMMENT_MENTION, COMMENT_REPLY } from './page-comment-actions.ts'
@@ -155,7 +150,7 @@ export const excerptOf = (text: string) => {
 export function createPageComments({ db, repository, canSend, itemsIn }: PageCommentsOptions) {
   const comments = new PageCommentRepository(db)
   const workspaces = new WorkspaceRepository(db)
-  const lookup = createNodeLookup(db)
+  const placesIn = (workspace?: Workspace) => createNodeLookup(db, workspace?.id)
   const auth = new AuthService(new AuthStore(db))
 
   const gone = () => new CommentRefused(404, 'There is no such page.')
@@ -167,9 +162,7 @@ export function createPageComments({ db, repository, canSend, itemsIn }: PageCom
     workspace?: Workspace,
   ): Promise<boolean> {
     if (!hasSection(principal, 'site')) return false
-    const found =
-      (await lookup.documents([key])).get(normaliseUuid(key)) ??
-      (workspace && (await workspaceDocumentChain(db, workspace.id, key)))
+    const found = (await placesIn(workspace).documents([key])).get(normaliseUuid(key))
     return (
       found !== undefined &&
       // In the recycle bin its comments wait with it, and nobody is told of them.
@@ -208,12 +201,8 @@ export function createPageComments({ db, repository, canSend, itemsIn }: PageCom
     const kind = item.kind === 'media' ? 'media' : item.kind === 'library' ? 'element' : undefined
     if (!kind) return true
     const key = normaliseUuid(item.key)
-    const found =
-      kind === 'media'
-        ? ((await lookup.media([key])).get(key) ??
-          (await workspaceMediaChain(db, workspace.id, key)))
-        : ((await lookup.elements([key])).get(key) ??
-          (await workspaceElementChain(db, workspace.id, key)))
+    const places = placesIn(workspace)
+    const found = (await (kind === 'media' ? places.media([key]) : places.elements([key]))).get(key)
     return (
       found !== undefined &&
       mayChangeAt(principal, kind, found.chain, [], found.trashed) &&
