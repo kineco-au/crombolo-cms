@@ -1,6 +1,6 @@
 # 872 — The Marketplace lists every extension
 
-**Epic:** G — Trusting and extending bundles · **Priority:** must · **Size:** S · **Release:** to be decided
+**Epic:** G — Trusting and extending bundles · **Priority:** must · **Size:** S · **Release:** 0.116.0
 **Depends on:** —
 
 ## Story

@@ -1,6 +1,6 @@
 # 868 — A person's picture is shown where they are named
 
-**Epic:** C — The backoffice, end to end · **Priority:** should · **Size:** L · **Release:** to be decided
+**Epic:** C — The backoffice, end to end · **Priority:** should · **Size:** L · **Release:** 0.116.0
 **Depends on:** 870
 
 ## Story

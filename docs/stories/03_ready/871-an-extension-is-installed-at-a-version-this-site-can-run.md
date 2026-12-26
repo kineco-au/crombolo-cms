@@ -1,6 +1,6 @@
 # 871 — An extension is installed at a version this site can run
 
-**Epic:** G — Trusting and extending bundles · **Priority:** should · **Size:** M · **Release:** to be decided
+**Epic:** G — Trusting and extending bundles · **Priority:** should · **Size:** M · **Release:** 0.116.0
 **Depends on:** —
 
 ## Story

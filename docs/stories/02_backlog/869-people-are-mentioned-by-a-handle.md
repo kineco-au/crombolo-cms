@@ -1,6 +1,6 @@
 # 869 — People are mentioned by a handle
 
-**Epic:** C — The backoffice, end to end · **Priority:** should · **Size:** M · **Release:** to be decided
+**Epic:** C — The backoffice, end to end · **Priority:** should · **Size:** M · **Release:** 0.116.0
 **Depends on:** 870
 
 ## Story
