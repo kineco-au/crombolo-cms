@@ -584,6 +584,8 @@ still rolls back in Main as before.
   holds no drafts (story 851, `historyWords` in `history-model.js`). From the
   command line: `crombolo content rollback <item> <version> --workspace <name>` and
   `crombolo content history <item> --workspace <name>`.
+- **A version the workspace saved** is read, compared and rolled back to only there (story 893): from Main it is *not found*.
+  [Who is shown what a workspace holds](permissions.md#what-a-workspace-holds-and-who-is-shown-it).
 
 ## Publishes in a page's history (story 714)
 
@@ -1008,7 +1010,8 @@ chosen is on the right: its actions at the top (*Update from Main* where Main ch
 *Copy to workspace…*, *Undo change*), then what it changed, a card per field or block of lines,
 Main's and mine side by side or combined (`GET /{key}/changes/diff?page=|path=`, which answers
 `{ item, code, changedInMain, cards, clashes }`). It replaced the row-per-change panel of 677
-and 678.
+and 678. An item the person may not open there is listed by name, with what was done to it, and
+its comparison is refused (story 893).
 
 ## Temporary records (story 734)
 

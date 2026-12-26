@@ -207,6 +207,17 @@ point at `docs/stories/`.
   `crombolo languages remove <code> --accept deleted --profile <site>`. Where Main is only changed by a workspace, add the
   language in a workspace and publish that, then remove it in another and publish that. To keep it instead, do only the first.
 
+- **What a workspace holds is shown only to who may see it (893).** Someone not in a workspace, who may read and restore a page,
+  Library item or media, could read a version the workspace had saved of it, given its number, and restore it in Main. Such a
+  version is now *not found* outside the workspace, to administrators too; its members and approvers read it there. *Changes*,
+  its comparisons, conflicts and *Publish* gave a workspace's members the values of items outside their start folders. They now
+  name the item and what was done to it, with none of its values. Someone looking round a workspace shown to every editor is no
+  longer told of Library items, media or blueprints they may not open, nor of any item in its conflicts and in what it would
+  publish. No migration. `docs/permissions.md`, "What a workspace holds, and who is shown it".
+
+  *Upgrading:* a script that reads a workspace's version by number through the Management API has to send the
+  `Crombolo-Workspace` header. A conflict on an item someone may not open is settled by a member who may.
+
 ## v0.115.0 — 2026-12-26
 
 Tried beside 0.114.0.

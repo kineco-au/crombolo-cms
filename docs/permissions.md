@@ -389,6 +389,20 @@ story 890). For a request in a workspace:
 `authorize` asks it of every operation on pages, media, Library items and blueprints (`NodeLookup.inWorkspace`). The operations
 that write ask it again, which is what holds the command line and MCP.
 
+### What a workspace holds, and who is shown it
+
+Story 893:
+
+- **A version a workspace saved** is there only for a request answered in that workspace, by someone who works in it or decides its
+  request (`#mayReadEvent`, `DocumentRepository`). From Main, or another workspace, its number is *not found* to anyone, administrators
+  included. What a publish writes is Main's own versions; the workspace's go as it is published or discarded.
+- **Its changes** name everything in it to its members, and what was done to each. The values of an item, in the comparison, the
+  conflicts and what publishing would do, are only for who may open the item there (`readsOf`, `packages/server/src/workspaces.ts`):
+  its section, start folder and *Read* permission. For anyone else the item is marked `hidden` and carries none, and
+  `GET /{key}/changes/diff` is refused. Administrators, and whoever decides its request, are given all of it.
+- **Someone looking round** one shown to every editor is not told of an item they could not open both there and in Main, of any kind.
+- **Files** are given to every member, but for people's details in a table's rows (story 855).
+
 ## Each change, directly and at a publish
 
 What a workspace holds, what changing it directly needs, and what publishing it needs: one
