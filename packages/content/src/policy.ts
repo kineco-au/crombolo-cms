@@ -260,14 +260,20 @@ export function withoutUntouched<V extends Said['variants'][number], P extends P
   input: { variants: V[]; values: P[] },
   before: Said,
 ): { variants: V[]; values: P[] } {
+  const same = untouched(principal, input, before)
+  const stays = (each: { culture: string | null }) => !same.has((each.culture ?? '').toLowerCase())
+  return { variants: input.variants.filter(stays), values: input.values.filter(stays) }
+}
+
+/** The languages, in lower case, a save names that its user may not edit and leaves as they were. Pure. */
+export function untouched(principal: ContentPrincipal, input: Said, before: Said): Set<string> {
   const same = new Set<string>()
   for (const { culture } of [...input.variants, ...input.values]) {
     if (!culture || mayUseCultures(principal, [culture])) continue
     if (saidOf(input, culture, before) === saidOf(before, culture, before))
       same.add(culture.toLowerCase())
   }
-  const stays = (each: { culture: string | null }) => !same.has((each.culture ?? '').toLowerCase())
-  return { variants: input.variants.filter(stays), values: input.values.filter(stays) }
+  return same
 }
 
 /** Every block a value holds, at any depth, with the blocks it is among. */

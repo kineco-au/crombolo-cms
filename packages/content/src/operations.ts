@@ -50,16 +50,21 @@ import { branchKeys } from './bin-keys.ts'
 import { duplicateBlockAlias } from './block-aliases.ts'
 import { auditEntryFor, type DocumentEvent, type EventSink } from './events.ts'
 import {
-  deniedBlockLanguage,
+  culturesSaved,
+  type LanguageAct,
+  languageRefusal,
+  languagesAsked,
+  savedInTheirs,
+  sharedDenied,
+} from './own-languages.ts'
+import {
   deniedPropertyWrite,
-  deniedSharedWrite,
   mayAt,
   mayUseCultures,
   rollbackRefusal,
   SHARED_REFUSAL,
   WRITE_VERBS,
   type WriteKind,
-  withoutUntouched,
   writesEveryProperty,
 } from './policy.ts'
 
@@ -105,6 +110,8 @@ export interface Refusal {
   errors?: DocumentValidationError[]
   /** For `covered`: the workflow, and the page it covers. */
   covered?: CoveredBy
+  /** Story 887: for one that named no language: those the person may name. */
+  languages?: string[]
 }
 
 /** Story 669: a write to Main, as coverage reads it. */
@@ -570,51 +577,33 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
   const languagesAllowed = (actor: Actor, cultures: readonly string[] | null) =>
     actor.kind !== 'user' || !cultures || mayUseCultures(actor.principal, cultures)
 
-  /** The cultures a save names, so a user is held to their languages. */
-  const culturesSaved = (input: Pick<DocumentInput, 'variants' | 'values'>) => [
-    ...new Set([...input.variants, ...input.values].flatMap((v) => (v.culture ? [v.culture] : []))),
-  ]
-
   /**
-   * A save by someone limited to some languages (story 862): `said`, what it says of theirs, and
-   * of no other unless it changes one; `whole`, the page it makes; `write`, what is stored,
-   * which keeps every other language as it is.
+   * Story 887: why an act that takes languages live or down is refused: it reaches one the actor
+   * may not work in, named or not, on any of these pages.
    */
-  const inTheirLanguages = (
+  const languagesRefused = async (
     actor: Actor,
-    input: DocumentInput,
-    existing: Pick<DocumentAggregate, 'variants' | 'values'>,
-  ) => {
-    if (actor.kind !== 'user' || actor.principal.hasAccessToAllLanguages)
-      return { said: input, whole: input, write: input }
-    const said = withoutUntouched(actor.principal, input, existing)
-    const others = (each: { culture: string | null }) =>
-      each.culture !== null && !mayUseCultures(actor.principal, [each.culture])
-    const sent = new Set(input.variants.map((v) => v.culture?.toLowerCase()))
-    const variants = [
-      ...input.variants,
-      ...existing.variants
-        .filter((v) => others(v) && !sent.has(v.culture?.toLowerCase()))
-        .map(({ culture, segment, name }) => ({ culture, segment, name })),
-    ]
-    const kept = [...existing.variants, ...existing.values].filter(others)
-    return {
-      said,
-      whole: { ...input, variants, values: [...said.values, ...existing.values.filter(others)] },
-      write: {
-        ...input,
-        variants,
-        values: said.values,
-        keeps: { cultures: [...new Set(kept.map((e) => e.culture as string))], shared: false },
-      },
-    }
-  }
-
-  /** The languages a publish takes live: those named, or every one the page has. */
-  const culturesPublished = (
+    keys: readonly string[],
+    act: LanguageAct,
     cultures: readonly string[] | null,
-    page: Pick<DocumentInput, 'variants'>,
-  ) => (cultures && cultures.length > 0 ? cultures : culturesSaved({ ...page, values: [] }))
+    schedules: readonly ScheduleEntry[] = [],
+  ): Promise<Refusal | undefined> => {
+    if (actor.kind !== 'user' || actor.principal.hasAccessToAllLanguages) return undefined
+    const asked = languagesAsked(act, cultures, schedules)
+    for (const key of keys) {
+      const name = (await nodes.byKey(key))?.text ?? key
+      const item = { name, ...(await repo.languagesOf(key)) }
+      const refused = languageRefusal(actor.principal, item, asked)
+      if (refused)
+        return refused.reason
+          ? {
+              ...refuse('forbidden', 403, refused.reason),
+              ...(refused.languages ? { languages: refused.languages } : {}),
+            }
+          : forbidden()
+    }
+    return undefined
+  }
 
   /** A page being made, as coverage reads it. */
   const made = (input: DocumentInput): CoveredWrite => ({
@@ -727,17 +716,15 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
   }
 
   /** A user whose groups do not change what every language shares leaves it as it is (story 277). */
-  const sharedRefusal = (
+  const sharedRefusal = async (
     actor: Actor,
-    existing: Pick<DocumentAggregate, 'variants' | 'values'>,
+    existing: DocumentAggregate,
     after: readonly DocumentValue[],
-  ): Refusal | undefined => {
-    const denied =
-      actor.kind === 'user' ? deniedSharedWrite(actor.principal, existing, after) : undefined
-    if (denied)
-      return refuse('forbidden', 403, `You may not change "${denied}": every language shares it.`)
-    return actor.kind === 'user' && deniedBlockLanguage(actor.principal, existing, after)
-      ? forbidden()
+  ): Promise<Refusal | undefined> => {
+    const denied = await sharedDenied(repo, actor, existing.key, existing, after)
+    if (denied === 'words') return forbidden()
+    return denied
+      ? refuse('forbidden', 403, `You may not change "${denied.field}": every language shares it.`)
       : undefined
   }
   /** Whether a restore writes what every language shares, for a user who may not. */
@@ -1093,6 +1080,9 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
   }
 
   return {
+    /** Story 887: `languagesRefused`, asked before anything else is done for an act. */
+    languagesRefused,
+
     async create(actor: Actor, input: DocumentInput): Promise<Result<{ key: string }>> {
       if (!(await permits(actor, 'create', input.parentKey ?? 'root'))) return forbidden()
       if (!languagesAllowed(actor, culturesSaved(input))) return forbidden()
@@ -1138,7 +1128,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     ): Promise<Result<{ revision?: string }>> {
       const existing = await repo.byKey(key)
       if (!existing) return refuse('notFound', 404, NOT_FOUND)
-      const { said, whole: input, write } = inTheirLanguages(actor, sent, existing)
+      const { said, whole: input, write } = await savedInTheirs(repo, actor, key, sent, existing)
       if (!(await permits(actor, 'save', key))) return forbidden()
       if (!languagesAllowed(actor, culturesSaved(said))) return forbidden()
       const covered = await draftOrCovered(actor, { key, does: 'change' })
@@ -1152,7 +1142,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         input.values,
       )
       if (denied) return denied
-      const shared = sharedRefusal(actor, existing, input.values)
+      const shared = await sharedRefusal(actor, existing, input.values)
       if (shared) return shared
       const twice = duplicateBlockAlias(input.values)
       if (twice) return refuse('invalid', 400, sharedAlias(twice))
@@ -1259,12 +1249,13 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     ): Promise<Result<{ revision?: string }>> {
       const existing = await repo.byKey(key)
       if (!existing) return refuse('notFound', 404, NOT_FOUND)
-      const { said, whole: input, write } = inTheirLanguages(actor, sent, existing)
+      const { said, whole: input, write } = await savedInTheirs(repo, actor, key, sent, existing)
       if (!(await permits(actor, 'publish', key))) return forbidden()
       const inWhole = await wholeRefusal(key, 'publish')
       if (inWhole) return inWhole
-      if (!languagesAllowed(actor, [...culturesPublished(cultures, input), ...culturesSaved(said)]))
-        return forbidden()
+      if (!languagesAllowed(actor, culturesSaved(said))) return forbidden()
+      const barred = await languagesRefused(actor, [key], 'publish', cultures)
+      if (barred) return barred
       const covered = await coveredRefusal(actor, { key, does: 'change' }, { key, does: 'publish' })
       if (covered) return covered
       const unknown = await unknownRefusal({ key }, input.values)
@@ -1276,7 +1267,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         input.values,
       )
       if (denied) return denied
-      const shared = sharedRefusal(actor, existing, input.values)
+      const shared = await sharedRefusal(actor, existing, input.values)
       if (shared) return shared
       const twice = duplicateBlockAlias(input.values)
       if (twice) return refuse('invalid', 400, sharedAlias(twice))
@@ -1349,11 +1340,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         ? await timeRefusal(key, schedules)
         : await wholeRefusal(key, 'publish')
       if (inWhole) return inWhole
-      const named = [
-        ...(request.cultures ?? []),
-        ...schedules.flatMap((s) => (s.culture ? [s.culture] : [])),
-      ]
-      if (!languagesAllowed(actor, named)) return forbidden()
+      const barred = await languagesRefused(actor, [key], 'publish', request.cultures, schedules)
+      if (barred) return barred
       const covered = await coveredRefusal(actor, { key, does: 'publish' })
       if (covered) return covered
       const gate = gateFor(actor)
@@ -1433,7 +1421,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         )
       if (!(await repo.byKey(key))) return refuse('notFound', 404, NOT_FOUND)
       if (!(await permits(actor, 'publish', key))) return forbidden()
-      if (!languagesAllowed(actor, cultures)) return forbidden()
+      const barred = await languagesRefused(actor, [key], 'publish', cultures)
+      if (barred) return barred
       try {
         const done = await commit(
           actor,
@@ -1454,7 +1443,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       if (!(await permits(actor, 'unpublish', key))) return forbidden()
       const inWhole = await wholeRefusal(key, 'unpublish')
       if (inWhole) return inWhole
-      if (!languagesAllowed(actor, cultures)) return forbidden()
+      const barred = await languagesRefused(actor, [key], 'unpublish', cultures)
+      if (barred) return barred
       const covered = await coveredRefusal(actor, { key, does: 'unpublish' })
       if (covered) return covered
       const gate = gateFor(actor)
@@ -1504,7 +1494,13 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         const inWhole = await wholeRefusal(node.key, action)
         if (inWhole) return inWhole
       }
-      if (!languagesAllowed(actor, cultures)) return forbidden()
+      const barred = await languagesRefused(
+        actor,
+        targets.map((node) => node.key),
+        action,
+        cultures,
+      )
+      if (barred) return barred
       const covered = await coveredRefusal(
         actor,
         ...targets.map((node) => ({ key: node.key, does: action })),
@@ -1576,13 +1572,11 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       if (!(await permits(actor, 'publish', key))) return forbidden()
       const timed = await timeRefusal(key, entries)
       if (timed) return timed
-      if (
-        !languagesAllowed(
-          actor,
-          entries.flatMap((e) => (e.culture ? [e.culture] : [])),
-        )
-      )
-        return forbidden()
+      const barred =
+        entries.length > 0
+          ? await languagesRefused(actor, [key], 'publish', null, entries)
+          : undefined
+      if (barred) return barred
       const covered = await coveredRefusal(actor, { key, does: 'publish' })
       if (covered) return covered
       const gate = gateFor(actor)
@@ -1619,12 +1613,13 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
           .where((eb) =>
             eb.or([eb('id', '=', root.node.id), eb('path', 'like', `${root.node.path},%`)]),
           )
+          .orderBy('level')
           .execute()
-        for (const row of below)
-          if (!(await permits(actor, 'publish', normaliseUuid(String(row.unique_id)))))
-            return forbidden()
+        const keys = below.map((row) => normaliseUuid(String(row.unique_id)))
+        for (const each of keys) if (!(await permits(actor, 'publish', each))) return forbidden()
+        const barred = await languagesRefused(actor, keys, 'publish', cultures)
+        if (barred) return barred
       }
-      if (!languagesAllowed(actor, cultures)) return forbidden()
       const inWhole = await wholeRefusal(key, 'publish')
       if (inWhole) return inWhole
       if (workspace === undefined && options.coveredBy) {

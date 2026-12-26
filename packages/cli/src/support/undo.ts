@@ -251,6 +251,8 @@ async function hostedUndo(site: HostedSite, needs: keyof typeof CAPABILITIES): P
     } catch (error) {
       if (error instanceof RemoteError && error.problem.code === 'needs-approval')
         throw new CliError('refused', approvalHint(error.problem.title))
+      if (error instanceof RemoteError && error.problem.hint)
+        throw new CliError('refused', error.problem.title, { hint: error.problem.hint })
       throw error
     }
   }

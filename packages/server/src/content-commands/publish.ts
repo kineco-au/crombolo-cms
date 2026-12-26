@@ -12,7 +12,7 @@ import { type ContentAsked, inWorkspace, placeOf } from './asked.ts'
 import { refusePublishThere } from './content.ts'
 import { libraryHint, needSection, refersToLibrary } from './library.ts'
 import { bringBackElement, publishElement } from './library-items.ts'
-import { kindOf } from './pages.ts'
+import { kindOf, languageHint } from './pages.ts'
 import { resolveWithin } from './reach.ts'
 
 export interface PublishContent {
@@ -147,7 +147,7 @@ export async function publishContent(
       return new CommandRefusal(
         result.kind === 'needsApproval' ? 'approval' : kindOf(result.kind),
         result.reason,
-        undefined,
+        languageHint(result),
         {
           ...(result.blocked
             ? {
@@ -168,6 +168,10 @@ export async function publishContent(
         publishTime,
         unpublishTime,
       }))
+      // Asked of every page first, so that a page below does not refuse it half done.
+      const keys = targets.map((node) => node.key)
+      const barred = await operations.languagesRefused(actor, keys, 'publish', null, entries)
+      if (barred) throw refused(barred)
       for (const node of targets) {
         const result = await operations.schedule(actor, node.key, entries)
         if (!result.ok) throw refused(result)
@@ -212,7 +216,7 @@ export async function bringBack(
     const operations = await place.documents()
     const cultures = input.cultures.length > 0 ? [...input.cultures] : null
     const back = await operations.bringBack(asked.actor(), page.key, cultures)
-    if (!back.ok) throw new CommandRefusal(kindOf(back.kind), back.reason)
+    if (!back.ok) throw new CommandRefusal(kindOf(back.kind), back.reason, languageHint(back))
     return {
       library: false,
       key: page.key,
@@ -269,6 +273,7 @@ export async function unscheduleContent(
     const clearPublish = input.only !== 'unpublish'
     const clearUnpublish = input.only !== 'publish'
     const answer: Unscheduled = { pages: [], changed: false, workspace: place.name }
+    const timed = []
     for (const node of [page, ...(await nodes.namedIn(below, workspace?.id))]) {
       const entries = (await operations.repository.scheduleEntries(node.key)).filter(
         (entry) => named.size === 0 || named.has((entry.culture ?? '').toLowerCase()),
@@ -280,7 +285,24 @@ export async function unscheduleContent(
           unpublishAt: clearUnpublish ? entry.unpublishTime : null,
         }))
         .filter((entry) => entry.publishAt !== null || entry.unpublishAt !== null)
-      if (cleared.length === 0) continue
+      if (cleared.length > 0) timed.push({ node, entries, cleared })
+    }
+    // Asked of every page first, so that a page below does not refuse it half done.
+    for (const { node, entries } of timed) {
+      const ask = (of: Parameters<typeof operations.languagesRefused>[4]) =>
+        operations.languagesRefused(actor, [node.key], 'publish', null, of)
+      const barred = await ask(
+        entries.map((e) => ({ ...e, publishTime: null, unpublishTime: null })),
+      )
+      if (!barred) continue
+      const said = named.size === 0 ? ((await ask([])) ?? barred) : barred
+      throw new CommandRefusal(
+        kindOf(said.kind),
+        `${nameOf(node)}: ${said.reason}`,
+        languageHint(said),
+      )
+    }
+    for (const { node, entries, cleared } of timed) {
       if (!input.dryRun) {
         const kept = (time: string | null | undefined, clear: boolean) =>
           !clear && time ? new Date(time) : null
@@ -298,7 +320,7 @@ export async function unscheduleContent(
           throw new CommandRefusal(
             approval ? 'approval' : kindOf(result.kind),
             approval ? result.reason : `${nameOf(node)}: ${result.reason}`,
-            undefined,
+            languageHint(result),
             { done: answer },
           )
         }

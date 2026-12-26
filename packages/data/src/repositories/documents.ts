@@ -49,6 +49,7 @@ import {
   type VariantState,
   variationFlags,
   withBlocksExposed,
+  withSharedFieldsNamed,
 } from '@crombolo/core'
 import { blocksVaryByLanguage, restoreBlockLanguage } from '../block-languages.ts'
 import { appendCacheInstruction, appendCacheInstructions } from '../cluster.ts'
@@ -124,6 +125,13 @@ const languageOptions = (languages: readonly LanguageRow[]) => ({
   languageIds: languages.map((l) => l.id),
   defaultLanguageId: languages.find((l) => l.isDefault)?.id,
 })
+
+/** Story 887: an item's languages, those it is live in, and those the site requires. */
+export interface ItemLanguages {
+  has: string[]
+  live: string[]
+  mandatory: string[]
+}
 
 export interface CurrentValue {
   rowId: number
@@ -6952,6 +6960,80 @@ export class DocumentRepository {
       key: normaliseUuid(String(row.origin_key ?? row.unique_id)),
       name: String(row.name),
     }))
+  }
+
+  /**
+   * Story 887: the languages an item has and is live in, as this repository sees it, and those
+   * the site requires; none of the first two for an item the same in every language.
+   */
+  async languagesOf(key: string): Promise<ItemLanguages> {
+    const mandatory = (await this.#languages()).filter((l) => l.isMandatory).map((l) => l.isoCode)
+    const node = await this.#nodes.byKey(key)
+    if (!node || !this.sees(node) || !(await this.#variesByCulture(node.id)))
+      return { has: [], live: [], mandatory }
+    const live =
+      this.#workspace === undefined
+        ? await this.#publishedCultures(node.id)
+        : ((await this.workspaceLiveness(key))?.cultures ?? [])
+            .filter((c) => c.live)
+            .map((c) => c.culture)
+    return { has: await this.#culturesAsSeen(node.id, 'available'), live, mandatory }
+  }
+
+  /**
+   * Story 887: values by the languages a save writes them for, whatever it calls them: a shared
+   * property's name none, and one that varies, sent with none, is each of `cultures`' not named.
+   */
+  async valuesAsKept(
+    of: { key: string } | { typeKey: string },
+    values: readonly DocumentValue[],
+    cultures: readonly string[],
+  ): Promise<DocumentValue[]> {
+    const typeNodeId = await this.#typeNodeIdOf(of)
+    const types = typeNodeId ? await this.#propertyTypes(typeNodeId) : []
+    const varies = new Map(types.map((p) => [p.alias, p.variesByCulture]))
+    const everywhere = (v: DocumentValue) =>
+      varies.get(v.alias) === true && !v.culture && cultures.length > 0
+    const kept = [
+      ...values
+        .filter((v) => !everywhere(v))
+        .map((v) => (v.culture && varies.get(v.alias) === false ? { ...v, culture: null } : v)),
+      ...values.filter(everywhere).flatMap((v) => cultures.map((culture) => ({ ...v, culture }))),
+    ]
+    const seen = new Set<string>()
+    return kept.filter((v) => {
+      const slot = [v.alias, v.culture?.toLowerCase(), v.segment, v.environment]
+      const where = slot.map((part) => part ?? '').join('\u0000')
+      return !seen.has(where) && seen.add(where)
+    })
+  }
+
+  /**
+   * Story 887: an item's values in one shape to compare, however stored or sent: blocks as the
+   * editor is given them, their shared fields naming no language.
+   */
+  async valuesCompared(
+    of: { key: string } | { typeKey: string },
+    values: readonly DocumentValue[],
+  ): Promise<DocumentValue[]> {
+    const typeNodeId = await this.#typeNodeIdOf(of)
+    const types = typeNodeId ? await this.#propertyTypes(typeNodeId) : []
+    const editors = new Map(types.map((p) => [p.alias, p.editorAlias]))
+    const elementType = await this.#elementTypesFor(types, values)
+    const languages = (await this.#languages()).map((l) => l.isoCode)
+    const shared = (type: string, alias: string) =>
+      elementType(type)?.properties.find((p) => p.alias === alias)?.variesByCulture === false
+    return values.map((v) => {
+      const editor = editors.get(v.alias)
+      const value = toEditorValue(editor, v.value)
+      if (!BLOCK_EDITORS.has(editor ?? '')) return { ...v, value }
+      const exposed = withBlocksExposed(
+        value,
+        v.culture ? [v.culture] : languages,
+        (key) => elementType(key)?.variesByCulture === true,
+      )
+      return { ...v, value: withSharedFieldsNamed(exposed, shared) }
+    })
   }
 
   /**

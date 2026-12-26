@@ -83,6 +83,8 @@ export interface Problem {
   title: string
   detail?: string
   items?: string[]
+  /** How to ask for it another way. */
+  hint?: string
   /** Each scheduled workspace a change is in the way of, and what (story 789). */
   scheduled?: unknown[]
 }
@@ -511,6 +513,7 @@ export async function problemOf(response: Response): Promise<RemoteError> {
     title: body.title ?? `The remote answered ${response.status}`,
     ...(body.detail ? { detail: body.detail } : {}),
     ...(body.items ? { items: body.items } : {}),
+    ...(typeof body.hint === 'string' ? { hint: body.hint } : {}),
     ...(body.scheduled ? { scheduled: body.scheduled } : {}),
   })
 }

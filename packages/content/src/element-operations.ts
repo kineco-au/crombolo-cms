@@ -13,6 +13,7 @@
 import {
   type DocumentAggregate,
   type DocumentValidationError,
+  type MediaSaved,
   maySharedFields,
   ObjectTypes,
   type RollbackPlan,
@@ -37,7 +38,15 @@ import {
   type ScheduleEntry,
 } from './operations.ts'
 import {
-  deniedSharedWrite,
+  culturesSaved,
+  type LanguageAct,
+  type LanguageReads,
+  languageRefusal,
+  languagesAsked,
+  savedInTheirs,
+  sharedDenied,
+} from './own-languages.ts'
+import {
   type ElementWriteKind,
   mayInLibrary,
   mayUseCultures,
@@ -49,6 +58,9 @@ import {
 /** An element as a save sends it; it has no template, whatever `componentKey` says. */
 export type ElementInput = DocumentInput
 
+/** One being saved, with the languages it leaves as they are (story 887). */
+export type ElementSaved = ElementInput & { keeps?: MediaSaved['keeps'] }
+
 /** Whom a version names as its author: a user, by key. */
 export type ElementAuthor = { id: string } | null
 
@@ -58,17 +70,18 @@ export interface StoreFailure {
   reason: string
   status?: number
   errors?: DocumentValidationError[]
+  languages?: string[]
 }
 
 /** The writes beneath the operations, on one database handle: the elements adapter. */
-export interface ElementStore {
+export interface ElementStore extends LanguageReads {
   create(
     input: ElementInput,
     author: ElementAuthor,
   ): Promise<{ ok: true; key: string } | StoreFailure>
   update(
     key: string,
-    input: ElementInput,
+    input: ElementSaved,
     author: ElementAuthor,
   ): Promise<{ ok: true } | StoreFailure>
   createAndPublish(
@@ -78,7 +91,7 @@ export interface ElementStore {
   ): Promise<{ ok: true; key: string } | StoreFailure>
   updateAndPublish(
     key: string,
-    input: ElementInput,
+    input: ElementSaved,
     cultures: string[] | null,
     author: ElementAuthor,
   ): Promise<{ ok: true } | StoreFailure>
@@ -209,6 +222,7 @@ function refusalOf(failure: StoreFailure): Refusal {
     status,
     reason: failure.reason,
     ...(failure.errors ? { errors: failure.errors } : {}),
+    ...(failure.languages ? { languages: failure.languages } : {}),
   }
 }
 
@@ -301,23 +315,44 @@ export function createElementOperations(options: ElementOperationsOptions) {
     }
   }
 
-  /** A user whose groups do not change what every language shares leaves it as it is (story 277). */
-  const sharedRefusal = async (
+  const mayUse = (actor: Actor, cultures: readonly string[]) =>
+    actor.kind !== 'user' || mayUseCultures(actor.principal, cultures)
+  const forbidden: StoreFailure = { ok: false, status: 403, reason: FORBIDDEN }
+
+  /** Story 887: why an act is refused for the languages it takes live or down, as a page's is. */
+  const languagesRefused = async (
+    store: ElementStore,
+    actor: Actor,
+    key: string,
+    act: LanguageAct,
+    cultures: readonly string[] | null,
+    schedules: readonly ScheduleEntry[] = [],
+  ): Promise<StoreFailure | undefined> => {
+    if (actor.kind !== 'user' || actor.principal.hasAccessToAllLanguages) return undefined
+    const name = (await new NodeRepository(db).byKey(key))?.text ?? key
+    const item = { name, ...(await store.languagesOf(key)) }
+    const asked = languagesAsked(act, cultures, schedules)
+    const refused = languageRefusal(actor.principal, item, asked)
+    if (!refused) return undefined
+    return refused.reason ? { ...forbidden, reason: refused.reason, ...refused } : forbidden
+  }
+
+  /** What a save stores for the actor, or why it is refused (stories 277, 887). */
+  const savable = async (
     store: ElementStore,
     actor: Actor,
     key: string,
     input: ElementInput,
-  ): Promise<StoreFailure | undefined> => {
-    if (actor.kind !== 'user' || maySharedFields(actor.principal.groups)) return undefined
+  ): Promise<{ refused: StoreFailure } | { write: ElementSaved }> => {
     const existing = await store.byKey(key)
-    const denied = existing && deniedSharedWrite(actor.principal, existing, input.values)
-    return denied
-      ? {
-          ok: false,
-          status: 403,
-          reason: `You may not change "${denied}": every language shares it.`,
-        }
-      : undefined
+    if (!existing) return { write: input }
+    const { said, whole, write } = await savedInTheirs(store, actor, key, input, existing)
+    if (!mayUse(actor, culturesSaved(said))) return { refused: forbidden }
+    const denied = await sharedDenied(store, actor, key, existing, whole.values)
+    if (denied === 'words') return { refused: forbidden }
+    if (!denied) return { write }
+    const reason = `You may not change "${denied.field}": every language shares it.`
+    return { refused: { ...forbidden, reason } }
   }
   /** Whether a restore writes what every language shares, for a user who may not. */
   const sharedRestore = async (store: ElementStore, actor: Actor, plan: RollbackPlan | undefined) =>
@@ -341,11 +376,23 @@ export function createElementOperations(options: ElementOperationsOptions) {
     : undefined
 
   const operations = {
+    /** Why an act would be refused for its languages alone, for a check before it. */
+    async languagesRefused(
+      actor: Actor,
+      key: string,
+      act: LanguageAct,
+      cultures: readonly string[] | null,
+    ): Promise<Refusal | undefined> {
+      const refused = await languagesRefused(options.store(db), actor, key, act, cultures)
+      return refused && refusalOf(refused)
+    },
+
     create: (actor: Actor, input: ElementInput) =>
       commit(
         actor,
         'create',
-        (store) => store.create(input, authorOf(actor)),
+        async (store) =>
+          mayUse(actor, culturesSaved(input)) ? store.create(input, authorOf(actor)) : forbidden,
         (done) => ({ type: 'created', key: done.key }),
         [input.parentKey ?? null],
       ),
@@ -354,9 +401,12 @@ export function createElementOperations(options: ElementOperationsOptions) {
       commit(
         actor,
         'save',
-        async (store) =>
-          (await sharedRefusal(store, actor, key, input)) ??
-          store.update(key, input, authorOf(actor)),
+        async (store) => {
+          const saved = await savable(store, actor, key, input)
+          return 'refused' in saved
+            ? saved.refused
+            : store.update(key, saved.write, authorOf(actor))
+        },
         () => ({ type: 'saved', key }),
         [key],
       ),
@@ -365,7 +415,11 @@ export function createElementOperations(options: ElementOperationsOptions) {
       commit(
         actor,
         'createAndPublish',
-        async (store) => liveWithIt ?? store.createAndPublish(input, cultures, authorOf(actor)),
+        async (store) =>
+          liveWithIt ??
+          (mayUse(actor, [...(cultures ?? []), ...culturesSaved(input)])
+            ? store.createAndPublish(input, cultures, authorOf(actor))
+            : forbidden),
         (done) => ({ type: 'createdAndPublished', key: done.key }),
         [input.parentKey ?? null],
       ),
@@ -374,10 +428,15 @@ export function createElementOperations(options: ElementOperationsOptions) {
       commit(
         actor,
         'saveAndPublish',
-        async (store) =>
-          liveWithIt ??
-          (await sharedRefusal(store, actor, key, input)) ??
-          store.updateAndPublish(key, input, cultures, authorOf(actor)),
+        async (store) => {
+          if (liveWithIt) return liveWithIt
+          const saved = await savable(store, actor, key, input)
+          if ('refused' in saved) return saved.refused
+          return (
+            (await languagesRefused(store, actor, key, 'publish', cultures)) ??
+            store.updateAndPublish(key, saved.write, cultures, authorOf(actor))
+          )
+        },
         () => ({ type: 'savedAndPublished', key }),
         [key],
       ),
@@ -395,7 +454,9 @@ export function createElementOperations(options: ElementOperationsOptions) {
         async (store) =>
           (schedules.some((s) => s.publishTime !== null || s.unpublishTime !== null)
             ? timedWithIt
-            : liveWithIt) ?? store.publish(key, cultures, schedules),
+            : liveWithIt) ??
+          (await languagesRefused(store, actor, key, 'publish', cultures, schedules)) ??
+          store.publish(key, cultures, schedules),
         () => ({ type: 'published', key }),
         [key],
       ),
@@ -407,7 +468,8 @@ export function createElementOperations(options: ElementOperationsOptions) {
         async (store) =>
           options.inWorkspace && (await store.madeHere(key))
             ? { ok: false, status: 409, reason: ITEM_MADE_IN_WORKSPACE }
-            : store.unpublish(key, cultures),
+            : ((await languagesRefused(store, actor, key, 'unpublish', cultures)) ??
+              store.unpublish(key, cultures)),
         () => ({ type: 'unpublished', key }),
         [key],
       ),
@@ -418,7 +480,8 @@ export function createElementOperations(options: ElementOperationsOptions) {
         actor,
         'publish',
         async (store) =>
-          options.checkOnly ? { ok: true as const } : store.bringBack(key, cultures),
+          (await languagesRefused(store, actor, key, 'publish', cultures)) ??
+          (options.checkOnly ? { ok: true as const } : store.bringBack(key, cultures)),
         () => ({ type: 'broughtBack', key }),
         [key],
       ),

@@ -56,7 +56,7 @@ export interface Place {
   library(): Promise<ElementOperations>
 }
 
-type Operation = (...args: unknown[]) => Promise<{ ok: boolean }>
+type Operation = (...args: unknown[]) => Promise<{ ok: boolean } | undefined>
 const isDryRun = (value: unknown): value is { dryRun: boolean } =>
   typeof value === 'object' && value !== null && 'dryRun' in value
 
@@ -72,7 +72,8 @@ function openedByWriting<T extends object>(checks: T, opened: () => Promise<T>):
       return async (...args: unknown[]) => {
         const dry = args.map((arg) => (isDryRun(arg) ? { ...arg, dryRun: true } : arg))
         const checked = await (check as Operation).apply(target, dry)
-        if (!checked.ok || args.some((arg) => isDryRun(arg) && arg.dryRun)) return checked
+        // What answers no result only asks, and opens nothing.
+        if (!checked?.ok || args.some((arg) => isDryRun(arg) && arg.dryRun)) return checked
         const real = await opened()
         return (Reflect.get(real, name) as Operation).apply(real, args)
       }

@@ -26,7 +26,7 @@ import {
 import { CommandRefusal } from '../command-refusal.ts'
 import type { PropertyEditor } from '../seed/values.ts'
 import { type ContentAsked, type Place, placeOf } from './asked.ts'
-import { type PageSite, withPages } from './pages.ts'
+import { languageHint, type PageSite, withPages } from './pages.ts'
 import { holdsSectionOf, reachOf, resolveWithin } from './reach.ts'
 
 export const LIBRARY_SCHEME = 'library:'
@@ -245,7 +245,7 @@ export function refusedInLibrary(result: Refusal): CommandRefusal {
   return new CommandRefusal(
     result.kind === 'notFound' ? 'not_found' : 'refused',
     `Nothing was changed: ${result.reason}`,
-    undefined,
+    languageHint(result),
     errors.length > 0 ? { details: errors.map(errorLine) } : {},
   )
 }

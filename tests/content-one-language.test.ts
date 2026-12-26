@@ -183,13 +183,18 @@ describe(`someone limited to one language is refused (${dialectUnderTest})`, () 
       { sets: [['title', 'x']] },
       { sets: [], name: 'x', culture: EN },
       { sets: [], publish: true, culture: EN },
-      { sets: [], publish: true },
-      { sets: [['footer', 'x']], publish: true },
     ] as const)
       expect(
         await refusal(updateContent(person, { ref: key, ...input } as never)),
         JSON.stringify(input),
       ).toBe(NOT_THEIRS)
+    for (const input of [
+      { sets: [], publish: true },
+      { sets: [['footer', 'x']], publish: true },
+    ])
+      expect(await refusal(updateContent(person, { ref: key, ...input } as never))).toContain(
+        'Name a language.',
+      )
     expect(await refusal(removeBlock(person, { page: key, property: 'own', block: 'one' }))).toBe(
       NOT_THEIRS,
     )

@@ -165,6 +165,30 @@ export function withBlocksExposed(
   })
 }
 
+/**
+ * A value whose blocks' shared fields name no language, as their types have them: one labelled
+ * with a language is no more that language's own for it (story 887).
+ */
+export function withSharedFieldsNamed(
+  value: unknown,
+  shared: (elementTypeKey: string, alias: string) => boolean,
+): unknown {
+  const named = (data: BlockData): BlockData =>
+    Array.isArray(data.values)
+      ? {
+          ...data,
+          values: data.values.map((v) =>
+            v.culture && shared(data.contentTypeKey, v.alias) ? { ...v, culture: null } : v,
+          ),
+        }
+      : data
+  return mapBlocks(value, [], (blocks) => ({
+    ...blocks,
+    ...(blocks.contentData ? { contentData: blocks.contentData.map(named) } : {}),
+    ...(blocks.settingsData ? { settingsData: blocks.settingsData.map(named) } : {}),
+  }))
+}
+
 /** Whether two values hold the same blocks, shown in the same languages, however each says so. */
 export function sameBlocks(a: unknown, b: unknown, cultures: Cultures): boolean {
   const said = (value: unknown) =>

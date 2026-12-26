@@ -15,6 +15,7 @@ import {
 } from '@crombolo/content'
 import { hasPathAccess } from '@crombolo/core'
 import { type Db, DocumentRepository, JobRepository, NodeRepository } from '@crombolo/data'
+import { languageHint } from './content-commands/pages.ts'
 import { mergedThreads, pageChange, pageChanges } from './page-changes.ts'
 import { compareVersions, historyKindOf, itemHistory, rollsBack } from './page-history.ts'
 import type { RemoteContext } from './remote-context.ts'
@@ -27,6 +28,7 @@ interface Problem {
   title: string
   detail?: string
   items?: string[]
+  hint?: string
 }
 
 export interface UndoRouteOptions {
@@ -75,6 +77,7 @@ export function createUndoRoutes(options: UndoRouteOptions) {
       code: CODES[result.kind] ?? 'refused',
       title: result.reason,
       ...(result.blocked ? { items: result.blocked.flatMap((b) => b.reasons) } : {}),
+      ...(result.languages ? { hint: languageHint(result) } : {}),
     })
   const actorOf = (principal: Principal, request: Request, skipApproval = false) =>
     userActor(
@@ -126,6 +129,20 @@ export function createUndoRoutes(options: UndoRouteOptions) {
     // Story 592: one language, some, or chosen properties, as the request says.
     const scope = scopeOf(asked)
     if (scope instanceof Response) return scope
+    // Story 887: someone limited to some languages publishes those they name; asked before
+    // anything is rolled back.
+    const named = [
+      ...(scope.cultures ?? []),
+      ...(scope.properties ?? []).flatMap((p) => p.culture ?? []),
+    ]
+    const cultures = principal.hasAccessToAllLanguages || named.length === 0 ? null : named
+    if (publish) {
+      const barred =
+        version.kind === 'element'
+          ? await operations.elements?.languagesRefused(actor, version.key, 'publish', cultures)
+          : await operations.documents.languagesRefused(actor, [version.key], 'publish', cultures)
+      if (barred) return refused(barred)
+    }
     if (publish && workspace() === undefined)
       await askBeforeServing(db, version.key, { version: Number(id), scope })
     const rolled =
@@ -143,8 +160,8 @@ export function createUndoRoutes(options: UndoRouteOptions) {
     if (publish) {
       const published =
         version.kind === 'element' && operations.elements
-          ? await operations.elements.publish(actor, version.key, null)
-          : await operations.documents.publishMany(actor, [version.key], null, 'publish')
+          ? await operations.elements.publish(actor, version.key, cultures)
+          : await operations.documents.publishMany(actor, [version.key], cultures, 'publish')
       if (!published.ok)
         return refused({
           ...published,

@@ -1106,7 +1106,6 @@ export async function mergeRefusals(
     if (unpublish && !approves(page.key, 'unpublish')) acts.push('unpublish')
     if (!may(kind, page.nodeId, acts))
       out.push(`You may not make these changes to the ${KIND_WORDS[kind]} "${name}".`)
-    if (kind !== 'document') continue
     const cultures = new Set<string>([
       ...take.flatMap((f) => (f.value?.culture ? [f.value.culture] : [])),
       ...take.flatMap((f) => (f.field.startsWith('@name:') ? [f.field.slice(6)] : [])),
@@ -1131,31 +1130,32 @@ export async function mergeRefusals(
       )
   }
 
+  const main = new DocumentRepository(db)
+  const docs = workspace ? main.inWorkspace(workspace.id) : main
   // A schedule is set as publishing with one is: Publish at the page, in its languages.
-  const scheduleRefusal = (
+  const scheduleRefusal = async (
     kind: ChangeKind,
     page: { nodeId: number; key: string },
     name: string,
-    cultures: string[],
+    entries: ReadonlyArray<{ culture: string | null }>,
   ) => {
+    // Story 887: a time that names no language is every one's the page has.
+    const cultures = async () => [
+      ...entries.flatMap((e) => e.culture ?? []),
+      ...(entries.every((e) => e.culture)
+        ? []
+        : (await docs.ofKind(kind).languagesOf(page.key)).has),
+    ]
     if (!approves(page.key, 'publish') && !may(kind, page.nodeId, ['publish']))
       out.push(`You may not schedule the ${KIND_WORDS[kind]} "${name}".`)
-    else if (kind === 'document' && !hasCultureAccess(principal, cultures))
+    else if (!principal.hasAccessToAllLanguages && !hasCultureAccess(principal, await cultures()))
       out.push(`"${name}" is scheduled in a language you do not work in.`)
   }
   for (const row of scheduled) {
     const kind = kinds.get(row.nodeId)
     if (!kind) continue
-    const entries = await new DocumentRepository(db)
-      .ofKind(kind)
-      .inWorkspace(workspace?.id as number)
-      .scheduleEntries(row.key)
-    scheduleRefusal(
-      kind,
-      { nodeId: row.nodeId, key: row.key },
-      row.name,
-      entries.flatMap((e) => (e.culture ? [e.culture] : [])),
-    )
+    const entries = await docs.ofKind(kind).scheduleEntries(row.key)
+    await scheduleRefusal(kind, { nodeId: row.nodeId, key: row.key }, row.name, entries)
   }
   for (const page of staged) {
     const node = byKey.get(normaliseUuid(page.key))
@@ -1163,12 +1163,7 @@ export async function mergeRefusals(
       ? (asKind(page.kind) ?? (node.objectType ? KIND_OF[node.objectType] : undefined))
       : undefined
     if (node && kind)
-      scheduleRefusal(
-        kind,
-        { nodeId: node.id, key: page.key },
-        node.name,
-        page.entries.flatMap((e) => (e.culture ? [e.culture] : [])),
-      )
+      await scheduleRefusal(kind, { nodeId: node.id, key: page.key }, node.name, page.entries)
   }
 
   // Story 616: the folders a staged change files its items in, made where Main lacks them.

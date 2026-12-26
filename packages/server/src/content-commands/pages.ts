@@ -232,6 +232,10 @@ export async function withValuesSet(
 
 type Written = Awaited<ReturnType<DocumentOperations['save']>>
 
+/** Story 887: how to name a language, after a refusal that asks for one. */
+export const languageHint = ({ languages }: { languages?: string[] }): string | undefined =>
+  languages && `Name one with --culture: ${languages.join(', ')}.`
+
 /** An operation's refusal, with each property's reasons. */
 export function refusedPage(result: Extract<Written, { ok: false }>): CommandRefusal {
   const errors = (result as { errors?: DocumentValidationError[] }).errors ?? []
@@ -239,7 +243,7 @@ export function refusedPage(result: Extract<Written, { ok: false }>): CommandRef
   return new CommandRefusal(
     approval ? 'approval' : kindOf(result.kind),
     approval ? result.reason : `Nothing was changed: ${result.reason}`,
-    undefined,
+    languageHint(result),
     errors.length > 0 ? { details: errors.map(errorLine) } : {},
   )
 }

@@ -83,7 +83,8 @@ export function createElementPort(
     /** A workspace's Library (story 390): its changes are announced nowhere else. */
     workspace?: number
   } = {},
-): ElementPort & Pick<ElementStore, 'bringBack' | 'madeHere'> {
+): ElementPort &
+  Pick<ElementStore, 'bringBack' | 'madeHere' | 'languagesOf' | 'valuesAsKept' | 'valuesCompared'> {
   const repo = new DocumentRepository(db, { ...options, kind: 'element' })
   // Story 436: a key the workspace holds its own of answers its own.
   const nodes = new NodeRepository(db, { workspace: options.workspace })
@@ -225,6 +226,9 @@ export function createElementPort(
       return { ...window, items: await shape(window.items) }
     },
 
+    languagesOf: (key) => repo.languagesOf(key),
+    valuesAsKept: (of, values, cultures) => repo.valuesAsKept(of, values, cultures),
+    valuesCompared: (of, values) => repo.valuesCompared(of, values),
     byKey: (key) => repo.byKey(key),
     forEditor: (item) => repo.forEditor(item),
     byKeyPublished: (key) => repo.byKeyPublished(key),

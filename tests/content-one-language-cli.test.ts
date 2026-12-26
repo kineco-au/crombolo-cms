@@ -3,107 +3,18 @@
  * in a site's own folder and on a hosted one, in a workspace and with `--to-main`.
  */
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { randomUUID } from 'node:crypto'
-import { rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { type Db, UserGroupRepository } from '@crombolo/data'
-import { type CromboloConfig, siteDocumentOperations } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { commandBeside, type Ran } from './support/command.ts'
-import { CONTENT_SITE } from './support/content-site.ts'
+import type { Ran } from './support/command.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { ADMIN, signInAsGroup } from './support/harness.ts'
-import { hostedContent } from './support/hosted-content.ts'
-import { keepSignIn, localSite, serveSite, sessionFor, withSiteDb } from './support/local-site.ts'
-import { writeFiles } from './support/schema-files.ts'
-import { BULLETIN, bulletinLive, DE, EN, valuesSaid } from './support/two-languages.ts'
+import { type Cleanup, folderSite, hostedSite } from './support/one-language-sites.ts'
+import { DE, EN } from './support/two-languages.ts'
 
 setDefaultTimeout(300_000)
 
-const cleanup: Array<() => Promise<void> | void> = []
+const cleanup: Cleanup = []
 afterEach(async () => {
   while (cleanup.length > 0) await cleanup.pop()?.()
 })
-
-type Who = 'admin' | 'german'
-interface Place {
-  run(who: Who, ...args: string[]): Promise<Ran>
-  live(): Promise<Record<string, unknown>>
-  draft(): Promise<Record<string, unknown>>
-}
-
-const GERMAN = { languages: [DE], hasAccessToAllLanguages: false }
-
-async function pageIn(db: Db, config: CromboloConfig, key: string) {
-  const { repository } = (await siteDocumentOperations(db, config)).operations
-  return {
-    live: valuesSaid((await repository.byKeyPublished(key))?.values),
-    draft: valuesSaid((await repository.byKey(key))?.values),
-  }
-}
-
-/** The site served elsewhere, asked with `--profile`. */
-async function hostedSite(config: Partial<CromboloConfig>, drafted = true) {
-  const site = await hostedContent(config, { files: BULLETIN })
-  cleanup.push(site.close)
-  const { key } = await bulletinLive(site.db, site.h.server.config, drafted)
-  const german = await site.person('german', GERMAN)
-  const read = () => pageIn(site.db, site.h.server.config, key)
-  const place: Place = {
-    run: (who, ...args) => (who === 'admin' ? site.run(...args) : site.runAs(german, ...args)),
-    live: async () => (await read()).live,
-    draft: async () => (await read()).draft,
-  }
-  return { ...place, site }
-}
-
-/** The site in this folder. */
-async function folderSite(config: Partial<CromboloConfig>, drafted = true): Promise<Place> {
-  const here = localSite('one-language')
-  cleanup.push(() => rmSync(here.dir, { recursive: true, force: true }))
-  writeFiles(here.dir, { ...CONTENT_SITE, ...BULLETIN })
-  writeFileSync(
-    join(here.dir, 'crombolo.config.ts'),
-    `export default ${JSON.stringify({ workspaces: true, ...config })}\n`,
-  )
-  const command = (...args: string[]) => commandBeside(args, { cwd: here.dir, env: here.env() })
-  const synced = await command('types', 'sync')
-  expect(synced.code, synced.err).toBe(0)
-  const h = await serveSite(here, { workspaces: true })
-  let key = ''
-  try {
-    key = (await bulletinLive(h.server.db, h.server.config, drafted)).key
-    const groups = new UserGroupRepository(h.server.db)
-    const { id: _, ...admins } = (await groups.byAlias('admin')) as NonNullable<
-      Awaited<ReturnType<typeof groups.byAlias>>
-    >
-    const top = { root: true, key: null }
-    await groups.save({
-      ...admins,
-      key: randomUUID(),
-      alias: 'german',
-      name: 'German',
-      startNodes: { document: top, media: top, element: top, blueprint: top },
-      ...GERMAN,
-    })
-    await signInAsGroup(h, 'german')
-  } finally {
-    await h.db.close()
-  }
-  const sessions = {
-    admin: await sessionFor(here, ADMIN.username),
-    german: await sessionFor(here, 'german@example.com'),
-  }
-  const read = () => withSiteDb(here, (db) => pageIn(db, here.config, key))
-  return {
-    async run(who, ...args) {
-      await keepSignIn(here, sessions[who])
-      return command(...args)
-    },
-    live: async () => (await read()).live,
-    draft: async () => (await read()).draft,
-  }
-}
 
 const PAGE = `/Bulletin ${EN}`
 const german = ['--culture', DE]
@@ -120,7 +31,7 @@ const PLACES = { 'in this folder': folderSite, 'with --profile': hostedSite }
 for (const [where, open] of Object.entries(PLACES))
   describe(`one language, ${where} (${dialectUnderTest})`, () => {
     test('is saved and published alone by someone who has that one', async () => {
-      const { run, live, draft } = await open({})
+      const { run, live, draft } = await open(cleanup, {})
       const saved = ok(await run('german', ...update(...german, '--set', 'title=Guten Tag')))
       expect(saved).toContain('A draft')
       expect((await live())[`title@${DE}`]).toBe('Hallo')
@@ -153,7 +64,6 @@ for (const [where, open] of Object.entries(PLACES))
       for (const args of [
         update('--culture', EN, '--set', 'title=x'),
         update('--set', 'title=x'),
-        update('--publish'),
         block('remove', 'one', '--culture', EN),
       ]) {
         const refused = await run('german', ...args)
@@ -168,7 +78,7 @@ for (const [where, open] of Object.entries(PLACES))
     })
 
     test('is changed alone in a workspace, and goes live alone with it', async () => {
-      const { run, live, draft } = await open({})
+      const { run, live, draft } = await open(cleanup, {})
       const there = [...german, '--workspace', 'Spring', ...json]
       for (const args of [
         update('--set', 'title=Neu', ...there),
@@ -194,7 +104,7 @@ for (const [where, open] of Object.entries(PLACES))
     })
 
     test('goes into Main alone with --to-main', async () => {
-      const { run, live, draft } = await open({ mainWorkspaceOnly: true })
+      const { run, live, draft } = await open(cleanup, { mainWorkspaceOnly: true })
       const toMain = ['--publish', '--to-main', ...json]
       const args = update(...german, '--set', 'title=Neu', ...toMain)
       const done = JSON.parse(ok(await run('german', ...args)))
@@ -212,7 +122,7 @@ for (const [where, open] of Object.entries(PLACES))
     })
 
     test('goes into Main with the others where --to-main names none', async () => {
-      const { run, live } = await open({ mainWorkspaceOnly: true }, false)
+      const { run, live } = await open(cleanup, { mainWorkspaceOnly: true }, false)
       const args = update('--set', 'footer=New', '--publish', '--to-main', ...json)
       const every = JSON.parse(ok(await run('admin', ...args)))
       expect(every.cultures.sort()).toEqual([DE, EN])
@@ -221,7 +131,7 @@ for (const [where, open] of Object.entries(PLACES))
   })
 
 test('a hosted site from before this publishes every language, so nothing is sent to it', async () => {
-  const { run, live, site } = await hostedSite({})
+  const { run, live, site } = await hostedSite(cleanup, {})
   const sent: string[] = []
   site.between.before = (request) => void sent.push(new URL(request.url).pathname)
   site.between.after = (_request, answer) => {

@@ -463,7 +463,12 @@ export function publishElement(
     const named = cultures.length > 0 ? [...cultures] : null
     needLibraryVerb(asked.person, publishing ? 'publish' : 'unpublish')
     const result = dryRun
-      ? { ok: true as const }
+      ? ((await site.items.languagesRefused(
+          asked.libraryActor(),
+          key,
+          publishing ? 'publish' : 'unpublish',
+          named,
+        )) ?? { ok: true as const })
       : publishing
         ? await site.items.publish(asked.libraryActor(), key, named)
         : await site.items.unpublish(asked.libraryActor(), key, named)

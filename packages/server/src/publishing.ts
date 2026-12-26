@@ -99,6 +99,8 @@ export type PublishingAnswer =
       errors?: Array<{ alias: string; culture: string | null; messages: string[] }>
       blocked?: Array<{ name: string; reasons: string[] }>
       covered?: { workflow: string; page: string }
+      /** Story 887: the languages to name, for one that named none. */
+      languages?: string[]
       dryRun?: true
     }
 
@@ -317,6 +319,13 @@ const refusedAnswer = (
   ...more,
 })
 
+const languageAnswer = (refused: Refusal, dry: { dryRun?: true }): PublishingAnswer =>
+  refusedAnswer([refused.reason], 'check', {
+    ...dry,
+    kind: refused.kind,
+    ...(refused.languages ? { languages: refused.languages } : {}),
+  })
+
 const placeOf = (w: Workspace | null | undefined): Place | null =>
   w ? { key: w.key, name: w.name } : null
 
@@ -517,6 +526,26 @@ export function createPublishing(deps: PublishingDeps) {
     }
   }
 
+  /** Story 887: why what an action publishes or takes down is refused for its languages, before any of it. */
+  async function languagesRefused(
+    ops: DocumentOperations | undefined,
+    principal: Principal,
+    action: PublishingAction,
+    asked: PublishingAsked,
+    keys: readonly string[],
+    dry: { dryRun?: true },
+  ): Promise<PublishingAnswer | undefined> {
+    if (action === 'save-draft' || action === 'workspace' || !ops) return undefined
+    const refused = await ops.languagesRefused(
+      userActor(principal, deps.origin ?? {}, {}),
+      keys,
+      action === 'unpublish' ? 'unpublish' : 'publish',
+      asked.cultures,
+      action === 'schedule' ? (asked.schedules ?? []) : [],
+    )
+    return refused && languageAnswer(refused, dry)
+  }
+
   /** The workflow covering the work in Main, if one does. */
   const coveredBy = async (writes: CoveredWrite[]) => coveredInMain(db, writes)
 
@@ -561,6 +590,15 @@ export function createPublishing(deps: PublishingDeps) {
           kind: 'forbidden',
         })
     }
+    const barred = await languagesRefused(
+      deps.documents(),
+      principal,
+      action,
+      asked,
+      pages.map((p) => p.key),
+      dry,
+    )
+    if (barred) return barred
     const writes: CoveredWrite[] = exists
       ? pages.map((p) => ({
           key: p.key,
@@ -847,15 +885,14 @@ export function createPublishing(deps: PublishingDeps) {
         ...dry,
         kind: 'forbidden',
       })
+    const ops = deps.elements(workspace)
+    if (!ops) return refusedAnswer(['Publishing is not available here.'], 'check')
+    const actor = userActor(principal, deps.origin ?? {}, {})
+    const cultures = asked.cultures && asked.cultures.length > 0 ? asked.cultures : null
+    const barred = await ops.languagesRefused(actor, item.key, 'publish', cultures)
+    if (barred) return languageAnswer(barred, dry)
     if (!asked.dryRun) {
-      const ops = deps.elements(workspace)
-      if (!ops) return refusedAnswer(['Publishing is not available here.'], 'check')
-      const cultures = asked.cultures && asked.cultures.length > 0 ? asked.cultures : null
-      const back = await ops.bringBack(
-        userActor(principal, deps.origin ?? {}, {}),
-        item.key,
-        cultures,
-      )
+      const back = await ops.bringBack(actor, item.key, cultures)
       if (!back.ok) return refusedAnswer([back.reason], 'work', { kind: back.kind })
     }
     return {
@@ -901,6 +938,15 @@ export function createPublishing(deps: PublishingDeps) {
     if (refusal) return refusedAnswer([refusal], 'check', { ...dry, kind: 'conflict' })
     if (action === 'schedule' && (asked.publishAt || asked.unpublishAt))
       return refusedAnswer([SCHEDULE_THE_WORKSPACE], 'check', { ...dry, kind: 'conflict' })
+    const barred = await languagesRefused(
+      deps.documents(workspace),
+      principal,
+      action,
+      asked,
+      (pages ?? []).map((p) => p.key),
+      dry,
+    )
+    if (barred) return barred
     const name =
       pages?.[0]?.name ??
       (inputOf(key, asked.values ?? {}).variants.find((v) => v.name)?.name || 'New page')

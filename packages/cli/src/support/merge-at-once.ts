@@ -11,7 +11,7 @@ import { MAIN_MERGE_ONLY_WORDS } from '@crombolo/content'
 import { ObjectTypes } from '@crombolo/core'
 import { describeRefFailure } from '@crombolo/data'
 import { bootstrapDatabase } from '@crombolo/server'
-import { resolveWithin } from '@crombolo/server/content-commands'
+import { languageHint, resolveWithin } from '@crombolo/server/content-commands'
 import { Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
 import { problemOf } from '../remote/client.ts'
@@ -84,6 +84,7 @@ export type PublishingAnswer =
       kind?: string
       errors?: Array<{ alias: string; culture: string | null; messages: string[] }>
       blocked?: Array<{ name: string; reasons: string[] }>
+      languages?: string[]
       covered?: { workflow: string; page: string }
     }
 
@@ -193,7 +194,10 @@ export function refusedError(answer: Extract<PublishingAnswer, { outcome: 'refus
       : answer.blocked
         ? reason
         : `Nothing was changed: ${refusalWords({ kind: answer.kind, reason })}`,
-    details.length > 0 ? { details } : undefined,
+    {
+      ...(answer.languages ? { hint: languageHint(answer) } : {}),
+      ...(details.length > 0 ? { details } : {}),
+    },
   )
 }
 
