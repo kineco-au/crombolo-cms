@@ -775,14 +775,24 @@ workspace `into` names instead of replacing it. All of it is staged, or none.
   has not touched and Main changed too. Stage into another name to have both.
 - **Main changed since beside something the workspace holds already** is no reason to refuse: it is
   staged, a note says so, and it is settled in the workspace's conflicts as any is.
-- **Refused in the same way** is a workspace that is locked, waiting for approval, approved or
-  scheduled, saying which. A staged workspace is locked until someone opens it to work in, so one
-  nobody has opened is refused too.
+- **One nobody has opened is replaced** (story 843). A staged workspace is locked until someone opens
+  it to work in, so there are no edits to keep: it is discarded and the source staged into a new one
+  of its name, locked again, as without the option. The answer has `replaced: true`, with `opened`
+  true and the new workspace's key. What Main changed since is a conflict in it, not a refusal. The two are one
+  transaction, so where the new one can't be staged the old one is still there.
+- **It is looked at again as it is written,** its row held: one opened a moment before is merged into,
+  or refused, and never replaced. One opened a moment after answers that it is gone (`404`).
+- **A locked one that may hold somebody's work is refused,** saying what: it was sent for approval
+  before, so an approver may have decided things about it; it has comments; it is in a release; or it
+  holds other changes, another's or some made there before the source was staged into it. So is one the person
+  shares and does not own, unless they are an administrator. Opened to work in, it is merged into.
+- **Refused in the same way** is a workspace waiting for approval, approved or scheduled, saying
+  which.
 - **The rights are those of staging into it now:** a workspace the person is in. Where `into` names
   none, one is opened, as without the option.
-- **No earlier staging is ever discarded:** one the source has in another workspace stays, and
+- **No other staging is discarded:** one the source has in another workspace stays, and
   `notes` say so.
-- **The answer adds** `opened`, false where it updated the workspace, and `kept`, each page and file
+- **The answer adds** `opened`, false where it updated the workspace, `replaced`, and `kept`, each page and file
   that holds an edit the source did not bring, as `{ kind, key, name }`. `check=true` answers the
   same and writes nothing.
 - **The source's base** is still its last publish.

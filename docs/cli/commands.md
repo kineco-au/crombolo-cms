@@ -10949,6 +10949,7 @@ crombolo changes stage site.tgz --into "CI" --source ci/main --keep-edits
 - `where` (string)
 - `workspace` (string)
 - `opened` (boolean)
+- `replaced` (boolean)
 - `kept` (array of object)
 - `pages` (array of object)
 - `files` (array of object)

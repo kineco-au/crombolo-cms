@@ -107,6 +107,16 @@ point at `docs/stories/`.
   *Upgrading:* `crombolo site import` now refuses to run where `CROMBOLO_PROFILE` or `--profile` names a hosted site and there is
   no `--delete-file`; it used to ignore the variable and import into the site in the folder. Unset it, or use `site apply --profile`.
 
+- **`--keep-edits` works on a workspace nobody has opened (843).** `crombolo changes stage --keep-edits` was refused while the
+  workspace was locked, which it is until someone opens it to work in. There is nothing to keep then, so it is replaced, as without
+  the option, and stays locked: *replaced*, in words and as `replaced` in `-o json`, and `--dry-run` says so too. One opened
+  meanwhile is merged into or refused, never replaced. A locked one is still refused, saying why, where it was sent for approval before, has
+  comments, is in a release or holds other changes, and where whoever stages does not own it. No migration. `docs/changes.md`,
+  "Keeping edits as a source is staged again".
+
+  *Upgrading:* a script that keeps the workspace's key should read it from each answer, as a replaced one has a new key. People
+  it was shared with have to be given it again, as when it is staged without the option.
+
 ### Security
 
 - **A sensitive field of a member type is the Sensitive data group's to change (854).** Someone who could change member types
