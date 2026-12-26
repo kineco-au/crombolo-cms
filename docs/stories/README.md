@@ -213,7 +213,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `371` | Pages served as Markdown | could | M | abandoned | superseded by 450 |
 | `449` | A site's public files edited in the back office | could | M | abandoned | superseded by 450 |
 | `617` | The site about Crombolo goes live | must | M | ready | 614 |
-| `873` | Walkthroughs for what the guides leave out | should | L | ready | — |
+| `873` | Walkthroughs for what the guides leave out | should | L | in progress | — |
 | `874` | Walkthroughs for Insights, extensions, search, history and apps | should | L | ready | — |
 | `875` | The guides' smaller gaps | could | L | ready | 870 |
 
