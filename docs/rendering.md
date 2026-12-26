@@ -1001,8 +1001,8 @@ if (saved.isOk()) await site().members.addToGroups(me.key, ['Members'])
   either verifies it and queues a job.
 - **Groups:** `addToGroups(key, names)` and `removeFromGroups`. A member may change
   `selfService` groups; jobs and staff those and `managed` ones; nobody's code any
-  other. A listed group that does not exist stops the boot: on a new site make it
-  first (`crombolo members groups new`).
+  other. A listed group that does not exist is an error in the log and in health, and nobody can
+  be added to it until it is made (`crombolo members groups new`).
 - **Registering:** `register({ email, name, username, password, type, properties })` makes a member, as
   a sign-up form does, whoever is asking (story 726): of `type`, else the type members register as. An
   e-mail or a sign-in name another member has, or a password the policy refuses, is

@@ -152,6 +152,7 @@ import { MediaFileStore } from './media-files.ts'
 import { mediaStoreFromEnvironment } from './media-store.ts'
 import { unknownClaimProperties } from './member-claims.ts'
 import { liveGroupsFollowed } from './member-group-names.ts'
+import { missingGroupWords } from './member-groups-missing.ts'
 import { membersSourceFor } from './members-remote.ts'
 import { createNodeOperations } from './node-operations.ts'
 import { OutboundRefused, pinnedFetch } from './outbound-address.ts'
@@ -1495,9 +1496,9 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   })
   const noGroups = membersSource ? [] : await unknownMemberGroups(db, config.members?.groups)
   if (noGroups.length > 0)
-    throw new Error(
-      `The config's members.groups names ${noGroups.map((g) => `"${g}"`).join(', ')}, which is no member group.`,
-    )
+    log.error('{problem}', {
+      problem: missingGroupWords({ in: 'code', name: 'members.groups', groups: noGroups }),
+    })
   // Story 726: what a wrapped action writes off the live site, kept for the tester's visit.
   const scratch = createScratch({ db, secret: formSecret, secure: config.secureCookies })
   // Story 733: what a wrapped operation keeps with `whenIntercepted`'s scratch.

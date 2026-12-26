@@ -268,7 +268,7 @@ describe(`a renamed member group (${dialectUnderTest}, story 850)`, () => {
     )
     expect(messages).toEqual([
       'Warning: The page "Members" is for the member group "Subscribers", which doesn’t exist. Choose who may see it again, in its public access.',
-      'Error: members.groups in the site’s settings names the member group "Subscribers", which doesn’t exist. The site will not start again until it is right.',
+      'Error: members.groups in the site’s settings names the member group "Subscribers", which doesn’t exist. The site’s code can’t add members to it.',
       'Warning: A route in the site’s code is limited to the member groups "Subscribers", "Drivers", which don’t exist.',
     ])
     // Renamed back and again, its pages follow.

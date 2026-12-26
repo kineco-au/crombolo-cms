@@ -4,7 +4,7 @@
  * the API user the config names.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Principal } from '@crombolo/api-management'
 import { route } from '@crombolo/common'
@@ -68,7 +68,7 @@ type Answer = {
 }
 
 /** A site with a member in it, whose code calls `site().members` as a route is told to. */
-async function site(members?: Record<string, unknown>, recorder = TYPE) {
+async function site(members?: Record<string, unknown>, recorder = TYPE, logsDir?: string) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'site-members-'))
   dirs.push(root)
   writeFiles(root, {
@@ -120,6 +120,7 @@ async function site(members?: Record<string, unknown>, recorder = TYPE) {
       ...componentRoutes(routes as never, join(root, 'components')),
       jobs: { work } as never,
       ...(members ? { members } : {}),
+      ...(logsDir ? { logsDir } : {}),
     },
   })
   open.push(h)
@@ -348,13 +349,34 @@ describe(`as a member (${process.env.CROMBOLO_DB ?? 'sqlite'})`, () => {
 })
 
 describe('groups the config lists', () => {
-  test('a group that does not exist stops the boot, named', async () => {
-    await expect(
-      bootServer({ config: { members: { groups: { selfService: ['Nowhere'] } } } }),
-    ).rejects.toThrow('"Nowhere", which is no member group')
+  test('a group that does not exist is an error in the log, and the site starts', async () => {
+    const logs = mkdtempSync(join(process.cwd(), 'output', 'site-members-logs-'))
+    dirs.push(logs)
+    const groups = { managed: ['Nowhere'] }
+    const { h, ada } = await site({ groups }, TYPE, logs)
+    const said = readdirSync(logs)
+      .flatMap((file) => readFileSync(join(logs, file), 'utf8').trim().split('\n'))
+      .map((line) => JSON.parse(line) as { problem?: string; '@l'?: string })
+      .filter((line) => line.problem)
+    expect(said).toMatchObject([
+      {
+        '@l': 'Error',
+        problem:
+          'members.groups in the site’s settings names the member group "Nowhere", which doesn’t exist. The site’s code can’t add members to it.',
+      },
+    ])
+    const { db, schema } = h.server
+    const staff = createSiteMembers({ db, nodeState: schema.nodeState, groups })(async () => ({
+      kind: 'user',
+      principal: STAFF,
+    }))
+    const joined = await withSiteWrites({ via: 'route POST /x', source: 'request' }, () =>
+      staff.addToGroups(ada, ['Nowhere']),
+    )
+    expect(joined.isOk() ? '' : joined.message).toBe('One of those groups no longer exists.')
   })
 
-  test('as does an actAs that is no API user', async () => {
+  test('an actAs that is no API user stops the start, named', async () => {
     await expect(bootServer({ config: { members: { actAs: 'nobody' } } })).rejects.toThrow(
       'members.actAs names "nobody"',
     )

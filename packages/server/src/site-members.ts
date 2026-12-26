@@ -139,7 +139,7 @@ export function shapeProblem(value: unknown, storage: string): string | undefine
   }
 }
 
-/** Groups the config lists that do not exist, which the boot refuses. */
+/** Groups the config lists that do not exist, which the log and health say. */
 export async function unknownMemberGroups(
   db: Db,
   groups: SiteMembersDeps['groups'],

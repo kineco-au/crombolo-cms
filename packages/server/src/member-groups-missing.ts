@@ -6,7 +6,7 @@ import { IdentityProviderOverrides } from './identity-provider-overrides.ts'
 
 export interface MissingGroup {
   /** What names it: `page` and `media` by the item's name, the rest by the setting. */
-  in: 'page' | 'media' | 'setting' | 'startup' | 'route'
+  in: 'page' | 'media' | 'setting' | 'code' | 'route'
   name: string
   groups: string[]
 }
@@ -67,7 +67,7 @@ async function inSettings(
 ): Promise<Array<Omit<MissingGroup, 'groups'> & Named>> {
   const own = config.members?.groups
   const out = [...(own?.selfService ?? []), ...(own?.managed ?? [])].map((group) => ({
-    in: 'startup' as const,
+    in: 'code' as const,
     name: 'members.groups',
     group,
   }))
@@ -125,8 +125,8 @@ export function missingGroupWords({ in: place, name, groups }: MissingGroup): st
     return `The page "${name}" is for ${which}. Choose who may see it again, in its public access.`
   if (place === 'media')
     return `"${name}" in Media is for ${which}. Choose who may see and change it again.`
-  if (place === 'startup')
-    return `${name} in the site’s settings names ${which}. The site will not start again until it is right.`
+  if (place === 'code')
+    return `${name} in the site’s settings names ${which}. The site’s code can’t add members to ${groups.length === 1 ? 'it' : 'them'}.`
   if (place === 'route') return `A route in the site’s code is limited to ${which}.`
   return `${name} puts members in ${which}. They join without it.`
 }

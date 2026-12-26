@@ -68,7 +68,8 @@ What keeps a group by its name, and what a rename does with it:
 Known gaps:
 
 - A group made with a name an earlier rename left opens what still names it, until its access is set again. Health lists it first.
-- `members.groups` naming a renamed group stops the site's next start, as it did before. Health says so as an error.
+- `members.groups` naming a group that doesn't exist no longer stops the site's start (the maintainer, 2026-12-26). The log and health
+  say so as an error, and the site's code can't add members to that group.
 - A group renamed on the live site before this site ever listed its groups is not followed: health names what it left.
 - A server before 0.115.0 beside this one still renames only the group.
 - `tests/browser/members-elsewhere.browser.ts` changed and has not been run.

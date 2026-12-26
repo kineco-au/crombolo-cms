@@ -1423,7 +1423,8 @@ back office's.
   its members and the pages and media it opens (story 850). Where another site holds the members and would leave its own
   pages naming the old name, it says so and asks first, unless `--yes`. The site's own code and
   settings are not rewritten: `crombolo health --group Content` names what still has a name no
-  group has, and `members.groups` in the config must be changed before the next restart.
+  group has. A group `members.groups` in the config names that doesn't exist is an error there and in the log
+  at each start: the site starts, and its code can't add members to that group.
   A page's rule names a group by its name, so removing a group drops it from every
   rule that names it, and a page whose rule named only that group is then open to no
   member: `members groups remove` lists those pages and asks first, unless `--yes`.

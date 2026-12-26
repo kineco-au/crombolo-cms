@@ -533,9 +533,7 @@ export function createDiagnosticsPort(options: HealthCheckOptions): DiagnosticsP
       const missing = await missingMemberGroups(db, config, known, options.routeGroups?.())
       if (missing.length === 0)
         return [result('Success', 'Every member group that pages, media and settings name exists.')]
-      return missing.map((m) =>
-        result(m.in === 'startup' ? 'Error' : 'Warning', missingGroupWords(m)),
-      )
+      return missing.map((m) => result(m.in === 'code' ? 'Error' : 'Warning', missingGroupWords(m)))
     },
     // Story 229: a stage nobody could approve, and the pages waiting at it.
     [CHECKS.approvers.id]: async () => {
