@@ -218,7 +218,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `874` | Walkthroughs for Insights, extensions, search, history and apps | should | L | ready | — |
 | `875` | The guides' smaller gaps | could | L | ready | 870 |
 | `876` | Five faults found while writing the walkthroughs | should | M | ready | — |
-| `877` | An import staged again keeps what people changed | should | M | ready | — |
+| `877` | An import staged again keeps what people changed | should | M | in progress | — |
 
 ### Epic P — The command line
 
