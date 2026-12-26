@@ -1,6 +1,6 @@
 # 881 — A workspace is approved or rejected in Slack
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** L · **Release:** the one after 0.116.0
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** L · **Release:** 0.117.0
 **Depends on:** 879, 880
 
 ## Story
@@ -14,6 +14,22 @@ Accepted by the maintainer, 2026-12-26, from [the proposal](../../proposals/slac
 The rules are those of `664`, `666`, `842` and `849`, through the same functions as the back office and the command line.
 
 **Decided** (2026-12-26): every workflow can be decided in Slack once the site is connected. Each has a switch to turn that off.
+
+## Plan
+
+1. **One place answers a press:** it finds the person (`879`), the request by the id in the message, and calls `decideMine` or `mark` in `workspace-requests.ts`, as the
+   Inbox does. What they refuse is what Slack says.
+2. **Only the request it was shown for.** The message carries the request's id, not the workspace's. One sent again since is another request, and has another message.
+3. **What it takes away** (story `842`): up to five are listed with a box each, and what is ticked is passed as accepted. More, or one with pages of its own to open,
+   leaves *Review* alone.
+4. **Left to the back office:** a request held or given a time that has passed (`787`, `788`), which asks a question of its own, publishing without approval, and skipping.
+5. **Rejecting** all of it is a form with one field. *See changes* lists the items, each with *Reject*, which marks it and starts its thread (`849`). A form is
+   opened within Slack's three seconds, before anything is read that could take longer.
+6. **The switch,** `slack: false` in a workflow's file, absent when on, so that no workflow's version changes. In Slack settings (board 24), the workflow's own
+   settings and `crombolo workflows`.
+7. **The audit log** has the person, and *in Slack*.
+8. **The security review** covers this and `879`: a message forwarded, a press replayed, an account unlinked between two presses, a name made to look like a button or a
+   mention, and a channel shared with another company.
 
 ## Acceptance criteria
 

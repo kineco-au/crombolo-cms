@@ -1,6 +1,6 @@
 # 879 — A person links their Slack account
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** M · **Release:** the one after 0.116.0
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** M · **Release:** 0.117.0
 **Depends on:** 870, 878
 
 ## Story
@@ -14,6 +14,17 @@ Accepted by the maintainer, 2026-12-26, from [the proposal](../../proposals/slac
 A button that approves is as good as a sign-in, so an e-mail address that matches is not enough.
 
 **Decided** (2026-12-26): each person links their own. An administrator can only remove a link.
+
+## Plan
+
+1. **What is kept** (one migration): a Slack account and a person, each once, and the links offered: a hash, the Slack account, and ten minutes.
+2. **From Slack:** a press by someone not linked is answered, to them alone, with *Link account* (board 30). It opens the back office at its own page, signed in
+   as always, with both accounts named (board 26). The offer is spent when it is answered, either way.
+3. **From *Your profile*:** *Link* sends the person to Slack to press *Link account* in a message from the app, so the Slack account is always proved in Slack.
+4. **Who is acting** is one function, asked at every press: linked, active, not locked out, their groups as they are now. Nothing is remembered between presses.
+5. **Taken away** with the person's account, by *Unlink* on their profile, or by an administrator on their page under Users (board 27).
+6. **`crombolo slack link`** prints the address to open and waits; `unlink` takes one's own, or anyone's for an administrator. There is no way to name another
+   person when linking, in the command, the API or the protocol.
 
 ## Acceptance criteria
 

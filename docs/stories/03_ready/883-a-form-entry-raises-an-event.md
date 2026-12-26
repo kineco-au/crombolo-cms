@@ -1,6 +1,6 @@
 # 883 — A form entry raises an event
 
-**Epic:** J — Forms · **Priority:** should · **Size:** M · **Release:** the one after 0.116.0
+**Epic:** J — Forms · **Priority:** should · **Size:** M · **Release:** 0.117.0
 **Depends on:** —
 
 ## Story
@@ -11,6 +11,14 @@ As someone who looks after a site, I want to be told when a form is filled in, s
 
 Asked for by the maintainer, 2026-12-26, for Slack (`885`). Read in the code at 0.115.0: a form's action can e-mail or call another service itself
 (`site().http.post`, story `746`), but no webhook hears an entry, and no event is raised for one.
+
+## Plan
+
+1. **Raised where an entry is kept** (`keepForGood`, `packages/server/src/site-entries.ts`), on the same transaction, and by the decision in the Inbox and
+   `crombolo forms entries`. An entry of a type that isn't a form's raises it too, under its own name.
+2. **On a live site** (`docs/configuration.md`, "Form entries on the live site") the event is written where the entry is, and heard by the servers there.
+3. **Narrowed by form:** a webhook gains `forms`, beside its types and workflows, in the screen, the command and the remote protocol. None chosen is all.
+4. **For site code and extensions** it joins the events they hear. An extension is told only if it was given the permission to read entries.
 
 ## Acceptance criteria
 

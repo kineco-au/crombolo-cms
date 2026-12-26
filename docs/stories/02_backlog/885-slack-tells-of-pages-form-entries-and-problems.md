@@ -1,6 +1,6 @@
 # 885 — Slack tells of pages, form entries and problems
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** M · **Release:** the one after 0.116.0
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** M · **Release:** 0.117.0
 **Depends on:** 880, 883, 884
 
 ## Story
@@ -10,6 +10,15 @@ As someone who looks after a site, I want Slack to say what was published, that 
 ## Context
 
 Asked for by the maintainer, 2026-12-26, as part of the first version of [Slack](../../proposals/slack.md). Publishing raises events today; the other two are `883` and `884`.
+
+## Plan
+
+1. **Three more uses of a channel** (`880`), each off until one is chosen, with boards 24 and 25's settings.
+2. **Pages:** from the publish and unpublish events, gathered for a minute by who did it, so a publish of many is one message with three names and how many more.
+   A page only some people may see isn't named in a channel: *1 page for members only*.
+3. **Form entries** (`883`): gathered for ten minutes once more than three come in. A channel for a form wins over the channel for all.
+4. **Problems** (`884`), a server short of memory, and a workspace or release that can't be published. One message for each, updated when it is right again.
+5. **`crombolo slack channel`** sets each, with what narrows it.
 
 ## Acceptance criteria
 

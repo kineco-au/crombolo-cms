@@ -1,6 +1,6 @@
 # 878 — A site is connected to Slack
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** L · **Release:** the one after 0.116.0
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** L · **Release:** 0.117.0
 **Depends on:** —
 
 ## Story
@@ -20,13 +20,27 @@ Accepted by the maintainer, 2026-12-26, from [the proposal](../../proposals/slac
 - **The first version is notifications and approvals:** this story, `879` to `882` and `885`. Releases made in Slack, and comments answered there, are not in it.
 - **A channel is shown names only,** never a note, a reason or a comment, until whoever sets it up chooses otherwise.
 
+## To decide
+
+1. **How Slack reaches the site.** a. The site opens the connection itself, and that is the only way (recommended): it works everywhere, public or private. The
+   criterion on signatures then goes. b. That, or Slack calls the site's public address where a site is set up so.
+
 ## Plan
 
-1. **A trial,** kept out of the product: the connection the site opens itself, and Slack calling the site, with two servers. It settles whether an app
-   may update its own message late.
-2. **The design board,** for this story, `879`, `880`, `881` and `885` together.
-3. **The connection:** opened by the site unless it has a public address and is told to be called there. Kept with its keys, encrypted.
-4. **The screen, the commands, the docs.**
+1. **A trial,** kept out of the product: an app made from a link on Slack's own site, its two keys, a connection opened by the site, and two servers at once.
+   It settles the steps' words on boards 22 and 23, whether a button's message can be updated late, and which server a press reaches.
+2. **What is kept** (one migration): the connection, one for a site, with its two keys sealed as a webhook's typed headers are (`secrets.ts`), and a
+   table of what Slack sent, by its id, so that a press is done once. Without `CROMBOLO_SECRET_KEY` the screen says it is needed. Keys set in the
+   environment win, and the screen says so and hides the fields.
+3. **A client of our own,** `packages/server/src/slack/`: the few calls it needs, over `fetch`, and the connection over `WebSocket`. No Slack package. Slack's
+   address can be set for tests alone, and the suite runs against a stand-in.
+4. **Who opens it:** each server that runs jobs. A press is written to the table first, acknowledged, and then done by whichever server claims it.
+5. **A copy is not the original.** The connection remembers the back office's address and the environment (`CROMBOLO_ENVIRONMENT`) it was made in. Where
+   either differs, nothing connects or is sent, and the screen says which site it belongs to, with *Connect this site instead*. It is left
+   out of exports, pushes, pulls and changes, and a preview or a rehearsal never reaches it.
+6. **The screen** in Settings, for administrators, as boards 22 to 25, then `crombolo slack connect`, `status`, `test` and `disconnect`, here and over the
+   remote protocol, with a capability. The keys are asked for, or read from a file or standard input.
+7. **The health check** *Slack* warns when it is connected and can't reach Slack.
 
 ## Acceptance criteria
 

@@ -171,7 +171,7 @@ requests, only server-side and build-time front ends can call it.
 |---|---|---|---|---|---|
 | `092` | Form entries are deleted on a schedule | should | S | ready | — |
 | `774` | New form joins an extension's type and function | could | M | backlog | 747, 750 |
-| `883` | A form entry raises an event | should | M | ready | — |
+| `883` | A form entry raises an event (0.117.0) | should | M | ready | — |
 
 ### Epic K — Moving content
 
@@ -191,7 +191,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `121` | Reads from a Postgres replica | could | M | ready | 174 |
 | `185` | Several API nodes behind one load balancer | should | L | ready | 187 |
 | `820` | A small site stops workspace processes sooner | should | S | ready | 818 |
-| `884` | A site says when something goes wrong | should | L | ready | — |
+| `884` | A site says when something goes wrong (0.117.0) | should | L | ready | — |
 
 ### Epic N — The assistant (closed with 179)
 
@@ -311,12 +311,12 @@ it.
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `715` | A page opened as it was at a version in its history | should | M | backlog | 368, 592, 714 |
 | `835` | The code a workspace needs goes in as it is published | should | XL | ready | — |
-| `878` | A site is connected to Slack | should | L | ready | — |
-| `879` | A person links their Slack account | should | M | backlog | 870, 878 |
-| `880` | Slack says what waits and what went live | should | L | backlog | 878, 879 |
-| `881` | A workspace is approved or rejected in Slack | should | L | backlog | 879, 880 |
-| `882` | A guide to Slack | should | S | backlog | 881, 885 |
-| `885` | Slack tells of pages, form entries and problems | should | M | backlog | 880, 883, 884 |
+| `878` | A site is connected to Slack (0.117.0) | should | L | ready | — |
+| `879` | A person links their Slack account (0.117.0) | should | M | backlog | 870, 878 |
+| `880` | Slack says what waits and what went live (0.117.0) | should | L | backlog | 878, 879 |
+| `881` | A workspace is approved or rejected in Slack (0.117.0) | should | L | backlog | 879, 880 |
+| `882` | A guide to Slack (0.117.0) | should | S | backlog | 881, 885 |
+| `885` | Slack tells of pages, form entries and problems (0.117.0) | should | M | backlog | 880, 883, 884 |
 | `888` | A language a workspace removes is gone once it is published | should | M | ready | — |
 
 ### Epic T — Types and templates
