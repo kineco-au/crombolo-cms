@@ -266,6 +266,13 @@ point at `docs/stories/`.
   workspace in between. To have them reviewed, name types and code in a workflow. With that and `CROMBOLO_PUBLISH_WITHOUT_APPROVAL=false`,
   nobody can change one.
 
+- **A type that allows itself keeps that when it is made (912).** A type made in a workspace with itself among those allowed under it lost
+  it without a word, and so did an imported one in Main. Naming a type there that does not exist is refused, 400: *There is no type "…" to allow under this one.*
+  In a workspace a page or a media item is made, moved or copied only where the workspace's own types allow it; Main's were asked before.
+  `crombolo types new --workspace` makes a type a page can be made of at once. No migration.
+
+  *Upgrading:* a script that saves a type naming one that does not exist now gets a 400 where that name was dropped.
+
 ### Security
 
 - **Someone limited to some languages is held to them when they name none (887).** Their groups' languages were checked only

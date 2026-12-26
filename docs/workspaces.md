@@ -270,6 +270,11 @@ wrote it.
   file stays a conflict. A conflict is answered with `POST /{key}/files/resolve { path,
   side | text }`, which takes Main's file as the base and the workspace's, Main's
   or the given text as the workspace's.
+- **Where an item goes there is the workspace's types' to say** (story `912`): one is made, moved or copied
+  under a parent, or at the top level, only where the types allow it as the workspace has them, with
+  Main's answer (`types-as-placed.ts`).
+- **A type written from the command line with `--workspace` is there at once** (story `912`): the workspace's
+  types are built with it, so a page of it can be made next, and definitions that would not build are refused.
 - **What is in use is not deleted there,** 409, as in Main: a type while the workspace holds an item of it,
   its own or Main's, leaving out those it deletes too; a data type while a type there names it (story `892`).
   What uses a data type, what a type composes and where it may go are read there as well.
