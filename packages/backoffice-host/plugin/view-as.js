@@ -1,6 +1,6 @@
 /**
- * Viewing the back office as user groups (story 314): "View as a group…" in an
- * administrator's user menu opens a panel to choose them, and while it is on a
+ * Viewing the back office as user groups (story 314): *View as* in an
+ * administrator's menu (`profile-menu.js`) opens a panel to choose them, and while it is on a
  * banner across the top says so, with Switch back. The server keeps it on this
  * session at <backoffice>/crombolo/api/view-as and decides what it allows.
  */
@@ -23,17 +23,6 @@ export const stopViewAs = () => call('DELETE')
 /** Reloads the back office, so its sections, trees and actions are fetched again. */
 export const reloadBackOffice = () => window.location.reload()
 
-export const VIEW_AS_ACTION = {
-  type: 'currentUserAction',
-  kind: 'default',
-  alias: 'Crombolo.CurrentUser.Button.ViewAs',
-  name: 'Crombolo View As A Group',
-  weight: 800,
-  api: () => import('./view-as-action.js'),
-  meta: { label: 'View as a group…', icon: 'icon-users' },
-  conditions: [{ alias: 'Umb.Condition.CurrentUser.IsAdmin' }],
-}
-
 export const VIEW_AS_PANEL = {
   type: 'modal',
   alias: VIEW_AS_MODAL,
@@ -55,7 +44,6 @@ async function showBanner(viewing) {
 }
 
 export const onInit = async (_host, extensionRegistry) => {
-  extensionRegistry.register(VIEW_AS_ACTION)
   extensionRegistry.register(VIEW_AS_PANEL)
   try {
     const status = await readViewAs()

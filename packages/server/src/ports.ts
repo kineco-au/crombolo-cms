@@ -43,6 +43,7 @@ import {
   INBOX_SECTION,
   isUploadAllowed,
   maySharedFields,
+  PROFILE_SECTION,
   permissionsForPath,
   sectionKey,
 } from '@crombolo/core'
@@ -1176,8 +1177,9 @@ export const seesInbox = (principal: Principal, involved: boolean): boolean =>
   involved
 
 /**
- * The sections the back office shows: those held, the Inbox for whoever `seesInbox`, and the
- * Components menu for whoever has Code (story 854), neither a grant of its own. Insights is
+ * The sections the back office shows: those held, the Inbox for whoever `seesInbox`, the
+ * Components menu for whoever has Code (story 854) and everyone's own profile (story 870), none
+ * a grant of its own. Insights is
  * left out where it has nothing to list: no searches counted (story 603) and no analytics tool
  * set up (story 602), and Releases where there are no workspaces (story 790).
  */
@@ -1194,5 +1196,6 @@ export function shownSections(
   )
   if (hasSection(principal, 'code')) sections.push(COMPONENTS_SECTION)
   if (seesInbox(principal, involved)) sections.push(INBOX_SECTION)
+  sections.push(PROFILE_SECTION)
   return sections
 }

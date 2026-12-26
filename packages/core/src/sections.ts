@@ -45,6 +45,9 @@ export const INBOX_SECTION = 'Crombolo.Section.Approvals'
 /** The Components menu's section, which no group is granted: whoever has Code has it (story 854). */
 export const COMPONENTS_SECTION = 'Crombolo.Section.Types'
 
+/** *Your profile*, which no group is granted: everyone signed in has theirs (story 870). */
+export const PROFILE_SECTION = 'Crombolo.Section.Profile'
+
 /**
  * Stored aliases that no longer name a section, read and dropped so a group made
  * or written before still loads: `packages` (story 238), workflow set-up,

@@ -30,20 +30,21 @@ export const below = (pathname, base) => {
 }
 
 /**
- * The side a section declares: this site's unless it says `live` or `both`.
+ * The side a section declares: this site's unless it says `live` or `both`, or `none`: this
+ * site's too, but listed on neither, as *Your profile* is (story 870).
  *
  * @param {Section | undefined} section
  */
 export const declaredSide = (section) => {
   const side = section?.meta?.cromboloSide
-  return side === 'live' || side === 'both' ? side : 'here'
+  return side === 'live' || side === 'both' || side === 'none' ? side : 'here'
 }
 
 /**
- * The sides a section opens on.
+ * The sides a section opens on. One on `none` opens at its address here, with no tab.
  *
  * @param {Section | undefined} section
- * @returns {Side[]}
+ * @returns {Array<Side | 'none'>}
  */
 export const sidesOf = (section) => {
   const side = declaredSide(section)
@@ -68,6 +69,18 @@ export const sectionPath = (section, side) =>
   `${side === 'live' ? 'live/' : ''}section/${section.meta?.pathname}`
 
 /**
+ * The sides where a site names no live site: every section is this site's, and only one on
+ * `none` is without its tab. `live-site.js` puts the two sides' own in its place.
+ */
+export const ONE_SIDE = {
+  sideOf: () => 'here',
+  sidesOf: (section) => [declaredSide(section) === 'none' ? 'none' : 'here'],
+  pathOf: (section) => sectionPath(section, 'here'),
+  forward: () => undefined,
+  away: async () => undefined,
+}
+
+/**
  * Where a path below the back office opens now that its section is on the live side alone:
  * the same path there, or undefined for a section still on this side. The longest pathname
  * that holds the path is its section, as the router matches them; this side's, where a
@@ -87,7 +100,7 @@ export function forwardedPath(path, sections) {
   const longest = Math.max(0, ...holding.map((s) => s.meta?.pathname?.length ?? 0))
   // A live-side section may share its pathname with this side's own (Live Content, story 546).
   const at = holding.filter((s) => s.meta?.pathname?.length === longest)
-  if (at.length === 0 || at.some((s) => isOn(s, 'here'))) return undefined
+  if (at.length === 0 || at.some((s) => !isOn(s, 'live') || isOn(s, 'here'))) return undefined
   return `live/${path}`
 }
 

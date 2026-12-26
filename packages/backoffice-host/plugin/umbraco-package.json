@@ -259,11 +259,49 @@
       "js": "/crombolo-plugin/maintenance.js"
     },
     {
+      "type": "backofficeEntryPoint",
+      "alias": "Crombolo.EntryPoint.Profile",
+      "name": "Crombolo Your Profile",
+      "js": "/crombolo-plugin/profile.js"
+    },
+    {
+      "type": "headerApp",
+      "alias": "Crombolo.HeaderApp.Profile",
+      "name": "Crombolo Profile Menu",
+      "element": "/crombolo-plugin/profile-menu.js",
+      "weight": 0,
+      "overwrites": ["Umb.HeaderApp.CurrentUser"]
+    },
+    {
+      "type": "userProfileApp",
+      "alias": "Crombolo.UserProfileApp.Appearance",
+      "name": "Crombolo Appearance",
+      "element": "/crombolo-plugin/profile-appearance.js",
+      "weight": 900,
+      "overwrites": ["Umb.UserProfileApp.CurrentUser.Theme"],
+      "meta": {
+        "label": "Appearance",
+        "pathname": "appearance"
+      }
+    },
+    {
+      "type": "userProfileApp",
+      "alias": "Crombolo.UserProfileApp.SigningIn",
+      "name": "Crombolo Signing In",
+      "element": "/crombolo-plugin/profile-signing-in.js",
+      "weight": 800,
+      "overwrites": ["Umb.UserProfileApp.CurrentUser.Profile"],
+      "meta": {
+        "label": "Signing in",
+        "pathname": "signing-in"
+      }
+    },
+    {
       "type": "userProfileApp",
       "alias": "Crombolo.UserProfileApp.SignedInDevices",
       "name": "Crombolo Signed-in Devices",
       "element": "/crombolo-plugin/signed-in-devices.js",
-      "weight": 100,
+      "weight": 130,
       "meta": {
         "label": "Signed-in devices",
         "pathname": "devices"
@@ -274,7 +312,7 @@
       "alias": "Crombolo.UserProfileApp.CliTokens",
       "name": "Crombolo Command-line Tokens",
       "element": "/crombolo-plugin/cli-tokens.js",
-      "weight": 90,
+      "weight": 110,
       "meta": {
         "label": "Command-line tokens",
         "pathname": "tokens"
@@ -366,7 +404,7 @@
       "alias": "Crombolo.UserProfileApp.Comments",
       "name": "Crombolo Comment E-mails",
       "element": "/crombolo-plugin/comments-email.js",
-      "weight": 95,
+      "weight": 120,
       "meta": {
         "label": "Comments",
         "pathname": "comments"
