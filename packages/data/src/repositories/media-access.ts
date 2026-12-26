@@ -941,6 +941,38 @@ export class MediaAccessRepository {
     return found && Number(found.node_id)
   }
 
+  /** The media items whose values in an open workspace, now or before, name one of these files. */
+  async inWorkspaces(
+    urls: readonly string[],
+  ): Promise<Array<{ workspaceId: number; workspaceKey: string; nodeId: number }>> {
+    if (urls.length === 0) return []
+    const rows = await fileRows(this.#db)
+      .innerJoin('workspace as w', 'w.id', 'v.workspace_id')
+      .innerJoin('node as n', 'n.id', 'v.node_id')
+      .select(['v.workspace_id', 'v.node_id', 'w.key as workspace_key'])
+      .where('w.state', '=', 'open')
+      .where('n.node_object_type', 'in', [ObjectTypes.Media, ObjectTypes.WorkspaceMedia])
+      .where((eb) =>
+        eb.or(
+          urls.flatMap((url) => [
+            eb('v.varchar_value', 'like', `%${url}%`),
+            eb('v.text_value', 'like', `%${url}%`),
+          ]),
+        ),
+      )
+      .orderBy('v.workspace_id')
+      .orderBy('v.id')
+      .execute()
+    const out = new Map<string, { workspaceId: number; workspaceKey: string; nodeId: number }>()
+    for (const row of rows)
+      out.set(`${row.workspace_id}|${row.node_id}`, {
+        workspaceId: Number(row.workspace_id),
+        workspaceKey: normaliseUuid(String(row.workspace_key)),
+        nodeId: Number(row.node_id),
+      })
+    return [...out.values()]
+  }
+
   /**
    * Whether something other than a media item owns this file — a page's,
    * element's or member's upload value, or a back-office user's avatar — and

@@ -161,6 +161,9 @@ export const WORKSPACE_OPERATIONS: ReadonlySet<string> = new Set([
   'GetTreeMediaChildren',
   'GetTreeMediaAncestors',
   'GetTreeMediaSiblings',
+  // Story 866: the pictures its lists and pickers show.
+  'GetMediaUrls',
+  'GetImagingResizeUrls',
   'PostElement',
   'PutElementById',
   'PostElementCreateAndPublish',

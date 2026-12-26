@@ -90,11 +90,13 @@ import {
   ElementPermissions,
   FILE_BODY_ALIAS,
   FILE_CONTENT_TYPE_ALIAS,
+  fallbackPermissions,
   fileKindOf,
   hasAccessToSensitiveData,
   isFileTreeAlias,
   localReturnUrl,
   MANAGEMENT_API_PREFIX,
+  MediaPermissions,
   managementApiPrefix,
   mediaFiles as mediaFilesOf,
   normaliseUuid,
@@ -819,6 +821,7 @@ import {
   STAGED_READ_ONLY,
   STAGED_WHOLE,
   sentReadOnly,
+  WORKSPACE_HEADER,
   workspaceHeaderOf,
   workspaceOriginOf,
 } from './workspaces.ts'
@@ -5225,6 +5228,30 @@ export async function createServer(
     return item ? mediaFilesOf(item.values).some((file) => urls.includes(file.src)) : false
   }
 
+  /**
+   * Story 866: an open workspace showing one of these files on a media item that this
+   * back-office user may open there, by the rules its Details are read by.
+   */
+  async function openedInWorkspace(
+    request: Request,
+    urls: readonly string[],
+  ): Promise<{ id: number; key: string } | undefined> {
+    if (!workspacesOn(config)) return undefined
+    const principal = await callerOf(siteRequestAsked.getStore() ?? request)
+    if (!principal || !hasSection(principal, 'media')) return undefined
+    if (!fallbackPermissions(principal.groups).has(MediaPermissions.Read)) return undefined
+    for (const held of await new MediaAccessRepository(db).inWorkspaces(urls)) {
+      const asked = new Request(request.url, { headers: { [WORKSPACE_HEADER]: held.workspaceKey } })
+      const scope = await workspaceScope(asked, principal, { operationId: 'GetMediaById' })
+      if (!scope || scope instanceof Response) continue
+      const node = await new NodeRepository(db).byId(held.nodeId)
+      if (!node || !(await maySeeMedia(db, principal, node, held.workspaceId))) continue
+      if (await shownInWorkspace(held.workspaceId, node.key, urls))
+        return { id: held.workspaceId, key: held.workspaceKey }
+    }
+    return undefined
+  }
+
   /** Story 368: a preview link for a page its person may read, audited as them. */
   async function askForPreviewLink(request: Request): Promise<Response> {
     if (request.method !== 'POST') return new Response(null, { status: 405 })
@@ -9209,12 +9236,13 @@ export async function createServer(
     // Story 390: on a workspace's site, a file only its own media names is served too;
     // on Main's, an unmerged file is as missing as one that is not there.
     const site = workspaceSiteScope.getStore()
-    if (
+    const unowned =
       !owner &&
       !(await owners.ownedElsewhere(urls)) &&
       !(site?.workspace && (await heldByWorkspace(site.workspace.id, urls)))
-    )
-      return new Response('Not Found', { status: 404 })
+    // Story 866: anywhere else, for whoever may open its item in the workspace, as its Details do.
+    const opened = unowned ? await openedInWorkspace(request, urls) : undefined
+    if (unowned && !opened) return new Response('Not Found', { status: 404 })
     // Story 846: an earlier version's file is for who may open the item, unless something else
     // shows it: a page's upload, or the workspace whose site this is.
     const earlier =
@@ -9222,7 +9250,7 @@ export async function createServer(
       !owner.current &&
       !(await owners.ownedElsewhere(urls)) &&
       !(site?.workspace && (await shownInWorkspace(site.workspace.id, owner.key, urls)))
-    const isProtected = owner ? earlier || mediaAccess.isProtected(owner) : false
+    const isProtected = owner ? earlier || mediaAccess.isProtected(owner) : opened !== undefined
     if (
       owner &&
       isProtected &&
@@ -9232,9 +9260,8 @@ export async function createServer(
     )
       return new Response('Not Found', { status: 404 })
     // Story 659: on a workspace's site, a file its staged change carries, held apart until merged.
-    const staged = site?.workspace
-      ? await openStaged(mediaStore, site.workspace.key, key)
-      : undefined
+    const shownBy = opened ?? site?.workspace
+    const staged = shownBy ? await openStaged(mediaStore, shownBy.key, key) : undefined
     if (staged)
       return new Response((await staged.bytes()) as Uint8Array<ArrayBuffer>, {
         headers: {
