@@ -1692,7 +1692,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     /** Deletes a page for good; `fromBin` refuses one that is not in the recycle bin. */
     async delete(actor: Actor, key: string, options_: { fromBin?: boolean } = {}): Promise<Result> {
       const node = await nodes.byKey(key)
-      if (!node || node.objectType !== repo.objectType) return refuse('notFound', 404, NOT_FOUND)
+      if (!node || !repo.sees(node)) return refuse('notFound', 404, NOT_FOUND)
       if (options_.fromBin && !node.trashed)
         return refuse('invalid', 400, 'The document is not in the recycle bin')
       const guarded = await protectedRefusal([node], 'delete')
