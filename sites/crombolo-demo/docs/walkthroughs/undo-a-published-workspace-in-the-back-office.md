@@ -31,3 +31,7 @@ Choose **Undo** again.
 > **Does an approval workflow cover it?** You'll see **Undo in a workspace**, to send for approval as any change is. If you can publish without approval, you'll see **Undo now** too.
 
 > **"Can't be undone"?** Someone has changed one of the same pages since. The page is named: open its **History** to go back on that page alone.
+
+### Where next
+
+[Go back, and plan ahead](/docs/walkthroughs/go-back-and-plan-ahead-in-the-back-office/) covers one page's history.

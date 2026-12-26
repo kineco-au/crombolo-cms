@@ -21,6 +21,9 @@ The five of approvals, from `approvals-inbox.jpg` to `approvals-sent-back.jpg`, 
 were taken on 20 December 2026 in the same way, with a workflow, its reviewers and their workspaces
 made up for the pictures.
 
+`insights.jpg` was taken on 26 December 2026 in the same way, from the bakery the walkthroughs make, with
+figures made up for the picture.
+
 Those named `shop-` were taken on 16 December 2026 from the Harbourstone demo, selling
 from a Shopify development store. Its bottle photographs are credited in that demo's own
 `CREDITS.md`.
@@ -74,4 +77,5 @@ from a Shopify development store. Its bottle photographs are credited in that de
 | `content/media/workflow-in-progress.jpg` | Every workspace a workflow has in progress, and where each stands | Apache 2.0, as the rest of this repository | Kineco |
 | `content/media/covered-prompt.jpg` | A change to a page a workflow covers, given a workspace of its own | Apache 2.0, as the rest of this repository | Kineco |
 | `content/media/approvals-sent-back.jpg` | A workspace sent back, with the reviewer's note on the page to change | Apache 2.0, as the rest of this repository | Kineco |
+| `content/media/insights.jpg` | The most viewed pages in the back office, and how each has changed | Apache 2.0, as the rest of this repository | Kineco |
 | `content/media/crombolo-logo.png` | The Crombolo logo (`packages/backoffice-host/plugin/branding/logo-surface-dark.svg`) on the hero's green | Apache 2.0, as the rest of this repository | Kineco |

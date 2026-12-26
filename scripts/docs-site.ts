@@ -753,6 +753,7 @@ export const GUIDE_STAGES: ReadonlyArray<{
       'content-files',
       'forms',
       'server-code',
+      'extensions',
       'users-and-groups',
       'site-tables',
     ],
