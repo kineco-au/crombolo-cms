@@ -746,6 +746,15 @@ describe('on a hosted site, with --profile', () => {
       ['GET', 'sign-ins'],
       ['DELETE', 'sign-ins/abcdefgh'],
       ['PATCH', 'user-groups/writer'],
+      // Story 166.
+      ['POST', 'users'],
+      ['GET', 'user-groups/writer/access?page=/Blog'],
+      ['PUT', 'user-groups/writer/access'],
+      ['DELETE', 'user-groups/writer/access'],
+      ['GET', 'api-clients'],
+      ['POST', 'api-clients'],
+      ['DELETE', 'api-clients/feed'],
+      ['POST', 'api-clients/feed/secret'],
     ] as const) {
       const answer = await site.h.server.fetch(
         new Request(`${env}/${path}`, {
@@ -788,6 +797,8 @@ describe('on a hosted site, with --profile', () => {
       ['users', 'list'],
       ['users', 'sessions'],
       ['users', 'groups', 'update', 'writer', '--start-at', 'root'],
+      ['users', 'invite', 'ada@example.com', '--group', 'writer'],
+      ['api-client', 'list'],
     ]) {
       const { err, code } = await commandBeside([...args, '--profile', 'old'], {
         cwd: dir,
@@ -802,7 +813,7 @@ describe('on a hosted site, with --profile', () => {
     }
   }, 60_000)
 
-  test('a site from before the list is told apart, and lists nothing (577)', async () => {
+  test('a site from before the list is told apart, and lists nothing (577), nor does what story 166 adds', async () => {
     const old: ReturnType<typeof Bun.serve> = Bun.serve({
       port: 0,
       fetch: (request): Response =>
@@ -822,15 +833,33 @@ describe('on a hosted site, with --profile', () => {
     const dir = mkdtempSync(join(process.cwd(), 'output', 'users-older-'))
     cleanup.push(() => rmSync(dir, { recursive: true, force: true }))
     writeFileSync(join(dir, 'profiles'), `[old]\nurl = "http://localhost:${old.port}"\n`)
-    const { err, code } = await commandBeside(['users', 'list', '--profile', 'old'], {
-      cwd: dir,
-      env: {
-        ...process.env,
-        CROMBOLO_PROFILES_FILE: join(dir, 'profiles'),
-        CROMBOLO_TOKEN: 'crombolo_pat_unused',
-      },
-    })
-    expect(code).toBe(ERROR_KINDS.refused.exitCode)
-    expect(err).toContain('This site needs a newer crombolo to list its users')
+    const person = ['ada@example.com', '--group', 'writer']
+    for (const [args, words] of [
+      [['users', 'list'], 'list its users'],
+      [['users', 'new', ...person, '--password'], 'make a user'],
+      [['users', 'invite', ...person], 'make a user'],
+      [['users', 'groups', 'access', 'show', 'writer', '/Blog'], 'set what a group may do'],
+      [
+        ['users', 'groups', 'access', 'set', 'writer', '/Blog', '--permission', 'none'],
+        'set what a group may do',
+      ],
+      [['users', 'groups', 'access', 'clear', 'writer', '/Blog'], 'set what a group may do'],
+      [['api-client', 'list'], 'look after its API clients'],
+      [['api-client', 'new', 'feed', '--group', 'writer'], 'look after its API clients'],
+      [['api-client', 'rotate', '--client', 'feed'], 'look after its API clients'],
+      [['api-client', 'remove', 'feed'], 'look after its API clients'],
+    ] as const) {
+      const { err, out, code } = await commandBeside([...args, '--profile', 'old'], {
+        cwd: dir,
+        env: {
+          ...process.env,
+          CROMBOLO_PROFILES_FILE: join(dir, 'profiles'),
+          CROMBOLO_TOKEN: 'crombolo_pat_unused',
+        },
+      })
+      expect(code, args.join(' ')).toBe(ERROR_KINDS.refused.exitCode)
+      expect(err).toContain(`This site needs a newer crombolo to ${words}`)
+      expect(out).toBe('')
+    }
   }, 60_000)
 })

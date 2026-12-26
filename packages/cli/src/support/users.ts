@@ -6,28 +6,44 @@
  */
 import { AuthStore } from '@crombolo/auth'
 import {
+  type ApiClient,
+  type ApiClientCaller,
+  type ApiClientRemoved,
   changeUser,
   endSignIn,
   findUser,
+  type GroupPageAccess,
+  type GroupPageAccessChanged,
   type GroupPlaceChange,
   type GroupPlaced,
+  groupPageAccess,
+  listApiClients,
   listUsers,
+  type NewUser,
+  newApiClient,
+  newUser,
   placeGroup,
+  removeApiClient,
   removeUser,
+  rotateApiClient,
   type SignIn,
   type StartAt,
+  setGroupPageAccess,
   signIns,
   UserAdminError,
   type UserChange,
   type UserChanged,
   type UserListFilter,
+  type UserMade,
   type UserSummary,
 } from '@crombolo/server'
 import { setting } from '@crombolo/server/settings'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../base.ts'
 import { CliError } from '../errors.ts'
+import { commandActorName } from '../operations/commands.ts'
 import { type HostedSite, hostedOrHere, type ProfileFlagValues } from '../profiles/choose.ts'
+import { signedIn } from './acting.ts'
 import { readSiteSignIn } from './local-sign-in.ts'
 import {
   actingPrincipal,
@@ -41,7 +57,16 @@ import { siteConfig } from './site.ts'
 import { editSpec } from './type-edit.ts'
 import { ago } from './undo.ts'
 
-export type { GroupPlaceChange, GroupPlaced, SignIn, StartAt, UserListFilter, UserSummary }
+export type {
+  ApiClient,
+  GroupPageAccess,
+  GroupPlaceChange,
+  GroupPlaced,
+  SignIn,
+  StartAt,
+  UserListFilter,
+  UserSummary,
+}
 
 export interface UserSite {
   /** Whether it is a hosted site, which audits each change itself. */
@@ -61,6 +86,26 @@ export interface UserSite {
     dryRun: boolean,
     newOwner?: string,
   ): Promise<GroupPlaced>
+  /** Story 166: a person made, with a password, a link, or a provider to sign in with. */
+  create(user: NewUser, dryRun: boolean): Promise<UserMade>
+  pageAccess(alias: string, page: string): Promise<GroupPageAccess>
+  /** The whole of what a group may do on a page and below; `null` takes it away. */
+  setPageAccess(
+    alias: string,
+    page: string,
+    permissions: string[] | null,
+    options: { dryRun: boolean; newOwner?: string },
+  ): Promise<GroupPageAccessChanged>
+  apiClients(): Promise<ApiClient[]>
+  newApiClient(
+    asked: { id: string; groups: string[] },
+    dryRun: boolean,
+  ): Promise<{ client: ApiClient; secret: string | null }>
+  rotateApiClient(
+    id: string,
+    options: { oldStops: string; dryRun: boolean },
+  ): Promise<{ client: ApiClient; secret: string | null }>
+  removeApiClient(id: string, dryRun: boolean): Promise<ApiClientRemoved>
 }
 
 /** The session this command line's sign-in to the site is, when it has one and uses it. */
@@ -85,6 +130,12 @@ export async function withUsers<T>(
     try {
       const ports = { db: people.db, users: people.users, groups: people.groups }
       const current = await thisTerminal(people)
+      const site = { db: people.db, config: people.config }
+      const caller: ApiClientCaller = {
+        principal: actingPrincipal(),
+        by: signedIn() ?? { name: commandActorName() },
+        source: 'cli',
+      }
       return await work({
         hosted: false,
         list: (filter) => listUsers(ports, readingPrincipal(), filter),
@@ -96,6 +147,21 @@ export async function withUsers<T>(
         endSignIn: (id) => endSignIn(people.db, actingPrincipal(), id, { current }),
         placeGroup: (alias, change, dryRun, newOwner) =>
           placeGroup(ports, actingPrincipal(), alias, change, { dryRun, asked: { newOwner } }),
+        create: (user, dryRun) =>
+          newUser(ports, actingPrincipal(), user, {
+            dryRun,
+            providers: people.config.backofficeIdentityProviders.length > 0,
+          }),
+        pageAccess: (alias, page) => groupPageAccess(ports, readingPrincipal(), alias, page),
+        setPageAccess: (alias, page, permissions, { dryRun, newOwner }) =>
+          setGroupPageAccess(ports, actingPrincipal(), alias, page, permissions, {
+            dryRun,
+            asked: { newOwner },
+          }),
+        apiClients: () => listApiClients(site, actingPrincipal()),
+        newApiClient: (asked, dryRun) => newApiClient(site, caller, asked, { dryRun }),
+        rotateApiClient: (id, options) => rotateApiClient(site, caller, id, options),
+        removeApiClient: (id, dryRun) => removeApiClient(site, caller, id, { dryRun }),
       })
     } finally {
       await people.close()
@@ -119,13 +185,19 @@ async function hostedUsers(site: HostedSite): Promise<UserSite> {
         ? {}
         : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
     })
+  const needs = (capability: string, what: string) => {
+    if (!discovery.capabilities?.includes(capability))
+      throw new CliError('refused', `This site needs a newer crombolo to ${what}.`, {
+        hint: `${discovery.name} has to be upgraded first.`,
+      })
+  }
+  const access = (alias: string) => `user-groups/${encodeURIComponent(alias)}/access`
+  const forClients = () => needs('api-clients', 'look after its API clients')
+  const forPages = () => needs('user-groups-access', 'set what a group may do on a page')
   return {
     hosted: true,
     async list(filter) {
-      if (!discovery.capabilities?.includes('users-list'))
-        throw new CliError('refused', 'This site needs a newer crombolo to list its users.', {
-          hint: `${discovery.name} has to be upgraded first.`,
-        })
+      needs('users-list', 'list its users')
       const query = new URLSearchParams()
       if (filter.group) query.set('group', filter.group)
       if (filter.search) query.set('search', filter.search)
@@ -152,6 +224,45 @@ async function hostedUsers(site: HostedSite): Promise<UserSite> {
         'PATCH',
         newOwner ? { ...change, newOwner } : change,
       ),
+    async create({ signIn, ...user }, dryRun) {
+      needs('users-new', 'make a user')
+      const made = await send<UserMade>('users', 'POST', {
+        ...user,
+        ...(signIn === 'link' ? { invite: true } : signIn ? { password: signIn.password } : {}),
+        dryRun,
+      })
+      return made.link?.startsWith('/')
+        ? { ...made, link: new URL(made.link, site.url).href }
+        : made
+    },
+    async pageAccess(alias, page) {
+      forPages()
+      return send(`${access(alias)}?page=${encodeURIComponent(page)}`, 'GET')
+    },
+    async setPageAccess(alias, page, permissions, options) {
+      forPages()
+      return send(access(alias), permissions ? 'PUT' : 'DELETE', {
+        page,
+        ...(permissions ? { permissions } : {}),
+        ...options,
+      })
+    },
+    async apiClients() {
+      forClients()
+      return (await send<{ items: ApiClient[] }>('api-clients', 'GET')).items
+    },
+    async newApiClient(asked, dryRun) {
+      forClients()
+      return send('api-clients', 'POST', { ...asked, dryRun })
+    },
+    async rotateApiClient(id, options) {
+      forClients()
+      return send(`api-clients/${encodeURIComponent(id)}/secret`, 'POST', options)
+    },
+    async removeApiClient(id, dryRun) {
+      forClients()
+      return send(`api-clients/${encodeURIComponent(id)}`, 'DELETE', { dryRun })
+    },
   }
 }
 
@@ -369,3 +480,100 @@ export function refuseUnapplied(change: GroupPlaceChange, flags: { 'no-apply'?: 
 }
 
 export const placesAnything = (change: GroupPlaceChange): boolean => Object.keys(change).length > 0
+
+const pagePlaceFields = [
+  { name: 'key', type: 'string' },
+  { name: 'path', type: 'string' },
+] as const
+
+export const pageAccessFields = [
+  {
+    name: 'group',
+    type: 'object',
+    fields: [
+      { name: 'key', type: 'string' },
+      { name: 'alias', type: 'string' },
+      { name: 'name', type: 'string' },
+    ],
+  },
+  { name: 'page', type: 'object', fields: pagePlaceFields },
+  {
+    name: 'rule',
+    type: 'string',
+    enum: ['own', 'ancestor', 'none'],
+    description: 'where it is set: on the page, on one above it, or nowhere',
+  },
+  { name: 'setOn', type: 'object', nullable: true, fields: pagePlaceFields },
+  {
+    name: 'permissions',
+    type: 'array',
+    items: { type: 'string' },
+    description: 'what the group may do there; empty for nothing',
+  },
+  {
+    name: 'elsewhere',
+    type: 'array',
+    items: { type: 'string' },
+    description: 'what it may do where nothing is set',
+  },
+  {
+    name: 'below',
+    type: 'array',
+    description: 'the pages below with permissions of their own, which they keep',
+    items: { type: 'object', fields: pagePlaceFields },
+  },
+] as const
+
+export const pageAccessChangedFields = [
+  ...pageAccessFields,
+  {
+    name: 'was',
+    type: 'array',
+    items: { type: 'string' },
+    description: 'what it could do there before',
+  },
+  { name: 'changed', type: 'boolean' },
+  { name: 'dryRun', type: 'boolean' },
+] as const
+
+const listed = (permissions: readonly string[]) => permissions.join(', ') || 'nothing'
+
+/** What a group may do on a page, where that is set, and the pages below that differ. */
+export function describePageAccess(access: GroupPageAccess): string[] {
+  const { group, page, rule, setOn, permissions, elsewhere, below } = access
+  const from =
+    rule === 'own'
+      ? 'set on this page, for it and those below'
+      : rule === 'ancestor'
+        ? `set on ${setOn?.path}, above it`
+        : 'as everywhere: no page above it sets anything else'
+  return [
+    `The user group "${group.name}" (${group.alias}) on ${page.path}:`,
+    `  may        ${listed(permissions)}`,
+    `             ${from}`,
+    ...(rule === 'none' ? [] : [`  elsewhere  ${listed(elsewhere)}`]),
+    ...below.map((p) => `  not below  ${p.path}, which has permissions of its own`),
+  ]
+}
+
+export const apiClientFields = [
+  { name: 'id', type: 'string', description: 'the client id' },
+  { name: 'account', type: 'string', description: 'the key of the account it signs in as' },
+  { name: 'name', type: 'string' },
+  { name: 'enabled', type: 'boolean' },
+  { name: 'groups', type: 'array', items: { type: 'string' }, description: 'by alias' },
+  { name: 'added', type: 'string' },
+  { name: 'lastUsed', type: 'string', nullable: true },
+  {
+    name: 'oldSecretUntil',
+    type: 'string',
+    nullable: true,
+    description: 'when the secret before this one stops, where it still works',
+  },
+  {
+    name: 'usedFor',
+    type: 'array',
+    items: { type: 'string' },
+    description: "what the site's settings use it for",
+  },
+] as const

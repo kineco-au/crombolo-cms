@@ -280,6 +280,8 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'translation-service',
         // Story 354: members, and who may see a page.
         'members',
+        // Story 166: a member group renamed.
+        'member-groups-rename',
         'public-access',
         // Story 683: who may see a page, in a workspace the header names.
         'public-access-workspaces',
@@ -294,6 +296,10 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'users',
         // Story 577: the Users section's list.
         'users-list',
+        // Story 166: users made, groups on a page, and API clients.
+        'users-new',
+        'user-groups-access',
+        'api-clients',
         // Story 359: background jobs, listed and a failed one run again.
         'background-jobs',
         'background-job-drops',

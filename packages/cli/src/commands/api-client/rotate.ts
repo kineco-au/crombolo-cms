@@ -1,19 +1,22 @@
-import { randomBytes } from 'node:crypto'
-import { hashPassword } from '@crombolo/auth'
-import { UserRepository } from '@crombolo/data'
-import { bootstrapDatabase, OLD_SECRET_STOPS, type OldSecretStops } from '@crombolo/server'
 import { Flags } from '@oclif/core'
-import { BaseCommand } from '../../base.ts'
+import { CliError } from '../../errors.ts'
+import { hostedOrHere } from '../../profiles/choose.ts'
+import { profileFlags } from '../../support/remote.ts'
 import { siteConfig } from '../../support/site.ts'
+import { UserCommand, withUsers } from '../../support/users.ts'
 
-/** A new secret for the API client a site seeds from its environment (story 034). */
-export default class ApiClientRotate extends BaseCommand {
-  static override summary = 'issue a new secret for the API client, and print it once'
+/** A new secret for an API client (stories 034, 166). */
+export default class ApiClientRotate extends UserCommand {
+  static override summary = 'issue a new secret for an API client, and print it once'
   static override description =
-    'The old secret stops working at once, or after --old-stops. Put the new one in CROMBOLO_API_CLIENT_SECRET: a start keeps the client it finds, so it never sets the secret back.'
+    'The secret is alone on stdout. The old one stops working at once, or after --old-stops. For the client CROMBOLO_API_CLIENT_ID names, put the new one in CROMBOLO_API_CLIENT_SECRET: a start keeps the client it finds, so it never sets the secret back.'
+  static override examples = [
+    '<%= config.bin %> api-client rotate --old-stops day',
+    '<%= config.bin %> api-client rotate --client stock-feed --profile production',
+  ]
   static override flags = {
     client: Flags.string({
-      summary: 'the client id; CROMBOLO_API_CLIENT_ID when not given',
+      summary: 'the client id; here, CROMBOLO_API_CLIENT_ID when not given',
       helpValue: '<id>',
     }),
     'old-stops': Flags.string({
@@ -21,6 +24,8 @@ export default class ApiClientRotate extends BaseCommand {
       options: ['now', 'day', 'week'],
       default: 'now',
     }),
+    'dry-run': Flags.boolean({ summary: 'say what would change, and change nothing' }),
+    ...profileFlags,
   }
   static override audit = {
     category: 'user',
@@ -35,35 +40,49 @@ export default class ApiClientRotate extends BaseCommand {
     cardinality: 'single',
     outputFields: [
       { name: 'client', type: 'string' },
-      { name: 'secret', type: 'string' },
+      { name: 'secret', type: 'string', nullable: true, description: 'null with --dry-run' },
+      {
+        name: 'oldSecretUntil',
+        type: 'string',
+        nullable: true,
+        description: 'when the old secret stops; null for at once',
+      },
+      { name: 'dryRun', type: 'boolean' },
     ],
-    errors: ['usage', 'not_found'],
+    errors: ['usage', 'not_found', 'refused', 'unavailable'],
   } as const
 
   async run() {
     const { flags } = await this.parse(ApiClientRotate)
-    const config = await siteConfig()
-    const client = flags.client ?? config.apiClient?.id
-    if (!client)
-      this.fail('usage', 'Which API client?', 'Pass --client <id>, or set CROMBOLO_API_CLIENT_ID.')
-    const { db } = await bootstrapDatabase(config)
-    try {
-      const users = new UserRepository(db)
-      const owner = await users.clientCredentialOwner(client)
-      if (!owner) this.fail('not_found', `There is no API client "${client}".`)
-      this.auditKey = client
-      const secret = randomBytes(32).toString('base64url')
-      const after = OLD_SECRET_STOPS[flags['old-stops'] as OldSecretStops]
-      await users.replaceClientSecret(
-        client,
-        await hashPassword(secret),
-        after > 0 ? new Date(Date.now() + after) : undefined,
+    const hosted = hostedOrHere(flags) !== undefined
+    const configured = hosted ? undefined : (await siteConfig()).apiClient?.id
+    const id = flags.client ?? configured
+    if (!id)
+      throw new CliError('usage', 'Which API client?', {
+        hint: hosted ? 'Pass --client <id>.' : 'Pass --client <id>, or set CROMBOLO_API_CLIENT_ID.',
+      })
+    const dryRun = flags['dry-run']
+    return withUsers(flags, async (site) => {
+      const { client, secret } = await site.rotateApiClient(id, {
+        oldStops: flags['old-stops'],
+        dryRun,
+      })
+      this.auditedElsewhere = true
+      const until = client.oldSecretUntil
+      const words = secret ? this.progress : this.say
+      words(
+        `  ${dryRun ? 'would rotate' : 'rotated'}  ${client.id}; the old secret ${until ? `works until ${until}` : dryRun ? 'would stop at once' : 'has stopped'}`,
       )
-      this.say(`  rotated  ${client}; put this in CROMBOLO_API_CLIENT_SECRET:`)
-      this.say(secret)
-      return { client, secret }
-    } finally {
-      await db.close()
-    }
+      if (dryRun) words('\nNothing was changed (--dry-run).')
+      if (secret) {
+        words(
+          client.id === configured
+            ? '  Put this in CROMBOLO_API_CLIENT_SECRET, shown once:'
+            : '  Its new secret, shown once:',
+        )
+        this.say(secret)
+      }
+      return { client: client.id, secret, oldSecretUntil: until, dryRun }
+    })
   }
 }

@@ -56,6 +56,11 @@ export function managedUserPorts(
         if (!isDirectory(principal)) return { status: 'ManagedOutside' as const }
         return users.invite(principal, input, message)
       },
+      async createWithSignIn(principal, input, signIn, options) {
+        if (!isDirectory(principal) || !users.createWithSignIn)
+          return { status: 'ManagedOutside' as const }
+        return users.createWithSignIn(principal, input, signIn, options)
+      },
       async resendInvite(principal, key, message) {
         if (await refused(principal, [key])) return 'ManagedOutside'
         return users.resendInvite(principal, key, message)

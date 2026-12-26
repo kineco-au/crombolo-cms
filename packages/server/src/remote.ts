@@ -774,6 +774,7 @@ export function createRemote(options: RemoteOptions): Remote {
 
   const userRoutes = createUserRoutes({
     db,
+    config,
     ports: async () => {
       const own = options.userPorts?.()
       if (own) return { db, ...own }

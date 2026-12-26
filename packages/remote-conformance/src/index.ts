@@ -568,7 +568,56 @@ export async function runConformance(options: ConformanceOptions): Promise<Confo
     const groups = await api(`${env}/member-groups`)
     assert(groups.status === 200, `the groups answered ${groups.status}`)
     assert(Array.isArray(((await groups.json()) as Json).groups), 'groups is missing')
+    if (!capabilities.includes('member-groups-rename')) return
+    const renamed = await api(`${env}/member-groups/${crypto.randomUUID()}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'Any', dryRun: true }),
+    })
+    assert(renamed.status === 404, `renaming an unknown group answered ${renamed.status}`)
   })
+
+  await check(
+    "users-new, user-groups-access, api-clients: an unknown group makes nobody, and what is not the caller's is refused",
+    async () => {
+      const capabilities = (state.discovery?.capabilities as string[] | undefined) ?? []
+      const env = `environments/${state.environment}`
+      const missing = crypto.randomUUID()
+      const post = (path: string, body: Json) =>
+        api(`${env}/${path}`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        })
+      const asked: Array<[string, () => Promise<Response>]> = [
+        [
+          'users-new',
+          () =>
+            post('users', {
+              email: `${missing}@example.com`,
+              groups: [missing],
+              invite: true,
+              dryRun: true,
+            }),
+        ],
+        ['user-groups-access', () => api(`${env}/user-groups/${missing}/access?page=${missing}`)],
+        [
+          'api-clients',
+          () => post('api-clients', { id: missing, groups: [missing], dryRun: true }),
+        ],
+      ]
+      const offered = asked.filter(([name]) => capabilities.includes(name))
+      if (offered.length === 0) return 'skip'
+      for (const [name, ask] of offered) {
+        const answer = await ask()
+        assert(
+          answer.status === 404 || answer.status === 403,
+          `${name}: an unknown group answered ${answer.status}`,
+        )
+        assert(isProblem(answer), `${name}: not application/problem+json`)
+      }
+    },
+  )
 
   await check(
     "users: the caller's own sign-ins are listed, they are found, and a change of nothing changes nothing",

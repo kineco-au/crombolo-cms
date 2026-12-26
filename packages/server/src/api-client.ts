@@ -9,6 +9,7 @@ import { hashPassword } from '@crombolo/auth'
 import { ADMIN_GROUP_ALIAS } from '@crombolo/core'
 import { BUILT_IN_GROUPS, closeSetup, type Db, UserRepository } from '@crombolo/data'
 import { recordAudit } from './adapters/audit.ts'
+import { serviceAccountLogin } from './service-accounts.ts'
 
 /** Seeds the client when no user holds its id; `existed` when one already does. */
 export async function ensureApiClient(
@@ -22,10 +23,12 @@ export async function ensureApiClient(
     return 'existed'
   }
   const admins = BUILT_IN_GROUPS.find((group) => group.alias === ADMIN_GROUP_ALIAS)
+  const key = crypto.randomUUID()
   const created = await users.create({
-    key: crypto.randomUUID(),
+    key,
     name: 'API client',
-    userName: client.id,
+    // An account whose client was removed keeps its login.
+    userName: (await users.byUserName(client.id)) ? serviceAccountLogin(client.id, key) : client.id,
     email: '',
     kind: 'Api',
     groupKeys: admins ? [admins.key] : [],

@@ -14,6 +14,7 @@ import {
   ExternalLoginRepository,
   externalLoginProvider,
   SingleUseTokens,
+  UserGroupRepository,
   UserRepository,
 } from '@crombolo/data'
 import {
@@ -486,5 +487,30 @@ describe('the actor a token names (366)', () => {
     expect(
       await refusedFor(await providerToken({}, { issuer: 'https://sts.windows.net/tenant-1/' })),
     ).toContain('requestedAccessTokenVersion')
+  })
+})
+
+describe('what it may not make (166)', () => {
+  test('a user who can sign in, an invitation, or an API client and its secret', async () => {
+    const s = await site({ groups: undefined })
+    await s.link()
+    const admin = (await new UserGroupRepository(s.h.server.db).byAlias('admin'))?.key as string
+    await new UserRepository(s.h.server.db).addToGroup(admin, [s.key])
+    const token = await s.signIn(await providerToken())
+    const env = `${API}/environments/production`
+    expect((await s.as(token, `${env}/api-clients`)).status).toBe(200)
+    for (const [path, body] of [
+      ['users', { email: 'up@example.com', groups: ['writer'], password: 'correct-horse-battery' }],
+      ['users', { email: 'up@example.com', groups: ['writer'], invite: true }],
+      ['api-clients', { id: 'mine', groups: ['writer'] }],
+      ['api-clients/mine/secret', {}],
+    ] as const) {
+      const answer = await s.as(token, `${env}/${path}`, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      })
+      expect(answer.status, path).toBe(403)
+      expect(await answer.json()).toMatchObject({ code: 'exchange-cannot-make-sign-in' })
+    }
   })
 })

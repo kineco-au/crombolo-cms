@@ -14,6 +14,15 @@ import {
 import { AuthStore } from '@crombolo/auth'
 import type { Db } from '@crombolo/data'
 import { recordAudit } from './adapters/audit.ts'
+import {
+  type ApiClientCaller,
+  listApiClients,
+  newApiClient,
+  removeApiClient,
+  rotateApiClient,
+} from './api-clients.ts'
+import type { CromboloConfig } from './config.ts'
+import { groupPageAccess, setGroupPageAccess } from './group-page-access.ts'
 import type { RemoteContext } from './remote-context.ts'
 import { any, type Gate, routeTable } from './route-table.ts'
 import {
@@ -22,6 +31,8 @@ import {
   findUser,
   type GroupPlaceChange,
   listUsers,
+  type NewUser,
+  newUser,
   placeGroup,
   removeUser,
   signIns,
@@ -40,6 +51,7 @@ interface Problem {
 
 export interface UserRouteOptions {
   db: Db
+  config: CromboloConfig
   ports: () => Promise<UserPorts> | UserPorts
   problem(status: number, body: Problem): Response
   /** A refusal when the site's remote access level takes no changes. */
@@ -61,6 +73,10 @@ const body = async (request: Request): Promise<Record<string, unknown>> => {
   const read = await request.json().catch(() => ({}))
   return read && typeof read === 'object' ? (read as Record<string, unknown>) : {}
 }
+
+/** An answer that holds what is shown once. */
+const once = (answer: unknown, status = 200) =>
+  Response.json(answer, { status, headers: { 'cache-control': 'no-store' } })
 
 const text = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined)
 const texts = (value: unknown): string[] =>
@@ -139,6 +155,34 @@ export function createUserRoutes(options: UserRouteOptions) {
   async function users(request: Request, url: URL, principal: Principal, key?: string) {
     const ports = await options.ports()
     const method = request.method
+    if (method === 'POST' && !key) {
+      const level = options.levelRefusal()
+      if (level) return level
+      const asked = await body(request)
+      const password = text(asked.password)
+      const signIn: NewUser['signIn'] =
+        asked.invite === true ? 'link' : password !== undefined ? { password } : undefined
+      const dryRun = asked.dryRun === true
+      const made = await newUser(
+        ports,
+        principal,
+        {
+          email: text(asked.email) ?? '',
+          name: text(asked.name),
+          groups: texts(asked.groups),
+          signIn,
+        },
+        { dryRun, providers: options.config.backofficeIdentityProviders.length > 0 },
+      )
+      if (!dryRun)
+        await audited(principal, request, {
+          category: 'user',
+          action: signIn === 'link' ? 'Invite' : 'Create',
+          entityType: 'User',
+          key: made.user.key,
+        })
+      return once(made, dryRun ? 200 : 201)
+    }
     if (method === 'GET') {
       const find = key ?? url.searchParams.get('find')
       if (find) return Response.json(await findUser(ports, principal, find))
@@ -229,8 +273,77 @@ export function createUserRoutes(options: UserRouteOptions) {
     return Response.json(placed)
   }
 
+  async function pageAccess(request: Request, url: URL, principal: Principal, alias: string) {
+    const ports = await options.ports()
+    if (request.method === 'GET') {
+      const page = url.searchParams.get('page') ?? ''
+      return Response.json(await groupPageAccess(ports, principal, alias, page))
+    }
+    if (request.method !== 'PUT' && request.method !== 'DELETE')
+      return new Response(null, { status: 405 })
+    const asked = await body(request)
+    const dryRun = asked.dryRun === true
+    if (!dryRun) {
+      const level = options.levelRefusal()
+      if (level) return level
+    }
+    const done = await setGroupPageAccess(
+      ports,
+      principal,
+      alias,
+      text(asked.page) ?? '',
+      request.method === 'PUT' ? texts(asked.permissions) : null,
+      { dryRun, asked: newOwnerOf(asked) },
+    )
+    if (!dryRun && done.changed)
+      await audited(principal, request, {
+        category: 'permission',
+        action: 'Save',
+        entityType: 'UserGroup',
+        key: done.access.group.key,
+      })
+    return Response.json(done)
+  }
+
+  async function clients(request: Request, principal: Principal, id?: string, secret = false) {
+    const site = { db, config: options.config }
+    if (request.method === 'GET' && !id)
+      return Response.json({ items: await listApiClients(site, principal) })
+    const making = request.method === 'POST' && (!id || secret)
+    if (!making && !(request.method === 'DELETE' && id && !secret))
+      return new Response(null, { status: 405 })
+    const asked = await body(request)
+    const dryRun = asked.dryRun === true
+    if (!dryRun) {
+      const level = options.levelRefusal()
+      if (level) return level
+    }
+    const caller: ApiClientCaller = {
+      principal,
+      by: { key: principal.id, name: principal.name },
+      source: 'request',
+      forwardedFor: request.headers.get('x-forwarded-for'),
+      detail: 'Through the remote protocol',
+    }
+    if (request.method === 'DELETE')
+      return Response.json(await removeApiClient(site, caller, id as string, { dryRun }))
+    if (id)
+      return once(
+        await rotateApiClient(site, caller, id, { oldStops: text(asked.oldStops), dryRun }),
+      )
+    return once(
+      await newApiClient(
+        site,
+        caller,
+        { id: text(asked.id) ?? '', groups: texts(asked.groups) },
+        { dryRun },
+      ),
+      dryRun ? 200 : 201,
+    )
+  }
+
   const person =
-    (kind: 'user' | 'sign-in' | 'group') =>
+    (kind: 'user' | 'sign-in' | 'group' | 'page-access' | 'client' | 'client-secret') =>
     async ({ request, url, principal }: RemoteContext, named?: string) => {
       if (principal.ci)
         return problem(403, {
@@ -238,13 +351,27 @@ export function createUserRoutes(options: UserRouteOptions) {
           title: 'Changing people needs a person',
           detail: 'Sign in as yourself: CI cannot do this.',
         })
+      // Story 364: a sign-in through another service lasts minutes; a way in it made would not.
+      if (
+        principal.viaExchange &&
+        request.method === 'POST' &&
+        (kind === 'user' || kind === 'client' || kind === 'client-secret')
+      )
+        return problem(403, {
+          code: 'exchange-cannot-make-sign-in',
+          title: 'A sign-in through another service cannot make another way to sign in',
+          detail: 'Do it signed in as yourself.',
+        })
       try {
         if (kind === 'sign-in') return await sessions(request, url, principal, named)
         if (!hasSection(principal, 'users'))
           return problem(403, { code: 'forbidden', title: 'You may not look after users here' })
-        return kind === 'user'
-          ? await users(request, url, principal, named)
-          : await group(request, url, principal, named as string)
+        if (kind === 'user') return await users(request, url, principal, named)
+        if (kind === 'page-access')
+          return await pageAccess(request, url, principal, named as string)
+        if (kind === 'client' || kind === 'client-secret')
+          return await clients(request, principal, named, kind === 'client-secret')
+        return await group(request, url, principal, named as string)
       } catch (error) {
         return refused(error)
       }
@@ -255,12 +382,20 @@ export function createUserRoutes(options: UserRouteOptions) {
     any('users/:key', 'allowed', (context, { key }) => person('user')(context, key)),
     any('sign-ins', 'allowed', (context) => person('sign-in')(context)),
     any('sign-ins/:key', 'allowed', (context, { key }) => person('sign-in')(context, key)),
+    any('user-groups/:alias/access', 'allowed', (context, { alias }) =>
+      person('page-access')(context, alias),
+    ),
+    any('api-clients', 'allowed', (context) => person('client')(context)),
+    any('api-clients/:id', 'allowed', (context, { id }) => person('client')(context, id)),
+    any('api-clients/:id/secret', 'allowed', (context, { id }) =>
+      person('client-secret')(context, id),
+    ),
     any('user-groups/:alias', 'allowed', (context, { alias }) => person('group')(context, alias)),
   ])
 
   return {
     /** The capability these routes add to discovery. */
-    capabilities: ['users', 'users-list'],
+    capabilities: ['users', 'users-list', 'users-new', 'user-groups-access', 'api-clients'],
 
     routes,
 

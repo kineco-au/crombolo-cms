@@ -149,14 +149,14 @@ export function userRefusal(
   return new UserAdminError(kind, message)
 }
 
-const check = (status: UserStatus | UserGroupStatus, who?: string): void => {
+export const check = (status: UserStatus | UserGroupStatus, who?: string): void => {
   const refusal = userRefusal(status, who)
   if (refusal) throw refusal
 }
 
 const iso = (date: Date | undefined) => date?.toISOString() ?? null
 
-async function groupAliases(db: Db): Promise<Map<string, string>> {
+export async function groupAliases(db: Db): Promise<Map<string, string>> {
   return new Map((await new UserGroupRepository(db).all()).map((g) => [g.key, g.alias]))
 }
 
@@ -285,7 +285,7 @@ export interface UserChanged {
   changed: UserField[]
 }
 
-async function groupKeyOf(db: Db, alias: string): Promise<string> {
+export async function groupKeyOf(db: Db, alias: string): Promise<string> {
   const wanted = alias.trim().toLowerCase()
   const group = (await new UserGroupRepository(db).all()).find(
     (g) => g.alias.toLowerCase() === wanted,
@@ -586,7 +586,7 @@ const TREES = {
 
 type Tree = keyof typeof TREES
 
-async function pathOf(db: Db, key: string): Promise<string | null> {
+export async function pathOf(db: Db, key: string): Promise<string | null> {
   const nodes = new NodeRepository(db)
   const node = await nodes.byKey(normaliseUuid(key))
   if (!node) return null
@@ -624,7 +624,7 @@ export async function groupPlaceOf(db: Db, group: UserGroupRecord): Promise<Grou
   }
 }
 
-async function groupNamed(db: Db, alias: string): Promise<UserGroupRecord> {
+export async function groupNamed(db: Db, alias: string): Promise<UserGroupRecord> {
   return (await new UserGroupRepository(db).byKey(await groupKeyOf(db, alias))) as UserGroupRecord
 }
 
@@ -683,18 +683,8 @@ export async function placeGroup(
   const projected = { ...group, startNodes: starts, owners }
   if (changed.length === 0 || options.dryRun)
     return { group: await groupPlaceOf(ports.db, projected), changed }
-  const current = await ports.groups.get(principal, group.key)
-  if (typeof current === 'string') check(current)
-  const shown = current as Exclude<typeof current, string>
   const input: UserGroupInput = {
-    key: group.key,
-    name: shown.name,
-    alias: shown.alias,
-    description: shown.description ?? null,
-    icon: shown.icon ?? null,
-    sections: shown.sections,
-    languages: shown.languages,
-    hasAccessToAllLanguages: shown.hasAccessToAllLanguages,
+    ...(await groupInput(ports, principal, group)),
     hasAccessToInvariantForVariant: sharedFields,
     documentStartNode: starts.document.key,
     documentRootAccess: starts.document.root,
@@ -704,10 +694,118 @@ export async function placeGroup(
     elementRootAccess: starts.element.root,
     documentBlueprintStartNode: starts.blueprint.key,
     documentBlueprintRootAccess: starts.blueprint.root,
-    fallbackPermissions: shown.fallbackPermissions,
-    permissions: shown.permissions,
     ...(changed.includes('owners') ? { owners } : {}),
   }
   check(await ports.groups.update(principal, group.key, input, options.asked))
   return { group: await groupPlaceOf(ports.db, await groupNamed(ports.db, group.alias)), changed }
+}
+
+/** A group as the group screen's save sends it whole, to change part of it. */
+export async function groupInput(
+  ports: UserPorts,
+  principal: Principal,
+  group: UserGroupRecord,
+): Promise<UserGroupInput> {
+  const current = await ports.groups.get(principal, group.key)
+  if (typeof current === 'string') check(current)
+  const shown = current as Exclude<typeof current, string>
+  const { startNodes: starts } = group
+  return {
+    key: group.key,
+    name: shown.name,
+    alias: shown.alias,
+    description: shown.description ?? null,
+    icon: shown.icon ?? null,
+    sections: shown.sections,
+    languages: shown.languages,
+    hasAccessToAllLanguages: shown.hasAccessToAllLanguages,
+    hasAccessToInvariantForVariant: group.sharedFields,
+    documentStartNode: starts.document.key,
+    documentRootAccess: starts.document.root,
+    mediaStartNode: starts.media.key,
+    mediaRootAccess: starts.media.root,
+    elementStartNode: starts.element.key,
+    elementRootAccess: starts.element.root,
+    documentBlueprintStartNode: starts.blueprint.key,
+    documentBlueprintRootAccess: starts.blueprint.root,
+    fallbackPermissions: shown.fallbackPermissions,
+    // The port shows no exception on a Library item, so one is kept from the record.
+    permissions: [
+      ...shown.permissions,
+      ...group.granular
+        .filter((row) => row.context === 'Element' && row.key)
+        .map((row) => ({
+          $type: 'ElementPermissionPresentationModel',
+          element: { id: row.key },
+          verbs: row.permission ? [row.permission] : [],
+        })),
+    ] as UserGroupInput['permissions'],
+  }
+}
+
+/** A person to make, with their groups by alias. */
+export interface NewUser {
+  email: string
+  name?: string
+  groups: string[]
+  /** How they first sign in: this password, an invitation's link, or a provider when left out. */
+  signIn?: { password: string } | 'link'
+}
+
+export interface UserMade {
+  user: UserSummary
+  /** The invitation's link; a path on the site where it does not know its own address. */
+  link: string | null
+}
+
+/** Makes a person through the user port, whose checks are the back office's (story 166). */
+export async function newUser(
+  ports: UserPorts,
+  principal: Principal,
+  asked: NewUser,
+  options: { dryRun?: boolean; providers?: boolean } = {},
+): Promise<UserMade> {
+  if (asked.groups.length === 0) check('NoUserGroup')
+  if (!asked.signIn && !options.providers)
+    throw new UserAdminError(
+      'usage',
+      'They need a password: this site has no other way to sign in.',
+      'Pass --password to make one, or --stdin to give one.',
+    )
+  const groupKeys: string[] = []
+  for (const alias of new Set(asked.groups)) groupKeys.push(await groupKeyOf(ports.db, alias))
+  const email = asked.email.trim()
+  const input = {
+    kind: 'Default' as const,
+    email,
+    userName: email,
+    name: asked.name?.trim() || email,
+    groupKeys,
+  }
+  const aliases = await groupAliases(ports.db)
+  const before: UserSummary = {
+    key: '',
+    name: input.name,
+    email,
+    userName: email,
+    kind: 'Default',
+    state: asked.signIn === 'link' ? 'Invited' : 'Inactive',
+    groups: groupKeys.map((k) => aliases.get(k) ?? k),
+    uiLanguage: null,
+    lastSignIn: null,
+    failedLoginAttempts: 0,
+  }
+  const make = ports.users.createWithSignIn
+  if (!make) throw new UserAdminError('refused', 'The invitation could not be made.')
+  const made = await make(principal, input, asked.signIn ?? 'provider', options)
+  if (made.status !== 'Success') {
+    check(made.status)
+    throw new UserAdminError('refused', made.status)
+  }
+  if (options.dryRun) return { user: before, link: null }
+  const user = await new UserRepository(ports.db).byKey(made.value.key)
+  return {
+    user: user ? summaryOf(user, aliases) : { ...before, key: made.value.key },
+    link: made.value.link?.replace(/^(?!https?:)[^/]*/, '') ?? null,
+  }
 }

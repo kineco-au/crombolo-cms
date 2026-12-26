@@ -162,6 +162,18 @@ export interface UserPort {
   batch(principal: Principal, keys: readonly string[]): Promise<UserResponse[]>
   create(principal: Principal, input: UserInput): Promise<Result<string>>
   invite(principal: Principal, input: UserInput, message: string | null): Promise<Result<string>>
+  /**
+   * A new user, and how they first sign in (story 166): with a password, through the link an
+   * invitation sends, or only through a provider. The first two are in the caller's hands, so are
+   * refused, with nobody made, where the caller could not then change how they sign in. A dry
+   * run makes nobody.
+   */
+  createWithSignIn?(
+    principal: Principal,
+    input: UserInput,
+    signIn: { password: string } | 'link' | 'provider',
+    options?: { dryRun?: boolean },
+  ): Promise<Result<{ key: string; link?: string }>>
   resendInvite(principal: Principal, key: string, message: string | null): Promise<UserStatus>
   /** Anonymous: whether an invitation token is still good. */
   verifyInvite(key: string, token: string): Promise<UserStatus>

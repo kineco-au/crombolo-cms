@@ -594,6 +594,57 @@ function buildUserPorts(
       return { status: 'Success', value: result.value.key }
     },
 
+    async createWithSignIn(principal, input, signIn, asked) {
+      if (typeof signIn === 'object' && !isValidPassword(signIn.password))
+        return { status: 'InvalidPassword' }
+      let link: string | undefined
+      let answer: Result<{ key: string; link?: string }> = { status: 'CannotInvite' }
+      const undone = new Error('Nobody was made')
+      const make = async (on: UserPort): Promise<typeof answer> => {
+        const person = { ...input, kind: 'Default' as const }
+        const made =
+          signIn === 'link'
+            ? await on.invite(principal, person, null)
+            : await on.create(principal, person)
+        if (made.status !== 'Success') return made
+        if (signIn !== 'provider' && !(await on.mayChangeSignIn?.(principal, made.value)))
+          return { status: 'HasMoreAccess' }
+        if (typeof signIn === 'object') {
+          const set = await on.changePassword(principal, made.value, signIn.password, null)
+          if (set !== 'Success') return { status: set }
+        }
+        return { status: 'Success', value: { key: made.value, ...(link ? { link } : {}) } }
+      }
+      try {
+        await db.transaction(async (tx) => {
+          const captured: UserPortOptions = {
+            ...options,
+            config: Object.defineProperty({ ...config }, 'sendUserLink', {
+              value: async (message: { link: string }) => {
+                link = message.link
+              },
+            }),
+          }
+          answer = await make(buildUserPorts(tx, captured, audit).users)
+          if (answer.status !== 'Success' || asked?.dryRun) throw undone
+        })
+      } catch (error) {
+        if (error !== undone) throw error
+      }
+      if (answer.status === 'HasMoreAccess' && !asked?.dryRun)
+        await audit({
+          category: 'user',
+          action: 'SignInChangeRefused',
+          source: options.auditSource ?? 'request',
+          userKey: principal.id,
+          userName: principal.name,
+          entityType: 'User',
+          entityName: input.name || input.userName,
+          detail: signIn === 'link' ? 'Invite with a link' : 'Make with a password',
+        })
+      return answer
+    },
+
     async resendInvite(principal, key, message) {
       const user = await users.byKey(key)
       if (!user) return 'UserNotFound'

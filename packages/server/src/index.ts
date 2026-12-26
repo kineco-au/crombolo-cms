@@ -44,6 +44,7 @@ export * from './adapters/references.ts'
 export * from './adapters/template-files.ts'
 export { createUserPorts } from './adapters/users.ts'
 export * from './api-client.ts'
+export * from './api-clients.ts'
 // Story 676: `crombolo workflows check` names each stage nobody could approve.
 export {
   nobodyWords,
@@ -192,6 +193,7 @@ export * from './git-github.ts'
 export * from './git-routes.ts'
 export * from './grant-policy.ts'
 export * from './grant-trust.ts'
+export * from './group-page-access.ts'
 export * from './holding-page.ts'
 export * from './holding-page-built-in.ts'
 export * from './host-token.ts'
@@ -401,7 +403,36 @@ export * from './undo.ts'
 export * from './upgrade-holding.ts'
 export * from './upgrade-summary.ts'
 export * from './url-settings.ts'
-export * from './user-admin.ts'
+export {
+  changeUser,
+  endSignIn,
+  findUser,
+  type GroupPlace,
+  type GroupPlaceChange,
+  type GroupPlaced,
+  groupPlaceOf,
+  listUsers,
+  type NewUser,
+  newUser,
+  type PlaceField,
+  placeGroup,
+  removeUser,
+  type SignIn,
+  type StartAt,
+  signInId,
+  signIns,
+  USER_STATES,
+  UserAdminError,
+  type UserAdminKind,
+  type UserChange,
+  type UserChanged,
+  type UserField,
+  type UserListFilter,
+  type UserMade,
+  type UserPorts,
+  type UserSummary,
+  userRefusal,
+} from './user-admin.ts'
 export * from './users-file.ts'
 export * from './view-runtime.ts'
 export * from './webhook-edit.ts'

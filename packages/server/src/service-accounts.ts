@@ -100,6 +100,14 @@ const slug = (name: string) =>
     .replace(/^-|-$/g, '')
     .slice(0, 40) || 'account'
 
+/** The login an account is kept under, which nobody signs in with. */
+export const serviceAccountLogin = (name: string, key: string) =>
+  `service-${slug(name)}-${key.slice(0, 8)}`
+
+/** Why someone may not look after service accounts, or undefined where they may. */
+export const serviceAccountRefusal = (principal: Principal): string | undefined =>
+  principal.isAdmin ? undefined : 'Only an administrator can look after service accounts.'
+
 export function createServiceAccountsApi(deps: {
   db: Db
   uses: () => (clientId: string) => string[]
@@ -216,7 +224,7 @@ export function createServiceAccountsApi(deps: {
       const created = await users.create({
         key,
         name,
-        userName: `service-${slug(name)}-${key.slice(0, 8)}`,
+        userName: serviceAccountLogin(name, key),
         email: '',
         kind: 'Api',
         groupKeys,
@@ -338,8 +346,8 @@ export function createServiceAccountsApi(deps: {
       rest: string,
       client: Client,
     ): Promise<Response> {
-      if (!principal.isAdmin)
-        return refused('Only an administrator can look after service accounts.', 403)
+      const refusal = serviceAccountRefusal(principal)
+      if (refusal) return refused(refusal, 403)
       const confirmed = new URL(request.url).searchParams.get('confirm') === 'true'
       const call = { request, principal, client, confirmed }
       const answer = await routes.handle(request, rest, call, deps.gate)
