@@ -153,6 +153,7 @@ import { createPublishedRoutes } from './remote-published.ts'
 import { createReceivedRoutes } from './remote-received.ts'
 import { createSchemaRoutes, type SchemaRouteOptions } from './remote-schema.ts'
 import { createSearchIndexRoutes } from './remote-search-indexes.ts'
+import { type RemoteSeoHost, SEO_SETTINGS } from './remote-seo.ts'
 import { answerSiteSearch, SITE_SEARCH } from './remote-site-search.ts'
 import { createUndoRoutes } from './remote-undo.ts'
 import { createUserRoutes } from './remote-users.ts'
@@ -237,6 +238,8 @@ export interface RemoteOptions {
   developerTools?: () => DeveloperTools
   /** Story 708: the environment's webhooks, for `crombolo webhooks`. */
   webhooks?: RemoteWebhooksHost
+  /** Story 852: the search and sharing values, for `crombolo seo`. */
+  seo?: RemoteSeoHost
   /** Something was queued for search to index. */
   onSearchQueued?: () => void
   restart?: () => Promise<RestartOutcome>
@@ -460,6 +463,7 @@ export function createRemote(options: RemoteOptions): Remote {
       ...(options.synonyms ? [SYNONYMS] : []),
       ...(options.languageDeletion ? [LANGUAGE_DELETION] : []),
       ...(options.webhooks ? [WEBHOOKS] : []),
+      ...(options.seo ? [SEO_SETTINGS] : []),
       ...(options.developerTools ? [CONTENT_INSPECT] : []),
       ...searchIndexRoutes.capabilities,
       ...(options.operations ? ['content-history', 'recycle-bin'] : []),
@@ -2378,6 +2382,13 @@ export function createRemote(options: RemoteOptions): Remote {
     any(`${WEBHOOKS}/*rest`, 'allowed', ({ request, principal }, { rest }) =>
       options.webhooks ? options.webhooks.handle(request, rest ?? '', principal) : nothingHere(),
     ),
+    // Story 852: classified inside, since some of them are the site's own.
+    any(`${SEO_SETTINGS}/*rest`, 'allowed', ({ request, principal }, { rest }) => {
+      if (!options.seo) return nothingHere()
+      if (writes(request.method) && !atLeast('content'))
+        return notAtLevel('content', 'changes to its search settings')
+      return options.seo.handle(request, rest ?? '', principal)
+    }),
     // Story 799: it changes nothing a visitor or an editor sees, so a locked site allows it.
     any('inspect/*rest', 'allowed', async ({ request, url, principal }, { rest }) =>
       options.developerTools

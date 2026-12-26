@@ -12,7 +12,13 @@ import type {
   EventSink,
   MediaOperations,
 } from '@crombolo/content'
-import { currentSchemaState, type Db, type Workspace, WorkspaceRepository } from '@crombolo/data'
+import {
+  type AuditEntryInput,
+  currentSchemaState,
+  type Db,
+  type Workspace,
+  WorkspaceRepository,
+} from '@crombolo/data'
 import { PublishedCache } from '@crombolo/render'
 import { recordAudit } from './adapters/audit.ts'
 import { createPublishedContentSource } from './adapters/documents.ts'
@@ -43,6 +49,7 @@ export async function openWorkspaceFor(
   config: CromboloConfig,
   name: string,
   owner: { key: string; name: string },
+  from: Pick<AuditEntryInput, 'source' | 'ipAddress' | 'forwardedFor'> = { source: 'cli' },
 ): Promise<Workspace> {
   const opened = await new WorkspaceRepository(db).open({ name, ownerKey: owner.key })
   const state = await currentSchemaState(db)
@@ -53,7 +60,7 @@ export async function openWorkspaceFor(
   await recordAudit(db, {
     category: 'content',
     action: 'Open',
-    source: 'cli',
+    ...from,
     userKey: owner.key,
     userName: owner.name,
     entityType: 'Workspace',

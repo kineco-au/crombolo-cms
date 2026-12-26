@@ -261,6 +261,8 @@ export interface SeoHostOptions {
 
 export interface SeoHost {
   settings(): Promise<SeoSettingsState>
+  /** The settings were saved elsewhere in this process: read again when next asked for. */
+  changed(): void
   /** As a language has them (null: the default): a media item's address is each language's own. */
   siteDefaults(culture?: string | null): Promise<SeoSiteDefaults>
   /**
@@ -406,6 +408,18 @@ export function seoFileWith(text: string | null, changes: SeoSettingsOverrides):
   return items.size > 0 ? writeKeyedLines(items.values()) : null
 }
 
+/** Main's settings, or in a workspace its own carried ones over them (story 544). */
+export async function seoSettingsIn(
+  db: Db,
+  config: Pick<CromboloConfig, 'siteName' | 'seo'>,
+  shared: SeoSettingsState,
+  workspaceId: number | undefined,
+): Promise<SeoSettingsState> {
+  if (workspaceId === undefined) return shared
+  const own = await new WorkspaceFileRepository(db).held(workspaceId, SETTINGS_SEO_FILE)
+  return own ? resolveSettings(config, withSeoFile(shared.overrides, own.text)) : shared
+}
+
 export function createSeoHost(options: SeoHostOptions): SeoHost {
   const { db, config, cache } = options
   let memo: { at: number; state: SeoSettingsState } | undefined
@@ -418,13 +432,13 @@ export function createSeoHost(options: SeoHostOptions): SeoHost {
   }
 
   /** In a workspace, or on its site, its own carried settings over Main's (story 544). */
-  const settings: SeoHost['settings'] = async () => {
-    const shared = await sharedSettings()
-    const workspaceId = servingWorkspace()?.id ?? currentWorkspace()?.id
-    if (workspaceId === undefined) return shared
-    const own = await new WorkspaceFileRepository(db).held(workspaceId, SETTINGS_SEO_FILE)
-    return own ? resolveSettings(config, withSeoFile(shared.overrides, own.text)) : shared
-  }
+  const settings: SeoHost['settings'] = async () =>
+    seoSettingsIn(
+      db,
+      config,
+      await sharedSettings(),
+      servingWorkspace()?.id ?? currentWorkspace()?.id,
+    )
 
   /**
    * `PUT seo/settings`: what stays with the site is saved to Main; what a change carries is
@@ -787,6 +801,9 @@ export function createSeoHost(options: SeoHostOptions): SeoHost {
 
   return {
     settings,
+    changed: () => {
+      memo = undefined
+    },
     siteDefaults,
     sitemap,
     robots,

@@ -78,6 +78,14 @@ export * from './bundle-sections.ts'
 export * from './bundles.ts'
 export * from './busy.ts'
 export { areaOfFile, type FileArea } from './change-areas.ts'
+export {
+  openNamed,
+  type SettingAsked,
+  saveSettingAsked,
+  type WorkspaceAsker,
+  workspaceAsked,
+} from './command-place.ts'
+export { CommandRefusal, type RefusalKind, refusalIn } from './command-refusal.ts'
 export * from './commerce-cache.ts'
 export { ShopCustomerSessions } from './commerce-customers.ts'
 export * from './commerce-health.ts'
@@ -343,6 +351,17 @@ export { temporaryOrderScaffold } from './scratch-orders.ts'
 export * from './secrets.ts'
 export * from './seed/index.ts'
 export * from './seo.ts'
+export {
+  changeSeo,
+  hasScopedRules,
+  SEO_FIELDS,
+  type SeoChanged,
+  type SeoField,
+  type SeoShown,
+  type SeoSourceName,
+  seoFieldNamed,
+  showSeo,
+} from './seo-changes.ts'
 export * from './server.ts'
 export * from './server-events.ts'
 export {

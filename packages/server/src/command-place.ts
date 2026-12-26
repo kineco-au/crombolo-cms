@@ -1,0 +1,164 @@
+/**
+ * Where a command's change to a Settings value goes, in a site's own folder and on a hosted
+ * one alike: the workspace `--workspace` names, opened if there is none, or Main, where a
+ * workflow naming settings holds it. docs/workflows.md, "Kinds in Main".
+ */
+import type { Principal } from '@crombolo/api-management/domain'
+import type { MediaActor } from '@crombolo/content'
+import {
+  type Db,
+  isWorkspaceMember,
+  type Workspace,
+  WorkspaceFileRepository,
+  WorkspaceRepository,
+} from '@crombolo/data'
+import { CommandRefusal } from './command-refusal.ts'
+import { type CromboloConfig, contentLocked } from './config.ts'
+import { openWorkspaceFor } from './content-operations.ts'
+import { kindCoveredInMain, recordKindPassed } from './kinds-in-main.ts'
+import type { TellOptions } from './without-approval.ts'
+import {
+  CONTENT_LOCKED,
+  editedAtDetail,
+  LEFT_BEHIND,
+  MAIN_NAME_TAKEN,
+  runInWorkspace,
+  STAGED_WHOLE,
+  sentReadOnly,
+} from './workspaces.ts'
+
+const MAIN = 'main'
+const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+
+/** Who names a workspace. */
+export interface WorkspaceAsker {
+  /** Undefined for the command line itself, which may use any. */
+  person: Principal | undefined
+  /** Opens one of this name for whoever asks, or refuses. */
+  open(name: string): Promise<Workspace>
+}
+
+async function called(db: Db, named: string, person: Principal | undefined) {
+  const wanted = named.trim().toLowerCase()
+  const all = (await new WorkspaceRepository(db).all()).filter((w) => w.state === 'open')
+  const open = all.filter((w) => !person || isWorkspaceMember(w, person.id, person.groupKeys))
+  return {
+    found: open.find((w) => w.key === wanted) ?? open.find((w) => w.name.toLowerCase() === wanted),
+    open,
+    /** Whether an open one has the name, whoever's it is. */
+    taken: all.some((w) => w.key === wanted || w.name.toLowerCase() === wanted),
+  }
+}
+
+/** The open workspace a name or key names, if there is one; undefined for `main` too. */
+export async function workspaceIfOpen(
+  db: Db,
+  config: Pick<CromboloConfig, 'workspaces'>,
+  named: string | undefined,
+  person: Principal | undefined,
+): Promise<Workspace | undefined> {
+  if (named === undefined || !config.workspaces) return undefined
+  return (await called(db, named, person)).found
+}
+
+/**
+ * The open workspace a name or key names, or undefined for `main`. A change naming one that
+ * no open workspace has opens it (story 669).
+ */
+export async function workspaceAsked(
+  db: Db,
+  config: Pick<CromboloConfig, 'workspaces'>,
+  named: string,
+  asker: WorkspaceAsker,
+  options: { reading?: boolean } = {},
+): Promise<Workspace | undefined> {
+  if (!config.workspaces)
+    throw new CommandRefusal('refused', 'This site has workspaces turned off.')
+  const wanted = named.trim().toLowerCase()
+  if (wanted === MAIN) return undefined
+  const { found, open, taken } = await called(db, named, asker.person)
+  if (!found) {
+    if (!options.reading && !taken && !UUID_SHAPE.test(wanted)) return asker.open(named.trim())
+    throw new CommandRefusal(
+      'not_found',
+      `There is no open workspace "${named}".`,
+      open.length > 0
+        ? `Open ones: ${open.map((w) => w.name).join(', ')}.`
+        : '`crombolo workspace open <name>` opens one.',
+    )
+  }
+  if (found.sent && !options.reading) throw new CommandRefusal('refused', sentReadOnly(found))
+  if (found.stagedReadOnly && !options.reading) throw new CommandRefusal('refused', STAGED_WHOLE)
+  return found
+}
+
+/** Refused where the site takes its content by change, as its back office refuses it. */
+export function refuseWhereLocked(
+  config: Pick<CromboloConfig, 'contentEditing' | 'contentEditedAt'>,
+): void {
+  if (!contentLocked(config)) return
+  const at = config.contentEditedAt?.trim()
+  throw new CommandRefusal(
+    'refused',
+    `${CONTENT_LOCKED.title}. ${at ? editedAtDetail(at) : CONTENT_LOCKED.detail}`,
+  )
+}
+
+/** A change to a Settings value, as a command asks for it. */
+export interface SettingAsked {
+  /** The workspace named; Main without one. */
+  workspace?: string
+  asker: WorkspaceAsker
+  actor: MediaActor
+  /** False where the site is known to hold nothing in Main. */
+  gated?: boolean
+  tell?: TellOptions
+}
+
+/**
+ * Story 684: a Settings value saved where its change goes: in the workspace named, or Main,
+ * refused where a workflow naming settings covers it unless an administrator gives a reason.
+ */
+export async function saveSettingAsked<T>(
+  db: Db,
+  config: CromboloConfig,
+  asked: SettingAsked,
+  item: { key: string; name: string },
+  save: () => Promise<T>,
+): Promise<{ value: T; workspace?: Workspace }> {
+  const workspace =
+    asked.workspace === undefined
+      ? undefined
+      : await workspaceAsked(db, config, asked.workspace, asked.asker)
+  if (workspace) {
+    if ((await new WorkspaceFileRepository(db).leftBehind(workspace.id)).length > 0)
+      throw new CommandRefusal('refused', `${LEFT_BEHIND.title}. ${LEFT_BEHIND.detail}`)
+    return { value: await runInWorkspace(workspace, save), workspace }
+  }
+  const verdict =
+    asked.gated === false
+      ? undefined
+      : await kindCoveredInMain(db, asked.actor, [{ kind: 'settings', ...item, does: 'change' }], {
+          on: config.publishWithoutApproval !== false,
+          workspaceOnly: config.mainWorkspaceOnly === true,
+        })
+  if (verdict && 'refusal' in verdict)
+    throw new CommandRefusal('covered', verdict.refusal.reason, 'Nothing was changed.')
+  const value = await save()
+  if (verdict) await recordKindPassed(db, asked.actor, verdict.passed, asked.tell)
+  return { value }
+}
+
+/** A workspace opened by name for someone, its name held to the back office's rules. */
+export async function openNamed(
+  db: Db,
+  config: CromboloConfig,
+  name: string,
+  owner: { key: string; name: string },
+  from?: Parameters<typeof openWorkspaceFor>[4],
+): Promise<Workspace> {
+  if (!name || name.length > 255)
+    throw new CommandRefusal('usage', 'A workspace needs a name of up to 255 characters.')
+  if (name.toLowerCase() === MAIN) throw new CommandRefusal('usage', MAIN_NAME_TAKEN)
+  return openWorkspaceFor(db, config, name, owner, from)
+}

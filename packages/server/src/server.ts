@@ -472,6 +472,7 @@ import {
 } from './remote.ts'
 import { createChangeRoutes, mayApplyChanges, streamBody } from './remote-changes.ts'
 import { createPeopleExchange } from './remote-people.ts'
+import { createRemoteSeo } from './remote-seo.ts'
 import { createUndoRoutes } from './remote-undo.ts'
 import { createRemoteWebhooks } from './remote-webhooks.ts'
 import { createSchemaTransfer, UPLOAD_LIMITS } from './schema-transfer.ts'
@@ -1344,6 +1345,16 @@ export async function createServer(
     clientAddress,
   })
   const remoteWebhooks = createRemoteWebhooks({ db, webhooks, clientAddress })
+  const remoteSeo = createRemoteSeo({
+    db,
+    config,
+    actorOf: requestActorOf,
+    clientAddress,
+    tell: tellOptions,
+    gated: !asBefore669,
+    // Declared further down.
+    changed: () => seo.changed(),
+  })
   // Story 839: a language deleted with all it holds, for the back office and the command line.
   const languageDeletion = createLanguageDeletion({
     db,
@@ -2050,6 +2061,7 @@ export async function createServer(
     // Made further down, with the workspace scope.
     developerTools: () => developerTools,
     webhooks: remoteWebhooks,
+    seo: remoteSeo,
     onSearchQueued: () => wake('search'),
     restart: serverOptions.restart,
     lastRestart: serverOptions.lastRestart,
