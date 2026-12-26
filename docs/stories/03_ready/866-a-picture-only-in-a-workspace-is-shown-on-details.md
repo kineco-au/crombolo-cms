@@ -1,6 +1,6 @@
 # 866 — A picture that is only in a workspace is shown on its Details
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** S · **Release:** to be decided
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** S · **Release:** 0.116.0
 **Depends on:** —
 
 ## Story

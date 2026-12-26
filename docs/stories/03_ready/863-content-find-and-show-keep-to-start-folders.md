@@ -1,6 +1,6 @@
 # 863 — Finding and showing content keeps to a person's start folders
 
-**Epic:** I — Hardening · **Priority:** should · **Size:** S · **Release:** to be decided
+**Epic:** I — Hardening · **Priority:** should · **Size:** S · **Release:** 0.116.0
 **Depends on:** —
 
 ## Story
@@ -24,7 +24,8 @@ Someone with the site's folder can read its database anyway. This is about one a
 
 - [ ] Signed in, in a site's own folder, `content find` leaves out what is outside the person's start folders or that they may not
       read, and doesn't count it. `--under` and `--parent` there are *not found*.
-- [ ] `content show --references` names nothing that the person may not see, here and with `--profile`.
+- [ ] `content show --references` counts what the person may not open without naming it, *and 2 you may not open*, here
+      and with `--profile`, with the count in `-o json`.
 - [ ] The Library the same.
 - [ ] With nobody signed in, the command line reaches everything, as now.
 - [ ] A test compares each with the same command on a hosted site. No new command.

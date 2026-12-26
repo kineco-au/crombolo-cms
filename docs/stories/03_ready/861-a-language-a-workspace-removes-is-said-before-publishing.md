@@ -1,6 +1,6 @@
 # 861 — A language a workspace removes is said before it is published
 
-**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** S · **Release:** to be decided
+**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** S · **Release:** 0.116.0
 **Depends on:** —
 
 ## Story

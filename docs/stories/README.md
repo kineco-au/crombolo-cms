@@ -159,7 +159,7 @@ requests, only server-side and build-time front ends can call it.
 | `331` | An extension intercepts the paths it names | could | L | ready | 311, 327 |
 | `622` | Security tested before 1.0 | must | L | ready | 277, 581, 596, 600, 602, 621, 625, 626, 643 |
 | `779` | Servers sharing a components cache leave each other's copies alone | should | S | backlog | — |
-| `863` | Finding and showing content keeps to a person's start folders | should | S | ready | — |
+| `863` | Finding and showing content keeps to a person's start folders (0.116.0) | should | S | ready | — |
 
 ### Epic J — Forms
 
@@ -221,9 +221,9 @@ cannot, what is left out and why, and how the rest splits into stories.
 |---|---|---|---|---|---|
 | `154` | Redirects as data | could | S | ready | — |
 | `155` | Members out and in | could | M | abandoned | superseded by 477, 478 |
-| `862` | A page is updated and published in one language alone | must | M | ready | — |
-| `864` | Dictionary changes made from the command line can be undone | should | S | ready | — |
-| `865` | Unscheduling in a workspace says what Main has scheduled | could | XS | ready | — |
+| `862` | A page is updated and published in one language alone (0.116.0) | must | M | ready | — |
+| `864` | Dictionary changes made from the command line can be undone (0.116.0) | should | S | ready | — |
+| `865` | Unscheduling in a workspace says what Main has scheduled (0.116.0) | could | XS | ready | — |
 
 ### Epic Q — A site from the command line
 
@@ -302,9 +302,9 @@ it.
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `715` | A page opened as it was at a version in its history | should | M | backlog | 368, 592, 714 |
 | `835` | The code a workspace needs goes in as it is published | should | XL | ready | — |
-| `861` | A language a workspace removes is said before it is published | must | S | ready | — |
-| `866` | A picture that is only in a workspace is shown on its Details | should | S | ready | — |
-| `867` | The History tab in a workspace has no Save button | could | XS | ready | — |
+| `861` | A language a workspace removes is said before it is published (0.116.0) | must | S | ready | — |
+| `866` | A picture that is only in a workspace is shown on its Details (0.116.0) | should | S | ready | — |
+| `867` | The History tab in a workspace has no Save button (0.116.0) | could | XS | ready | — |
 
 ### Epic T — Types and templates
 

@@ -1,6 +1,6 @@
 # 862 — A page is updated and published in one language alone
 
-**Epic:** P — The command line · **Priority:** must · **Size:** M · **Release:** to be decided
+**Epic:** P — The command line · **Priority:** must · **Size:** M · **Release:** 0.116.0
 **Depends on:** —
 
 ## Story
@@ -21,10 +21,8 @@ but two things reach further:
 
 The block commands take `--culture` and `--publish` and save through the same function.
 
-## To decide when planned
-
-- **`--publish` with no `--culture`:** every language, as now, or only those the change touched. A value that every language
-  shares is seen in all of them. Recommended: every language, as now, and say which were published.
+**Decided** (2026-12-26): `--publish` with no `--culture` publishes every language, as now, and says which. A value that all languages
+share is seen in all of them, and scripts rely on it.
 
 ## Acceptance criteria
 
@@ -32,8 +30,10 @@ The block commands take `--culture` and `--publish` and save through the same fu
 - [ ] Someone limited to some languages can update a page that has others, in a language of theirs.
 - [ ] They are still refused another language, and a value that all languages share where the back office refuses it.
 - [ ] `--culture` with `--publish` publishes that language alone. The others stay as they were, drafts and live alike.
+- [ ] `--publish` without `--culture` publishes every language, as before.
 - [ ] What was published is said by language, and in `-o json`.
 - [ ] `content update`, `content block add`, `move`, `remove` and `update` do the same, here, with `--profile`, with `--workspace` and
       with `--to-main`, each run by a test. No new command.
-- [ ] The release notes say under *Upgrading* what a script that relied on every language being published should do.
+- [ ] The release notes say under *Upgrading* that a script using `--culture` with `--publish` to publish
+      every language should leave `--culture` out of a publish of its own.
 - [ ] The docs say so, with tests on SQLite and Postgres and release notes.

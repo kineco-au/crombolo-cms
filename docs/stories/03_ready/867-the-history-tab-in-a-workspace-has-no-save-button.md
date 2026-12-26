@@ -1,6 +1,6 @@
 # 867 — The History tab in a workspace has no Save button
 
-**Epic:** S — Workspaces and changes · **Priority:** could · **Size:** XS · **Release:** to be decided
+**Epic:** S — Workspaces and changes · **Priority:** could · **Size:** XS · **Release:** 0.116.0
 **Depends on:** —
 
 ## Story

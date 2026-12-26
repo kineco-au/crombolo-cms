@@ -1,6 +1,6 @@
 # 865 — Unscheduling in a workspace says what Main has scheduled
 
-**Epic:** P — The command line · **Priority:** could · **Size:** XS · **Release:** to be decided
+**Epic:** P — The command line · **Priority:** could · **Size:** XS · **Release:** 0.116.0
 **Depends on:** —
 
 ## Story
