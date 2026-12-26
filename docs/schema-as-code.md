@@ -269,8 +269,8 @@ content tree and its header, where the kind is written beside its name
 - **Shared code lists "Shared components"** (a row of Components since story 524): `components/` without `content-types/`, whose files
   are listed with their types.
 - **A type's kind is changed from its menu** (story 510): "Make a page type", "Make a
-  block type" or "Make a composition", offered where a type may be moved and not in a
-  workspace (`kindChangeable`). `<backoffice>/crombolo/api/types/<key>/kind` answers
+  block type" or "Make a composition", offered where a type may be moved, in a
+  workspace too (story 906; `kindChangeable`). `<backoffice>/crombolo/api/types/<key>/kind` answers
   what each kind would take (`type-kind-change.ts`), and the tree says it before
   anything changes:
   - **Refused while the type is used as what it is,** each use named: pages or Library

@@ -227,7 +227,7 @@ that reads it are changed, tried and published together (stories 722 to 724).
 2. **Change the action and its form there.** With the workspace chosen, Components → Actions lists its
    modules, and a save changes the workspace's copy alone. `crombolo components new actions/<name>
    --workspace "Spring sale"` writes a new one into it. A module it has not changed follows Main's, and
-   folders of actions are made in Main.
+   folders of actions are made in Main, which takes them whatever it asks of other changes.
 3. **Try it on the workspace's site,** *Open at its address* in the workspace menu, or in a page's
    preview. A form drawn there posts to the workspace's action. The live site keeps its own.
 4. **See what a publish would bring:** `crombolo workspace publish "Spring sale" --dry-run`, or the publish

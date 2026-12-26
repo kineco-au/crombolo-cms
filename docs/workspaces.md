@@ -65,6 +65,38 @@ which.
   once, held for no publish and covered by no workflow, and a workspace-only Main does not refuse
   it. A file in `schema/webhooks/` is never copied into a workspace or carried by a publish.
 
+## Which place takes what (story 906)
+
+Every change is taken by Main or by a workspace, also where Main takes changes only from a workspace
+(`CROMBOLO_MAIN_WORKSPACE_ONLY`) and where a workflow covers its kind. What makes something to be
+reviewed is taken by the workspace; what only arranges things is taken by Main, directly.
+
+| Change | In a workspace | In Main, with the setting or a workflow covering it |
+| --- | --- | --- |
+| Pages, media, Library items and blueprints made, changed, moved or deleted | yes | refused: make it in a workspace |
+| A Library item copied | yes | refused |
+| A page, media or data type made, changed or deleted; copied; a page or media type imported | yes | refused |
+| A page type given its template; a type made another kind | yes | refused |
+| Folders of the Library, blueprints, types, templates, scripts and stylesheets made, renamed, moved or deleted | no | yes |
+| Folders of forms, actions, routes and middleware made, renamed or deleted | forms: yes; the rest: no | yes, but renaming a folder with forms or actions in it is refused |
+| A type moved in its tree | on the Components screen, yes | yes |
+| A member type, by any act but a folder or a move | no | yes under the setting; where a workflow covers types, an administrator goes ahead with a reason |
+| The recycle bin, a page's host names and its notifications | no | yes |
+
+- **A folder is not a way past the rule.** A Library folder with items in it is not moved to the
+  bin in Main while the Library is covered: *This folder has items in it. Delete them first, in a
+  workspace.* Folders of types and of files are deleted only when empty, as before.
+- **Renaming a folder of actions changes their addresses,** and a form's folder is part of what draws
+  it, so with any in it the rename is refused in Main as a change to them is.
+- **No workspace holds a member type** (story `540`): it says what is kept about people and which
+  fields are sensitive, and is the site's setting. So the setting does not cover one, and a
+  workflow covering types does, so its review doesn't vanish. An administrator goes ahead with a reason for any
+  act, deleting and importing included. With `CROMBOLO_PUBLISH_WITHOUT_APPROVAL=false` nobody
+  does: the one change with no place, until the workflow is taken off types. The refusal never names a workspace.
+- **Who may make each change is the same** in both places, and each is in the audit log.
+- `tests/every-change-has-a-place.test.ts` goes through every operation a workspace refuses, with
+  the setting and with a workflow, and fails on one with no place.
+
 ## How it is stored
 
 The model is in [data-model](data-model.md#values-are-append-only-and-versions-are-events):
@@ -201,9 +233,9 @@ wrote it.
   `breaking`). It is checked against the workspace's own definitions (story 344's
   check), and refused where the site's schema files are read-only.
 - **With the header,** the type and data-type operations listed in `WORKSPACE_OPERATIONS`
-  work in the workspace; copying, moving, importing, folders and making a template through
-  the Management API are refused (`WORKSPACE_REFUSALS`), but a type made there gets its template file as it is
-  made in Components (story `892`); the trees, item lookups, search and configuration are
+  work in the workspace: copying, importing and giving a page type its template among them
+  (stories `892`, `906`). Folders and moving a type in its tree are Main's (`WORKSPACE_REFUSALS`,
+  [Which place takes what](#which-place-takes-what-story-906)); the trees, item lookups, search and configuration are
   the site's (`WORKSPACE_SHARED_SCHEMA_READS`). A guard test holds every type and
   data-type operation to one of the three.
 - **Merging** merges each changed file three ways (its text at open, the workspace's,

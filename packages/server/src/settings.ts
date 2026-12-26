@@ -669,7 +669,7 @@ const DECLARED = [
     section: 'Schema',
     appliesTo: 'both',
     description:
-      'Whether Main takes changes only from a workspace: every change to pages, media, the Library, types and code and settings is made in a workspace, administrators included, and reaches Main when the workspace is published. Where a workflow covers a change, the workspace still waits for approval.',
+      'Whether Main takes changes only from a workspace: every change to pages, media, the Library, types and code and settings is made in a workspace, administrators included, but for folders and member types, and reaches Main when the workspace is published. Where a workflow covers a change, the workspace still waits for approval.',
   },
   {
     env: 'CROMBOLO_WORKFLOWS',

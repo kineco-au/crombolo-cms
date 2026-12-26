@@ -25,9 +25,27 @@ types still does, as they say which member fields are sensitive: an administrato
 
 - [ ] A test goes through every operation a workspace refuses, with the setting on and with a workflow covering its kind, and shows which have no place first. One added later to neither list fails it.
 - [ ] In a workspace a Library item is copied as a page is, and a type is copied, imported, and given its template. Each is published, undone and discarded as one made there.
-- [ ] A page type made in a workspace is given its template there, by either way of making one (`POST /template` answers *There is no page type* today), so a new kind of page takes one publish.
+- [ ] A page type made in a workspace is given its template there, by either way of making one (`POST /template` answers *There is no page type* today), so a new kind of page takes one publish. (Built by 892 for `POST /template`.)
 - [ ] Main takes directly, whatever the setting or a workflow says: making, renaming, moving and deleting folders, and moving a type in its tree. Who may do each is unchanged, and it is recorded.
 - [ ] A folder that is not empty is not a way past the rule: one that would take items with it, to the bin or for good, is refused as those items are.
 - [ ] The back office offers each action only where it is taken, and says nothing that sends a person to a place that refuses.
 - [ ] The same from the command line, here and with `--profile`, and for an extension and an agent. No new command.
 - [ ] The docs list which place takes what, with tests on SQLite and Postgres and release notes.
+
+## Implementation
+
+- `tests/every-change-has-a-place.test.ts` sends every id of `WORKSPACE_REFUSALS` to Main, with the setting and with a
+  workflow; an answer *Covered* fails it. A member type under a workflow has a place with a reason. Before anything was changed it listed 42.
+- `kinds-in-main.ts`: `KindItem.arranges` (folders, tree moves) is let through; `KindItem.mainOnly` (member types) is let through by
+  the setting and takes a reason for any act under a workflow, its refusal naming no workspace (`covered.mainOnly`).
+- `document-writes.ts`: copying a Library item, copying types, importing types and a page type's template by id moved to
+  `WORKSPACE_OPERATIONS`. A copy and an import go through the same code as making and saving a type (`adapters/content.ts`), so they are
+  checked, given a version and recorded in Main too.
+- `type-kind-change.ts`: a type is made another kind in a workspace, on its own copy of the files.
+- A Library folder that holds items is refused by `trashFolder` while the Library is covered; folders of types and files are
+  deleted only when empty, as before.
+- Renaming a folder of actions with actions in it changes their addresses, and a form's folder is part of what draws it, so both are still covered.
+- Found on the way: `DELETE /element/{id}` was never asked of Main's gate. It is now.
+- Back office: `MAIN_ALONE` (`workspace-bar-model.js`) hides in a workspace what none takes; a member type's prompt asks for the reason alone.
+- Not built: Settings → Schema's import and apply have no workspace, and stay refused in Main under the setting.
+- Docs: `docs/workspaces.md`, "Which place takes what"; `docs/workflows.md`, "What Main takes all the same".

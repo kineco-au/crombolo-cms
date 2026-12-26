@@ -526,6 +526,18 @@ in its workspace for its owner to publish, not sent, or with `--to-main` publish
 unchanged: a workspace no workflow covers publishes directly; one a workflow covers waits for
 its approval. `tests/main-merge-only.test.ts` walks every write route with it on.
 
+### What Main takes all the same (story 906)
+
+`KindItem` says two things of a write that the gate reads. The whole list of which place takes what is
+in [`workspaces.md`](workspaces.md#which-place-takes-what-story-906).
+
+- **`arranges`**: a folder, or a type moved in its tree. It is let through by the setting and
+  by every workflow.
+- **`mainOnly`**: a member type, which no workspace holds. The setting lets it through. A workflow covering
+  types refuses it, with `mainOnly: true` in `covered`, and an administrator goes ahead with
+  a reason for any act, where other kinds take one for making and changing alone. The refusal says
+  *Give a reason to publish without approval*, or why nobody may, and the prompt offers no workspace.
+
 ## A stage nobody can approve (stories 229, 676)
 
 Who could approve a stage is the enabled people in its groups: not a service account, not

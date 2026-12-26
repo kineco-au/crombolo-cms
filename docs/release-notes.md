@@ -242,6 +242,23 @@ point at `docs/stories/`.
 
   *Upgrading:* nothing to do.
 
+- **Every change has a place that takes it (906).** Where Main takes changes only from a workspace, or a workflow covers the Library or types
+  and code, some changes were refused in both places. No migration. `docs/workspaces.md`, "Which place takes what", lists them all.
+  - A workspace takes a Library item copied, a page, media or data type copied, a type imported, a page type's template however it is
+    made, and a type made another kind.
+  - Main takes folders made, renamed, moved and deleted, and a type moved in its tree. A Library folder with items in it isn't
+    deleted there: *This folder has items in it. Delete them first, in a workspace.* Renaming a folder with actions or forms in it is still a change to them.
+  - Member types are Main's, as no workspace holds them. A workflow covering types still covers them: an administrator goes ahead with a reason,
+    for deleting and importing too.
+  - Deleting a Library item for good through the API went ahead in Main where a workflow or the setting covers it. It is refused now, as
+    moving it to the recycle bin is.
+  - Copying and importing a type is checked and recorded as saving one is. The back office offers each of these only where it is taken.
+  - `crombolo content copy library:/…` takes `--workspace`, here and with `--profile`.
+
+  *Upgrading:* with `mainWorkspaceOnly` on, anyone who may change member types now changes them in Main, with no
+  workspace in between. To have them reviewed, name types and code in a workflow. With that and `CROMBOLO_PUBLISH_WITHOUT_APPROVAL=false`,
+  nobody can change one.
+
 ### Security
 
 - **Someone limited to some languages is held to them when they name none (887).** Their groups' languages were checked only
