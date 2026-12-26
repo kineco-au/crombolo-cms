@@ -255,6 +255,17 @@ Tried beside 0.113.1.
   stdout, and its words on stderr: a script that read the second line of its output should read the first, or `secret` in
   `-o json`. An older live site says it needs a newer crombolo.
 
+- **Search settings are changed on a hosted site (852).** `crombolo seo show`, `set` and `unset` take `--profile` and
+  `--env`, and answer and refuse as they do in a site's own folder. They need *Settings* there, of a person or a CI job's
+  group, and that site's audit log names who it was. A page or image is named by its path or key on that site. Each now says
+  which site and environment it was on, `where` in `-o json`. The site name, title suffix, sharing image, not-found page and
+  holding page go into a workspace with `--workspace`; whether the site is indexed, the sitemap and the robots file are saved
+  at once. No migration. `docs/seo.md`, "From the command line".
+
+  *Upgrading:* a hosted site takes these changes at `CROMBOLO_REMOTE_ACCESS=content` or above. In a site's own folder too, a
+  site whose content is locked now refuses the values that travel between sites from these commands, and with `--workspace`
+  they show the workspace's values instead of Main's. The first line of text is now the site, for a script that reads it.
+
 ## v0.113.1 — 2026-12-26
 
 Tried beside 0.113.0 and 0.112.0.

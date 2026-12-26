@@ -6613,10 +6613,10 @@ crombolo domains undo
 
 ### `crombolo seo set`
 
-Save a search and sharing value on this site. Safe to run again: a second run changes nothing more.
+Save a search and sharing value, here or on another site. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo seo set <field> [<value>] [--file <file>] [--workspace <workspace>] [--accept <accept>] [--without-approval] [--reason <reason>]
+crombolo seo set <field> [<value>] [--file <file>] [--profile <profile>] [--env <env>] [--workspace <workspace>] [--accept <accept>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -6624,6 +6624,8 @@ crombolo seo set <field> [<value>] [--file <file>] [--workspace <workspace>] [--
 | `field` | string | One of indexable, sitemap, siteName, titleSuffix, defaultImage, notFoundPage, holdingPage, robotsTxt; any case, or kebab-case. Required. |
 | `value` | string | Its value. |
 | `--file` | string | Read the robots file from this file. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
 | `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
@@ -6638,29 +6640,36 @@ crombolo seo set default-image /Images/share.png
 crombolo seo set notFoundPage /Home/Not-found
 crombolo seo set holdingPage /Home/Back-soon
 crombolo seo set robotsTxt --file robots.txt
+crombolo seo set siteName "Acme" --profile production --workspace Rebrand
 ```
 
 **Output** (single, with `-o json`): a JSON document.
 
-**Fails with:** `usage`, `internal`, `not_found`, `refused`, `io`, `unavailable`.
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `io`, `unavailable`.
 
 ### `crombolo seo show`
 
 The values every page falls back to, the robots file and the not-found page. Changes nothing.
 
 ```
-crombolo seo show
+crombolo seo show [--profile <profile>] [--env <env>]
 ```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
 
 For example:
 
 ```
 crombolo seo show
-crombolo seo show -o json
+crombolo seo show --profile production -o json
 ```
 
 **Output** (single, with `-o json`):
 
+- `where` (string)
 - `effective` (object)
   - `indexable` (boolean)
   - `sitemap` (boolean)
@@ -6679,19 +6688,21 @@ crombolo seo show -o json
 - `saved` (object)
 - `sources` (object)
 
-**Fails with:** `usage`, `internal`, `refused`, `unavailable`.
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
 
 ### `crombolo seo unset`
 
-Remove a value saved on this site, so the configuration or the default applies. Safe to run again: a second run changes nothing more.
+Remove a saved value, here or on another site, so the configuration or the default applies. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo seo unset <field> [--workspace <workspace>] [--accept <accept>] [--without-approval] [--reason <reason>]
+crombolo seo unset <field> [--profile <profile>] [--env <env>] [--workspace <workspace>] [--accept <accept>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `field` | string | One of indexable, sitemap, siteName, titleSuffix, defaultImage, notFoundPage, holdingPage, robotsTxt; any case, or kebab-case. Required. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
 | `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
@@ -6701,11 +6712,12 @@ For example:
 
 ```
 crombolo seo unset titleSuffix
+crombolo seo unset titleSuffix --profile production
 ```
 
 **Output** (single, with `-o json`): a JSON document.
 
-**Fails with:** `usage`, `internal`, `refused`, `unavailable`.
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
 
 ### `crombolo site-searches clear`
 

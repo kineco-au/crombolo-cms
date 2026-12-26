@@ -711,28 +711,31 @@ crombolo translation status /about --profile production -o json</code></pre>
 <p>Put back the file the last write replaced, and apply it. Each run acts again.</p>
 <pre><code>crombolo domains undo</code></pre>
 <h2 id="seo-set"><code>crombolo seo set</code></h2>
-<p>Save a search and sharing value on this site. Safe to run again: a second run changes nothing more.</p>
-<pre><code>crombolo seo set &lt;field&gt; [&lt;value&gt;] [--file &lt;file&gt;] [--workspace &lt;workspace&gt;] [--accept &lt;accept&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>field</code></td><td>One of indexable, sitemap, siteName, titleSuffix, defaultImage, notFoundPage, holdingPage, robotsTxt; any case, or kebab-case. Required.</td></tr><tr><td><code>value</code></td><td>Its value.</td></tr><tr><td><code>--file</code></td><td>Read the robots file from this file.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr><tr><td><code>--accept</code></td><td>Scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>scheduled</code>.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr></tbody></table>
+<p>Save a search and sharing value, here or on another site. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo seo set &lt;field&gt; [&lt;value&gt;] [--file &lt;file&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--workspace &lt;workspace&gt;] [--accept &lt;accept&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>field</code></td><td>One of indexable, sitemap, siteName, titleSuffix, defaultImage, notFoundPage, holdingPage, robotsTxt; any case, or kebab-case. Required.</td></tr><tr><td><code>value</code></td><td>Its value.</td></tr><tr><td><code>--file</code></td><td>Read the robots file from this file.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr><tr><td><code>--accept</code></td><td>Scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>scheduled</code>.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo seo set titleSuffix &quot; | Acme&quot;
 crombolo seo set indexable off
 crombolo seo set default-image /Images/share.png
 crombolo seo set notFoundPage /Home/Not-found
 crombolo seo set holdingPage /Home/Back-soon
-crombolo seo set robotsTxt --file robots.txt</code></pre>
+crombolo seo set robotsTxt --file robots.txt
+crombolo seo set siteName &quot;Acme&quot; --profile production --workspace Rebrand</code></pre>
 <h2 id="seo-show"><code>crombolo seo show</code></h2>
 <p>The values every page falls back to, the robots file and the not-found page. Changes nothing.</p>
-<pre><code>crombolo seo show</code></pre>
+<pre><code>crombolo seo show [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo seo show
-crombolo seo show -o json</code></pre>
+crombolo seo show --profile production -o json</code></pre>
 <h2 id="seo-unset"><code>crombolo seo unset</code></h2>
-<p>Remove a value saved on this site, so the configuration or the default applies. Safe to run again: a second run changes nothing more.</p>
-<pre><code>crombolo seo unset &lt;field&gt; [--workspace &lt;workspace&gt;] [--accept &lt;accept&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>field</code></td><td>One of indexable, sitemap, siteName, titleSuffix, defaultImage, notFoundPage, holdingPage, robotsTxt; any case, or kebab-case. Required.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr><tr><td><code>--accept</code></td><td>Scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>scheduled</code>.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr></tbody></table>
+<p>Remove a saved value, here or on another site, so the configuration or the default applies. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo seo unset &lt;field&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--workspace &lt;workspace&gt;] [--accept &lt;accept&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>field</code></td><td>One of indexable, sitemap, siteName, titleSuffix, defaultImage, notFoundPage, holdingPage, robotsTxt; any case, or kebab-case. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr><tr><td><code>--accept</code></td><td>Scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>scheduled</code>.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr></tbody></table>
 <p>For example:</p>
-<pre><code>crombolo seo unset titleSuffix</code></pre>
+<pre><code>crombolo seo unset titleSuffix
+crombolo seo unset titleSuffix --profile production</code></pre>
 <h2 id="site-searches-clear"><code>crombolo site-searches clear</code></h2>
 <p>Delete the counts of what visitors searched for. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo site-searches clear [--yes] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
@@ -1575,28 +1578,31 @@ crombolo translation status /about --profile production -o json</code></pre>
 <p>Put back the file the last write replaced, and apply it. Each run acts again.</p>
 <pre><code>crombolo domains undo</code></pre>
 <h2 id="seo-set"><code>crombolo seo set</code></h2>
-<p>Save a search and sharing value on this site. Safe to run again: a second run changes nothing more.</p>
-<pre><code>crombolo seo set &lt;field&gt; [&lt;value&gt;] [--file &lt;file&gt;] [--workspace &lt;workspace&gt;] [--accept &lt;accept&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>field</code></td><td>One of indexable, sitemap, siteName, titleSuffix, defaultImage, notFoundPage, holdingPage, robotsTxt; any case, or kebab-case. Required.</td></tr><tr><td><code>value</code></td><td>Its value.</td></tr><tr><td><code>--file</code></td><td>Read the robots file from this file.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr><tr><td><code>--accept</code></td><td>Scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>scheduled</code>.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr></tbody></table>
+<p>Save a search and sharing value, here or on another site. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo seo set &lt;field&gt; [&lt;value&gt;] [--file &lt;file&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--workspace &lt;workspace&gt;] [--accept &lt;accept&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>field</code></td><td>One of indexable, sitemap, siteName, titleSuffix, defaultImage, notFoundPage, holdingPage, robotsTxt; any case, or kebab-case. Required.</td></tr><tr><td><code>value</code></td><td>Its value.</td></tr><tr><td><code>--file</code></td><td>Read the robots file from this file.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr><tr><td><code>--accept</code></td><td>Scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>scheduled</code>.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo seo set titleSuffix &quot; | Acme&quot;
 crombolo seo set indexable off
 crombolo seo set default-image /Images/share.png
 crombolo seo set notFoundPage /Home/Not-found
 crombolo seo set holdingPage /Home/Back-soon
-crombolo seo set robotsTxt --file robots.txt</code></pre>
+crombolo seo set robotsTxt --file robots.txt
+crombolo seo set siteName &quot;Acme&quot; --profile production --workspace Rebrand</code></pre>
 <h2 id="seo-show"><code>crombolo seo show</code></h2>
 <p>The values every page falls back to, the robots file and the not-found page. Changes nothing.</p>
-<pre><code>crombolo seo show</code></pre>
+<pre><code>crombolo seo show [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo seo show
-crombolo seo show -o json</code></pre>
+crombolo seo show --profile production -o json</code></pre>
 <h2 id="seo-unset"><code>crombolo seo unset</code></h2>
-<p>Remove a value saved on this site, so the configuration or the default applies. Safe to run again: a second run changes nothing more.</p>
-<pre><code>crombolo seo unset &lt;field&gt; [--workspace &lt;workspace&gt;] [--accept &lt;accept&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>field</code></td><td>One of indexable, sitemap, siteName, titleSuffix, defaultImage, notFoundPage, holdingPage, robotsTxt; any case, or kebab-case. Required.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr><tr><td><code>--accept</code></td><td>Scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>scheduled</code>.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr></tbody></table>
+<p>Remove a saved value, here or on another site, so the configuration or the default applies. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo seo unset &lt;field&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--workspace &lt;workspace&gt;] [--accept &lt;accept&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>field</code></td><td>One of indexable, sitemap, siteName, titleSuffix, defaultImage, notFoundPage, holdingPage, robotsTxt; any case, or kebab-case. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr><tr><td><code>--accept</code></td><td>Scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>scheduled</code>.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr></tbody></table>
 <p>For example:</p>
-<pre><code>crombolo seo unset titleSuffix</code></pre>
+<pre><code>crombolo seo unset titleSuffix
+crombolo seo unset titleSuffix --profile production</code></pre>
 <h2 id="site-searches-clear"><code>crombolo site-searches clear</code></h2>
 <p>Delete the counts of what visitors searched for. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo site-searches clear [--yes] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>

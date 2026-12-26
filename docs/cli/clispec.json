@@ -19109,7 +19109,7 @@
     },
     {
       "name": "seo set",
-      "description": "save a search and sharing value on this site",
+      "description": "save a search and sharing value, here or on another site",
       "effects": "idempotent",
       "cardinality": "single",
       "stdout_schema": {},
@@ -19129,6 +19129,16 @@
           "name": "--file",
           "type": "string",
           "description": "read the robots file from this file"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         },
         {
           "name": "--workspace",
@@ -19152,7 +19162,7 @@
           "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "io", "unavailable"]
+      "errors": ["usage", "internal", "auth", "not_found", "refused", "io", "unavailable"]
     },
     {
       "name": "seo show",
@@ -19160,6 +19170,10 @@
       "effects": "read_only",
       "cardinality": "single",
       "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
         {
           "name": "effective",
           "type": "object",
@@ -19245,11 +19259,23 @@
           "description": "where each value comes from: saved, config or default"
         }
       ],
-      "errors": ["usage", "internal", "refused", "unavailable"]
+      "args": [
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
     },
     {
       "name": "seo unset",
-      "description": "remove a value saved on this site, so the configuration or the default applies",
+      "description": "remove a saved value, here or on another site, so the configuration or the default applies",
       "effects": "idempotent",
       "cardinality": "single",
       "stdout_schema": {},
@@ -19259,6 +19285,16 @@
           "type": "string",
           "required": true,
           "description": "one of indexable, sitemap, siteName, titleSuffix, defaultImage, notFoundPage, holdingPage, robotsTxt; any case, or kebab-case"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         },
         {
           "name": "--workspace",
@@ -19282,7 +19318,7 @@
           "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
-      "errors": ["usage", "internal", "refused", "unavailable"]
+      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
     },
     {
       "name": "site apply",

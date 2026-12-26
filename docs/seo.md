@@ -206,34 +206,47 @@ share the same rules and refuse the same malformed values (story 360).
 
 ### From the command line
 
-In a site folder, with the Settings section when the site asks for a sign-in:
+In a site folder, or on a hosted site with `--profile` and `--env` (story 852), with the
+Settings section there:
 
 - `crombolo seo show` lists each value and says where it comes from: "Saved
   here", "From the site's configuration" or "Default". The sharing image and the
   not-found page are named by their path and key, rules per hostname or language
   are listed as the configuration gives them, and the robots file follows in
   full. It also says when `pages.notFound` in the configuration chooses the page
-  instead. `-o json` gives `{ effective, saved, sources }`, each source `saved`,
-  `config` or `default`;
+  instead. `-o json` gives `{ where, effective, saved, sources }`, each source
+  `saved`, `config` or `default`;
 - `crombolo seo set <field> [<value>]` saves one, the field named as
   `crombolo.config.ts` names it, in any case or kebab-case (`site-name`,
   `robots-txt`). `indexable` and `sitemap` take on/off, yes/no or true/false;
   `defaultImage` a media item's path or key, kept as its key as the screen keeps
   it, or an address beginning with `/` or `http`; `notFoundPage` a page's path or
   key, used everywhere, replacing any rules per hostname or language, as the
-  screen does; `robotsTxt` the rules, or `--file <path>`;
+  screen does; `robotsTxt` the rules, or `--file <path>`, read on this machine;
 - `crombolo seo unset <field>` removes the saved value, so the configuration or
   the default applies again. With nothing saved it changes nothing.
 
-`set` and `unset` are audited as the screen's save is: category `settings`,
-action `Save`, entity `SeoSettings`, the field as its key.
+Each begins with the site and environment it was on, `where` in JSON. `set` and `unset`
+are audited as the screen's save is, on the site they change: category `settings`, action
+`Save`, entity `SeoSettings`, the field as its key.
 
-A saved value stays with this site's database. No site package, bundle, push or
-pull carries it; only a database backup does. So the commands change this site
-only, and are not offered with `--profile`: a hosted site is changed in its back
-office. A value every copy of a site should start with belongs in
-`crombolo.config.ts`, which travels with the code. A running site picks up a
-change the command line saves within ten seconds.
+- **What travels between sites**, `siteName`, `titleSuffix`, `defaultImage`, `notFoundPage`
+  and `holdingPage`, goes into a workspace with `--workspace <name>`, opened if there is none
+  of that name. It is refused in Main where Main takes changes only from a workspace or a
+  workflow covers settings, and refused altogether on a site whose content is locked.
+- **What is the site's own**, `indexable`, `sitemap` and `robotsTxt`, is saved at once,
+  whatever workspace is named, and on a locked site too.
+
+One command sets one value, so it is never half done.
+
+A hosted site takes a change from `CROMBOLO_REMOTE_ACCESS=content` up, and shows its values
+from `read`. Opening a workspace there also needs the Content section. The routes are in
+[remote-protocol.md](remote-protocol.md#search-settings-seo-settings-optional); the folder
+and the server run the same code (`packages/server/src/seo-changes.ts`).
+
+A value every copy of a site should start with belongs in `crombolo.config.ts`, which
+travels with the code. A running site picks up a change made in its folder within ten
+seconds, and one made with `--profile` at once on the server that took it.
 
 ## The not-found page
 

@@ -102,6 +102,8 @@ down notices (story 365).
   - `language-deletion` means a language can be deleted with all it holds (see below).
   - `webhooks` means the environment's own webhooks can be listed and changed (story 708, see
     below).
+  - `seo-settings` means the search and sharing settings can be read and changed (story 852, see
+    below).
   - `content-history` and `recycle-bin` mean a page's history can be read and
     rolled back, and the recycle bin listed and restored from (see below).
   - `members` and `public-access` mean members and their groups can be looked
@@ -743,6 +745,27 @@ workspace-only Main.
 - **Errors:** 400 `bad-query` or `refused`, with `problems` where the webhook is not valid and
   naming `CROMBOLO_SECRET_KEY` for a typed-in header the server cannot seal; 403 `forbidden`;
   404 `not-found`; 409 `conflict`.
+
+## Search settings (`seo-settings`, optional)
+
+The search and sharing settings (story 852, [`seo.md`](seo.md)), for `crombolo seo`. Each needs
+the Settings section, of a person or a CI job's group.
+
+- `GET <api>/environments/{id}/seo-settings` → `{ effective, saved, sources, names,
+  notFoundConfigured }`: the values in use, those saved here, where each comes from (`saved`,
+  `config` or `default`), and the names of the pages and images they hold.
+- `PUT …/seo-settings/{field}` `{ value, workspace? }` → `{ changed, workspace, notes, settings }`.
+  `value` is the text the command line takes, a page or media item by its path or key, or `null` to
+  remove the saved one. `workspace` is a name or key: `siteName`, `titleSuffix`, `defaultImage`,
+  `notFoundPage` and `holdingPage` go into it, opened if there is none, which needs the Content
+  section. `indexable`, `sitemap` and `robotsTxt` are the site's own and are saved at once.
+  `settings` is as `GET` has it, in the workspace where one took the change.
+- `crombolo-without-approval`, with its reason, and `crombolo-accept: scheduled` do as elsewhere.
+- One field a request, checked before a workspace is opened: it is made whole or not at all. It
+  is in the audit log.
+- **Errors:** 400 `usage`; 403 `needs-section`, or `access-level` for a change below `content`; 404
+  `not-found`; 409 `refused` or `covered`, which a locked site and a Main that takes changes only
+  from a workspace answer too. A `hint` says what to do about it.
 
 ## Search indexes (`search-indexes`, optional)
 
