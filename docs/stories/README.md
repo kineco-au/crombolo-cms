@@ -319,7 +319,7 @@ it.
 | `897` | What is written in a language the site lacks is refused, and never dropped (0.116.0) | must | M | ready | 862 |
 | `898` | Pages are written in a language before it is published | should | L | backlog | 888, 896, 897 |
 | `899` | A shared field is published in every language that is live (0.116.0) | must | S | ready | 817, 862 |
-| `888` | A language a workspace removes is gone once it is published (0.116.0) | should | M | ready | — |
+| `888` | A language a workspace removes is gone once it is published (0.116.0) | should | M | in progress | — |
 
 ### Epic T — Types and templates
 
