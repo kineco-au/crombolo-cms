@@ -1,5 +1,5 @@
 import { CromboloLiveReload } from '@crombolo/next-integration/client'
-import { Analytics } from '@crombolo/next-integration/components'
+import { Analytics, PageTools } from '@crombolo/next-integration/components'
 import type { ReactNode } from 'react'
 import { SiteFooter } from '@/components/site-footer'
 import { SiteHeader } from '@/components/site-header'
@@ -9,7 +9,8 @@ import './globals.css'
 /**
  * The shell every page shares. The two faces come from Google Fonts, as on the
  * TSX Harbourstone; the theme in `globals.css` names a fallback for each. The
- * analytics tool set up in Crombolo counts each page (story 626).
+ * analytics tool set up in Crombolo counts each page (story 626), and in a preview
+ * a click opens its field (story 827).
  */
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
@@ -28,6 +29,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <SiteFooter />
         <CromboloLiveReload />
         <Analytics crombolo={crombolo} />
+        <PageTools crombolo={crombolo} />
       </body>
     </html>
   )

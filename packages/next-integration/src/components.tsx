@@ -1,8 +1,8 @@
 /** @jsxImportSource react */
 /**
  * Server components for crombolo values (story 208): rich text, and block lists
- * and grids rendered through a component per element type; and the site's
- * analytics (story 626).
+ * and grids rendered through a component per element type; the site's
+ * analytics (story 626); and Page tools in its preview (story 827).
  */
 import {
   type ApiBlockGrid,
@@ -11,6 +11,7 @@ import {
   type ApiBlockListItem,
   type ApiElement,
   decodeEntities,
+  pageToolsScript,
   type RichTextGenericElement,
   type RichTextTags,
   type RichTextValue,
@@ -43,6 +44,22 @@ export async function Analytics({
       <AnalyticsPageChanges />
     </>
   )
+}
+
+/**
+ * What lets a click in the back office's preview open its field, for the root layout (story 827):
+ * a script from the CMS in Draft Mode alone, which does nothing outside the preview window.
+ */
+export async function PageTools({
+  crombolo,
+  address,
+}: {
+  crombolo: { options: Pick<Crombolo['options'], 'url'> }
+  /** The back office's address, where `url` is not the one it is opened at. */
+  address?: string
+}) {
+  if (!(await draftMode()).isEnabled) return null
+  return <script async src={pageToolsScript(address ?? crombolo.options.url)} />
 }
 
 /** What a tag's component in `<RichText components>` is given. */

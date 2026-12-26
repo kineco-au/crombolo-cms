@@ -116,19 +116,36 @@ export function readCookie(header: string | null, name: string): string | undefi
   return undefined
 }
 
+/**
+ * How a preview's cookies are set (story 827): for the page they are set under alone, so that the back
+ * office's preview window can show the app and the live site in a tab stays live. In development the
+ * two are both on `localhost`, which is one site.
+ */
+export const previewCookies = () =>
+  process.env.NODE_ENV === 'development'
+    ? ({ secure: false, sameSite: 'lax', partitioned: false } as const)
+    : ({ secure: true, sameSite: 'none', partitioned: true } as const)
+
 /** A `Set-Cookie` value: http-only, `SameSite=Lax`, and `Secure` unless on plain http. */
 export function cookie(
   name: string,
   value: string,
-  options: { maxAge?: number; secure?: boolean; path?: string } = {},
+  options: {
+    maxAge?: number
+    secure?: boolean
+    path?: string
+    sameSite?: 'lax' | 'none'
+    partitioned?: boolean
+  } = {},
 ): string {
   const parts = [
     `${name}=${encodeURIComponent(value)}`,
     `Path=${options.path ?? '/'}`,
     'HttpOnly',
-    'SameSite=Lax',
+    `SameSite=${options.sameSite === 'none' ? 'None' : 'Lax'}`,
   ]
   if (options.maxAge !== undefined) parts.push(`Max-Age=${Math.max(0, Math.floor(options.maxAge))}`)
   if (options.secure !== false) parts.push('Secure')
+  if (options.partitioned) parts.push('Partitioned')
   return parts.join('; ')
 }

@@ -22,6 +22,7 @@ const next = {
   life: [] as string[],
   revalidated: [] as Array<[string, string | undefined]>,
   draftCalls: [] as string[],
+  set: [] as Array<Record<string, unknown>>,
 }
 
 class NextNavigation extends Error {
@@ -36,12 +37,16 @@ class NextNavigation extends Error {
 mock.module('next/headers', () => ({
   draftMode: async () => ({
     isEnabled: next.draft,
-    enable: () => next.draftCalls.push('enable'),
+    enable: () => {
+      next.draftCalls.push('enable')
+      next.cookies.set('__prerender_bypass', 'drafts')
+    },
     disable: () => next.draftCalls.push('disable'),
   }),
   cookies: async () => ({
     get: (name: string) =>
       next.cookies.has(name) ? { name, value: next.cookies.get(name) as string } : undefined,
+    set: (cookie: Record<string, unknown>) => next.set.push(cookie),
   }),
 }))
 mock.module('next/navigation', () => ({
@@ -92,7 +97,7 @@ const { default: imageLoader, cromboloImage } = await import(
   '@crombolo/next-integration/image-loader'
 )
 const session = await import('../packages/next-integration/src/session.ts')
-const { Analytics } = await import('@crombolo/next-integration/components')
+const { Analytics, PageTools } = await import('@crombolo/next-integration/components')
 const { AnalyticsPageChanges } = await import('@crombolo/next-integration/client')
 
 const SECRET = 'a-secret-long-enough-to-seal-sessions-0123'
@@ -183,6 +188,7 @@ beforeEach(() => {
   next.life = []
   next.revalidated = []
   next.draftCalls = []
+  next.set = []
 })
 
 const crombolo = (options: Partial<Parameters<typeof integration.createCrombolo>[0]> = {}) =>
@@ -513,6 +519,59 @@ describe('route handlers', () => {
     const exit = await handlers.exitPreviewHandler()(new Request('http://app/x?path=/news'))
     expect(exit.headers.get('location')).toBe('/news')
     expect(next.draftCalls).toEqual(['disable'])
+  })
+
+  test('a preview’s cookies are for the page they are set under alone, and leaving clears those', async () => {
+    const fake = Bun.serve({ port: 0, fetch: () => new Response('{}') })
+    const was = process.env.NODE_ENV
+    const environment = process.env as Record<string, string | undefined>
+    try {
+      const enter = () =>
+        handlers.previewHandler(crombolo({ url: fake.url.href }))(
+          new Request('http://app/api/crombolo/preview?path=/news&token=abc'),
+        )
+      environment.NODE_ENV = 'production'
+      const entered = await enter()
+      expect(entered.headers.get('location')).toBe('/news')
+      expect(entered.headers.getSetCookie()).toEqual([
+        `${session.PREVIEW_COOKIE}=abc; Path=/; HttpOnly; SameSite=None; Max-Age=3600; Secure; Partitioned`,
+      ])
+      const drafts = { name: '__prerender_bypass', httpOnly: true, path: '/' }
+      const partitioned = { secure: true, sameSite: 'none', partitioned: true }
+      expect(next.set).toEqual([{ ...drafts, value: 'drafts', ...partitioned }])
+
+      const left = await handlers.exitPreviewHandler()(new Request('http://app/x?path=/news'))
+      expect(left.headers.getSetCookie()[0]).toContain('Max-Age=0; Secure; Partitioned')
+      expect(next.set[1]).toEqual({ ...drafts, value: '', ...partitioned, expires: new Date(0) })
+
+      environment.NODE_ENV = 'development'
+      const local = (await enter()).headers.getSetCookie()[0]
+      expect(local).toContain('SameSite=Lax')
+      expect(local).not.toContain('Secure')
+      expect(next.set[2]).toMatchObject({ secure: false, sameSite: 'lax', partitioned: false })
+    } finally {
+      environment.NODE_ENV = was
+      fake.stop(true)
+    }
+  })
+
+  test('<PageTools> places the back office’s script in Draft Mode alone', async () => {
+    const options = { url: 'http://cms.internal:8080' }
+    expect(await PageTools({ crombolo: { options } })).toBeNull()
+    next.draft = true
+    const own = (await PageTools({ crombolo: { options } })) as { props: object }
+    expect(own.props).toEqual({
+      async: true,
+      src: 'http://cms.internal:8080/crombolo/page-tools.js',
+    })
+    const named = (await PageTools({
+      crombolo: { options },
+      address: 'https://www.example.com/crombolo',
+    })) as { props: object }
+    expect(named.props).toEqual({
+      async: true,
+      src: 'https://www.example.com/crombolo/page-tools.js',
+    })
   })
 
   test('sign-in goes to the CMS with PKCE, and the callback seals the tokens', async () => {

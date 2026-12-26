@@ -9,13 +9,14 @@
  * export const GET = previewHandler(crombolo)
  * ```
  */
-import { draftMode } from 'next/headers'
+import { cookies, draftMode } from 'next/headers'
 import type { Crombolo } from './index.ts'
 import {
   challengeFor,
   cookie,
   type MemberSession,
   PREVIEW_COOKIE,
+  previewCookies,
   randomToken,
   readCookie,
   SESSION_COOKIE,
@@ -46,6 +47,21 @@ function redirectTo(location: string, cookies: string[] = [], status = 307): Res
   return new Response(null, { status, headers })
 }
 
+/** The cookie Next.js keeps Draft Mode in. */
+const DRAFT_MODE_COOKIE = '__prerender_bypass'
+
+/** Next's own cookie set again as a preview's are; with no `value`, cleared. */
+async function setDraftMode(value: string | undefined): Promise<void> {
+  ;(await cookies()).set({
+    name: DRAFT_MODE_COOKIE,
+    value: value ?? '',
+    httpOnly: true,
+    path: '/',
+    ...previewCookies(),
+    ...(value === undefined ? { expires: new Date(0) } : {}),
+  })
+}
+
 /**
  * `GET ?path=…&token=…`, what the Preview button opens: the token is checked
  * against the CMS, Draft Mode is turned on, and the editor lands on the page.
@@ -73,8 +89,10 @@ export function previewHandler(crombolo: Crombolo) {
     if (checked.status === 401 || checked.status === 403)
       return new Response('This preview link has expired. Press Preview again.', { status: 401 })
     ;(await draftMode()).enable()
+    const drafts = (await cookies()).get(DRAFT_MODE_COOKIE)?.value
+    if (drafts) await setDraftMode(drafts)
     return redirectTo(path, [
-      cookie(PREVIEW_COOKIE, token, { secure: secure(request), maxAge: 60 * 60 }),
+      cookie(PREVIEW_COOKIE, token, { ...previewCookies(), maxAge: 60 * 60 }),
     ])
   }
 }
@@ -83,8 +101,9 @@ export function previewHandler(crombolo: Crombolo) {
 export function exitPreviewHandler() {
   return async (request: Request): Promise<Response> => {
     ;(await draftMode()).disable()
+    await setDraftMode(undefined)
     return redirectTo(localPath(new URL(request.url).searchParams.get('path')), [
-      cookie(PREVIEW_COOKIE, '', { secure: secure(request), maxAge: 0 }),
+      cookie(PREVIEW_COOKIE, '', { ...previewCookies(), maxAge: 0 }),
     ])
   }
 }

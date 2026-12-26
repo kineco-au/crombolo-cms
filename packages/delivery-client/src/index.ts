@@ -1404,6 +1404,24 @@ export async function placeAnalytics(
   return setup
 }
 
+/** Where the script for the back office's preview window is, on the back office's own address. */
+export const pageToolsScript = (backOffice: string): string =>
+  new URL('/crombolo/page-tools.js', backOffice).href
+
+/**
+ * Adds what lets a click in the back office's preview open its field (story 827), once. Call it in the
+ * browser while the app shows a preview; it does nothing outside the preview window.
+ */
+export function placePageTools(backOffice: string): void {
+  if (typeof document === 'undefined' || window.parent === window) return
+  const src = pageToolsScript(backOffice)
+  if ([...document.scripts].some((script) => script.src === src)) return
+  const script = document.createElement('script')
+  script.async = true
+  script.src = src
+  document.head.appendChild(script)
+}
+
 /** Counts the page the app has moved to without loading one (story 626); nothing before consent. */
 export function countPage(): void {
   const browser = globalThis as AnalyticsWindow

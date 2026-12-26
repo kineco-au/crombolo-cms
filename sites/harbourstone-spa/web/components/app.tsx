@@ -1,5 +1,5 @@
 'use client'
-import { DeliveryError, type RouteAnswer } from '@crombolo/delivery-client'
+import { DeliveryError, placePageTools, type RouteAnswer } from '@crombolo/delivery-client'
 import { usePathname } from 'next/navigation'
 import { type ReactNode, useCallback, useEffect, useState } from 'react'
 import { CMS } from '@/lib/address'
@@ -155,6 +155,9 @@ export function App() {
   // Read once mounted: the built page is the same for every address, so nothing
   // that depends on the address or this tab is drawn before then.
   useEffect(() => setPreviewing(Boolean(previewToken())), [])
+  useEffect(() => {
+    if (previewing) placePageTools(CMS)
+  }, [previewing])
   const onStart = useCallback(() => setPreviewing(true), [])
   useAnalytics(path, previewing)
   return (
