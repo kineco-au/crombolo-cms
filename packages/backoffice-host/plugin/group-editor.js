@@ -18,6 +18,7 @@ import {
   declaredAreas,
   exceptionSentence,
   exceptionSummary,
+  formEntriesOf,
   KIND_AREA,
   KIND_LABEL,
   kindVerbs,
@@ -25,7 +26,6 @@ import {
   levelOf,
   libraryFollowsPages,
   needsContent,
-  SENSITIVE_ANSWERS,
   SYSTEM_GROUPS,
   shownLevel,
   systemGroupNote,
@@ -295,7 +295,7 @@ export default class CromboloGroupEditorElement extends UmbLitElement {
           </div>
         </div>
       `
-    if (section === 'Crombolo.Section.Types')
+    if (section === 'Crombolo.Section.Code')
       return this.#hasArea('Umb.Section.Library') ? nothing : this.#renderBlueprints()
     if (section === 'Umb.Section.Library')
       return html`${this.#renderWhere(
@@ -333,11 +333,11 @@ export default class CromboloGroupEditorElement extends UmbLitElement {
     return html`
       ${this.#renderSystemNote()}
       ${[...AREAS, ...this._declared].map((area) => {
+        if (area.kind) return this.#renderFormEntries(area)
         const on = this.#hasArea(area.section)
         const settings = on ? this.#renderAreaSettings(area.section) : nothing
         const without = needsContent(area, this._group.sections ?? [])
-        return html`${area.heading ? html`<h2 class="area-group">${area.heading}</h2>` : nothing}
-        <uui-box class="area ${on ? '' : 'off'} ${area.under || area.heading ? 'place' : ''}">
+        return html`<uui-box class="area ${on ? '' : 'off'} ${area.under ? 'place' : ''}">
           <div class="area-head">
             ${this.#renderSwitch(on, area.label, (value) => this.#toggleArea(area.section, value))}
             <div class="area-text">
@@ -360,30 +360,46 @@ export default class CromboloGroupEditorElement extends UmbLitElement {
               : nothing
           }
           ${settings === nothing ? nothing : html`<div class="area-body">${settings}</div>`}
-        </uui-box>
-        ${area.heading ? this.#renderFormEntries() : nothing}`
+        </uui-box>`
       })}
     `
   }
 
-  /** Form entries, under Approvals: a level and sensitive answers, with no area of their own. */
-  #renderFormEntries() {
-    const current = shownLevel('forms', this.#verbs, this.#alias)
-    return html`<uui-box class="area place">
+  /** Form entries (story 854): a switch for reading them, with what each further level adds below. */
+  #renderFormEntries({ kind, label, line }) {
+    const { on, sensitive, review } = formEntriesOf(this.#verbs, this.#alias)
+    const set = (level) => this.#setVerbs(withLevel(this.#verbs, kind, level))
+    return html`<uui-box class="area ${on ? '' : 'off'}">
       <div class="area-head">
-        <div class="area-text"><h2>${KIND_LABEL.forms}</h2><p>What visitors send through the site's forms.</p></div>
+        ${this.#renderSwitch(on, label, (value) => set(value ? 'see' : 'none'))}
+        <div class="area-text">
+          <h2>${label}</h2>
+          <p>${line}</p>
+        </div>
+        <span class="state">${on ? 'On' : 'Off'}</span>
       </div>
-      <div class="area-body">
-        ${this.#renderLevels('forms', current, (id) => this.#setVerbs(withLevel(this.#verbs, 'forms', id)))}
-        <label class="verb">
-          <input
-            type="checkbox"
-            .checked=${this.#isAdminGroup || this.#verbs.includes(SENSITIVE_ANSWERS)}
-            ?disabled=${this.#permissionsLocked}
-            @change=${(e) => this.#setVerbs(withVerb(this.#verbs, SENSITIVE_ANSWERS, e.target.checked))} />
-          See sensitive answers
-        </label>
-      </div>
+      ${
+        on
+          ? html`<div class="area-body">
+              <label class="verb">
+                <input
+                  type="checkbox"
+                  .checked=${sensitive}
+                  ?disabled=${this.#permissionsLocked}
+                  @change=${(e) => set(e.target.checked ? 'sensitive' : 'see')} />
+                See sensitive answers
+              </label>
+              <label class="verb below ${sensitive ? '' : 'dim'}">
+                <input
+                  type="checkbox"
+                  .checked=${review}
+                  ?disabled=${!sensitive || this.#permissionsLocked}
+                  @change=${(e) => set(e.target.checked ? 'manage' : 'sensitive')} />
+                Approve, reject and delete
+              </label>
+            </div>`
+          : nothing
+      }
     </uui-box>`
   }
 
@@ -792,7 +808,6 @@ export default class CromboloGroupEditorElement extends UmbLitElement {
       .area.off h2 { color: var(--uui-color-text-alt); }
       .state { font-size: 13px; color: var(--uui-color-text-alt); }
       .area.place { margin-left: var(--uui-size-layout-2); }
-      .area-group { margin: var(--uui-size-space-5) 0 var(--uui-size-space-2); font-size: var(--uui-type-default-size); }
       .needs-content {
         margin: var(--uui-size-space-3) 0 0 64px;
         color: var(--uui-color-danger-standalone);
@@ -825,6 +840,8 @@ export default class CromboloGroupEditorElement extends UmbLitElement {
       details summary { cursor: pointer; color: var(--uui-color-interactive); min-height: 32px; display: flex; align-items: center; }
       .verbs { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--uui-size-space-2) var(--uui-size-space-5); padding: var(--uui-size-space-3) 0; }
       .verb { display: flex; gap: var(--uui-size-space-2); align-items: center; min-height: 32px; }
+      .verb.below { margin-left: 28px; }
+      .verb.dim { color: var(--uui-color-text-alt); }
       .exception { display: flex; gap: var(--uui-size-space-4); align-items: center; padding: var(--uui-size-space-3) 0; flex-wrap: wrap; }
       .exception + .exception { border-top: 1px solid var(--uui-color-divider); }
       .exception-text { flex: 1 1 300px; }

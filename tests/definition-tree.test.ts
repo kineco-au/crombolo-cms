@@ -34,12 +34,11 @@ describe('the tree', () => {
 describe('why something cannot be changed', () => {
   test('says so plainly, by reason, and nothing when it can', () => {
     expect(readOnlyWords('Forms', 'site')).toContain("can't be changed here")
-    expect(readOnlyWords('Workflows', 'permission')).toBe("Your group can't change workflows.")
     expect(readOnlyWords('Forms', null)).toBeUndefined()
   })
 
   test('names no part of how the site is built', () => {
-    for (const because of ['site', 'permission'])
+    for (const because of ['site', 'code'])
       expect(readOnlyWords('Forms', because)).not.toMatch(/schema|node|store|directory/i)
   })
 })

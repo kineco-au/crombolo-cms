@@ -43,6 +43,12 @@ export default class CromboloDefinitionTypeTreeElement extends CromboloTypesTree
     return definitionRowTree(rows?.[this.of])
   }
 
+  // Member types are changed with Members, the rest with Code (story 854).
+  may({ rows }) {
+    const editable = rows?.[this.of]?.editable
+    return editable === undefined ? {} : { editable, creatable: editable }
+  }
+
   openToAddress() {
     if (this._listed?.builtIns.some((item) => item.key === this.openedKey))
       for (const id of ['', SHIPPED]) this.opened.add(id)

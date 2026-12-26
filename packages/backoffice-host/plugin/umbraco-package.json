@@ -164,6 +164,12 @@
     },
     {
       "type": "backofficeEntryPoint",
+      "alias": "Crombolo.EntryPoint.SensitiveFields",
+      "name": "Crombolo Sensitive Fields",
+      "js": "/crombolo-plugin/sensitive-fields.js"
+    },
+    {
+      "type": "backofficeEntryPoint",
       "alias": "Crombolo.EntryPoint.Workspaces",
       "name": "Crombolo Workspaces",
       "js": "/crombolo-plugin/workspaces.js"
@@ -298,7 +304,7 @@
       "conditions": [
         {
           "alias": "Umb.Condition.SectionUserPermission",
-          "match": "Crombolo.Section.Types"
+          "match": "Umb.Section.Members"
         },
         {
           "alias": "Crombolo.Condition.Side",

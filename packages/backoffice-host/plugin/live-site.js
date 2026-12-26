@@ -239,7 +239,10 @@ export const MEMBER_TYPES_SCREEN = {
     open: true,
     editor: 'section/settings/workspace',
   },
-  conditions: [{ alias: 'Umb.Condition.SectionAlias', match: 'Umb.Section.Settings' }],
+  conditions: [
+    { alias: 'Umb.Condition.SectionAlias', match: 'Umb.Section.Settings' },
+    { alias: 'Umb.Condition.SectionUserPermission', match: 'Umb.Section.Members' },
+  ],
 }
 
 const MEMBER_TYPE_EDITOR = /^section\/member-management(\/workspace\/member-type.*)$/

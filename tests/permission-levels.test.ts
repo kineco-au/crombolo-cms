@@ -27,6 +27,7 @@ import {
   AREAS,
   exceptionSentence,
   exceptionSummary,
+  formEntriesOf,
   KIND_AREA,
   KIND_LABEL,
   LEVELS,
@@ -136,17 +137,13 @@ describe('the places under Site (story 385)', () => {
       'Media',
       'Library',
       'Translation',
-      'Types and forms',
       'Code',
     ])
     expect(area('Settings').under).toBeUndefined()
-    // Story 419: Approvals, which a workspace does not hold, is an area of its own; story 542
-    // headed it Approvals, the Inbox since 595, its row Approvals (story 663) beside Form entries.
-    expect(area('Approvals')).toMatchObject({
-      section: 'Crombolo.Section.Approvals',
-      heading: 'Inbox',
-    })
-    expect(area('Approvals').under).toBeUndefined()
+    // Story 854: no Types and forms, no Approvals, and no heading; Form entries is a switch.
+    for (const gone of ['Types and forms', 'Approvals']) expect(area(gone)).toBeUndefined()
+    expect(AREAS.some((a) => 'heading' in a)).toBe(false)
+    expect(area('Form entries')).toMatchObject({ kind: 'forms' })
   })
 
   test('a place held without Content is flagged; with Content, or not held, it is not', () => {
@@ -171,16 +168,38 @@ describe('form entries (story 542)', () => {
     ).toEqual([
       ['none', 'None'],
       ['see', 'Read'],
-      ['manage', 'Review'],
+      ['sensitive', 'See sensitive answers'],
+      ['manage', 'Approve, reject and delete'],
     ])
     expect(levelVerbs('forms', 'see')).toEqual(['Crombolo.FormEntry.Read'])
     expect(levelVerbs('forms', 'manage').sort()).toEqual([
       'Crombolo.FormEntry.Manage',
       'Crombolo.FormEntry.Read',
+      'Crombolo.FormEntry.Sensitive',
     ])
     expect(KIND_LABEL.forms).toBe('Form entries')
     expect('forms' in KIND_AREA).toBe(false)
     expect(AREAS.some((a) => a.section === 'Crombolo.Section.Forms')).toBe(false)
+  })
+
+  test('approving needs seeing sensitive answers, and both need the switch (854)', () => {
+    const [read, manage, sensitive] = [
+      'Crombolo.FormEntry.Read',
+      'Crombolo.FormEntry.Manage',
+      'Crombolo.FormEntry.Sensitive',
+    ]
+    const shown = (...verbs: string[]) => formEntriesOf(verbs, 'mine')
+    expect(shown()).toEqual({ on: false, sensitive: false, review: false })
+    expect(shown(read)).toEqual({ on: true, sensitive: false, review: false })
+    expect(shown(read, manage)).toEqual({ on: true, sensitive: false, review: false })
+    expect(shown(read, sensitive)).toEqual({ on: true, sensitive: true, review: false })
+    expect(shown(read, sensitive, manage)).toEqual({ on: true, sensitive: true, review: true })
+    expect(shown(sensitive, manage)).toEqual({ on: false, sensitive: false, review: false })
+    expect(formEntriesOf([], 'admin')).toEqual({ on: true, sensitive: true, review: true })
+    // Unticking the first unticks the second; switching off takes all three away.
+    const all = [read, manage, sensitive, 'Umb.Document.Read']
+    expect(wordsWithLevel(all, 'forms', 'see').sort()).toEqual([read, 'Umb.Document.Read'].sort())
+    expect(wordsWithLevel(all, 'forms', 'none')).toEqual(['Umb.Document.Read'])
   })
 
   test('the verbs for seeing and designing forms are dropped wherever they are stored', () => {

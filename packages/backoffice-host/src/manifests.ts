@@ -8,7 +8,7 @@
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { RENAMED_SECTION_ALIASES } from '@crombolo/core'
+import { COMPONENTS_SECTION, RENAMED_SECTION_ALIASES } from '@crombolo/core'
 import type { InstalledExtension } from './extensions.ts'
 import type { BackOfficePaths } from './paths.ts'
 import { PLUGIN_PATH_PLACEHOLDER, VENDORED_ASSETS_PATH } from './paths.ts'
@@ -157,7 +157,9 @@ export function withSectionsAsNow(manifestJson: string): string {
 /** The section aliases from before story 663 that a manifest names, for telling its author. */
 export function renamedSectionsIn(manifest: unknown): string[] {
   const text = JSON.stringify(manifest ?? null)
-  return Object.keys(RENAMED_SECTION_ALIASES).filter((before) => text.includes(`"${before}"`))
+  return [...Object.keys(RENAMED_SECTION_ALIASES), COMPONENTS_SECTION].filter((before) =>
+    text.includes(`"${before}"`),
+  )
 }
 
 /** Where `cromboloSectionSide` extensions are declared, for sections registered in code. */

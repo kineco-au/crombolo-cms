@@ -56,9 +56,15 @@ export class CromboloTypesTreeElement extends CromboloTreeElement {
   async load() {
     const answer = await listTypes()
     this._listed = this.listed(answer)
-    this._editable = answer.editable
-    this._creatable = answer.creatable
+    const { editable = answer.editable, creatable = answer.creatable } = this.may(answer)
+    this._editable = editable
+    this._creatable = creatable
     this.openToAddress()
+  }
+
+  /** What this row alone says may be changed, where that is not what the rest answers. */
+  may(_answer) {
+    return {}
   }
 
   moved() {

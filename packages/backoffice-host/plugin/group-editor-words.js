@@ -20,8 +20,8 @@ const SETTINGS = 'Umb.Section.Settings'
 /**
  * The areas of the back office, as Access lists them, by section alias. The
  * places under Content (stories 385, 419), what a workspace holds, each need Content as
- * well: `under` says so. Approvals holds page approvals, an area, and form entries, a
- * level (story 542).
+ * well: `under` says so. Form entries is permissions rather than an area: a switch, with
+ * what is below it (story 854).
  */
 export const AREAS = [
   {
@@ -54,22 +54,15 @@ export const AREAS = [
     under: CONTENT,
   },
   {
-    section: 'Crombolo.Section.Types',
-    label: 'Types and forms',
-    line: 'Content, media and member types, data types and forms.',
-    under: CONTENT,
-  },
-  {
     section: 'Crombolo.Section.Code',
     label: 'Code',
-    line: 'Templates, components, stylesheets, scripts and workflows.',
+    line: 'Types, forms, templates, components, stylesheets, scripts and workflows.',
     under: CONTENT,
   },
   {
-    section: 'Crombolo.Section.Approvals',
-    label: 'Approvals',
-    line: 'Pages waiting for someone to approve them.',
-    heading: 'Inbox',
+    kind: 'forms',
+    label: 'Form entries',
+    line: "What visitors send through the site's forms.",
   },
   {
     section: 'Crombolo.Section.Insights',
@@ -84,7 +77,7 @@ export const AREAS = [
   {
     section: 'Umb.Section.Members',
     label: 'Members',
-    line: 'People who sign in to the site itself.',
+    line: 'People who sign in to the site itself, their groups and types.',
   },
   {
     section: 'Crombolo.Section.Tables',
@@ -190,9 +183,15 @@ export const LEVELS = {
     [
       ['none', 'None', "Can't see form entries"],
       ['see', 'Read', 'See entries, no changes'],
-      ['manage', 'Review', 'Also approve, reject and delete'],
+      ['sensitive', 'See sensitive answers', 'Every answer, no changes'],
+      ['manage', 'Approve, reject and delete', 'Everything with form entries'],
     ],
-    cumulative([[], ['Crombolo.FormEntry.Read'], ['Crombolo.FormEntry.Manage']]),
+    cumulative([
+      [],
+      ['Crombolo.FormEntry.Read'],
+      ['Crombolo.FormEntry.Sensitive'],
+      ['Crombolo.FormEntry.Manage'],
+    ]),
   ),
 }
 
@@ -200,8 +199,17 @@ function zip(words, verbs) {
   return words.map(([id, label, line], i) => ({ id, label, line, verbs: verbs[i] }))
 }
 
-/** Form entries' sensitive answers: a toggle beside the level. */
-export const SENSITIVE_ANSWERS = 'Crombolo.FormEntry.Sensitive'
+/**
+ * What Access shows of a group's form entries (story 854): on is reading them, and approving
+ * needs seeing the sensitive answers. Pure.
+ */
+export function formEntriesOf(verbs, alias) {
+  const holds = (verb) =>
+    (alias ?? '').toLowerCase() === 'admin' || verbs.includes(`Crombolo.FormEntry.${verb}`)
+  const on = holds('Read')
+  const sensitive = on && holds('Sensitive')
+  return { on, sensitive, review: sensitive && holds('Manage') }
+}
 
 /** The personal details in custom tables: a toggle beside the area (stories 549, 855). */
 export const TABLES_PERSONAL = 'Crombolo.Tables.Personal'
@@ -280,6 +288,7 @@ export const VERB_WORDS = {
   'Crombolo.Media.Read': 'See media',
   'Crombolo.Media.Update': 'Upload, change and remove media',
   'Crombolo.FormEntry.Read': 'See entries',
+  'Crombolo.FormEntry.Sensitive': 'See sensitive answers',
   'Crombolo.FormEntry.Manage': 'Approve, reject and delete entries',
 }
 
@@ -340,7 +349,6 @@ export const TRANSFER = [
 /** Verbs the editor speaks for; anything else a group holds is an extension's, kept as it is. */
 export const OWNED_VERBS = new Set([
   ...Object.keys(LEVELS).flatMap((kind) => kindVerbs(kind)),
-  SENSITIVE_ANSWERS,
   TABLES_PERSONAL,
   ...TRANSFER.map((entry) => entry.verb),
 ])

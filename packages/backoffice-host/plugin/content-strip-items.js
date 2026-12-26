@@ -4,31 +4,22 @@
  * lives at an address under Site (story 385): Content (pages and files), Components (once
  * Structure, story 522), Media, Library and Translation, which is what a workspace holds (story 419).
  * Forms and Shared code are rows of Components (story 524), Workflows a Settings card since
- * story 674; someone with Code and
- * not Components has it open on that alone. Approvals is a section of its own, form entries
- * included (story 542).
+ * story 674; Components is for whoever has Code (story 854). The Inbox is a section of its own,
+ * form entries included (story 542).
  */
 
 const PAGES = 'Crombolo.Section.Pages'
 const MEDIA = 'Umb.Section.Media'
 const LIBRARY = 'Umb.Section.Library'
 const TRANSLATION = 'Umb.Section.Translation'
-const STRUCTURE = 'Crombolo.Section.Types'
 const CODE = 'Crombolo.Section.Code'
-/** What someone without Components opens in its place: their shared code. */
-const STRUCTURE_ELSE = [{ path: 'section/content/code', section: CODE }]
 
 const ITEMS = [
   // The site's tree: its pages, and the files it serves (story 450).
   { label: 'Content', path: 'section/content', section: PAGES },
   { label: 'Media', path: 'section/content/media', section: MEDIA },
   { label: 'Library', path: 'section/content/library', section: LIBRARY },
-  {
-    label: 'Components',
-    path: 'section/content/structure',
-    section: STRUCTURE,
-    or: STRUCTURE_ELSE,
-  },
+  { label: 'Components', path: 'section/content/structure', section: CODE },
   { label: 'Translation', path: 'section/content/translation', section: TRANSLATION },
 ]
 
@@ -52,11 +43,7 @@ const PLACES = {
  */
 export function placesFor(user) {
   const allowed = user?.allowedSections ?? []
-  return ITEMS.flatMap((item) => {
-    if (allowed.includes(item.section)) return [item]
-    const other = (item.or ?? []).find((or) => allowed.includes(or.section))
-    return other ? [{ ...item, ...other }] : []
-  })
+  return ITEMS.filter((item) => allowed.includes(item.section))
 }
 
 /**

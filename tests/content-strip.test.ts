@@ -55,17 +55,15 @@ describe('what the menu offers', () => {
     expect(labels(user)).toEqual([])
   })
 
-  test('Components opens on shared code for someone with Code and not Components (524)', () => {
+  test('Components is for whoever has Code (854)', () => {
     const user = { allowedSections: [CONTENT, PAGES, CODE], isAdmin: false }
     expect(stripItems(user).map((item) => [item.label, item.path])).toEqual([
       ['Content', 'section/content'],
-      ['Components', 'section/content/code'],
+      ['Components', 'section/content/structure'],
     ])
-    expect(
-      stripItems({ allowedSections: [CONTENT, PAGES, STRUCTURE, CODE], isAdmin: false }).map(
-        (item) => item.path,
-      ),
-    ).toEqual(['section/content', 'section/content/structure'])
+    expect(labels({ allowedSections: [CONTENT, PAGES, MEDIA, STRUCTURE], isAdmin: false })).toEqual(
+      ['Content', 'Media'],
+    )
   })
 
   test('nothing, to someone with one place to open', () => {
