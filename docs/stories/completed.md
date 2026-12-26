@@ -822,6 +822,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `508` | The public package writes the new files | should | M | done | 496, 499, 502, 503, 504 |
 | `509` | No TOML left, and a page's stored template dropped | should | L | done | 496, 497, 498, 499, 500, 501, 502, 503, 504, 505, 507, 508 |
 | `510` | A type's kind changed from the back office | could | M | done | 500, 520 |
+| `912` | A type that allows itself keeps that when it is made (0.116.0) | should | S | done | 906 |
 
 
 ### Epic U — The Components tab

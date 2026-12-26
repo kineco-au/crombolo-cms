@@ -353,7 +353,6 @@ locked where the code is locked. The stories record decisions to settle before e
 | `512` | A big site's content checked by the compiler | could | M | backlog | 504, 373 |
 | `903` | A type or data type that is deleted is gone from every list (0.116.0) | must | M | in progress | 892 |
 | `904` | A block type composed of another stops no workspace (0.116.0) | must | S | ready | 892 |
-| `912` | A type that allows itself keeps that when it is made (0.116.0) | should | S | in progress | 906 |
 
 ### Epic U — The Components tab
 
