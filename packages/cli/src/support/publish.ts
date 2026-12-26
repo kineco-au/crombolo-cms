@@ -225,15 +225,19 @@ export async function unscheduleAsked(
     'dry-run': boolean
   },
 ): Promise<Unscheduled> {
+  type Times = Unscheduled['pages'][number]['cleared'][number]
+  const timed = (does: string, name: string, times: readonly Times[]) => {
+    for (const { culture, publishAt, unpublishAt } of times)
+      io.say(
+        `  ${does} ${name}${culture ? ` (${culture})` : ''}${publishAt ? `  publish ${publishAt}` : ''}${unpublishAt ? `  unpublish ${unpublishAt}` : ''}`,
+      )
+  }
   const cleared = ({ pages }: Unscheduled) => {
-    for (const { name, cleared } of pages)
-      for (const entry of cleared)
-        io.say(
-          `  ${flags['dry-run'] ? 'would clear' : 'cleared'} ${name}${entry.culture ? ` (${entry.culture})` : ''}${entry.publishAt ? `  publish ${entry.publishAt}` : ''}${entry.unpublishAt ? `  unpublish ${entry.unpublishAt}` : ''}`,
-        )
+    for (const page of pages)
+      timed(flags['dry-run'] ? 'would clear' : 'cleared', page.name, page.cleared)
   }
   const site = await contentSite(io, flags)
-  const done = await saying(
+  const answered = await saying(
     site.unscheduleContent({
       ref,
       descendants: flags.descendants,
@@ -244,7 +248,12 @@ export async function unscheduleAsked(
     cleared,
     cleared,
   )
-  if (done.pages.length === 0) io.say('Nothing was scheduled.')
+  // A site from before story 865 does not say.
+  const done = { ...answered, scheduledInMain: answered.scheduledInMain ?? [] }
+  for (const page of done.scheduledInMain) timed('scheduled in Main', page.name, page.scheduled)
+  if (done.scheduledInMain.length > 0)
+    io.say('  The same command without --workspace clears it in Main.')
+  else if (done.pages.length === 0) io.say('Nothing was scheduled.')
   if (done.changed && done.workspace !== null) io.say(heldIn({ name: done.workspace }))
   return done
 }

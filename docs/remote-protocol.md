@@ -805,7 +805,7 @@ are `[[property, value], …]` in the command line's shorthand, `cultures` and `
 | | `POST content-changes/sort` | `{ parent, children, dryRun?, workspace? }` |
 | `content-publish` | `POST content-changes/publish`, `/unpublish` | `{ ref, descendants?, cultures?, at?, until?, workspace? }`, the times ISO 8601 → `{ pages, scheduled, cultures, workspace, … }`. `dryRun` is for a Library item: a page's is `publishing/{action}`'s |
 | | `POST content-changes/bring-back` | `{ ref, cultures?, workspace }` |
-| | `POST content-changes/unschedule` | `{ ref, descendants?, cultures?, only?, dryRun?, workspace? }`, `only` being `publish` or `unpublish` |
+| | `POST content-changes/unschedule` | `{ ref, descendants?, cultures?, only?, dryRun?, workspace? }`, `only` being `publish` or `unpublish`. Answers `pages`, each with what was `cleared`, and `scheduledInMain` (story 865): in a workspace, the pages with a time in Main and none there, each with what is `scheduled`, left as it is |
 | `content-blocks` | `POST content-blocks/add` | `{ key?, page, property, type, alias?, sets, settings, place, culture?, publish?, dryRun?, workspace? }` → `{ key, path, changed, published, cultures, workspace, … }` |
 | | `POST content-blocks/move`, `/remove`, `/update` | the same page and property, with `block`, an alias or key, and `place`, nothing, or `alias`, `sets`, `unset` and `settings` |
 | `content-menus` | `GET menus/{alias}` | the menu and its items |

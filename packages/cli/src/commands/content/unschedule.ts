@@ -13,12 +13,22 @@ import { needSection } from '../../support/library.ts'
 import { publishArgs, unscheduleAsked } from '../../support/publish.ts'
 import { profileFlags } from '../../support/remote.ts'
 
+const times = {
+  type: 'object',
+  fields: [
+    { name: 'culture', type: 'string', nullable: true },
+    { name: 'publishAt', type: 'string', nullable: true },
+    { name: 'unpublishAt', type: 'string', nullable: true },
+  ],
+} as const
+
 /** A page's publish schedule taken away (story 591). */
 export default class ContentUnschedule extends BaseCommand {
   static override summary = "clear a page's scheduled publish and unpublish"
   static override description = [
     '`content show` lists what is scheduled. Both times go, in every language, unless --culture or --only names which.',
     'It follows the rules a publish does: who may publish the page and edit the language, and its approvals.',
+    'With --workspace, a page scheduled in Main and not there is named and left as it is.',
   ].join('\n\n')
   static override examples = [
     '<%= config.bin %> content unschedule /Home/Offers',
@@ -59,15 +69,22 @@ export default class ContentUnschedule extends BaseCommand {
             {
               name: 'cleared',
               type: 'array',
-              items: {
-                type: 'object',
-                fields: [
-                  { name: 'culture', type: 'string', nullable: true },
-                  { name: 'publishAt', type: 'string', nullable: true },
-                  { name: 'unpublishAt', type: 'string', nullable: true },
-                ],
-              },
+              items: times,
             },
+          ],
+        },
+      },
+      {
+        name: 'scheduledInMain',
+        type: 'array',
+        description:
+          'with --workspace, each page with a time in Main and none there, and what it is: left as it is',
+        items: {
+          type: 'object',
+          fields: [
+            { name: 'key', type: 'string' },
+            { name: 'name', type: 'string' },
+            { name: 'scheduled', type: 'array', items: times },
           ],
         },
       },

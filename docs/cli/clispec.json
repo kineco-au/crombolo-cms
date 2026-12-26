@@ -9204,6 +9204,48 @@
           }
         },
         {
+          "name": "scheduledInMain",
+          "type": "array",
+          "description": "with --workspace, each page with a time in Main and none there, and what it is: left as it is",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "scheduled",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "fields": [
+                    {
+                      "name": "culture",
+                      "type": "string",
+                      "nullable": true
+                    },
+                    {
+                      "name": "publishAt",
+                      "type": "string",
+                      "nullable": true
+                    },
+                    {
+                      "name": "unpublishAt",
+                      "type": "string",
+                      "nullable": true
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
           "name": "changed",
           "type": "boolean"
         },

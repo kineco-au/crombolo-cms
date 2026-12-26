@@ -417,6 +417,7 @@ export const pageBlocks = dataType({
     const unschedule = (...args: string[]) =>
       JSON.parse(ok('content', 'unschedule', ...args, '-o', 'json').out) as {
         pages: Array<{ name: string; cleared: Schedule }>
+        scheduledInMain: unknown[]
         changed: boolean
         workspace: string | null
       }
@@ -439,6 +440,7 @@ export const pageBlocks = dataType({
           cleared: [{ culture: null, publishAt: AT, unpublishAt: null }],
         } as never,
       ],
+      scheduledInMain: [],
       changed: false,
       workspace: null,
     })
@@ -449,6 +451,7 @@ export const pageBlocks = dataType({
     ])
     expect(unschedule('/Home/Offers', '--only', 'publish')).toEqual({
       pages: [],
+      scheduledInMain: [],
       changed: false,
       workspace: null,
     })

@@ -101,6 +101,12 @@ point at `docs/stories/`.
 
   *Upgrading:* with `--profile` the site needs this release; an older one makes the change and records nothing, and `change` is null.
 
+- **Unscheduling in a workspace says what Main has scheduled (865).** `crombolo content unschedule <page> --workspace <name>` said
+  *Nothing was scheduled* of a page with a time set in Main, and the page still went live. It now names each such page with when, and
+  says that the command without `--workspace` clears it. Nothing in Main is cleared. The same with `--descendants`, `--dry-run` and
+  `--profile`, and as `scheduledInMain` in `-o json`. A hosted site on an older release says what it did. No migration.
+  `docs/workspaces.md`, "From the command line".
+
 ### Security
 
 - **Someone limited to some languages is held to them when they name none (887).** Their groups' languages were checked only

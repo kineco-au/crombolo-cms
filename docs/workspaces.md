@@ -2125,6 +2125,9 @@ published is checked together by `changes check --since <change>` (story `406`,
   in has to be in the workspace, and nobody signed in may use any. Only an open one is found, and
   one staged from another site is read only. Library items, the retired `--for-approval`, `show --references`
   and another site by `--profile` are refused with it. `commerce match --workspace` finds its workspace by the same rules.
+- **`content unschedule` in a workspace** clears only a time set there. A page with a time in Main and none in the workspace is
+  named with when, as *scheduled in Main*, and left as it is: the command without `--workspace` clears it (story `865`). `-o json`
+  has them as `scheduledInMain`.
 - **Locally, where the site requires a workspace,** each of those commands works in the person's
   own (`Changes by …`) when none is named, publishing, moving, sorting and deleting included (story
   `627`). It is named when it is pushed or published.

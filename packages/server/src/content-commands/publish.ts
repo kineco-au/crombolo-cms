@@ -239,13 +239,17 @@ export interface UnscheduleContent {
   dryRun?: boolean
 }
 
+interface PageTimes {
+  culture: string | null
+  publishAt: string | null
+  unpublishAt: string | null
+}
+
 export interface Unscheduled {
   /** The pages that had a time to clear. */
-  pages: Array<{
-    key: string
-    name: string
-    cleared: Array<{ culture: string | null; publishAt: string | null; unpublishAt: string | null }>
-  }>
+  pages: Array<{ key: string; name: string; cleared: PageTimes[] }>
+  /** Story 865: asked in a workspace, the pages with a time in Main alone, left as it is. */
+  scheduledInMain: Array<{ key: string; name: string; scheduled: PageTimes[] }>
   changed: boolean
   workspace: string | null
 }
@@ -272,20 +276,38 @@ export async function unscheduleContent(
     const named = new Set(input.cultures.map((c) => c.toLowerCase()))
     const clearPublish = input.only !== 'unpublish'
     const clearUnpublish = input.only !== 'publish'
-    const answer: Unscheduled = { pages: [], changed: false, workspace: place.name }
-    const timed = []
-    for (const node of [page, ...(await nodes.namedIn(below, workspace?.id))]) {
-      const entries = (await operations.repository.scheduleEntries(node.key)).filter(
-        (entry) => named.size === 0 || named.has((entry.culture ?? '').toLowerCase()),
-      )
-      const cleared = entries
+    const main = place.name === null ? undefined : (await site.documents()).repository
+    // One still to be opened reads as Main does, and has no times of its own.
+    const unopened = main !== undefined && workspace === undefined
+    const timesOf = (entries: Awaited<ReturnType<typeof operations.repository.scheduleEntries>>) =>
+      entries
+        .filter((entry) => named.size === 0 || named.has((entry.culture ?? '').toLowerCase()))
         .map((entry) => ({
           culture: entry.culture,
           publishAt: clearPublish ? entry.publishTime : null,
           unpublishAt: clearUnpublish ? entry.unpublishTime : null,
         }))
         .filter((entry) => entry.publishAt !== null || entry.unpublishAt !== null)
-      if (cleared.length > 0) timed.push({ node, entries, cleared })
+    const answer: Unscheduled = {
+      pages: [],
+      scheduledInMain: [],
+      changed: false,
+      workspace: place.name,
+    }
+    const timed = []
+    for (const node of [page, ...(await nodes.namedIn(below, workspace?.id))]) {
+      const all = unopened ? [] : await operations.repository.scheduleEntries(node.key)
+      const entries = all.filter(
+        (entry) => named.size === 0 || named.has((entry.culture ?? '').toLowerCase()),
+      )
+      const cleared = timesOf(all)
+      if (cleared.length > 0) {
+        timed.push({ node, entries, cleared })
+        continue
+      }
+      const scheduled = main ? timesOf(await main.scheduleEntries(node.key)) : []
+      if (scheduled.length > 0)
+        answer.scheduledInMain.push({ key: node.key, name: nameOf(node), scheduled })
     }
     // Asked of every page first, so that a page below does not refuse it half done.
     for (const { node, entries } of timed) {

@@ -4384,6 +4384,13 @@ crombolo content unschedule /News --descendants --dry-run
     - `culture` (string)
     - `publishAt` (string)
     - `unpublishAt` (string)
+- `scheduledInMain` (array of object)
+  - `key` (string)
+  - `name` (string)
+  - `scheduled` (array of object)
+    - `culture` (string)
+    - `publishAt` (string)
+    - `unpublishAt` (string)
 - `changed` (boolean)
 - `workspace` (string)
 
