@@ -96,9 +96,9 @@ crombolo types new data-type pageBlocks --editor block-list --block feature --bl
 crombolo types new data-type rating --editor slider --min 0 --max 5 --step 0.5
 crombolo types new data-type brandColour --editor Umbraco.ColorPicker --color &quot;#1b264f=Navy&quot;</code></pre>
 <h2 id="schema-purge"><code>crombolo schema purge</code></h2>
-<p>Delete properties retired more than N days ago, with their values. Safe to run again: a second run changes nothing more.</p>
+<p>Delete properties and types retired more than N days ago, with their values. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo schema purge --older-than &lt;older-than&gt; [--backup-taken]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--older-than</code></td><td>How long, in days, a property must have been retired. Required.</td></tr><tr><td><code>--backup-taken</code></td><td>A backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP.</td></tr></tbody></table>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--older-than</code></td><td>How long, in days, a property or type must have been retired. Required.</td></tr><tr><td><code>--backup-taken</code></td><td>A backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP.</td></tr></tbody></table>
 <h2 id="schema-sync"><code>crombolo schema sync</code></h2>
 <p>Apply the site's definitions to its database. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo schema sync [--force-retire-types]</code></pre>
@@ -192,9 +192,9 @@ crombolo types new data-type pageBlocks --editor block-list --block feature --bl
 crombolo types new data-type rating --editor slider --min 0 --max 5 --step 0.5
 crombolo types new data-type brandColour --editor Umbraco.ColorPicker --color &quot;#1b264f=Navy&quot;</code></pre>
 <h2 id="schema-purge"><code>crombolo schema purge</code></h2>
-<p>Delete properties retired more than N days ago, with their values. Safe to run again: a second run changes nothing more.</p>
+<p>Delete properties and types retired more than N days ago, with their values. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo schema purge --older-than &lt;older-than&gt; [--backup-taken]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--older-than</code></td><td>How long, in days, a property must have been retired. Required.</td></tr><tr><td><code>--backup-taken</code></td><td>A backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP.</td></tr></tbody></table>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--older-than</code></td><td>How long, in days, a property or type must have been retired. Required.</td></tr><tr><td><code>--backup-taken</code></td><td>A backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP.</td></tr></tbody></table>
 <h2 id="schema-sync"><code>crombolo schema sync</code></h2>
 <p>Apply the site's definitions to its database. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo schema sync [--force-retire-types]</code></pre>

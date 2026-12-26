@@ -261,7 +261,20 @@ point at `docs/stories/`.
   - Search and sharing settings are used as soon as they are published, on every server, not up to ten seconds later.
 
   *Upgrading:* a publish that would have gone through leaving something out is now refused, saying what to change. In a workspace,
-  delete the pages of a type before the type. A data type a workspace deleted in an earlier release is still in Main: delete it there.
+  delete the pages of a type before the type. A data type a workspace deleted in an earlier release goes from Main at the next sync of changed
+  definitions (903).
+
+- **A type or data type that is deleted is gone (903).** One deleted in a workspace was still in Main's lists after the
+  publish, and pages could be made of it; a data type whose file was taken away stayed for good; and in Main, deleting a data type that only a
+  removed field had used failed with an error. Now a deleted type or data type is in no list, search or picker, and nothing new can be
+  made of it, whether it goes in the back office, by a publish, or with `crombolo types remove` and a sync. What is made of a type
+  still opens and is saved, and a data type kept values need is kept out of sight until they go. Making one again with the
+  same name brings the old one back, with its items and values, and so does undoing the delete. Refusing to delete a data type in use
+  now names the types that use it. No migration. `docs/schema-as-code.md`, "Removal is retirement".
+
+  *Upgrading:* types and data types deleted in an earlier release go from the lists too. The next sync of changed definitions takes
+  away data types that have no file and that no type uses. `crombolo types purge` now also deletes for good the deleted types that
+  nothing is made of.
 
 - **A type or editor is saved in a workspace whatever someone else is publishing (901).** A save made while another workspace that
   added a type and a page of it was being published could fail with an error naming that type and page. It now waits for the publish

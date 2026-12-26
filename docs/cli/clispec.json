@@ -19393,7 +19393,7 @@
     },
     {
       "name": "schema purge",
-      "description": "delete properties retired more than N days ago, with their values",
+      "description": "delete properties and types retired more than N days ago, with their values",
       "effects": "idempotent",
       "cardinality": "bounded",
       "output_fields": [
@@ -19419,7 +19419,7 @@
           "name": "--older-than",
           "type": "string",
           "required": true,
-          "description": "how long, in days, a property must have been retired"
+          "description": "how long, in days, a property or type must have been retired"
         },
         {
           "name": "--backup-taken",
@@ -25957,7 +25957,7 @@
     },
     {
       "name": "types purge",
-      "description": "delete properties retired more than N days ago, with their values",
+      "description": "delete properties and types retired more than N days ago, with their values",
       "effects": "idempotent",
       "cardinality": "bounded",
       "output_fields": [
@@ -25983,7 +25983,7 @@
           "name": "--older-than",
           "type": "string",
           "required": true,
-          "description": "how long, in days, a property must have been retired"
+          "description": "how long, in days, a property or type must have been retired"
         },
         {
           "name": "--backup-taken",

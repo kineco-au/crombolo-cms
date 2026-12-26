@@ -261,7 +261,7 @@ the pre-upgrade phase creates it.
 
 That is safe because creating it is pure **expand**: a property type row, a
 column, a table — all additive, all tolerated by the running version (its queries
-name their columns, and the schema sync never deletes what files do not mention).
+name their columns, and the schema sync deletes only a data type no property names).
 And it is useful: **the new field appears in the live backoffice**, so editors
 fill it in with the site they already have, before any upgrade has happened.
 

@@ -447,7 +447,7 @@ crombolo types new data-type brandColour --editor Umbraco.ColorPicker --color "#
 
 ### `crombolo schema purge`
 
-Delete properties retired more than N days ago, with their values. Safe to run again: a second run changes nothing more.
+Delete properties and types retired more than N days ago, with their values. Safe to run again: a second run changes nothing more.
 
 ```
 crombolo schema purge --older-than <older-than> [--backup-taken]
@@ -455,7 +455,7 @@ crombolo schema purge --older-than <older-than> [--backup-taken]
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `--older-than` | string | How long, in days, a property must have been retired. Required. |
+| `--older-than` | string | How long, in days, a property or type must have been retired. Required. |
 | `--backup-taken` | boolean | A backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP. |
 
 **Output** (bounded, with `-o json`):
@@ -991,7 +991,7 @@ crombolo types property update delivery postcode --set country=GB
 
 ### `crombolo types purge`
 
-Delete properties retired more than N days ago, with their values. Safe to run again: a second run changes nothing more.
+Delete properties and types retired more than N days ago, with their values. Safe to run again: a second run changes nothing more.
 
 ```
 crombolo types purge --older-than <older-than> [--backup-taken]
@@ -999,7 +999,7 @@ crombolo types purge --older-than <older-than> [--backup-taken]
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `--older-than` | string | How long, in days, a property must have been retired. Required. |
+| `--older-than` | string | How long, in days, a property or type must have been retired. Required. |
 | `--backup-taken` | boolean | A backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP. |
 
 **Output** (bounded, with `-o json`):

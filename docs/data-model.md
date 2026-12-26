@@ -400,8 +400,8 @@ populated and whether the culture-variation rows exist.
 
 **A type items are made of is not deleted.** A page, media item or member of it,
 in Main, a workspace or the recycle bin, keeps it: the delete answers 409 `InUse`.
-A sync can retire it deliberately instead, keeping them
-([schema-as-code](schema-as-code.md), "Removal is retirement").
+A sync can retire it deliberately instead, keeping them; it is then in no list, and
+nothing new is made of it ([schema-as-code](schema-as-code.md), "Removal is retirement").
 
 ## Users, permissions, members
 

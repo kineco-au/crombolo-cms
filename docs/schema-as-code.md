@@ -1233,6 +1233,26 @@ refuses to boot, as above, unless `crombolo types sync --force-retire-types`
 retires it deliberately. Its documents stay where they are and still load —
 moving them to the recycle bin is a content decision, made in the backoffice.
 
+**What is deleted is gone from every list** (story `903`), whichever way it went: in the back office,
+at a workspace's publish, or with its file at a sync.
+
+- A deleted type or data type is in no tree, search, list or picker, in Main or in a workspace
+  opened after (`listed` in `packages/data/src/repositories/nodes.ts`, and each repository's own lists).
+  Its key answers 404, unless items are made of the type: their editor reads it.
+- Nothing new is made of a deleted type: a page, Library item, media item or member of it is refused,
+  400, by name (`deletedRefusal`).
+- A data type goes for good unless a property names it, a removed one too, since that property's kept
+  values are read by it. Then it is retired (`data_type.retired_at`), and goes with the last property
+  naming it: at `types purge`, or when the type that had it is deleted (`dropUnneededDataTypes`). A sync takes
+  away a data type whose file is gone, unless it is built in or a type uses it, and says so as
+  *removed data types*. A built-in one deleted is back when the site starts.
+- A type a sync or a publish removes is retired, items or none. `types purge` deletes it once nothing is made
+  of it and no value, block or workspace needs it.
+- **One made again is the one there was.** A type made with a retired one's alias, or a data type with its
+  name, takes the retired one's key, so its items, blocks and values come back with it, as a sync does by alias.
+  A type of another kind may take the alias once nothing is made of the retired one; until then the
+  alias is in use. Undoing the delete brings it back too.
+
 ### Only a node at the current state may write
 
 Reads are safe across versions because values are append-only and an older node
