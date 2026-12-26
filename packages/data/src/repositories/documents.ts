@@ -469,7 +469,11 @@ export interface WorkspacePageMerge {
     here: boolean
     /** Story 817: Main has changes in this language it has not published. */
     sharedEdited?: boolean
+    /** Story 899: live in Main, and published before a shared value that is live in another. */
+    behind?: boolean
   }>
+  /** Story 899: the languages it is live in in Main that the workspace's copy has not got. */
+  liveElsewhere?: Array<{ iso: string; sharedEdited: boolean; behind: boolean }>
   /** The nodes above it, nearest first, and whether Main has it in the bin. */
   above?: number[]
   trashed?: boolean
@@ -2200,17 +2204,33 @@ export class DocumentRepository {
           .execute()
         return new Map(rows.map((row) => [Number(row.id), true]))
       })) === true
+    // Story 899: a language the version it began from does not name kept the name it had.
+    const unnamed =
+      baseFacts && baseFacts.cultures.size > 0 && twinId === undefined
+        ? mineCultures.flatMap((c) => {
+            const row = theirsCultures.get(String(c.iso_code))
+            return row && row.name !== null && !baseFacts.cultures.has(String(c.iso_code))
+              ? [Number(row.language_id)]
+              : []
+          })
+        : []
+    const kept =
+      sharedHead?.id === wd.baseEventId
+        ? undefined
+        : await this.#namesBefore(node.id, Number(wd.baseEventId), unnamed)
+    const baseName = (iso: string) => {
+      const row = theirsCultures.get(iso)
+      if (!row || !unnamed.includes(Number(row.language_id)))
+        return baseFacts?.cultures.get(iso) ?? null
+      return (kept ? kept.get(Number(row.language_id)) : String(row.name)) ?? null
+    }
     const cultures: WorkspacePageMerge['cultures'] = []
     for (const c of mineCultures) {
       const iso = String(c.iso_code)
       const theirsCulture = theirsCultures.get(iso)
       fields.push({
         field: `@name:${iso}`,
-        base: fresh
-          ? undefined
-          : twinId !== undefined
-            ? null
-            : (baseFacts?.cultures.get(iso) ?? null),
+        base: fresh ? undefined : twinId !== undefined ? null : baseName(iso),
         mine: String(c.name ?? ''),
         theirs: fresh ? undefined : theirsCulture ? String(theirsCulture.name ?? '') : null,
       })
@@ -2220,10 +2240,16 @@ export class DocumentRepository {
         mine: fromDbBool(c.published),
         theirs: fromDbBool(theirsCulture?.published),
         here: fromDbBool(c.published) && (await ownEvent(c.published_event_id)),
-        sharedEdited:
-          !fresh && theirsCulture !== undefined && (await this.#draftIn(theirsId, theirsCulture)),
+        ...(fresh || theirsCulture === undefined
+          ? { sharedEdited: false }
+          : await this.#pendingIn(theirsId, theirsCulture)),
       })
     }
+    const liveElsewhere: NonNullable<WorkspacePageMerge['liveElsewhere']> = []
+    if (cultures.length > 0)
+      for (const [iso, row] of theirsCultures)
+        if (fromDbBool(row.published) && !cultures.some((c) => c.iso === iso))
+          liveElsewhere.push({ iso, ...(await this.#pendingIn(theirsId, row)) })
     // Story 470: a page in languages has a name in each, and its own name is only the default
     // language's; compared too, one rename was two conflicts, which could be answered apart.
     if (cultures.length > 0) {
@@ -2280,6 +2306,7 @@ export class DocumentRepository {
         sharedEdited: fresh ? false : fromDbBool(document?.edited),
       },
       cultures,
+      ...(liveElsewhere.length > 0 ? { liveElsewhere } : {}),
       above: node.path
         .split(',')
         .map(Number)
@@ -4698,19 +4725,14 @@ export class DocumentRepository {
         ? await this.#draftHead(nodeId)
         : { id: scope.against, name: await textAt(scope.against) }
     const namesAt = async (eventId: number | undefined) =>
-      new Map(
-        eventId === undefined
-          ? []
-          : (
-              await this.#db.q
-                .selectFrom('content_version_culture_variation')
-                .select(['language_id', 'name'])
-                .where('version_id', '=', eventId)
-                .execute()
-            ).map((r) => [Number(r.language_id), r.name as string | null]),
-      )
+      eventId === undefined
+        ? new Map<number, string | null>()
+        : this.#namesAtVersion(nodeId, eventId)
     const thenNames = await namesAt(targetId)
     const nowNames = await namesAt(head?.id)
+    if (scope.against === undefined && this.kind !== 'media')
+      for (const row of await this.#pageLanguages(nodeId))
+        if (!nowNames.has(row.language_id)) nowNames.set(row.language_id, row.name)
     const names = new Set<number>()
     for (const [id, name] of thenNames) {
       const wanted = picked ? picked.has(`@name\u0000${id}`) : cultures ? cultures.has(id) : true
@@ -4731,7 +4753,7 @@ export class DocumentRepository {
     const invariantName =
       (picked ? picked.has('@name\u0000') : !cultures) && thenName !== (head?.name ?? '')
     if (invariantName) touched.add(null)
-    return { target, current, names, dropped, invariantName, thenName, touched, notes }
+    return { target, current, names, thenNames, dropped, invariantName, thenName, touched, notes }
   }
 
   /** Whether a row was written while its property varied by language otherwise. */
@@ -4888,26 +4910,21 @@ export class DocumentRepository {
       } else {
         // Each language's name as it is now, but for those the scope restores.
         if (head) await repo.#copyCultureVariations(head.id, eventId)
-        for (const languageId of plan.names) {
-          const was = await tx.q
-            .selectFrom('content_version_culture_variation')
-            .select('name')
-            .where('version_id', '=', targetId)
-            .where('language_id', '=', languageId)
-            .executeTakeFirst()
-          await tx.q
-            .updateTable('content_version_culture_variation')
-            .set({ name: String(was?.name ?? '') })
-            .where('version_id', '=', eventId)
-            .where('language_id', '=', languageId)
-            .execute()
-          await tx.q
-            .updateTable('document_culture_variation')
-            .set({ name: was?.name ?? null, edited: tx.dialect.boolValue(true) as boolean })
-            .where('node_id', '=', node.id)
-            .where('language_id', '=', languageId)
-            .execute()
-        }
+      }
+      for (const languageId of plan.names) {
+        const was = plan.thenNames.get(languageId) ?? null
+        await tx.q
+          .updateTable('content_version_culture_variation')
+          .set({ name: was ?? '' })
+          .where('version_id', '=', eventId)
+          .where('language_id', '=', languageId)
+          .execute()
+        await tx.q
+          .updateTable('document_culture_variation')
+          .set({ name: was, edited: tx.dialect.boolValue(true) as boolean })
+          .where('node_id', '=', node.id)
+          .where('language_id', '=', languageId)
+          .execute()
       }
       // Story 592: the languages it brought back, which its values alone may not say.
       for (const languageId of plan.touched)
@@ -4948,6 +4965,7 @@ export class DocumentRepository {
       target: readonly ValueRow[]
       current: readonly ValueRow[]
       names: ReadonlySet<number>
+      thenNames: ReadonlyMap<number, string | null>
       dropped: ReadonlySet<number>
       invariantName: boolean
       thenName: string
@@ -4971,15 +4989,7 @@ export class DocumentRepository {
       .where('version_id', '=', head?.id ?? -1)
       .execute())
       names.set(Number(row.language_id), String(row.name ?? ''))
-    for (const languageId of plan.names) {
-      const was = await this.#db.q
-        .selectFrom('content_version_culture_variation')
-        .select('name')
-        .where('version_id', '=', target.id)
-        .where('language_id', '=', languageId)
-        .executeTakeFirst()
-      names.set(languageId, String(was?.name ?? ''))
-    }
+    for (const languageId of plan.names) names.set(languageId, plan.thenNames.get(languageId) ?? '')
     for (const languageId of plan.dropped) names.set(languageId, '')
     const languages = await this.#languages()
     await this.#writeWorkspaceCultures(
@@ -8437,37 +8447,95 @@ export class DocumentRepository {
   }
 
   /**
-   * Whether a page has a draft in a language of Main's. One taken down is marked `edited` by that
-   * alone, so it is held against what it last published.
+   * Whether a page has a draft in a language of Main's, and whether that language is only behind.
+   * One taken down is marked `edited` by that alone, and one live by a shared value published in
+   * another, so each is held against what is live.
    */
-  async #draftIn(
+  async #pendingIn(
     nodeId: number,
     row: Pick<
       Selectable<CoreTables['document_culture_variation']>,
       'language_id' | 'name' | 'published' | 'edited' | 'published_event_id' | 'published_name'
     >,
-  ): Promise<boolean> {
-    if (fromDbBool(row.published) || row.published_event_id === null) return fromDbBool(row.edited)
-    if ((row.name ?? '') !== (row.published_name ?? '')) return true
+  ): Promise<{ sharedEdited: boolean; behind: boolean }> {
+    const live = fromDbBool(row.published)
+    if (row.published_event_id === null || (live && !fromDbBool(row.edited)))
+      return { sharedEdited: fromDbBool(row.edited), behind: false }
     const own = Number(row.published_event_id)
     const shared = Math.max(own, (await this.#publishedEventId(nodeId)) ?? 0)
-    const newest = await this.#read('id', 'newest-values', nodeId, async (ids) =>
-      grouped(
-        await this.#db.q
-          .selectFrom('property_value')
-          .select((eb) => ['node_id', 'language_id', eb.fn.max('event_id').as('event_id')])
-          .where('node_id', 'in', ids)
-          .where('workspace_id', 'is', null)
-          .groupBy(['node_id', 'language_id'])
-          .execute(),
-        (value) => Number(value.node_id),
-      ),
-    )
-    return (newest ?? []).some((value) =>
-      value.language_id === null
-        ? Number(value.event_id) > shared
-        : Number(value.language_id) === Number(row.language_id) && Number(value.event_id) > own,
-    )
+    const newest =
+      (await this.#read('id', 'newest-values', nodeId, async (ids) =>
+        grouped(
+          await this.#db.q
+            .selectFrom('property_value')
+            .select((eb) => ['node_id', 'language_id', eb.fn.max('event_id').as('event_id')])
+            .where('node_id', 'in', ids)
+            .where('workspace_id', 'is', null)
+            .groupBy(['node_id', 'language_id'])
+            .execute(),
+          (value) => Number(value.node_id),
+        ),
+      )) ?? []
+    const newer = (languageId: number | null, event: number) =>
+      newest.some(
+        (value) =>
+          (value.language_id === null ? null : Number(value.language_id)) === languageId &&
+          Number(value.event_id) > event,
+      )
+    return {
+      sharedEdited:
+        (row.name ?? '') !== (row.published_name ?? '') ||
+        newer(null, shared) ||
+        newer(Number(row.language_id), own),
+      behind: live && newer(null, own),
+    }
+  }
+
+  /** The name each of these languages had in Main before a version that does not name it. */
+  async #namesBefore(
+    nodeId: number,
+    eventId: number,
+    languageIds: readonly number[],
+  ): Promise<Map<number, string>> {
+    const names = new Map<number, string>()
+    if (languageIds.length === 0) return names
+    const rows = await this.#db.q
+      .selectFrom('content_version_culture_variation as named')
+      .innerJoin('content_version as v', 'v.id', 'named.version_id')
+      .select(['named.language_id', 'named.name'])
+      .where('v.node_id', '=', nodeId)
+      .where('v.workspace_id', 'is', null)
+      .where('v.id', '<', eventId)
+      .where('named.language_id', 'in', [...languageIds])
+      .orderBy('v.id', 'desc')
+      .execute()
+    for (const row of rows) {
+      const id = Number(row.language_id)
+      if (!names.has(id)) names.set(id, String(row.name ?? ''))
+    }
+    return names
+  }
+
+  /**
+   * Each language's name at a version. One of Main's saved in some languages by an earlier
+   * release names those alone, and the others had the name they had before it (story 899).
+   */
+  async #namesAtVersion(nodeId: number, eventId: number): Promise<Map<number, string | null>> {
+    const rows = await this.#db.q
+      .selectFrom('content_version_culture_variation as named')
+      .innerJoin('content_version as v', 'v.id', 'named.version_id')
+      .select(['named.language_id', 'named.name', 'v.workspace_id'])
+      .where('named.version_id', '=', eventId)
+      .execute()
+    const names = new Map(rows.map((r) => [Number(r.language_id), r.name as string | null]))
+    // Media is in a language by its name there, and a version naming none was the same in each.
+    if (this.kind === 'media' || rows.length === 0 || rows.some((r) => r.workspace_id !== null))
+      return names
+    const unnamed = (await this.#cultureRows(nodeId))
+      .map((row) => Number(row.language_id))
+      .filter((id) => !names.has(id))
+    for (const [id, name] of await this.#namesBefore(nodeId, eventId, unnamed)) names.set(id, name)
+    return names
   }
 
   /** A draft that changed, or what it is compared with: `edited` is worked out, now or with the others. */
@@ -8644,7 +8712,13 @@ export class DocumentRepository {
       return
     }
     const names = await this.#namesByLanguage(cultured)
-    await this.#writeVersionNames(eventId, names)
+    // Story 899: a language the save leaves out keeps its name, so its version has it too.
+    const kept = (await this.#pageLanguages(nodeId)).flatMap((row) =>
+      row.name === null || names.has(row.language_id)
+        ? []
+        : [[row.language_id, row.name] as [number, string]],
+    )
+    await this.#writeVersionNames(eventId, new Map([...names, ...kept]))
     if (this.#held) {
       await this.#holdLanguageNames(nodeId, names)
       return

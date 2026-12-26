@@ -190,13 +190,15 @@ function liveness(
   const pages = page.kind === 'document' || page.kind === 'element'
   const whole = pages && !options.asPublished && !options.going
   const taken = new Set(take.map((f) => f.field))
+  // Story 899: a language of Main's published before a shared value that is live in another.
+  const behind = [...page.cultures, ...(page.liveElsewhere ?? [])].some((c) => c.behind)
   const changed = page.fields.filter(
     (f) =>
       f.field !== '@access' &&
       (taken.has(f.field) ||
         asked.has(f.field) ||
         // Main holds the same change unpublished: the workspace's makes it live.
-        (page.published.sharedEdited &&
+        ((page.published.sharedEdited || (behind && cultureOf(f) === null)) &&
           !sameValue(f.mine ?? null, f.base ?? null) &&
           sameValue(f.mine ?? null, f.theirs ?? null))),
   )
@@ -255,6 +257,8 @@ function liveness(
       else stays.push(c.iso)
     }
   }
+  if (whole && everywhere)
+    for (const { iso } of page.liveElsewhere ?? []) (waits(iso) ? later : on).push(iso)
   const some = (cultures: string[]) => (cultures.length > 0 ? { cultures } : null)
   return { publish: some(on), unpublish: some(off), stays: some(stays), later: some(later) }
 }
@@ -295,7 +299,7 @@ function planPending(
 const draftPublished = (page: WorkspacePageMerge, cultures: readonly string[] | null) =>
   cultures === null || page.cultures.length === 0
     ? page.published.sharedEdited
-    : page.cultures.some(
+    : [...page.cultures, ...(page.liveElsewhere ?? [])].some(
         (c) =>
           (c.sharedEdited ?? page.published.sharedEdited) &&
           cultures.some((iso) => iso.toLowerCase() === c.iso.toLowerCase()),

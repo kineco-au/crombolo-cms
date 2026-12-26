@@ -40,6 +40,8 @@ const VIEW = `export default function Landing({ model }) {
 
 interface Words {
   names: Record<string, string>
+  /** The languages its title is sent in, where not those it is named in: one left out is cleared. */
+  titles?: string[]
   banner?: string
   strap?: string
 }
@@ -76,10 +78,10 @@ async function landing(kind: Kind = 'document') {
   const typeKey = (
     await new ContentTypeRepository(s.db).byAlias(kind === 'document' ? 'landing' : 'promo')
   )?.key as string
-  const model = ({ names, banner = 'Old', strap = 'Strap' }: Words) => ({
+  const model = ({ names, titles, banner = 'Old', strap = 'Strap' }: Words) => ({
     template: null,
     values: [
-      ...Object.keys(names).map((culture) => ({
+      ...(titles ?? Object.keys(names)).map((culture) => ({
         alias: 'title',
         culture,
         segment: null,
@@ -186,9 +188,9 @@ const BOTH = { [EN]: 'Home', [NL]: 'Thuis' }
 const LIVE = { [EN]: ['Home', 'Published'], [NL]: ['Thuis', 'Published'] }
 
 /** The item as 0.115.0 left it: the new banner live in English alone, and no version since that names it in Dutch. */
-async function leftPending(s: Landing, words: Partial<Words> = {}) {
+async function leftPending(s: Landing) {
   await s.addDutch()
-  await s.save({ names: { [EN]: 'Home' }, banner: 'New', ...words })
+  await s.save({ names: { [EN]: 'Home' }, titles: [EN, NL], banner: 'New' })
   await s.publish([EN])
   const node = await new DocumentRepository(s.db).ofKind(s.kind).nodes.byKey(s.key)
   const versions = await s.db.q
@@ -199,7 +201,11 @@ async function leftPending(s: Landing, words: Partial<Words> = {}) {
     .orderBy('id', 'desc')
     .limit(2)
     .execute()
-  const dutch = (await new LanguageRepository(s.db).all()).find((l) => l.isoCode === NL)
+  const dutch = await s.db.q
+    .selectFrom('language')
+    .select('id')
+    .where('iso_code', '=', NL)
+    .executeTakeFirstOrThrow()
   await s.db.q
     .deleteFrom('content_version_culture_variation')
     .where(
@@ -207,7 +213,7 @@ async function leftPending(s: Landing, words: Partial<Words> = {}) {
       'in',
       versions.map((v) => Number(v.id)),
     )
-    .where('language_id', '=', dutch?.id as number)
+    .where('language_id', '=', Number(dutch.id))
     .execute()
   expect((await s.states())[NL]).toEqual(['Thuis', 'PublishedPendingChanges'])
 }
@@ -248,9 +254,11 @@ for (const kind of ['document', 'element'] as const)
       const { changeId } = await s.go(await s.beforeDutch())
       await s.ok(await s.call(s.admin, 'POST', `${API}/changes/${changeId}/revert`, {}))
       expect(await s.states()).toEqual(LIVE)
-      const served = (await new DocumentRepository(s.db).ofKind(s.kind).loadPublished()).find(
-        (p) => p.key === s.key,
-      )
+      const served = (
+        await new DocumentRepository(s.db, { nodeState: s.admin.server.schema.nodeState })
+          .ofKind(s.kind)
+          .loadPublished()
+      ).find((p) => p.key === s.key)
       expect(served?.values.filter((v) => v.alias === 'banner').map((v) => v.value)).toEqual([
         'Old',
       ])
@@ -273,10 +281,10 @@ for (const kind of ['document', 'element'] as const)
   })
 
 describe(`names and drafts in a language left behind (${dialectUnderTest}, story 899)`, () => {
-  test('renamed alone, the name goes live with the banner Dutch was missing', async () => {
+  test('renamed alone, the name goes live beside the banner visitors already had', async () => {
     const s = await landing()
     await leftPending(s)
-    expect(await s.visit(NL)).toEqual(['Thuis', `Title ${NL}`, 'Old'])
+    expect(await s.visit(NL)).toEqual(['Thuis', `Title ${NL}`, 'New'])
     const workspace = await s.opened('Rename')
     await s.save({ names: { ...BOTH, [NL]: 'Welkom' }, banner: 'New' }, workspace)
     expect(await s.planOf(workspace)).toMatchObject({ findings: [], conflicts: [] })
@@ -289,7 +297,7 @@ describe(`names and drafts in a language left behind (${dialectUnderTest}, story
     await leftPending(s)
     const workspace = await s.opened('Rename')
     await s.save({ names: { ...BOTH, [NL]: 'Welkom' }, banner: 'New' }, workspace)
-    await s.save({ names: { [EN]: 'Start' }, banner: 'New' })
+    await s.save({ names: { [EN]: 'Start' }, titles: [EN, NL], banner: 'New' })
     await s.publish([EN])
     expect((await s.planOf(workspace)).conflicts).toEqual([])
     await s.go(workspace)
@@ -322,7 +330,7 @@ describe(`names and drafts in a language left behind (${dialectUnderTest}, story
   test('the banner Main has already, set in a workspace too, goes live in the language behind', async () => {
     const s = await landing()
     const workspace = await s.beforeDutch()
-    await s.save({ names: { [EN]: 'Home' }, banner: 'New' })
+    await s.save({ names: { [EN]: 'Home' }, titles: [EN, NL], banner: 'New' })
     await s.publish([EN])
     expect((await s.states())[NL]).toEqual(['Thuis', 'PublishedPendingChanges'])
     await s.go(workspace)
