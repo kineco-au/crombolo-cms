@@ -55,7 +55,8 @@ All of it, 1.0 included, is grouped here by what it is for:
   server bundles (`188`).
 - **Extensions:** reviewed publishers (`061`), a typed SDK (`315`), and an extension
   intercepting the paths it names (`331`).
-- **Environments:** cloning an environment, anonymised (`100`).
+- **People and environments:** the gaps in people and access from the command line (`166`); cloning an
+  environment, anonymised (`100`).
 - **Smaller:** form entries deleted on a schedule (`092`); problem details as Umbraco
   gives them (`084`); redirects as data (`154`); a big site's content checked by the
   compiler (`512`).
