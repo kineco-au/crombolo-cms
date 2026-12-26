@@ -30,6 +30,8 @@ export interface ShownWorkspaceRequest {
     state: string
     stages: Array<{ alias: string; name: string; state: string; approvals: number; needed: number }>
     waitingOn: string[]
+    /** The stages your approval would be taken at. */
+    can?: { approve: string[] }
   }>
 }
 
@@ -298,7 +300,7 @@ export function requestInFullLines(request: ShownRequestInFull): string[] {
     ...request.groups.flatMap((group) => {
       const part = parts.get(group.key)
       return [
-        `${part ? workflowLine(part) : `    ${group.workflow.name}`}${group.mine ? '  Yours to decide' : ''}`,
+        `${part ? workflowLine(part) : `    ${group.workflow.name}`}${(part?.can?.approve ?? []).length > 0 ? '  Yours to decide' : ''}`,
         ...group.items.map(itemLine),
       ]
     }),

@@ -107,6 +107,7 @@ describe('a workspace sent for approval from the command line (story 664)', () =
         'Leaflets',
         'Openings',
         'Fees',
+        'Walks',
         'Charter',
       ]) {
         const type = (await types.byAlias(name === 'Charter' ? 'charter' : 'policy'))?.key
@@ -140,6 +141,7 @@ describe('a workspace sent for approval from the command line (story 664)', () =
         })
       for (const group of ['editor', 'legal', 'signers', 'nothing'])
         await signInAsGroup(h, group, `${group}@example.com`)
+      await signInAsGroup(h, 'legal', 'counsel@example.com')
     } finally {
       await h.db.close()
     }
@@ -298,6 +300,20 @@ describe('a workspace sent for approval from the command line (story 664)', () =
     expect(words.out).toContain('Publishing "Refunds" also publishes changes')
     // Nothing was sent: it is sent now.
     expect(send('Rehearsal').code).toBe(0)
+  }, 120_000)
+
+  test('is not said to be its sender’s to decide, though they are in the group (story 876)', async () => {
+    await as('legal@example.com')
+    changed('Own', 'Walks')
+    expect(send('Own').code).toBe(0)
+    const shown = run('approvals', 'show', 'Own')
+    expect(shown.code, shown.err).toBe(0)
+    expect(shown.out).toContain('Policy sign-off › Legal (0/1)  waiting')
+    expect(shown.out).not.toContain('Yours to decide')
+    const refused = run('approvals', 'approve', 'Own')
+    expect(refused.code).toBe(ERROR_KINDS.refused.exitCode)
+    expect(refused.err).toContain('no stage waiting for your decision')
+    expect(run('workspace', 'withdraw', 'Own').code).toBe(0)
   }, 120_000)
 
   test('shown with its items and marked; a rejection refuses approval (story 666)', async () => {

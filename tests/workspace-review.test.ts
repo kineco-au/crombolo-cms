@@ -118,6 +118,23 @@ describe('story 666: a workspace’s request in the Inbox', () => {
     expect(stateTag({ ...listed, state: 'sent-back' })).toEqual(['danger', 'Sent back'])
   })
 
+  test('is yours to decide only where your approval would be taken (story 876)', () => {
+    const tags = (request: ReturnType<typeof full>) =>
+      reviewModel(request, now, 'UTC').cards.map((c) => [c.mine, c.tag.says])
+    expect(tags(full())).toEqual([
+      [true, REVIEW_WORDS.yours],
+      [false, 'Waiting'],
+    ])
+    // Whoever sent it may send it back, and not approve it.
+    const sender = full()
+    sender.workflows = sender.workflows.map((w) => ({ ...w, can: { ...w.can, approve: [] } }))
+    expect(tags(sender)).toEqual([
+      [false, 'Waiting'],
+      [false, 'Waiting'],
+    ])
+    expect(reviewModel(sender, now, 'UTC')).toMatchObject({ mayApprove: false, maySendBack: true })
+  })
+
   test('what happens to each item, in the board’s words, here and from the command line', () => {
     for (const words of [doingOf, doesWords]) {
       expect(words(['change', 'publish'])).toBe('Edited')

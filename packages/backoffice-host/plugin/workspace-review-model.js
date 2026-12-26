@@ -75,7 +75,8 @@ export function reviewModel(full, now = new Date(), timeZone = undefined) {
   const parts = new Map((full.workflows ?? []).map((w) => [w.key, w]))
   const cards = (full.workflows ?? []).map((part) => {
     const row = partRow(part, now, timeZone)
-    const mine = groups.find((g) => g.key === part.key)?.mine === true
+    // Story 876: whoever sent it may mark it and send it back, but not always approve it.
+    const mine = (part.can?.approve ?? []).length > 0
     return {
       key: part.key,
       name: row.name,
