@@ -109,7 +109,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 |---|---|---|---|---|---|
 | `590` | SAML sign-in and SCIM provisioning | could | L | ready | 031 |
 | `754` | An action signs a member in | should | M | ready | 733 |
-| `914` | An access rule names only groups and members that exist (0.116.0) | must | S | backlog | 906 |
+| `914` | An access rule names only groups and members that exist (0.116.0) | must | S | ready | 906 |
 
 ### Epic E — Cross-cutting
 
@@ -142,6 +142,7 @@ requests, only server-side and build-time front ends can call it.
 | `188` | File storage for server bundles | should | M | ready | 063, 246 |
 | `586` | An assistant for editors, as an extension | could | L | ready | 178, 179 |
 | `828` | A host says a line about each extension | could | M | abandoned | dropped: the host shows it in a list of its own |
+| `916` | An extension reaches the Library | could | M | ready | 906 |
 
 ### Epic H — Importing a site
 
@@ -317,7 +318,6 @@ it.
 | `885` | Slack tells of pages, form entries and problems (0.117.0) | should | M | backlog | 880, 883, 884 |
 | `896` | Two workspaces can each add a language | should | M | ready | 888 |
 | `898` | Pages are written in a language before it is published | should | L | backlog | 888, 896, 897 |
-| `906` | Every change has a place that takes it (0.116.0) | must | M | in progress | 703, 684 |
 | `907` | Answering one conflict settles no other (0.116.0) | must | S | ready | 902 |
 | `909` | A value for a field Main removed is asked about in every order (0.116.0) | must | S | ready | 892 |
 | `910` | Synonyms are written for a language the workspace adds (0.116.0) | should | S | ready | 892 |
@@ -353,7 +353,7 @@ locked where the code is locked. The stories record decisions to settle before e
 | `512` | A big site's content checked by the compiler | could | M | backlog | 504, 373 |
 | `903` | A type or data type that is deleted is gone from every list (0.116.0) | must | M | in progress | 892 |
 | `904` | A block type composed of another stops no workspace (0.116.0) | must | S | ready | 892 |
-| `912` | A type that allows itself keeps that when it is made (0.116.0) | should | S | backlog | 906 |
+| `912` | A type that allows itself keeps that when it is made (0.116.0) | should | S | ready | 906 |
 
 ### Epic U — The Components tab
 

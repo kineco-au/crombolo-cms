@@ -797,6 +797,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `891` | A picture added in a workspace can be moved and deleted there (0.116.0) | should | S | done | 890 |
 | `901` | A definition is saved while another workspace is published (0.116.0) | must | S | done | 376 |
 | `895` | Undoing one dictionary change takes no other away (0.116.0) | must | M | done | 864 |
+| `906` | Every change has a place that takes it (0.116.0) | must | M | done | 703, 684 |
 
 
 ### Epic T — Types and templates
