@@ -6562,16 +6562,15 @@ export async function createServer(
       if (own) {
         const [, of, key, part] = own as unknown as [string, SourceKind | undefined, string, string]
         if (of === 'member' ? !members : !code) return new Response('Forbidden', { status: 403 })
-        const scope = await workspaceScope(request, principal, { operationId: 'CromboloTypeFiles' })
-        if (scope instanceof Response) return scope
         const codeHere = code && !contentFilesLocked(config)
-        const options: TypeFilesOptions = {
+        const optionsIn = (at: SchemaFiles, workspace?: WorkspaceScope): TypeFilesOptions => ({
           db,
-          schemaDir: config.schemaDir,
-          componentsDir: config.componentsDir,
+          workspace,
+          schemaDir: at.schemaDir,
+          componentsDir: at.componentsDir ?? config.componentsDir,
           templates: createTypeTemplateFiles({
-            schemaDir: config.schemaDir,
-            componentsDir: config.componentsDir,
+            schemaDir: at.schemaDir,
+            componentsDir: at.componentsDir ?? config.componentsDir,
             components: managementDeps.components as FileSystemPort,
             onChange: onViewsChange,
             readOnly: contentFilesLocked(config),
@@ -6602,10 +6601,10 @@ export async function createServer(
             }
           },
           by: principal.id,
-        }
+        })
         const body = async () =>
           ((await request.json().catch(() => ({}))) as { content?: unknown }).content
-        const answer = async (): Promise<Response> => {
+        const answer = async (options: TypeFilesOptions): Promise<Response> => {
           const result = of
             ? part === 'files' && request.method === 'GET'
               ? await readSource(options, of, key)
@@ -6641,7 +6640,7 @@ export async function createServer(
             )
           return Response.json(result, { headers: { 'cache-control': 'no-store' } })
         }
-        return scope ? scope.run(answer) : answer()
+        return inOwnCopy((at, workspace) => answer(optionsIn(at, workspace)))
       }
       if (action === 'tree-folders' || action === 'tree-move') {
         const body = (await request.json().catch(() => ({}))) as Record<string, unknown>

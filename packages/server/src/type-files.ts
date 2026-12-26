@@ -12,6 +12,7 @@ import {
   type Db,
   DocumentRepository,
   NodeRepository,
+  type WorkspaceScope,
 } from '@crombolo/data'
 import {
   isDefinitionFile,
@@ -40,6 +41,8 @@ export interface TypeFilesOptions {
   readOnlyBecause?: 'locked' | 'site' | 'code' | null
   /** In a workspace a file's source is read-only; its type is changed in Design (story 505). */
   inWorkspace: boolean
+  /** The workspace whose types these are, with the folders above its own copy of the files. */
+  workspace?: WorkspaceScope | undefined
   /** Applies the files to the database; a refusal is answered with what stopped it. */
   apply: () => Promise<{ applied: boolean; reason?: string; problems: SchemaProblem[] }>
   by?: string
@@ -78,8 +81,9 @@ async function definedAs(
   of: SourceKind | 'document',
   key: string,
 ): Promise<{ alias: string; name: string; fileKey: string } | undefined> {
+  const { db, workspace } = options
   if (of === 'data') {
-    const dataType = await new DataTypeRepository(options.db).byKey(key)
+    const dataType = await new DataTypeRepository(db, { workspace }).byKey(key)
     return dataType?.alias
       ? { alias: dataType.alias, name: dataType.name, fileKey: `data-type:${dataType.alias}` }
       : undefined
@@ -87,7 +91,7 @@ async function definedAs(
   const type =
     of === 'document'
       ? await typeOf(options, key)
-      : await new ContentTypeRepository(options.db, { kind: of }).byKey(key)
+      : await new ContentTypeRepository(db, { kind: of, workspace }).byKey(key)
   return type
     ? { alias: type.alias, name: type.name, fileKey: typeFileKey(of, type.alias) }
     : undefined
@@ -144,7 +148,7 @@ function shownPath(options: TypeFilesOptions, file: string): string {
 }
 
 async function typeOf(options: TypeFilesOptions, key: string) {
-  return new ContentTypeRepository(options.db).byKey(key)
+  return new ContentTypeRepository(options.db, { workspace: options.workspace }).byKey(key)
 }
 
 /** The kind a type is listed under: its definition's call's, else its use's. */
@@ -190,13 +194,13 @@ export interface TypeProperty {
 const RECENT_PAGES = 5
 
 async function propertiesOf(
-  db: Db,
+  { db, workspace }: TypeFilesOptions,
   type: {
     properties: { alias: string; name: string; dataTypeKey: string }[]
     compositions: { contentTypeKey: string }[]
   },
 ): Promise<TypeProperty[]> {
-  const types = new ContentTypeRepository(db)
+  const types = new ContentTypeRepository(db, { workspace })
   const seen = new Set<string>()
   const found: { alias: string; name: string; dataTypeKey: string }[] = []
   const visit = async (from: typeof type) => {
@@ -211,10 +215,12 @@ async function propertiesOf(
     }
   }
   await visit(type)
+  const used = [...new Set(found.map((p) => p.dataTypeKey))]
   const dataTypes = new Map(
-    (await new DataTypeRepository(db).byKeys([...new Set(found.map((p) => p.dataTypeKey))])).map(
-      (dataType) => [dataType.key, dataType.name],
-    ),
+    (await new DataTypeRepository(db, { workspace }).byKeys(used)).map((dataType) => [
+      dataType.key,
+      dataType.name,
+    ]),
   )
   return found.map((property) => ({
     alias: property.alias,
@@ -259,7 +265,7 @@ export async function readTypeFiles(
       ? {}
       : { template, templatePath: `components${options.templates.pathOf(type)}` }),
     ...sourceOf(options, file),
-    properties: await propertiesOf(options.db, type),
+    properties: await propertiesOf(options, type),
     ...(kind === 'pages' ? { pages: await recentPages(options.db, key) } : {}),
     editable: {
       template: options.may.template && drawn,

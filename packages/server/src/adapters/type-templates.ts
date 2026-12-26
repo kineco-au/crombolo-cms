@@ -15,7 +15,7 @@ import {
   type TreeItem,
   typeTemplateKey,
 } from '@crombolo/core'
-import { ContentTypeRepository, type Db } from '@crombolo/data'
+import { ContentTypeRepository, type Db, type WorkspaceScope } from '@crombolo/data'
 import { templatesIn } from '@crombolo/render'
 import {
   blockScaffold,
@@ -114,11 +114,21 @@ export function createTypeTemplateFiles(options: TypeTemplateFilesOptions): Type
   }
 }
 
-export function createTypeTemplatePort(db: Db, files: TypeTemplateFiles): TemplatePort {
-  const types = async () =>
-    (await new ContentTypeRepository(db).all()).filter((type) => !type.isElement)
+export function createTypeTemplatePort(
+  db: Db,
+  site: TypeTemplateFiles,
+  /** Where the request names a workspace: `use` run on its own files; in Main, on the site's. */
+  inPlace: <T>(
+    use: (files: TypeTemplateFiles, workspace?: WorkspaceScope) => Promise<T>,
+  ) => Promise<T> = (use) => use(site),
+): TemplatePort {
+  const typesOf = async (workspace?: WorkspaceScope) =>
+    (await new ContentTypeRepository(db, { workspace }).all()).filter((type) => !type.isElement)
 
-  const modelOf = async (type: ContentTypeAggregate): Promise<ComponentModel | undefined> => {
+  const modelOf = async (
+    files: TypeTemplateFiles,
+    type: ContentTypeAggregate,
+  ): Promise<ComponentModel | undefined> => {
     const content = await files.read(type)
     return content === undefined
       ? undefined
@@ -130,16 +140,17 @@ export function createTypeTemplatePort(db: Db, files: TypeTemplateFiles): Templa
           masterKey: null,
         }
   }
-  const all = async (): Promise<ComponentModel[]> => {
-    const found: ComponentModel[] = []
-    for (const type of await types()) {
-      const model = await modelOf(type)
-      if (model) found.push(model)
-    }
-    return found.sort((a, b) => a.name.localeCompare(b.name))
-  }
-  const typeOf = async (key: string) =>
-    (await types()).find((type) => typeTemplateKey(type.key) === key.toLowerCase())
+  const all = () =>
+    inPlace(async (files, workspace) => {
+      const found: ComponentModel[] = []
+      for (const type of await typesOf(workspace)) {
+        const model = await modelOf(files, type)
+        if (model) found.push(model)
+      }
+      return found.sort((a, b) => a.name.localeCompare(b.name))
+    })
+  const keyed = (types: readonly ContentTypeAggregate[], key: string) =>
+    types.find((type) => typeTemplateKey(type.key) === key.toLowerCase())
   const toItem = (model: ComponentModel): TreeItem => ({
     key: model.key,
     name: model.name,
@@ -154,34 +165,37 @@ export function createTypeTemplatePort(db: Db, files: TypeTemplateFiles): Templa
   })
 
   return {
-    readOnly: files.readOnly,
-    async byKey(key) {
-      const type = await typeOf(key)
-      return type ? modelOf(type) : undefined
-    },
-    async save(model: ComponentModel, principal: Principal) {
-      // An existing one is found by its key; a new one names its page type by alias.
-      const type =
-        (await typeOf(model.key)) ??
-        (await types()).find((candidate) => candidate.alias === model.alias)
-      if (!type)
-        return {
-          refused: `There is no page type "${model.alias}". A template draws the page type of its name.`,
-        }
-      const content = fromBackofficeTemplate(
-        model.content ?? files.scaffold(type),
-        type.name,
-        type.alias,
-      )
-      const written = await files.write(type, content, principal.id)
-      if (!written.ok) return { refused: written.detail ?? 'The template could not be written.' }
-      return { key: typeTemplateKey(type.key), name: type.name, alias: type.alias, content }
-    },
-    async remove(key, principal) {
-      const type = await typeOf(key)
-      if (!type || (await files.read(type)) === undefined) return false
-      return (await files.remove(type, principal.id)).ok
-    },
+    readOnly: site.readOnly,
+    byKey: (key) =>
+      inPlace(async (files, workspace) => {
+        const type = keyed(await typesOf(workspace), key)
+        return type ? modelOf(files, type) : undefined
+      }),
+    save: (model: ComponentModel, principal: Principal) =>
+      inPlace(async (files, workspace) => {
+        const types = await typesOf(workspace)
+        // An existing one is found by its key; a new one names its page type by alias.
+        const type =
+          keyed(types, model.key) ?? types.find((candidate) => candidate.alias === model.alias)
+        if (!type)
+          return {
+            refused: `There is no page type "${model.alias}". A template draws the page type of its name.`,
+          }
+        const content = fromBackofficeTemplate(
+          model.content ?? files.scaffold(type),
+          type.name,
+          type.alias,
+        )
+        const written = await files.write(type, content, principal.id)
+        if (!written.ok) return { refused: written.detail ?? 'The template could not be written.' }
+        return { key: typeTemplateKey(type.key), name: type.name, alias: type.alias, content }
+      }),
+    remove: (key, principal) =>
+      inPlace(async (files, workspace) => {
+        const type = keyed(await typesOf(workspace), key)
+        if (!type || (await files.read(type)) === undefined) return false
+        return (await files.remove(type, principal.id)).ok
+      }),
     scaffold: scaffoldTemplate,
 
     async root(paging) {

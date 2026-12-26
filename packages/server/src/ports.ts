@@ -88,6 +88,7 @@ import { createRelationPort } from './adapters/relations.ts'
 import { type RouteTrial, routeFilePort } from './adapters/route-file-port.ts'
 import {
   createSchemaFileWriter,
+  type SchemaFiles,
   type SchemaFileWriter,
   schemaFiles,
 } from './adapters/schema-files.ts'
@@ -144,6 +145,7 @@ import type { SchemaBoot } from './schema.ts'
 import { serviceAccountUses } from './service-accounts.ts'
 import { readSiteSearchesSettings } from './site-searches.ts'
 import { TwoFactorService, USER_TWO_FACTOR_PROVIDER } from './two-factor.ts'
+import { inWorkspaceTypes } from './type-tree.ts'
 import { createWebhookService, type WebhookService } from './webhooks.ts'
 import type { WorkspaceHandover } from './workspace-handover.ts'
 import { createWorkspaceSchema } from './workspace-schema.ts'
@@ -877,13 +879,15 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
     const hasTemplate =
       options.hasTemplate ??
       ((alias: string) => templatesIn(options.config.componentsDir, 'type').has(alias))
-    const typeTemplates = createTypeTemplateFiles({
-      schemaDir: options.config.schemaDir,
-      componentsDir: options.config.componentsDir,
-      components: deps.components as FileSystemPort,
-      onChange: options.onViewsChange,
-      readOnly: contentFilesLocked(options.config),
-    })
+    const templatesFor = (files: Pick<SchemaFiles, 'schemaDir' | 'componentsDir'>) =>
+      createTypeTemplateFiles({
+        schemaDir: files.schemaDir,
+        componentsDir: files.componentsDir ?? options.config.componentsDir,
+        components: deps.components as FileSystemPort,
+        onChange: options.onViewsChange,
+        readOnly: contentFilesLocked(options.config),
+      })
+    const typeTemplates = templatesFor(options.config)
     const typePort = (kind: 'document' | 'media' | 'member', workspace?: Workspace) =>
       createContentTypePort(db, schemaFiles(options.config), {
         nodeState: options.schema?.nodeState,
@@ -898,7 +902,19 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
     deps.dataTypes = inWorkspaces(createDataTypePort(db, schemaFiles(options.config)), (w) =>
       createDataTypePort(db, schemaFiles(options.config), inWorkspace(w)),
     )
-    deps.templates = createTypeTemplatePort(options.db, typeTemplates)
+    deps.templates = createTypeTemplatePort(options.db, typeTemplates, async (use) => {
+      const workspace = currentWorkspace()
+      return workspace
+        ? inWorkspaceTypes(
+            db,
+            workspace,
+            schemaFiles(options.config),
+            options.config.siteDir,
+            (own) => use(templatesFor(own), workspace),
+            async () => {},
+          )
+        : use(typeTemplates)
+    })
     deps.logViewer = createLogViewerPort(options.db, options.config)
     deps.modelsBuilder = createModelsBuilderPort(options.config)
     const ownMembers = createMemberPort(options.db, {
