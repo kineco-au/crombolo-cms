@@ -161,6 +161,7 @@ requests, only server-side and build-time front ends can call it.
 | `331` | An extension intercepts the paths it names | could | L | ready | 311, 327 |
 | `622` | Security tested before 1.0 | must | L | ready | 277, 581, 596, 600, 602, 621, 625, 626, 643 |
 | `893` | What a workspace holds is shown only to who may see it (0.116.0) | must | M | in progress | 890 |
+| `894` | Host names, "Used by" and suggestions keep to what someone may open (0.116.0) | must | M | ready | 863, 890 |
 | `779` | Servers sharing a components cache leave each other's copies alone | should | S | backlog | — |
 | `863` | Finding and showing content keeps to a person's start folders (0.116.0) | should | S | ready | — |
 
@@ -318,6 +319,7 @@ it.
 | `885` | Slack tells of pages, form entries and problems (0.117.0) | should | M | backlog | 880, 883, 884 |
 | `891` | A picture added in a workspace can be moved and deleted there (0.116.0) | should | S | backlog | 890 |
 | `892` | Everything a workspace is meant to do is tried, for every type (0.116.0) | must | L | in progress | 375 |
+| `895` | Undoing one dictionary change takes no other away (0.116.0) | must | M | ready | 864 |
 | `888` | A language a workspace removes is gone once it is published (0.116.0) | should | M | ready | — |
 
 ### Epic T — Types and templates
