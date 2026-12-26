@@ -44,8 +44,15 @@ export async function sitesFor(
   }
 }
 
-const named = (command: CommandClass, id: string | undefined) =>
+export const namedCommand = (command: CommandClass, id: string | undefined) =>
   `\`crombolo ${(id ?? command.id ?? '').replaceAll(':', ' ')}\``
+
+/** Refused for want of a section: said here, and of a hosted site that says the same. */
+export const needsSection = (what: string, sections: readonly AppAlias[]) =>
+  new CliError(
+    'refused',
+    `${what} needs the ${sections.map((section) => SECTIONS[section]).join(' or ')} section, which your groups don't give you.`,
+  )
 
 const SECTIONS: Record<AppAlias, string> = {
   site: 'Site',
@@ -67,7 +74,7 @@ export async function gate(command: BaseCommand, dirs: readonly string[]): Promi
   const declared = command.constructor as CommandClass
   const access = declared.access ?? 'site'
   if (access === 'none') return
-  const what = named(declared, command.id)
+  const what = namedCommand(declared, command.id)
   const token = setting('CROMBOLO_TOKEN')?.trim() || undefined
   for (const dir of dirs) {
     const config = await siteConfigAt(dir)
@@ -118,8 +125,5 @@ function check(declared: CommandClass, what: string, person: Principal): void {
     throw new CliError('refused', `${what} is for administrators.`)
   const sections = declared.section === undefined ? [] : [declared.section].flat()
   if (sections.length > 0 && !sections.some((section) => hasSection(person, section)))
-    throw new CliError(
-      'refused',
-      `${what} needs the ${sections.map((section) => SECTIONS[section]).join(' or ')} section, which your groups don't give you.`,
-    )
+    throw needsSection(what, sections)
 }

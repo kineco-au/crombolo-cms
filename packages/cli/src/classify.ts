@@ -14,6 +14,7 @@ import {
   BackupRefusedError,
   BackupRequiredError,
   CommandError,
+  CommandRefusal,
   PassphraseError,
   PgToolsMissingError,
   setting,
@@ -21,6 +22,7 @@ import {
 import { CliError, ERROR_KINDS, type ErrorKind } from './errors.ts'
 import { RemoteError, TimedOut } from './remote/client.ts'
 import { SCHEDULED_CHANGE, SCHEDULED_HINT } from './support/accept.ts'
+import { cliRefusal } from './support/refusals.ts'
 
 const REMOTE_CODES: Record<string, ErrorKind> = {
   [SCHEDULED_CHANGE]: 'refused',
@@ -79,6 +81,7 @@ function parserMessage(message: string): string {
 
 export function classify(error: unknown): CliError {
   if (error instanceof CliError) return error
+  if (error instanceof CommandRefusal) return cliRefusal(error)
   if (error instanceof TimedOut)
     return new CliError('timeout', error.message, {
       hint: `The job carries on at the remote: \`crombolo remote job ${error.job.id}\` watches it again.`,

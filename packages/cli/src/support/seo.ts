@@ -1,212 +1,158 @@
 /**
- * Search and sharing from the command line (story 360): the site-wide values
- * Settings → Search & sharing keeps, read and saved on this site's database
- * through the functions the screen's routes use.
+ * Search and sharing from the command line (stories 360, 852): the site-wide values
+ * Settings → Search & sharing keeps, read and changed on this folder's site or, with
+ * `--profile`, on a hosted one. Either way `changeSeo` in `@crombolo/server` does it.
  */
-import { ObjectTypes } from '@crombolo/core'
-import {
-  type Db,
-  describeRefFailure,
-  looksLikeKey,
-  resolveNodeRef,
-  SETTINGS_SEO_FILE,
-} from '@crombolo/data'
+import { WITHOUT_APPROVAL_HEADER, WITHOUT_APPROVAL_REASON_HEADER } from '@crombolo/content'
+import { looksLikeKey } from '@crombolo/data'
 import {
   bootstrapDatabase,
-  CARRIED_SEO_FIELDS,
-  type CromboloConfig,
+  changeSeo,
+  hasScopedRules,
   type NotFoundRule,
-  namedPath,
-  readSeoSettings,
-  recordSettingsEdit,
-  type SeoSettings,
-  type SeoSettingsState,
-  type SettingSource,
-  saveSeoSettings,
-  seoFileWith,
-  settingsPlace,
+  SEO_FIELDS,
+  type SeoChanged,
+  type SeoField,
+  type SeoShown,
+  type SeoSourceName,
+  seoFieldNamed,
+  showSeo,
 } from '@crombolo/server'
-import type { OutputField } from '../base.ts'
+import type { BaseCommand, OutputField } from '../base.ts'
 import { CliError } from '../errors.ts'
-import { signedInPerson } from './acting.ts'
+import { hostedOrHere, type ProfileFlagValues } from '../profiles/choose.ts'
+import { commandActor } from './acting.ts'
+import { namedCommand, needsSection } from './gate.ts'
 import { heldIn } from './in-workspace.ts'
-import { type KindFlags, settingWhere } from './kinds.ts'
+import { type KindFlags, settingAsked } from './kinds.ts'
+import { asCliError, hostedRefusal } from './refusals.ts'
 import { siteConfig } from './site.ts'
+import { whereField } from './site-flags.ts'
+import { hostedWorkSite, whereOf } from './work-site.ts'
 
-export type SeoField = keyof SeoSettings
+export { SEO_FIELDS, type SeoField }
 
-export const SEO_FIELDS: readonly SeoField[] = [
-  'indexable',
-  'sitemap',
-  'siteName',
-  'titleSuffix',
-  'defaultImage',
-  'notFoundPage',
-  'holdingPage',
-  'robotsTxt',
-]
-
-export const SOURCE_WORDS: Record<SettingSource, string> = {
-  backoffice: 'Saved here',
+const SOURCE_WORDS: Record<SeoSourceName, string> = {
+  saved: 'Saved here',
   config: "From the site's configuration",
   default: 'Default',
-}
-
-/** Where a value comes from, as JSON names it. */
-export type SourceName = 'saved' | 'config' | 'default'
-const SOURCE_NAMES: Record<SettingSource, SourceName> = {
-  backoffice: 'saved',
-  config: 'config',
-  default: 'default',
 }
 
 export const fieldArgDescription = `one of ${SEO_FIELDS.join(', ')}; any case, or kebab-case`
 
 /** A field as the configuration names it, from any case or kebab-case. */
 export function seoField(name: string): SeoField {
-  const squashed = name.replace(/[-_\s]/g, '').toLowerCase()
-  const field = SEO_FIELDS.find((f) => f.toLowerCase() === squashed)
-  if (!field)
-    throw new CliError('usage', `There is no search and sharing setting called "${name}".`, {
-      hint: `Choose one of ${SEO_FIELDS.join(', ')}.`,
-    })
-  return field
+  try {
+    return seoFieldNamed(name)
+  } catch (error) {
+    throw asCliError(error)
+  }
 }
 
 export interface SeoSite {
-  db: Db
-  config: CromboloConfig
-  settings: SeoSettingsState
+  hosted: boolean
+  /** `riverside › production (main)`, or the workspace there. */
+  where(workspace?: string | null): string
+  show(): Promise<SeoShown>
+  /** Saves a value as it is typed, or with `null` removes the saved one. */
+  change(field: SeoField, value: string | null): Promise<SeoChanged>
 }
 
-/** Runs `work` on this site's database and its settings as they stand. */
-export async function withSeo<T>(work: (site: SeoSite) => Promise<T>): Promise<T> {
+/** Runs `work` on the site chosen: this one, a folder profile's, or a hosted one. */
+export async function withSeo<T>(
+  command: BaseCommand,
+  flags: ProfileFlagValues & KindFlags,
+  work: (site: SeoSite) => Promise<T>,
+): Promise<T> {
+  const hosted = hostedOrHere(flags)
+  if (hosted) return work(await hostedSeo(command, hosted, flags))
   const config = await siteConfig()
   const { db } = await bootstrapDatabase(config)
   try {
-    return await work({ db, config, settings: await readSeoSettings(db, config) })
+    const where = whereOf(config.siteName, config.remote.environment)
+    return await work({
+      hosted: false,
+      where: (workspace) => where(workspace ?? undefined),
+      show: () => showSeo(db, config),
+      change: (field, value) =>
+        changeSeo(db, config, settingAsked(db, config, flags), field, value),
+    })
+  } catch (error) {
+    throw asCliError(error)
   } finally {
     await db.close()
   }
 }
 
-/**
- * Saves changes through the screen's own rules, refusing what it refuses. Story 684: what a
- * change carries goes where `--workspace` says, or to Main as a workflow naming settings lets
- * it; what stays with the site is saved here.
- */
-export async function saveSeo(
-  site: SeoSite,
-  changes: Record<string, unknown>,
-  flags: KindFlags = {},
-) {
-  const carried = Object.keys(changes).some((field) =>
-    (CARRIED_SEO_FIELDS as readonly string[]).includes(field),
-  )
-  if (!carried) return saveHere(site, changes)
-  const { value, workspace } = await settingWhere(
-    site.db,
-    site.config,
-    flags,
-    { key: SETTINGS_SEO_FILE, name: 'SEO' },
-    async () => {
-      const place = settingsPlace(site.db, SETTINGS_SEO_FILE)
-      if (place.workspaceId === undefined) return saveHere(site, changes)
-      const parsed = seoFileWith(await place.read(), changes as Parameters<typeof seoFileWith>[1])
-      const refused = await place.write(parsed, signedInPerson()?.id)
-      if (refused) throw new CliError('usage', refused)
-      return site.settings
-    },
-  )
-  if (workspace) process.stderr.write(`${heldIn(workspace).trim()}\n`)
-  return value
-}
-
-const saveHere = async (site: SeoSite, changes: Record<string, unknown>) => {
-  const saved = await recordSettingsEdit(site.db, SETTINGS_SEO_FILE, undefined, (tx) =>
-    saveSeoSettings(tx, site.config, changes),
-  )
-  if (!saved.ok) throw new CliError('usage', saved.message)
-  site.settings = saved.settings
-  return saved.settings
-}
-
-const ON = new Set(['on', 'yes', 'true'])
-const OFF = new Set(['off', 'no', 'false'])
-
-/** What a field's value from the command line saves, as the screen would save it. */
-export async function seoValue(
-  site: SeoSite,
-  field: SeoField,
-  value: string,
-  warn: (line: string) => void,
-): Promise<unknown> {
-  switch (field) {
-    case 'indexable':
-    case 'sitemap': {
-      const word = value.trim().toLowerCase()
-      if (ON.has(word)) return true
-      if (OFF.has(word)) return false
-      return value
-    }
-    case 'defaultImage':
-      return imageValue(site.db, value, warn)
-    case 'notFoundPage':
-    case 'holdingPage': {
-      const resolved = await resolveNodeRef(site.db, [ObjectTypes.Document], value)
-      if (!resolved.ok) throw new CliError('not_found', describeRefFailure(value, resolved))
-      return [{ document: resolved.node.key }]
-    }
-    default:
-      return value
+async function hostedSeo(
+  command: BaseCommand,
+  chosen: Parameters<typeof hostedWorkSite>[0],
+  flags: ProfileFlagValues & KindFlags,
+): Promise<SeoSite> {
+  const { 'without-approval': withoutApproval, reason, workspace } = flags
+  commandActor({ withoutApproval, ...(reason !== undefined ? { reason } : {}) })
+  const site = await hostedWorkSite(chosen, flags)
+  if (!site.offers('seo-settings'))
+    throw new CliError('refused', 'This site needs a newer crombolo for its search settings.', {
+      hint: `${site.site} has to be upgraded first.`,
+    })
+  const answered = async <A>(response: Response): Promise<A> => {
+    if (response.ok) return (await response.json()) as A
+    const error = await hostedRefusal(response)
+    throw 'problem' in error && (error.problem as { code: string }).code === 'needs-section'
+      ? needsSection(namedCommand(command.constructor as typeof BaseCommand, command.id), [
+          'settings',
+        ])
+      : error
+  }
+  return {
+    hosted: true,
+    where: (workspace) => site.where(workspace ?? undefined),
+    show: async () => answered(await site.call('GET', 'seo-settings')),
+    change: async (field, value) =>
+      answered(
+        await site.call(
+          'PUT',
+          `seo-settings/${field}`,
+          { value, ...(workspace !== undefined ? { workspace } : {}) },
+          {
+            ...(withoutApproval ? { [WITHOUT_APPROVAL_HEADER]: 'true' } : {}),
+            ...(reason !== undefined
+              ? { [WITHOUT_APPROVAL_REASON_HEADER]: encodeURIComponent(reason) }
+              : {}),
+          },
+        ),
+      ),
   }
 }
 
-async function imageValue(db: Db, value: string, warn: (line: string) => void) {
-  const trimmed = value.trim()
-  if (!trimmed || /^https?:\/\//i.test(trimmed)) return trimmed
-  const resolved = await resolveNodeRef(db, [ObjectTypes.Media], trimmed)
-  if (resolved.ok) return resolved.node.key
-  if (trimmed.startsWith('/') && !looksLikeKey(trimmed)) {
-    warn(`No media item is at ${trimmed}, so it is kept as an address.`)
-    return trimmed
-  }
-  throw new CliError('not_found', describeRefFailure(trimmed, resolved), {
-    hint: 'Name a media item by its path or key, or give an address beginning with / or http.',
-  })
+/** What a change says beside its result: what it warns of, and the workspace that holds it. */
+export function sayAside(command: BaseCommand, done: SeoChanged): void {
+  if (done.changed && done.workspace !== null)
+    command.warning(heldIn({ name: done.workspace }).trim())
+  for (const note of done.notes) command.warning(note)
 }
-
-/** Whether any rule chooses a page for one hostname or language only. */
-export const hasScopedRules = (rules: readonly NotFoundRule[]): boolean =>
-  rules.some((rule) => rule.host || rule.culture)
 
 /** The configuration's `pages.notFound`, which wins over the page chosen here. */
-export const NOT_FOUND_CONFIGURED =
+const NOT_FOUND_CONFIGURED =
   "The site's configuration chooses the page for addresses that don't exist, so this one is not used."
-
-async function named(db: Db, key: string, kind: 'content' | 'media', what: string) {
-  const path = await namedPath(db, key, kind)
-  return path === undefined ? `a ${what} that no longer exists (${key})` : `/${path} (${key})`
-}
 
 const text = (value: string) => (value === '' ? '(none)' : JSON.stringify(value))
 
-/** One field's lines: its name, value and where it comes from. */
-export async function fieldLines(site: SeoSite, field: SeoField): Promise<string[]> {
-  const { effective, sources } = site.settings
+/** One field's lines: its name, value and where it comes from. Pure. */
+export function fieldLines(settings: SeoShown, field: SeoField): string[] {
+  const { effective, sources, names } = settings
   const source = `(${SOURCE_WORDS[sources[field]]})`
   const line = (value: string) => `${field.padEnd(14)}${value}  ${source}`
+  const named = (key: string, what: string) =>
+    names[key] === undefined ? `a ${what} that no longer exists (${key})` : `${names[key]} (${key})`
   switch (field) {
     case 'indexable':
     case 'sitemap':
       return [line(effective[field] ? 'on' : 'off')]
     case 'defaultImage': {
       const value = effective.defaultImage
-      return [
-        line(
-          looksLikeKey(value) ? await named(site.db, value, 'media', 'media item') : text(value),
-        ),
-      ]
+      return [line(looksLikeKey(value) ? named(value, 'media item') : text(value))]
     }
     case 'notFoundPage':
     case 'holdingPage': {
@@ -215,17 +161,15 @@ export async function fieldLines(site: SeoSite, field: SeoField): Promise<string
         rules.length === 0
           ? [line('(none)')]
           : rules.length === 1 && !hasScopedRules(rules)
-            ? [line(await named(site.db, (rules[0] as NotFoundRule).document, 'content', 'page'))]
+            ? [line(named((rules[0] as NotFoundRule).document, 'page'))]
             : [
                 line('a page per hostname or language:'),
-                ...(await Promise.all(
-                  rules.map(async (rule) => {
-                    const where = [rule.host, rule.culture].filter(Boolean).join(', ') || 'anywhere'
-                    return `  ${where}: ${await named(site.db, rule.document, 'content', 'page')}`
-                  }),
-                )),
+                ...rules.map((rule) => {
+                  const where = [rule.host, rule.culture].filter(Boolean).join(', ') || 'anywhere'
+                  return `  ${where}: ${named(rule.document, 'page')}`
+                }),
               ]
-      if (field === 'notFoundPage' && site.config.pages?.notFound !== undefined)
+      if (field === 'notFoundPage' && settings.notFoundConfigured)
         lines.push(`  ${NOT_FOUND_CONFIGURED}`)
       return lines
     }
@@ -237,22 +181,13 @@ export async function fieldLines(site: SeoSite, field: SeoField): Promise<string
 }
 
 /** The settings as JSON gives them. */
-export function seoJson(settings: SeoSettingsState) {
-  const saved: Partial<SeoSettings> = {}
-  for (const field of SEO_FIELDS) {
-    const value = settings.overrides[field]
-    if (value !== undefined && value !== null) (saved as Record<string, unknown>)[field] = value
-  }
-  const sources = {} as Record<SeoField, SourceName>
-  for (const field of SEO_FIELDS) sources[field] = SOURCE_NAMES[settings.sources[field]]
-  return { effective: settings.effective, saved, sources }
-}
+export const seoJson = ({ effective, saved, sources }: SeoShown) => ({ effective, saved, sources })
 
 /** One field as JSON gives it after a change. */
-export const fieldJson = (settings: SeoSettingsState, field: SeoField) => ({
+export const fieldJson = (settings: SeoShown, field: SeoField) => ({
   field,
   value: settings.effective[field],
-  source: SOURCE_NAMES[settings.sources[field]],
+  source: settings.sources[field],
 })
 
 const settingFields: OutputField[] = [
@@ -279,6 +214,7 @@ const settingFields: OutputField[] = [
 ]
 
 export const seoOutputFields: readonly OutputField[] = [
+  whereField,
   { name: 'effective', type: 'object', description: 'the values in force', fields: settingFields },
   { name: 'saved', type: 'object', description: 'the values saved on this site, by field' },
   {

@@ -9,7 +9,12 @@ import type { Principal } from '@crombolo/api-management/domain'
 import { AuthService, AuthStore } from '@crombolo/auth'
 import { createServer, principalOf, REMOTE_API_PATH, type ServerHandle } from '@crombolo/server'
 import { CliError } from '../errors.ts'
-import { chooseSite, type ProfileFlagValues, siteFolder } from '../profiles/choose.ts'
+import {
+  chooseSite,
+  type HostedSite,
+  type ProfileFlagValues,
+  siteFolder,
+} from '../profiles/choose.ts'
 import { problemOf } from '../remote/client.ts'
 import { acceptHeaders, SCHEDULED_CHANGE } from './accept.ts'
 import { signedInPerson } from './acting.ts'
@@ -54,7 +59,8 @@ export interface WorkSiteOptions {
 /** Main's key, which the workspace routes answer it by and no workspace has. */
 export const MAIN = 'main'
 
-const whereOf = (site: string, environment: string) => (workspace?: string) =>
+/** Where a command acts, as it says it: this folder's site by its own name. */
+export const whereOf = (site: string, environment: string) => (workspace?: string) =>
   `${site} › ${environment} ${workspace ? `› workspace ${workspace}` : '(main)'}`
 
 /** A route's answer as JSON, or the site's refusal as an error. */
@@ -154,56 +160,62 @@ export async function orCutOff(
   return answered
 }
 
+/** A hosted site's environment, as the person or CI job signed in to it. */
+export async function hostedWorkSite(
+  chosen: HostedSite,
+  flags: ProfileFlagValues,
+): Promise<WorkSite> {
+  const { site, discovery, client, environment } = await connectSite(chosen)
+  const env = needEnvironment(flags.env ?? environment, discovery)
+  const asked = (
+    method: string,
+    path: string,
+    body?: unknown,
+    headers: Record<string, string> = {},
+  ) =>
+    orCutOff(method, path, whereOf(site.name, env)(), sameSite(flags), () =>
+      client.call(`${discovery.api}/environments/${env}/${path}`, {
+        method,
+        headers: {
+          ...(body instanceof Uint8Array ? {} : { 'content-type': 'application/json' }),
+          ...headers,
+        },
+        ...(body === undefined
+          ? {}
+          : {
+              body:
+                body instanceof Uint8Array
+                  ? (body as Uint8Array<ArrayBuffer>)
+                  : JSON.stringify(body),
+            }),
+      }),
+    )
+  const offers = (capability: string) => discovery.capabilities?.includes(capability) ?? false
+  const call = offers(SAYS_PUBLISH) ? asked : throughNamesBefore(asked, site.name)
+  return {
+    kind: 'hosted',
+    site: site.name,
+    environment: env,
+    link: {
+      name: site.answersAs ?? new URL(site.url).host,
+      address: new URL(site.url).origin,
+      environment: env,
+    },
+    where: whereOf(site.name, env),
+    call,
+    json: async (method, path, body) => jsonOf(await call(method, path, body)),
+    offers,
+    close: async () => {},
+  }
+}
+
 /** The site a workspace or change command acts on. */
 export async function workSite(
   flags: ProfileFlagValues,
   options: WorkSiteOptions = {},
 ): Promise<WorkSite> {
   const chosen = chooseSite(flags, { mayDefault: false })
-  if (chosen?.kind === 'hosted') {
-    const { site, discovery, client, environment } = await connectSite(chosen)
-    const env = needEnvironment(flags.env ?? environment, discovery)
-    const asked = (
-      method: string,
-      path: string,
-      body?: unknown,
-      headers: Record<string, string> = {},
-    ) =>
-      orCutOff(method, path, whereOf(site.name, env)(), sameSite(flags), () =>
-        client.call(`${discovery.api}/environments/${env}/${path}`, {
-          method,
-          headers: {
-            ...(body instanceof Uint8Array ? {} : { 'content-type': 'application/json' }),
-            ...headers,
-          },
-          ...(body === undefined
-            ? {}
-            : {
-                body:
-                  body instanceof Uint8Array
-                    ? (body as Uint8Array<ArrayBuffer>)
-                    : JSON.stringify(body),
-              }),
-        }),
-      )
-    const offers = (capability: string) => discovery.capabilities?.includes(capability) ?? false
-    const call = offers(SAYS_PUBLISH) ? asked : throughNamesBefore(asked, site.name)
-    return {
-      kind: 'hosted',
-      site: site.name,
-      environment: env,
-      link: {
-        name: site.answersAs ?? new URL(site.url).host,
-        address: new URL(site.url).origin,
-        environment: env,
-      },
-      where: whereOf(site.name, env),
-      call,
-      json: async (method, path, body) => jsonOf(await call(method, path, body)),
-      offers,
-      close: async () => {},
-    }
-  }
+  if (chosen?.kind === 'hosted') return hostedWorkSite(chosen, flags)
   if (chosen) process.chdir(siteFolder(chosen))
   if (flags.env !== undefined)
     throw new CliError('usage', '--env is for a hosted site.', { hint: 'Name one with --profile.' })

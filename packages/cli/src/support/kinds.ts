@@ -14,7 +14,8 @@ import {
   type KindItem,
   kindCoveredInMain,
   recordKindPassed,
-  runInWorkspace,
+  type SettingAsked,
+  saveSettingAsked,
   siteFilesInTheWay,
   writeFileInWorkspace,
 } from '@crombolo/server'
@@ -22,6 +23,7 @@ import { CliError } from '../errors.ts'
 import { acceptFlag } from './accept.ts'
 import { commandActor } from './acting.ts'
 import {
+  askerHere,
   heldIn,
   reasonFlag,
   refusalWords,
@@ -29,6 +31,7 @@ import {
   workspaceFlag,
   workspaceHere,
 } from './in-workspace.ts'
+import { asCliError } from './refusals.ts'
 
 /** The flags a command changing types and code or settings takes (story 684). */
 export const kindFlags = {
@@ -196,25 +199,23 @@ export async function settingWhere<T>(
   item: { key: string; name: string },
   save: () => Promise<T>,
 ): Promise<{ value: T; workspace?: Workspace }> {
-  const actor = commandActor({
+  try {
+    return await saveSettingAsked(db, config, settingAsked(db, config, flags), item, save)
+  } catch (error) {
+    throw asCliError(error)
+  }
+}
+
+/** A Settings change as whoever is at this command line asks for it. */
+export const settingAsked = (db: Db, config: CromboloConfig, flags: KindFlags): SettingAsked => ({
+  ...(flags.workspace !== undefined ? { workspace: flags.workspace } : {}),
+  asker: askerHere(db, config),
+  actor: commandActor({
     withoutApproval: flags['without-approval'],
     ...(flags.reason !== undefined ? { reason: flags.reason } : {}),
-  })
-  const workspace =
-    flags.workspace === undefined ? undefined : await workspaceHere(db, config, flags.workspace)
-  if (workspace) return { value: await runInWorkspace(workspace, save), workspace }
-  const verdict = mainGated(config)
-    ? await kindCoveredInMain(db, actor, [{ kind: 'settings', ...item, does: 'change' }], {
-        on: config.publishWithoutApproval !== false,
-        workspaceOnly: config.mainWorkspaceOnly === true,
-      })
-    : undefined
-  if (verdict && 'refusal' in verdict)
-    throw new CliError('refused', refusalWords(verdict.refusal), { hint: 'Nothing was changed.' })
-  const value = await save()
-  if (verdict) await recordKindPassed(db, actor, verdict.passed)
-  return { value }
-}
+  }),
+  gated: mainGated(config),
+})
 
 /**
  * Story 684: a change to Main of items of a kind, asked of the workflows naming it: refused,

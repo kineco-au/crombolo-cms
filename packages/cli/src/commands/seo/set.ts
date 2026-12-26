@@ -3,23 +3,22 @@ import { resolve } from 'node:path'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { kindFlags } from '../../support/kinds.ts'
+import { profileFlags } from '../../support/remote.ts'
 import {
   fieldArgDescription,
   fieldJson,
   fieldLines,
-  hasScopedRules,
-  saveSeo,
+  sayAside,
   seoField,
-  seoValue,
   withSeo,
 } from '../../support/seo.ts'
 
 /** One site-wide search and sharing value saved, as the screen saves it (story 360). */
 export default class SeoSet extends BaseCommand {
-  static override summary = 'save a search and sharing value on this site'
+  static override summary = 'save a search and sharing value, here or on another site'
   static override description = [
     'indexable and sitemap take on or off. defaultImage takes a media item by its path or key, or an address beginning with / or http. notFoundPage takes a page by its path or key, used for every hostname and language, and so does holdingPage, the page visitors see while the site is upgraded. robotsTxt takes the rules, or --file to read them from a file.',
-    "The value is saved in this site's database, and a running site uses it within ten seconds. A value every copy of the site should start with belongs in crombolo.config.ts.",
+    "The value is saved in the site's database, and a running site uses it within ten seconds. A value every copy of the site should start with belongs in crombolo.config.ts.",
   ].join('\n\n')
   static override examples = [
     '<%= config.bin %> seo set titleSuffix " | Acme"',
@@ -28,6 +27,7 @@ export default class SeoSet extends BaseCommand {
     '<%= config.bin %> seo set notFoundPage /Home/Not-found',
     '<%= config.bin %> seo set holdingPage /Home/Back-soon',
     '<%= config.bin %> seo set robotsTxt --file robots.txt',
+    '<%= config.bin %> seo set siteName "Acme" --profile production --workspace Rebrand',
   ]
   static override args = {
     field: Args.string({ required: true, description: fieldArgDescription }),
@@ -38,6 +38,7 @@ export default class SeoSet extends BaseCommand {
       summary: 'read the robots file from this file',
       helpValue: '<path>',
     }),
+    ...profileFlags,
     ...kindFlags,
   }
   static override audit = {
@@ -51,7 +52,7 @@ export default class SeoSet extends BaseCommand {
     effects: 'idempotent',
     cardinality: 'single',
     stdoutSchema: {},
-    errors: ['usage', 'not_found', 'refused', 'io', 'unavailable'],
+    errors: ['usage', 'auth', 'not_found', 'refused', 'io', 'unavailable'],
   } as const
 
   async run() {
@@ -69,20 +70,14 @@ export default class SeoSet extends BaseCommand {
         `crombolo seo unset ${field} goes back to the configuration or the default.`,
       )
     this.auditKey = field
-    return withSeo(async (site) => {
-      const rules = field === 'holdingPage' ? 'holdingPage' : 'notFoundPage'
-      const scoped = hasScopedRules(site.settings.effective[rules])
-      const saved = await saveSeo(
-        site,
-        { [field]: await seoValue(site, field, value, this.warning) },
-        flags,
-      )
-      if ((field === 'notFoundPage' || field === 'holdingPage') && scoped)
-        this.warning(
-          'The pages chosen per hostname or language are replaced: this page is now used everywhere.',
-        )
-      for (const line of await fieldLines(site, field)) this.say(line)
-      return fieldJson(saved, field)
+    return withSeo(this, flags, async (site) => {
+      this.auditedElsewhere = site.hosted
+      const done = await site.change(field, value)
+      const where = site.where(done.workspace)
+      this.say(where)
+      for (const line of fieldLines(done.settings, field)) this.say(line)
+      sayAside(this, done)
+      return { where, ...fieldJson(done.settings, field) }
     })
   }
 }

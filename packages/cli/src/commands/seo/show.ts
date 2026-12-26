@@ -1,4 +1,5 @@
 import { BaseCommand } from '../../base.ts'
+import { profileFlags } from '../../support/remote.ts'
 import { fieldLines, SEO_FIELDS, seoJson, seoOutputFields, withSeo } from '../../support/seo.ts'
 
 /** The site-wide search and sharing values, and where each comes from (story 360). */
@@ -6,24 +7,32 @@ export default class SeoShow extends BaseCommand {
   static override summary =
     'the values every page falls back to, the robots file and the not-found page'
   static override description =
-    "Each value is saved here, from the site's configuration, or the default. A value saved here stays with this site's database; the configuration travels with the code."
-  static override examples = ['<%= config.bin %> seo show', '<%= config.bin %> seo show -o json']
+    "Each value is saved on the site, from its configuration, or the default. A value saved here stays with this site's database; the configuration travels with the code."
+  static override examples = [
+    '<%= config.bin %> seo show',
+    '<%= config.bin %> seo show --profile production -o json',
+  ]
+  static override flags = { ...profileFlags }
   static override access = 'site' as const
   static override section = 'settings' as const
   static override spec = {
     effects: 'read_only',
     cardinality: 'single',
     outputFields: seoOutputFields,
-    errors: ['refused', 'unavailable'],
+    errors: ['auth', 'not_found', 'refused', 'unavailable'],
   } as const
 
   async run() {
-    return withSeo(async (site) => {
+    const { flags } = await this.parse(SeoShow)
+    return withSeo(this, flags, async (site) => {
+      const settings = await site.show()
+      const where = site.where()
+      this.say(where)
       for (const field of SEO_FIELDS.filter((f) => f !== 'robotsTxt'))
-        for (const line of await fieldLines(site, field)) this.say(line)
+        for (const line of fieldLines(settings, field)) this.say(line)
       this.say()
-      for (const line of await fieldLines(site, 'robotsTxt')) this.say(line)
-      return seoJson(site.settings)
+      for (const line of fieldLines(settings, 'robotsTxt')) this.say(line)
+      return { where, ...seoJson(settings) }
     })
   }
 }

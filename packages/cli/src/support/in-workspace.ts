@@ -8,12 +8,19 @@ import {
   LIVE_WITH_WORKSPACE,
   SCHEDULE_THE_WORKSPACE,
 } from '@crombolo/content'
-import type { Db } from '@crombolo/data'
-import { isWorkspaceMember, type Workspace, WorkspaceRepository } from '@crombolo/data'
-import { type CromboloConfig, openWorkspaceFor, STAGED_WHOLE, sentReadOnly } from '@crombolo/server'
+import type { Db, Workspace } from '@crombolo/data'
+import {
+  type CromboloConfig,
+  openNamed,
+  type WorkspaceAsker,
+  workspaceAsked,
+} from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
 import { signedInPerson } from './acting.ts'
+import { asCliError } from './refusals.ts'
+
+export { COVERED_HINT, refusalWords } from './refusals.ts'
 
 const MAIN = 'main'
 
@@ -29,8 +36,6 @@ export const workspaceField = {
   description: 'the workspace it is in; null for what the site holds',
 } as const
 
-const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
-
 /**
  * The open workspace a name or key names, or undefined for `main`. A change naming one that
  * no open workspace has opens it (story 669).
@@ -41,32 +46,22 @@ export async function workspaceHere(
   named: string,
   options: { reading?: boolean } = {},
 ): Promise<Workspace | undefined> {
-  if (!config.workspaces) throw new CliError('refused', 'This site has workspaces turned off.')
-  const wanted = named.trim().toLowerCase()
-  if (wanted === MAIN) return undefined
-  const person = signedInPerson()
-  const all = (await new WorkspaceRepository(db).all()).filter((w) => w.state === 'open')
-  const open = all.filter((w) => !person || isWorkspaceMember(w, person.id, person.groupKeys))
-  const found =
-    open.find((w) => w.key === wanted) ?? open.find((w) => w.name.toLowerCase() === wanted)
-  const isNamed = (w: Workspace) => w.key === wanted || w.name.toLowerCase() === wanted
-  if (!found && !options.reading && !all.some(isNamed) && !UUID_SHAPE.test(wanted)) {
-    // Story 669: a change named for a workspace that is not there opens it.
+  try {
+    return await workspaceAsked(db, config, named, askerHere(db, config), options)
+  } catch (error) {
+    throw asCliError(error)
+  }
+}
+
+/** Whoever is at this command line, as naming a workspace asks for them (story 669). */
+export const askerHere = (db: Db, config: CromboloConfig): WorkspaceAsker => ({
+  person: signedInPerson(),
+  async open(name) {
     const owner = await ownerHere(db)
     if (!owner) throw new CliError('refused', 'Sign in first: `crombolo login`.')
-    return openWorkspaceFor(db, config, named.trim(), owner)
-  }
-  if (!found)
-    throw new CliError('not_found', `There is no open workspace "${named}".`, {
-      hint:
-        open.length > 0
-          ? `Open ones: ${open.map((w) => w.name).join(', ')}.`
-          : '`crombolo workspace open <name>` opens one.',
-    })
-  if (found.sent && !options.reading) throw new CliError('refused', sentReadOnly(found))
-  if (found.stagedReadOnly && !options.reading) throw new CliError('refused', STAGED_WHOLE)
-  return found
-}
+    return openNamed(db, config, name, owner)
+  },
+})
 
 /** Who a workspace opened here belongs to: the person signed in, or the site's administrator. */
 export async function ownerHere(db: Db): Promise<{ key: string; name: string } | undefined> {
@@ -124,14 +119,6 @@ export const reasonFlag = Flags.string({
 export const skipApprovalFlag = Flags.boolean({
   summary: 'retired: an administrator uses --without-approval --reason <text>',
 })
-
-/** Story 669: a covered page's refusal, naming the flag that makes the change in a workspace. */
-export const COVERED_HINT =
-  'Add --workspace <name> to make the change in a workspace, opened if there is none.'
-
-/** The words a refusal is given in: a covered page's with `--workspace` named. */
-export const refusalWords = (result: { kind: string; reason: string }): string =>
-  result.kind === 'covered' ? `${result.reason} ${COVERED_HINT}` : result.reason
 
 /** Story 793: a publish asked in a workspace, refused before one is opened for it. */
 export function refusePublishThere(
