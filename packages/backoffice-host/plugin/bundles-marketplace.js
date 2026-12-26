@@ -87,6 +87,7 @@ export default class CromboloBundlesMarketplaceElement extends UmbLitElement {
     try {
       const result = await searchMarketplace(this._query)
       this._items = result.items ?? []
+      this._error = result.problem ?? ''
       this._keyword = result.keyword ?? this._keyword
       this._url = result.url ?? ''
       this._appliesContent = result.appliesContent !== false
@@ -399,6 +400,7 @@ export default class CromboloBundlesMarketplaceElement extends UmbLitElement {
   }
 
   #empty() {
+    if (this._query.trim()) return html`<p>Nothing matches.</p>`
     return html`
       <uui-box headline="No extensions published yet">
         <p>Nothing on npm carries the <code>${this._keyword}</code> keyword yet.</p>
@@ -423,7 +425,7 @@ export default class CromboloBundlesMarketplaceElement extends UmbLitElement {
             : nothing
         }
       </div>
-      ${this._error ? html`<uui-box headline="The registry could not be reached"><p>${this._error}</p></uui-box>` : nothing}
+      ${this._error ? html`<uui-box headline="The search failed"><p role="alert">${this._error}</p></uui-box>` : nothing}
       ${this._notice ? html`<div id="notice">${this._notice}</div>` : nothing}
       ${
         this._installs
@@ -433,15 +435,17 @@ export default class CromboloBundlesMarketplaceElement extends UmbLitElement {
             : html`<div id="notice">Extensions are added to this site by a deploy, so that every server has them: add one to the site's <code>package.json</code> and deploy it.</div>`
       }
       ${
-        this._items.length === 0 && !this._error
-          ? this.#empty()
+        this._items.length === 0
+          ? this._error
+            ? nothing
+            : this.#empty()
           : html`
-            <div id="list">
+            <ul id="list" role="list" aria-label="Extensions">
               ${repeat(
                 this._items,
                 (item) => item.name,
                 (item) => html`
-                  <uui-box>
+                  <li><uui-box>
                     <div slot="headline">${item.name} <small>${item.version}</small></div>
                     <p>${item.description || 'No description.'}</p>
                     <p class="carries">${carriesTags(item.carries)}</p>
@@ -461,10 +465,10 @@ export default class CromboloBundlesMarketplaceElement extends UmbLitElement {
                     }
                     ${this.#contentChoice(item)}
                     ${this.#actions(item)}
-                  </uui-box>
+                  </uui-box></li>
                 `,
               )}
-            </div>
+            </ul>
           `
       }
     `
@@ -500,10 +504,16 @@ export default class CromboloBundlesMarketplaceElement extends UmbLitElement {
       background: var(--uui-color-surface-alt, #f3f3f5);
     }
     #list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
       display: grid;
       gap: var(--uui-size-space-5, 18px);
       align-items: start;
       grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
+    }
+    #list li {
+      min-width: 0;
     }
     uui-box {
       min-width: 0;
