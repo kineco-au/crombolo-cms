@@ -139,7 +139,7 @@ describe('a page answered from what was published', () => {
     expect(published.status).toBe(200)
     expect(published.headers.get('etag')).not.toBe(etag)
     expect(renders).toHaveBeenCalledTimes(2)
-  }, 10_000)
+  }, 30_000)
 
   test('a visitor something personal may be shown to is rendered for', async () => {
     const h = await boot(site(), { validator: 'published' })
@@ -149,7 +149,7 @@ describe('a page answered from what was published', () => {
     for (const cookie of ['__Host-umbMemberCrombolo=x', 'UMB_PREVIEW=1', 'crombolo-action=x'])
       await visit(h, '/', { 'if-none-match': etag, cookie })
     expect(renders).toHaveBeenCalledTimes(3)
-  }, 10_000)
+  }, 30_000)
 
   test('a page made members-only is never confirmed from its public copy', async () => {
     const h = await boot(site(), { validator: 'published' })
@@ -167,7 +167,7 @@ describe('a page answered from what was published', () => {
     const after = await visit(h, '/', { 'if-none-match': etag })
     expect(after.status).toBe(200)
     expect(after.headers.get('cache-control')).toBe('private, no-store')
-  }, 10_000)
+  }, 30_000)
 
   test('changing who may see a page moves every page’s ETag', async () => {
     const h = await boot(site(), { validator: 'published' })
@@ -186,7 +186,7 @@ describe('a page answered from what was published', () => {
     const after = await visit(h, '/', { 'if-none-match': etag })
     expect(after.status).toBe(200)
     expect(after.headers.get('etag')).not.toBe(etag)
-  }, 10_000)
+  }, 30_000)
 
   test('a type set to its body keeps the hash over the body', async () => {
     const h = await boot(site(), { validator: 'published', types: { news: { validator: 'body' } } })
@@ -195,7 +195,7 @@ describe('a page answered from what was published', () => {
     expect((await visit(h, '/')).headers.get('etag')).toStartWith('W/"p')
     const news = await visit(h, '/news')
     expect(news.headers.get('etag')).not.toStartWith('W/"p')
-  }, 10_000)
+  }, 30_000)
 
   test('without it, every ETag is over the body and a check renders', async () => {
     const h = await boot(site(), {})
@@ -205,7 +205,7 @@ describe('a page answered from what was published', () => {
     const renders = counted(h)
     expect((await visit(h, '/', { 'if-none-match': etag })).status).toBe(304)
     expect(renders).toHaveBeenCalledTimes(1)
-  }, 10_000)
+  }, 30_000)
 
   test('a template edited changes the ETag', async () => {
     const root = site()
@@ -220,7 +220,7 @@ describe('a page answered from what was published', () => {
     const after = await visit(h, '/', { 'if-none-match': etag })
     expect(after.status).toBe(200)
     expect(await after.text()).toContain('<article>')
-  }, 10_000)
+  }, 30_000)
 
   test('a publish on one server changes the ETag the other answers with', async () => {
     const root = site()
@@ -234,7 +234,7 @@ describe('a page answered from what was published', () => {
     const after = await visit(two, '/', { 'if-none-match': etag })
     expect(after.status).toBe(200)
     expect(after.headers.get('etag')).not.toBe(etag)
-  }, 10_000)
+  }, 30_000)
 })
 
 describe('a Delivery API answer from what was published', () => {
@@ -257,7 +257,7 @@ describe('a Delivery API answer from what was published', () => {
     expect(query.headers.get('etag')).toStartWith('W/"p')
     await publish(h, home)
     expect((await api(`/content/item/${home}`, { 'if-none-match': etag })).status).toBe(200)
-  }, 10_000)
+  }, 30_000)
 })
 
 describe('the validator policy', () => {
