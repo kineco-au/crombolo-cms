@@ -83,6 +83,12 @@ point at `docs/stories/`.
   *Upgrading:* a command with `--workspace` is now refused where Main and the workspace have changed the same thing differently, saying
   to run `crombolo workspace update` first, and `assets new` or `components new` for a file already made in that workspace is refused.
 
+- **A picture added in a workspace is shown there (866).** One not yet in Main was an empty frame on its *Details* and in the
+  pickers. It is shown now, in each language, with its focal point and crops, and one replaced there shows the workspace's file. The
+  media list in a workspace holds what the workspace added, where it held Main's alone. The file goes only to someone signed
+  in to the back office who may open that item in that workspace, and no cache keeps it: to visitors, members and everyone else
+  it is still a 404, its crops too. No migration. `docs/workspaces.md`, "Media and the Library".
+
 ## v0.115.0 — 2026-12-26
 
 Tried beside 0.114.0.

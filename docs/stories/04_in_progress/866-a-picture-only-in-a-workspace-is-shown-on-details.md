@@ -20,9 +20,22 @@ workspace that has it, kept by no cache, and still a 404 to everyone else.
 
 ## Acceptance criteria
 
-- [ ] On *Details*, a picture that is only in the workspace is shown, with its focal point and crops, and one replaced there shows the
+- [x] On *Details*, a picture that is only in the workspace is shown, with its focal point and crops, and one replaced there shows the
       workspace's file.
-- [ ] The same for each language's file, and in the media list and the picker.
-- [ ] To visitors, to members and to someone who may not open that item, it is still a 404, its crops too.
+- [x] The same for each language's file, and in the media list and the picker.
+- [x] To visitors, to members and to someone who may not open that item, it is still a 404, its crops too.
 - [ ] A browser test opens one. No command: it is what a screen shows.
-- [ ] Release notes say so.
+- [x] Release notes say so.
+
+## Implementation
+
+- **Serving:** `openedInWorkspace` in `server.ts`, asked by `serveMedia` only for a file nothing in Main names. The workspace is
+  judged by the scope the item's own *Details* are read through (its members, and its approvers while it is sent), the item by
+  the Media section, *See media* and the person's start folder. It is then `private, no-store` and never redirected.
+- **Which file:** the one the item has there now, in any language, or one a staged change holds apart (`659`).
+- **Lists and pickers** asked for Main's address of a file even in a workspace. `GetMediaUrls` and `GetImagingResizeUrls` now take
+  the workspace, and `MediaListingRepository` lists what it made, which the folder view left out.
+- **Choices:** an administrator, or an editor a workspace is shown to, who isn't in it gets a 404, as they do for the item.
+- **Gaps:** a file in a page's own upload field, only in a workspace, is still a 404 in the back office. Filtering or sorting the
+  media list goes by Main's name for an item renamed in the workspace, and the picker's search finds Main's items alone.
+- **Not seen yet:** the browser test (`tests/browser/workspace-media.browser.ts`) runs in CI.

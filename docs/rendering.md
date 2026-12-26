@@ -2332,6 +2332,8 @@ URL.
   the store's public address, whatever the store.
 - Anyone who may not read it gets **404**, so a shared or guessed link does not
   confirm that the file exists.
+- A file only a workspace's media item has (story 866) is read by a back-office user who may
+  open the item in that workspace, on the same terms, and is 404 to everyone else.
 - A file in the recycle bin has left the folder that protected it, so only a
   back-office user may read it.
 - An open file keeps its caching headers and its redirect.

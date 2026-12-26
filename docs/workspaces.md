@@ -615,8 +615,13 @@ approved publish is made as its sender, so *by* is its last approver.
   and named only by the workspace's version: Main's ownership index
   (`content.file_url`, `node_file`) is untouched, so Main answers 404 for it, as for a
   missing file. The workspace's site serves it, crops and sizes included, because the
-  workspace's own values name it. Where the store is read directly (a public bucket or a
+  workspace's own values name it. Anywhere else it
+  goes to someone signed in to the back office who may open its media item in that workspace
+  (story `866`), so *Details*, the media list and the pickers show it: `private, no-store`,
+  crops too, and still 404 to everyone else. Where the store is read directly (a public bucket or a
   CDN), its random path is all that keeps it unseen.
+- **Its lists are the workspace's:** the folder view holds what it made beside Main's, and the
+  addresses of pictures (`GetMediaUrls`, `GetImagingResizeUrls`) are of its files.
 - **The publish moves no bytes:** media and Library items publish before pages, through their
   own kinds' Main writes, under the media tree's lock too; the published save points the
   ownership index at the file. A file replaced on both sides is a conflict on its
