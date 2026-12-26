@@ -159,9 +159,8 @@ requests, only server-side and build-time front ends can call it.
 | `315` | A typed SDK for extensions | could | L | ready | 308 |
 | `331` | An extension intercepts the paths it names | could | L | ready | 311, 327 |
 | `622` | Security tested before 1.0 | must | L | ready | 277, 581, 596, 600, 602, 621, 625, 626, 643 |
-| `894` | Host names, "Used by" and suggestions keep to what someone may open (0.116.0) | must | M | in progress | 863, 890 |
 | `902` | Conflicts and exports of a workspace keep to what someone may open (0.116.0) | must | S | in progress | 893 |
-| `905` | The last lists that name what someone may not open (0.116.0) | must | M | backlog | 893, 894 |
+| `905` | The last lists that name what someone may not open (0.116.0) | must | M | ready | 893, 894 |
 | `779` | Servers sharing a components cache leave each other's copies alone | should | S | backlog | — |
 
 ### Epic J — Forms
