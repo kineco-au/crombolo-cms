@@ -321,6 +321,7 @@ it.
 | `898` | Pages are written in a language before it is published | should | L | backlog | 888, 896, 897 |
 | `900` | Undoing a publish that added a language takes it out again (0.116.0) | should | S | ready | 888 |
 | `901` | A definition is saved while another workspace is published (0.116.0) | must | S | ready | 376 |
+| `906` | Every change has a place that takes it (0.116.0) | must | M | ready | 703, 684 |
 
 ### Epic T — Types and templates
 
