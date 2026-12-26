@@ -319,6 +319,9 @@ it.
 | `909` | A value for a field Main removed is asked about in every order (0.116.0) | must | S | ready | 892 |
 | `910` | Synonyms are written for a language the workspace adds (0.116.0) | should | S | ready | 892 |
 | `913` | A publish says what is in the bin and what goes with a folder (0.116.0) | must | M | ready | 895 |
+| `917` | An earlier version says the names it had (0.116.0) | must | S | ready | — |
+| `918` | A dictionary file is imported into a workspace | should | M | ready | 895 |
+| `919` | A page out of the recycle bin is published in no language (0.116.0) | must | S | ready | — |
 
 ### Epic T — Types and templates
 
