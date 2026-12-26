@@ -237,6 +237,10 @@ export class UmbPreviewContext extends UmbContextBase {
 			this.#segment.setValue(undefined);
 		}
 
+		// Crombolo: a page the site's app draws, which the server sends the frame to.
+		const drawnIn = new URLSearchParams(window.location.search).get('in');
+		if (drawnIn) params.set('in', drawnIn);
+
 		const previewUrl = new URL(`${url.pathname}?${params.toString()}`, host);
 		const previewUrlString = previewUrl.toString();
 
