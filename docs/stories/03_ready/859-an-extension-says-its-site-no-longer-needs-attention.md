@@ -1,6 +1,6 @@
 # 859 — An extension says its site no longer needs attention
 
-**Epic:** G — Trusting and extending bundles · **Priority:** could · **Size:** S · **Release:** not decided
+**Epic:** G — Trusting and extending bundles · **Priority:** could · **Size:** S · **Release:** 0.115.0
 **Depends on:** 830
 
 ## Story
@@ -18,7 +18,10 @@ minutes, and at most once in 30 seconds. So it goes on saying "1 needs attention
 An extension can raise `crombolo:inbox-changed` to the same end, which reads the Inbox's count again for nothing and is not
 documented as theirs to use.
 
-## Proposed, not yet decided
+## Decisions
+
+Taken as defaults, not asked:
+
 
 - A window event, `crombolo:live-site-changed`, with no detail, documented for extensions.
 - It is answered sooner than the 30 seconds, but no more than once in 2 seconds, however often it is raised.

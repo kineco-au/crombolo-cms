@@ -1,6 +1,6 @@
 # 858 — A notice's link is one to follow
 
-**Epic:** C — The backoffice, end to end · **Priority:** should · **Size:** S · **Release:** not decided
+**Epic:** C — The backoffice, end to end · **Priority:** should · **Size:** S · **Release:** 0.115.0
 **Depends on:** —
 
 ## Story

@@ -104,7 +104,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `844` | The language screens are as they were drawn (0.114.0) | should | S | in progress | 581 |
 | `846` | Media can be rolled back to an earlier file (0.114.0) | should | L | ready | 581 |
 | `847` | The header reads well in High contrast (0.114.0) | should | S | ready | — |
-| `858` | A notice's link is one to follow | should | S | backlog | — |
+| `858` | A notice's link is one to follow (0.115.0) | should | S | backlog | — |
 
 ### Epic D — Members and identity
 
@@ -143,7 +143,7 @@ requests, only server-side and build-time front ends can call it.
 | `188` | File storage for server bundles | should | M | ready | 063, 246 |
 | `586` | An assistant for editors, as an extension | could | L | ready | 178, 179 |
 | `828` | A host says a line about each extension | could | M | abandoned | dropped: the host shows it in a list of its own |
-| `859` | An extension says its site no longer needs attention | could | S | backlog | 830 |
+| `859` | An extension says its site no longer needs attention (0.115.0) | could | S | ready | 830 |
 
 ### Epic H — Importing a site
 
