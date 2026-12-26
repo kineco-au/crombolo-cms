@@ -24,4 +24,5 @@ Main's. One the workspace adds is refused (*The site has no language …*), and 
 - `synonyms.ts` asks the languages of where the request works (`workspaceLanguages`, else Main's), for what it offers and what it takes. The back office and the command line read both from it, so neither changed.
 - **What a publish leaves:** synonyms stay when a language is deleted, as `839` settled. A publish that removes a language with synonyms, or brings some for a language Main has not got, now lists them by language to be accepted, `synonyms-without-language:<iso>` (`synonymsLeft`, `settings-files.ts`). Those that were so before are not said again.
 - The same is asked of a change from another site, as it is published the same way.
-- Tests: `tests/synonyms-workspace-languages.test.ts`.
+- In a release each workspace is looked at upon those before it: synonyms one writes in a language an earlier one removes are named, which neither asks alone.
+- Tests: `tests/synonyms-workspace-languages.test.ts`, releases and a change from another site included.

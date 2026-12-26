@@ -10,7 +10,7 @@ import { LanguageRepository, SearchSynonymRepository } from '@crombolo/data'
 import { accessSite } from './support/access-site.ts'
 import { commandBeside } from './support/command.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { BACKOFFICE, V1 } from './support/harness.ts'
+import { BACKOFFICE, ORIGIN, V1 } from './support/harness.ts'
 import { memorySearch } from './support/memory-search.ts'
 
 setDefaultTimeout(60_000)
@@ -160,6 +160,84 @@ describe(`synonyms and a workspace's languages (${dialectUnderTest}, story 910)`
     await s.added(['Versand', 'Lieferung'], 'de-DE', back)
     await s.removed('de-DE', back)
     expect((await s.asked(back)).map((one) => one.id)).toEqual(['synonyms-without-language:de-DE'])
+  })
+
+  /** The two in a release, published in that order. */
+  const released = async (s: Awaited<ReturnType<typeof site>>, workspaces: string[]) => {
+    const made = await s.send('POST', `${API}/releases`, { name: 'Launch', workspaces })
+    expect(made.status, await made.clone().text()).toBe(201)
+    const { key } = (await made.json()) as { key: string }
+    return (accept: string[] = []) => s.send('POST', `${API}/releases/${key}/publish`, { accept })
+  }
+
+  test('in a release, synonyms go with a language both workspaces add, and nothing is asked', async () => {
+    const s = await site()
+    const first = await s.opened('German')
+    await s.language('de-DE', 'German', first)
+    const second = await s.opened('German words')
+    await s.language('de-DE', 'German', second)
+    await s.added(['Versand', 'Lieferung'], 'de-DE', second)
+    const publish = await released(s, [first, second])
+    const done = await publish()
+    expect(done.status, await done.clone().text()).toBe(200)
+    expect((await s.listed()).languages.sort()).toEqual(['da-DK', 'de-DE', 'en-US'])
+    expect(await s.inMain()).toEqual([[['Versand', 'Lieferung'], 'de-DE']])
+  })
+
+  test('in a release, a language the first removes leaves the synonyms of the second, which are named', async () => {
+    const s = await site()
+    const first = await s.opened('No Danish')
+    await s.removed('da-DK', first)
+    const second = await s.opened('Danish words')
+    await s.added(['levering', 'forsendelse'], 'da-DK', second)
+    expect(await s.asked(first)).toEqual([])
+    expect(await s.asked(second)).toEqual([])
+    const publish = await released(s, [first, second])
+    const stopped = await publish()
+    expect(stopped.status).toBe(409)
+    expect(await stopped.text()).toContain('levering, forsendelse')
+    expect((await s.listed()).languages.sort()).toEqual(['da-DK', 'en-US'])
+    const done = await publish([LEFT])
+    expect(done.status, await done.clone().text()).toBe(200)
+    expect((await s.listed()).languages).toEqual(['en-US'])
+    expect(await s.inMain()).toEqual([[['levering', 'forsendelse'], 'da-DK']])
+  })
+
+  test('a change from another site names its synonyms for a language this one lacks', async () => {
+    const source = await site()
+    const work = await source.opened('Danish words')
+    await source.added(['levering', 'forsendelse'], 'da-DK', work)
+    expect((await source.publish(work)).status).toBe(200)
+    const changes = `${API}/changes`
+    const { items } = (await (await source.send('GET', changes)).json()) as {
+      items: Array<{ id: string }>
+    }
+    const authorization = `Bearer ${await source.h.bearer()}`
+    const taken = await source.h.server.fetch(
+      new Request(`${ORIGIN}${changes}/${items[0]?.id}/bundle`, { headers: { authorization } }),
+    )
+    expect(taken.status, await taken.clone().text()).toBe(200)
+    const bytes = new Uint8Array(await taken.arrayBuffer())
+
+    const target = await site()
+    expect(await new LanguageRepository(target.h.server.db).delete('da-DK')).toBe('deleted')
+    const put = await target.h.server.fetch(
+      new Request(`${ORIGIN}${changes}?stage=true`, {
+        method: 'PUT',
+        body: bytes,
+        headers: {
+          'content-type': 'application/gzip',
+          'crombolo-sha256': new Bun.CryptoHasher('sha256').update(bytes).digest('hex'),
+          authorization: `Bearer ${await target.h.bearer()}`,
+        },
+      }),
+    )
+    expect(put.status, await put.clone().text()).toBe(200)
+    const { workspace } = (await put.json()) as { workspace: string }
+    expect((await target.asked(workspace)).map((one) => one.id)).toEqual([LEFT])
+    expect((await target.publish(workspace)).status).toBe(409)
+    expect((await target.publish(workspace, [LEFT])).status).toBe(200)
+    expect(await target.inMain()).toEqual([[['levering', 'forsendelse'], 'da-DK']])
   })
 
   test('crombolo synonyms add --workspace takes the language it adds', async () => {
