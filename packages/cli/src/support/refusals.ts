@@ -5,6 +5,7 @@
 import { CommandRefusal, refusalIn } from '@crombolo/server'
 import { CliError } from '../errors.ts'
 import { problemOf } from '../remote/client.ts'
+import { SCHEDULED_CHANGE, SCHEDULED_HINT } from './accept.ts'
 
 /** Story 669: a covered page's refusal, naming the flag that makes the change in a workspace. */
 export const COVERED_HINT =
@@ -32,5 +33,10 @@ export async function hostedRefusal(response: Response): Promise<Error> {
     .json()
     .catch(() => undefined)
   const refusal = refusalIn(problem)
-  return refusal ? cliRefusal(refusal) : problemOf(response)
+  if (refusal) return cliRefusal(refusal)
+  const error = await problemOf(response)
+  const { code, detail, scheduled } = error.problem
+  return code === SCHEDULED_CHANGE && detail
+    ? new CliError('refused', `${detail}.`, { hint: SCHEDULED_HINT, details: scheduled })
+    : error
 }

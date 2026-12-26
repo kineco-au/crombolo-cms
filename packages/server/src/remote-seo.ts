@@ -5,6 +5,7 @@
 import type { Principal } from '@crombolo/api-management/domain'
 import { hasSection } from '@crombolo/api-management/domain'
 import type { MediaActor } from '@crombolo/content'
+import { PROBLEM_TYPE, type ProblemDetails, problemResponse } from '@crombolo/core'
 import type { AuditEntryInput, Db } from '@crombolo/data'
 import { recordAudit } from './adapters/audit.ts'
 import { openNamed, type SettingAsked } from './command-place.ts'
@@ -18,6 +19,9 @@ import type { TellOptions } from './without-approval.ts'
 export const SEO_SETTINGS = 'seo-settings'
 
 const NO_STORE = { 'cache-control': 'no-store' }
+
+const problem = (status: number, code: string, title: string) =>
+  problemResponse({ type: PROBLEM_TYPE, status, code, title } as ProblemDetails, NO_STORE)
 
 interface Call {
   request: Request
@@ -90,21 +94,15 @@ export function createRemoteSeo(options: {
   return {
     async handle(request, rest, principal) {
       if (!hasSection(principal, 'settings'))
-        return Response.json(
-          {
-            status: 403,
-            code: 'needs-section',
-            title: "This needs the Settings section, which your groups don't give you.",
-          },
-          { status: 403, headers: NO_STORE },
+        return problem(
+          403,
+          'needs-section',
+          "This needs the Settings section, which your groups don't give you.",
         )
       try {
         return (
           (await routes.handle(request, rest, { request, principal })) ??
-          Response.json(
-            { status: 404, code: 'nothing-here', title: 'There is nothing here' },
-            { status: 404, headers: NO_STORE },
-          )
+          problem(404, 'nothing-here', 'There is nothing here')
         )
       } catch (error) {
         if (error instanceof CommandRefusal) return refusalResponse(error)

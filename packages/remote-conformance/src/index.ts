@@ -454,6 +454,33 @@ export async function runConformance(options: ConformanceOptions): Promise<Confo
     },
   )
 
+  await check(
+    'seo-settings: reads the values and their sources, and refuses a setting it does not have',
+    async () => {
+      const capabilities = (state.discovery?.capabilities as string[] | undefined) ?? []
+      if (!capabilities.includes('seo-settings')) return 'skip'
+      const path = `environments/${state.environment}/seo-settings`
+      const shown = await api(path)
+      if (shown.status === 403) {
+        assert(isProblem(shown), 'not application/problem+json')
+        return 'skip'
+      }
+      assert(shown.status === 200, `the values answered ${shown.status}`)
+      const body = (await shown.json()) as Json
+      for (const part of ['effective', 'saved', 'sources', 'names'])
+        assert(typeof body[part] === 'object' && body[part] !== null, `${part} is missing`)
+      const unknown = await api(`${path}/nothing-of-the-kind`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ value: null }),
+      })
+      if (unknown.status === 403) return
+      assert(unknown.status === 400, `an unknown setting answered ${unknown.status}`)
+      assert(isProblem(unknown), 'not application/problem+json')
+      assert(((await unknown.json()) as Json).code === 'usage', 'its code is not usage')
+    },
+  )
+
   await check('site-search: answers pages, and refuses a bad query', async () => {
     const capabilities = (state.discovery?.capabilities as string[] | undefined) ?? []
     if (!capabilities.includes('site-search')) return 'skip'
