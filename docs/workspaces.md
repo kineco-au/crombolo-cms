@@ -956,7 +956,8 @@ from it.
   to work in, or was published (409); a code file while the site's code is locked (409); and a
   type made there that pages still use, as a discard is refused (story 434): "Article is
   used by News and Events, so its changes can't be undone.", the type named as the workspace
-  has it (`DefinitionsRefused.inUse`, from the sync's `inUse`).
+  has it (`DefinitionsRefused.inUse`, from the sync's `inUse`). What the person may not open is counted
+  and not named (story 905), here, where a discard is refused and where a type can only be copied.
 - **Recorded** in the audit log under the workspace, `Undo`, "Undid the changes to <item>",
   with who did it.
 - **Not yet:** the rejected rows of a sent-back workspace (story 667) offer it once that is

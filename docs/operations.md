@@ -1352,7 +1352,7 @@ and `update` with `--culture` change that language and leave the others as they 
   language too, so someone limited to some has to name one (story 887). `content rollback --publish`
   publishes the languages they name, and every one for anyone else.
 
-**What you may read** (stories 831, 863, 894): signed in, these commands name only what you may open, in a site's own
+**What you may read** (stories 831, 863, 894, 905): signed in, these commands name only what you may open, in a site's own
 folder as on a hosted site. What is outside your start folders, or that your groups may not read, is *not found*
 and isn't counted by `content find`. With nobody signed in, the command line in the folder reaches everything.
 
@@ -1365,6 +1365,9 @@ and isn't counted by `content find`. With nobody signed in, the command line in 
 - **Host names:** `domains list` names the pages you may open and counts the rest, `hidden` in `-o json`. `domains set` and `clear`
   take a page you may open, and need *Culture and hostnames* there. `domains undo` needs it on every page it changes, and
   `domains apply` on every page there is. `set`, `clear` and `undo` apply the whole file, as a boot does.
+- **`users groups access`** names the pages below with permissions of their own that you may open, and counts the rest, `hidden` in
+  `-o json`. **`entries show`** says *from a page you may not open*.
+- **`media folder new`** outside your start folders is refused the same whatever is there.
 - **The recycle bin** is for who starts at the top, pages and media each by their own start folder.
 - Someone with the site's folder can read its database anyway: this is one answer everywhere, not a barrier.
 

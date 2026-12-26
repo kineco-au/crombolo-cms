@@ -364,6 +364,14 @@ point at `docs/stories/`.
   *Upgrading:* taking a change is as it was for an administrator, and for a token whose groups may open everything. One whose groups
   start at a folder takes only what keeps to it. Someone settling a conflict as the site is upgraded is asked once more.
 
+- **The last lists and refusals that named what someone may not open (905).** Six more places looked at for people limited to part
+  of a site. The list of relations of a type names each end only where the person may open it. `crombolo users groups access`
+  names the pages below that they may open and counts the rest, `hidden` in `-o json`; a page above that sets the permissions, and that they
+  may not be told of, is *a page you may not open*. A form entry, and the Inbox's *Page* filter, says *A page you may not open* for such a page; the filter
+  still works. A workspace that can't be discarded, a type whose changes can't be undone, or one that can only be copied, says what uses it by
+  name only for what they may open: *Article is used by News and 2 you may not open*. `crombolo media folder new` no longer says that a path outside
+  the start folder is a file, or that two items there share a name. Nothing is refused or allowed that wasn't. No migration. `docs/permissions.md`, "What a person is told of".
+
 ## v0.115.0 — 2026-12-26
 
 Tried beside 0.114.0.

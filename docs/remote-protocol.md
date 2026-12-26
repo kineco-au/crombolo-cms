@@ -1437,7 +1437,7 @@ With `users-new`, `user-groups-access` and `api-clients` (story 166):
 | | |
 | --- | --- |
 | `POST <api>/environments/{id}/users` `{ email, name?, groups, password? \| invite?, dryRun? }` | a new user; 201 `{ user, link }`, `link` an invitation's, at the site's own address: `localhost` where it was not told it, which the CLI makes the profile's |
-| `GET <api>/environments/{id}/user-groups/{alias}/access?page=<path or key>` | what the group may do there: `{ group, page, rule, setOn, permissions, elsewhere, below }` |
+| `GET <api>/environments/{id}/user-groups/{alias}/access?page=<path or key>` | what the group may do there: `{ group, page, rule, setOn, permissions, elsewhere, below, hidden }`; `below` holds those the person may open and `hidden` counts the rest, absent before 0.116.0 |
 | `PUT` the same `{ page, permissions, newOwner?, dryRun? }` | the whole list, `["none"]` for nothing; `{ access, was, changed }` |
 | `DELETE` the same `{ page, newOwner?, dryRun? }` | takes it off the page; as `PUT` |
 | `GET <api>/environments/{id}/api-clients` | `{ items }`: each client, never its secret |

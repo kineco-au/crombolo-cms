@@ -20,8 +20,27 @@ Found by reading while building `894`, 2026-12-26; none is reproduced yet. The m
 
 ## Acceptance criteria
 
-- [ ] A test shows each first, or the story says why it isn't one.
-- [ ] Each names only what the person may open, and counts the rest without a name, as `894` does.
-- [ ] Nothing is refused, deleted or allowed differently: only what is named changes.
-- [ ] The same here and with `--profile`, in Main and in a workspace.
-- [ ] No new command. The docs say so, with tests on SQLite and Postgres and release notes under *Security*.
+- [x] A test shows each first, or the story says why it isn't one.
+- [x] Each names only what the person may open, and counts the rest without a name, as `894` does.
+- [x] Nothing is refused, deleted or allowed differently: only what is named changes.
+- [x] The same here and with `--profile`, in Main and in a workspace.
+- [x] No new command. The docs say so, with tests on SQLite and Postgres and release notes under *Security*.
+
+## Implementation
+
+`tests/limited-lists.test.ts` failed on five of the six before the change; the fourth is not a fault. Who is told what is decided in one
+place, `packages/server/src/openable.ts`, which `894`'s lists use too: the section, the start folder, a page's own permission, and for a
+page a workspace made, whether the person may use that workspace.
+
+1. **Relations.** The list was already worked out whole for each page of it, so each end is judged for everyone. Relations with both ends openable
+   come first, then the rest in the order of the names shown.
+2. **A group's pages.** `hidden` counts the pages below that are left out. The page above that sets the permissions, where the person may
+   not be told of it, is still an object with a `path`, *a page you may not open*, so that an older command prints a sentence.
+3. **Form entries.** The page keeps its key, which the filter needs. Not having *Pages* hides nothing here: whoever handles the entries is told
+   where they came from, within their start folders, as `--page` already took a path from them. The CSV names no page.
+4. **"Used by" and a workspace's own pages: not a fault.** A value saved in a workspace is never the current one
+   (`#insertValues`, `documents.ts`), and *Used by* reads only current ones, so a page a workspace made is in nobody's list. A test keeps it so.
+5. **What refuses a discard, an undo or a move.** The three carry the items rather than their names. The same words in a refused
+   update from Main, copy, undo of a change and staging (*2 pages of it exist ("News" and 1 you may not open)*) are said to the person as well.
+6. **`media folder new`.** What the person may not be told of is as if it were not there, so making a folder there is refused as anywhere outside
+   the start folder. Where two items share a name and they may be told of one, that one is used, as every other media command does.

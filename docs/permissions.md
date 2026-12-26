@@ -418,15 +418,22 @@ Story 893:
 
 ## What a person is told of
 
-What someone may not open is not named to them where it is in use (story 894), and is still counted, so nothing in use looks unused:
+What someone may not open is not named to them where it is in use (stories 894 and 905), and is still counted, so nothing in use looks unused:
 
 - **Used by,** for a page, media item or Library item, in Main and in a workspace: `total` counts all that uses it, and each one
   they may not open stands in the list as *An item you may not open*, after those they may. The same list is shown before
   something is deleted, and before a recycle bin is emptied.
 - **The pages below one being deleted that are in use:** the same, as *A page you may not open*.
+- **The relations of a type** (`relation/type/{id}`): each end they may not open is *An item you may not open*, and those with one come last.
+- **A group's permissions on a page** (`crombolo users groups access`): the pages below that they may open, and how many more there are.
+- **Where a form entry was sent from:** *A page you may not open*, in the entry and in the *Page* filter, which can still be chosen. A page
+  is named to whoever reads the entries within their start folders, whether or not they have *Pages*.
+- **What keeps a workspace from being discarded, a type's changes from being undone, or a type from being moved:** *Article is used by News and
+  2 you may not open*. A page made in a workspace is named only to those who may use that workspace.
 
 The items sent for them carry an id of nothing (`packages/api-management/src/withheld.ts`), which `item/document` answers with the
 same words. The commands say how many there are instead (`operations.md`, "What you may read").
+Each is decided by `openableNodes` (`packages/server/src/openable.ts`).
 
 Pickers and trees name what is in the start folders whatever a page's own permissions, as Umbraco's do.
 
