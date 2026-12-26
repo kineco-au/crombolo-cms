@@ -79,6 +79,19 @@ async function eachLine(stream: ReadableStream<Uint8Array>, line: (text: string)
   }
 }
 
+/**
+ * Marks the start that may be pressed. It is in memory, so a container started again is without
+ * it, and a process meant for the start before takes nothing there.
+ */
+const PRESSED = '/dev/shm/crombolo-pressed'
+
+/** Waits for a process that ends with its container, and ends one that does not. */
+async function ended(proc: ReturnType<typeof Bun.spawn>) {
+  const late = setTimeout(() => proc.kill(), 10_000)
+  await proc.exited
+  clearTimeout(late)
+}
+
 export class CappedSite {
   readonly steps: StepMemory[] = []
   readonly admin: BackOffice
@@ -158,6 +171,7 @@ export class CappedSite {
   copyOut = (from: string, to: string) => docker('cp', `${this.#id}:${from}`, to)
 
   #follow() {
+    this.exec('touch', PRESSED)
     const sampler = Bun.spawn(['docker', 'exec', this.#id, 'sh', '-c', SAMPLER], {
       stdout: 'pipe',
       stderr: 'ignore',
@@ -198,8 +212,10 @@ export class CappedSite {
    * again since: what it holds is read a moment late, and the kernel would kill it as it starts.
    */
   async press(mb: number) {
+    // Its own: one still pressing as the site starts again would find the new start noted.
+    const pressed = this.#startedAt
     for (let n = 0; n < 5 && mb - this.heldMb > 4; n++) {
-      if (this.restarts().startedAt !== this.#startedAt) return
+      if (this.restarts().startedAt !== pressed) return
       // Bun's own share, before it takes any more.
       const more = Math.max(1, Math.floor(mb - this.heldMb - 25))
       this.#ballast.push(
@@ -211,7 +227,7 @@ export class CappedSite {
             this.#id,
             'bun',
             '--eval',
-            `const held = Buffer.alloc(${more} * 1048576, 1); for await (const _ of Bun.stdin.stream()); process.exit(held[0] - 1)`,
+            `if (!require('node:fs').existsSync('${PRESSED}')) process.exit(); const held = Buffer.alloc(${more} * 1048576, 1); for await (const _ of Bun.stdin.stream()); process.exit(held[0] - 1)`,
           ],
           { stdin: 'pipe', stdout: 'ignore', stderr: 'ignore' },
         ),
@@ -242,7 +258,7 @@ export class CappedSite {
     for (let n = 0; n < seconds * 4; n++) {
       const { startedAt } = this.restarts()
       if (startedAt !== after && (await this.healthy())) {
-        await Promise.all([...this.#followers, ...this.#ballast.splice(0)].map((p) => p.exited))
+        await Promise.all([...this.#followers, ...this.#ballast.splice(0)].map(ended))
         this.#startedAt = startedAt
         this.#follow()
         return
