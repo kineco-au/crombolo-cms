@@ -317,7 +317,7 @@ it.
 | `885` | Slack tells of pages, form entries and problems (0.117.0) | should | M | backlog | 880, 883, 884 |
 | `896` | Two workspaces can each add a language | should | M | ready | 888 |
 | `898` | Pages are written in a language before it is published | should | L | backlog | 888, 896, 897 |
-| `906` | Every change has a place that takes it (0.116.0) | must | M | ready | 703, 684 |
+| `906` | Every change has a place that takes it (0.116.0) | must | M | in progress | 703, 684 |
 | `907` | Answering one conflict settles no other (0.116.0) | must | S | ready | 902 |
 | `909` | A value for a field Main removed is asked about in every order (0.116.0) | must | S | ready | 892 |
 | `910` | Synonyms are written for a language the workspace adds (0.116.0) | should | S | ready | 892 |
