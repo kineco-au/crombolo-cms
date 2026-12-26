@@ -2096,10 +2096,7 @@ export function createWorkspaceSchema(
             const was = (held.class ?? 'none') as ChangeClass
             await store.write(workspace.id, key, text, RANK[was] > RANK[cls] ? was : cls)
           }
-          return (
-            files.some(({ key }) => isDefinitionKey(key)) &&
-            (await new WorkspaceRepository(tx).schemaBuilt(workspace.id))
-          )
+          return files.some(({ key }) => isDefinitionKey(key))
         })
       } finally {
         shared.close()
