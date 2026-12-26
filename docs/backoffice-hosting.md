@@ -172,7 +172,7 @@ git push origin umbraco/crombolo   # before main: CI builds the pinned commit fr
     plugin sets the rule from the server's answer (`type-read-only.js`) and hides
     Save with it.
   - **Two sides** (story 545): a section's `meta.cromboloSide` is `here` (the default), `live`
-    or `both`. Where the plugin sets `umbCromboloHooks.sides`, a live-side section's route is
+    or `both`, or `none` for a page with an address on this side and no tab on either. Where the plugin sets `umbCromboloHooks.sides`, a live-side section's route is
     `live/section/<pathname>` beside `section/<pathname>`, a `both` section has each, the
     header lists the current side's sections and builds each tab's address for it, the empty
     address opens on this side, an address of a section now on the live side alone forwards
@@ -1336,11 +1336,30 @@ out only groups they are in and start nodes they reach, a non-admin sees and
 edits only their own groups — which the users port enforces, answering with
 Umbraco's statuses (`401` for the editor rules, `403` for the resource ones).
 
+### Your profile
+
+*Your profile* is a page at `<backoffice>/section/profile` (story 870), and Umbraco's panel at
+the side is not used. The client is unchanged; the plugin does it:
+
+- **The section,** `Crombolo.Section.Profile` (`plugin/profile.js`), has the side `none`, so the
+  header draws no tab for it. The server gives it to everyone signed in (`shownSections`), and no
+  group is granted it. Someone whose groups open nothing else lands there.
+- **The page** draws our first card (picture, name, e-mail, language), then every
+  `userProfileApp` in order of weight. *Appearance* and *Signing in* stand in for the client's
+  theme and actions boxes with `overwrites`; its history box is the client's own.
+- **An extension's** `userProfileApp` is on the page among ours, and its `currentUserAction` in the
+  first card, both registered as they were for the panel.
+- **The picture at the top right** (`Crombolo.HeaderApp.Profile`, `plugin/profile-menu.js`) opens
+  the menu: *Your profile*, *View as* for an administrator, and *Sign out*.
+- **The picture and the language wait for Save,** and leaving before it asks first. The theme and
+  whether comments are e-mailed take effect as they are chosen.
+- **Name and e-mail** are read there, and changed in Settings, Users.
+
 ### Viewing as a group
 
 An administrator can turn their own back-office session, for up to an hour, to
-exactly what one or more user groups may do (story 314): "View as a group…" in
-the user menu (`plugin/view-as.js`), a panel to tick the groups, and a banner
+exactly what one or more user groups may do (story 314): *View as* in the menu
+their picture opens (`plugin/profile-menu.js`, `plugin/view-as.js`), a panel to tick the groups, and a banner
 across the top while it is on, with Switch back. It is for checking a group's
 set-up without making a test user.
 

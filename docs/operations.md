@@ -820,7 +820,7 @@ Backoffice users and members can turn on a second factor: an authenticator app
 one-time recovery codes for a lost phone. It needs `CROMBOLO_SECRET_KEY`, since
 each secret is kept sealed with it; without the key the option is not offered.
 
-**Users** turn it on from their profile (Configure two-factor authentication):
+**Users** turn it on from *Your profile*, under *Signing in*:
 scan the QR code, enter the first code, and keep the recovery codes shown once.
 Signing in then asks for a code after the password; a recovery code works in its
 place, once. An administrator turns it off for someone from that user's

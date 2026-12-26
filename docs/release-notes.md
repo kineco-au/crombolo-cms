@@ -19,6 +19,14 @@ point at `docs/stories/`.
   host Crombolo: `installExtension` refuses a version that isn't for the site's Crombolo, and the remote protocol has
   `extension-offer`. An older hosted site still chooses the latest.
 
+- **Your profile is a page (870).** It has an address, `/crombolo/section/profile`, and opens for everyone who signs in, whatever
+  their groups. It holds what the panel at the side held: your picture and language, the theme, your password, two-factor sign-in,
+  what is signed in as you, comment e-mails, command-line tokens and your history. Your picture at the top right now opens a menu:
+  *Your profile*, *View as* for an administrator, and *Sign out*. Leaving with a new picture or language not saved asks first. Boxes
+  and actions that extensions added to the panel are on the page, with nothing to change. For someone who manages users, *Edit*
+  opened their own page under Users; that is now reached from Settings, Users. No migration. `docs/backoffice-hosting.md`,
+  "Your profile".
+
 ## v0.115.0 — 2026-12-26
 
 Tried beside 0.114.0.

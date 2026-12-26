@@ -1270,7 +1270,7 @@ customElements.define('observations-review', Review)
 - **Code as the back office starts** (story 438): `backoffice.entryPoints`, modules of the
   site's own each exporting `onInit(host, extensionRegistry)`, run for everyone signed in to
   the back office, and register what they need: a context that watches the open workspace,
-  a card in the user's profile, a header app. A panel with `everyone: true` needs no grant,
+  a card on *Your profile*, a header app. A panel with `everyone: true` needs no grant,
   is in nobody's Access, and its routes answer anyone signed in.
 
   ```ts

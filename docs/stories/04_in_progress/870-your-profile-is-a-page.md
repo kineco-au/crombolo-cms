@@ -25,15 +25,15 @@ profile*, *View as* for an administrator, and *Sign out*.
 ## Acceptance criteria
 
 - [x] The design is approved.
-- [ ] *Your profile* has an address of its own, which opens for anyone signed in to the back office, whatever their permissions.
-- [ ] It holds everything the panel does today, and nothing is in both.
-- [ ] A box an extension adds to the panel (`userProfileApp`) or an action it adds (`currentUserAction`) is on the page, with nothing for
+- [x] *Your profile* has an address of its own, which opens for anyone signed in to the back office, whatever their permissions.
+- [x] It holds everything the panel does today, and nothing is in both.
+- [x] A box an extension adds to the panel (`userProfileApp`) or an action it adds (`currentUserAction`) is on the page, with nothing for
       the extension to change.
-- [ ] The picture at the top right opens the menu, with the keyboard too, in both themes and at a phone's width.
-- [ ] Name and e-mail address are shown there, and changed where users are managed, as now.
-- [ ] Leaving with something unsaved asks first.
-- [ ] No new command: what the page changes has one, or is a person's own and done in the browser (`349`).
-- [ ] The docs say so, with release notes.
+- [x] The picture at the top right opens the menu, with the keyboard too, in both themes and at a phone's width.
+- [x] Name and e-mail address are shown there, and changed where users are managed, as now.
+- [x] Leaving with something unsaved asks first.
+- [x] No new command: what the page changes has one, or is a person's own and done in the browser (`349`).
+- [x] The docs say so, with release notes.
 
 ## What the panel held
 
@@ -57,3 +57,17 @@ Found in the client's `packages/user/current-user` and our plugin, before anythi
 | *Your recent history* | `userProfileApp` `Umb.UserProfileApp.CurrentUser.History` | The same box, on the page, headed *Your history* |
 | An extension's box | `userProfileApp` | On the page, among the others by its weight |
 | An extension's action | `currentUserAction` | On the page, in the first card |
+
+## Implementation
+
+- **The page** is a section of the plugin's (`profile.js`, `profile-page.js`) at `/crombolo/section/profile`. The client is not
+  changed. The section has a new side, `none` (`sides.js`): a route and no tab.
+- **Who may open it:** the server adds `Crombolo.Section.Profile` to everyone's sections (`shownSections`). No group is granted it.
+  Someone whose groups open nothing lands there, where before they had an empty back office.
+- **The boxes:** `Crombolo.UserProfileApp.Appearance` and `Crombolo.UserProfileApp.SigningIn` overwrite the client's two. The
+  page draws every `userProfileApp` by weight, an extension's among them, and an extension's `currentUserAction` beside *Save*.
+- **The menu** (`profile-menu.js`) overwrites the client's header app: arrows, Home, End, Escape and Tab work in it.
+- **The picture and the language** wait for *Save*. The theme and comment e-mails take effect at once, as before.
+- **Tokens:** *New token*, in the box's head, opens the form, and the sentence above it is gone, as drawn.
+- **Not built:** the browser drawn under *Signed in as you*. That box lists terminals and agents, as it did.
+- **Tests:** `tests/your-profile.test.ts`, and `tests/browser/your-profile.browser.ts`, which runs in CI.
