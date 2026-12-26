@@ -1,7 +1,7 @@
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { refuseTimesThere } from '../../support/in-workspace.ts'
-import { libraryInWorkspace, needSection, refersToLibrary } from '../../support/library.ts'
+import { needSection, refersToLibrary } from '../../support/library.ts'
 import { publishElement } from '../../support/library-content.ts'
 import {
   dryRunAtOnce,
@@ -52,7 +52,6 @@ export default class ContentUnpublish extends BaseCommand {
     refuseTimesThere(flags)
     if (await refersToLibrary(args.page)) {
       refuseLibraryToMain(flags['to-main'])
-      libraryInWorkspace(flags.workspace)
       return publishElement(this, false, args.page, flags)
     }
     needSection(false)

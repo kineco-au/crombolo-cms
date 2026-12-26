@@ -2,7 +2,7 @@ import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { many } from '../../support/flags.ts'
 import { workspaceField } from '../../support/in-workspace.ts'
-import { libraryInWorkspace, needSection, refersToLibrary } from '../../support/library.ts'
+import { needSection, refersToLibrary } from '../../support/library.ts'
 import { bringBackElement } from '../../support/library-content.ts'
 import { bringBackPage, publishArgs } from '../../support/publish.ts'
 
@@ -43,8 +43,7 @@ export default class ContentBringBack extends BaseCommand {
   async run() {
     const { args, flags } = await this.parse(ContentBringBack)
     if (await refersToLibrary(args.page)) {
-      libraryInWorkspace(flags.workspace)
-      return bringBackElement(this, args.page, flags.culture)
+      return bringBackElement(this, args.page, flags.culture, flags.workspace)
     }
     needSection(false)
     return bringBackPage(this, args.page, flags)

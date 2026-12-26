@@ -1,9 +1,9 @@
+import { needChange, plannedUpdate, updateContent } from '@crombolo/server/content-commands'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
-import { CliError } from '../../errors.ts'
-import { refusePublishThere, workspaceField } from '../../support/in-workspace.ts'
-import { libraryInWorkspace, needSection, refersToLibrary } from '../../support/library.ts'
-import { updateElement } from '../../support/library-content.ts'
+import { askedHere } from '../../support/asked.ts'
+import { workspaceField } from '../../support/in-workspace.ts'
+import { draftNote, needSection, refersToLibrary } from '../../support/library.ts'
 import {
   type PublishingDone,
   publishedToMainField,
@@ -11,17 +11,7 @@ import {
   toMainFlags,
   withMergeAtOnce,
 } from '../../support/merge-at-once.ts'
-import {
-  findPage,
-  type PageSite,
-  pageFlags,
-  pagePath,
-  savePage,
-  saySaved,
-  setsOf,
-  withPages,
-  withValuesSet,
-} from '../../support/pages.ts'
+import { pageFlags, pagePath, sayNamed, saySaved, setsOf, withPages } from '../../support/pages.ts'
 import type { Io } from '../../support/site.ts'
 
 /** A page's values and name changed from the command line (story 253). */
@@ -78,132 +68,75 @@ export default class ContentUpdate extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(ContentUpdate)
-    const sets = setsOf(flags.set, flags['set-file'])
-    if (sets.length === 0 && !flags.unset?.length && flags.name === undefined && !flags.publish)
-      throw new CliError('usage', 'Say what to change: --set, --unset, --name or --publish.')
-    if (await refersToLibrary(args.page)) {
-      refusePublishThere(flags, true)
-      refuseLibraryToMain(flags['to-main'])
-      libraryInWorkspace(flags.workspace)
-      return updateElement(this, args.page, flags)
+    const input = {
+      ref: args.page,
+      sets: setsOf(flags.set, flags['set-file']),
+      unset: flags.unset,
+      name: flags.name,
+      culture: flags.culture,
+      publish: flags.publish,
+      dryRun: flags['dry-run'],
     }
+    const say = (io: Io, did: string, path: string) => {
+      io.say(`  ${did}  ${path}`)
+      for (const [alias] of input.sets) io.say(`    ${alias}`)
+      for (const alias of flags.unset ?? []) io.say(`    no ${alias}`)
+      if (flags.name !== undefined) io.say(`    named "${flags.name}"`)
+    }
+    const update = async (io: Io, into: string | undefined) => {
+      const done = await updateContent(askedHere({ ...flags, workspace: into }), input)
+      if (done.folder)
+        io.say(`  ${done.changed ? 'renamed' : 'would rename'}  ${done.was}  to "${flags.name}"`)
+      else say(io, done.changed ? 'saved' : 'would save', done.was)
+      sayNamed(io, done.named)
+      if (!done.changed) io.say('\nNothing was changed (--dry-run).')
+      else if (!done.library) saySaved(io, done.workspace, done.published)
+      else if (!done.folder) io.say(done.published ? '  published' : draftNote(done.path))
+      const { key, path, name, changed, published, workspace } = done
+      return {
+        library: done.library,
+        updated: { key, path, ...(name === undefined ? {} : { name }), changed, published },
+        workspace,
+      }
+    }
+    if (!flags['to-main']) {
+      const { library, updated, workspace } = await update(this, flags.workspace)
+      return library ? updated : { ...updated, workspace, publishedToMain: null }
+    }
+    needChange(input)
+    if (await refersToLibrary(args.page)) refuseLibraryToMain(true)
     needSection(false)
-    refusePublishThere(flags)
-    /** The page and what it becomes, checked as the place it is in reads them. */
-    const planned = async (site: PageSite) => {
-      const page = await findPage(site, args.page)
-      const { doc, type } = page
-      const values = await withValuesSet(
-        site,
-        { key: doc.key, type, editors: page.editors },
-        doc.values,
-        sets,
-        flags.unset ?? [],
-        flags.culture ?? null,
-      )
-      const culture = type.variesByCulture ? (flags.culture ?? site.languages[0] ?? null) : null
-      if (flags.culture && !type.variesByCulture)
-        throw new CliError(
-          'refused',
-          `Nothing was changed: "${type.name}" pages are the same in every language.`,
-        )
-      const variants = doc.variants.map(({ culture, segment, name }) => ({
-        culture,
-        segment,
-        name,
-      }))
-      if (flags.name !== undefined) {
-        const at = variants.findIndex((v) => v.culture === culture && v.segment === null)
-        if (at >= 0) variants[at] = { culture, segment: null, name: flags.name }
-        else variants.push({ culture, segment: null, name: flags.name })
-      }
-      if (
-        flags.culture &&
-        flags.name === undefined &&
-        sets.length > 0 &&
-        !variants.some((v) => v.culture?.toLowerCase() === flags.culture?.toLowerCase())
-      )
-        throw new CliError(
-          'refused',
-          `Nothing was changed: ${page.path} has no ${flags.culture} version yet.`,
-          { hint: 'Give it a name in that language with --name.' },
-        )
-      const say = (io: Io, did: string) => {
-        io.say(`  ${did}  ${page.path}`)
-        for (const [alias] of sets) io.say(`    ${alias}`)
-        for (const alias of flags.unset ?? []) io.say(`    no ${alias}`)
-        if (flags.name !== undefined) io.say(`    named "${flags.name}"`)
-      }
-      return { page, doc, values, variants, culture, say }
-    }
     return withMergeAtOnce(
       this,
       flags,
-      (io, into) =>
-        withPages(
-          async (site) => {
-            const workspace = site.workspace?.name ?? null
-            const { page, doc, values, variants, culture, say } = await planned(site)
-            if (flags['dry-run']) {
-              say(io, 'would save')
-              io.say('\nNothing was changed (--dry-run).')
-              return { key: doc.key, path: page.path, changed: false, published: false, workspace }
-            }
-            const named = await savePage(
-              io,
-              site,
-              doc.key,
-              {
-                key: doc.key,
-                contentTypeKey: doc.contentTypeKey,
-                parentKey: doc.parentKey,
-                values,
-                variants,
-              },
-              flags,
-              () => say(io, 'saved'),
-            )
+      async (io, into) => {
+        const { updated, workspace } = await update(io, into)
+        return { ...updated, workspace }
+      },
+      // Story 785: what is set is read here and the site does the rest in one request.
+      async () => {
+        const { key, path, values, variants } = await plannedUpdate(askedHere(), input)
+        return {
+          action: flags.publish ? ('publish' as const) : ('save-draft' as const),
+          body: { page: key, values: { values, variants } },
+          done: async (io: Io, answer: PublishingDone) => {
+            say(io, 'saved', path)
+            for (const warning of answer.warnings) io.say(`  ${warning}`)
+            saySaved(io, null, flags.publish === true)
             return {
-              key: doc.key,
-              path: flags.name === undefined ? page.path : await pagePath(site, doc.key),
-              ...(flags.name === undefined
-                ? {}
-                : { name: named.find((n) => n.culture === culture)?.name ?? flags.name }),
+              key,
+              path:
+                flags.name === undefined
+                  ? path
+                  : await withPages((main) => pagePath(main, key), { reading: true }),
+              ...(flags.name === undefined ? {} : { name: flags.name }),
               changed: true,
               published: flags.publish === true,
-              workspace,
+              workspace: answer.workspace?.name ?? null,
             }
           },
-          { ...flags, workspace: into },
-        ),
-      // Story 785: with --to-main, what is set is read here and the site does the rest in one request.
-      () =>
-        withPages(
-          async (site) => {
-            const { page, doc, values, variants, say } = await planned(site)
-            return {
-              action: flags.publish ? ('publish' as const) : ('save-draft' as const),
-              body: { page: doc.key, values: { values, variants } },
-              done: async (io: Io, answer: PublishingDone) => {
-                say(io, 'saved')
-                for (const warning of answer.warnings) io.say(`  ${warning}`)
-                saySaved(io, undefined, flags.publish === true)
-                return {
-                  key: doc.key,
-                  path:
-                    flags.name === undefined
-                      ? page.path
-                      : await withPages((main) => pagePath(main, doc.key), { reading: true }),
-                  ...(flags.name === undefined ? {} : { name: flags.name }),
-                  changed: true,
-                  published: flags.publish === true,
-                  workspace: answer.workspace?.name ?? null,
-                }
-              },
-            }
-          },
-          { reading: true },
-        ),
+        }
+      },
     )
   }
 }

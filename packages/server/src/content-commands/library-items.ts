@@ -3,22 +3,29 @@
  * element or a folder, through the Library operations. The page operations hand
  * over here when they are given `library:/…`.
  */
-import { SystemNodes } from '@crombolo/core'
-import type { NodeRow } from '@crombolo/data'
+import { ObjectTypes, SystemNodes } from '@crombolo/core'
+import { NodeRepository, type NodeRow, pathSegments, resolveNodeRef } from '@crombolo/data'
 import { CommandRefusal } from '../command-refusal.ts'
+import { segmentOf } from '../seed/export.ts'
+import { seedKey } from '../seed/keys.ts'
 import type { ContentAsked } from './asked.ts'
+import type { ContentMade, ContentUpdated, NewContent, UpdateContent } from './content.ts'
 import {
   findElement,
+  findLibraryItem,
   inLibrary,
   isFolder,
   isLibraryTop,
+  LIBRARY_SCHEME,
   type LibrarySite,
+  libraryPath,
   needLibraryVerb,
   needSection,
   refusedInLibrary,
   resolveLibrary,
   withLibrary,
 } from './library.ts'
+import { variantsNamed, withValuesSet } from './pages.ts'
 import type { Copied, Moved, NodeNamed, Selected } from './tree.ts'
 
 const nameOf = (node: NodeRow | null) => node?.text ?? node?.key ?? ''
@@ -164,5 +171,174 @@ export function copyElement(
     const copied = await site.items.copy(asked.actor(), element.doc.key, target?.key ?? null)
     if (!copied.ok) throw refusedInLibrary(copied)
     return { ...answer, key: copied.key, changed: true }
+  })
+}
+
+/** The folder a new element goes in, by its names from the top; refused when there is none. */
+async function folderAt(site: LibrarySite, parts: readonly string[]): Promise<NodeRow | null> {
+  if (parts.length === 0) return null
+  const resolved = await resolveNodeRef(site.db, [ObjectTypes.ElementContainer], parts.join('/'))
+  if (!resolved.ok || resolved.node.objectType !== ObjectTypes.ElementContainer)
+    throw new CommandRefusal(
+      'refused',
+      `Nothing was made: the Library has no folder ${LIBRARY_SCHEME}/${parts.join('/')}.`,
+      "Folders are made in the back office's Library, or by content files.",
+    )
+  return resolved.node
+}
+
+/** An element of an element type, in a folder that exists. */
+export async function newElement(asked: ContentAsked, input: NewContent): Promise<ContentMade> {
+  if (input.blueprint !== undefined)
+    throw new CommandRefusal(
+      'usage',
+      'Blueprints start pages, not Library elements: leave out --blueprint.',
+    )
+  const typed = input.type
+  if (typed === undefined)
+    throw new CommandRefusal('usage', 'Say what kind of element it is: --type.')
+  const parts = pathSegments(libraryPath(input.path) ?? '')
+  const name = parts.pop()
+  if (!name)
+    throw new CommandRefusal(
+      'usage',
+      'Give the new element a path ending in its name: library:/Menus/Main.',
+    )
+  needSection(asked.person, true)
+  return withLibrary(asked, async (site) => {
+    const type = await site.lookup.typeOf('document', typed)
+    if (!type)
+      throw new CommandRefusal(
+        'not_found',
+        `The site has no element type called "${typed}".`,
+        '`crombolo types list` lists them.',
+      )
+    if (!type.isElement)
+      throw new CommandRefusal(
+        'refused',
+        `Nothing was made: "${type.name}" is a page type, and the Library holds elements.`,
+        `A page is made with a path alone: crombolo content new /${[...parts, name].join('/')} --type ${type.alias}`,
+      )
+    if (!type.allowedInLibrary)
+      throw new CommandRefusal(
+        'refused',
+        `Nothing was made: "${type.name}" is not one the Library offers.`,
+        `\`crombolo types update ${type.alias} --library\` offers it there.`,
+      )
+    const parent = await folderAt(site, parts)
+    const nodes = new NodeRepository(site.db)
+    const taken = await nodes.childrenNamed(
+      parent?.id ?? SystemNodes.Root,
+      [ObjectTypes.ElementContainer, ObjectTypes.Element],
+      name,
+    )
+    const path = `${LIBRARY_SCHEME}/${[...parts, name].join('/')}`
+    if (taken.length > 0)
+      throw new CommandRefusal(
+        'refused',
+        `Nothing was made: there is already "${name}" there.`,
+        `\`crombolo content update ${path}\` changes it.`,
+      )
+    const derived = seedKey(`library/${[...parts, name].map(segmentOf).join('/')}`)
+    const key = (await nodes.byKey(derived)) ? crypto.randomUUID() : derived
+    const editors = await site.lookup.editorsOf('document', type)
+    const values = await withValuesSet(
+      site,
+      { key, type, editors },
+      [],
+      input.sets,
+      [],
+      input.culture ?? null,
+    )
+    const culture = type.variesByCulture ? (input.culture ?? site.languages[0] ?? null) : null
+    const answer: ContentMade = {
+      library: true,
+      key,
+      name,
+      path,
+      changed: false,
+      published: false,
+      workspace: null,
+      type: type.name,
+      values: values.map((v) => ({ alias: v.alias, culture: v.culture })),
+      named: [],
+    }
+    if (input.dryRun) return answer
+    const element = {
+      key,
+      contentTypeKey: type.key,
+      componentKey: null,
+      parentKey: parent?.key ?? null,
+      values,
+      variants: [{ culture, segment: null, name }],
+    }
+    const created = input.publish
+      ? await site.items.createAndPublish(asked.actor(), element, null)
+      : await site.items.create(asked.actor(), element)
+    if (!created.ok) throw refusedInLibrary(created)
+    return { ...answer, changed: true, published: input.publish === true }
+  })
+}
+
+/** An element's values and name, or a folder's name. */
+export async function updateElement(
+  asked: ContentAsked,
+  input: UpdateContent,
+): Promise<ContentUpdated> {
+  needSection(asked.person, true)
+  return withLibrary(asked, async (site) => {
+    const found = await findLibraryItem(site, input.ref)
+    const answer = {
+      library: true,
+      key: found.node.key,
+      path: found.path,
+      was: found.path,
+      changed: input.dryRun !== true,
+      published: false,
+      workspace: null,
+      named: [],
+    }
+    const { sets, unset = [] } = input
+    if (found.folder) {
+      if (sets.length > 0 || unset.length > 0 || input.publish || input.name === undefined)
+        throw new CommandRefusal(
+          'refused',
+          `${found.path} is a folder: it has only a name, --name.`,
+        )
+      if (!input.dryRun) {
+        const renamed = await site.items.renameFolder(asked.actor(), found.node.key, input.name)
+        if (!renamed.ok) throw refusedInLibrary(renamed)
+      }
+      return { ...answer, folder: true }
+    }
+    const { doc, type } = found
+    if (input.culture && !type.variesByCulture)
+      throw new CommandRefusal(
+        'refused',
+        `Nothing was changed: "${type.name}" elements are the same in every language.`,
+      )
+    const values = await withValuesSet(
+      site,
+      { key: doc.key, type, editors: found.editors },
+      doc.values,
+      sets,
+      unset,
+      input.culture ?? null,
+    )
+    const culture = type.variesByCulture ? (input.culture ?? site.languages[0] ?? null) : null
+    if (input.dryRun) return { ...answer, folder: false }
+    const element = {
+      key: doc.key,
+      contentTypeKey: doc.contentTypeKey,
+      componentKey: null,
+      parentKey: doc.parentKey,
+      values,
+      variants: variantsNamed(doc, culture, input.name),
+    }
+    const saved = input.publish
+      ? await site.items.saveAndPublish(asked.actor(), doc.key, element, null)
+      : await site.items.save(asked.actor(), doc.key, element)
+    if (!saved.ok) throw refusedInLibrary(saved)
+    return { ...answer, folder: false, published: input.publish === true }
   })
 }

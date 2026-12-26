@@ -169,7 +169,9 @@ export async function publishPages(
     const workspace = await workspaceForPages(db, config, flags.workspace)
     const resolved = await resolveNodeRef(db, [ObjectTypes.Document], ref, workspace?.id)
     if (!resolved.ok)
-      throw new CliError('not_found', describeRefFailure(ref, resolved), await libraryHint(db, ref))
+      throw new CliError('not_found', describeRefFailure(ref, resolved), {
+        hint: await libraryHint(db, ref),
+      })
     const { operations } = await siteDocumentOperations(db, config, { workspace })
     // Parents before children, which is the order publishing has to happen in.
     const { nodes } = operations.repository
@@ -243,7 +245,9 @@ export async function bringBackPage(
     const workspace = await workspaceForPages(db, config, flags.workspace)
     const resolved = await resolveNodeRef(db, [ObjectTypes.Document], ref, workspace?.id)
     if (!resolved.ok)
-      throw new CliError('not_found', describeRefFailure(ref, resolved), await libraryHint(db, ref))
+      throw new CliError('not_found', describeRefFailure(ref, resolved), {
+        hint: await libraryHint(db, ref),
+      })
     const { operations } = await siteDocumentOperations(db, config, { workspace })
     const { key, text } = resolved.node
     const cultures = flags.culture.length > 0 ? flags.culture : null
@@ -297,7 +301,9 @@ export async function unschedulePages(
     const workspace = await workspaceForPages(db, config, flags.workspace)
     const resolved = await resolveNodeRef(db, [ObjectTypes.Document], ref, workspace?.id)
     if (!resolved.ok)
-      throw new CliError('not_found', describeRefFailure(ref, resolved), await libraryHint(db, ref))
+      throw new CliError('not_found', describeRefFailure(ref, resolved), {
+        hint: await libraryHint(db, ref),
+      })
     const { operations } = await siteDocumentOperations(db, config, { workspace })
     const { nodes } = operations.repository
     const below = flags.descendants

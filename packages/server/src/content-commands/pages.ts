@@ -236,3 +236,13 @@ export async function savePage(
   if (!saved.ok) throw refusedPage(saved)
   return saved.named ?? []
 }
+
+/** A page's or element's names in each language, with one given in `culture`. */
+export function variantsNamed(doc: DocumentAggregate, culture: string | null, name?: string) {
+  const variants = doc.variants.map(({ culture, segment, name }) => ({ culture, segment, name }))
+  if (name === undefined) return variants
+  const at = variants.findIndex((v) => v.culture === culture && v.segment === null)
+  if (at >= 0) variants[at] = { culture, segment: null, name }
+  else variants.push({ culture, segment: null, name })
+  return variants
+}

@@ -1,11 +1,10 @@
 /** What the `content block` commands take and say (story 253). */
 
-import { nameTakenWords } from '@crombolo/data'
 import type { BlocksChanged } from '@crombolo/server/content-commands'
 import { Args, Flags } from '@oclif/core'
 import { acceptFlag } from './accept.ts'
 import { workspaceField } from './in-workspace.ts'
-import { pageFlags, saySaved } from './pages.ts'
+import { pageFlags, sayNamed, saySaved } from './pages.ts'
 import type { Io } from './site.ts'
 
 /** What was done to a page's blocks, or would be; answers what the command gives as JSON. */
@@ -20,8 +19,8 @@ export function sayBlocks(
   const line = `${path}  ${property}: ${said}`
   if (changed) {
     io.say(`  changed  ${line}`)
-    for (const taken of done.named) io.say(`  ${nameTakenWords(taken)}`)
-    saySaved(io, workspace === null ? undefined : { name: workspace }, published)
+    sayNamed(io, done.named)
+    saySaved(io, workspace, published)
   } else {
     io.say(`  would change  ${line}`)
     io.say('\nNothing was changed (--dry-run).')
