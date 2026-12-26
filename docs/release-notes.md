@@ -6,6 +6,18 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A change sent while a site is being upgraded is refused, not left as a conflict (860).** Staged on a server still behind
+  its database, or while editing is paused, each of a change's pages used to come back as a conflict, *could not be made
+  here*. It is now refused with a 503 that says to try again shortly, or gives the reason editing is paused, and leaves nothing
+  behind: a workspace that was there before is as it was. A whole-site push, and the content an extension's install adds, are
+  refused the same. `crombolo push`, `changes stage`, `workspace push`, `workspace pull` and
+  `workspace resolve` end as `unavailable` (9), with `server-behind` or `editing-paused` in `-o json`. A page that fails for a
+  reason of its own is still a conflict, and is now logged with the change, the page and the step. No migration.
+  `docs/changes.md`, "A server that may not write now".
+
+  *Upgrading:* a script that stages changes should try again on exit code 9, or on a 503. An older command line ends
+  `changes stage` and `workspace push` as `refused` (8) there, with the same sentence.
+
 ## v0.114.0 — 2026-12-26
 
 Tried beside 0.113.1.

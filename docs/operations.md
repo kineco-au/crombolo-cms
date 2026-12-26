@@ -2361,7 +2361,8 @@ crombolo maintenance resume
 
 A flag in `key_value`, read by the write gate inside every editor's write
 transaction, so it takes effect on every node at once rather than at the next
-poll. A refused save is a 409 like any other, naming the reason. Readers are
+poll. A refused save is a 409 like any other, naming the reason; a change staged, or
+a site pushed, is refused whole with a 503 (story 860). Readers are
 unaffected and no node drains; `/health` reports `paused`, with `until`. Content
 imports are not editor writes and are not refused — which is what lets a restore
 proceed while editors wait.

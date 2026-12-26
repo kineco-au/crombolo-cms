@@ -328,6 +328,28 @@ preview and the publish, ask about the pages in sets of up to 400 (story 607):
 set. `tests/large-change-sets.test.ts` holds that pages saved in sets are what each saved alone is:
 anything new that a save writes must be held too, or it is sent for each page. `countingQueries` (`tests/support/query-count.ts`) counts them.
 
+## A server that may not write now
+
+A server behind its database, as while a site is being upgraded, writes no page, and neither does any
+server while [editing is paused](operations.md#pausing-editing). A change staged on one is refused
+(story 860) with a 503: `server-behind`, for trying again shortly, or `editing-paused`, with the
+pause's reason. It is no conflict, and nothing is staged. Other writes to content still answer 409.
+
+- **Asked first**, before a workspace is opened (`assertMayStage`, `staging-unavailable.ts`): staging
+  a change or a site, staging again, the checks of both, applying, an exchange between linked
+  workspaces and an answer to one of its conflicts, and an import that goes into a workspace.
+- **Part way**, it leaves nothing. A workspace opened for it is discarded, with the files held for it.
+- **Into a workspace that was there before**, the staging is one transaction, under the locks a
+  publish takes, as is one that replaces the workspace its source staged before. Refused, for this or
+  for definitions that do not hold together, all it wrote is undone and each file it held is put back.
+  A page that fails there is undone to a savepoint and is a conflict; the rest are staged.
+- **Any other error is a conflict** naming the page, as it was. One that is not a refusal of the
+  CMS's own is logged as an error with the change, the page, the step, and the kind of error and
+  where it was thrown. Its message is left out, as it may quote what the page holds.
+- **A whole-site push** is refused the same, before its file is taken; one already waiting or under way
+  ends as refused, with the code. **An extension's content** is not applied, and the install says why.
+- **At the command line** each ends as `unavailable` (exit code 9), with the code in `details` in `-o json`.
+
 ## Reverting
 
 A revert is a change of its own, and can itself be reverted. Its pages go back through
