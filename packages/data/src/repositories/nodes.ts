@@ -78,7 +78,7 @@ export interface CreateNodeInit {
 }
 
 /** What an item of each kind made in a workspace is. */
-const WORKSPACE_OBJECT_TYPES: Record<string, string> = {
+export const WORKSPACE_OBJECT_TYPES: Record<string, string> = {
   [ObjectTypes.Document]: ObjectTypes.WorkspaceDocument,
   [ObjectTypes.Media]: ObjectTypes.WorkspaceMedia,
   [ObjectTypes.Element]: ObjectTypes.WorkspaceElement,
@@ -114,7 +114,7 @@ export const isOfType = (node: NodeRow, objectType: string, workspace?: number):
     node.objectType === WORKSPACE_OBJECT_TYPES[objectType])
 
 /** Of these types: Main's, or with a workspace its own and Main's it has no copy of (story 436). */
-const ofTypes =
+export const ofTypes =
   (objectTypes: readonly string[], workspaceId: number | undefined) =>
   (eb: ExpressionBuilder<CoreTables, 'node'>) => {
     const shared = eb('node_object_type', 'in', objectTypes)
@@ -403,6 +403,8 @@ export class NodeRepository {
     objectType: string | readonly string[],
     before: number,
     after: number,
+    /** Those a workspace deleted, by key. */
+    hidden: readonly string[] = [],
   ): Promise<{ items: NodeRow[]; totalBefore: number; totalAfter: number } | undefined> {
     const target = await this.byKey(key)
     if (!target) return undefined
@@ -412,8 +414,9 @@ export class NodeRepository {
       .selectFrom('node')
       .select(NODE_COLUMNS)
       .where('parent_id', '=', target.parentId)
-      .where('node_object_type', 'in', types)
+      .where(ofTypes(types, this.#workspace))
       .where('trashed', '=', this.#db.dialect.boolValue(target.trashed))
+      .$if(hidden.length > 0, (q) => q.where('unique_id', 'not in', hidden.map(normaliseUuid)))
       .$if(types.length > 1, (q) =>
         q
           .orderBy((eb) =>
@@ -451,7 +454,7 @@ export class NodeRepository {
     const siblings = this.#db.q
       .selectFrom('node')
       .where('parent_id', '=', target.parentId)
-      .where('node_object_type', '=', objectType)
+      .where(ofTypes([objectType], this.#workspace))
       .where('trashed', '=', this.#db.dialect.boolValue(target.trashed))
     const earlier = siblings.where((eb) =>
       eb.or([
@@ -813,7 +816,7 @@ export class NodeRepository {
       .selectFrom('node')
       .select((eb) => ['parent_id', eb.fn.countAll().as('n')])
       .where('parent_id', 'in', [...ids])
-      .where('node_object_type', '=', objectType)
+      .where(ofTypes([objectType], this.#workspace))
       .groupBy('parent_id')
       .execute()
     return new Map(rows.map((row) => [Number(row.parent_id), Number(row.n)]))

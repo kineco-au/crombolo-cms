@@ -145,7 +145,8 @@ export function createSettingsTree(
     ancestors: async (descendantKey: string) => shape(await nodes.ancestors(descendantKey)),
     items: async (keys: readonly string[]) => shape(await nodes.byKeys(keys)),
     async siblings(target: string, before: number, after: number, foldersOnly?: boolean) {
-      const window = await nodes.siblings(target, types(foldersOnly), before, after)
+      const hidden = (await workspace?.())?.hidden
+      const window = await nodes.siblings(target, types(foldersOnly), before, after, hidden)
       if (!window) return undefined
       return { ...window, items: await shape(window.items) }
     },

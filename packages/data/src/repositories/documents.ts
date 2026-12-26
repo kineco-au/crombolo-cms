@@ -8182,15 +8182,6 @@ export class DocumentRepository {
     if (rows.length === 0) return []
     const ids = rows.map((row) => row.id)
     const counts = await this.#nodes.childCounts(ids, this.objectType)
-    if (this.#workspace !== undefined)
-      for (const row of await this.#db.q
-        .selectFrom('node')
-        .select((eb) => ['parent_id', eb.fn.countAll().as('n')])
-        .where('parent_id', 'in', ids)
-        .where('workspace_id', '=', this.#workspace)
-        .groupBy('parent_id')
-        .execute())
-        counts.set(Number(row.parent_id), (counts.get(Number(row.parent_id)) ?? 0) + Number(row.n))
     const facts = await this.#db.q
       .selectFrom('node as n')
       .innerJoin('content as c', 'c.node_id', 'n.id')
