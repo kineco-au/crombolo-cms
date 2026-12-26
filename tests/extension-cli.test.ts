@@ -396,6 +396,25 @@ describe('extension install', () => {
   }, 120_000)
 })
 
+describe('what an install says it waits for (story 876)', () => {
+  test('a restart, and to be enabled again where it is turned off; nothing of screens', async () => {
+    published.clear()
+    publish('1.0.0', ASKS)
+    const done = await runAsync('extension', 'install', NAME, '--grant', 'content.read')
+    expect(done.code, done.err).toBe(0)
+    expect(done.out).toContain('It takes effect when the site restarts.')
+    expect(done.out).toContain('Not live until `crombolo restart`.')
+    for (const stale of ['turn it on', 'browser', 'turned off'])
+      expect(done.out).not.toContain(stale)
+
+    ok('extension', 'disable', NAME)
+    publish('1.1.0', ASKS)
+    const upgraded = await runAsync('extension', 'upgrade', NAME, '--yes')
+    expect(upgraded.code, upgraded.err).toBe(0)
+    expect(upgraded.out).toContain('CRM is turned off until it is enabled again.')
+  }, 120_000)
+})
+
 describe('extension upgrade', () => {
   test('installs the newer version, keeping what the installed one was granted', async () => {
     published.clear()

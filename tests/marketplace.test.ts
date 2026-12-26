@@ -19,7 +19,6 @@ import {
   isValidPackageName,
   isValidVersion,
   type PackageInstaller,
-  SCREENS_NOTICE,
   VERSION,
 } from '@crombolo/server'
 import { toCurrentLayout } from './support/bundles.ts'
@@ -664,8 +663,9 @@ describe('a bundle that runs code on the server (story 194)', () => {
     })
     expect(outcome.ok).toBe(true)
     expect(calls.map((c) => c.action)).toEqual(['add'])
-    expect(outcome.message).toContain("once your site's developers turn it on")
-    expect(outcome.message).not.toContain('crombolo.config.ts')
+    expect(outcome.message).toEndWith(
+      'to keep it across deployments. It takes effect when the site restarts.',
+    )
   })
 
   test('says what it asks for and why, and installs only when exactly that is granted (stories 222, 308)', async () => {
@@ -678,9 +678,7 @@ describe('a bundle that runs code on the server (story 194)', () => {
       server: ['@acme/tasks'],
       installs: leaves(root, true),
       grants: {
-        state: () => {
-          throw new Error('not read here')
-        },
+        state: () => ({ status: 'off' }) as never,
         grant: async (pkg, by) => {
           recorded.push({ id: pkg.id, by })
           return undefined as never
@@ -709,6 +707,8 @@ describe('a bundle that runs code on the server (story 194)', () => {
     })
     expect(outcome.ok).toBe(true)
     expect(recorded).toEqual([{ id: 'acme-tasks', by: 'admin@example.com' }])
+    // One turned off here before stays off, and the restart alone does not start it (story 876).
+    expect(outcome.message).toEndWith('is turned off until it is enabled again.')
   })
 
   test('one with its own back-office code is refused, saying to describe its screens (story 431)', async () => {
@@ -789,13 +789,13 @@ describe('a bundle that runs code on the server (story 194)', () => {
     expect(calls).toEqual([])
   })
 
-  test('a bundle with screens only installs as before, naming where its screens run', async () => {
+  test('a bundle with screens only installs as before, waiting for nothing', async () => {
     const root = site()
     const { market } = marketplace({ root, installs: leaves(root, false) })
     const outcome = await market.install('@acme/tasks', undefined)
     expect(outcome.ok).toBe(true)
     expect(outcome.needsGrant).toBeUndefined()
-    expect(outcome.message).toContain(SCREENS_NOTICE)
+    expect(outcome.message).toEndWith('to keep it across deployments.')
   })
 
   test('one that lands with its own back-office code is removed again (story 431)', async () => {

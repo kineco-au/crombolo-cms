@@ -88,6 +88,7 @@ import {
   type InstallOutcome,
   type Marketplace,
   type PackageInstaller,
+  staysOff,
 } from './marketplace.ts'
 import { describeProvenance, type ProvenancePolicy } from './provenance.ts'
 import { markRestartPending, type RestartPending, restartPending } from './restart-pending.ts'
@@ -1020,9 +1021,7 @@ export function createBundleAdmin(options: {
         status: 200,
         ok: true,
         on: state.on,
-        message: enabled
-          ? `${pkg.name} is turned on.`
-          : `${pkg.name} is turned off until it is enabled again.`,
+        message: enabled ? `${pkg.name} is turned on.` : staysOff(pkg.name),
       }
       return afterSwitch(pkg, outcome)
     },

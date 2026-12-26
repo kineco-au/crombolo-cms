@@ -981,11 +981,11 @@ export function createMarketplace(options: MarketplaceOptions): Marketplace {
       dependency: { name, range, version: found.version },
       // The install lives in this node's node_modules until the dependency is
       // committed; saying so is the difference between a surprise and a plan.
-      message: `${name}@${found.version} is installed. Commit ${ROOTS_DIR}/${into.id}/ and ${RECORD_FILE} to keep it across deployments.${
-        found.carries.server
-          ? " Its server code runs only once your site's developers turn it on and deploy the site."
-          : ''
-      }${found.carries.extensions ? ` ${SCREENS_NOTICE}` : ''}`,
+      message: [
+        `${name}@${found.version} is installed. Commit ${ROOTS_DIR}/${into.id}/ and ${RECORD_FILE} to keep it across deployments.`,
+        ...(found.carries.server ? [TAKES_EFFECT] : []),
+        ...(options.grants?.state(found).status === 'off' ? [staysOff(found.name)] : []),
+      ].join(' '),
       ...(content ? { content } : {}),
     }
   }
@@ -1023,8 +1023,11 @@ function descriptionOf(directory: string): string {
   }
 }
 
-/** Said of every bundle installed here: its screens are someone else's code in our browsers. */
-export const SCREENS_NOTICE = 'Its screens run in the browser of everyone who uses the back office.'
+/** Said where installed code runs only once the site restarts. */
+export const TAKES_EFFECT = 'It takes effect when the site restarts.'
+
+/** Said of an extension an administrator turned off. */
+export const staysOff = (name: string) => `${name} is turned off until it is enabled again.`
 
 /**
  * Whether an install request granted exactly what the extension asks for
