@@ -3,7 +3,12 @@ import { describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 import { createManagementApiRouter, type Principal } from '@crombolo/api-management'
 import { createBackOfficePaths, createExtensionRegistry } from '@crombolo/backoffice-host'
-import { CORE_SECTION_ALIASES, ROOT_ACCESS } from '@crombolo/core'
+import {
+  COMPONENTS_SECTION,
+  CORE_SECTION_ALIASES,
+  INBOX_SECTION,
+  ROOT_ACCESS,
+} from '@crombolo/core'
 import { CORE_SECTIONS, createDeps, loadConfig } from '@crombolo/server'
 
 const paths = createBackOfficePaths()
@@ -90,11 +95,9 @@ describe('user/current', () => {
     // An unknown alias renders nothing; an empty list renders no navigation.
     const body = await (await get(`${V1}/user/current`)).json()
     expect(body.allowedSections).toEqual(expect.arrayContaining([...CORE_SECTIONS]))
-    expect(
-      body.allowedSections.filter(
-        (alias: string) => !(CORE_SECTIONS as readonly string[]).includes(alias),
-      ),
-    ).toEqual([])
+    // The last two are granted to no group: whoever has something there has them (story 854).
+    const rendered: string[] = [...CORE_SECTIONS, INBOX_SECTION, COMPONENTS_SECTION]
+    expect(body.allowedSections.filter((alias: string) => !rendered.includes(alias))).toEqual([])
   })
 })
 

@@ -398,7 +398,7 @@ describe('a rich text image follows its media item (story 355)', () => {
     })
     expect(await (await h.call('/')).text()).toContain(`src="${hero.src}"`)
 
-    // The back office's Replace: a new upload into the same item, the old file removed.
+    // The back office's Replace: a new upload into the same item.
     const read = await h.json<{ values: Array<{ alias: string; value: unknown }> }>(
       `${V1}/media/${hero.key}`,
     )
@@ -422,7 +422,10 @@ describe('a rich text image follows its media item (story 355)', () => {
     expect(home).toContain(`<img src="${src}?width=200" alt="small" data-udi="${udi}" />`)
     expect(home).not.toContain(hero.src)
     expect((await h.call(src)).status).toBe(200)
-    expect((await h.call(hero.src)).status).toBe(404)
+    // The earlier file is its version's (story 846): for whoever may open the item, and no visitor.
+    expect((await h.call(hero.src)).status).toBe(200)
+    const visited = await h.server.fetch(new Request(`http://localhost${hero.src}`))
+    expect(visited.status).toBe(404)
   })
 
   test('an image whose item is gone keeps the address it was saved with', async () => {

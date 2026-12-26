@@ -301,6 +301,11 @@ const ITSELF: Record<string, { fetch: number; base: number; why: string }> = {
     base: 0,
     why: 'a publishing answer read with its headers, and a file sent back',
   },
+  'workspace-gone.js': {
+    fetch: 3,
+    base: 0,
+    why: "asks Main, so names no workspace; and whether the preview's page is there",
+  },
 }
 
 test('nothing in the plugin calls fetch or reads <base> but api.js and what is listed', () => {
