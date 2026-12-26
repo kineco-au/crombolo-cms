@@ -6,10 +6,14 @@
 import type { MemberGroupPort, MemberGroupStatus } from '@crombolo/api-management/domain'
 import { ObjectTypes, type Page, SystemNodes } from '@crombolo/core'
 import { type Db, NodeRepository } from '@crombolo/data'
+import { renameGroup } from '../member-group-names.ts'
 
 const TYPE = ObjectTypes.MemberGroup
 
-export function createMemberGroupPort(db: Db): MemberGroupPort {
+export function createMemberGroupPort(
+  db: Db,
+  options: { onChange?: () => void } = {},
+): MemberGroupPort {
   const nodes = new NodeRepository(db)
 
   const named = async (name: string): Promise<{ key: string } | undefined> => {
@@ -73,12 +77,9 @@ export function createMemberGroupPort(db: Db): MemberGroupPort {
     },
 
     async rename(key, name): Promise<MemberGroupStatus> {
-      const node = await nodes.byKey(key)
-      if (!node || node.objectType !== TYPE) return 'not-found'
-      const clash = await named(name)
-      if (clash && clash.key !== node.key) return 'duplicate-name'
-      await nodes.rename(node.id, name)
-      return 'ok'
+      const status = await renameGroup(db, key, name)
+      if (status === 'ok') options.onChange?.()
+      return status
     },
 
     async remove(key): Promise<MemberGroupStatus> {

@@ -259,6 +259,33 @@ export class WorkspaceFileRepository {
         .execute()
   }
 
+  /**
+   * Story 850: the text of `path` in every workspace, as it began and as it is, by what `to`
+   * makes of it. Nobody's change: a file changed there stays so, and one that is not does not.
+   */
+  async reword(path: string, to: (text: string) => string): Promise<void> {
+    for (const row of await this.#db.q
+      .selectFrom('workspace_file')
+      .select(['workspace_id', 'base_hash', 'hash'])
+      .where('path', '=', path)
+      .execute()) {
+      const texts = await this.#texts([row.base_hash, row.hash].filter((h) => h !== null))
+      const next = async (hash: string | null) => {
+        const text = hash === null ? undefined : texts.get(hash)
+        const after = text === undefined ? undefined : to(text)
+        return after === undefined || after === text ? hash : this.#put(after)
+      }
+      const [base_hash, hash] = [await next(row.base_hash), await next(row.hash)]
+      if (base_hash !== row.base_hash || hash !== row.hash)
+        await this.#db.q
+          .updateTable('workspace_file')
+          .set({ base_hash, hash })
+          .where('workspace_id', '=', Number(row.workspace_id))
+          .where('path', '=', path)
+          .execute()
+    }
+  }
+
   /** Whether an open workspace, other than `except`, has changed the file at `path` (story 376). */
   async changedInOpenWorkspace(path: string, except?: number): Promise<boolean> {
     let query = this.#db.q

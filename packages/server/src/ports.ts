@@ -908,7 +908,9 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
       })
       deps.members = createRemoteMemberPort(elsewhere.client, { validate: ownMembers.validate })
     } else {
-      deps.memberGroups = createMemberGroupPort(options.db)
+      deps.memberGroups = createMemberGroupPort(options.db, {
+        onChange: () => options.cache?.invalidate(),
+      })
       deps.members = managedMemberPort(
         options.db,
         ownMembers,

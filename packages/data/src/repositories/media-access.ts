@@ -38,6 +38,25 @@ export interface MediaAccessGroup {
   write: boolean
 }
 
+/** Story 850: groups by the names `now` gives them; two that come to one name do what either did. Pure. */
+export function mediaGroupsRenamed(
+  groups: readonly MediaAccessGroup[],
+  now: (name: string) => string,
+): MediaAccessGroup[] {
+  const out = new Map<string, MediaAccessGroup>()
+  for (const group of groups) {
+    const name = now(group.name)
+    const held = out.get(name.toLowerCase())
+    out.set(name.toLowerCase(), {
+      ...group,
+      name: held && name === group.name ? held.name : name,
+      read: group.read || held?.read === true,
+      write: group.write || held?.write === true,
+    })
+  }
+  return [...out.values()]
+}
+
 export interface MediaAccessMember {
   key: string
   read: boolean
@@ -721,6 +740,40 @@ export class MediaAccessRepository {
       }
     })
     return this.byNodeKey(input.nodeKey)
+  }
+
+  /** Story 850: every rule names its groups as `now` does; two that come to one name are one. */
+  async renameGroups(now: (name: string) => string): Promise<void> {
+    const rows = await this.#db.q.selectFrom('media_access_rule').selectAll().execute()
+    const ids = new Set(
+      rows
+        .filter((r) => now(String(r.member_group)) !== String(r.member_group))
+        .map((r) => Number(r.media_access_id)),
+    )
+    for (const id of ids) {
+      const groups = mediaGroupsRenamed(
+        rows
+          .filter((r) => Number(r.media_access_id) === id)
+          .map((r) => ({
+            name: String(r.member_group),
+            read: fromDbBool(r.can_read),
+            write: fromDbBool(r.can_write),
+          })),
+        now,
+      )
+      await this.#db.q.deleteFrom('media_access_rule').where('media_access_id', '=', id).execute()
+      await this.#db.q
+        .insertInto('media_access_rule')
+        .values(
+          groups.map((g) => ({
+            media_access_id: id,
+            member_group: g.name,
+            can_read: this.#db.dialect.boolValue(g.read) as boolean | number,
+            can_write: this.#db.dialect.boolValue(g.write) as boolean | number,
+          })),
+        )
+        .execute()
+    }
   }
 
   /** Takes the rule off a folder or item, which then follows the one above it. */

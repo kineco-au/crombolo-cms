@@ -65,6 +65,25 @@ export function pageAccess(rule: {
   }
 }
 
+/**
+ * Story 850: a rule's groups each by the name `now` gives it, once each. The same rule where none
+ * changes. Pure.
+ */
+export function accessRenamed(rule: PageAccess, now: (name: string) => string): PageAccess {
+  if (rule.memberGroups.every((name) => now(name) === name)) return rule
+  return pageAccess({ ...rule, memberGroups: groupsRenamed(rule.memberGroups, now) })
+}
+
+/** Names by the ones `now` gives them; two that come to differ only in case are one. Pure. */
+export function groupsRenamed(names: readonly string[], now: (name: string) => string): string[] {
+  const out = new Map<string, string>()
+  for (const name of names) {
+    const next = now(name)
+    if (next !== name || !out.has(next.toLowerCase())) out.set(next.toLowerCase(), next)
+  }
+  return [...out.values()]
+}
+
 /** An entry's rule, as a page carries it. Pure. */
 export const accessOfEntry = (entry: PublicAccessEntry): PageAccess =>
   pageAccess({
@@ -254,6 +273,74 @@ export class PublicAccessRepository {
     const out = new Map<number, PageAccess>()
     for (const row of rows) out.set(Number(row.node_id), accessOfEntry(await this.#hydrate(row)))
     return out
+  }
+
+  /**
+   * Story 850: every rule kept of a page, Main's, its workspaces' and what those began from,
+   * naming its groups as `now` does. Answers each rule changed, before and after.
+   */
+  async renameGroups(
+    now: (name: string) => string,
+  ): Promise<Array<{ before: PageAccess; after: PageAccess }>> {
+    const changed: Array<{ before: PageAccess; after: PageAccess }> = []
+    const rows = await this.#db.q
+      .selectFrom('public_access_rule')
+      .select(['public_access_id', 'rule_value'])
+      .where('rule_type', '=', MEMBER_GROUP_RULE)
+      .execute()
+    const entryIds = new Set(
+      rows
+        .filter((r) => now(String(r.rule_value)) !== String(r.rule_value))
+        .map((r) => Number(r.public_access_id)),
+    )
+    for (const id of entryIds) {
+      const row = await entries(this.#db).where('a.id', '=', id).executeTakeFirst()
+      const before = row && accessOfEntry(await this.#hydrate(row))
+      const own = rows.filter((r) => Number(r.public_access_id) === id)
+      const names = groupsRenamed(
+        own.map((r) => String(r.rule_value)),
+        now,
+      )
+      await this.#db.q
+        .deleteFrom('public_access_rule')
+        .where('public_access_id', '=', id)
+        .where('rule_type', '=', MEMBER_GROUP_RULE)
+        .execute()
+      await this.#db.q
+        .insertInto('public_access_rule')
+        .values(
+          names.map((name) => ({
+            public_access_id: id,
+            rule_type: MEMBER_GROUP_RULE,
+            rule_value: name,
+            create_date: DbDate.toDb(new Date()),
+          })),
+        )
+        .execute()
+      if (before) changed.push({ before, after: accessRenamed(before, now) })
+    }
+    for (const row of await this.#db.q
+      .selectFrom('workspace_document')
+      .select(['workspace_id', 'node_id', 'access', 'base_access'])
+      .where((eb) => eb.or([eb('access', 'is not', null), eb('base_access', 'is not', null)]))
+      .execute()) {
+      const set: { access?: string; base_access?: string } = {}
+      for (const column of ['access', 'base_access'] as const) {
+        const before = storedAccess(row[column])
+        const after = before && accessRenamed(before, now)
+        if (!before || !after || after === before) continue
+        set[column] = JSON.stringify(after)
+        changed.push({ before, after })
+      }
+      if (Object.keys(set).length > 0)
+        await this.#db.q
+          .updateTable('workspace_document')
+          .set(set)
+          .where('workspace_id', '=', Number(row.workspace_id))
+          .where('node_id', '=', Number(row.node_id))
+          .execute()
+    }
+    return changed
   }
 
   /** Story 444: each Main page's own entry whose rule names this member group. */

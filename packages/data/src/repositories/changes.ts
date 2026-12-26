@@ -1091,6 +1091,37 @@ export class ChangeRepository {
     return out
   }
 
+  /**
+   * Story 850: every item at a path beginning `prefix`, as it was before and after, by what `to`
+   * makes of it: what a change is undone to, and carries, follows a name that has since changed.
+   */
+  async reword(prefix: string, to: (text: string) => string): Promise<void> {
+    const rows = await this.#db.q
+      .selectFrom('change_item')
+      .select(['id', 'before_hash', 'after_hash'])
+      .where('path', 'like', `${prefix}%`)
+      .execute()
+    const next = new Map<string, string>()
+    const hashes = new Set(rows.flatMap((r) => [r.before_hash, r.after_hash].filter((h) => h)))
+    for (const some of inChunks([...hashes] as string[]))
+      for (const { hash, text } of await this.#db.q
+        .selectFrom('file_blob')
+        .select(['hash', 'text'])
+        .where('hash', 'in', some)
+        .execute()) {
+        const after = to(String(text))
+        if (after !== text) next.set(String(hash), String(await this.#put(after)))
+      }
+    const now = (hash: string | null) => (hash && next.get(hash)) ?? hash
+    for (const row of rows)
+      if (now(row.before_hash) !== row.before_hash || now(row.after_hash) !== row.after_hash)
+        await this.#db.q
+          .updateTable('change_item')
+          .set({ before_hash: now(row.before_hash), after_hash: now(row.after_hash) })
+          .where('id', '=', Number(row.id))
+          .execute()
+  }
+
   /** An item that keeps its first "before" and takes the latest "after". */
   async #keepItem(id: string, path: string, before: unknown, after: unknown) {
     const found = await this.#db.q
