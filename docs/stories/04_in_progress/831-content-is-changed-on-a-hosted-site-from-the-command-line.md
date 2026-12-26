@@ -80,21 +80,21 @@ Chosen, following what exists:
 
 ## Acceptance criteria
 
-- [ ] Each command above takes `--profile` and `--env`, and does on a hosted site what it does in a site's own folder.
-- [ ] It acts as the person signed in to that site, with their permissions, and the audit log there names them.
-- [ ] `--workspace` works with `--profile`: a page is changed in an open workspace on a hosted site.
-- [ ] A refusal reads the same and exits with the same code as in a site's own folder, story `816`'s reasons included.
-- [ ] `-o json` answers the same shape as in a site's own folder.
-- [ ] `--dry-run` writes nothing there, where the command has it.
-- [ ] A site that does not offer it, or runs an older Crombolo, is told so in a sentence, and nothing is changed.
-- [ ] The routes are in `docs/remote-protocol.md`, each behind a capability, with a conformance check.
-- [ ] A test lists every command that changes content and has no `--profile`, with why, so the next one is noticed.
-- [ ] The commands are in the CLI reference, and a test runs each against a hosted site.
-- [ ] `content publish` and `unpublish` act on a hosted site; where Main takes changes only from a workspace they are
+- [x] Each command above takes `--profile` and `--env`, and does on a hosted site what it does in a site's own folder.
+- [x] It acts as the person signed in to that site, with their permissions, and the audit log there names them.
+- [x] `--workspace` works with `--profile`: a page is changed in an open workspace on a hosted site.
+- [x] A refusal reads the same and exits with the same code as in a site's own folder, story `816`'s reasons included.
+- [x] `-o json` answers the same shape as in a site's own folder.
+- [x] `--dry-run` writes nothing there, where the command has it.
+- [x] A site that does not offer it, or runs an older Crombolo, is told so in a sentence, and nothing is changed.
+- [x] The routes are in `docs/remote-protocol.md`, each behind a capability, with a conformance check.
+- [x] A test lists every command that changes content and has no `--profile`, with why, so the next one is noticed.
+- [x] The commands are in the CLI reference, and a test runs each against a hosted site.
+- [x] `content publish` and `unpublish` act on a hosted site; where Main takes changes only from a workspace they are
       refused as in a folder, and `--to-main` and `--workspace` work there. `docs/workflows.md` says so.
-- [ ] A CI job is refused each of them that changes something.
-- [ ] `content new`, `copy` and `blueprint new` sent twice make one page or blueprint.
-- [ ] Tests on SQLite and Postgres, and release notes.
+- [x] A CI job is refused each of them that changes something.
+- [x] `content new`, `copy` and `blueprint new` sent twice make one page or blueprint.
+- [ ] Tests on SQLite and Postgres, and release notes. (SQLite and the notes are done; Postgres runs in CI.)
 
 ## Not in it
 
@@ -131,6 +131,7 @@ Languages and domains. Search settings (`852`).
 - What makes something takes a key: a random one, or for a page the one its path gives, which the command asks a dry run for.
   Sent twice, it answers what the first made. A taken key is refused in one sentence, whoever has it.
 - `recycle-bin/empty` answers `{ deleted }`, the keys, not an empty 204: one item refused says what went before it.
+- `publishing/{action}` took a page's change from a CI job. It is refused there now, but for publishing a workspace.
 - A dictionary change is not held to someone's languages, as it is not in the back office.
 
 **The command line's.**
