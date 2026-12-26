@@ -470,6 +470,32 @@ exactly that shape and nothing more; `crombolo init` scaffolds the same.
 
 ---
 
+### Content commands
+
+What the commands that make, change and publish content do is in `packages/server/src/content-commands/`
+(`@crombolo/server/content-commands`), so a site's own folder and a hosted site can run the same code (story `831`).
+`packages/cli` keeps the flags, reads the files named, asks before deleting, and says what was done.
+
+- **An operation takes** a `ContentAsked` and plain input: who asks, the workspace named or none for Main, and the site
+  to run on. `askedHere` (`packages/cli/src/support/asked.ts`) makes one for the command line in a site's folder.
+- **It answers plain data** and prints nothing. A command picks its `-o json` answer from it.
+- **It refuses with a `CommandRefusal`,** in the words the command gives. `cliRefusal` adds the hint naming a flag and
+  the exit code. One refused part-way carries what was done before it in `done`, which `saying` tells first.
+- **One reference, two kinds:** `library:/…`, or the key of a Library item, is the Library's; anything else is a page.
+  The operation decides, so a command calls one operation for both.
+
+| File | Commands |
+| --- | --- |
+| `content.ts` | `content new`, `update` |
+| `tree.ts` | `content move`, `copy`, `sort`, `delete`; `media move`, `delete` |
+| `publish.ts` | `content publish`, `unpublish`, `bring-back` |
+| `library-items.ts` | the same, on a Library item |
+| `blocks.ts`, `menus.ts`, `blueprints.ts` | `content block`, `content menu`, `content blueprint` |
+| `dictionary.ts` | `dictionary` |
+| `check.ts`, `recycle-bin.ts` | `content check`, `recycle-bin empty` |
+
+`--to-main` is not here: the command asks for it with the site's one publishing request (story `785`).
+
 ### Loaded when first needed
 
 What few sites use is loaded by the first request that needs it, and kept from then on, so a server that has

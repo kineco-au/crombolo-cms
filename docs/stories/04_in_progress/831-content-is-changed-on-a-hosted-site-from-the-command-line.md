@@ -99,3 +99,17 @@ Chosen, following what exists:
 
 Types, forms, workflows and webhooks, which travel as bundles so that a site's files stay the record (`349`, D2).
 Languages and domains. Search settings (`852`).
+
+## Implementation
+
+**Step 1, the operations moved.** Nothing a command says, answers or exits with was changed.
+
+- The work of each command is in `packages/server/src/content-commands/`, exported as
+  `@crombolo/server/content-commands` (`docs/development.md`, "Content commands"). `packages/cli` keeps the flags, the
+  files read, the question asked first and the words.
+- Each operation takes a `ContentAsked` (who asks, the workspace named, the site to run on) and plain input, answers
+  plain data, and refuses with a `CommandRefusal`.
+- `CommandRefusal` gained `details`, `done` (what was done before one refused part-way) and the kind `approval`.
+- `recycle-bin empty` is two operations, what would go and the deleting, so the command can ask between them.
+- `--to-main`, `content unschedule`, `show` and `find` stay in the command line: each reaches a hosted site by a request
+  it has already, or is step 4's.

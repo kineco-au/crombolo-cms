@@ -87,11 +87,11 @@ export const publishSpec = {
 } as const
 
 /** Story 669: what `--for-approval` answers now. */
-export const FOR_APPROVAL_RETIRED =
+const FOR_APPROVAL_RETIRED =
   '--for-approval is retired: make the change with --workspace <name>, then send it with `crombolo workspace send <name>`.'
 
 /** Story 240: a hosted site is never published directly from here. */
-export function refuseHostedPublish(flags: { profile?: string }) {
+function refuseHostedPublish(flags: { profile?: string }) {
   const site = chooseSite(flags, { mayDefault: false })
   if (site?.kind === 'hosted')
     throw new CliError('usage', 'A hosted site is not published from here.', {
@@ -112,7 +112,7 @@ export function sayScheduled(
 }
 
 /** The pages a publish or take-down changed, and how many it went through. */
-export function sayPublished(
+function sayPublished(
   io: Io,
   publishing: boolean,
   pages: ReadonlyArray<{ name: string; changed: boolean }>,
