@@ -1437,14 +1437,14 @@ export class ContentTypeRepository {
     return true
   }
 
-  /** A copy with fresh keys everywhere, named "(copy)" with a unique alias. */
-  async copy(key: string, parentKey: string | null): Promise<ContentTypeAggregate | undefined> {
+  /** A copy with fresh keys everywhere, named "(copy)" with a unique alias; nothing is saved. */
+  async copyOf(key: string, parentKey: string | null): Promise<ContentTypeAggregate | undefined> {
     const source = await this.byKey(key)
     if (!source) return undefined
     let alias = `${source.alias}Copy`
     for (let i = 2; await this.aliasExists(alias); i++) alias = `${source.alias}Copy${i}`
     const containerKeys = new Map(source.containers.map((c) => [c.key, crypto.randomUUID()]))
-    const copy: ContentTypeAggregate = {
+    return {
       ...source,
       key: crypto.randomUUID(),
       alias,
@@ -1461,7 +1461,12 @@ export class ContentTypeRepository {
         containerKey: p.containerKey ? (containerKeys.get(p.containerKey) ?? null) : null,
       })),
     }
-    return this.save(copy)
+  }
+
+  /** `copyOf`, saved. */
+  async copy(key: string, parentKey: string | null): Promise<ContentTypeAggregate | undefined> {
+    const copy = await this.copyOf(key, parentKey)
+    return copy && this.save(copy)
   }
 
   async search(

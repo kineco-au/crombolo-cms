@@ -99,6 +99,20 @@ export class FolderRepository {
     return inside.total > 0
   }
 
+  /** Whether an item, a workspace's own included, is in the folder or in one below it. */
+  async holdsItems(key: string): Promise<boolean> {
+    const node = await this.#nodes.byKey(key)
+    if (!node) return false
+    const inside = await this.#db.q
+      .selectFrom('node')
+      .select('id')
+      .where('path', 'like', `${node.path},%`)
+      .where('node_object_type', '=', this.#itemType)
+      .limit(1)
+      .executeTakeFirst()
+    return inside !== undefined
+  }
+
   /** Moves a folder to `bin`: its branch is trashed, and what it holds stays unpublished. */
   async toRecycleBin(key: string, bin: number): Promise<boolean> {
     const node = await this.#nodes.byKey(key)

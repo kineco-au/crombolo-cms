@@ -346,7 +346,7 @@ export type ElementEvent =
   | { type: 'moved'; key: string }
   | { type: 'copied'; key: string; copyKey: string }
   /** Story 440: deleted for good, restored from the bin, the bin emptied, rolled back. */
-  | { type: 'deleted'; key: string }
+  | { type: 'deleted'; key: string; name?: string | null }
   | { type: 'restored'; key: string }
   | { type: 'binEmptied'; keys: string[] }
   | { type: 'rolledBack'; key: string }

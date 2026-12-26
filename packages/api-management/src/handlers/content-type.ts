@@ -734,15 +734,24 @@ export function registerContentTypeHandlers(
       return problemResponse(problemDetails({ title: 'A file is required', status: 400 }))
     const file = await temporaryFiles?.read(fileId)
     if (!file) return problemResponse(notFound('The file could not be found'))
-    const result = await port.importUdt(new TextDecoder().decode(file.bytes), targetKey)
+    const result = await port.importUdt(
+      new TextDecoder().decode(file.bytes),
+      ctx.principal as NonNullable<typeof ctx.principal>,
+      targetKey,
+    )
     if (result.status === 'not-found')
       return problemResponse(notFound(`The ${noun} could not be found`))
     if (result.status !== 'ok')
       return problemResponse(
         problemDetails({
-          title: result.status === 'mismatch' ? 'The file does not match' : 'The file is not valid',
+          title:
+            result.status === 'refused'
+              ? `Could not save the ${noun}`
+              : result.status === 'mismatch'
+                ? 'The file does not match'
+                : 'The file is not valid',
           detail: result.reason,
-          status: 400,
+          status: result.code ?? 400,
         }),
       )
     ctx.notifications.push({ message: `${title} imported`, category: title, type: 'Success' })
@@ -867,8 +876,20 @@ export function registerContentTypeHandlers(
 
   handle(`Post${T}ByIdCopy`, async (ctx) => {
     const body = (await ctx.request.json()) as Record<string, unknown>
-    const copy = await port.copy(ctx.params.id as string, refOf(body.target))
+    const copy = await port.copy(
+      ctx.params.id as string,
+      refOf(body.target),
+      ctx.principal as NonNullable<typeof ctx.principal>,
+    )
     if (!copy) return problemResponse(notFound(`The ${noun} could not be found`))
+    if ('ok' in copy)
+      return problemResponse(
+        problemDetails({
+          title: `Could not save the ${noun}`,
+          status: copy.status ?? 400,
+          detail: copy.reason,
+        }),
+      )
     return created(`${ctx.url.origin}/umbraco/management/api/v1/${segment}/${copy.key}`, copy.key)
   })
 

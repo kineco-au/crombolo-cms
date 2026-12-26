@@ -70,6 +70,23 @@ export function foldersIn(componentsDir: string, kind: DefinitionKind): string[]
   return out.sort((a, b) => a.localeCompare(b))
 }
 
+/** Whether a folder has a file in it or below it (story 906): what its name is part of. */
+export function folderHoldsFiles(
+  componentsDir: string,
+  kind: DefinitionKind,
+  raw: unknown,
+): boolean {
+  const path = folderPath(raw)
+  const at = path ? join(rootOf(componentsDir, kind), path) : undefined
+  return (
+    at !== undefined &&
+    existsSync(at) &&
+    readdirSync(at, { withFileTypes: true, recursive: true }).some(
+      (entry) => entry.isFile() && !entry.name.startsWith('.'),
+    )
+  )
+}
+
 /** The folder a definition's file sits in, `''` at the top. */
 export const folderOf = (componentsDir: string, kind: DefinitionKind, file: string): string => {
   const folder = relative(rootOf(componentsDir, kind), dirname(file))

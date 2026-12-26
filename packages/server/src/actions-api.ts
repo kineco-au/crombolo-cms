@@ -48,6 +48,8 @@ export function workspaceActionText(
 }
 
 /** What a workspace is told of a folder of actions: folders are made in Main, as a template's are. */
+/** Story 906: an action answers at its folder's name, so a rename changes where each is called. */
+export const FOLDER_HOLDS_ACTIONS = 'This folder has actions in it. Change them in a workspace.'
 export const FOLDERS_IN_MAIN = 'Folders are the site’s, and are changed in Main.'
 
 /** Why actions cannot be changed here: the code is locked, or the person lacks Code. */

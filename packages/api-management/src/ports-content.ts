@@ -260,10 +260,11 @@ export interface ContentTypePort extends TreePort {
    */
   importUdt(
     xml: string,
+    principal: Principal,
     targetKey?: string,
   ): Promise<
     | { status: 'ok'; key: string }
-    | { status: 'not-found' | 'invalid' | 'mismatch'; reason?: string }
+    | { status: 'not-found' | 'invalid' | 'mismatch' | 'refused'; reason?: string; code?: number }
   >
   /** The type's values as a JSON Schema, or undefined when it is not there. */
   jsonSchema(key: string): Promise<Record<string, unknown> | undefined>
@@ -284,7 +285,11 @@ export interface ContentTypePort extends TreePort {
     currentCompositeKeys: string[]
   }): Promise<Array<{ type: ContentTypeAggregate; folderPath: string[]; isCompatible: boolean }>>
   move(key: string, parentKey: string | null): Promise<boolean>
-  copy(key: string, parentKey: string | null): Promise<ContentTypeAggregate | undefined>
+  copy(
+    key: string,
+    parentKey: string | null,
+    principal: Principal,
+  ): Promise<ContentTypeAggregate | PortFailure | undefined>
   /** Whether a page type has a template: the file of its name (story 498). */
   hasTemplate?(alias: string): boolean
   /** Writes the type's template, as the "Create template" toggle does. Content types only. */
@@ -336,7 +341,11 @@ export interface DataTypePort extends TreePort {
     }>
   >
   move(key: string, parentKey: string | null): Promise<boolean>
-  copy(key: string, parentKey: string | null): Promise<DataTypeModel | undefined>
+  copy(
+    key: string,
+    parentKey: string | null,
+    principal: Principal,
+  ): Promise<DataTypeModel | PortFailure | undefined>
   folders: FolderPort
   treeRoot(paging: TreePage): Promise<Page<TreeItem>>
   treeChildren(parentKey: string, paging: TreePage): Promise<Page<TreeItem>>

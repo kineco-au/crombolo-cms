@@ -676,7 +676,7 @@ export function createElementEventSink(
         ...entry,
         entityType: subject.entityType,
         entityKey: subject.entityKey,
-        entityName: subject.entityName,
+        entityName: subject.entityName ?? (event.type === 'deleted' ? (event.name ?? null) : null),
       })
       const hook = elementWebhookFor(event)
       if (!hook || !options.webhooks) return

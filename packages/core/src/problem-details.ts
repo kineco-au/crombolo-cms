@@ -20,7 +20,14 @@ export interface ProblemDetails {
    * Story 669: the workflow covering the page a write to Main was refused for; `workspaceOnly` in
    * its place where Main takes changes only from a workspace.
    */
-  covered?: { workflow?: string; workspaceOnly?: true; page: string; key: string | null }
+  covered?: {
+    workflow?: string
+    workspaceOnly?: true
+    /** No workspace takes it, so there is none to offer (story 906). */
+    mainOnly?: boolean
+    page: string
+    key: string | null
+  }
   /** Story 789: the scheduled changes a write to Main is in the way of, and when each goes live. */
   scheduled?: readonly unknown[]
   /** The refusal in one sentence, for a client that reads only that. */
@@ -56,6 +63,7 @@ export const coveredProblem = (
     page: string
     key: string | null
     kind?: WorkflowKind
+    mainOnly?: boolean
   },
   detail: string,
 ) =>

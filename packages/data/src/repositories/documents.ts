@@ -5456,7 +5456,7 @@ export class DocumentRepository {
     targetKey: string | null,
     options: { includeDescendants: boolean; userId?: number; key?: string },
   ): Promise<string | undefined> {
-    if (this.kind !== 'document')
+    if (this.kind === 'media')
       this.#refuseInWorkspace('Copying this is done in Main only, for now.')
     const source = await this.byKey(key)
     if (!source) return undefined

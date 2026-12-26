@@ -86,7 +86,13 @@ export function createElementPort(
 ): ElementPort &
   Pick<
     ElementStore,
-    'bringBack' | 'madeHere' | 'cultureLacking' | 'languagesOf' | 'valuesAsKept' | 'valuesCompared'
+    | 'bringBack'
+    | 'madeHere'
+    | 'cultureLacking'
+    | 'languagesOf'
+    | 'valuesAsKept'
+    | 'valuesCompared'
+    | 'folderHoldsItems'
   > {
   const repo = new DocumentRepository(db, { ...options, kind: 'element' })
   // Story 436: a key the workspace holds its own of answers its own.
@@ -492,6 +498,8 @@ export function createElementPort(
       await changed()
       return { ok: true as const }
     },
+
+    folderHoldsItems: (key) => folders.holdsItems(key),
 
     async folderToRecycleBin(key) {
       const node = await nodes.byKey(key)

@@ -145,6 +145,8 @@ export interface CoveredBy {
    * a reason.
    */
   mayOverride?: boolean
+  /** Story 906: no workspace takes it, so there is none to offer: a member type (story 540). */
+  mainOnly?: boolean
 }
 
 /**
@@ -157,11 +159,12 @@ export type SkipInMain = { workflows: string[] } | { refused: string }
 export const MAIN_MERGE_ONLY_WORDS =
   'Main takes changes only from a workspace: make this change in one.'
 
+/** The workflow covering a write, and what it is about. */
+export const coveredBy = (by: CoveredBy) => `${by.workflow} covers "${by.page}"`
+
 /** Story 669: why a covered write is refused in Main. */
 export const coveredWords = (by: CoveredBy) =>
-  by.workspaceOnly
-    ? MAIN_MERGE_ONLY_WORDS
-    : `${by.workflow} covers "${by.page}": make the change in a workspace.`
+  by.workspaceOnly ? MAIN_MERGE_ONLY_WORDS : `${coveredBy(by)}: make the change in a workspace.`
 
 /** A write that went ahead, and anything it warns of (story 450). */
 export type Done<T extends object = object> = {

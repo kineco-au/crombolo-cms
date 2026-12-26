@@ -421,8 +421,9 @@ export function registerElementHandlers(
   })
 
   handle('DeleteElementById', async (ctx) => {
-    const removed = await port.remove(ctx.params.id as string)
-    if (!removed) return problemResponse(notFound('The element could not be found'))
+    const removed = await operations.delete(actorOf(ctx), ctx.params.id as string)
+    if (!removed.ok)
+      return missing('Could not delete it', 'The element could not be found', removed)
     return done(ctx, 'Element deleted')
   })
 

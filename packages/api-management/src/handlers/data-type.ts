@@ -307,8 +307,13 @@ export function registerDataTypeHandlers(router: ManagementApiRouter, port: Data
 
   router.handle('PostDataTypeByIdCopy', async (ctx) => {
     const body = (await ctx.request.json()) as Record<string, unknown>
-    const copy = await port.copy(ctx.params.id as string, refOf(body.target))
+    const copy = await port.copy(
+      ctx.params.id as string,
+      refOf(body.target),
+      ctx.principal as NonNullable<typeof ctx.principal>,
+    )
     if (!copy) return problemResponse(notFound('The data type could not be found'))
+    if ('ok' in copy) return refusedSave(copy)
     return created(`${ctx.url.origin}/umbraco/management/api/v1/data-type/${copy.key}`, copy.key)
   })
 

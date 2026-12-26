@@ -266,6 +266,15 @@ export function createFolderPort(
   }
 }
 
+/** The folder a key names, as a new type's place says it; undefined for the top. */
+async function placeIn(
+  folders: FolderRepository,
+  key: string | null,
+): Promise<NewTypePlace | undefined> {
+  const folder = key ? await folders.byKey(key) : undefined
+  return folder && { folder: [...(await folders.pathOf(folder.key)), folder.name].join('/') }
+}
+
 export interface ContentTypePortOptions extends ContentTypeRepositoryOptions {
   /** Content types by default; media types share the port. */
   kind?: ContentTypeKind
@@ -363,78 +372,89 @@ export function createContentTypePort(
     return items
   }
 
+  const create = async (
+    aggregate: ContentTypeAggregate,
+    principal: Principal,
+    place?: NewTypePlace,
+  ): Promise<{ ok: true } | PortFailure> => {
+    if (await repo.aliasExists(aggregate.alias)) {
+      return { ok: false as const, reason: `The alias '${aggregate.alias}' is already in use.` }
+    }
+    const refused = refusal(aggregate)
+    if (refused) return refused
+    await options.beforeWrite?.()
+    const saved = await checked((tx) => repoOn(tx).save(aggregate))
+    if (!saved.ok) return saved
+    // A new type can only be additive, and the version moves before the file is
+    // written so the file that lands carries the version it belongs to.
+    await files?.bumpVersion('additive')
+    // Story 523: made from a folder, it is in that folder, which is made where it is
+    // only on disk; a workspace has no folders of its own, only its file's.
+    const folder = place?.folder === undefined ? undefined : folderPath(place.folder)
+    if (folder && !workspace)
+      await repo.move(aggregate.key, await folders.ensurePath(folder.split('/')))
+    await files?.write(aggregate, undefined, place)
+    // Story 381: a direct edit of Main is a change, by its author.
+    if (!workspace) {
+      const after = files?.fileOf(kind, aggregate.alias)
+      if (after) await recordEdit(db, principal.id, after.path, null, after.text)
+    }
+    return { ok: true as const }
+  }
+
+  const update = async (
+    key: string,
+    aggregate: ContentTypeAggregate,
+    principal: Principal,
+  ): Promise<{ ok: true } | PortFailure> => {
+    if (await repo.aliasExists(aggregate.alias, key)) {
+      return { ok: false as const, reason: `The alias '${aggregate.alias}' is already in use.` }
+    }
+    const refused = refusal(aggregate)
+    if (refused) return refused
+    await options.beforeWrite?.()
+    const before = await repo.byKey(key)
+    const fileBefore = workspace || !before ? undefined : files?.fileOf(kind, before.alias)
+    // Classified here, while the database still holds the old type: once it is
+    // saved there is nothing left to compare it with.
+    const change = files ? await classifyTypeChange(db, before, { ...aggregate, key }) : 'none'
+    // The editor does not send tree placement; keep what the type has.
+    const saved = await holdingItems(
+      db,
+      workspace ? [] : [{ type: { ...aggregate, key }, properties: aggregate.properties }],
+      () =>
+        checked((tx) =>
+          repoOn(tx).save({
+            ...keepingFormSettings(aggregate, before),
+            key,
+            parentKey: before?.parentKey ?? aggregate.parentKey,
+          }),
+        ),
+    )
+    if (!saved.ok) return saved
+    if (!workspace) options.onSaved?.()
+    await files?.bumpVersion(change)
+    await files?.write({ ...aggregate, key }, before?.alias)
+    if (!workspace) {
+      const after = files?.fileOf(kind, aggregate.alias)
+      // A rename moves the file: the old one goes, the new one comes.
+      if (fileBefore && after && fileBefore.path !== after.path) {
+        await recordEdit(db, principal.id, fileBefore.path, fileBefore.text, null)
+        await recordEdit(db, principal.id, after.path, null, after.text)
+      } else if (after)
+        await recordEdit(db, principal.id, after.path, fileBefore?.text ?? null, after.text)
+    }
+    return { ok: true as const }
+  }
+
   return underSchemaLock(
     db,
     {
       byKey: (key) => repo.byKey(key),
       byKeys: (keys) => repo.byKeys(keys),
 
-      async create(aggregate, principal: Principal, place?: NewTypePlace) {
-        if (await repo.aliasExists(aggregate.alias)) {
-          return { ok: false as const, reason: `The alias '${aggregate.alias}' is already in use.` }
-        }
-        const refused = refusal(aggregate)
-        if (refused) return refused
-        await options.beforeWrite?.()
-        const saved = await checked((tx) => repoOn(tx).save(aggregate))
-        if (!saved.ok) return saved
-        // A new type can only be additive, and the version moves before the file is
-        // written so the file that lands carries the version it belongs to.
-        await files?.bumpVersion('additive')
-        // Story 523: made from a folder, it is in that folder, which is made where it is
-        // only on disk; a workspace has no folders of its own, only its file's.
-        const folder = place?.folder === undefined ? undefined : folderPath(place.folder)
-        if (folder && !workspace)
-          await repo.move(aggregate.key, await folders.ensurePath(folder.split('/')))
-        await files?.write(aggregate, undefined, place)
-        // Story 381: a direct edit of Main is a change, by its author.
-        if (!workspace) {
-          const after = files?.fileOf(kind, aggregate.alias)
-          if (after) await recordEdit(db, principal.id, after.path, null, after.text)
-        }
-        return { ok: true as const }
-      },
-
-      async update(key, aggregate, principal: Principal) {
-        if (await repo.aliasExists(aggregate.alias, key)) {
-          return { ok: false as const, reason: `The alias '${aggregate.alias}' is already in use.` }
-        }
-        const refused = refusal(aggregate)
-        if (refused) return refused
-        await options.beforeWrite?.()
-        const before = await repo.byKey(key)
-        const fileBefore = workspace || !before ? undefined : files?.fileOf(kind, before.alias)
-        // Classified here, while the database still holds the old type: once it is
-        // saved there is nothing left to compare it with.
-        const change = files ? await classifyTypeChange(db, before, { ...aggregate, key }) : 'none'
-        // The editor does not send tree placement; keep what the type has.
-        const saved = await holdingItems(
-          db,
-          workspace ? [] : [{ type: { ...aggregate, key }, properties: aggregate.properties }],
-          () =>
-            checked((tx) =>
-              repoOn(tx).save({
-                ...keepingFormSettings(aggregate, before),
-                key,
-                parentKey: before?.parentKey ?? aggregate.parentKey,
-              }),
-            ),
-        )
-        if (!saved.ok) return saved
-        if (!workspace) options.onSaved?.()
-        await files?.bumpVersion(change)
-        await files?.write({ ...aggregate, key }, before?.alias)
-        if (!workspace) {
-          const after = files?.fileOf(kind, aggregate.alias)
-          // A rename moves the file: the old one goes, the new one comes.
-          if (fileBefore && after && fileBefore.path !== after.path) {
-            await recordEdit(db, principal.id, fileBefore.path, fileBefore.text, null)
-            await recordEdit(db, principal.id, after.path, null, after.text)
-          } else if (after)
-            await recordEdit(db, principal.id, after.path, fileBefore?.text ?? null, after.text)
-        }
-        return { ok: true as const }
-      },
+      create,
+      update,
 
       async remove(key, how = {}) {
         await options.beforeWrite?.()
@@ -497,10 +517,12 @@ export function createContentTypePort(
         return moved
       },
 
-      async copy(key, parentKey) {
-        const copy = await repo.copy(key, parentKey)
-        if (copy) await files?.write(copy)
-        return copy
+      async copy(key, parentKey, principal: Principal) {
+        await options.beforeWrite?.()
+        const copy = await repo.copyOf(key, parentKey)
+        if (!copy) return undefined
+        const made = await create(copy, principal, await placeIn(folders, parentKey))
+        return made.ok ? copy : made
       },
 
       hasTemplate: options.hasTemplate,
@@ -569,7 +591,8 @@ export function createContentTypePort(
         })
       },
 
-      async importUdt(xml, targetKey) {
+      async importUdt(xml, principal: Principal, targetKey) {
+        await options.beforeWrite?.()
         const parsed = readContentTypeUdt(xml)
         if (!parsed) return { status: 'invalid', reason: 'The file is not a content type export.' }
         if (parsed.kind !== kind)
@@ -583,7 +606,7 @@ export function createContentTypePort(
             reason: `The file describes '${parsed.alias}', not '${existing.alias}'.`,
           }
 
-        const dataTypes = new DataTypeRepository(db)
+        const dataTypes = new DataTypeRepository(db, scope)
         // Creating from a file exported elsewhere: its container and property keys
         // still belong to that type, so a new type mints its own. An update keeps
         // them, because the alias guard above proved the file describes this type.
@@ -670,16 +693,15 @@ export function createContentTypePort(
           allowedContentTypes: allowed,
         } as ContentTypeAggregate
 
-        if (!existing && (await repo.aliasExists(aggregate.alias)))
-          return { status: 'invalid', reason: `The alias '${aggregate.alias}' is already in use.` }
-        const saved = await holdingItems(
-          db,
-          [{ type: aggregate, properties: aggregate.properties }],
-          () => savedIfValid(db, schemaFiles, (tx) => repoOn(tx).save(aggregate)),
-        )
-        if (!saved.ok) return { status: 'invalid', reason: saved.reason }
-        options.onSaved?.()
-        await files?.write(aggregate)
+        const saved = existing
+          ? await update(existing.key, aggregate, principal)
+          : await create(aggregate, principal)
+        if (!saved.ok)
+          return {
+            status: (saved.status ?? 400) === 400 ? 'invalid' : 'refused',
+            reason: saved.reason,
+            ...(saved.status ? { code: saved.status } : {}),
+          }
         return { status: 'ok', key: aggregate.key }
       },
 
@@ -776,6 +798,48 @@ export function createDataTypePort(
     return { ...model, alias }
   }
 
+  const save = async (
+    model: DataTypeModel,
+    principal: Principal,
+    place?: NewTypePlace,
+  ): Promise<PortFailure | undefined> => {
+    const was = workspace || !model.key ? undefined : (await repo.byKey(model.key))?.alias
+    const fileBefore = was ? files?.fileOf('data', was) : undefined
+    const written = files?.refuseDataType(model.alias ?? model.name)
+    if (written) return written
+    if (workspace && schemaFiles) {
+      const refused = files?.refuse({ alias: model.alias ?? model.name })
+      if (refused) return refused
+    }
+    await options.beforeWrite?.()
+    const aliased = await withAlias(model)
+    const saved = await savedIfValid(
+      db,
+      schemaFiles,
+      (tx) => new DataTypeRepository(tx, workspace ? { workspace } : {}).save(aliased),
+      workspace && schemaFiles
+        ? (handle) => workspaceSchemaProblems(handle, schemaFiles, workspace)
+        : undefined,
+    )
+    if (!saved.ok) return saved
+    // Story 525: made from a folder, it is in that folder, made where it is only on disk.
+    const folder = place?.folder === undefined ? undefined : folderPath(place.folder)
+    if (folder && !workspace)
+      await repo.move(saved.value.key, await folders.ensurePath(folder.split('/')))
+    await files?.writeDataType(saved.value, place)
+    if (!workspace) {
+      const after = saved.value.alias ? files?.fileOf('data', saved.value.alias) : undefined
+      await recordEdit(
+        db,
+        principal?.id,
+        after?.path ?? fileBefore?.path ?? '',
+        fileBefore?.text ?? null,
+        after?.text ?? null,
+      )
+    }
+    return undefined
+  }
+
   return underSchemaLock(
     db,
     {
@@ -789,43 +853,7 @@ export function createDataTypePort(
           jsonSchema: schemaForStorage(model.dbType),
         }
       },
-      async save(model: DataTypeModel, principal: Principal, place?: NewTypePlace) {
-        const was = workspace || !model.key ? undefined : (await repo.byKey(model.key))?.alias
-        const fileBefore = was ? files?.fileOf('data', was) : undefined
-        const written = files?.refuseDataType(model.alias ?? model.name)
-        if (written) return written
-        if (workspace && schemaFiles) {
-          const refused = files?.refuse({ alias: model.alias ?? model.name })
-          if (refused) return refused
-        }
-        await options.beforeWrite?.()
-        const aliased = await withAlias(model)
-        const saved = await savedIfValid(
-          db,
-          schemaFiles,
-          (tx) => new DataTypeRepository(tx, workspace ? { workspace } : {}).save(aliased),
-          workspace && schemaFiles
-            ? (handle) => workspaceSchemaProblems(handle, schemaFiles, workspace)
-            : undefined,
-        )
-        if (!saved.ok) return saved
-        // Story 525: made from a folder, it is in that folder, made where it is only on disk.
-        const folder = place?.folder === undefined ? undefined : folderPath(place.folder)
-        if (folder && !workspace)
-          await repo.move(saved.value.key, await folders.ensurePath(folder.split('/')))
-        await files?.writeDataType(saved.value, place)
-        if (!workspace) {
-          const after = saved.value.alias ? files?.fileOf('data', saved.value.alias) : undefined
-          await recordEdit(
-            db,
-            principal?.id,
-            after?.path ?? fileBefore?.path ?? '',
-            fileBefore?.text ?? null,
-            after?.text ?? null,
-          )
-        }
-        return undefined
-      },
+      save,
       async remove(key, how = {}) {
         await options.beforeWrite?.()
         const before = await repo.byKey(key)
@@ -862,12 +890,18 @@ export function createDataTypePort(
         if (moved) await rewrite()
         return moved
       },
-      async copy(key, parentKey) {
-        const copy = await repo.copy(key, parentKey)
-        if (!copy) return undefined
-        const aliased = await repo.save(await withAlias(copy))
-        await files?.writeDataType(aliased)
-        return aliased
+      async copy(key, parentKey, principal: Principal) {
+        await options.beforeWrite?.()
+        const source = await repo.byKey(key)
+        if (!source) return undefined
+        const copy = await withAlias({
+          ...source,
+          key: crypto.randomUUID(),
+          alias: null,
+          name: `${source.name} (copy)`,
+          parentKey,
+        })
+        return (await save(copy, principal, await placeIn(folders, parentKey))) ?? copy
       },
       folders: underSchemaLock(db, createFolderPort(folders, tree, rewrite, foldersSaved), [
         'createFolder',

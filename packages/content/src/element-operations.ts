@@ -129,6 +129,8 @@ export interface ElementStore extends LanguageReads {
   byKey(key: string): Promise<DocumentAggregate | undefined>
   moveFolder(key: string, targetKey: string | null): Promise<{ ok: true } | StoreFailure>
   folderToRecycleBin(key: string): Promise<boolean>
+  /** Story 906: whether any item, Main's or a workspace's, is in the folder or one below it. */
+  folderHoldsItems(key: string): Promise<boolean>
   folders: {
     createFolder(input: {
       key?: string
@@ -158,7 +160,8 @@ export interface ElementOperationsOptions {
 
 /**
  * Story 684: each Library write as a workflow covering the Library reads it. The recycle bin's
- * own is Main's alone, as a page's is (story 669).
+ * own is Main's alone, as a page's is (story 669), and so are its folders (story 906): the one
+ * that asks is `trashFolder`, which would take what is in it.
  */
 const ELEMENT_WRITES: KindWriteTable = {
   create: (input: ElementInput) => ({
@@ -189,20 +192,15 @@ const ELEMENT_WRITES: KindWriteTable = {
   copy: (key: string) => ({ key, does: 'make' }),
   move: (key: string) => ({ key, does: 'move' }),
   trash: (key: string) => ({ key, does: 'delete' }),
+  delete: (key: string) => ({ key, does: 'delete' }),
   rollback: () => ({ key: null, does: 'change' }),
-  createFolder: (input: { key?: string; name: string }) => ({
-    key: input.key ?? null,
-    name: input.name,
-    does: 'make',
-  }),
-  renameFolder: (key: string, name: string) => ({ key, name, does: 'change' }),
-  moveFolder: (key: string) => ({ key, does: 'move' }),
-  trashFolder: (key: string) => ({ key, does: 'delete' }),
 }
 
 export type ElementOperations = ReturnType<typeof createElementOperations>
 
 const FORBIDDEN = 'You may not do that in the Library.'
+/** Story 906: the folder of items a workspace alone changes. */
+const FOLDER_HOLDS_ITEMS = 'This folder has items in it. Delete them first, in a workspace.'
 
 /** Where a write acts: an item or folder by key, the top level (`null`), or the bin. */
 type Place = string | null | 'bin'
@@ -532,6 +530,20 @@ export function createElementOperations(options: ElementOperationsOptions) {
         [key],
       ),
 
+    /** An element deleted for good where it is, in the Library, as a page's `delete` is. */
+    delete: (actor: Actor, key: string) =>
+      commit(
+        actor,
+        'delete',
+        async (store) => {
+          const name = (await new NodeRepository(db).byKey(key))?.text ?? null
+          const gone = found(await store.remove(key), 'The element could not be found.')
+          return gone.ok ? { ...gone, name } : gone
+        },
+        ({ name }) => ({ type: 'deleted', key, name }),
+        [key],
+      ),
+
     /** Story 440: an element or folder deleted for good, from the bin. */
     remove: (actor: Actor, key: string) =>
       commit(
@@ -648,15 +660,20 @@ export function createElementOperations(options: ElementOperationsOptions) {
         [key, targetKey],
       ),
 
-    trashFolder: (actor: Actor, key: string) =>
-      commit(
+    async trashFolder(actor: Actor, key: string) {
+      const covered = await options.coveredKind?.(actor, { key, does: 'delete' })
+      return commit(
         actor,
         'trashFolder',
         async (store) =>
-          found(await store.folderToRecycleBin(key), 'The folder could not be found.'),
+          // Story 906: a folder goes, and never as a way round what holds the items in it.
+          covered && (await store.folderHoldsItems(key))
+            ? { ok: false as const, status: 409, reason: FOLDER_HOLDS_ITEMS }
+            : found(await store.folderToRecycleBin(key), 'The folder could not be found.'),
         () => ({ type: 'folderTrashed', key }),
         [key],
-      ),
+      )
+    },
   }
   return guardedByKind(operations, ELEMENT_WRITES, options.coveredKind)
 }

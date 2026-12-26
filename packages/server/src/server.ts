@@ -249,6 +249,7 @@ import {
 import {
   actionModuleText,
   changeActionFolder,
+  FOLDER_HOLDS_ACTIONS,
   FOLDERS_IN_MAIN,
   readActions,
   workspaceActionText,
@@ -360,7 +361,7 @@ import { answerContentQuery, contentQueryScope } from './content-query.ts'
 import { createCore } from './core.ts'
 import { closeTables, tablesReport } from './custom-tables.ts'
 import { createDataApi } from './data-api.ts'
-import { folderAction, folderResponse, foldersIn } from './definition-folders.ts'
+import { folderAction, folderHoldsFiles, folderResponse, foldersIn } from './definition-folders.ts'
 import { definitionsRefusedResponse } from './definitions-refused.ts'
 import { createDeliveryMediaPort } from './delivery-media.ts'
 import { createDeliveryMemberSecurity } from './delivery-members.ts'
@@ -614,6 +615,7 @@ import {
   gateKindRequest,
   type KindItem,
   kindOfOperation,
+  runGated,
   runGatedAny,
 } from './kinds-in-main.ts'
 import { createMaintenanceApi } from './maintenance-api.ts'
@@ -7986,13 +7988,21 @@ export async function createServer(
     if (workspaceHeaderOf(request))
       return Response.json({ ok: false, message: FOLDERS_IN_MAIN }, { status: 409 })
     const body = (await request.json().catch(() => null)) ?? {}
-    return folderResponse(
-      await changeActionFolder(request.method, body, {
-        db,
-        componentsDir: config.componentsDir,
-        writable: !contentFilesLocked(config),
-        by: principal.id,
-      }),
+    const gate =
+      request.method === 'PUT' && folderHoldsFiles(config.componentsDir, 'actions', body.from)
+        ? await gateFiles(request, principal, [{ kind: 'types', key: null, does: 'change' }])
+        : undefined
+    if (gate instanceof Response)
+      return Response.json({ ok: false, message: FOLDER_HOLDS_ACTIONS }, { status: 409 })
+    return runGated(gate, async () =>
+      folderResponse(
+        await changeActionFolder(request.method, body, {
+          db,
+          componentsDir: config.componentsDir,
+          writable: !contentFilesLocked(config),
+          by: principal.id,
+        }),
+      ),
     )
   }
   // Story 767: the site's route modules and every address it answers, as the actions' are.
@@ -8804,18 +8814,19 @@ export async function createServer(
    * naming its kind. `classify` reads the write, or undefined for a read or a check; a write
    * a workspace may hold is the workspace's while the request names one.
    */
+  type ClassifiedWrite = Omit<KindItem, 'key'> & { key?: string | null; inWorkspace?: boolean }
   const kinded =
     (
       classify: (
         request: Request,
         rest: string,
-      ) => (Omit<KindItem, 'key'> & { key?: string | null; inWorkspace?: boolean }) | undefined,
+      ) => ClassifiedWrite | undefined | Promise<ClassifiedWrite | undefined>,
       handler: PluginApiHandler,
     ): PluginApiHandler =>
     async (call) => {
       const { request } = call
       if (request.method === 'GET' || request.method === 'HEAD') return handler(call)
-      const item = classify(request, call.pathname.slice(pluginApiPrefix.length))
+      const item = await classify(request, call.pathname.slice(pluginApiPrefix.length))
       if (!item || (item.inWorkspace && workspaceHeaderOf(request))) return handler(call)
       const principal = await authenticate(request)
       if (!principal) return handler(call)
@@ -8838,15 +8849,32 @@ export async function createServer(
       kind: 'types' as const,
       key,
       does: action.startsWith('tree-') ? ('move' as const) : doingOf(request),
+      // Story 906: a folder, or a type moved into one, changes nothing the site shows.
+      arranges: action.startsWith('tree-'),
+      mainOnly: action.startsWith('member/'),
       // Story 510: a kind is changed in Main alone.
       inWorkspace: !action.endsWith('/kind'),
     }
   }
   /** A form's folder is code (story 527). */
-  const formsWrite = (request: Request) => ({
+  const formsWrite = async (request: Request, rest: string) => ({
     kind: 'types' as const,
     key: null,
     does: doingOf(request),
+    // Story 906: a folder of forms; renamed with a form in it, what draws the form is left behind.
+    arranges:
+      rest.endsWith('/tree-folders') &&
+      (request.method !== 'PUT' ||
+        !folderHoldsFiles(
+          config.componentsDir,
+          'forms',
+          (
+            (await request
+              .clone()
+              .json()
+              .catch(() => null)) as { from?: unknown } | null
+          )?.from,
+        )),
     inWorkspace: true,
   })
   const pluginApiRoutes = routeTable<PluginApiCall>([
@@ -8877,7 +8905,8 @@ export async function createServer(
     any(
       'actions/folders',
       'content',
-      kinded((request) => ({ kind: 'types', does: doingOf(request) }), apiActionFolders),
+      // Its rename of a folder with actions in it asks the gate itself.
+      apiActionFolders,
     ),
     read('routes', apiRoutes),
     any(
@@ -8885,7 +8914,9 @@ export async function createServer(
       'content',
       kinded(
         (request, rest) =>
-          rest.endsWith('/check') ? undefined : { kind: 'types', does: doingOf(request) },
+          rest.endsWith('/check')
+            ? undefined
+            : { kind: 'types', does: doingOf(request), arranges: rest.endsWith('/folders') },
         apiRouteWrites,
       ),
     ),
@@ -8899,6 +8930,7 @@ export async function createServer(
         (request, rest) => ({
           kind: 'types',
           does: rest.endsWith('/move') ? 'change' : doingOf(request),
+          arranges: rest.endsWith('/folders'),
           inWorkspace: true,
         }),
         apiMiddlewareWrites,
