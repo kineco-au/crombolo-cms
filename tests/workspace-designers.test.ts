@@ -423,6 +423,23 @@ describe(`removing what the site's data holds (${dialectUnderTest})`, () => {
     expect(said).toContain('language-values-dropped:da-DK')
     // The page's title is shared now, and it has a name in Danish still, as the other has.
     expect(said).toContain('Its values go with it. 2 pages lose Danish.')
+
+    // Story 842: what is to accept says how it is undone, every change to the languages with it.
+    const toAccept = async () => {
+      const plan = await send('GET', `${WORKSPACES}/${used.key}/publish`)
+      return ((await plan.json()) as { toAccept: Array<Record<string, unknown>> }).toAccept
+    }
+    const [danish] = await toAccept()
+    expect(danish).toMatchObject({
+      title: 'The language Danish removed',
+      loses: '2 pages lose Danish',
+      undo: { path: 'languages.ts', name: 'the languages' },
+    })
+    const undone = await send('DELETE', `${WORKSPACES}/${used.key}/changes`, {
+      path: 'languages.ts',
+    })
+    expect(undone.status, await undone.clone().text()).toBe(200)
+    expect(await toAccept()).toEqual([])
   }, 30_000)
 })
 
