@@ -100,8 +100,8 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `272` | Shared Library elements inside block editors | should | L | ready | 027, 277, 345 |
 | `274` | Who else is editing a page | could | L | ready | 172 |
 | `826` | The preview follows as you type | should | L | ready | 582 |
-| `827` | Click to edit on a separate front end (0.114.0) | should | L | ready | 582 |
-| `847` | The header reads well in High contrast (0.114.0) | should | S | ready | — |
+| `827` | Click to edit on a separate front end (0.114.0) | should | L | in progress | 582 |
+| `847` | The header reads well in High contrast (0.114.0) | should | S | in progress | — |
 | `858` | A notice's link is one to follow (0.115.0) | should | S | ready | — |
 
 ### Epic D — Members and identity
@@ -181,7 +181,6 @@ requests, only server-side and build-time front ends can call it.
 |---|---|---|---|---|---|
 | `100` | Clone an environment, anonymised | should | L | ready | 108 |
 | `495` | A template made through the API is a workspace's, where workspaces are required | should | S | abandoned | superseded by 498 |
-| `837` | An import into a workspace deletes the files it names (0.114.0) | should | M | in progress | — |
 
 ### Epic L — Routing
 
@@ -313,7 +312,6 @@ it.
 | `835` | The code a workspace needs goes in as it is published | should | XL | ready | — |
 | `840` | Undo says what it can't put back, and keeps a new page as a draft (0.114.0) | should | M | in progress | 833 |
 | `841` | A tab goes back to Main when its workspace has gone (0.114.0) | should | S | in progress | — |
-| `843` | `--keep-edits` replaces a workspace nobody has opened (0.114.0) | should | S | in progress | 834 |
 | `851` | A page's history says no draft in a workspace (0.114.0) | could | S | in progress | 714, 793 |
 
 ### Epic T — Types and templates

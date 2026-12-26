@@ -375,6 +375,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `616` | Blueprints in folders move with the rest | must | M | done | 283, 392 |
 | `634` | Content exported before data types took Umbraco 19's settings can still be imported | must | S | done | 630 |
 | `651` | A replace moves a page where the bundle's types allow it | must | S | done | 613 |
+| `837` | An import into a workspace deletes the files it names (0.114.0) | should | M | done | — |
 
 ### Epic L — Routing
 
@@ -751,6 +752,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `833` | Whoever may publish a change may undo it | should | L | done | — |
 | `842` | An approver accepts what a workspace takes away (0.114.0) | must | M | done | 832 |
 | `849` | A rejection is a conversation (0.114.0) | should | M | done | 675, 842 |
+| `843` | `--keep-edits` replaces a workspace nobody has opened (0.114.0) | should | S | done | 834 |
 
 
 ### Epic T — Types and templates
