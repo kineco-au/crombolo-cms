@@ -793,6 +793,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `899` | A shared field is published in every language that is live (0.116.0) | must | S | done | 817, 862 |
 | `897` | What is written in a language the site lacks is refused, and never dropped (0.116.0) | must | M | done | 862 |
 | `900` | Undoing a publish that added a language takes it out again (0.116.0) | should | S | done | 888 |
+| `892` | Everything a workspace is meant to do is tried, for every type (0.116.0) | must | L | done | 375 |
+| `891` | A picture added in a workspace can be moved and deleted there (0.116.0) | should | S | done | 890 |
 
 
 ### Epic T — Types and templates

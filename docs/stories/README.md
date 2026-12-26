@@ -312,14 +312,14 @@ it.
 | `881` | A workspace is approved or rejected in Slack (0.117.0) | should | L | backlog | 879, 880 |
 | `882` | A guide to Slack (0.117.0) | should | S | backlog | 881, 885 |
 | `885` | Slack tells of pages, form entries and problems (0.117.0) | should | M | backlog | 880, 883, 884 |
-| `891` | A picture added in a workspace can be moved and deleted there (0.116.0) | should | S | backlog | 890 |
-| `892` | Everything a workspace is meant to do is tried, for every type (0.116.0) | must | L | in progress | 375 |
 | `895` | Undoing one dictionary change takes no other away (0.116.0) | must | M | ready | 864 |
 | `896` | Two workspaces can each add a language | should | M | ready | 888 |
 | `898` | Pages are written in a language before it is published | should | L | backlog | 888, 896, 897 |
 | `901` | A definition is saved while another workspace is published (0.116.0) | must | S | ready | 376 |
 | `906` | Every change has a place that takes it (0.116.0) | must | M | ready | 703, 684 |
 | `907` | Answering one conflict settles no other (0.116.0) | must | S | ready | 902 |
+| `909` | A value for a field Main removed is asked about in every order (0.116.0) | must | S | ready | 892 |
+| `910` | Synonyms are written for a language the workspace adds (0.116.0) | should | S | ready | 892 |
 
 ### Epic T — Types and templates
 
@@ -349,8 +349,8 @@ locked where the code is locked. The stories record decisions to settle before e
 |---|---|---|---|---|---|
 | `506` | A type imported with several templates keeps one | should | S | abandoned | superseded by 498, 508 |
 | `512` | A big site's content checked by the compiler | could | M | backlog | 504, 373 |
-| `903` | A type or data type that is deleted is gone from every list (0.116.0) | must | M | backlog | 892 |
-| `904` | A block type composed of another stops no workspace (0.116.0) | must | S | backlog | 892 |
+| `903` | A type or data type that is deleted is gone from every list (0.116.0) | must | M | in progress | 892 |
+| `904` | A block type composed of another stops no workspace (0.116.0) | must | S | ready | 892 |
 
 ### Epic U — The Components tab
 
