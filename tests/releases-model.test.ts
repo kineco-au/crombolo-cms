@@ -162,6 +162,12 @@ describe('a release in the back office (story 790)', () => {
       'New pricing will need approval again',
     )
     expect(conflictModel([conflict], { c1: 'pricing' })[0]?.warning).toBe('')
+    const sides = conflict.sides.map(({ value: _, ...side }) => ({ ...side, hidden: true }))
+    expect(
+      conflictModel([{ ...conflict, sides }], {})[0]?.choices.map(
+        (c: { value: string }) => c.value,
+      ),
+    ).toEqual(['You may not see "Home".', 'You may not see "Home".'])
   })
 
   test('a pick goes with the conflict it answered', () => {

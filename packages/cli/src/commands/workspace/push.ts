@@ -315,7 +315,10 @@ async function sentUnlinked(
 ): Promise<{ status: number; body: Exchanged }> {
   const taken = await site.call('GET', `workspaces/${chosen.key}/change`)
   if (!taken.ok)
-    throw new CliError('refused', `The workspace could not be taken: it answered ${taken.status}.`)
+    throw new CliError(
+      'refused',
+      `The workspace could not be taken: ${(await problemOf(taken)).message}`,
+    )
   const answered = await there.call(
     'PUT',
     yes ? `changes?stage=true${editable ? '&editable=true' : ''}` : 'changes?check=true',

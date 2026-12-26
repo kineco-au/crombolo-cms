@@ -24,6 +24,9 @@ import {
 import {
   type CoveredWrite,
   type DocumentOperations,
+  deniedBlockLanguage,
+  deniedPropertyWrite,
+  deniedSharedWrite,
   draftsNamed,
   type ElementOperations,
   fieldWords,
@@ -33,15 +36,18 @@ import {
   type ScheduledConflict,
   schedulesChanged,
   type WorkspaceMergeOutcome,
+  writesEveryProperty,
 } from '@crombolo/content'
 import {
   ADMIN_GROUP_ALIAS,
   DocumentPermissions as D,
+  maySharedFields,
   normaliseUuid,
   ObjectTypes,
   problemDetails,
   problemResponse,
   RemotePermissions,
+  threeWay,
   type WorkflowKind,
 } from '@crombolo/core'
 import {
@@ -61,6 +67,7 @@ import {
   LinkedWorkspaceRepository,
   MAIN_WORKSPACE_KEY,
   mainWriter,
+  type NodePlace,
   NodeRepository,
   type NodeSchemaState,
   nodePlaces,
@@ -927,6 +934,85 @@ const mayMergeOpen = (
   (principal.isAdmin || mayUse(workspace, principal)) &&
   (!workspace.stagedChanges || mayApply(principal))
 
+/** Each item's kind and where it stands in each of `places`, a workspace or Main, by its key. */
+async function standsIn(
+  db: Db,
+  keys: readonly string[],
+  places: Iterable<number | undefined>,
+): Promise<Map<string, Array<NodePlace & { kind: ChangeKind }>>> {
+  const out = new Map<string, Array<NodePlace & { kind: ChangeKind }>>()
+  for (const some of inChunks(new Set(keys)))
+    for (const workspace of new Set(places)) {
+      const rows = await new NodeRepository(db, { workspace }).byKeys(some)
+      const found = await nodePlaces(db, rows, workspace)
+      for (const row of rows) {
+        const kind = row.objectType ? KIND_OF[row.objectType] : undefined
+        if (!kind) continue
+        const key = normaliseUuid(row.key)
+        const place = found.get(row.id) ?? { chain: [], trashed: false }
+        out.set(key, [...(out.get(key) ?? []), { ...place, kind }])
+      }
+    }
+  return out
+}
+
+/** Whether someone may open an item where it stands. */
+const mayOpenAt = (
+  principal: Principal,
+  { kind, chain, trashed }: NodePlace & { kind: ChangeKind },
+) =>
+  kind === 'document'
+    ? mayDocumentAt(principal, chain, [D.Read])
+    : mayChangeAt(principal, kind, chain, ['read'], trashed)
+
+/**
+ * Story 902: what a workspace holds that someone may not open, by name, there and in Main: a
+ * workspace taken to another site carries both, so only one with none of it goes.
+ */
+export async function closedIn(
+  db: Db,
+  principal: Principal,
+  workspace: Pick<Workspace, 'id'>,
+  /** Whether they may read all of a file; story 855's hidden rows are the ones they may not. */
+  mayReadFile?: (principal: Principal, path: string) => boolean,
+): Promise<string[]> {
+  if (principal.isAdmin) return []
+  const workspaces = new WorkspaceRepository(db)
+  const held = [
+    ...(await workspaces.changes(workspace.id)),
+    ...(await workspaces.scheduled(workspace.id)),
+  ].filter(({ key }) => UUID.test(key))
+  const stands = await standsIn(
+    db,
+    held.map(({ key }) => normaliseUuid(key)),
+    [undefined, workspace.id],
+  )
+  const closed = held.filter(({ key }) =>
+    stands.get(normaliseUuid(key))?.some((at) => !mayOpenAt(principal, at)),
+  )
+  const files = mayReadFile
+    ? (await new WorkspaceFileRepository(db).changes(workspace.id)).filter(
+        ({ path }) => !mayReadFile(principal, path),
+      )
+    : []
+  return [
+    ...new Set([
+      ...closed.map(({ key, name }) => name || key),
+      ...files.map((f) => fileName(f.now ?? f.base, f.path)),
+    ]),
+  ]
+}
+
+/** Why a workspace that holds these is not taken away by someone who may not open them. */
+export const takeRefused = (name: string, closed: readonly string[]) => {
+  const more = closed.length - 5
+  const names = closed.slice(0, 5).map((each) => `"${each}"`)
+  return {
+    title: `You may not take "${name}" from here`,
+    detail: `It holds what you may not open: ${names.join(', ')}${more > 0 ? ` and ${more} more` : ''}.`,
+  }
+}
+
 /**
  * What a person may read of a workspace: the items they may open as it has them (story 893),
  * and of files, those of the sections they have. Someone not in it (story 416) must be able to
@@ -941,23 +1027,12 @@ function readsOf(
   const known = new Map<string, boolean>()
   const learn = async (keys: Iterable<string>): Promise<void> => {
     const wanted = [...new Set([...keys].map(normaliseUuid))].filter((key) => !known.has(key))
-    for (const some of inChunks(new Set(wanted))) {
-      for (const key of some) known.set(key, true)
-      for (const place of new Set([...(inMain ? [undefined] : []), workspace])) {
-        const rows = await new NodeRepository(db, { workspace: place }).byKeys(some)
-        const places = await nodePlaces(db, rows, place)
-        for (const row of rows) {
-          const kind = row.objectType ? KIND_OF[row.objectType] : undefined
-          const { chain, trashed } = places.get(row.id) ?? { chain: [], trashed: false }
-          const may =
-            !kind ||
-            (kind === 'document'
-              ? mayDocumentAt(principal, chain, [D.Read])
-              : mayChangeAt(principal, kind, chain, ['read'], trashed))
-          if (!may) known.set(normaliseUuid(row.key), false)
-        }
-      }
-    }
+    const stands = await standsIn(db, wanted, [...(inMain ? [undefined] : []), workspace])
+    for (const key of wanted)
+      known.set(
+        key,
+        (stands.get(key) ?? []).every((at) => mayOpenAt(principal, at)),
+      )
   }
   const page = async (key: string): Promise<boolean> => {
     await learn([key])
@@ -1097,6 +1172,9 @@ const KIND_WORDS: Record<ChangeKind, string> = {
 }
 
 /** Story 679: a page or a file a workspace changed, as *Update from Main* names it. */
+/** A field a conflict is about, with its two values. */
+type SettledField = Pick<ScheduledConflict, 'kind' | 'key' | 'field' | 'name' | 'mine' | 'theirs'>
+
 interface UpdatedPage {
   page: string
   kind: ChangeKind
@@ -1921,6 +1999,7 @@ export function createWorkspacesApi(
   /** Story 788: a workspace scheduled, checked while it waits, and published at its time. */
   const goLive: WorkspaceGoLiveService = createWorkspaceGoLive({
     db,
+    hiddenIn: (one, reader, keys) => hiddenIn(one, reader, keys),
     requests: {
       approvalOf: (one) => requests.approvalOf(one),
       senderOf: (key) => requests.senderOf(key),
@@ -2026,7 +2105,7 @@ export function createWorkspacesApi(
   const mayNotChange = async (
     one: Workspace,
     principal: Principal,
-    { kind, key, field, name }: Pick<ScheduledConflict, 'kind' | 'key' | 'field' | 'name'>,
+    { kind, key, field, name, mine, theirs }: SettledField,
   ): Promise<string | undefined> => {
     if (!mayUse(one, principal)) return 'Only its members change a workspace.'
     if (one.stagedAsCame) return STAGED_WHOLE
@@ -2037,8 +2116,9 @@ export function createWorkspacesApi(
         return 'The site’s code is locked, so this file is not changed here.'
       return fileRefusals(principal, { [key]: true }, !!one.stagedChanges)[0]
     }
-    const node = await new NodeRepository(db).byKey(key)
-    const chain = node ? ((await chainsOf(db, [Number(node.id)])).get(Number(node.id)) ?? []) : []
+    const stands = (await standsIn(db, [normaliseUuid(key)], [undefined, one.id])).get(
+      normaliseUuid(key),
+    ) ?? [{ kind, chain: [], trashed: false }]
     const act: ChangeAct =
       field === '@access'
         ? 'access'
@@ -2047,9 +2127,74 @@ export function createWorkspacesApi(
           : field === '@deleted'
             ? 'delete'
             : 'update'
-    return mayChangeAt(principal, kind, chain, [act])
-      ? undefined
-      : `You may not change the ${KIND_WORDS[kind]} "${name}".`
+    if (!stands.every(({ chain }) => mayChangeAt(principal, kind, chain, [act])))
+      return `You may not change the ${KIND_WORDS[kind]} "${name}".`
+    const [alias = '', culture = '', segment = ''] = field.startsWith('@') ? [] : field.split('|')
+    const language = field.startsWith('@name:') ? field.slice(6) : culture
+    if (language && !hasCultureAccess(principal, [language]))
+      return `"${name}" changes a language you do not work in.`
+    const everyField = writesEveryProperty(principal)
+    if (
+      !alias ||
+      (principal.hasAccessToAllLanguages && maySharedFields(principal.groups) && everyField)
+    )
+      return undefined
+    const docs = new DocumentRepository(db, { nodeState: options.nodeState }).inWorkspace(one.id)
+    const item = await docs.ofKind(kind).byKey(key)
+    if (!item) return undefined
+    const where = { alias, culture: culture || null, segment: segment || null }
+    const [before, after] = [[{ ...where, value: mine }], [{ ...where, value: theirs }]]
+    if (deniedSharedWrite(principal, { ...item, values: before }, after))
+      return `You may not change "${alias}": every language shares it.`
+    if (deniedBlockLanguage(principal, { ...item, values: before }, after))
+      return `"${name}" changes a language you do not work in.`
+    if (kind !== 'document' || everyField) return undefined
+    const denied = deniedPropertyWrite(
+      principal,
+      await new ContentTypeRepository(db, { workspace: { id: one.id, key: one.key } })
+        .resolveProperties(item.contentTypeKey)
+        .catch(() => []),
+      before,
+      after,
+    )
+    return denied ? `You may not change "${denied.name}" (${denied.alias}).` : undefined
+  }
+
+  /** Story 902: why someone may not settle these of an item's fields in a workspace; none if they may. */
+  const settleRefused = async (
+    one: Workspace,
+    principal: Principal,
+    item: Pick<SettledField, 'kind' | 'key' | 'name'>,
+    fields: ReadonlyArray<Pick<SettledField, 'field' | 'mine' | 'theirs'>>,
+  ): Promise<Response | undefined> => {
+    for (const each of fields.length > 0 ? fields : [{ field: '', mine: null, theirs: null }]) {
+      const said = await mayNotChange(one, principal, { ...item, ...each })
+      if (said) return json({ message: said, refusals: [said] }, 403)
+    }
+    return undefined
+  }
+
+  /** Story 902: why someone may not take a workspace, or what it holds, elsewhere; none if they may. */
+  const notTakenBy = async (
+    one: Workspace,
+    principal: Principal,
+  ): Promise<Response | undefined> => {
+    const closed = await closedIn(db, principal, one, options.personal?.mayWrite)
+    if (closed.length === 0) return undefined
+    const { title, detail } = takeRefused(one.name, closed)
+    return json({ message: `${title}. ${detail}`, refusals: closed }, 403)
+  }
+
+  /** Story 893: those of these items whose values someone is not given in a workspace. */
+  const hiddenIn = async (
+    one: Workspace,
+    reader: Principal,
+    keys: readonly string[],
+  ): Promise<ReadonlySet<string>> => {
+    const reads = readsOf(db, reader, one.id)
+    const out = new Set<string>()
+    for (const key of new Set(keys)) if (UUID.test(key) && !(await reads.page(key))) out.add(key)
+    return out.size > 0 && (await seesAll(reader, one)) ? new Set() : out
   }
 
   /** Story 790: the workspaces that go live together. */
@@ -2067,6 +2212,7 @@ export function createWorkspacesApi(
     rightsRefusals: (one, principal) => approvedRefusals(mergingHere(), one, principal, {}),
     covering: (one) => coveringNow(one),
     mayNotChange,
+    hiddenIn,
     agreed: (one, accepted) => agreed(one, accepted),
     heldBack: async (one) => {
       if ((await new WorkspaceFileRepository(db).leftBehind(one.id)).length > 0)
@@ -3967,6 +4113,8 @@ export function createWorkspacesApi(
         if (w instanceof Response) return w
         const link = w.found.state === 'open' ? await linked.view(w.found) : undefined
         const agreed = new URL(request.url).searchParams.get('agreed') === 'true' && w.usable
+        const closed = agreed && link ? await notTakenBy(w.found, principal) : undefined
+        if (closed) return closed
         return json({
           workspace: { key: w.found.key, name: w.found.name, state: stateOf(w.found) },
           link: link ?? null,
@@ -4388,6 +4536,8 @@ export function createWorkspacesApi(
           return refused('Sending changes back takes them from this site, which needs Pull.', 403)
         if (!owner && !principal.isAdmin)
           return refused('Only its owner rejects a staged workspace.', 403)
+        const closed = await notTakenBy(found, principal)
+        if (closed) return closed
         const inUse = await workspaces.typesUsedElsewhere(found.id)
         if (inUse.length > 0) return refused(usedElsewhereWords(found, inUse), 409)
         const sent = await transfer.sendBack(found, principal)
@@ -4802,6 +4952,22 @@ export function createWorkspacesApi(
             if (side === 'mine' || side === 'theirs') answers[field] = side
         // Story 730: one with its copy on another site, rather than with Main.
         if (asked.linked === true) {
+          const apart = ((await merging.preview(found, principal)).linked ?? []).filter(
+            (c) => c.kind === 'page' && sameKey(c.key, page) && c.field && answers[c.field],
+          )
+          for (const c of apart) {
+            const kind =
+              KIND_OF[
+                (await new NodeRepository(db, { workspace: found.id }).byKey(page))?.objectType ??
+                  ''
+              ]
+            const own =
+              kind &&
+              (await settleRefused(found, principal, { kind, key: page, name: c.name }, [
+                { field: c.field as string, mine: c.mine, theirs: c.theirs },
+              ]))
+            if (own) return own
+          }
           const outcome = UUID.test(page)
             ? await options.linked?.()?.settlePage(found, page, answers, principal)
             : undefined
@@ -4809,6 +4975,24 @@ export function createWorkspacesApi(
             notTaken(outcome, 'That page has no conflict to answer.') ??
             answer(planView(await merging.preview(found, principal)))
           )
+        }
+        const item = UUID.test(page) ? await changedItem(found, { page }) : undefined
+        if (item instanceof Response) return item
+        if (item && isUpdatedPage(item)) {
+          // Those left unanswered are settled too, as the workspace has them.
+          const { merge } = await pageAgainstMain(found, item)
+          const settled = (merge?.fields ?? []).filter(
+            (f) =>
+              answers[f.field] ||
+              (f.base !== undefined && threeWay(f.mine, f.theirs, { value: f.base }) === 'ask'),
+          )
+          const own = await settleRefused(
+            found,
+            principal,
+            { kind: item.kind, key: item.page, name: item.name },
+            settled,
+          )
+          if (own) return own
         }
         const docs = new DocumentRepository(db, { nodeState: options.nodeState }).inWorkspace(
           found.id,

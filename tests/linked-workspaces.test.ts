@@ -8,7 +8,7 @@
 import { afterAll, afterEach, describe, expect, spyOn, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
+import { DocumentPermissions, RemotePermissions, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import {
   ContentTypeRepository,
   cromboloPlan,
@@ -876,6 +876,53 @@ describe(`a workspace linked to its copy on another site (${dialectUnderTest}, s
     await here.edit({ title: 'Latest' }, mine)
     expect(await exchange(here, mine, there)).toMatchObject({ status: 200, conflicts: [] })
     expect(await there.field('title', theirs)).toBe('Latest')
+  }, 120_000)
+
+  test('someone who may not open all of it neither pushes into it, reads what was agreed nor settles it (story 902)', async () => {
+    const { here, there, mine, theirs } = await linkedPair()
+    await here.edit({ title: 'Ours' }, mine)
+    await there.edit({ title: 'Theirs' }, theirs)
+    expect((await exchange(here, mine, there)).status).toBe(409)
+    const elsewhere = '6b2f1f0e-3c1d-4a8e-9f00-000000000902'
+    await there.make(elsewhere, 'Elsewhere', {})
+    await there.ok(
+      await there.send('POST', `${V1}/user-group`, {
+        name: 'Limited',
+        alias: 'limited',
+        icon: 'icon-users',
+        sections: ['Umb.Section.Content', 'Crombolo.Section.Pages', 'Umb.Section.Media'],
+        languages: [],
+        hasAccessToAllLanguages: true,
+        documentRootAccess: false,
+        documentStartNode: { id: elsewhere },
+        mediaRootAccess: true,
+        mediaStartNode: null,
+        fallbackPermissions: [
+          ...Object.values(DocumentPermissions),
+          ...Object.values(RemotePermissions),
+        ],
+        permissions: [],
+      }),
+      201,
+    )
+    const limited = await signInAsGroup(there.h, 'limited')
+    await there.ok(
+      await there.send('POST', `${WORKSPACES}/${theirs}/members`, { email: 'limited@example.com' }),
+    )
+    const pushed = await exchange(here, mine, there, { who: limited, record: false })
+    expect(pushed.status).toBe(403)
+    expect(JSON.stringify(pushed)).toContain('Home')
+    expect(JSON.stringify(pushed)).not.toContain('Theirs')
+    const asked = (path: string, body?: unknown) =>
+      there.send(body ? 'POST' : 'GET', `${WORKSPACES}/${theirs}/${path}`, body, undefined, limited)
+    expect((await asked('link')).status).toBe(200)
+    expect((await asked('link?agreed=true')).status).toBe(403)
+    for (const side of ['mine', 'theirs']) {
+      const answers = { 'title||': side }
+      const settled = await asked('conflicts', { page: HOME, answers, linked: true })
+      expect(settled.status, side).toBe(403)
+    }
+    expect(await counts(there, theirs)).toMatchObject({ conflicts: 1 })
   }, 120_000)
 
   test('a site that may not write now refuses a push, a check and an answer, with neither end changed (story 860)', async () => {

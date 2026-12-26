@@ -550,6 +550,12 @@ describe(`story 855: a change's rows hide personal details (${dialectUnderTest})
     }
     const asked = await plain.post(`${at}/changes/update`, { path: SPECIES })
     expect(await asked.text()).not.toMatch(secret)
+    // Story 902: nor taken to another site, but by whoever may see them.
+    const taken = await plain.call(
+      `${REMOTE_API_PATH}/environments/production/workspaces/${key}/change`,
+    )
+    expect(taken.status).toBe(403)
+    expect(await taken.text()).not.toMatch(secret)
     // Nor is a text written over what they were not shown.
     for (const answered of [
       await plain.post(`${at}/files/resolve`, { path: SPECIES, text: row(1, 'Mine') }),

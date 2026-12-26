@@ -19,6 +19,7 @@ export interface ShownConflict {
     workspace?: { key: string; name: string }
     owner: string
     value?: unknown
+    hidden?: true
     mayTake: boolean
     again: boolean
   }>
@@ -242,7 +243,7 @@ export function sayConflicts(io: Io, conflicts: readonly ShownConflict[]): void 
     io.say(`  conflict  ${itemShown(c)}  ${c.id}`)
     for (const side of c.sides)
       io.say(
-        `    ${side.workspace?.name ?? `${side.owner}’s workspace`}  ${'value' in side ? shownValue(side.value) : ''}`.trimEnd(),
+        `    ${side.workspace?.name ?? `${side.owner}’s workspace`}  ${side.hidden ? `You may not see "${c.name}".` : 'value' in side ? shownValue(side.value) : ''}`.trimEnd(),
       )
   }
 }

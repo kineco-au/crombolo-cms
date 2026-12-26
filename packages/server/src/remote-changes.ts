@@ -20,7 +20,13 @@ import {
   type RemoteVerb,
   routesBeforeIn,
 } from '@crombolo/core'
-import { ChangeRepository, type Db, isWorkspaceMember, WorkspaceRepository } from '@crombolo/data'
+import {
+  ChangeRepository,
+  type Db,
+  isWorkspaceMember,
+  type Workspace,
+  WorkspaceRepository,
+} from '@crombolo/data'
 import {
   type ChangeBundle,
   ChangeBundleError,
@@ -50,6 +56,7 @@ import { cancelExpected, expectImport } from './site-files.ts'
 import { StagingUnavailable, stagingProblem } from './staging-unavailable.ts'
 import { extractTarball, writeNpmTarball } from './tar.ts'
 import { changeFileProblem } from './workspace-schema.ts'
+import { takeRefused } from './workspaces.ts'
 
 interface Problem {
   code: string
@@ -74,6 +81,8 @@ export interface ChangeRouteOptions {
     | undefined
   /** The request's body, written to `path`, with its hash; undefined when it carried none. */
   receive(request: Request, path: string): Promise<{ sha256: string; size: number } | undefined>
+  /** Story 902: what a workspace holds that this person may not open, by name. */
+  closedTo(principal: Principal, workspace: Workspace): Promise<string[]>
   /** Asked before a route that may write runs (story 543). */
   gate?: Gate
 }
@@ -404,6 +413,13 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
               return problem(404, {
                 code: 'not-found',
                 title: 'There is no such open workspace here',
+              })
+            const closed = await options.closedTo(context.principal, workspace)
+            if (closed.length > 0)
+              return problem(403, {
+                code: 'forbidden',
+                ...takeRefused(workspace.name, closed),
+                items: closed,
               })
             const linked =
               url.searchParams.get('linked') === 'true' ? options.linked?.() : undefined

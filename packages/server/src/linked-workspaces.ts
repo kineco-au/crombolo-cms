@@ -50,7 +50,7 @@ import {
 import type { MediaFileStore } from './media-files.ts'
 import { holdStaged } from './staged-media.ts'
 import { createEnds } from './workspace-end.ts'
-import { sentWords } from './workspaces.ts'
+import { sentWords, takeRefused } from './workspaces.ts'
 
 type Received = { change: ChangeBundle; media: Map<string, Uint8Array> }
 
@@ -101,7 +101,7 @@ export interface LinkedOutcome extends StageOutcome {
 /** Why nothing was taken, as the routes answer it. */
 export class LinkRefused extends Error {
   constructor(
-    readonly status: 400 | 404 | 409,
+    readonly status: 400 | 403 | 404 | 409,
     readonly code: string,
     message: string,
     /** Waiting for approval: who sent it, and whether that is the person asking. */
@@ -161,6 +161,8 @@ export const isLinkedState = (value: unknown): value is LinkedState => {
 
 export function createLinkedWorkspaces(options: {
   db: Db
+  /** Story 902: what a workspace holds that this person may not open, by name. */
+  closedTo(principal: Principal, workspace: Workspace): Promise<string[]>
   repository: DocumentRepositoryOptions
   changes: () => ChangeTransfer | undefined
   media: MediaFileStore
@@ -227,6 +229,16 @@ export function createLinkedWorkspaces(options: {
       !isWorkspaceMember(found, principal.id, principal.groupKeys ?? [])
     )
       throw new LinkRefused(404, 'not-found', 'There is no such open workspace here')
+    // What both ends agreed goes back with the answer.
+    const closed = await options.closedTo(principal, found)
+    if (closed.length > 0) {
+      const { detail } = takeRefused(found.name, closed)
+      throw new LinkRefused(
+        403,
+        'forbidden',
+        `You may not bring changes into "${found.name}". ${detail}`,
+      )
+    }
     const link = await linkOf(found)
     if (!link || link.otherKey !== asked.workspace)
       throw new LinkRefused(409, 'not-linked', `"${found.name}" is not linked to that workspace`)

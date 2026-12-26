@@ -370,9 +370,11 @@ export interface ScheduledConflictShown {
   name: string
   what?: string
   with: { at: string; by: string; workspace?: { key: string; name: string } }
-  mine: unknown
+  mine?: unknown
   /** Absent for a workspace they may not open. */
   theirs?: unknown
+  /** An item they may not open: neither value is given. */
+  hidden?: true
 }
 
 /** What a scheduled workspace changes that this is in the way of (story 789). */
@@ -424,6 +426,10 @@ export function sayScheduled(
   for (const c of conflicts) {
     const who = c.with.workspace?.name ?? c.with.by
     io.say(`  conflict  ${itemShown(c)}  ${c.id}`)
+    if (c.hidden) {
+      io.say(`    You may not see "${c.name}".  (${who}, ${minute(c.with.at)})`)
+      continue
+    }
     io.say(`    mine    ${shownValue(c.mine)}`)
     io.say(
       `    theirs  ${'theirs' in c ? shownValue(c.theirs) : ''}  (${who}, ${minute(c.with.at)})`,

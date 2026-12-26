@@ -1,5 +1,6 @@
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
+import { problemOf } from '../../remote/client.ts'
 import { workSite } from '../../support/work-site.ts'
 import {
   type ChangedActions,
@@ -85,7 +86,11 @@ export default class WorkspaceDiff extends BaseCommand {
       }
       // What applying it to another environment would do: checked there, changing nothing.
       const taken = await site.call('GET', `workspaces/${chosen?.key}/change`)
-      if (!taken.ok) this.fail('refused', `The workspace could not be taken: ${taken.status}.`)
+      if (!taken.ok)
+        this.fail(
+          'refused',
+          `The workspace could not be taken: ${(await problemOf(taken)).message}`,
+        )
       const bytes = new Uint8Array(await taken.arrayBuffer())
       const there = await workSite({ profile: flags.to, env: flags.against })
       try {

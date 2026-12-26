@@ -130,6 +130,8 @@ export interface ConflictSide {
   workspace?: { key: string; name: string }
   owner: string
   value?: unknown
+  /** Story 902: an item they may not open there, so its value is not given. */
+  hidden?: true
   /** Whether the person asking may give the other workspace this value. */
   mayTake: boolean
   /** Whether the other workspace needs approval again if they do. */
@@ -235,8 +237,14 @@ export interface ReleasesOptions {
   mayNotChange(
     workspace: Workspace,
     principal: Principal,
-    conflict: Pick<ScheduledConflict, 'kind' | 'key' | 'field' | 'name'>,
+    conflict: Pick<ScheduledConflict, 'kind' | 'key' | 'field' | 'name' | 'mine' | 'theirs'>,
   ): Promise<string | undefined>
+  /** Those of these items whose values this person is not given in that workspace. */
+  hiddenIn(
+    workspace: Workspace,
+    reader: Principal,
+    keys: readonly string[],
+  ): Promise<ReadonlySet<string>>
   /** Story 842: what was accepted for one, as its time keeps it: no more than it loses now. */
   agreed(workspace: Workspace, accepted: readonly string[]): Promise<string[]>
   /** Why a workspace can't be published at all as it stands: files left behind, a locked site. */
@@ -407,10 +415,15 @@ export function createReleases(options: ReleasesOptions) {
       value: unknown,
     ): Promise<ConflictSide> => {
       const sees = await mayOpen(db, own, reader)
+      const hidden = sees && (await options.hiddenIn(own, reader, [conflict.key])).size > 0
       return {
         ...(sees ? { workspace: { key: own.key, name: own.name } } : {}),
         owner: owners.get(own.ownerKey) ?? '',
-        ...(sees ? { value: said(conflict.field, value) } : {}),
+        ...(hidden
+          ? { hidden: true as const }
+          : sees
+            ? { value: said(conflict.field, value) }
+            : {}),
         mayTake: sees && (await options.mayNotChange(other, reader, conflict)) === undefined,
         again: other.approvedAt !== undefined,
       }
@@ -1320,6 +1333,7 @@ export function createReleases(options: ReleasesOptions) {
       if (taken.length > 0) settled.add(workspace.id)
       unsettled.push(
         ...(await parts().askedOf(
+          workspace,
           met.open.filter((o) => !taken.some((t) => t.conflict === o.conflict)),
           principal,
         )),

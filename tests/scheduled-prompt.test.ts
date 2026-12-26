@@ -106,6 +106,12 @@ describe('what is said (story 789)', () => {
       title: '2 conflicts with Sam Okafor',
       conflicts: [{ choices: [{}, { name: 'Sam Okafor', value: '' }] }, {}],
     })
+    // Story 902: an item they may not open at all.
+    const { mine: _mine, ...closed } = unseen
+    const words = 'You may not see "Home".'
+    expect(settleModel([{ ...closed, hidden: true }], own, NOW, 'UTC').conflicts[0]).toMatchObject({
+      choices: [{ value: words }, { value: words }],
+    })
   })
 
   test('Settle is offered first, to whoever may publish it, while there is something to settle', () => {

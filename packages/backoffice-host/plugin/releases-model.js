@@ -289,7 +289,11 @@ export const conflictModel = (conflicts, picks) =>
       choices: conflict.sides.map((side, i) => ({
         take: side.workspace?.key ?? '',
         name: named[i],
-        value: 'value' in side ? valueWords(conflict, side.value) : '',
+        value: side.hidden
+          ? `You may not see "${conflict.name}".`
+          : 'value' in side
+            ? valueWords(conflict, side.value)
+            : '',
         may: side.mayTake,
         picked: i === at,
       })),

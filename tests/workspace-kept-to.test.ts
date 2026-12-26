@@ -113,14 +113,14 @@ describe(`settling a conflict (${dialectUnderTest})`, () => {
     await s.edit('document', key, 'Since')
     const reader = await s.person('readers', [sale], only(key, [D.Read]))
     expect((await s.settle(reader, sale, key, { '@name': 'mine' })).status).toBe(403)
-    const writer = await s.person('writers', [sale], only(key, [D.Read, D.Update]))
+    const writer = await s.person('writers', [sale], {
+      fallbackPermissions: [D.Read, D.Update],
+    })
     // Every field of the page is settled by it, so each has to be theirs to write.
     expect((await s.settle(writer, sale, key, { '@name': 'mine' })).status).toBe(403)
-    const whole = await s.person(
-      'whole',
-      [sale],
-      only(key, [D.Read, D.Update, D.PropertyValueWrite]),
-    )
+    const whole = await s.person('whole', [sale], {
+      fallbackPermissions: [D.Read, D.Update, D.PropertyValueWrite],
+    })
     await s.ok(await s.settle(whole, sale, key, { '@name': 'mine' }))
   }, 60_000)
 

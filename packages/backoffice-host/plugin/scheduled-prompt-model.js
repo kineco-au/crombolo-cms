@@ -93,6 +93,8 @@ export const valueWords = (conflict, value) =>
           ? value
           : JSON.stringify(value)
 
+const unseen = (conflict) => `You may not see "${conflict.name}".`
+
 /**
  * Each conflict as its two choices, its own first and chosen.
  *
@@ -111,13 +113,18 @@ export function settleModel(conflicts, own, now, timeZone) {
       what: c.what ?? '',
       file: c.kind === 'file',
       choices: [
-        { take: 'mine', name: own.name, at: own.at, value: valueWords(c, c.mine) },
+        {
+          take: 'mine',
+          name: own.name,
+          at: own.at,
+          value: c.hidden ? unseen(c) : valueWords(c, c.mine),
+        },
         {
           take: 'theirs',
           name: who(c.with),
           at: c.with.at,
           // Not theirs to read where they may not open it.
-          value: 'theirs' in c ? valueWords(c, c.theirs) : '',
+          value: c.hidden ? unseen(c) : 'theirs' in c ? valueWords(c, c.theirs) : '',
         },
       ].map((choice) => ({
         ...choice,

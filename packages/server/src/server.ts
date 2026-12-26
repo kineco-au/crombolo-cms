@@ -814,6 +814,7 @@ import { createWorkspaceSchema, fileAreasOf, filesOfArea } from './workspace-sch
 import { answerService, queryNames, type ServiceCall } from './workspace-services.ts'
 import { createWorkspaceSites, workspaceRevision } from './workspace-sites.ts'
 import {
+  closedIn,
   createWorkspaceScope,
   createWorkspacesApi,
   currentWorkspace,
@@ -2083,6 +2084,8 @@ export async function createServer(
         : core.bundlePackages.find((pkg) => pkg.id === owner)?.field.anonymise,
   }
   const personal = createPersonalDetails({ db, source: siteTables })
+  const closedTo = (principal: Principal, workspace: Workspace) =>
+    closedIn(db, principal, workspace, personal.mayWrite)
   const remote = createRemote({
     db,
     config,
@@ -2135,6 +2138,7 @@ export async function createServer(
     workspaces: () => workspacesApi,
     changes: () => (workspacesOn(config) ? changeTransfer : undefined),
     linked: () => (workspacesOn(config) ? linkedWorkspaces : undefined),
+    closedTo,
     stager: (principal, asked) => stagerFor(principal, asked),
     changeRoutes: () => ({
       handle: (request: Request, principal: Principal, rest: string) =>
@@ -3676,6 +3680,7 @@ export async function createServer(
   // Story 730: a workspace linked to its copy on another site.
   const linkedWorkspaces = createLinkedWorkspaces({
     db,
+    closedTo,
     repository: { nodeState: core.schema.nodeState, nodeId: core.schema.nodeId },
     changes: () => (workspacesOn(config) ? changeTransfer : undefined),
     media: mediaFiles,
@@ -3713,6 +3718,7 @@ export async function createServer(
     config,
     changes: () => (workspacesOn(config) ? changeTransfer : undefined),
     linked: () => (workspacesOn(config) ? linkedWorkspaces : undefined),
+    closedTo,
     problem: (status, body) =>
       Response.json(
         {

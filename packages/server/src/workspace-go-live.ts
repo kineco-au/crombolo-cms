@@ -148,9 +148,11 @@ export interface AskedConflict {
   /** The field in words; none for the whole of an item. */
   what?: string
   with: { at: string; by: string; workspace?: { key: string; name: string } }
-  mine: unknown
+  /** Neither value is given of an item they may not open (story 902). */
+  mine?: unknown
   /** Only to someone who may open the other. */
   theirs?: unknown
+  hidden?: true
 }
 
 /** Story 789: not scheduled until each is settled. */
@@ -184,6 +186,12 @@ interface Met {
 export interface GoLiveOptions {
   db: Db
   requests: Pick<WorkspaceRequests, 'approvalOf' | 'senderOf' | 'finishLeft'>
+  /** Those of these items whose values this person is not given in that workspace. */
+  hiddenIn(
+    workspace: Workspace,
+    reader: Principal,
+    keys: readonly string[],
+  ): Promise<ReadonlySet<string>>
   /** Whether this person may publish it at all: works in it, or is an administrator. */
   mayPublish(workspace: Workspace, principal: Principal): boolean
   /** What of it they may not change; `approval` is what lets them past a workflow's own pages. */
@@ -738,6 +746,7 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
 
   /** Story 789: conflicts as `reader` is asked of them. */
   const askedOf = async (
+    workspace: Workspace,
     open: ReadonlyArray<{ other: Workspace; conflict: ScheduledConflict }>,
     reader: Principal,
   ): Promise<AskedConflict[]> => {
@@ -759,6 +768,10 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
       const sees = await mayOpen(db, other, reader)
       const time = other.goLive as WorkspaceGoLive
       const what = labels.get(conflict.field)
+      const hidden = new Set([
+        ...(await options.hiddenIn(workspace, reader, [conflict.key])),
+        ...(sees ? await options.hiddenIn(other, reader, [conflict.key]) : []),
+      ])
       out.push({
         id: conflictId(conflict),
         kind: conflict.kind,
@@ -771,8 +784,12 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
           by: await nameOf(time.by),
           ...(sees ? { workspace: { key: other.key, name: other.name } } : {}),
         },
-        mine: said(conflict.field, conflict.mine),
-        ...(sees ? { theirs: said(conflict.field, conflict.theirs) } : {}),
+        ...(hidden.has(conflict.key)
+          ? { hidden: true as const }
+          : {
+              mine: said(conflict.field, conflict.mine),
+              ...(sees ? { theirs: said(conflict.field, conflict.theirs) } : {}),
+            }),
       })
     }
     return out
@@ -893,7 +910,7 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
       })
       const unsettled = clashes.open.filter((o) => !given.some((g) => g.conflict === o.conflict))
       if (unsettled.length > 0)
-        throw new ConflictsWithScheduled(await askedOf(unsettled, principal))
+        throw new ConflictsWithScheduled(await askedOf(workspace, unsettled, principal))
       const settledWithMain = kept.filter((a) => !clashes.stale.includes(a))
       const answers = [
         ...settledWithMain.filter(
