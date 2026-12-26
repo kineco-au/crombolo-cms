@@ -269,6 +269,8 @@ export async function unscheduleContent(
     const { workspace } = place
     const page = await pageNamed(site.db, asked.person, input.ref, workspace?.id)
     const operations = await place.documents()
+    const lacking = await operations.repository.cultureLacking(input.cultures)
+    if (lacking) throw new CommandRefusal('refused', lacking.message)
     const { nodes } = operations.repository
     const below = input.descendants
       ? await nodes.descendants(page, [ObjectTypes.Document], workspace?.id)

@@ -13,10 +13,11 @@ point at `docs/stories/`.
   Management API. For a language the workspace added, it says that you can write in it once the workspace is published. Media
   was refused already, and now says the same. In a workspace, the back office offers only the languages you can write
   in; the Languages screen and the dictionary still show the new one. An empty version in a language the site lacks is left out, and
-  the rest is saved, for media too. No migration. `docs/workspaces.md`, "Languages, the dictionary, blueprints and forms".
+  the rest is saved, for media too. Scheduling, unpublishing, publishing a branch or bringing back in a language the site
+  lacks answered as done and did nothing; each is refused in the same words, and so is `crombolo content unschedule`. No migration. `docs/workspaces.md`, "Languages, the dictionary, blueprints and forms".
 
   *Upgrading:* a script that sends a language the site lacks to the Management API now gets a 400, where it got a 200 or 201 and lost
-  the text. Add the language to the site first, or publish the workspace that adds it.
+  the text, or changed nothing. Add the language to the site first, or publish the workspace that adds it.
 
 - **An extension is installed at a version this site can run (871).** With no version asked for, or a range, the newest stable
   version made for the site's own Crombolo is installed or upgraded to: in the Marketplace, by `crombolo extension install` and

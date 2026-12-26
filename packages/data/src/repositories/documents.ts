@@ -6998,6 +6998,17 @@ export class DocumentRepository {
     }
   }
 
+  /** Why a publish, an unpublish or a schedule can't name these: the first one Main lacks (story 897). */
+  async cultureLacking(
+    cultures: ReadonlyArray<string | null>,
+  ): Promise<UnknownLanguageError | undefined> {
+    const named = cultures.flatMap((culture) => culture || [])
+    if (named.length === 0) return undefined
+    const here = new Set((await this.#languages()).map((l) => l.isoCode.toLowerCase()))
+    const lacking = named.find((culture) => !here.has(culture.toLowerCase()))
+    return lacking === undefined ? undefined : this.#unknownLanguage(lacking)
+  }
+
   async #unknownLanguage(culture: string): Promise<UnknownLanguageError> {
     if (this.#workspace === undefined) return new UnknownLanguageError(culture, false)
     const file = 'schema/languages.ts'

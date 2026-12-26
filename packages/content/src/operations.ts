@@ -578,9 +578,21 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
   const languagesAllowed = (actor: Actor, cultures: readonly string[] | null) =>
     actor.kind !== 'user' || !cultures || mayUseCultures(actor.principal, cultures)
 
+  /** Why an act that names a language the site lacks is refused (story 897). */
+  const languageLacking = async (
+    cultures: readonly string[] | null,
+    schedules: readonly ScheduleEntry[] = [],
+  ): Promise<Refusal | undefined> => {
+    const lacking = await repo.cultureLacking([
+      ...(cultures ?? []),
+      ...schedules.map((s) => s.culture),
+    ])
+    return lacking && refuse('invalid', 400, lacking.message)
+  }
+
   /**
-   * Story 887: why an act that takes languages live or down is refused: it reaches one the actor
-   * may not work in, named or not, on any of these pages.
+   * Why an act that takes languages live or down is refused: it names one the site lacks, or
+   * (story 887) reaches one the actor may not work in, named or not, on any of these pages.
    */
   const languagesRefused = async (
     actor: Actor,
@@ -589,6 +601,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     cultures: readonly string[] | null,
     schedules: readonly ScheduleEntry[] = [],
   ): Promise<Refusal | undefined> => {
+    const lacking = await languageLacking(cultures, schedules)
+    if (lacking) return lacking
     if (actor.kind !== 'user' || actor.principal.hasAccessToAllLanguages) return undefined
     const asked = languagesAsked(act, cultures, schedules)
     for (const key of keys) {
@@ -1190,6 +1204,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       if (inWhole) return inWhole
       if (!languagesAllowed(actor, cultures) || !languagesAllowed(actor, culturesSaved(input)))
         return forbidden()
+      const lacking = await languageLacking(cultures)
+      if (lacking) return lacking
       const covered = await coveredRefusal(actor, made(input))
       if (covered) return covered
       const unknown = await unknownRefusal({ typeKey: input.contentTypeKey }, input.values)
@@ -1623,6 +1639,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       }
       const inWhole = await wholeRefusal(key, 'publish')
       if (inWhole) return inWhole
+      const lacking = await languageLacking(cultures)
+      if (lacking) return lacking
       if (workspace === undefined && options.coveredBy) {
         const below = await db.q
           .selectFrom('node')

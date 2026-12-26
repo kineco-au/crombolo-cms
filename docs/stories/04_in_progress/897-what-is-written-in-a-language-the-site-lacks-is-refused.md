@@ -35,6 +35,10 @@ by refusing, on every kind of item. Writing in the language before it is publish
 - Imports, translation and the dictionary's commands compared with Main's languages already, and refuse as they did.
 - `app-languages.js` replaces the back office's list of languages with those Main has, for the picker and the editors. It is read again
   when the person switches workspace.
+- A publish, unpublish, schedule or bring-back naming such a language is refused before anything is written, by the operations of pages and
+  Library items. Answered as done until now: a schedule to publish, an unpublish, a branch published, and `content publish --at`,
+  `unpublish`, `unschedule` and `bring-back`. Publishing a page alone was refused already, in other words. A workspace still answers that
+  it publishes and schedules nothing on its own. Media has none of these.
 - Tests: `language-not-here`, `language-not-here-cli` (this folder, `--profile`, an agent), `site-content`,
   `media-language-names`, `media-language-backoffice`.
 - Not covered: words in a language the site lacks inside a block's own value are stored as sent, and not dropped.

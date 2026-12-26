@@ -663,7 +663,8 @@ approved publish is made as its sender, so *by* is its last approver.
 - **Nothing is written in a language only the workspace has**, until the publish (story `897`): a page's
   values are kept against a language of Main's. A save with a name or a value in one is refused, saying so, as one in a
   language nobody has is, and nothing of it is saved; an empty version in one is left out. `DocumentRepository` checks every
-  create and update of a page, a Library item, a blueprint and media, so every way in is covered. In the workspace the back
+  create and update of a page, a Library item, a blueprint and media, so every way in is covered. A publish, an unpublish, a
+  schedule and a bring-back that name such a language are refused in the same words (`cultureLacking`). In the workspace the back
   office leaves the language out of the picker and the editors (`app-languages.js`); the Languages screen and the dictionary
   have it. Writing in it before the publish is story `898`.
 - **The dictionary** is a file of the workspace's own, `content/dictionary.jsonl`: one

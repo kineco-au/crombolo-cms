@@ -49,6 +49,19 @@ for (const [where, open] of Object.entries({
     expect(refused.code, refused.out).not.toBe(0)
     expect(refused.err).toContain(LACKS)
 
+    for (const args of [
+      ['content', 'publish', PAGE],
+      ['content', 'publish', PAGE, '--at', '2099-01-01T09:00:00Z'],
+      ['content', 'publish', PAGE, '--descendants'],
+      ['content', 'unpublish', PAGE],
+      ['content', 'unpublish', PAGE, '--at', '2099-01-01T09:00:00Z'],
+      ['content', 'unschedule', PAGE],
+    ]) {
+      const act = await run('admin', ...args, '--culture', FR)
+      expect(act.code, args.join(' ') + act.out).not.toBe(0)
+      expect(act.err, args.join(' ')).toContain(LACKS)
+    }
+
     const there = ['--workspace', 'French']
     const made = await run('admin', 'workspace', 'open', 'French')
     expect(made.code, made.err).toBe(0)
@@ -59,6 +72,9 @@ for (const [where, open] of Object.entries({
     const inWorkspace = await run('admin', ...french, ...there)
     expect(inWorkspace.code, inWorkspace.out).not.toBe(0)
     expect(inWorkspace.err).toContain(ADDED)
+    const back = await run('admin', 'content', 'bring-back', PAGE, '--culture', FR, ...there)
+    expect(back.code, back.out).not.toBe(0)
+    expect(back.err).toContain(ADDED)
     const german = ['content', 'update', PAGE, '--culture', DE, '--set', 'title=Neu', ...there]
     const saved = await run('admin', ...german)
     expect(saved.code, saved.err).toBe(0)

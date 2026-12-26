@@ -83,7 +83,7 @@ async function site() {
         return ((await root.json()) as { total: number }).total
       }),
     )
-  return { ...s, there, make, save, read, total }
+  return { ...s, there, send, make, save, read, total }
 }
 
 const idOf = async (response: Response): Promise<string> => {
@@ -152,6 +152,49 @@ describe(`a language the site lacks (${dialectUnderTest})`, () => {
       })
     }
   })
+
+  for (const kind of ['document', 'element'] as const)
+    for (const [what, iso, inWorkspace, words] of PLACES)
+      test(`${kind}: a publish, unpublish or schedule naming ${what} is refused`, async () => {
+        const s = await site()
+        const id = await idOf(await s.make(kind, { [EN]: 'Home' }, { [EN]: 'Hello' }))
+        const at = inWorkspace ? s.there : {}
+        const act = (does: string, body: object) => s.send('PUT', `${kind}/${id}/${does}`, body, at)
+        const live = async () =>
+          (
+            (await (await s.h.call(`${V1}/${kind}/${id}`)).json()) as {
+              variants: Array<{ culture: string; state: string; scheduledPublishDate: unknown }>
+            }
+          ).variants.map((v) => [v.culture, v.state, v.scheduledPublishDate])
+        const publishes = (schedule?: object) => ({
+          publishSchedules: [{ culture: EN }, { culture: iso, ...(schedule ? { schedule } : {}) }],
+        })
+        const later = new Date(Date.now() + 86_400_000).toISOString()
+        const before = await live()
+        // A workspace publishes and schedules nothing alone, in whichever language.
+        for (const body of [publishes(), publishes({ publishTime: later })]) {
+          const answer = await act('publish', body)
+          if (inWorkspace) expect(answer.status).toBe(409)
+          else await refused(answer, words)
+        }
+        expect(await live()).toEqual(before)
+
+        const published = await s.send('PUT', `${kind}/${id}/publish`, {
+          publishSchedules: [{ culture: EN }],
+        })
+        expect(published.status, await published.clone().text()).toBe(200)
+        const shown = await live()
+        await refused(await act('unpublish', { cultures: [iso] }), words)
+        if (kind === 'document' && !inWorkspace)
+          await refused(
+            await act('publish-with-descendants', {
+              cultures: [iso],
+              includeUnpublishedDescendants: true,
+            }),
+            words,
+          )
+        expect(await live()).toEqual(shown)
+      })
 
   test('media says the same', async () => {
     const s = await site()

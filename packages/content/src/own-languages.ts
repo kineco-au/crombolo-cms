@@ -18,7 +18,7 @@ type Has = { culture: string | null }
 /** The reads both kinds are checked by. */
 export type LanguageReads = Pick<
   DocumentRepository,
-  'languagesOf' | 'valuesAsKept' | 'valuesCompared'
+  'cultureLacking' | 'languagesOf' | 'valuesAsKept' | 'valuesCompared'
 >
 
 export type LanguageAct = 'publish' | 'unpublish'

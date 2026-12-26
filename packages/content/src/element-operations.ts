@@ -318,7 +318,18 @@ export function createElementOperations(options: ElementOperationsOptions) {
     actor.kind !== 'user' || mayUseCultures(actor.principal, cultures)
   const forbidden: StoreFailure = { ok: false, status: 403, reason: FORBIDDEN }
 
-  /** Story 887: why an act is refused for the languages it takes live or down, as a page's is. */
+  /** Why an act that names a language the site lacks is refused (story 897). */
+  const namesLacking = async (
+    store: ElementStore,
+    cultures: readonly string[] | null,
+    schedules: readonly ScheduleEntry[] = [],
+  ): Promise<StoreFailure | undefined> => {
+    const named = [...(cultures ?? []), ...schedules.map((s) => s.culture)]
+    const lacking = await store.cultureLacking(named)
+    return lacking && { ok: false, status: 400, reason: lacking.message }
+  }
+
+  /** Why an act is refused for the languages it takes live or down, as a page's is (stories 887, 897). */
   const languagesRefused = async (
     store: ElementStore,
     actor: Actor,
@@ -327,6 +338,8 @@ export function createElementOperations(options: ElementOperationsOptions) {
     cultures: readonly string[] | null,
     schedules: readonly ScheduleEntry[] = [],
   ): Promise<StoreFailure | undefined> => {
+    const lacking = await namesLacking(store, cultures, schedules)
+    if (lacking) return lacking
     if (actor.kind !== 'user' || actor.principal.hasAccessToAllLanguages) return undefined
     const name = (await new NodeRepository(db).byKey(key))?.text ?? key
     const item = { name, ...(await store.languagesOf(key)) }
@@ -417,7 +430,8 @@ export function createElementOperations(options: ElementOperationsOptions) {
         async (store) =>
           liveWithIt ??
           (mayUse(actor, [...(cultures ?? []), ...culturesSaved(input)])
-            ? store.createAndPublish(input, cultures, authorOf(actor))
+            ? ((await namesLacking(store, cultures)) ??
+              store.createAndPublish(input, cultures, authorOf(actor)))
             : forbidden),
         (done) => ({ type: 'createdAndPublished', key: done.key }),
         [input.parentKey ?? null],
