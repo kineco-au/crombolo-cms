@@ -164,6 +164,7 @@ import {
   siteJobHandlers,
   siteJobProblems,
 } from './owner-jobs.ts'
+import { createPersonPictures } from './person-pictures.ts'
 import { ensureDatabaseId, recoverPublishes } from './publish-journal.ts'
 import { createRedirectTracker } from './redirects.ts'
 import { withRemoteMedia } from './remote-media.ts'
@@ -1690,6 +1691,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       })),
   ]
 
+  const personPictures = createPersonPictures(db, mediaFiles)
   const jobs = createBackgroundJobs({
     db,
     hasTemplate: (type) => renderer.templateOf(type) !== undefined,
@@ -1704,6 +1706,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     removeOldSearches: (now) => removeOldSearches(db, config, now),
     extensionActivityDays: config.extensionActivityDays,
     mediaFiles,
+    sweepPictures: (stopped) => personPictures.sweep(stopped),
     webhooks,
     contentNotifications: email
       ? createContentNotificationRunner({
@@ -1885,6 +1888,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     /** Story 545: the live site's one client, when one is named. */
     liveSite,
     jobs,
+    personPictures,
     /** What this node does as it nears its memory limit (story 699); undefined where none is known. */
     memory,
     wake,

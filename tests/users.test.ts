@@ -450,7 +450,7 @@ describe('users', () => {
     ).toBe(200)
     const urls = (await h.json<UserBody>(`${V1}/user/${SUPER_USER_KEY}`)).avatarUrls
     expect(urls).toHaveLength(5)
-    expect(urls[0]).toMatch(/^\/media\/[0-9a-f]{8}\/me\.png\?rmode=crop&width=30&height=30$/)
+    expect(urls[0]).toMatch(/^\/media\/people\/[0-9a-f]{32}\.webp\?rmode=crop&width=30&height=30$/)
     expect((await h.call(urls[0] as string)).status).toBe(200)
     const notImage = await h.post(`${V1}/user/current/avatar`, {
       file: { id: await upload('cv.pdf', '%PDF') },

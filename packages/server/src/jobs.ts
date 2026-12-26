@@ -62,6 +62,8 @@ export interface JobsOptions {
   }
   /** Temporary uploads past their lifetime are dropped hourly. */
   mediaFiles?: MediaFileStore
+  /** Prepares pictures of people kept before they were, and deletes files left behind (story 868). */
+  sweepPictures?: (stopped: () => boolean) => Promise<unknown>
   /** How often each clean-up runs: hourly unless a test says otherwise. */
   cleanupMs?: number
   /** Drains the delivery queue. */
@@ -448,6 +450,13 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
         await sweepScratchRecords(options.db)
         await sweepDeveloperReports(options.db)
       })
+      // Story 868: as it starts too, which is the first boot on this release.
+      const { sweepPictures } = options
+      if (sweepPictures) {
+        const sweep = () => sweepPictures(() => timers.length === 0)
+        void guarded(sweep)()
+        hourly(sweep)
+      }
       const files = options.mediaFiles
       if (files) hourly(() => files.cleanupExpired())
     },

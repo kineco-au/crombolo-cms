@@ -3,7 +3,7 @@
  * user side of `external-sign-in.ts`. A sign-in ends in the same session a
  * password sign-in does, so the authorize endpoint carries on from there.
  */
-import type { AuthService } from '@crombolo/auth'
+import type { AuthService, OidcIdentity } from '@crombolo/auth'
 import { type Db, UserGroupRepository, type UserRecord, UserRepository } from '@crombolo/data'
 import type { ExternalAccount, ExternalSignInAudience } from './external-sign-in.ts'
 import type { IdentityProvider } from './identity-providers.ts'
@@ -22,6 +22,8 @@ export function backofficeAudience(
     clientAddress?(request: Request): string | undefined
     /** Called once a user is signed in, for the audit log. */
     onSignIn?(user: UserRecord, request: Request): Promise<void>
+    /** Handed what the provider said of a user signed in; the sign-in does not wait for it. */
+    onIdentity?(user: UserRecord, provider: IdentityProvider, identity: OidcIdentity): void
   },
 ): ExternalSignInAudience {
   const users = new UserRepository(db)
@@ -76,7 +78,7 @@ export function backofficeAudience(
     setGroups: async (account, groupAliases) => {
       await users.setGroups([account.key], await keysOf(groupAliases))
     },
-    signIn: async (account, request, provider) => {
+    signIn: async (account, request, provider, identity) => {
       const user = await users.byKey(account.key)
       if (!user) return { refused: 'This account no longer exists.' }
       const result = await options.auth.signInExternally(
@@ -92,6 +94,7 @@ export function backofficeAudience(
               : 'This account is not allowed to sign in yet.',
         }
       await options.onSignIn?.(user, request)
+      options.onIdentity?.(user, provider, identity)
       return { cookies: [options.sessionCookie(result.sessionId)] }
     },
     failed: (returnUrl, reason) =>

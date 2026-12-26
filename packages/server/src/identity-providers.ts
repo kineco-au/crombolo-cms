@@ -71,6 +71,11 @@ export interface IdentityProviderOptions {
   failedUrl?: string
   /** Members only: signing out of the site ends the provider's session too. */
   signOut?: boolean
+  /**
+   * Back-office providers only (story 868): shows people the picture this provider has of them
+   * until they set their own. On by default; Entra is asked for `User.Read` for it.
+   */
+  pictures?: boolean
 }
 
 /** How a provider's tokens are exchanged at the remote (stories 364 and 366). */
@@ -110,6 +115,8 @@ export interface IdentityProvider {
   cancelUrl: string | undefined
   failedUrl: string | undefined
   signOut: boolean
+  /** `false` where its pictures of people are not used. */
+  pictures?: boolean
 }
 
 /** The flow a provider has without naming any. */
@@ -226,6 +233,7 @@ function preset(
     groupMap: options.groups?.map ?? {},
     defaultGroups: options.defaultGroups ?? [],
     memberType: options.memberType,
+    ...(options.pictures === false ? { pictures: false } : {}),
     locked: options.locked === true,
     remoteExchange:
       options.remoteExchange === true

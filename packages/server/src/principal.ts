@@ -2,10 +2,12 @@
  * What a signed-in person may do, as every check in the Management API reads
  * it: built the one way for the server and for the command line (story 350).
  */
+
 import type { Principal } from '@crombolo/api-management/domain'
 import type { ResolvedIdentity } from '@crombolo/auth'
 import type { Db } from '@crombolo/data'
 import { loadAccess } from './access.ts'
+import { avatarUrls } from './person-pictures.ts'
 
 export async function principalOf(
   db: Db,
@@ -19,7 +21,7 @@ export async function principalOf(
     email: identity.user.email,
     isAdmin: identity.isAdmin,
     languageIsoCode: identity.user.language ?? undefined,
-    avatarUrls: identity.user.avatar ? [identity.user.avatar] : [],
+    avatarUrls: avatarUrls(identity.user.avatar),
     allowedSections: identity.allowedSections,
     permissions: identity.permissions,
     groupKeys: identity.groupKeys,

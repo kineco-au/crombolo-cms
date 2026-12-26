@@ -55,6 +55,7 @@ import {
   isSafeMethod,
   isSameOrigin,
   memberCookieName,
+  type OidcIdentity,
   type ResolvedIdentity,
   readCookie,
   serializeCookie,
@@ -426,6 +427,7 @@ import { noNodesPage } from './no-nodes.ts'
 import { NotImplementedLog } from './not-implemented.ts'
 import { overview, readOverviewQuery } from './overview.ts'
 import { historyRepository } from './page-history.ts'
+import { avatarUrls, isPersonPicture, squarePicture } from './person-pictures.ts'
 import { createPersonalDetails } from './personal-details.ts'
 import { createDeps, PREVIEW_COOKIE, resolveUserLinkSender, seesInbox } from './ports.ts'
 import { watchPost } from './post-activity.ts'
@@ -487,6 +489,7 @@ import {
   servedView,
   withoutUnserved,
 } from './served-schema.ts'
+import { servicePicture, withPictures } from './service-pictures.ts'
 import { settingsAttention } from './settings-attention.ts'
 import { SETTINGS_OPERATION, type SettingsScope } from './settings-edits.ts'
 import { SiteAssets } from './site-assets.ts'
@@ -578,7 +581,7 @@ import { createFormEntryRoutes as createEntryRoutes } from './form-entries-route
 import { tellGoLive } from './go-live-told.ts'
 import { collectHoldingPages, type HoldingCopy, holdingResponse } from './holding-page.ts'
 import { IdentityProviderOverrides } from './identity-provider-overrides.ts'
-import { exchangingProviders } from './identity-providers.ts'
+import { exchangingProviders, type IdentityProvider } from './identity-providers.ts'
 import {
   createImportStaging,
   type ImportAsked,
@@ -1483,6 +1486,25 @@ export async function createServer(
         ...clientAddress(request),
       }),
   })
+  // Story 868: a sign-in service's picture, read once its person is signed in.
+  const takingPictures = new Set<Promise<void>>()
+  const picturesStopped = new AbortController()
+  function takePicture(key: string, provider: IdentityProvider, identity: OidcIdentity) {
+    const taking = servicePicture(provider, identity, { signal: picturesStopped.signal })
+      .then((picture) =>
+        picture === undefined
+          ? undefined
+          : core.personPictures.fromService(key, provider.oidc.id, picture),
+      )
+      .catch((error: unknown) =>
+        log.warning('A picture from {provider} was not used: {error}', {
+          provider: provider.oidc.name,
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      )
+      .finally(() => takingPictures.delete(taking))
+    takingPictures.add(taking)
+  }
   // Story 031: backoffice users signing in through an identity provider, ending
   // in the session the login endpoint would have set.
   const backofficeExternal =
@@ -1492,7 +1514,8 @@ export async function createServer(
           db,
           backofficeAudience(db, {
             auth,
-            providers: config.backofficeIdentityProviders,
+            providers: config.backofficeIdentityProviders.map(withPictures),
+            onIdentity: (user, provider, identity) => takePicture(user.key, provider, identity),
             backOfficePath: paths.backOfficePath,
             sessionCookie: (sessionId) => sessionCookie(sessionId),
             clientAddress: (request) => clientAddress(request).ipAddress ?? undefined,
@@ -8452,6 +8475,51 @@ export async function createServer(
     forms: entryDeps.entryForms,
     decisions: core.entryDecisions,
   })
+  // Story 868: small pictures of the people a screen names, together in one answer.
+  const apiPeoplePictures: PluginApiHandler = async ({ request, url }) => {
+    if (!(await authenticate(request))) return new Response('Unauthorized', { status: 401 })
+    const ids = (url.searchParams.get('ids') ?? '').split(',').filter(Boolean)
+    if (ids.length > 100 || !ids.every((id) => UUID_PATTERN.test(id)))
+      return new Response('Bad Request', { status: 400 })
+    return Response.json(
+      { people: await core.personPictures.small(ids) },
+      { headers: { 'cache-control': PRIVATE_NO_STORE } },
+    )
+  }
+  /** Which sign-in service gives this person a picture, and whether it is the one shown. */
+  const apiMyPicture: PluginApiHandler = async ({ request }) => {
+    const principal = await authenticate(request)
+    if (!principal) return new Response('Unauthorized', { status: 401 })
+    const picture = await core.personPictures.of(principal.id)
+    const from = picture?.service
+      ? config.backofficeIdentityProviders.find((p) => p.oidc.id === picture.serviceFrom)
+      : undefined
+    return Response.json(
+      {
+        avatarUrls: avatarUrls(picture?.avatar ?? null),
+        service: from ? { name: from.oidc.name, used: picture?.own === false } : null,
+      },
+      { headers: { 'cache-control': PRIVATE_NO_STORE } },
+    )
+  }
+  const apiServicePicture: PluginApiHandler = async ({ request }) => {
+    const principal = await authenticate(request)
+    if (!principal) return new Response('Unauthorized', { status: 401 })
+    if (!(await core.personPictures.useService(principal.id)))
+      return new Response('Not Found', { status: 404 })
+    await recordAudit(db, {
+      category: 'user',
+      action: 'SetAvatar',
+      source: 'request',
+      userKey: principal.id,
+      userName: principal.name,
+      entityType: 'User',
+      entityKey: principal.id,
+      entityName: principal.name,
+      ...clientAddress(request),
+    })
+    return new Response(null, { status: 204 })
+  }
   // Story 682: a workspace handed to the person reading it, marked read.
   const apiHandoverRead: PluginApiHandler = async ({ request, pathname }) => {
     const principal = await authenticate(request)
@@ -8901,6 +8969,9 @@ export async function createServer(
     read('url-options', apiUrlOptions),
     any('url-options', 'content', apiUrlOptions),
     read('overview', apiOverview),
+    read('people-pictures', apiPeoplePictures),
+    read('my-picture', apiMyPicture),
+    write('POST', 'my-picture/service', 'allowed', apiServicePicture),
     // classified inside approvals-api
     any('approvals/*rest', 'allowed', apiApprovals),
     read('inbox', apiInbox),
@@ -9230,9 +9301,12 @@ export async function createServer(
   ): Promise<Response> {
     const key = mediaFiles.key(pathname)
     if (!key) return new Response('Not Found', { status: 404 })
+    if (isPersonPicture(key)) return servePersonPicture(request, key, search)
     const owners = new MediaAccessRepository(db)
     const urls = [`/media/${key}`, pathname]
     const owner = await owners.byUrl(urls)
+    if (!owner && (await new UserRepository(db).isPicture(urls)))
+      return servePersonPicture(request, key, search)
     // Story 390: on a workspace's site, a file only its own media names is served too;
     // on Main's, an unmerged file is as missing as one that is not there.
     const site = workspaceSiteScope.getStore()
@@ -9341,6 +9415,47 @@ export async function createServer(
     const headers = { ...protective(stored.contentType), 'content-type': stored.contentType }
     if (stored.localPath) return new Response(Bun.file(stored.localPath), { headers })
     return new Response((await stored.bytes()) as Uint8Array<ArrayBuffer>, { headers })
+  }
+
+  /**
+   * Story 868: a person's picture, for anyone signed in to the back office and nobody else. Kept
+   * by the browser alone, which asks again each time, and never sent to a public address.
+   */
+  async function servePersonPicture(
+    request: Request,
+    key: string,
+    search: URLSearchParams,
+  ): Promise<Response> {
+    const missing = () =>
+      new Response('Not Found', { status: 404, headers: { 'cache-control': PRIVATE_NO_STORE } })
+    if (!(await callerOf(siteRequestAsked.getStore() ?? request))) return missing()
+    if (!(await new UserRepository(db).isPicture([`/media/${key}`]))) return missing()
+    const etag = `"${new Bun.CryptoHasher('sha1').update(`${key}?${search}`).digest('hex')}"`
+    const headers = {
+      'cache-control': 'private, no-cache',
+      vary: 'Cookie, Authorization',
+      etag,
+      'x-content-type-options': 'nosniff',
+    }
+    if (request.headers.get('if-none-match') === etag)
+      return new Response(null, { status: 304, headers })
+    const source = await mediaStore.get(key)
+    if (!source) return missing()
+    try {
+      const imaging = isPersonPicture(key) ? parseImagingQuery(search) : undefined
+      const { bytes, contentType } = imaging
+        ? await images.variant(source, imaging)
+        : isPersonPicture(key)
+          ? { bytes: await source.bytes(), contentType: source.contentType }
+          : // Not prepared yet, so never the file itself.
+            { bytes: await squarePicture(await source.bytes()), contentType: 'image/webp' }
+      return new Response(bytes as Uint8Array<ArrayBuffer>, {
+        headers: { ...headers, 'content-type': contentType },
+      })
+    } catch (error) {
+      log.debug('A picture could not be read: {error}', { error })
+      return missing()
+    }
   }
 
   /**
@@ -10814,6 +10929,8 @@ export async function createServer(
       stopHeldWarnings()
       clearInterval(goLiveTimer)
       await goingLive
+      picturesStopped.abort()
+      await Promise.all(takingPictures)
       await bundleAdmin.hostJobs?.close()
       diagnostics.stop()
       // A run already going finishes first, or goes back in the queue: closing

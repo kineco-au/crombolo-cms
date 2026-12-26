@@ -14,6 +14,7 @@ import {
   type CromboloConfig,
   exportSite,
   extractTarball,
+  fileSystemMediaStore,
   REMOTE_API_PATH,
   REMOTE_DISCOVERY_PATH,
   type RemoteSettings,
@@ -838,6 +839,16 @@ describe(`media by reference (${dialectUnderTest})`, () => {
     expect(put.status).toBe(204)
     const hidden = await api('environments/production/media/.remote/anything', { method: 'GET' })
     expect(hidden.status).toBe(400)
+
+    // Story 868: a person's picture is for the back office alone.
+    const face = 'people/ada.webp'
+    await fileSystemMediaStore(h.server.config.mediaDir).put(face, bytes)
+    const asked = (await (
+      await json('environments/production/media/links', { keys: [face] })
+    ).json()) as { links: Record<string, unknown> }
+    expect(asked.links[face]).toBeNull()
+    for (const method of ['GET', 'PUT'])
+      expect((await api(`environments/production/media/${face}`, { method })).status).toBe(400)
   })
 })
 

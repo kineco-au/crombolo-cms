@@ -62,14 +62,13 @@ import { hasAllThatUserHas } from '../access-compared.ts'
 import { type CromboloConfig, groupsManaged, type UsersSetting } from '../config.ts'
 import { managedUserPorts } from '../managed-users.ts'
 import type { MediaFileStore } from '../media-files.ts'
+import { avatarUrls, createPersonPictures, PictureRefused } from '../person-pictures.ts'
 import { accountUses, serviceAccountUses } from '../service-accounts.ts'
 import type { WorkspaceHandover } from '../workspace-handover.ts'
 import { recordAudit } from './audit.ts'
 
 const INVITE_HOURS = 72
 const RESET_HOURS = 24
-const AVATAR_SIZES = [30, 60, 90, 150, 300]
-const AVATAR_EXTENSIONS = new Set(['jpeg', 'jpg', 'gif', 'bmp', 'png', 'tiff', 'tif', 'webp'])
 /** Umbraco's system groups: their alias is fixed and they cannot be deleted. */
 const SYSTEM_GROUPS = new Set(['admin', 'sensitiveData', 'translator'])
 /**
@@ -79,10 +78,6 @@ const SYSTEM_GROUPS = new Set(['admin', 'sensitiveData', 'translator'])
  */
 const CLIENT_ID_PREFIX = 'crombolo-back-office-'
 const ISO_CODE = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/i
-
-export function avatarUrls(avatar: string | null): string[] {
-  return avatar ? AVATAR_SIZES.map((s) => `${avatar}?rmode=crop&width=${s}&height=${s}`) : []
-}
 
 const iso = (date: Date | undefined) => (date ? date.toISOString() : null)
 const refs = (keys: readonly string[]) => keys.map((id) => ({ id }))
@@ -283,6 +278,7 @@ function buildUserPorts(
 ): UserPorts {
   const users = new UserRepository(db)
   const groups = new UserGroupRepository(db)
+  const pictures = createPersonPictures(db, options.mediaFiles)
   const { config, nodes } = options
   const adminKey = async () => (await groups.byAlias('admin'))?.key
   const isAdmin = (user: UserRecord, admin: string | undefined) =>
@@ -720,7 +716,7 @@ function buildUserPorts(
         return 'CannotDeleteUserWithLoginHistory'
       if ((await usesOf(found)).length > 0) return 'ServiceAccountInUse'
       for (const user of found) {
-        if (user.avatar) await options.mediaFiles.remove(user.avatar)
+        await pictures.forget(user.key)
         await users.delete(user.key)
       }
       return 'Success'
@@ -804,23 +800,22 @@ function buildUserPorts(
       const user = await users.byKey(key)
       if (!user) return 'UserNotFound'
       if (!(await mayActOn(principal, [user]))) return 'Forbidden'
-      const upload = await options.mediaFiles.temporary(temporaryFileId)
+      const upload = await options.mediaFiles.readTemporary(temporaryFileId)
       if (!upload) return 'AvatarFileNotFound'
-      if (!AVATAR_EXTENSIONS.has(upload.fileName.split('.').pop()?.toLowerCase() ?? ''))
-        return 'InvalidAvatar'
-      const placed = await options.mediaFiles.place(temporaryFileId)
-      if (!placed) return 'AvatarFileNotFound'
-      if (user.avatar) await options.mediaFiles.remove(user.avatar)
-      await users.setAvatar(user.key, placed.src)
-      return 'Success'
+      await options.mediaFiles.deleteTemporary(temporaryFileId)
+      try {
+        return (await pictures.set(user.key, upload.bytes)) ? 'Success' : 'UserNotFound'
+      } catch (error) {
+        if (error instanceof PictureRefused) return 'InvalidAvatar'
+        throw error
+      }
     },
 
     async removeAvatar(principal, key) {
       const user = await users.byKey(key)
       if (!user) return 'UserNotFound'
       if (!(await mayActOn(principal, [user]))) return 'Forbidden'
-      if (user.avatar) await options.mediaFiles.remove(user.avatar)
-      await users.setAvatar(user.key, null)
+      await pictures.remove(user.key)
       return 'Success'
     },
 

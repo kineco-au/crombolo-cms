@@ -11,6 +11,7 @@ import {
   type FormEntryQuery,
   FormEntryRepository,
   MediaAccessRepository,
+  UserRepository,
 } from '@crombolo/data'
 import { recordAudit } from './adapters/audit.ts'
 import { type EntriesCsvResult, entriesCsv } from './entries-csv.ts'
@@ -118,6 +119,7 @@ async function ownUploads(db: Db, entries: readonly FormEntry[]): Promise<string
       !(await new FormEntryRepository(db).heldByOthers(src, ids)) &&
       !(await owners.byUrl(src)) &&
       !(await owners.ownedElsewhere([src])) &&
+      !(await new UserRepository(db).isPicture([src])) &&
       !(await owners.inAnyValue(src))
     )
       own.push(src)

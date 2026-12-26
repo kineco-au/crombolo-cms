@@ -94,7 +94,7 @@ import { createSearchIndexPort } from './adapters/search-index.ts'
 import { createTemplateFileStore } from './adapters/template-files.ts'
 import { createTemplateQueryPort } from './adapters/template-query.ts'
 import { createTypeTemplateFiles, createTypeTemplatePort } from './adapters/type-templates.ts'
-import { avatarUrls, createUserPorts, type DeclaredGroups } from './adapters/users.ts'
+import { createUserPorts, type DeclaredGroups } from './adapters/users.ts'
 import { createWebhookPort } from './adapters/webhooks.ts'
 import {
   recordingDictionaryPort,
@@ -137,6 +137,7 @@ import {
 import { createModelsBuilderPort } from './models-builder.ts'
 import { createNodeOperations, type NodeOperations } from './node-operations.ts'
 import { createOEmbedService } from './oembed.ts'
+import { avatarUrls } from './person-pictures.ts'
 import { anythingScheduled, filesInTheWay } from './scheduled-in-main.ts'
 import type { SchemaBoot } from './schema.ts'
 import { serviceAccountUses } from './service-accounts.ts'

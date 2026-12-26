@@ -130,6 +130,7 @@ import {
 } from './middleware-api.ts'
 import type { PageComments } from './page-comments.ts'
 import { COMMENTS, createPageCommentRoutes, WORKSPACE_COMMENTS } from './page-comments-routes.ts'
+import { isPersonPicture } from './person-pictures.ts'
 import { describeProvenance, provenanceProblem, verifyProvenance } from './provenance.ts'
 import { createApprovalRoutes } from './remote-approvals.ts'
 import { createBackgroundJobRoutes } from './remote-background-jobs.ts'
@@ -2184,7 +2185,7 @@ export function createRemote(options: RemoteOptions): Remote {
     const media = await store()
     const links: Record<string, { url: string; size: number; etag: string } | null> = {}
     for (const key of keys) {
-      const found = await media.get(key)
+      const found = isPersonPicture(key) ? undefined : await media.get(key)
       links[key] = found
         ? {
             url:
@@ -2210,7 +2211,7 @@ export function createRemote(options: RemoteOptions): Remote {
       if (!blob || typeof blob !== 'object') continue
       const { key, etag } = blob as { key?: unknown; etag?: unknown }
       if (typeof key !== 'string') continue
-      const found = await media.get(key)
+      const found = isPersonPicture(key) ? undefined : await media.get(key)
       if (found && (typeof etag !== 'string' || found.etag === etag)) have.push(key)
     }
     return Response.json({ have })
@@ -2286,7 +2287,12 @@ export function createRemote(options: RemoteOptions): Remote {
   const mediaKeyOf = (rest: string): string | undefined => {
     try {
       const key = rest.split('/').map(decodeURIComponent).join('/')
-      return key && !key.split('/').includes('..') && !key.startsWith('.remote/') ? key : undefined
+      return key &&
+        !key.split('/').includes('..') &&
+        !key.startsWith('.remote/') &&
+        !isPersonPicture(key)
+        ? key
+        : undefined
     } catch {
       return undefined
     }
