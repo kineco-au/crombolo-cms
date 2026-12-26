@@ -67,6 +67,7 @@ import {
   readWorkflows,
   type StoredWorkflow,
   scratchRecordsOf,
+  UnknownLanguageError,
   UnknownPropertyError,
   UserGroupRepository,
   UserRepository,
@@ -2904,7 +2905,8 @@ export function createWorkspacesApi(
           },
           409,
         )
-      if (error instanceof UnknownPropertyError) return refused(error.message, 409)
+      if (error instanceof UnknownPropertyError || error instanceof UnknownLanguageError)
+        return refused(error.message, 409)
       throw error
     }
     if (isCopiedPage(item)) await workspaces.settled(to.id, { key: item.page })

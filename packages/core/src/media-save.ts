@@ -3,6 +3,7 @@
  * names is written whole, and one it does not name is left as it is, so two people saving two
  * languages both keep theirs. docs/data-model.md, "Media by language".
  */
+import { isEmptyValue } from './block-validation.ts'
 import type { DocumentValue } from './documents.ts'
 import { isNamed } from './media-languages.ts'
 
@@ -57,16 +58,21 @@ export function planMediaSave(
   const plain = (!before && mandatory.length > 0 ? mandatory : main ? [main] : []).map(
     (each) => each.isoCode,
   )
-  const unknown = [...input.variants, ...input.values].find(
-    (each) => each.culture && !byIso.has(each.culture.toLowerCase()),
-  )
+  const lacks = (each: { culture?: string | null }) =>
+    !!each.culture && !byIso.has(each.culture.toLowerCase())
+  const unknown =
+    input.variants.find((each) => lacks(each) && isNamed(each.name)) ??
+    input.values.find((each) => lacks(each) && !isEmptyValue('', each.value))
   if (unknown) return { refused: `The site has no language "${unknown.culture}".` }
+  // An empty version in a language the site lacks says nothing, and some clients send one.
+  const variants = input.variants.filter((each) => !lacks(each))
+  const values = input.values.filter((each) => !lacks(each))
   const isoOf = (culture: string) => (byIso.get(culture.toLowerCase()) as MediaLanguageRow).isoCode
 
   const given = new Map<string, string>()
-  for (const { culture, name } of input.variants)
+  for (const { culture, name } of variants)
     if (culture && !given.has(isoOf(culture))) given.set(isoOf(culture), name)
-  for (const { culture, name } of input.variants)
+  for (const { culture, name } of variants)
     if (!culture) for (const iso of plain) if (!given.has(iso)) given.set(iso, name)
 
   const own = new Map<string, DocumentValue>()
@@ -74,7 +80,7 @@ export function planMediaSave(
   const slot = (value: DocumentValue) =>
     [value.alias, value.segment ?? '', value.environment ?? ''].join('\u0000')
   for (const everyLanguage of [false, true])
-    for (const value of input.values) {
+    for (const value of values) {
       if ((value.culture === null || value.culture === undefined) !== everyLanguage) continue
       if (!type.varying.has(value.alias)) continue
       for (const culture of value.culture ? [isoOf(value.culture)] : plain) {
@@ -83,7 +89,7 @@ export function planMediaSave(
       }
     }
   for (const everyLanguage of [true, false])
-    for (const value of input.values)
+    for (const value of values)
       if (!type.varying.has(value.alias) && !value.culture === everyLanguage)
         if (!shared.has(slot(value))) shared.set(slot(value), { ...value, culture: null })
 

@@ -41,6 +41,7 @@ import {
   nodePlaces,
   type RollbackScope,
   ruleOf,
+  UnknownLanguageError,
   UnknownPropertyError,
   WriteRejectedError,
 } from '@crombolo/data'
@@ -320,7 +321,8 @@ function refusalFrom(error: unknown, extra?: (error: unknown) => string | undefi
   if (error instanceof MediaRefusedError) return error.refusal
   if (error instanceof WriteRejectedError) return refuse('conflict', 409, error.message)
   if (error instanceof InvalidParentError) return refuse('invalid', 400, error.message)
-  if (error instanceof UnknownPropertyError) return refuse('invalid', 400, error.message)
+  if (error instanceof UnknownPropertyError || error instanceof UnknownLanguageError)
+    return refuse('invalid', 400, error.message)
   const reason = extra?.(error)
   if (reason) return refuse('invalid', 400, reason)
   throw error
@@ -657,6 +659,8 @@ export function createMediaOperations(options: MediaOperationsOptions) {
   ): Promise<MediaSaved | undefined> => {
     const type = await tx.mediaTypeLanguages(of)
     if (!type) return undefined
+    const lacking = await tx.unknownLanguage(of, input)
+    if (lacking) throw new MediaRefusedError(refuse('invalid', 400, lacking.message))
     const sent =
       before && actor.kind === 'user' ? withoutUntouched(actor.principal, input, before) : input
     const plan = () => {

@@ -22,6 +22,7 @@ import {
   fileAddress,
   fileIconFor,
   variesByCulture as flagVariesByCulture,
+  isEmptyValue,
   isFileType,
   isNamed,
   MEDIA_FILE_PROPERTIES,
@@ -89,6 +90,7 @@ import { fileOwners, recordFiles, recordNodeFiles } from './media-access.ts'
 import { NodeRepository, type NodeRow } from './nodes.ts'
 import { type PageAccess, PublicAccessRepository, storedAccess } from './public-access.ts'
 import type { PageMarkers, ServedLanguage } from './served-before.ts'
+import { WorkspaceFileRepository } from './workspace-files.ts'
 import { WorkspaceRepository } from './workspaces.ts'
 
 export type EventKind = 'save' | 'publish' | 'rollback' | 'migrate'
@@ -516,6 +518,20 @@ export class UnknownPropertyError extends Error {
       inShared
         ? `This ${noun}'s type has no property "${alias}" in this workspace. Update the workspace from Main to use it.`
         : `This ${noun}'s type has no property "${alias}".`,
+    )
+  }
+}
+
+/**
+ * A save is written in a language that Main lacks (story 897): refused, never dropped.
+ * `added`: the workspace it is saved in has added it.
+ */
+export class UnknownLanguageError extends Error {
+  constructor(culture: string, added: boolean) {
+    super(
+      added
+        ? `${culture} is only in this workspace. You can write in it once the workspace is published.`
+        : `The site has no language "${culture}".`,
     )
   }
 }
@@ -3578,18 +3594,19 @@ export class DocumentRepository {
     await this.#create(input, false)
   }
 
-  async #create(input: SaveDocumentInput, answer: boolean): Promise<DocumentAggregate | undefined> {
+  async #create(sent: SaveDocumentInput, answer: boolean): Promise<DocumentAggregate | undefined> {
     return this.#withTree(async () =>
       this.#db.transaction(async (tx) => {
         const repo = this.#child(tx)
         const state = await this.#assertMayWrite(tx)
         const contentTypeNode = await repo.#settled(
-          `type-made:${normaliseUuid(input.contentTypeKey)}`,
+          `type-made:${normaliseUuid(sent.contentTypeKey)}`,
           async () =>
-            (await repo.nodes.byKey(input.contentTypeKey)) ??
-            (await repo.#workspaceTypeNode(input.contentTypeKey)),
+            (await repo.nodes.byKey(sent.contentTypeKey)) ??
+            (await repo.#workspaceTypeNode(sent.contentTypeKey)),
         )
-        if (!contentTypeNode) throw new Error(`Unknown content type '${input.contentTypeKey}'.`)
+        if (!contentTypeNode) throw new Error(`Unknown content type '${sent.contentTypeKey}'.`)
+        const input = await repo.#inLanguagesHere(contentTypeNode.id, sent)
 
         const parent = input.parentKey ? await repo.nodes.byKey(input.parentKey) : undefined
         if (input.parentKey && !parent)
@@ -4037,15 +4054,16 @@ export class DocumentRepository {
     return this.#withTree(() => this.#update(input, options.answer))
   }
 
-  async #update(input: SaveDocumentInput, answer = true): Promise<DocumentAggregate | undefined> {
+  async #update(sent: SaveDocumentInput, answer = true): Promise<DocumentAggregate | undefined> {
     return this.#db.transaction(async (tx) => {
       const repo = this.#child(tx)
       const state = await this.#assertMayWrite(tx)
-      const node = await repo.nodes.byKey(input.key)
+      const node = await repo.nodes.byKey(sent.key)
       if (!node || !repo.sees(node)) return undefined
-      await repo.#assertRevision(node.id, input.expectedRevision)
+      await repo.#assertRevision(node.id, sent.expectedRevision)
       const contentTypeNodeId = await repo.#contentTypeNodeId(node.id)
       if (!contentTypeNodeId) return undefined
+      const input = await repo.#inLanguagesHere(contentTypeNodeId, sent)
 
       const variants = input.keepNames
         ? input.variants
@@ -6930,6 +6948,67 @@ export class DocumentRepository {
       isDefault: fromDbBool(row.is_default),
       isMandatory: fromDbBool(row.is_mandatory),
     }))
+  }
+
+  /** The refusal for a save written in a language that Main lacks, or undefined (story 897). */
+  async unknownLanguage(
+    of: { key: string } | { typeKey: string },
+    sent: Pick<SaveDocumentInput, 'variants' | 'values'>,
+  ): Promise<UnknownLanguageError | undefined> {
+    const typeNodeId = await this.#typeNodeIdOf(of)
+    if (!typeNodeId) return undefined
+    return this.#inLanguagesHere(typeNodeId, sent).then(
+      () => undefined,
+      (error) => {
+        if (error instanceof UnknownLanguageError) return error
+        throw error
+      },
+    )
+  }
+
+  /**
+   * A save without its empty versions in languages that Main lacks, as some clients send them.
+   * One with a name or a value throws, as there is nowhere to keep it (story 897).
+   */
+  async #inLanguagesHere<I extends Pick<SaveDocumentInput, 'variants' | 'values'>>(
+    contentTypeNodeId: number,
+    sent: I,
+  ): Promise<I> {
+    const here = new Set((await this.#languages()).map((l) => l.isoCode.toLowerCase()))
+    const lacks = (each: { culture?: string | null }) =>
+      !!each.culture && !here.has(each.culture.toLowerCase())
+    if (![...sent.variants, ...sent.values].some(lacks)) return sent
+    const varying = new Map(
+      (await this.#propertyTypes(contentTypeNodeId)).flatMap((p) =>
+        p.variesByCulture ? [[p.alias, p.editorAlias] as const] : [],
+      ),
+    )
+    // A field that every language shares keeps its value, whichever language it is sent in.
+    const lost = (value: DocumentValue) => lacks(value) && varying.has(value.alias)
+    const written =
+      sent.variants.find((variant) => lacks(variant) && isNamed(variant.name)) ??
+      sent.values.find(
+        (value) => lost(value) && !isEmptyValue(varying.get(value.alias) ?? '', value.value),
+      )
+    if (written?.culture) throw await this.#unknownLanguage(written.culture)
+    return {
+      ...sent,
+      variants: sent.variants.filter((variant) => !lacks(variant)),
+      values: sent.values.filter((value) => !lost(value)),
+    }
+  }
+
+  async #unknownLanguage(culture: string): Promise<UnknownLanguageError> {
+    if (this.#workspace === undefined) return new UnknownLanguageError(culture, false)
+    const file = 'schema/languages.ts'
+    const text = (await new WorkspaceFileRepository(this.#db).files(this.#workspace, file)).get(
+      file,
+    )
+    // Only the words of the refusal hang on it, so the file is looked in and not read as code.
+    const added = text
+      ?.match(/\biso\s*:\s*['"`][^'"`]+/g)
+      ?.some((iso) => iso.split(/['"`]/)[1]?.toLowerCase() === culture.toLowerCase())
+    return new UnknownLanguageError(culture, added === true)
   }
 
   /** What a media item's type says of its languages, or undefined where it does not vary (story 581). */

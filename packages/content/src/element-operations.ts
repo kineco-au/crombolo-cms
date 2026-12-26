@@ -25,6 +25,7 @@ import {
   NodeRepository,
   nodePlaces,
   type RollbackScope,
+  UnknownLanguageError,
   UnknownPropertyError,
 } from '@crombolo/data'
 import { type Actor, actorUserKey } from './actor.ts'
@@ -307,7 +308,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
     } catch (error) {
       if (error instanceof Refused) return error.refusal
       if (error instanceof CheckedOnly) return { ok: true } as Result<T>
-      if (error instanceof UnknownPropertyError)
+      if (error instanceof UnknownPropertyError || error instanceof UnknownLanguageError)
         return { ok: false, kind: 'invalid', status: 400, reason: error.message }
       throw error
     }

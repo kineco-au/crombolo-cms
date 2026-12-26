@@ -74,6 +74,7 @@ import {
   StaleRevisionError,
   type TransferChange,
   TransferRunRepository,
+  UnknownLanguageError,
   UnknownPropertyError,
   type Workspace,
   WorkspaceFileRepository,
@@ -304,6 +305,7 @@ const isRefusal = (error: unknown) =>
   error instanceof InvalidParentError ||
   error instanceof WorkspaceRefusedError ||
   error instanceof UnknownPropertyError ||
+  error instanceof UnknownLanguageError ||
   error instanceof StaleRevisionError
 
 /** Story 434: the step staging a page was at, said when it fails. */

@@ -52,7 +52,8 @@ describe(`names of media by language (${dialectUnderTest})`, () => {
     expect(await refusal(await s.tryCreate({ [EN]: 'Hours', 'ja-JP': 'Jikan' }))).toBe(
       'The site has no language "ja-JP".',
     )
-    const key = await s.create({ [EN]: 'Hours' })
+    // An empty version in one is left out (story 897).
+    const key = await s.create({ [EN]: 'Hours', 'ja-JP': '' })
     expect(await refusal(await s.trySave(key, { [EN]: ' ' }, []))).toBe(
       'It needs a name in English (United States) (en-US).',
     )

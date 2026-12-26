@@ -41,6 +41,7 @@ import {
   type SetDomainsResult,
   StaleRevisionError,
   sql,
+  UnknownLanguageError,
   UnknownPropertyError,
   WorkspaceRefusedError,
   WriteRejectedError,
@@ -417,7 +418,8 @@ function refusalFrom(error: unknown, extra?: (error: unknown) => string | undefi
     }
   if (error instanceof StaleRevisionError) return refuse('stale', 412, STALE)
   if (error instanceof WorkspaceRefusedError) return refuse('conflict', 409, error.message)
-  if (error instanceof UnknownPropertyError) return refuse('invalid', 400, error.message)
+  if (error instanceof UnknownPropertyError || error instanceof UnknownLanguageError)
+    return refuse('invalid', 400, error.message)
   const reason = extra?.(error)
   if (reason) return refuse('invalid', 400, reason)
   throw error
