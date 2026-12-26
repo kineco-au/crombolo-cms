@@ -178,6 +178,7 @@ export async function withMediaLibrary<T>(
         db,
         media: await siteMediaOperations(db, config, { workspace }),
         files: await files(),
+        workspace,
       }
     }
     const access = { db, nodeId: `cli:${config.nodeId}` }
@@ -217,8 +218,8 @@ export async function withMediaLibrary<T>(
             )
           ).value,
         history: async (ref, culture) => {
-          const node = await mediaNode(db, commandActor(), ref)
           const workspace = await placeOf({ reading: true })
+          const node = await mediaNode(db, commandActor(), ref, workspace?.id)
           const found = await mediaHistory(db, await files(), node.key, {
             workspace: workspace?.id,
             ...(culture ? { show: culture } : {}),

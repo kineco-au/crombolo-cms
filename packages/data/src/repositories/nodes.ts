@@ -675,7 +675,8 @@ export class NodeRepository {
     name: string,
     workspaceId?: number,
   ): Promise<NodeRow[]> {
-    if (!objectTypes.some((type) => NAMED_BY_LANGUAGE.includes(type)))
+    // In a workspace anything may have another name than Main's.
+    if (workspaceId === undefined && !objectTypes.some((type) => NAMED_BY_LANGUAGE.includes(type)))
       return this.childrenNamed(parentId, objectTypes, name, workspaceId)
     const first = await this.#childrenWhere(parentId, objectTypes, workspaceId, (eb) =>
       eb(eb.fn('lower', [this.#mainName(eb, workspaceId)]), '=', eb.fn('lower', [eb.val(name)])),

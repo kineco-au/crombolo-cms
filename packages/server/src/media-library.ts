@@ -59,6 +59,7 @@ import {
   ruleOf,
   SETTINGS_MEDIA_ACCESS_FILE,
   WorkspaceFileRepository,
+  type WorkspaceScope,
 } from '@crombolo/data'
 import { createMediaPort } from './adapters/media.ts'
 import { opensEverything, reachOf, resolveWithin } from './content-commands/reach.ts'
@@ -158,12 +159,14 @@ export async function mediaNode(
 }
 
 /** Its place by name, `/Gallery/hero.jpg`. */
-const pathOf = async (db: Db, key: string) => `/${(await namedPath(db, key, 'media')) ?? ''}`
+const pathOf = async (db: Db, key: string, workspace?: number) =>
+  `/${(await namedPath(db, key, 'media', workspace)) ?? ''}`
 
-async function mediaDocuments(db: Db) {
+async function mediaDocuments(db: Db, workspace?: number) {
   const state = await currentSchemaState(db)
   return new DocumentRepository(db, {
     kind: 'media',
+    workspace,
     nodeState: { version: state.version, revision: state.revision },
   })
 }
@@ -597,6 +600,8 @@ export interface MediaWriter {
   db: Db
   media: MediaOperations
   files: MediaFileStore
+  /** The workspace the operations are in; none in Main. */
+  workspace?: WorkspaceScope | undefined
 }
 
 export interface MediaUpdated {
@@ -612,10 +617,14 @@ export interface MediaUpdated {
 }
 
 /** The editor each property of a media type uses, by alias. */
-export async function editorsOf(db: Db, typeKey: string): Promise<Map<string, string>> {
-  const properties = (await new ContentTypeRepository(db, { kind: 'media' }).byKey(typeKey))
-    ?.properties
-  const dataTypes = new DataTypeRepository(db)
+export async function editorsOf(
+  db: Db,
+  typeKey: string,
+  workspace?: WorkspaceScope,
+): Promise<Map<string, string>> {
+  const types = new ContentTypeRepository(db, { kind: 'media', workspace })
+  const properties = (await types.byKey(typeKey))?.properties
+  const dataTypes = new DataTypeRepository(db, { workspace })
   const out = new Map<string, string>()
   for (const p of properties ?? [])
     out.set(p.alias, (await dataTypes.byKey(p.dataTypeKey))?.editorAlias ?? '')
@@ -632,8 +641,9 @@ export async function checkMediaDetails(
   shown: string,
   details: { alt?: string; focal?: FocalPoint },
   would = false,
+  workspace?: WorkspaceScope,
 ): Promise<void> {
-  const editors = await editorsOf(db, type.key)
+  const editors = await editorsOf(db, type.key, workspace)
   const is = would ? 'would be' : 'is'
   if (details.alt !== undefined && !TEXT_EDITORS.has(editors.get(IMAGE_ALT_TEXT_ALIAS) ?? ''))
     throw new MediaLibraryError(
@@ -653,10 +663,11 @@ async function valuesSet(
   doc: DocumentAggregate,
   set: ReadonlyArray<readonly [string, string]>,
   culture: string | null,
+  workspace: WorkspaceScope | undefined,
 ): Promise<Array<[string, unknown]>> {
-  const lookup = schemaLookup(db)
+  const lookup = schemaLookup(db, workspace)
   const editors = await lookup.editorsOf('media', { key: normaliseUuid(doc.contentTypeKey) })
-  const { convert } = valueWriter(lookup, siteValueRefs(db))
+  const { convert } = valueWriter(lookup, siteValueRefs(db, workspace?.id))
   const out: Array<[string, unknown]> = []
   for (const [alias, text] of set) {
     const property = editors.get(alias)
@@ -695,12 +706,13 @@ export async function updateMedia(
   change: MediaChange,
   options: { dryRun?: boolean } = {},
 ): Promise<MediaUpdated> {
-  const { db } = writer
+  const { db, workspace } = writer
   const culture = await mediaLanguage(db, change.culture)
-  const node = await mediaNode(db, actor, ref)
-  const doc = await (await mediaDocuments(db)).byKey(node.key)
+  const node = await mediaNode(db, actor, ref, workspace?.id)
+  const doc = await (await mediaDocuments(db, workspace?.id)).byKey(node.key)
   if (!doc) throw new MediaLibraryError('not_found', `"${ref}" is not a media item.`)
-  const type = await new ContentTypeRepository(db, { kind: 'media' }).byKey(doc.contentTypeKey)
+  const types = new ContentTypeRepository(db, { kind: 'media', workspace })
+  const type = await types.byKey(doc.contentTypeKey)
   const typeName = type?.name ?? doc.contentTypeAlias
   const shown = node.text ?? ref
   if (culture && !doc.languages)
@@ -713,16 +725,17 @@ export async function updateMedia(
     throw new MediaLibraryError('usage', 'Name the language to take away, with --culture.')
   if (change.remove && !languagesOf(doc).includes(culture as string))
     throw notIn(ref, culture as string, doc)
-  await checkMediaDetails(db, { key: doc.contentTypeKey, name: typeName }, shown, change)
+  const typeNamed = { key: doc.contentTypeKey, name: typeName }
+  await checkMediaDetails(db, typeNamed, shown, change, false, workspace)
   if (change.name !== undefined && change.name.trim() === '')
     throw new MediaLibraryError('usage', 'A media item needs a name.')
   if (change.file) {
     const extension = change.file.name.split('.').pop()?.toLowerCase() ?? ''
-    const types = await createMediaPort(db).typesForExtension(
+    const taking = await createMediaPort(db).typesForExtension(
       change.file.name.includes('.') ? extension : '',
     )
-    if (!types.some((t) => normaliseUuid(t.key) === normaliseUuid(doc.contentTypeKey))) {
-      const takers = types.map((t) => t.name)
+    if (!taking.some((t) => normaliseUuid(t.key) === normaliseUuid(doc.contentTypeKey))) {
+      const takers = taking.map((t) => t.name)
       throw new MediaLibraryError(
         'refused',
         `${shown} is a ${typeName}, which does not take a .${extension} file.`,
@@ -760,7 +773,7 @@ export async function updateMedia(
     changed.push('focal')
   if (change.file) changed.push('file')
   if (change.set?.length) {
-    const set = await valuesSet(db, doc, change.set, culture)
+    const set = await valuesSet(db, doc, change.set, culture, workspace)
     for (const [alias, value] of set)
       if (!sameValue(propertyValue(values, alias), value)) {
         edited[alias] = value
@@ -774,14 +787,14 @@ export async function updateMedia(
   const done = async (): Promise<MediaUpdated> => ({
     key: node.key,
     name: change.name ?? name,
-    path: await pathOf(db, node.key),
+    path: await pathOf(db, node.key, workspace?.id),
     changed,
     culture: view.culture,
     ...(references ? { references } : {}),
   })
   if (changed.length === 0 || options.dryRun) return done()
 
-  const editors = await editorsOf(db, doc.contentTypeKey)
+  const editors = await editorsOf(db, doc.contentTypeKey, workspace)
   const cropper = editors.get('umbracoFile') === IMAGE_CROPPER_EDITOR_ALIAS
   let upload: string | undefined
   if (change.file) {
@@ -829,7 +842,7 @@ export interface FoldersMade {
 
 /** Each folder along `path` that is missing, through the media operations; none already there. */
 export async function makeFolders(
-  writer: Pick<MediaWriter, 'db' | 'media'>,
+  writer: Pick<MediaWriter, 'db' | 'media' | 'workspace'>,
   actor: Actor,
   path: string,
 ): Promise<FoldersMade> {
@@ -840,19 +853,19 @@ export async function makeFolders(
     .filter(Boolean)
   if (names.length === 0)
     throw new MediaLibraryError('usage', 'Name the folder to make, as /Gallery/2026.')
-  const nodes = new NodeRepository(db)
+  const { workspace } = writer
+  const nodes = new NodeRepository(db, { workspace: workspace?.id })
   const folderTypes = await createMediaPort(db).folderTypes()
   const folderType = folderTypes.find((t) => t.name === 'Folder') ?? folderTypes[0]
   const withFile = await fileTypeIds(db)
   const made: string[] = []
   let parent: NodeRow | undefined
-  for (const [at, name] of names.entries()) {
-    const shown = `/${names.slice(0, at + 1).join('/')}`
-    const there = await nodes.childrenNamed(
-      parent?.id ?? SystemNodes.Root,
-      [ObjectTypes.Media],
-      name,
-    )
+  for (const [index, name] of names.entries()) {
+    const shown = `/${names.slice(0, index + 1).join('/')}`
+    const at = parent?.id ?? SystemNodes.Root
+    const there = workspace
+      ? await nodes.childrenCalled(at, [ObjectTypes.Media], name, workspace.id)
+      : await nodes.childrenNamed(at, [ObjectTypes.Media], name)
     if (there.length > 1)
       throw new MediaLibraryError('refused', `More than one item is named ${shown}.`)
     const found = there[0]
@@ -882,7 +895,8 @@ export async function makeFolders(
         created.kind === 'forbidden' ? 'forbidden' : 'refused',
         `${shown} was not made: ${created.reason}`,
       )
-    parent = (await nodes.byKey(created.key)) ?? undefined
+    parent = await nodes.byKey(created.key)
+    if (!parent) throw new MediaLibraryError('refused', `${shown} was made, and is not found.`)
     made.push(shown)
   }
   return { key: (parent as NodeRow).key, path: `/${names.join('/')}`, made }
