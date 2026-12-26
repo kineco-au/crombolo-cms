@@ -19,7 +19,7 @@ published workspace is a line in *Deploying*.
 
 | Walkthrough | Ways | What it holds |
 |---|---|---|
-| Work on pages from the command line | command line | find a page, change it, copy and move it, check it, a menu, bring one back |
+| Work on pages from the command line | command line | find a page, change it, copy and move it, check it, a menu, take one down and bring it back, and which of `bring-back`, `rollback`, `revert` and `recycle-bin restore` to use |
 | Move media in and out | command line | import a folder, export it, an earlier version of a file, put it back |
 | Undo a published workspace | both | see what it changed, undo it, what happens to later changes |
 | Review and approve, added to | both | what a workspace takes away, and accepting or rejecting it; from the command line, a comment and an answer |

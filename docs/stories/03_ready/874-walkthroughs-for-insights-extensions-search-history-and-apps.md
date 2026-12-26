@@ -19,7 +19,7 @@ added; `875` has the smaller gaps.
 | Insights and Google Analytics | nothing | a feature page; a walkthrough in the back office and one on the command line |
 | Extensions | a feature page | install one and grant what it asks for, both ways; a guide to writing, checking and shipping one |
 | Search | a feature page | synonyms, and what visitors searched for, both ways |
-| Page history and scheduling | a page for history alone | a walkthrough in the back office: compare, bring back, schedule, cancel |
+| Page history and scheduling | a page for history alone | a walkthrough in the back office: compare, roll back, schedule, cancel |
 | Content for apps | a feature page | make a key, read content with it, take the key away |
 
 ## Acceptance criteria
