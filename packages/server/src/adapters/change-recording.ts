@@ -6,7 +6,13 @@
  */
 import type { FileResult, FileSystemPort } from '@crombolo/api-management/domain'
 import { type ChangeClass, costlier } from '@crombolo/core'
-import { type ChangeItemInput, ChangeRepository, type Db, languageAdded } from '@crombolo/data'
+import {
+  type ChangeItemInput,
+  ChangeRepository,
+  type Db,
+  Locks,
+  languageAdded,
+} from '@crombolo/data'
 import { describeFileChange } from '@crombolo/schema'
 import { filesInTheWay } from '../scheduled-in-main.ts'
 import { noteFileWritten } from '../workspace-conflicts.ts'
@@ -47,6 +53,13 @@ export async function recordEdit(
 export const recordLanguageAdded = (db: Db, by: string, iso: string, name: string) =>
   new ChangeRepository(db).recordEdit(by, languageAdded(iso, name))
 
+/**
+ * Reads a file, changes it and records both in one go, so what another person saves meanwhile is
+ * in neither text (story 895). A publish and a revert take the same lock.
+ */
+export const oneAtATime = <T>(db: Db, work: () => Promise<T>): Promise<T> =>
+  db.locks.withLock(Locks.Schema, work)
+
 /** A file area's port, each direct write recorded as its author's change. */
 export function recordingFilePort(db: Db, prefix: string, port: FileSystemPort): FileSystemPort {
   const textOf = async (path: string) => (await port.read(path))?.content ?? null
@@ -64,8 +77,7 @@ export function recordingFilePort(db: Db, prefix: string, port: FileSystemPort):
       await recordEdit(db, by, keyOf(at), at === path ? before : null, text)
     return result
   }
-  return {
-    ...port,
+  const own: Pick<FileSystemPort, 'create' | 'update' | 'rename' | 'delete'> = {
     async create(parentPath, name, content, by) {
       const made = keyOf([parentPath, name].filter(Boolean).join('/'))
       await filesInTheWay(db, [{ path: made, before: null, after: content }])
@@ -109,5 +121,12 @@ export function recordingFilePort(db: Db, prefix: string, port: FileSystemPort):
         async () => [[path, null]],
       )
     },
+  }
+  return {
+    ...port,
+    create: (...asked) => oneAtATime(db, () => own.create(...asked)),
+    update: (...asked) => oneAtATime(db, () => own.update(...asked)),
+    rename: (...asked) => oneAtATime(db, () => own.rename(...asked)),
+    delete: (...asked) => oneAtATime(db, () => own.delete(...asked)),
   }
 }

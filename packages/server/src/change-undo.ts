@@ -36,7 +36,7 @@ import {
   WorkspaceFileRepository,
   WorkspaceRepository,
 } from '@crombolo/data'
-import { type SchemaLanguage, saidOfText } from '@crombolo/schema'
+import { describeFileChange, type SchemaLanguage, saidOfText } from '@crombolo/schema'
 import { checkRevert } from '@crombolo/transfer'
 import { languagesIn, WORKSPACE_LANGUAGES } from './adapters/workspace-languages-read.ts'
 import { areaOfFile } from './change-areas.ts'
@@ -551,10 +551,18 @@ export async function undoAsks(
 export const undoesCode = (undo: ChangeUndo): boolean =>
   undo.files.some((f) => CODE_FILE_AREAS.has(areaOfFile(f.path)))
 
+/** Whether two texts of a definition say the same, as one written again may differ in its layout. */
+const sameFile = (path: string, one: string | null, other: string | null): boolean =>
+  isDefinitionKey(path) &&
+  one !== null &&
+  other !== null &&
+  describeFileChange(path, one, other).length === 0
+
 /** What was changed again since, or stands where something goes back to. */
 export async function undoInTheWay(
   db: Db,
   undo: ChangeUndo,
+  schema: Pick<WorkspaceSchema, 'standsAt'> | undefined,
 ): Promise<{
   rows: InTheWay[]
   files: string[]
@@ -574,6 +582,16 @@ export async function undoInTheWay(
     return names.get(changeId) ?? null
   }
   const files = await changes.laterTouching(id)
+  // Story 895: a file that is not as the change left it, where no later change says why.
+  const unsaid: InTheWay[] = []
+  for (const { path, after } of undo.files) {
+    if (files.some((f) => f.path === path)) continue
+    const now = await schema?.standsAt(path, db)
+    if (!now || now.text === after || sameFile(path, after, now.text)) continue
+    const changeId = await changes.lastLeaving(path, now.text, id)
+    if (changeId) files.push({ path, changeId })
+    else unsaid.push({ key: path, name: shownPath(path), by: null })
+  }
   for (const { path, changeId } of files)
     rows.push({ key: path, name: shownPath(path), by: await nameOf(changeId) })
   const later = await runs.laterRunsTouching(id)
@@ -592,7 +610,7 @@ export async function undoInTheWay(
       rows.push({ key: normaliseUuid(finding.subjectKey), name: finding.subjectName, by: null })
   }
 
-  const moved: InTheWay[] = []
+  const moved: InTheWay[] = [...unsaid]
   const own = new Set(undo.pages.map((p) => p.key))
   const comingBack = new Set(undo.pages.filter((p) => p.row.action === 'recycle').map((p) => p.key))
   const stands = async (page: UndoPage): Promise<boolean> => {

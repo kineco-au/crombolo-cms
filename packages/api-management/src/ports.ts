@@ -270,6 +270,7 @@ export interface DictionaryPort {
   import(
     temporaryFileId: string,
     parentKey: string | null,
+    by?: string,
   ): Promise<
     | { ok: true; key: string }
     | { ok: false; status: 'NotFound' | 'ParentNotFound' | 'Invalid'; reason: string }

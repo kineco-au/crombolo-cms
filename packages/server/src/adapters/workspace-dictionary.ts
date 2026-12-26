@@ -20,6 +20,7 @@ import {
 } from '@crombolo/data'
 import { FileMergeRefused } from '../file-merge-refused.ts'
 import { anythingScheduled, filesInTheWay } from '../scheduled-in-main.ts'
+import { oneAtATime } from './change-recording.ts'
 import { readDictionaryLines, WORKSPACE_DICTIONARY } from './workspace-dictionary-read.ts'
 
 export {
@@ -328,12 +329,12 @@ export function recordingDictionaryPort(
   /** Story 789: the port on a transaction, and what follows a write made through it. */
   on: { tx(tx: Db): DictionaryPort; changed(): void },
 ): DictionaryPort {
-  /** Made in one transaction while anything is scheduled, undone where it is in the way. */
-  const heldTo = async (
+  /** In one transaction, undone where it is in the way of what is scheduled. */
+  const inOne = (
     by: string | undefined,
     write: (port: DictionaryPort) => Promise<DictionaryWriteStatus>,
-  ) => {
-    const status = await db.transaction(async (tx) => {
+  ) =>
+    db.transaction(async (tx) => {
       const before = await sharedDictionaryLines(tx)
       const status = await write(on.tx(tx))
       if (status !== 'Success') return status
@@ -342,20 +343,13 @@ export function recordingDictionaryPort(
       if (by && after !== before) await record(by, before, after, tx)
       return status
     })
-    if (status === 'Success') on.changed()
-    return status
-  }
   const recorded = async (
     by: string | undefined,
     write: (port: DictionaryPort) => Promise<DictionaryWriteStatus>,
   ) => {
-    if (await anythingScheduled(db)) return heldTo(by, write)
-    const before = by ? await sharedDictionaryLines(db) : ''
-    const status = await write(port)
-    if (status === 'Success' && by) {
-      const after = await sharedDictionaryLines(db)
-      if (after !== before) await record(by, before, after)
-    }
+    if (!by && !(await anythingScheduled(db))) return write(port)
+    const status = await oneAtATime(db, () => inOne(by, write))
+    if (status === 'Success') on.changed()
     return status
   }
   return {

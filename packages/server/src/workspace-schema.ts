@@ -1020,6 +1020,20 @@ export function createWorkspaceSchema(
     if (isDatabaseFile(key)) return databaseFileText(db, key)
     return sharedText(key, await sharedFiles())
   }
+  /** Story 895: a file as Main has it, read in a transaction; undefined where it is not one Main keeps. */
+  const standsAt = async (
+    key: string,
+    handle: Db,
+  ): Promise<{ text: string | null } | undefined> => {
+    if (isDatabaseFile(key)) return { text: await databaseFileText(handle, key) }
+    if (isDefinitionKey(key)) {
+      const text = (await sharedDefinitions(handle)).get(key) ?? sharedText(key, new Map())
+      return {
+        text: text ?? (key === WORKSPACE_LANGUAGES ? await mainLanguagesFile(handle) : null),
+      }
+    }
+    return areaOf(key) ? { text: sharedText(key, new Map()) } : undefined
+  }
   /** Main's text a workspace's file is compared with: its languages, where Main has no file of them. */
   const mainFor = async (
     { path, base }: { path: string; base: string | null },
@@ -1629,6 +1643,7 @@ export function createWorkspaceSchema(
 
     /** A file as Main has it now, by its full path: a definition's, or any other's. */
     textNow: sharedTextNow,
+    standsAt,
 
     /** Story 837: whether a file of an area is a link on this site's disk, or below one. */
     throughLink(key: string): boolean {

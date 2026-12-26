@@ -70,7 +70,12 @@ import { actionFilePort, workspaceActionFilePort } from './adapters/action-file-
 import { createAuditHistory } from './adapters/audit.ts'
 import { createBlueprintPort } from './adapters/blueprints.ts'
 import { createPackagePort } from './adapters/bundles.ts'
-import { recordEdit, recordingFilePort, recordLanguageAdded } from './adapters/change-recording.ts'
+import {
+  oneAtATime,
+  recordEdit,
+  recordingFilePort,
+  recordLanguageAdded,
+} from './adapters/change-recording.ts'
 import { createContentTypePort, createDataTypePort, underSchemaLock } from './adapters/content.ts'
 import { createDictionaryPort } from './adapters/dictionary.ts'
 import { createDocumentPort } from './adapters/documents.ts'
@@ -323,20 +328,22 @@ function localizationIn(
   }
   const recorded: LocalizationPort = {
     ...shared,
-    async saveLanguage(language, by) {
-      await held([
-        ...(await shared.allLanguages())
-          .filter((l) => l.isoCode.toLowerCase() !== language.isoCode.toLowerCase())
-          .map((l) => (language.isDefault ? { ...l, isDefault: false } : l)),
-        language,
-      ])
-      const before = by ? await text() : ''
-      const isNew = !(await shared.allLanguages()).some((l) => sameIso(l.isoCode, language.isoCode))
-      await shared.saveLanguage(language)
-      if (!by) return
-      await recordEdit(db, by, file(), before, await text())
-      if (isNew) await recordLanguageAdded(db, by, language.isoCode, language.name)
-    },
+    saveLanguage: (language, by) =>
+      oneAtATime(db, async () => {
+        const all = await shared.allLanguages()
+        await held([
+          ...all
+            .filter((l) => !sameIso(l.isoCode, language.isoCode))
+            .map((l) => (language.isDefault ? { ...l, isDefault: false } : l)),
+          language,
+        ])
+        const before = by ? await text() : ''
+        await shared.saveLanguage(language)
+        if (!by) return
+        await recordEdit(db, by, file(), before, await text())
+        if (!all.some((l) => sameIso(l.isoCode, language.isoCode)))
+          await recordLanguageAdded(db, by, language.isoCode, language.name)
+      }),
     async deleteLanguage(isoCode, by) {
       const result = await remove(isoCode, { by })
       if (typeof result === 'string' || 'refused' in result) return result

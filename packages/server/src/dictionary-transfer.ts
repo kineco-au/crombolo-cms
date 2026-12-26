@@ -19,7 +19,7 @@ import {
   DictionaryRepository,
   type DictionaryTranslation,
 } from '@crombolo/data'
-import { recordEdit } from './adapters/change-recording.ts'
+import { oneAtATime, recordEdit } from './adapters/change-recording.ts'
 import {
   heldDictionary,
   sharedDictionaryLines,
@@ -126,7 +126,9 @@ export async function writingDictionary<T extends { ok: boolean }>(
   changed: (outcome: T) => boolean,
 ): Promise<T & DictionaryRecorded> {
   try {
-    return await db.transaction(async (tx) => {
+    const inOne = (work: (tx: Db) => Promise<T & DictionaryRecorded>) =>
+      oneAtATime(db, () => db.transaction(work))
+    return await inOne(async (tx) => {
       const before = options.madeBy ? await sharedDictionaryLines(tx) : ''
       const outcome = await heldDictionary(tx, () => write(tx))
       if (options.dryRun || !outcome.ok) throw new Undone(outcome)

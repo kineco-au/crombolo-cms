@@ -726,8 +726,32 @@ export class ChangeRepository {
       .execute()
   }
 
+  /**
+   * Story 895: closes the open edits, but this one, that hold a file it now changes. Each keeps
+   * the file as it left it, so what its author changes next is not kept with what came before
+   * this, and undoing either takes nothing of the other's.
+   */
+  async #closeOthersOn(changeId: string, inputs: readonly ChangeItemInput[]): Promise<void> {
+    const paths = new Set(inputs.filter((i) => i.kind !== 'page').map((i) => i.path))
+    for (const some of inChunks(paths)) {
+      const open = await this.#db.q
+        .selectFrom('content_transfer_run as r')
+        .innerJoin('change_item as i', 'i.run_id', 'r.id')
+        .select(['r.id', 'r.finished_at'])
+        .distinct()
+        .where('r.change_kind', '=', 'edit')
+        .where('r.closed_at', 'is', null)
+        .where('r.id', '<>', changeId)
+        .where('i.path', 'in', some)
+        .execute()
+      for (const { id, finished_at } of open)
+        await this.#close(String(id), DbDate.fromDb(finished_at) ?? new Date())
+    }
+  }
+
   /** Records one item of a change. */
   async item(changeId: string, input: ChangeItemInput): Promise<void> {
+    await this.#closeOthersOn(changeId, [input])
     await this.#db.q
       .insertInto('change_item')
       .values({
@@ -744,6 +768,7 @@ export class ChangeRepository {
 
   /** The same of several, in order: each text is looked for and kept with the rest. */
   async items(changeId: string, inputs: readonly ChangeItemInput[]): Promise<void> {
+    await this.#closeOthersOn(changeId, inputs)
     for (const some of inChunks(inputs)) {
       const texts = new Map<string, string>()
       const hashed = (text: string | null) => {
@@ -822,20 +847,10 @@ export class ChangeRepository {
   }
 
   /**
-   * Story 864: one file's edit as a change of its own, finished when made. The open edits that
-   * hold the file are closed first, so what is changed next is not kept with what came before.
+   * Story 864: one file's edit as a change of its own, finished when made. The person's own open
+   * edit is closed with the others' that hold the file.
    */
   async recordAlone(madeBy: string, input: ChangeItemInput, now = new Date()): Promise<string> {
-    const open = await this.#db.q
-      .selectFrom('content_transfer_run as r')
-      .innerJoin('change_item as i', 'i.run_id', 'r.id')
-      .select(['r.id', 'r.finished_at'])
-      .where('r.change_kind', '=', 'edit')
-      .where('r.closed_at', 'is', null)
-      .where('i.path', '=', input.path)
-      .execute()
-    for (const { id, finished_at } of open)
-      await this.#close(String(id), DbDate.fromDb(finished_at) ?? now)
     const id = await this.begin({ kind: 'edit', name: null, madeBy })
     await this.item(id, input)
     await this.#close(id, now)
@@ -1605,6 +1620,25 @@ export class ChangeRepository {
         return key ? [[path, key] as const] : []
       }),
     )
+  }
+
+  /**
+   * Story 895: the newest other change, still applied, that left a file as `text`; for one an
+   * earlier release kept open while others changed the same file.
+   */
+  async lastLeaving(path: string, text: string | null, changeId: string): Promise<string | null> {
+    const row = await this.#db.q
+      .selectFrom('change_item as i')
+      .innerJoin('content_transfer_run as r', 'r.id', 'i.run_id')
+      .select('i.run_id')
+      .where('i.path', '=', path)
+      .where('i.after_hash', text === null ? 'is' : '=', text === null ? null : fileHash(text))
+      .where('r.id', '<>', changeId)
+      .where('r.status', '=', 'applied')
+      .orderBy('r.finished_at', 'desc')
+      .limit(1)
+      .executeTakeFirst()
+    return row ? String(row.run_id) : null
   }
 
   /**

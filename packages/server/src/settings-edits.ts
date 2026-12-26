@@ -5,7 +5,7 @@
  * docs/changes.md, "Settings in a change".
  */
 import { DATABASE_FILE_LIMIT, type Db, WorkspaceFileRepository } from '@crombolo/data'
-import { recordEdit } from './adapters/change-recording.ts'
+import { oneAtATime, recordEdit } from './adapters/change-recording.ts'
 import { afterDatabaseFile, applyDatabaseFile, databaseFileText } from './database-files.ts'
 import { anythingScheduled, filesInTheWay } from './scheduled-in-main.ts'
 import { currentWorkspace } from './workspaces.ts'
@@ -49,14 +49,17 @@ export function settingsPlace(db: Db, path: string): SettingsPlace {
         else await store.rebase(workspace.id, path, await shared(), text)
         return undefined
       }
-      const before = await shared()
-      if (before === text) return undefined
-      await filesInTheWay(db, [{ path, before, after: text }])
-      await db.transaction(async (tx) => {
-        await applyDatabaseFile(tx, path, text, before)
-        await recordEdit(tx, by, path, before, text)
+      const wrote = await oneAtATime(db, async () => {
+        const before = await shared()
+        if (before === text) return false
+        await filesInTheWay(db, [{ path, before, after: text }])
+        await db.transaction(async (tx) => {
+          await applyDatabaseFile(tx, path, text, before)
+          await recordEdit(tx, by, path, before, text)
+        })
+        return true
       })
-      await afterDatabaseFile(db, path)
+      if (wrote) await afterDatabaseFile(db, path)
       return undefined
     },
   }
@@ -69,6 +72,15 @@ export function settingsPlace(db: Db, path: string): SettingsPlace {
  * is in the way (story 789).
  */
 export async function recordSettingsEdit<T>(
+  db: Db,
+  path: string,
+  by: string | undefined,
+  write: (tx: Db) => Promise<T>,
+): Promise<T> {
+  return oneAtATime(db, () => recordedEdit(db, path, by, write))
+}
+
+async function recordedEdit<T>(
   db: Db,
   path: string,
   by: string | undefined,

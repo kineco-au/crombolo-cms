@@ -196,7 +196,7 @@ export function registerDictionaryHandlers(
     const fileId = refId(body.temporaryFile)
     if (!fileId)
       return problemResponse(problemDetails({ title: 'A temporary file is required', status: 400 }))
-    const result = await dictionary.import(fileId, refId(body.parent))
+    const result = await dictionary.import(fileId, refId(body.parent), ctx.principal?.id)
     if (!result.ok)
       return problemResponse(
         result.status === 'Invalid'

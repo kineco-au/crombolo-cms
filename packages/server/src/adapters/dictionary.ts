@@ -1,10 +1,9 @@
 /** The dictionary port over the repository, with `.udt` import and export. */
 import type { DictionaryPort } from '@crombolo/api-management/domain'
 import { appendCacheInstruction, type Db, DictionaryRepository } from '@crombolo/data'
-import { importDictionaryUdt } from '../dictionary-transfer.ts'
+import { importDictionaryUdt, writingDictionary } from '../dictionary-transfer.ts'
 import type { MediaFileStore } from '../media-files.ts'
 import { readUdt, type UdtItem, writeUdt } from '../udt.ts'
-import { heldDictionary } from './workspace-dictionary.ts'
 
 export function createDictionaryPort(
   db: Db,
@@ -58,7 +57,7 @@ export function createDictionaryPort(
       return { fileName: `${item.name}.udt`, content: writeUdt(item) }
     },
 
-    async import(temporaryFileId, parentKey) {
+    async import(temporaryFileId, parentKey, by) {
       const upload = await files.readTemporary(temporaryFileId)
       if (!upload)
         return { ok: false, status: 'NotFound', reason: 'The uploaded file has expired.' }
@@ -74,8 +73,11 @@ export function createDictionaryPort(
         return { ok: false, status: 'ParentNotFound', reason: 'The parent item does not exist.' }
 
       // The same implementation `crombolo dictionary import` uses.
-      const outcome = await db.transaction((tx) =>
-        heldDictionary(tx, () => importDictionaryUdt(tx, text, parentKey ?? null)),
+      const outcome = await writingDictionary(
+        db,
+        { by: options.nodeId, madeBy: by, alone: true },
+        (tx) => importDictionaryUdt(tx, text, parentKey ?? null),
+        (result) => result.imported > 0,
       )
       await files.deleteTemporary(temporaryFileId)
       if (!outcome.ok)
@@ -84,7 +86,6 @@ export function createDictionaryPort(
           status: 'Invalid',
           reason: 'No item in the file could be imported: its name is already in use.',
         }
-      await instruct(db)
       options.onChange?.()
       return { ok: true, key: items[0]?.key as string }
     },

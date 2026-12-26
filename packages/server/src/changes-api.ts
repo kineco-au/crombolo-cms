@@ -403,7 +403,7 @@ export function createChangesApi(
     if (refusals.length > 0) return refused(NOT_ALLOWED, 403, { refusals })
     const locked = lockedCode(undo, principal)
     if (locked) return locked
-    const way = await undoInTheWay(db, undo)
+    const way = await undoInTheWay(db, undo, options.schema())
     const says = [...way.says]
     const cannot = held ? cannotHold(undo) : undefined
     if (cannot && mustHold) says.push(cannot)
@@ -481,7 +481,7 @@ export function createChangesApi(
         'This is undone in a workspace, so its work is not reopened: undo it without reopening it.',
         409,
       )
-    const way = await undoInTheWay(db, reading)
+    const way = await undoInTheWay(db, reading, options.schema())
     if (way.changes.length > 0)
       return refused('Something changed later touches the same things; revert that first.', 409, {
         files: way.files,
@@ -519,7 +519,7 @@ export function createChangesApi(
         const undoing = await readUndo(tx, standing, principal)
         const now = await placed(undoing, principal, false, tx)
         if (now.refusals.length > 0) throw new UndoNotAllowed(now.refusals)
-        const since = await undoInTheWay(tx, undoing)
+        const since = await undoInTheWay(tx, undoing, options.schema())
         if (now.mustHold || since.changes.length > 0 || since.moved.length > 0)
           throw new RevertRefused(since.rows.map((row) => row.name))
         const going = now.plan
