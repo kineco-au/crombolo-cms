@@ -9,15 +9,17 @@ import { normaliseUuid } from '@crombolo/core'
 import {
   ChangeSourceRepository,
   type Db,
+  isWorkspaceMember,
   type Workspace,
   WorkspaceRepository,
 } from '@crombolo/data'
 import { ApprovalRefused } from './approvals.ts'
 import { codeFilesOf } from './change-code.ts'
-import type { ChangeTransfer, StagedContent } from './change-transfer.ts'
+import type { ChangeTransfer, KeptEdit, StagedContent } from './change-transfer.ts'
 import type { CromboloConfig } from './config.ts'
 import type { FilesDeleted, FileToDelete } from './import-deletes.ts'
 import { letGo } from './let-go.ts'
+import { IMPORT_SOURCE } from './staging-again.ts'
 import { RequestRefused, type WorkspaceRequests } from './workspace-requests.ts'
 
 export type { StagedContent }
@@ -49,14 +51,35 @@ export interface ImportToStage {
   toMain?: boolean
   /** Story 837: the files it deletes. It is then staged whether or not a workflow covers it. */
   deleteFiles?: readonly FileToDelete[]
-  /** Story 837: only what it would delete, staging nothing. */
+  /**
+   * Story 877: into the open workspace named, keeping what people changed there, or not at all. It
+   * is then staged whether or not a workflow covers it.
+   */
+  keepEdits?: boolean
+  /** Stories 837, 877: only what it would do, staging nothing. */
   check?: boolean
 }
 
-/** Story 837: nothing was left staged; what became of the files it named to be deleted. */
+/** Story 877: what an import asked to keep edits did with its workspace, or would do. */
+export interface KeepingEdits {
+  /** Whether it is in a new workspace; false where it updated the one there, or left none. */
+  opened: boolean
+  /** Whether it replaced one nobody had opened. */
+  replaced: boolean
+  /** The pages and files edited in the workspace, which kept those edits. */
+  kept: KeptEdit[]
+  /** What the last import brought and this one doesn't, as Main has it again. */
+  backToMain: KeptEdit[]
+}
+
+/** Nothing was left staged: what became of the files it named, or what `check` asked. */
 export interface NothingStaged {
   workspace: null
-  deletes: FilesDeleted
+  deletes?: FilesDeleted
+  edits?: KeepingEdits
+  /** Story 877: with `check`, the workspace it would go into. */
+  into?: string | null
+  notes?: string[]
 }
 
 /**
@@ -84,6 +107,8 @@ export interface StagedImport {
   notes?: string[]
   /** Story 837: what became of the files it named to be deleted. */
   deletes?: FilesDeleted
+  /** Story 877: with `keepEdits`. One updated is not sent: its people send it. */
+  edits?: KeepingEdits
 }
 
 /**
@@ -107,7 +132,7 @@ export class ImportStagingRefused extends Error {
 }
 
 /** The source an import's workspace remembers, by the bundle it came from. */
-export const importSource = (bundleId: string) => `import:${bundleId}`
+export const importSource = (bundleId: string) => `${IMPORT_SOURCE}${bundleId}`
 
 /** The day an import's workspace is named after: `20 Dec 2026`. */
 const today = () =>
@@ -186,6 +211,30 @@ export function createImportStaging(options: ImportStagingOptions) {
     }
   }
 
+  /** Story 877: the workspace named to keep the edits of, or undefined where there is none yet. */
+  async function keepingIn(principal: Principal, asked: string): Promise<Workspace | undefined> {
+    const refuse = (why: string): never => {
+      throw new ImportStagingRefused(why, 409)
+    }
+    if (/^[0-9a-f-]{36}$/i.test(asked)) {
+      const named = await workspaces.byKey(asked)
+      if (named && !isWorkspaceMember(named, principal.id, principal.groupKeys))
+        refuse(`"${named.name}" is somebody else's workspace.`)
+      if (named && named.state !== 'open') refuse(`"${named.name}" is published already.`)
+      return named
+    }
+    const yours = (await workspaces.forUser(principal.id, principal.groupKeys)).filter(
+      (w) => w.state === 'open' && w.name === asked,
+    )
+    const sources = new ChangeSourceRepository(options.db)
+    for (const one of yours)
+      if ((await sources.stagedIn(one.id))?.source.startsWith(IMPORT_SOURCE)) return one
+    if (yours[0]) return yours[0]
+    if ((await workspaces.allNamed(asked)).some((w) => w.state === 'open' && w.name === asked))
+      refuse(`"${asked}" is somebody else's workspace.`)
+    return undefined
+  }
+
   /** Stages the import whole, then sends it. Undefined when it changes nothing here. */
   async function stage(principal: Principal, input: ImportToStage): Promise<ImportStageOutcome> {
     const transfer = options.transfer()
@@ -203,8 +252,12 @@ export function createImportStaging(options: ImportStagingOptions) {
     // Story 658: into a named workspace only where it is yours and still staged.
     let into = importWorkspaceName(input.name)
     let existing = false
-    if (input.workspace) {
-      const asked = input.workspace.trim()
+    const asked = input.workspace?.trim()
+    if (input.keepEdits) {
+      if (!asked)
+        throw new ImportStagingRefused('Name the workspace to keep the edits made in.', 400)
+      into = (await keepingIn(principal, asked))?.key ?? asked
+    } else if (asked) {
       const named = /^[0-9a-f-]{36}$/i.test(asked)
         ? await workspaces.byKey(asked)
         : (await workspaces.forUser(principal.id, principal.groupKeys)).find(
@@ -234,6 +287,7 @@ export function createImportStaging(options: ImportStagingOptions) {
         source: importSource(input.bundleId),
         into,
         prune: input.replace === true,
+        keepEdits: input.keepEdits === true,
         asImport: {
           publish: input.publish,
           under: input.under ?? null,
@@ -263,16 +317,37 @@ export function createImportStaging(options: ImportStagingOptions) {
       ...(staged.notes?.length ? { notes: staged.notes.map((n) => n.says) } : {}),
       ...(staged.deletes ? { deletes: staged.deletes } : {}),
     }
-    const nothing = staged.deletes ? { workspace: null, deletes: staged.deletes } : undefined
+    const empty = staged.pages.length === 0 && staged.files.length === 0
+    const updated = input.keepEdits === true && staged.opened === false
+    if (updated) existing = true
+    const edits: { edits?: KeepingEdits } = input.keepEdits
+      ? {
+          edits: {
+            opened: !updated && !empty,
+            replaced: staged.replaced === true,
+            kept: staged.kept ?? [],
+            backToMain: staged.backToMain ?? [],
+          },
+        }
+      : {}
+    const nothing =
+      staged.deletes || input.keepEdits ? { workspace: null, ...said, ...edits } : undefined
     if (staged.conflicts.length > 0 && !staged.workspace && (!input.check || staged.refused))
       throw new ImportStagingRefused(
         'It cannot be staged here.',
         409,
         staged.conflicts.map((c) => c.says),
       )
-    if (!staged.workspace) return nothing
+    if (!staged.workspace)
+      return input.keepEdits && nothing
+        ? {
+            ...nothing,
+            into: empty && !updated ? null : asked,
+            notes: [...(said.notes ?? []), ...staged.conflicts.map((c) => c.says)],
+          }
+        : nothing
     let workspace = (await workspaces.byId(staged.workspace.id)) ?? staged.workspace
-    if (staged.pages.length === 0 && staged.files.length === 0 && !existing) {
+    if (empty && !existing) {
       await workspaces.discard(workspace.id, principal.id, { quiet: true })
       return nothing
     }
@@ -281,6 +356,7 @@ export function createImportStaging(options: ImportStagingOptions) {
       !options.config.mainWorkspaceOnly &&
       !existing &&
       deleteFiles.length === 0 &&
+      !input.keepEdits &&
       requests &&
       (await requests.coverage(workspace)).workflows.length === 0
     ) {
@@ -288,6 +364,8 @@ export function createImportStaging(options: ImportStagingOptions) {
       return NOT_COVERED
     }
     const where = { key: workspace.key, name: workspace.name }
+    // Story 877: the people working in it send it when they have finished.
+    if (updated) return { workspace: where, request: null, notStaged, ...said, ...edits }
     const editable = async () => {
       if (!input.editable) return
       await workspaces.setStaged(workspace.id, workspace.stagedChanges, false)
@@ -301,6 +379,7 @@ export function createImportStaging(options: ImportStagingOptions) {
         notSent: { message: 'It holds conflicts to settle first.', items: [] },
         notStaged,
         ...said,
+        ...edits,
       }
     }
     // Story 700: merged while still locked, on the import's rights; opened only if it waits.
@@ -312,7 +391,7 @@ export function createImportStaging(options: ImportStagingOptions) {
     if (!merging) await editable()
     const outcome = await sendOrLeave(principal, workspace, importNote(input.name), merging)
     if (merging && !outcome.publishedToMain) await editable()
-    return { workspace: where, ...outcome, notStaged, ...said }
+    return { workspace: where, ...outcome, notStaged, ...said, ...edits }
   }
 
   /** Story 695: an import of this bundle staged already and still open, if one is. */

@@ -47,6 +47,7 @@ import {
   isDatabaseFile,
   isWorkspaceMember,
   LEFT_OUT_PREFIX,
+  type LinkedState,
   Locks,
   type MediaTypesHere,
   mediaTypesHere,
@@ -132,7 +133,14 @@ import type { MediaFileStore } from './media-files.ts'
 import { groupLackingAt, groupsNotLookedUp, openPageSaid } from './members-remote.ts'
 import type { WorkspaceMerging } from './node-operations.ts'
 import { type FilesHeld, filesHeld, openStaged, sweepStaged } from './staged-media.ts'
-import { ordersLeft, stageAgain } from './staging-again.ts'
+import {
+  IMPORT_SOURCE,
+  importSnapshot,
+  importStaged,
+  importsJoined,
+  ordersLeft,
+  stageAgain,
+} from './staging-again.ts'
 import {
   asStagingUnavailable,
   assertMayStage,
@@ -219,6 +227,8 @@ export interface SiteSnapshot {
   orders?: Record<string, { came: string[]; left: string[] }>
   /** Story 843: its workspace was opened for it, so held nothing else; absent before 0.114.0. */
   alone?: true
+  /** Story 877: an import's: what it changed there, in place of all it carried. */
+  staged?: LinkedState
 }
 
 /** Story 710: a bundle's content as opened with its passphrase: its set, and its media files' bytes. */
@@ -259,6 +269,8 @@ export type SiteStageOutcome =
       refused?: boolean
       /** Story 834: the pages and files edited in the workspace, which kept those edits. */
       kept?: KeptEdit[]
+      /** Story 877: what the last import brought and this one doesn't, as Main has it again. */
+      backToMain?: KeptEdit[]
       /** Story 837: what became of the files an import named to be deleted. */
       deletes?: FilesDeleted
     }
@@ -3729,7 +3741,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       check?: boolean
       /**
        * Story 695: an import staged, measured from the site now: nothing is remembered of
-       * it as a source's base, and no earlier staging from `source` is set aside.
+       * it as a source's base, and no earlier staging from `source` is set aside. Story 877:
+       * what it staged is remembered with its workspace, for the next import there.
        */
       asImport?: {
         /** Unpublished where Main has it so, as an import without publishing writes it. */
@@ -4019,7 +4032,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const naming = input.asImport?.deleteFiles ?? []
     const weighed =
       naming.length > 0
-        ? await weighDeletes(naming, await deletesFrom(after, input.into))
+        ? await weighDeletes(naming, await deletesFrom(after, input.into, input.keepEdits === true))
         : undefined
     if (weighed?.refused)
       return {
@@ -4191,7 +4204,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
 
     const workspaces = new WorkspaceRepository(db)
     const keeping = input.keepEdits
-      ? await keepingIn(input.source, input.into, principal)
+      ? await keepingIn(input.source, input.into, principal, input.asImport !== undefined)
       : undefined
     const discardable = (w: Workspace) =>
       principal.isAdmin || w.ownerKey === normaliseUuid(principal.id)
@@ -4201,7 +4214,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         stageAgain(options, {
           workspace: again,
           source: input.source,
-          change,
+          imported: input.asImport !== undefined,
+          change: { ...change, name: again.name },
           media,
           came: remembered,
           prune: input.prune === true,
@@ -4267,6 +4281,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           )
         ).filter((w): w is Workspace => w !== undefined)
     let into = named?.state === 'open' ? named : undefined
+    // Story 877: read before this one is put in its place.
+    const last = input.asImport && into ? await sources.stagedIn(into.id) : undefined
     const besides: ChangeConflict[] = []
     const replacing: Workspace[] = []
     if (keeping) besides.push(...keeping.besides)
@@ -4293,18 +4309,42 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     if ('ok' in outcome) return outcome
     if (outcome.workspace) {
       if (!into) await workspaces.rename(outcome.workspace.id, named?.name ?? input.into)
+      const orders = await ordersLeft(db, options.repository, outcome.workspace, change)
+      let held: SiteSnapshot | undefined = remembered
+      let alone = !into
+      if (input.asImport) {
+        const staged = await importStaged(
+          options,
+          outcome.workspace,
+          change,
+          outcome.conflicts.length > 0,
+        )
+        // Into one nobody has opened, it is added to what the imports before it left there.
+        const before =
+          last?.source.startsWith(IMPORT_SOURCE) === true
+            ? (JSON.parse(last.snapshot) as Partial<SiteSnapshot>)
+            : undefined
+        held =
+          before && !before.staged
+            ? undefined
+            : {
+                ...importSnapshot(before?.staged ? importsJoined(before.staged, staged) : staged),
+                orders: before?.orders,
+              }
+        alone ||= before?.alone === true
+      }
       await sources.staged(
         outcome.workspace.id,
         input.source,
-        input.asImport
-          ? '{}'
-          : JSON.stringify({
-              ...remembered,
+        held
+          ? JSON.stringify({
+              ...held,
               change: change.key,
               prune: input.prune === true,
-              orders: await ordersLeft(db, options.repository, outcome.workspace, change),
-              ...(into ? {} : { alone: true as const }),
-            } satisfies SiteSnapshot),
+              orders: { ...held.orders, ...orders },
+              ...(alone ? { alone: true as const } : {}),
+            } satisfies SiteSnapshot)
+          : '{}',
       )
     }
     const notes = [...(outcome.notes ?? []), ...besides, ...memberTypesNote]
@@ -4318,21 +4358,30 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
   }
 
   /** Story 837: the site as an import deletes files from it, with the workspace it goes into. */
-  async function deletesFrom(after: SiteSnapshot, into: string): Promise<DeletesFrom> {
+  async function deletesFrom(
+    after: SiteSnapshot,
+    into: string,
+    /** Story 877: only what people changed in the workspace is weighed, the last import's going. */
+    keepEdits: boolean,
+  ): Promise<DeletesFrom> {
     const schema = options.schema()
-    const workspace = /^[0-9a-f-]{36}$/i.test(into)
+    const named = /^[0-9a-f-]{36}$/i.test(into)
       ? await new WorkspaceRepository(db).byKey(into)
       : undefined
+    // One nobody opened is replaced.
+    const workspace = keepEdits && named?.stagedAsCame ? undefined : named
     const store = new WorkspaceFileRepository(db)
     const changes = new ChangeRepository(db)
     return {
       main: (await schema?.copiedNow?.()) ?? new Map(),
       ...(workspace
         ? {
-            workspace: {
-              files: await store.files(workspace.id),
-              changes: new Map((await store.changes(workspace.id)).map((c) => [c.path, c])),
-            },
+            workspace: keepEdits
+              ? await peoplesFiles(workspace)
+              : {
+                  files: await store.files(workspace.id),
+                  changes: new Map((await store.changes(workspace.id)).map((c) => [c.path, c])),
+                },
           }
         : {}),
       brings: new Map(Object.entries(after.files)),
@@ -4395,11 +4444,31 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     }
   }
 
+  /** Story 877: a workspace's files with only what people changed there, not what an import did. */
+  async function peoplesFiles(workspace: Workspace) {
+    const store = new WorkspaceFileRepository(db)
+    const files = await store.files(workspace.id)
+    const changes = new Map((await store.changes(workspace.id)).map((c) => [c.path, c]))
+    const last = await new ChangeSourceRepository(db).stagedIn(workspace.id)
+    const staged = last?.source.startsWith(IMPORT_SOURCE)
+      ? ((JSON.parse(last.snapshot) as Partial<SiteSnapshot>).staged?.files ?? {})
+      : {}
+    const edited = new Set(changes.keys())
+    for (const [path, text] of Object.entries(staged))
+      if ((files.get(path) ?? null) !== text) edited.add(path)
+      else {
+        edited.delete(path)
+        changes.delete(path)
+        files.delete(path)
+      }
+    return { files, changes, edited }
+  }
+
   /**
    * Story 834: the open workspace a source staged again goes into, by its key or its name, one
    * the source was staged into first; and what is said of the others it is staged in.
    */
-  async function keepingIn(source: string, into: string, principal: Principal) {
+  async function keepingIn(source: string, into: string, principal: Principal, imported: boolean) {
     const workspaces = new WorkspaceRepository(db)
     const staged = await new ChangeSourceRepository(db).stagedAllFrom(source)
     const yours = (await workspaces.forUser(principal.id, principal.groupKeys)).filter(
@@ -4408,7 +4477,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const byKey = /^[0-9a-f-]{36}$/i.test(into)
     const named = yours.filter((w) => (byKey ? w.key === normaliseUuid(into) : w.name === into))
     const workspace = named.find((w) => staged.includes(w.id)) ?? named[0]
-    const others = staged.filter((id) => id !== workspace?.id)
+    // Story 877: each import's file may have an id of its own, so its other workspaces say nothing.
+    const others = imported ? [] : staged.filter((id) => id !== workspace?.id)
     const known = yours.filter((w) => others.includes(w.id)).map((w) => `"${w.name}"`)
     const where = [
       ...known,

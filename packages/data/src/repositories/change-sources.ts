@@ -68,11 +68,14 @@ export class ChangeSourceRepository {
       .executeTakeFirst()
     if (!row) return
     const name = String(row.source)
+    // Story 877: of an import only that it was published is asked, by its file.
+    const snapshot = String(row.snapshot)
+    const kept = name.startsWith('import:') && 'staged' in JSON.parse(snapshot) ? '{}' : snapshot
     const now = DbDate.toDb(new Date())
     await this.#db.q.deleteFrom('change_source').where('name', '=', name).execute()
     await this.#db.q
       .insertInto('change_source')
-      .values({ name, snapshot: String(row.snapshot), updated_at: now })
+      .values({ name, snapshot: kept, updated_at: now })
       .execute()
     await this.#db.q
       .deleteFrom('change_source_staged')

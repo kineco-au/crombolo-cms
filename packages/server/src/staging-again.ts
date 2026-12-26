@@ -2,7 +2,8 @@
  * Story 834: a source staged again into the workspace it was staged into before, keeping what was
  * edited there: what it staged last, what it brings now and the workspace as it is are compared
  * item by item, and all of it is staged in one transaction, or none. docs/changes.md, "Keeping
- * edits as a source is staged again".
+ * edits as a source is staged again". Story 877: an import staged again too, docs/content-transfer.md,
+ * "An import into the same workspace again".
  */
 import type { Principal } from '@crombolo/api-management/domain'
 import { fieldWords, workspaceConflicts } from '@crombolo/content'
@@ -40,6 +41,7 @@ import {
   type SiteSnapshot,
   type StageOutcome,
   StagingStopped,
+  stateOf,
   timesOf,
 } from './change-transfer.ts'
 import {
@@ -68,6 +70,8 @@ export interface AgainInput {
   /** The open workspace it is staged into, which the person may work in. */
   workspace: Workspace
   source: string
+  /** Story 877: an import, measured from Main now: what the last one staged is as that one left it. */
+  imported?: boolean
   /** What the bundle changes, measured from the source's base, with its media. */
   change: ChangeBundle
   media: CarriedMedia
@@ -83,7 +87,15 @@ export interface AgainInput {
 }
 
 /** What staging again did: merged into the workspace, or replaced one nobody had opened. */
-type Again = StageOutcome & { kept: KeptEdit[]; replaced: boolean }
+type Again = StageOutcome & {
+  kept: KeptEdit[]
+  replaced: boolean
+  /** Story 877: what the last import brought and this one doesn't, as Main has it again. */
+  backToMain?: KeptEdit[]
+}
+
+/** Story 877: what an import's workspace is remembered as staged from, before the bundle's id. */
+export const IMPORT_SOURCE = 'import:'
 
 /** Something edited in the workspace since the source was staged there. */
 interface Edit {
@@ -194,18 +206,191 @@ export async function ordersLeft(
 
 const OTHER_CHANGES = 'holds other changes'
 
-/** What a workspace nobody opened holds beside what `source` staged there: someone's work, or nothing. */
+/** Story 877: an import's staging as its workspace remembers it: what it changed, not all it carried. */
+export const importSnapshot = (staged: LinkedState): SiteSnapshot => ({
+  files: {},
+  pages: {},
+  saysLive: true,
+  staged,
+})
+
+/**
+ * What the source, or an import whatever its file, staged in a workspace last: `unsaid` where one
+ * from before 0.116.0 did not say, `not` where something else staged it.
+ */
+function lastStaged(
+  last: { source: string; snapshot: string } | undefined,
+  { source, imported }: Pick<AgainInput, 'source' | 'imported'>,
+): { before?: SiteSnapshot; remembered: 'said' | 'unsaid' | 'not' } {
+  if (!last || (imported ? !last.source.startsWith(IMPORT_SOURCE) : last.source !== source))
+    return { remembered: 'not' }
+  if (last.snapshot === '{}') return { remembered: 'unsaid' }
+  const before = JSON.parse(last.snapshot) as SiteSnapshot
+  return (before.staged !== undefined) === (imported === true)
+    ? { before, remembered: 'said' }
+    : { remembered: 'not' }
+}
+
+/** What a workspace nobody opened holds beside what was staged there last: someone's work, or nothing. */
 async function heldBeside(
   db: Db,
   workspace: Workspace,
-  source: string,
+  /** Whether the source, or imports alone, staged all of it. */
+  whole: boolean,
 ): Promise<string | undefined> {
-  const last = await new ChangeSourceRepository(db).stagedIn(workspace.id)
-  if (last?.source !== source || workspace.stagedChanges?.length !== 1) return OTHER_CHANGES
+  if (!whole) return OTHER_CHANGES
   if ((await new WorkspaceRequestRepository(db).forWorkspace(workspace.id, 1)).length > 0)
     return 'was sent for approval before'
   if ((await new PageCommentRepository(db).countsIn(workspace.id)).size > 0) return 'has comments'
   return workspace.release ? 'is in a release' : undefined
+}
+
+/**
+ * Story 877: what an import staged, for the next one to be compared with. Where some of it could
+ * not be staged, only what the workspace has of it.
+ */
+export async function importStaged(
+  options: ChangeTransferOptions,
+  workspace: Workspace,
+  difference: Difference,
+  inPart: boolean,
+): Promise<LinkedState> {
+  const { stagedState, read } = readings(options, options.db, workspace, true)
+  const staged = await stagedState(difference)
+  if (!inPart) return staged
+  const now = await read(staged)
+  for (const [path, text] of Object.entries(staged.files))
+    if ((now.texts.get(path) ?? null) !== text) delete staged.files[path]
+  for (const [key, page] of Object.entries(staged.pages)) {
+    if ((now.read.get(key)?.exists === true) === has(page, DELETED)) {
+      delete staged.pages[key]
+      continue
+    }
+    for (const [field, value] of Object.entries(page.fields))
+      if (!sameValue(valueIn(now, key, field), value)) delete page.fields[field]
+    if (Object.keys(page.fields).length === 0) delete staged.pages[key]
+  }
+  return staged
+}
+
+/** Story 877: what two imports into a workspace nobody opened between them left there. Pure. */
+export function importsJoined(first: LinkedState, then: LinkedState): LinkedState {
+  const pages = { ...first.pages }
+  for (const [key, page] of Object.entries(then.pages)) {
+    const was = pages[key]
+    pages[key] =
+      !was || has(was, DELETED) || has(page, DELETED)
+        ? page
+        : { ...page, fields: { ...was.fields, ...page.fields } }
+  }
+  return { files: { ...first.files, ...then.files }, pages }
+}
+
+/** A page's field as the workspace has it. */
+const valueIn = (end: End, key: string, field: string) => {
+  const page = end.state.pages[key]
+  return has(page, field) ? page?.fields[field] : readAs(end.read.get(key), field)
+}
+
+/** How a workspace, and what is staged in it, are read to be compared. */
+function readings(options: ChangeTransferOptions, db: Db, workspace: Workspace, imported: boolean) {
+  const workspaces = new WorkspaceRepository(db)
+  const transfer = createChangeTransfer({ ...options, db })
+  const pagesOf = (kind: PageKind, within?: Workspace) =>
+    new DocumentRepository(db, {
+      ...options.repository,
+      ...(within ? { workspace: within.id } : {}),
+    }).ofKind(kind)
+  const { endOf } = createEnds({
+    db,
+    repository: options.repository,
+    transfer: () => transfer,
+    textNow: async (key) => (await options.schema()?.textNow?.(key)) ?? null,
+    media: false,
+  })
+
+  /** What a source changes, as the workspace would hold it once staged. */
+  const stagedState = async (difference: Difference): Promise<LinkedState> => {
+    const state = linkedStateOf(difference)
+    for (const page of difference.pages) {
+      if (page.action === 'delete' || !page.after) continue
+      const key = normaliseUuid(page.key)
+      const into = state.pages[key] ?? {
+        name: page.after.name || key,
+        kind: page.kind,
+        fields: {},
+      }
+      delete into.fields[PUBLISHED]
+      if (goesLive(page.kind)) {
+        const [was, now] = [page.before && liveFields(page.before), liveFields(page.after)]
+        for (const [field, live] of now)
+          if (live !== (was?.get(field) ?? false)) into.fields[field] = live
+        // What it carries that is not live there leaves what is live here as it is.
+        const some = page.draft || !page.after.published || page.after.live
+        const main = page.before && some ? await pagesOf(page.kind).byKey(key) : undefined
+        if (main) {
+          const live = liveOn(page, main)
+          for (const field of Object.keys(into.fields))
+            if (field !== PLACE && !isLiveField(field) && live.keeps(field))
+              delete into.fields[field]
+        }
+      }
+      const times = timesOf(page.after)
+      if (!sameValue(times, page.before ? timesOf(page.before) : [])) into.fields[SCHEDULE] = times
+      if (Object.keys(into.fields).length > 0) state.pages[key] = into
+      else delete state.pages[key]
+    }
+    return state
+  }
+
+  /** The workspace now, with whether each page is live as its merge would leave it. */
+  const read = async (...also: LinkedState[]): Promise<End> => {
+    const now = (await workspaces.byId(workspace.id)) as Workspace
+    const end = await endOf(now, ...also)
+    const schedules = new Map(
+      (now.stagedChanges ?? []).flatMap((c) =>
+        (c.schedules ?? []).map((s) => [normaliseUuid(s.key), s.entries] as const),
+      ),
+    )
+    const own = new Map(end.change.pages.map((p) => [normaliseUuid(p.key), p]))
+    const rebased = imported ? await workspaces.allStagedBases(now.id) : undefined
+    for (const [key, reading] of end.read) {
+      const page = end.state.pages[key]
+      const fields: Record<string, unknown> = { ...page?.fields }
+      delete fields[PUBLISHED]
+      if (reading.exists && goesLive(reading.kind)) {
+        const live = await pagesOf(reading.kind, now).workspaceLiveness(key)
+        if (live) {
+          const languages = Object.keys(reading.state.names ?? {})
+          reading.state.published = live.live
+          delete reading.state.live
+          if (languages.length > 0) {
+            const up = live.cultures.filter((c) => c.live).map((c) => c.culture)
+            reading.state.published = up.length > 0
+            reading.state.live = up
+            for (const c of live.cultures)
+              if (c.live !== c.was) fields[LIVE + c.culture.toLowerCase()] = c.live
+          } else if (live.live !== live.was) fields[PUBLISHED] = live.live
+        }
+      }
+      const times = own.get(key)?.after?.schedule ?? schedules.get(key)
+      if (times && !(DELETED in fields)) fields[SCHEDULE] = timesOf({ schedule: times } as never)
+      // Story 877: what an import brought over a later change in Main is its change still, though
+      // the page began the same.
+      if (rebased && reading.exists)
+        for (const field of Object.keys(rebased.get(key) ?? {}))
+          if (!(field in fields)) fields[field] = readAs(reading, field)
+      if (Object.keys(fields).length > 0)
+        end.state.pages[key] = {
+          name: page?.name ?? reading.state.name,
+          kind: reading.kind,
+          fields,
+        }
+      else delete end.state.pages[key]
+    }
+    return end
+  }
+  return { transfer, pagesOf, stagedState, read }
 }
 
 /** The keys in one order that the other has too. */
@@ -297,7 +482,9 @@ async function stageOn(
   db: Db,
   input: AgainInput,
 ): Promise<Again & { delta: Difference }> {
-  const { source, change, prune } = input
+  const { change, prune } = input
+  const imported = input.imported === true
+  const source = imported ? 'the import' : input.source
   const workspaces = new WorkspaceRepository(db)
   const files = new WorkspaceFileRepository(db)
   const sources = new ChangeSourceRepository(db)
@@ -326,115 +513,37 @@ async function stageOn(
         says: `"${workspace.name}" is locked${and}, so nothing was staged. ${STAGED_WHOLE}`,
       },
     ])
+  const last = await sources.stagedIn(workspace.id)
+  const { before, remembered } = lastStaged(last, input)
   if (workspace.stagedAsCame) {
     if (!input.mayReplace) return locked()
-    const holds = await heldBeside(db, workspace, source)
-    if (holds) return locked(` and ${holds}`)
-  }
-
-  const inTx = { ...options, db }
-  const transfer = createChangeTransfer(inTx)
-  const pagesOf = (kind: PageKind, within?: Workspace) =>
-    new DocumentRepository(db, {
-      ...options.repository,
-      ...(within ? { workspace: within.id } : {}),
-    }).ofKind(kind)
-  const { endOf } = createEnds({
-    db,
-    repository: options.repository,
-    transfer: () => transfer,
-    textNow: async (key) => (await options.schema()?.textNow?.(key)) ?? null,
-    media: false,
-  })
-
-  /** What a source changes, as the workspace would hold it once staged. */
-  const stagedState = async (difference: Difference): Promise<LinkedState> => {
-    const state = linkedStateOf(difference)
-    for (const page of difference.pages) {
-      if (page.action === 'delete' || !page.after) continue
-      const key = normaliseUuid(page.key)
-      const into = state.pages[key] ?? {
-        name: page.after.name || key,
-        kind: page.kind,
-        fields: {},
-      }
-      delete into.fields[PUBLISHED]
-      if (goesLive(page.kind)) {
-        const [was, now] = [page.before && liveFields(page.before), liveFields(page.after)]
-        for (const [field, live] of now)
-          if (live !== (was?.get(field) ?? false)) into.fields[field] = live
-        // What it carries that is not live there leaves what is live here as it is.
-        const some = page.draft || !page.after.published || page.after.live
-        const main = page.before && some ? await pagesOf(page.kind).byKey(key) : undefined
-        if (main) {
-          const live = liveOn(page, main)
-          for (const field of Object.keys(into.fields))
-            if (field !== PLACE && !isLiveField(field) && live.keeps(field))
-              delete into.fields[field]
-        }
-      }
-      const times = timesOf(page.after)
-      if (!sameValue(times, page.before ? timesOf(page.before) : [])) into.fields[SCHEDULE] = times
-      if (Object.keys(into.fields).length > 0) state.pages[key] = into
-      else delete state.pages[key]
-    }
-    return state
-  }
-
-  /** The workspace now, with whether each page is live as its merge would leave it. */
-  const read = async (...also: LinkedState[]): Promise<End> => {
-    const now = (await workspaces.byId(workspace.id)) as Workspace
-    const end = await endOf(now, ...also)
-    const schedules = new Map(
-      (now.stagedChanges ?? []).flatMap((c) =>
-        (c.schedules ?? []).map((s) => [normaliseUuid(s.key), s.entries] as const),
-      ),
+    const holds = await heldBeside(
+      db,
+      workspace,
+      remembered !== 'not' &&
+        (workspace.stagedChanges?.length === 1 || (imported && before?.alone === true)),
     )
-    const own = new Map(end.change.pages.map((p) => [normaliseUuid(p.key), p]))
-    for (const [key, reading] of end.read) {
-      const page = end.state.pages[key]
-      const fields: Record<string, unknown> = { ...page?.fields }
-      delete fields[PUBLISHED]
-      if (reading.exists && goesLive(reading.kind)) {
-        const live = await pagesOf(reading.kind, now).workspaceLiveness(key)
-        if (live) {
-          const languages = Object.keys(reading.state.names ?? {})
-          reading.state.published = live.live
-          delete reading.state.live
-          if (languages.length > 0) {
-            const up = live.cultures.filter((c) => c.live).map((c) => c.culture)
-            reading.state.published = up.length > 0
-            reading.state.live = up
-            for (const c of live.cultures)
-              if (c.live !== c.was) fields[LIVE + c.culture.toLowerCase()] = c.live
-          } else if (live.live !== live.was) fields[PUBLISHED] = live.live
-        }
-      }
-      const times = own.get(key)?.after?.schedule ?? schedules.get(key)
-      if (times && !(DELETED in fields)) fields[SCHEDULE] = timesOf({ schedule: times } as never)
-      if (Object.keys(fields).length > 0)
-        end.state.pages[key] = {
-          name: page?.name ?? reading.state.name,
-          kind: reading.kind,
-          fields,
-        }
-      else delete end.state.pages[key]
-    }
-    return end
-  }
+    if (holds) return locked(` and ${holds}`)
+  } else if (imported && remembered === 'unsaid')
+    return stop([
+      {
+        item: 'workspace',
+        says: `"${workspace.name}" was last imported into before version 0.116.0 and opened since, so what was changed there isn't known. Nothing was staged.`,
+      },
+    ])
 
-  const last = await sources.stagedIn(workspace.id)
-  const before: SiteSnapshot | undefined =
-    last?.source === source && last.snapshot !== '{}' ? JSON.parse(last.snapshot) : undefined
+  const { transfer, pagesOf, stagedState, read } = readings(options, db, workspace, imported)
   if (before && !before.saysLive)
     for (const [key, { state }] of Object.entries(before.pages)) {
       const live = input.came.pages[key]?.state.live
       if (state.published && live) state.live = live
     }
   const came = await stagedState(change)
-  const asked = before
-    ? await stagedState(input.difference(before, before.prune ?? prune))
-    : { files: {}, pages: {} }
+  const asked: LinkedState = before?.staged
+    ? structuredClone(before.staged)
+    : before
+      ? await stagedState(input.difference(before, before.prune ?? prune))
+      : { files: {}, pages: {} }
   const own = await read(asked, came)
 
   // What the workspace still has as the source staged it is the source's, though the source's
@@ -465,8 +574,10 @@ async function stageOn(
 
   const edits = editsOf(own, asked)
   if (workspace.stagedAsCame) {
-    // One staged before 0.114.0 does not say whether it held work already.
-    if (!before?.alone && edits.length > 0) return locked(` and ${OTHER_CHANGES}`)
+    // One staged before 0.114.0 does not say whether it held work already. An import could only go
+    // into one nobody had opened.
+    if (!before?.alone && !(imported && !before) && edits.length > 0)
+      return locked(` and ${OTHER_CHANGES}`)
     return replaced(workspace)
   }
   const pending = await workspaces.pending(workspace.id)
@@ -674,12 +785,13 @@ async function stageOn(
   const after = await read(asked, came)
   const lost = check(after)
   if (lost.length > 0) stop(lost)
+  if (imported) await measuredFromMain(after)
 
   await sources.staged(
     workspace.id,
-    source,
+    input.source,
     JSON.stringify({
-      ...input.came,
+      ...(imported ? importSnapshot(came) : input.came),
       change: normaliseUuid(staging.key),
       prune,
       orders: await orders.left(),
@@ -723,7 +835,79 @@ async function stageOn(
     ...(notes.length > 0 ? { notes } : { notes: undefined }),
     kept: [...kept.values()],
     replaced: false,
+    ...(imported ? { backToMain: await wentBack(after) } : {}),
     delta,
+  }
+
+  /** What the last import brought, and this one doesn't, that nobody edited and Main hasn't itself. */
+  async function wentBack(after?: End): Promise<KeptEdit[]> {
+    const out: KeptEdit[] = []
+    const edited = new Set(edits.map((e) => `${e.key}#${e.field ?? ''}`))
+    for (const [path, text] of Object.entries(asked.files)) {
+      if (path in came.files || edited.has(`${path}#`)) continue
+      if (((await options.schema()?.textNow?.(path)) ?? null) === text) continue
+      out.push({ kind: 'file', key: path, name: path })
+    }
+    for (const [key, page] of Object.entries(asked.pages)) {
+      const now = came.pages[key]
+      if (has(now, DELETED) || edited.has(`${key}#${DELETED}`)) continue
+      if (has(page, MADE)) {
+        if (!now && !after?.read.get(key)?.exists) out.push({ kind: 'page', key, name: page.name })
+        continue
+      }
+      const main = await pagesOf(page.kind as PageKind).byKey(key)
+      const inMain = pageFields(main ? stateOf(main) : null)
+      const back = Object.entries(page.fields).some(
+        ([field, value]) =>
+          !has(now, field) &&
+          !edited.has(`${key}#${field}`) &&
+          !(inMain.has(field) && sameValue(inMain.get(field), value)),
+      )
+      if (back) out.push({ kind: 'page', key, name: page.name })
+    }
+    return out
+  }
+
+  /**
+   * Story 877: what the import brought stands against Main as it is now, as a new import's does,
+   * whatever the page or file began as. What someone edited keeps the base it had.
+   */
+  async function measuredFromMain(after: End): Promise<void> {
+    for (const [path, text] of Object.entries(came.files)) {
+      if ((after.texts.get(path) ?? null) !== text) continue
+      const main = change.files.find((f) => f.path === path)?.before ?? null
+      const own = after.change.files.find((f) => f.path === path)
+      if ((own ? own.before : text) !== main)
+        await files.rebase(input.workspace.id, path, main, text)
+    }
+    const began = new Map(after.change.pages.map((p) => [normaliseUuid(p.key), p.before]))
+    const bases: NonNullable<StagedChange['bases']> = {}
+    const settled = new Set<string>()
+    for (const [key, page] of Object.entries(came.pages)) {
+      const [main, from] = [incoming.get(key)?.before, began.get(key)]
+      if (!main || !from) continue
+      const [mainHas, fromHas] = [pageFields(main), pageFields(from)]
+      for (const [field, value] of Object.entries(page.fields)) {
+        if (field === PLACE || field === SCHEDULE || isLiveField(field)) continue
+        if (!sameValue(valueIn(after, key, field), value)) continue
+        settled.add(`${key}#${field}`)
+        const base = mainHas.get(field) ?? null
+        if (!sameValue(base, fromHas.get(field) ?? null))
+          bases[key] = { ...bases[key], [field]: base }
+      }
+    }
+    const held = ((await workspaces.byId(input.workspace.id)) as Workspace).stagedChanges ?? []
+    const next = held.map((one) => {
+      const { bases: was = {}, ...rest } = one
+      const kept: NonNullable<StagedChange['bases']> = {}
+      for (const [key, fields] of Object.entries(was))
+        for (const [field, base] of Object.entries(fields))
+          if (!settled.has(`${key}#${field}`)) kept[key] = { ...kept[key], [field]: base }
+      if (normaliseUuid(one.key) === normaliseUuid(staging.key))
+        for (const [key, fields] of Object.entries(bases)) kept[key] = { ...kept[key], ...fields }
+      return { ...rest, ...(Object.keys(kept).length > 0 ? { bases: kept } : {}) }
+    })
+    await workspaces.setStaged(input.workspace.id, next, false)
   }
 
   /** Story 843: one nobody opened is discarded, and the source staged into a new one in its place. */
@@ -744,9 +928,18 @@ async function stageOn(
     await workspaces.rename(id, old.name)
     await sources.staged(
       id,
-      source,
+      input.source,
       JSON.stringify({
-        ...input.came,
+        ...(imported
+          ? importSnapshot(
+              await importStaged(
+                { ...options, db },
+                outcome.workspace,
+                change,
+                outcome.conflicts.length > 0,
+              ),
+            )
+          : input.came),
         change: normaliseUuid(change.key),
         prune,
         orders: await ordersLeft(db, options.repository, outcome.workspace, change),
@@ -758,6 +951,7 @@ async function stageOn(
       workspace: (await workspaces.byId(id)) as Workspace,
       kept: [],
       replaced: true,
+      ...(imported ? { backToMain: await wentBack() } : {}),
       delta: { files: [], pages: [] },
     }
   }
@@ -788,10 +982,6 @@ async function stageOn(
   /** What the staging would have lost of the workspace's edits, or not done: nothing, or it stops. */
   function check(after: End): Array<Omit<ChangeConflict, 'change'>> {
     const out: Array<Omit<ChangeConflict, 'change'>> = []
-    const valueIn = (end: End, key: string, field: string) => {
-      const page = end.state.pages[key]
-      return has(page, field) ? page?.fields[field] : readAs(end.read.get(key), field)
-    }
     const taken = new Map(delta.pages.map((p) => [normaliseUuid(p.key), p]))
     const takenFiles = new Map(delta.files.map((f) => [f.path, f]))
     for (const { kind, key, field, name } of edits) {

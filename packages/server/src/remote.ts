@@ -1300,6 +1300,7 @@ export function createRemote(options: RemoteOptions): Remote {
       toMain: raw.toMain === true,
       mergeBefore: raw.merge !== undefined,
       deleteFiles: raw.deleteFiles === undefined ? [] : filesToDelete(raw.deleteFiles),
+      keepEdits: raw.keepEdits,
       label: typeof raw.label === 'string' ? raw.label.slice(0, 200) : undefined,
       resolutions,
       resolveAll,
@@ -1349,6 +1350,9 @@ export function createRemote(options: RemoteOptions): Remote {
     const { deleteFiles } = asked
     if (typeof deleteFiles === 'string')
       return problem(400, { code: 'files-to-delete', title: deleteFiles })
+    // Story 877: misspelt, it would lose the edits it was to keep.
+    if (asked.keepEdits !== undefined && typeof asked.keepEdits !== 'boolean')
+      return problem(400, { code: 'bad-keep-edits', title: 'Give keepEdits as true or false' })
     if (asked.publish) {
       const covered = await workflowCovers(
         principal,
@@ -1464,6 +1468,7 @@ export function createRemote(options: RemoteOptions): Remote {
         by: principal.name,
         read,
         deleteFiles,
+        ...(asked.keepEdits ? { keepEdits: true } : {}),
         ...(options.stager
           ? {
               stage: options.stager(principal, {
@@ -1517,6 +1522,7 @@ export function createRemote(options: RemoteOptions): Remote {
           mediaReplaced: checked.media.replaced,
           covered: checked.covered,
           ...(checked.deletes ? { deletes: checked.deletes } : {}),
+          ...(checked.staging ? { staging: checked.staging } : {}),
         })
       }
       // A backup wherever this server can take one; on Postgres that needs CROMBOLO_PG_DUMP.
@@ -1556,6 +1562,7 @@ export function createRemote(options: RemoteOptions): Remote {
           notStaged: result.staged?.notStaged ?? [],
           notes: result.staged?.notes ?? [],
           ...(result.deletes ? { deletes: result.deletes } : {}),
+          ...(result.edits ? { edits: result.edits } : {}),
           covered: result.covered ?? [],
         })
       }

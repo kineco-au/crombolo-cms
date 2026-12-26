@@ -216,6 +216,7 @@ export {
   type ImportToStage,
   importNote,
   importWorkspaceName,
+  type KeepingEdits,
   NOT_COVERED,
   type NothingStaged,
   type StagedContent,

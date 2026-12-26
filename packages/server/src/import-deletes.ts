@@ -65,6 +65,8 @@ export interface DeletesFrom {
   workspace?: {
     files: ReadonlyMap<string, string>
     changes: ReadonlyMap<string, { base: string | null; now: string | null }>
+    /** Story 877: the files people changed there, each kept, where their edits are to be. */
+    edited?: ReadonlySet<string>
   }
   /** The files the import brings, by key. */
   brings: ReadonlyMap<string, string>
@@ -167,6 +169,7 @@ async function standing(
   const change = site.workspace?.changes.get(path)
   const held = site.workspace?.files.get(path) ?? null
   if (change ? change.now === null : main === null) return { gone: true }
+  if (site.workspace?.edited?.has(path)) return { why: 'changed' }
   const own = change ? (change.now as string) : (held ?? (main as string))
   const base = change ? change.base : own
   if (text === undefined && hash === undefined) {

@@ -134,6 +134,7 @@ import {
   type ImportStageOutcome,
   ImportStagingRefused,
   type ImportToStage,
+  type KeepingEdits,
   NOT_COVERED,
   type StagedImport,
 } from './import-staging.ts'
@@ -434,6 +435,12 @@ export interface TransferInput extends SectionOptions {
    */
   deleteFiles?: readonly FileToDelete[]
   /**
+   * Story 877: into the workspace the stager names, keeping what people changed there since the
+   * last import, or nothing is staged. Each import is then whole: what the last one brought and
+   * this one doesn't goes back to Main's. Staged whatever covers it.
+   */
+  keepEdits?: boolean
+  /**
    * Story 695: stages the import whole into a workspace and sends it, when it carries what a
    * workflow covers, deletes files, or Main takes changes only from a workspace. Without it such
    * an import is refused.
@@ -581,6 +588,8 @@ export interface ContentCheckResult {
   covered: CoveredPage[]
   /** Story 837: what would become of the files it named to be deleted. */
   deletes?: FilesDeleted
+  /** Story 877: with `keepEdits`, the workspace it would go into, null where none, and what of it. */
+  staging?: KeepingEdits & { into: string | null; notes: string[] }
   /** The decisions this check ran with — the bundle's saved ones under the caller's. */
   decisions: { all: Resolution | null; byNode: Record<string, NodeResolutions> }
   problems: string[]
@@ -770,12 +779,13 @@ export async function recordWorkflowsSkipped(
 }
 
 const DELETES_NEED_WORKSPACE = 'Files are deleted only by an import into a workspace.'
+const EDITS_NEED_WORKSPACE = 'Edits are kept only by an import into a workspace.'
 
 /** Read-only: what installing a bundle here would do. Its findings go to the Changes dashboard. */
 export async function checkBundleContent(
   db: Db,
   config: CromboloConfig,
-  input: TransferInput,
+  input: TransferInput & { skipWorkflows?: boolean },
   vouch?: Vouch,
 ): Promise<ContentCheckResult> {
   const bundle = readBundle(input.bundle, config.siteDir, input.passphrase, {
@@ -793,21 +803,31 @@ export async function checkBundleContent(
   })
   const covered = [...found.carried, ...found.kept, ...found.files]
   let deletes: FilesDeleted | undefined
-  if (input.deleteFiles?.length) {
-    if (!input.stage) throw new ImportStagingRefused(DELETES_NEED_WORKSPACE, 400)
+  let staging: ContentCheckResult['staging']
+  if (input.deleteFiles?.length || input.keepEdits) {
+    if (!input.stage || (input.keepEdits && input.skipWorkflows))
+      throw new ImportStagingRefused(
+        input.keepEdits ? EDITS_NEED_WORKSPACE : DELETES_NEED_WORKSPACE,
+        400,
+      )
     const would = await input.stage({
       payloadDir: bundle.payloadDir,
       opened: { set: bundle.set, openBlob: bundle.openBlob, loaded: bundle.loaded },
       name: bundle.package.packageName ?? bundle.set.manifest.id,
       bundleId: bundle.set.manifest.id,
       replace: Boolean(input.replace),
-      publish: input.publish ?? false,
+      publish: input.publish ?? Boolean(input.replace),
       under: prepared.under?.key ?? null,
       ...leftByAnswers(prepared.options),
       deleteFiles: input.deleteFiles,
+      ...(input.keepEdits ? { keepEdits: true } : {}),
       check: true,
     })
-    if (would && would !== NOT_COVERED) deletes = would.deletes
+    if (would && would !== NOT_COVERED) {
+      deletes = would.deletes
+      if (would.edits && !would.workspace)
+        staging = { ...would.edits, into: would.into ?? null, notes: would.notes ?? [] }
+    }
   }
   const set = bundle.set
   const carried = whole
@@ -880,6 +900,7 @@ export async function checkBundleContent(
     publishRefusals: refusals,
     covered,
     ...(deletes ? { deletes } : {}),
+    ...(staging ? { staging } : {}),
     decisions: {
       all: prepared.options.resolveAll ?? null,
       byNode: { ...(prepared.options.resolutions ?? {}) },
@@ -945,6 +966,8 @@ export interface ContentImportResult {
   covered?: CoveredPage[]
   /** Story 837: what became of the files it named to be deleted. */
   deletes?: FilesDeleted
+  /** Story 877: with `keepEdits`, whether it updated, replaced or opened its workspace, and what was kept. */
+  edits?: KeepingEdits
   /** Story 669: the covered pages written to Main without approval, as asked. */
   withoutApproval?: CoveredPage[]
   /** What the file's site data did here, when it carried any (story 189). */
@@ -1148,15 +1171,23 @@ async function installBundleContentAs(
   const deleteFiles = input.deleteFiles ?? []
   if (deleteFiles.length > 0 && (skipping || input.skipWorkflows))
     throw new ImportStagingRefused(DELETES_NEED_WORKSPACE, 400)
-  if (!skipping && (coveredAll.length > 0 || workspaceOnly || deleteFiles.length > 0)) {
+  const keepEdits = input.keepEdits === true
+  if (keepEdits && (skipping || input.skipWorkflows))
+    throw new ImportStagingRefused(EDITS_NEED_WORKSPACE, 400)
+  if (
+    !skipping &&
+    (coveredAll.length > 0 || workspaceOnly || deleteFiles.length > 0 || keepEdits)
+  ) {
     if (!input.stage)
       return {
         ...refuse([
           deleteFiles.length > 0
             ? DELETES_NEED_WORKSPACE
-            : workspaceOnly
-              ? 'Main takes changes only from a workspace: make this change in one.'
-              : `a workflow covers what this import brings: ${coveredAll.map((page) => `"${page.name}" (${page.workflow})`).join(', ')}`,
+            : keepEdits
+              ? EDITS_NEED_WORKSPACE
+              : workspaceOnly
+                ? 'Main takes changes only from a workspace: make this change in one.'
+                : `a workflow covers what this import brings: ${coveredAll.map((page) => `"${page.name}" (${page.workflow})`).join(', ')}`,
         ]),
         covered: coveredAll,
         provenance,
@@ -1171,12 +1202,14 @@ async function installBundleContentAs(
       under: prepared.under?.key ?? null,
       ...leftByAnswers(prepared.options),
       ...(deleteFiles.length > 0 ? { deleteFiles } : {}),
+      ...(keepEdits ? { keepEdits } : {}),
     })
     if (staged !== NOT_COVERED)
       return {
         ...refuse([]),
         staged: staged?.workspace ? staged : null,
         ...(staged?.deletes ? { deletes: staged.deletes } : {}),
+        ...(staged?.edits ? { edits: staged.edits } : {}),
         covered: coveredAll,
         provenance,
       }
