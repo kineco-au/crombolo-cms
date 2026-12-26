@@ -24,25 +24,29 @@ Taken by the maintainer, 2026-12-26:
 - ***Releases* stays a permission.** It says who sees the tab, and who may create and schedule a release. Dropping it, as
   *Approvals* is in `854`, was offered and declined.
 - **It is marked *Trusted people only*,** with story `853`.
+- **Publishing a release now needs it too,** so nobody without it gets round scheduling by publishing at once.
 - **On a new site only *Administrators* and *Editors* start with it,** not *Writers* or *Translators*. A site there already keeps
   what it has.
 
 Taken as defaults, not asked:
 
 - **Renaming, deleting and unscheduling need it too,** as they undo the same work.
-- **It gives no right to publish.** Scheduling still needs the right to publish every workspace in the release as well.
-- **Unchanged:** adding a workspace to a release and taking it out, publishing a release now, and scheduling one workspace on its
-  own, each by whoever may publish. An administrator may do all of it.
-- **The upgrade changes no group.** One with *Releases* goes on as it was; one it was taken from can no longer create or schedule.
+- **It gives no right to publish.** Scheduling and publishing a release still need the right to publish every workspace
+  in it as well.
+- **Unchanged:** adding a workspace to a release and taking it out, and publishing or scheduling one workspace on
+  its own, each by whoever may publish. An administrator may do all of it.
+- **The upgrade changes no group.** One with *Releases* goes on as it was; one it was taken from can no longer create, publish or
+  schedule one.
 
 ## Acceptance criteria
 
-- [ ] Creating, renaming, deleting, scheduling and unscheduling a release is refused to someone without *Releases*, saying which
+- [ ] Creating, renaming, deleting, publishing, scheduling and unscheduling a release is refused to someone without *Releases*, saying which
       permission it needs: in the back office, from the command line, and on a live site looked at from another copy.
-- [ ] Scheduling is refused to someone with *Releases* who may not publish every workspace in it, as today.
+- [ ] Publishing or scheduling is refused to someone with *Releases* who may not publish every workspace in it, as today.
 - [ ] Someone without it is not offered to create a release where a workspace is added to one, and can still add to one there is.
 - [ ] A release already scheduled goes live at its time, whatever has become of its scheduler's *Releases* permission since.
-- [ ] A CI job may create a release only where a group it acts as has *Releases*. It may still not schedule one.
+- [ ] A CI job may create a release only where a group it acts as has *Releases*. It may publish one only so too, and may still not
+      schedule one.
 - [ ] A new site's *Writers* and *Translators* start without *Releases*, and its *Administrators* and *Editors* with it.
 - [ ] Nobody who has *Site* and *Releases* today loses anything at the upgrade.
 - [ ] No new command: `crombolo release` is refused by the same rule, and `users groups new` and `update` already set `releases`.
