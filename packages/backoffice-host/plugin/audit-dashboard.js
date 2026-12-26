@@ -69,6 +69,7 @@ const ACTIONS = {
   RemoveClientCredentials: 'Removed an API key',
   SignIn: 'Signed in',
   SignInFailed: 'Failed to sign in',
+  SignInChangeRefused: 'Refused a change to their sign-in',
   LockedOut: 'Locked out',
   SignOut: 'Signed out',
   Rebuild: 'Rebuilt',

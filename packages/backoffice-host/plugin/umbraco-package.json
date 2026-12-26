@@ -206,6 +206,12 @@
     },
     {
       "type": "backofficeEntryPoint",
+      "alias": "Crombolo.EntryPoint.UserSignIn",
+      "name": "Crombolo User Sign-in",
+      "js": "/crombolo-plugin/user-sign-in.js"
+    },
+    {
+      "type": "backofficeEntryPoint",
       "alias": "Crombolo.EntryPoint.TypeTabs",
       "name": "Crombolo Type Tabs",
       "js": "/crombolo-plugin/type-tabs.js"
