@@ -6,6 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { planWorkspaceMerge } from '@crombolo/content'
 import { NodeRepository, type WorkspacePending } from '@crombolo/data'
 import { agreedOf, stillTicked } from '../packages/backoffice-host/plugin/workspace-client.js'
+import { lossRows } from '../packages/backoffice-host/plugin/workspace-losses-model.js'
 import {
   acceptedWith,
   agreedByAll,
@@ -304,5 +305,7 @@ describe('what was accepted', () => {
     expect([...stillTicked(was, plan('a@p3'))]).toEqual(['a', 'c'])
     expect([...stillTicked(was, plan('a@p4'))]).toEqual(['c'])
     expect([...stillTicked(undefined, plan('a@p4'))]).toEqual([])
+    // The dialogs tick a row of it.
+    expect(lossRows(was.plan.toAccept).map((row) => row.accept)).toEqual(['a@p3', 'b', 'c'])
   })
 })

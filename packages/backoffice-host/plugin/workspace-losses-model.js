@@ -70,6 +70,7 @@ export const lossRows = (losses = [], now = new Date(), timeZone = undefined) =>
     const rejected = loss.mine === 'rejected'
     return {
       id: loss.id,
+      accept: loss.accept ?? loss.id,
       title: loss.title ?? loss.says,
       loses: loss.loses ?? '',
       pages: loss.pages ?? 0,
