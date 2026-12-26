@@ -41,5 +41,5 @@ Found while building `892`, 2026-12-26. The maintainer asked for every bug found
 - **Made again:** one with the alias, name or key of a retired one is that one brought back. It keeps the retired one's key, and the API answers with that key.
 - **A sync** retires a data type with no file, unless it is built in or a type uses it, and names it. A publish leaves it to the sync, so both end the same way.
 - **In use:** a data type a type lists its items by (its collection) could be deleted; it is now refused as a field's is, and the refusal names the types.
-- **Other uses looked at:** a form's fields are a type's fields, and an extension's data types are files in the site, so both are covered. No data type's settings name another, and a site table's columns have kinds of their own. A workspace has its own copy of each data type, so a field only it has keeps working when Main's is retired.
+- **Other uses looked at:** a form's fields are a type's fields, and an extension's data types are files in the site, so both are covered. No data type's settings name another, and a site table's columns have kinds of their own. A workspace has its own copy of each data type, so a field only it has keeps working when Main’s is retired; its publish is refused, naming the missing file.
 - No migration: `retired_at` was already there.
