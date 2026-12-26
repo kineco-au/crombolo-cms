@@ -793,7 +793,7 @@ validation and derived states; list and filter; update with start nodes and
 the calculated result; disable (which signs the user out), enable, unlock,
 delete only without login history, never yourself; passwords (your own needs
 the old one, an admin's change signs the user out, reset shows a new one);
-the current user's language, avatar (five crop sizes, images only),
+the current user's language, avatar (images only),
 two-factor and login providers; API users' client credentials and the
 `client_credentials` grant; invitations refused without a sender, and with
 one the link verified, used once, and followed by a sign-in; the forgotten-

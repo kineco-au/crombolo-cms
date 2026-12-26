@@ -30325,7 +30325,7 @@
     },
     {
       "name": "users update",
-      "description": "change a user's name, e-mail, groups or language",
+      "description": "change a user's name, e-mail, groups, language or picture",
       "effects": "idempotent",
       "cardinality": "single",
       "output_fields": [
@@ -30373,7 +30373,7 @@
           "description": "what changed; empty when it was so already",
           "items": {
             "type": "string",
-            "enum": ["name", "email", "userName", "groups", "uiLanguage"]
+            "enum": ["name", "email", "userName", "groups", "uiLanguage", "picture"]
           }
         }
       ],
@@ -30408,6 +30408,16 @@
           "name": "--ui-language",
           "type": "string",
           "description": "the language the back office shows them, such as en-US"
+        },
+        {
+          "name": "--picture",
+          "type": "string",
+          "description": "a picture of them"
+        },
+        {
+          "name": "--no-picture",
+          "type": "boolean",
+          "description": "take their picture away"
         },
         {
           "name": "--new-owner",

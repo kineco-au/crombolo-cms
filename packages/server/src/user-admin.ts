@@ -92,6 +92,7 @@ const REFUSALS: Partial<Record<UserStatus | UserGroupStatus, [UserAdminKind, str
   InvalidUserName: ['usage', 'A user needs a username.'],
   UserNameIsNotEmail: ['usage', "This site's usernames are e-mail addresses."],
   InvalidPassword: ['usage', "That password does not meet this site's password rules."],
+  InvalidAvatar: ['usage', 'The picture could not be read.'],
   NoUserGroup: ['usage', 'A user needs at least one group.'],
   InvalidIsoCode: ['usage', 'That is not a language code, such as en-US.'],
   CannotDisableInvitedUser: [
@@ -372,6 +373,23 @@ export async function changeUser(
   )
   const after = (await users.byKey(user.key)) ?? user
   return { user: summaryOf(after, aliases), changed }
+}
+
+/** Sets a user's own picture, or with null removes the one shown; false where they had none. */
+export async function changePicture(
+  ports: UserPorts,
+  principal: Principal,
+  key: string,
+  picture: Uint8Array | null,
+): Promise<boolean> {
+  const was = await new UserRepository(ports.db).picture(key)
+  if (!was) throw new UserAdminError('not_found', 'There is no such user.')
+  check(
+    picture
+      ? await ports.users.setAvatar(principal, was.key, picture)
+      : await ports.users.removeAvatar(principal, was.key),
+  )
+  return picture !== null || was.avatar !== null
 }
 
 /** Removes a user who has never signed in, as the Users section deletes one. */

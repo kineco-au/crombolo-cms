@@ -592,7 +592,21 @@ covers any other provider (Google, Okta, Auth0, Keycloak). They all ask for the
 | `defaultGroups` | none | groups a new account joins |
 | `memberType` | `memberRegistrationType` | members only: the type a new member is created as |
 
+| `pictures` | `true` | back-office users only: show the picture the provider has of someone until they set their own (below) |
+
 A group map can name any user group, administrators included.
+
+**Pictures from a sign-in service** (story 868). Someone who has set no picture of their own is
+shown with the one their provider has. It is read again at each sign-in, so a change there follows; a
+person who sets or removes theirs keeps that, and *Your profile* offers the provider's again. A
+provider says where it is with the `picture` claim. Entra has no such claim: with `entra()` it is
+read from Microsoft Graph, for which the back office's sign-in asks for `User.Read` as well. Most
+tenants let a person agree to that themselves, or have an administrator's consent to it already; where yours asks for
+an administrator's approval, give it in Entra under API permissions, or set `pictures: false`,
+which asks for nothing more and shows initials.
+
+Sign-in never waits for a picture. The server fetches it afterwards, only over https, never from a
+private address, within ten seconds and 5 MB; what can't be had is tried again next time.
 
 **Registering the app.** Give the provider these redirect URLs, with your
 site's address (`CROMBOLO_APPLICATION_URL` when it is behind a proxy):
@@ -1217,7 +1231,7 @@ own, and is refused `users groups new|update|remove`, which are an administrator
 | Command | What it does |
 |---|---|
 | `crombolo users list` | everyone the person may see, the built-in administrator too with nobody signed in: groups, state, last sign-in |
-| `crombolo users update <who> [--name] [--email] [--group <alias>]… [--remove-group <alias>]… [--ui-language <iso>]` | changes what it names and keeps the rest; a username that was the old e-mail follows a new one where usernames are e-mail addresses. Says what changed, or "no change" |
+| `crombolo users update <who> [--name] [--email] [--group <alias>]… [--remove-group <alias>]… [--ui-language <iso>] [--picture <file> \| --no-picture]` | changes what it names and keeps the rest; a username that was the old e-mail follows a new one where usernames are e-mail addresses. A picture is kept as the square in its middle, without what the file says of the photo. Says what changed, or "no change" |
 | `crombolo users remove <who>` | removes someone who has never signed in. Someone who has is disabled instead; yourself, the built-in administrator and the last administrator are refused |
 | `crombolo users sessions [<who>]` | the browsers and terminals signed in as you, or as someone else for an administrator: an id, when it signed in, when it was last used and the address. The sign-in this command line uses is marked "this terminal". With nobody signed in, name whose |
 | `crombolo users sessions end <id>` | ends one, by the eight characters listed or more; ending this terminal's own is allowed, and `crombolo logout` is the way next time |

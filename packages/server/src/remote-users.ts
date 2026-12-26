@@ -26,6 +26,7 @@ import { groupPageAccess, setGroupPageAccess } from './group-page-access.ts'
 import type { RemoteContext } from './remote-context.ts'
 import { any, type Gate, routeTable } from './route-table.ts'
 import {
+  changePicture,
   changeUser,
   endSignIn,
   findUser,
@@ -59,6 +60,9 @@ export interface UserRouteOptions {
   /** Asked before a route that may write runs (story 543). */
   gate?: Gate
 }
+
+/** A picture is sent as the square the command line made of it. */
+const MAX_PICTURE_BYTES = 5 * 1024 * 1024
 
 const KEY = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/
 
@@ -230,6 +234,30 @@ export function createUserRoutes(options: UserRouteOptions) {
     return new Response(null, { status: 405 })
   }
 
+  async function picture({ request, principal }: RemoteContext, key: string) {
+    if (request.method !== 'PUT' && request.method !== 'DELETE')
+      return new Response(null, { status: 405 })
+    if (!KEY.test(key))
+      return problem(400, { code: 'bad-key', title: 'A user is changed by their key' })
+    const level = options.levelRefusal()
+    if (level) return level
+    const setting = request.method === 'PUT'
+    const tooBig = () => problem(413, { code: 'too-large', title: 'The picture is too large.' })
+    if (setting && Number(request.headers.get('content-length')) > MAX_PICTURE_BYTES)
+      return tooBig()
+    const bytes = setting ? new Uint8Array(await request.arrayBuffer()) : null
+    if (bytes && bytes.byteLength > MAX_PICTURE_BYTES) return tooBig()
+    const changed = await changePicture(await options.ports(), principal, key, bytes)
+    if (changed)
+      await audited(principal, request, {
+        category: 'user',
+        action: setting ? 'SetAvatar' : 'RemoveAvatar',
+        entityType: 'User',
+        key: key.toLowerCase(),
+      })
+    return Response.json({ changed })
+  }
+
   async function sessions(request: Request, url: URL, principal: Principal, id?: string) {
     const current = await sessionOf(db, request)
     if (request.method === 'GET' && !id) {
@@ -343,8 +371,9 @@ export function createUserRoutes(options: UserRouteOptions) {
   }
 
   const person =
-    (kind: 'user' | 'sign-in' | 'group' | 'page-access' | 'client' | 'client-secret') =>
-    async ({ request, url, principal }: RemoteContext, named?: string) => {
+    (kind: 'user' | 'picture' | 'sign-in' | 'group' | 'page-access' | 'client' | 'client-secret') =>
+    async (context: RemoteContext, named?: string) => {
+      const { request, url, principal } = context
       if (principal.ci)
         return problem(403, {
           code: 'ci-cannot-change-people',
@@ -367,6 +396,7 @@ export function createUserRoutes(options: UserRouteOptions) {
         if (!hasSection(principal, 'users'))
           return problem(403, { code: 'forbidden', title: 'You may not look after users here' })
         if (kind === 'user') return await users(request, url, principal, named)
+        if (kind === 'picture') return await picture(context, named as string)
         if (kind === 'page-access')
           return await pageAccess(request, url, principal, named as string)
         if (kind === 'client' || kind === 'client-secret')
@@ -380,6 +410,7 @@ export function createUserRoutes(options: UserRouteOptions) {
   const routes = routeTable<RemoteContext>([
     any('users', 'allowed', (context) => person('user')(context)),
     any('users/:key', 'allowed', (context, { key }) => person('user')(context, key)),
+    any('users/:key/picture', 'allowed', (context, { key }) => person('picture')(context, key)),
     any('sign-ins', 'allowed', (context) => person('sign-in')(context)),
     any('sign-ins/:key', 'allowed', (context, { key }) => person('sign-in')(context, key)),
     any('user-groups/:alias/access', 'allowed', (context, { alias }) =>
@@ -395,7 +426,14 @@ export function createUserRoutes(options: UserRouteOptions) {
 
   return {
     /** The capability these routes add to discovery. */
-    capabilities: ['users', 'users-list', 'users-new', 'user-groups-access', 'api-clients'],
+    capabilities: [
+      'users',
+      'users-list',
+      'users-new',
+      'users-picture',
+      'user-groups-access',
+      'api-clients',
+    ],
 
     routes,
 

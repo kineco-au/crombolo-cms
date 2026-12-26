@@ -2322,7 +2322,8 @@ as `SetPermissions` on `MediaAccess`, with the summary it came to.
 **Serving.** Every `/media/…` request finds the media item that owns the file
 through `content.file_url`, an indexed column written whenever the file value
 is saved. A file a page's own upload field holds is listed in `node_file`, and
-a back-office user's avatar is on their account: both are served as before. A
+a back-office user's picture is on their account: it is a 404 to anyone not signed in to the
+back office (story 868), and a page's file is served as before. A
 key nothing owns answers 404 — a visitor's form upload among them, which a
 workflow still attaches — and `.cache/` and `.temp/` are never reachable by
 URL.

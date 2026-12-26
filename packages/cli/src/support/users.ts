@@ -9,6 +9,7 @@ import {
   type ApiClient,
   type ApiClientCaller,
   type ApiClientRemoved,
+  changePicture,
   changeUser,
   endSignIn,
   findUser,
@@ -76,6 +77,12 @@ export interface UserSite {
   find(who: string): Promise<UserSummary>
   /** Story 682: `newOwner` takes the open workspaces the change would strand. */
   change(key: string, change: UserChange, newOwner?: string): Promise<UserChanged>
+  /**
+   * Story 868: a user's picture set, or taken away with null; false where they had none.
+   * `mayPicture` throws where the site is too old to, before anything is changed.
+   */
+  picture(key: string, square: Uint8Array | null): Promise<boolean>
+  mayPicture(): void
   remove(key: string): Promise<UserSummary>
   /** A user's open sign-ins, by key; the caller's own when left out. */
   signIns(user?: string): Promise<SignIn[]>
@@ -142,6 +149,8 @@ export async function withUsers<T>(
         find: (who) => findUser(ports, actingPrincipal(), who),
         change: (key, change, newOwner) =>
           changeUser(ports, actingPrincipal(), key, change, { newOwner }),
+        picture: (key, square) => changePicture(ports, actingPrincipal(), key, square),
+        mayPicture: () => {},
         remove: (key) => removeUser(ports, actingPrincipal(), key),
         signIns: (user) => signIns(people.db, actingPrincipal(), { user, current }),
         endSignIn: (id) => endSignIn(people.db, actingPrincipal(), id, { current }),
@@ -217,6 +226,16 @@ async function hostedUsers(site: HostedSite): Promise<UserSite> {
     find: (who) => send(`users?find=${encodeURIComponent(who)}`, 'GET'),
     change: (key, change, newOwner) =>
       send(`users/${key}`, 'PATCH', newOwner ? { ...change, newOwner } : change),
+    mayPicture: () => needs('users-picture', "change a person's picture"),
+    picture: async (key, square) =>
+      (
+        await client.json<{ changed: boolean }>(`${env}/users/${key}/picture`, {
+          method: square ? 'PUT' : 'DELETE',
+          ...(square
+            ? { headers: { 'content-type': 'image/webp' }, body: new Uint8Array(square) }
+            : {}),
+        })
+      ).changed,
     remove: (key) => send(`users/${key}`, 'DELETE'),
     signIns: async (user) =>
       (

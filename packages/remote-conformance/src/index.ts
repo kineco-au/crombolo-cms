@@ -646,7 +646,7 @@ export async function runConformance(options: ConformanceOptions): Promise<Confo
   })
 
   await check(
-    "users-new, user-groups-access, api-clients: an unknown group makes nobody, and what is not the caller's is refused",
+    "users-new, users-picture, user-groups-access, api-clients: an unknown group makes nobody, and what is not the caller's is refused",
     async () => {
       const capabilities = (state.discovery?.capabilities as string[] | undefined) ?? []
       const env = `environments/${state.environment}`
@@ -668,6 +668,7 @@ export async function runConformance(options: ConformanceOptions): Promise<Confo
               dryRun: true,
             }),
         ],
+        ['users-picture', () => api(`${env}/users/${missing}/picture`, { method: 'DELETE' })],
         ['user-groups-access', () => api(`${env}/user-groups/${missing}/access?page=${missing}`)],
         [
           'api-clients',

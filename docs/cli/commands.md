@@ -12067,10 +12067,10 @@ crombolo users unlock <user>
 
 ### `crombolo users update`
 
-Change a user's name, e-mail, groups or language. Safe to run again: a second run changes nothing more.
+Change a user's name, e-mail, groups, language or picture. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo users update <user> [--name <name>] [--email <email>] [--group <group>] [--remove-group <remove-group>] [--ui-language <ui-language>] [--new-owner <new-owner>] [--profile <profile>] [--env <env>]
+crombolo users update <user> [--name <name>] [--email <email>] [--group <group>] [--remove-group <remove-group>] [--ui-language <ui-language>] [--picture <picture>] [--no-picture] [--new-owner <new-owner>] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -12081,6 +12081,8 @@ crombolo users update <user> [--name <name>] [--email <email>] [--group <group>]
 | `--group` | string[] | A group they join. |
 | `--remove-group` | string[] | A group they leave. |
 | `--ui-language` | string | The language the back office shows them, such as en-US. |
+| `--picture` | string | A picture of them. |
+| `--no-picture` | boolean | Take their picture away. |
 | `--new-owner` | string | Who takes the open workspaces of anyone the change takes rights from. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
@@ -12091,6 +12093,7 @@ For example:
 crombolo users update ada@example.com --name "Ada King"
 crombolo users update ada@example.com --group editor --remove-group writer
 crombolo users update ada@example.com --remove-group writer --new-owner jonas@example.com
+crombolo users update ada@example.com --picture ada.jpg
 ```
 
 **Output** (single, with `-o json`):

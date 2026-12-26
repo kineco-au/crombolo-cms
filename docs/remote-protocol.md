@@ -567,6 +567,9 @@ key (bundle format 5, story 195).
 | `POST <api>/environments/{id}/media/have` `{ "blobs": [{ key, etag? }] }` | `{ "have": [keys] }`: those the remote holds, with the same etag when given |
 | `PUT <api>/environments/{id}/media/{key}` | one media file, with `Crombolo-Sha256`; 204 |
 
+People's pictures (`people/…`, story 868) are not media: `links` answers null for one, `have` leaves
+it out, and a `GET` or `PUT` of one is a 400.
+
 **Which links a client fetches** (story 491). A link under `<api>` is asked with the
 sign-in. Any other link is asked without it, and only where the remote may send a client:
 
@@ -1411,6 +1414,13 @@ the signed-in person through the same rules.
   "lastSignIn": "2026-11-15T09:12:00.000Z", "failedLoginAttempts": 0 }
 ```
 
+With `users-picture` (story 868):
+
+| | |
+| --- | --- |
+| `PUT <api>/environments/{id}/users/{key}/picture` the image, at most 5 MB | sets their picture, kept as a plain square; `{ changed: true }`; 400 `bad-request` for what can't be read, 413 `too-large` |
+| `DELETE` the same | takes it away; `{ changed }`, false where they had none |
+
 With `users-new`, `user-groups-access` and `api-clients` (story 166):
 
 | | |
@@ -1467,7 +1477,7 @@ With `users-new`, `user-groups-access` and `api-clients` (story 166):
   with the reason in `title`: someone who has signed in, yourself, the built-in
   administrator, and a change that would leave the site with no administrator.
 - **The audit log** records each write as the Management API records the same change:
-  a user's `Save` and `Delete`, a group's `Save` (category `permission`), and
+  a user's `Save`, `SetAvatar`, `RemoveAvatar` and `Delete`, a group's `Save` (category `permission`), and
   `EndSession` keyed by whose sign-in it was, with the person and their address, by key.
 
 ## Background jobs (`background-jobs`, optional)

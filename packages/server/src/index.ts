@@ -319,6 +319,7 @@ export * from './page-comments.ts'
 export { COMMENTS, WORKSPACE_COMMENTS } from './page-comments-routes.ts'
 export * from './page-history.ts'
 export * from './people-file.ts'
+export { PictureRefused, squarePicture } from './person-pictures.ts'
 export * from './pg-tools.ts'
 export * from './ports.ts'
 export { PREVIEW_STAND_IN_KEY, previewGroupKeys, previewStandIn } from './preview-visitor.ts'
@@ -427,6 +428,7 @@ export * from './upgrade-holding.ts'
 export * from './upgrade-summary.ts'
 export * from './url-settings.ts'
 export {
+  changePicture,
   changeUser,
   endSignIn,
   findUser,

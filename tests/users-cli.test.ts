@@ -9,7 +9,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { randomUUID } from 'node:crypto'
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { RemotePermissions } from '@crombolo/core'
 import {
   RemoteTrustRepository,
@@ -28,6 +28,7 @@ import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { commandBeside } from './support/command.ts'
 import { createPage, type TreeSite, treeSite, writeTreeSite } from './support/content-tree.ts'
+import { contains, jpegWithExif } from './support/exif.ts'
 import { ADMIN, BACKOFFICE, ORIGIN, signInAsGroup, V1 } from './support/harness.ts'
 import {
   cli,
@@ -38,11 +39,20 @@ import {
   sessionFor,
   withSiteDb,
 } from './support/local-site.ts'
+import { png } from './support/media-commands.ts'
 
 const cleanup: Array<() => Promise<void> | void> = []
 afterEach(async () => {
   while (cleanup.length > 0) await cleanup.pop()?.()
 })
+
+/** A wide photo that says where it was taken. */
+const photoOf = async () =>
+  jpegWithExif(new Uint8Array(await new Bun.Image(await png(1200, 800)).jpeg().bytes()), {
+    make: 'SecretCamera',
+    latitude: 55.6761,
+    longitude: 12.5683,
+  })
 
 type Run = { code: number | null; out: string; err: string }
 const json = <T>(run: Run): T => {
@@ -157,6 +167,36 @@ describe('in a site folder', () => {
     expect(audited).toHaveLength(3)
     expect(audited[0]).toMatchObject({ entity_key: done.key, detail: 'crombolo users update' })
   }, 120_000)
+
+  test("update: a person's picture is kept as a plain square, and taken away (868)", async () => {
+    const photo = join(here.dir, 'photo.jpg')
+    writeFileSync(photo, await photoOf())
+    writeFileSync(join(here.dir, 'notes.txt'), 'Not a picture')
+    const update = ['users', 'update', 'wren@example.com']
+    const avatar = () =>
+      withSiteDb(here, async (db) => {
+        const users = new UserRepository(db)
+        const key = (await users.all()).find((u) => u.email === 'wren@example.com')?.key ?? ''
+        return (await users.picture(key))?.avatar ?? null
+      })
+    expect(ok(...update, '--no-picture').out).toContain('no change')
+    expect(json<User>(run([...update, '--picture', 'photo.jpg', '-o', 'json'])).changed).toEqual([
+      'picture',
+    ])
+    const src = await avatar()
+    expect(src).toMatch(/^\/media\/people\/[0-9a-f]{32}\.webp$/)
+
+    const refused = run([...update, '--name', 'Nobody', '--picture', 'notes.txt'])
+    expect(refused.code).toBe(ERROR_KINDS.usage.exitCode)
+    expect(refused.err).toContain('The picture could not be read.')
+    expect(run([...update, '--picture', 'gone.jpg']).code).toBe(ERROR_KINDS.not_found.exitCode)
+    expect(run([...update, '--picture', 'photo.jpg', '--no-picture']).code).not.toBe(0)
+    expect(await avatar()).toBe(src)
+    expect(ok('users', 'show', 'wren@example.com').out).not.toContain('Nobody')
+
+    expect(ok(...update, '--no-picture').out).toContain(': picture')
+    expect(await avatar()).toBeNull()
+  })
 
   test('remove: someone who never signed in; refused for one who has, the built-in and the last administrator', async () => {
     ok('users', 'invite', 'never@example.com', '--group', 'writer')
@@ -640,6 +680,33 @@ describe('on a hosted site, with --profile', () => {
     }
   }, 180_000)
 
+  test("a person's picture set and taken away there (868)", async () => {
+    const { site, run } = await hosted()
+    await signInAsGroup(site.h, 'writer', 'writer@example.com')
+    const photo = join(mkdtempSync(join(process.cwd(), 'output', 'users-photo-')), 'photo.jpg')
+    cleanup.push(() => rmSync(dirname(photo), { recursive: true, force: true }))
+    writeFileSync(photo, await photoOf())
+    const update = async (...args: string[]) =>
+      json<User>(await run(['users', 'update', 'writer@example.com', ...args, '-o', 'json']))
+    const found = await update('--picture', photo, '--name', 'Wren')
+    expect(found.changed).toEqual(['name', 'picture'])
+    const users = new UserRepository(site.h.server.db)
+    const src = (await users.picture(found.key))?.avatar as string
+    expect(src).toStartWith('/media/people/')
+    const kept = new Uint8Array(await (await site.h.call(src)).arrayBuffer())
+    const { width, height, format } = await new Bun.Image(kept).metadata()
+    expect([width, height, format]).toEqual([512, 512, 'webp'])
+    expect(contains(kept, 'SecretCamera')).toBe(false)
+
+    expect((await update('--no-picture')).changed).toEqual(['picture'])
+    expect((await update('--no-picture')).changed).toEqual([])
+    expect((await users.picture(found.key))?.avatar).toBeNull()
+    const entries = await site.h.server.db.query<{ action: string }>(
+      "SELECT action FROM audit_entry WHERE entity_type = 'User' AND action LIKE '%Avatar' ORDER BY id",
+    )
+    expect(entries.map((e) => e.action)).toEqual(['SetAvatar', 'RemoveAvatar'])
+  }, 60_000)
+
   test('users listed and shown, narrowed and paged, with the same fields as here (577)', async () => {
     const { site, run } = await hosted()
     await signInAsGroup(site.h, 'writer', 'writer@example.com')
@@ -838,6 +905,10 @@ describe('on a hosted site, with --profile', () => {
       [['users', 'list'], 'list its users'],
       [['users', 'new', ...person, '--password'], 'make a user'],
       [['users', 'invite', ...person], 'make a user'],
+      [
+        ['users', 'update', 'ada@example.com', '--name', 'Ada', '--no-picture'],
+        "change a person's picture",
+      ],
       [['users', 'groups', 'access', 'show', 'writer', '/Blog'], 'set what a group may do'],
       [
         ['users', 'groups', 'access', 'set', 'writer', '/Blog', '--permission', 'none'],

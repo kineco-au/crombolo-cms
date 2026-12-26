@@ -1,4 +1,6 @@
+import { PictureRefused, squarePicture } from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
+import { CliError } from '../../errors.ts'
 import { profileFlags } from '../../support/remote.ts'
 import { describeUser, UserCommand, userSummaryFields, withUsers } from '../../support/users.ts'
 
@@ -8,17 +10,31 @@ const FIELD_WORDS = {
   userName: 'username',
   groups: 'groups',
   uiLanguage: 'language',
+  picture: 'picture',
 } as const
 
-/** A user's name, e-mail, groups or language changed; what is not named is kept (story 356). */
+/** The middle of a picture as it is kept: a square, without what the file says of the photo. */
+async function squareOf(path: string): Promise<Uint8Array> {
+  const file = Bun.file(path)
+  if (!(await file.exists())) throw new CliError('not_found', `There is no file ${path}.`)
+  try {
+    return await squarePicture(await file.bytes())
+  } catch (error) {
+    if (error instanceof PictureRefused) throw new CliError('usage', error.message)
+    throw error
+  }
+}
+
+/** A user's name, e-mail, groups, language or picture changed; what is not named is kept (story 356). */
 export default class UsersUpdate extends UserCommand {
-  static override summary = "change a user's name, e-mail, groups or language"
+  static override summary = "change a user's name, e-mail, groups, language or picture"
   static override description =
-    "What is not named is kept. Only an administrator changes an administrator's account, and anyone else adds people to, or takes them out of, only the groups they own. Where a user works is their groups': `users groups update` sets where a group starts."
+    "What is not named is kept. Only an administrator changes an administrator's account, and anyone else adds people to, or takes them out of, only the groups they own. Where a user works is their groups': `users groups update` sets where a group starts. A picture is kept as the square in its middle, and one removed shows their initials."
   static override examples = [
     '<%= config.bin %> users update ada@example.com --name "Ada King"',
     '<%= config.bin %> users update ada@example.com --group editor --remove-group writer',
     '<%= config.bin %> users update ada@example.com --remove-group writer --new-owner jonas@example.com',
+    '<%= config.bin %> users update ada@example.com --picture ada.jpg',
   ]
   static override args = {
     user: Args.string({ required: true, description: 'their e-mail address, username or key' }),
@@ -36,6 +52,12 @@ export default class UsersUpdate extends UserCommand {
       summary: 'the language the back office shows them, such as en-US',
       helpValue: '<iso>',
     }),
+    picture: Flags.string({
+      summary: 'a picture of them',
+      helpValue: '<file>',
+      exclusive: ['no-picture'],
+    }),
+    'no-picture': Flags.boolean({ summary: 'take their picture away' }),
     'new-owner': Flags.string({
       summary: 'who takes the open workspaces of anyone the change takes rights from',
       helpValue: '<user>',
@@ -53,7 +75,10 @@ export default class UsersUpdate extends UserCommand {
       {
         name: 'changed',
         type: 'array',
-        items: { type: 'string', enum: ['name', 'email', 'userName', 'groups', 'uiLanguage'] },
+        items: {
+          type: 'string',
+          enum: ['name', 'email', 'userName', 'groups', 'uiLanguage', 'picture'],
+        },
         description: 'what changed; empty when it was so already',
       },
     ],
@@ -62,7 +87,10 @@ export default class UsersUpdate extends UserCommand {
 
   async run() {
     const { args, flags } = await this.parse(UsersUpdate)
+    const square = flags.picture === undefined ? null : await squareOf(flags.picture)
+    const pictured = square !== null || flags['no-picture']
     return withUsers(flags, async (site) => {
+      if (pictured) site.mayPicture()
       const user = await site.find(args.user)
       const done = await site.change(
         user.key,
@@ -75,13 +103,15 @@ export default class UsersUpdate extends UserCommand {
         },
         flags['new-owner'],
       )
-      this.noted(site, done.user.key, done.changed.length > 0)
+      const changed: Array<keyof typeof FIELD_WORDS> = [...done.changed]
+      if (pictured && (await site.picture(user.key, square))) changed.push('picture')
+      this.noted(site, done.user.key, changed.length > 0)
       this.say(
-        done.changed.length > 0
-          ? `  saved    ${describeUser(done.user)}: ${done.changed.map((f) => FIELD_WORDS[f]).join(', ')}`
+        changed.length > 0
+          ? `  saved    ${describeUser(done.user)}: ${changed.map((f) => FIELD_WORDS[f]).join(', ')}`
           : `  ${describeUser(done.user)}: no change`,
       )
-      return { ...done.user, changed: done.changed }
+      return { ...done.user, changed }
     })
   }
 }

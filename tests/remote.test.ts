@@ -312,6 +312,8 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'users-list',
         // Story 166: users made, groups on a page, and API clients.
         'users-new',
+        // Story 868: a person's picture set and removed.
+        'users-picture',
         'user-groups-access',
         'api-clients',
         // Story 359: background jobs, listed and a failed one run again.

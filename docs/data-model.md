@@ -447,6 +447,30 @@ existing Umbraco databases, **use argon2id** (Bun has `Bun.password`), and keep
 the `password_config` JSON marker column so the algorithm is recorded per row and
 can be rotated. Table shape is unchanged.
 
+### A person's picture
+
+Migration 175 (story 868) adds to `user_account`, beside the `avatar` Umbraco has:
+
+| Column | What it holds |
+| --- | --- |
+| `avatar` | the picture shown: `/media/people/<32 hex digits>.webp`, a new address each time; null for initials |
+| `own_picture` | the person, or someone for them, set or removed it, so a sign-in service's doesn't replace it |
+| `service_picture`, `service_picture_from`, `service_picture_hash` | the picture a sign-in service gave, which service, and the hash of what it sent, so the same one isn't kept again |
+| `picture_left` | files replaced and not deleted yet, as a JSON list |
+
+What is chosen is made into a square of at most 512 pixels (`squarePicture`), turned as the photo says it is,
+with nothing else of the file: no place, camera or date. The photo is not kept. A change compares
+what was there as it writes, so two at once can't lose a file, and puts an instruction in the
+cluster's inbox for every server to tell its open back offices.
+
+**Pictures from before** are prepared by the site as it runs, not by the migration, which only adds
+columns: it reads and writes files, may be slow, and must not hold up a start. Each server's
+background jobs go through them at start and every hour, one person at a time, so it can stop
+anywhere and go on later, and it finds one set by a server still on the release before. Until its
+turn a picture is made plain as it is served. One that can't be read is left where it is, shown to nobody, and
+named in the log once. `avatar` differing from `service_picture` counts as the person's own, which
+is how a change made by an older server is known.
+
 ## Dialect strategy
 
 Both dialects are implemented from day one behind one seam. The differences that

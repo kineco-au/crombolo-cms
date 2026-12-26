@@ -22,7 +22,7 @@ point at `docs/stories/`.
 - **Your profile is a page (870).** It has an address, `/crombolo/section/profile`, and opens for everyone who signs in, whatever
   their groups. It holds what the panel at the side held: your picture and language, the theme, your password, two-factor sign-in,
   what is signed in as you, comment e-mails, command-line tokens and your history. Your picture at the top right now opens a menu:
-  *Your profile*, *View as* for an administrator, and *Sign out*. Leaving with a new picture or language not saved asks first. Boxes
+  *Your profile*, *View as* for an administrator, and *Sign out*. Leaving with a language not saved asks first. Boxes
   and actions that extensions added to the panel are on the page, with nothing to change. For someone who manages users, *Edit*
   opened their own page under Users; that is now reached from Settings, Users. No migration. `docs/backoffice-hosting.md`,
   "Your profile".
@@ -110,6 +110,26 @@ point at `docs/stories/`.
   publish`, `unpublish`, `unschedule` and `bring-back`. `crombolo content rollback --culture <language> --publish` publishes that
   language alone for them. A workspace holding a Library item or media changed in a language they do not work in is published by
   someone who does.
+
+- **A person's picture is shown where they are named (868).** Releases, workspaces, approvals, the Inbox, comments, the History
+  tab, the Overview, translations and the audit log show each person's picture beside their name, or their initials on a colour that
+  is always theirs. A new picture is seen everywhere at once. Choosing one on *Your profile* shows it in a circle, to drag and
+  zoom, with the keyboard too, and it is kept as you save it there. What is kept is a square, without the place, camera and date a
+  photo carries. Someone who signs in with a service, such as Google or Microsoft Entra, has the picture it has of them until
+  they set or remove theirs, and can go back to it. `crombolo users update <user> --picture <file>` and `--no-picture` do it for someone
+  else, here and with `--profile`. The History tab's versions are titled by what was done, with when and who under it. Migration
+  175 adds columns to `user_account`. `docs/backoffice-hosting.md`, "People's pictures"; `docs/operations.md`, "Pictures from a
+  sign-in service".
+
+  *Upgrading:* the file of a person's picture is now a 404 to anyone not signed in to the back office. A site whose pages show
+  one to visitors, an author's portrait say, should use a media item. Copies a CDN already has stay until they expire or are purged, and a
+  bucket that anyone can read still gives a file to someone who knows its address, which can't be guessed. While an older server
+  runs beside this one, it still serves them to anyone.
+  Pictures already there are made into plain squares as the site runs, and lose their place and camera details; nothing waits for it. One that
+  can't be read is not shown, and the log names whose it is: they choose another. A TIFF is no longer taken.
+  With `entra()`, back-office sign-in now also asks for `User.Read`, to read people's pictures. Where your tenant wants an
+  administrator's approval for it, give it before upgrading, or set `pictures: false` on the provider. An older live site says it
+  needs a newer crombolo for `--picture`. For people who host Crombolo: the remote protocol has `users-picture`.
 
 ## v0.115.0 — 2026-12-26
 

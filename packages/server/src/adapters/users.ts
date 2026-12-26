@@ -796,15 +796,19 @@ function buildUserPorts(
       return mayChangeSignIn(principal, user)
     },
 
-    async setAvatar(principal, key, temporaryFileId) {
+    async setAvatar(principal, key, picture) {
       const user = await users.byKey(key)
       if (!user) return 'UserNotFound'
       if (!(await mayActOn(principal, [user]))) return 'Forbidden'
-      const upload = await options.mediaFiles.readTemporary(temporaryFileId)
-      if (!upload) return 'AvatarFileNotFound'
-      await options.mediaFiles.deleteTemporary(temporaryFileId)
+      let bytes = picture
+      if (typeof bytes === 'string') {
+        const upload = await options.mediaFiles.readTemporary(bytes)
+        if (!upload) return 'AvatarFileNotFound'
+        await options.mediaFiles.deleteTemporary(bytes)
+        bytes = upload.bytes
+      }
       try {
-        return (await pictures.set(user.key, upload.bytes)) ? 'Success' : 'UserNotFound'
+        return (await pictures.set(user.key, bytes)) ? 'Success' : 'UserNotFound'
       } catch (error) {
         if (error instanceof PictureRefused) return 'InvalidAvatar'
         throw error

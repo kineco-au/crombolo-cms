@@ -1358,9 +1358,31 @@ the side is not used. The client is unchanged; the plugin does it:
   first card, both registered as they were for the panel.
 - **The picture at the top right** (`Crombolo.HeaderApp.Profile`, `plugin/profile-menu.js`) opens
   the menu: *Your profile*, *View as* for an administrator, and *Sign out*.
-- **The picture and the language wait for Save,** and leaving before it asks first. The theme and
+- **The language waits for Save,** and leaving before it asks first. The picture, the theme and
   whether comments are e-mailed take effect as they are chosen.
 - **Name and e-mail** are read there, and changed in Settings, Users.
+
+### People's pictures
+
+One element, `crombolo-person` (`plugin/person.js`, story 868), draws a person wherever a list, card or
+comment names one: their picture, or initials on one of six soft colours picked by the name
+(`person-model.js`), with the name in words beside it. The icon is hidden from a screen reader.
+`personOf`, `personWhen` and `personIcon` draw it, 24 pixels in a list and 32 in comments, history
+and activity; what is put inside follows the name. Someone with no key, or no account here, has initials.
+The client's own Users screens keep its avatar.
+
+- **Asked for together.** `people-pictures.js` gathers everyone named in the same moment into one
+  `GET crombolo/api/people-pictures?ids=` (a hundred at most), which gives each a 96-pixel picture
+  as a `data:` address, and keeps them until they change.
+- **Seen at once.** A change is broadcast as `Crombolo:People` `PictureChanged` with the person's
+  key, from whichever server made it. The menu at the top right, which is always there, listens.
+- **Choosing one** (`picture-dialog.js`, `picture-fit.js`) is done in the browser: dragged, or moved with the arrow
+  keys, and zoomed with its slider or `+` and `-`. Only the square is sent, by the client's own upload.
+- **The file** under `/media/people/` is read only with a back-office session or token, crops
+  and all, `private, no-cache`; to anyone else it is a 404 that no cache keeps. It is served by this
+  site whatever `media.publicUrl` says, and the remote protocol's media routes don't name it.
+- **`GET crombolo/api/my-picture`** says which picture is the reader's and whether a sign-in
+  service has one; `POST …/my-picture/service` goes back to that.
 
 ### Viewing as a group
 

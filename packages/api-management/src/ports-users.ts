@@ -211,7 +211,8 @@ export interface UserPort {
   mayChangeSignIn?(principal: Principal, key: string): Promise<boolean>
   /** A generated password, which the backoffice shows once. */
   resetPassword(principal: Principal, key: string): Promise<Result<string>>
-  setAvatar(principal: Principal, key: string, temporaryFileId: string): Promise<UserStatus>
+  /** `picture`: a temporary file's id, or the picture itself. */
+  setAvatar(principal: Principal, key: string, picture: string | Uint8Array): Promise<UserStatus>
   removeAvatar(principal: Principal, key: string): Promise<UserStatus>
   calculateStartNodes(
     principal: Principal,
