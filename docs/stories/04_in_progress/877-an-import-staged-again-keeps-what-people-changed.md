@@ -46,15 +46,38 @@ As `834`, `843` and `837` do it:
 
 ## Acceptance criteria
 
-- [ ] An import into a workspace someone has opened updates it when asked to keep edits, and what they changed there is kept.
-- [ ] Unasked, an import does what it does today.
-- [ ] What the last import brought and this one doesn't goes back to Main's, unless someone edited it, and the answer lists it.
-- [ ] Updating a workspace someone has opened leaves it unsent, and the answer says so. A new or replaced one is sent as today.
-- [ ] A conflict refuses it whole, listing each, and the workspace is as it was.
-- [ ] One waiting for approval, approved, scheduled or somebody else's is refused, saying which.
-- [ ] The answer says whether it updated, replaced or opened a workspace, and what was kept, in words and with `-o json`.
-- [ ] `--dry-run` says the same and writes nothing.
-- [ ] With `--delete-file`, a file changed in the workspace is kept and listed.
-- [ ] `crombolo site import` and `site apply` have it, here and with `--profile`, and so does the operation; each run by a test.
-- [ ] A site too old for it is told so before anything is sent.
-- [ ] `docs/content-transfer.md` and `docs/remote-protocol.md` say so, with tests on SQLite and Postgres and release notes.
+- [x] An import into a workspace someone has opened updates it when asked to keep edits, and what they changed there is kept.
+- [x] Unasked, an import does what it does today.
+- [x] What the last import brought and this one doesn't goes back to Main's, unless someone edited it, and the answer lists it.
+- [x] Updating a workspace someone has opened leaves it unsent, and the answer says so. A new or replaced one is sent as today.
+- [x] A conflict refuses it whole, listing each, and the workspace is as it was.
+- [x] One waiting for approval, approved, scheduled or somebody else's is refused, saying which.
+- [x] The answer says whether it updated, replaced or opened a workspace, and what was kept, in words and with `-o json`.
+- [x] `--dry-run` says the same and writes nothing.
+- [x] With `--delete-file`, a file changed in the workspace is kept and listed.
+- [x] `crombolo site import` and `site apply` have it, here and with `--profile`, and so does the operation; each run by a test.
+- [x] A site too old for it is told so before anything is sent.
+- [x] `docs/content-transfer.md` and `docs/remote-protocol.md` say so, with tests on SQLite and Postgres and release notes.
+
+## Implementation
+
+- **What an import staged** is kept with its workspace in `change_source_staged` as `staged`: what it changed, field by field, with
+  what it began from left out. A source's staging keeps the whole bundle and is measured again from its last publish; an import has
+  no such base, and measuring the last one again from a Main that changed since took Main's changes for people's edits. Once
+  published only `{}` is kept, as before. No migration.
+- **The comparison** is `staging-again.ts`, as for a source (`834`). The workspace is found by its name or key, whatever the file's id.
+- **Main changed between two imports:** what the import brings gets Main as it is now for its base (`measuredFromMain`), as a new
+  import's has, so it stands over Main's and shows as a change to it. What someone edited keeps the base it had, so Main's change to
+  the same thing is asked about.
+- **It always goes into a workspace,** covered or not, as `--delete-file` does, and not with `--skip-workflows`.
+- **Two imports nobody asked to keep edits,** in one workspace, are remembered together, so opening it later loses nothing.
+- **What could not be staged** is not remembered as staged, or the next import would take it for something people deleted.
+- **`--delete-file`** weighs only what people changed in the workspace. A deletion the last import staged is made again when named
+  again, and goes back to Main's when it is not.
+- **In code** `keepEdits` is given to `contentImport` and `contentCheck`, not to `importStager`, as `deleteFiles` is: they decide whether
+  an import is staged at all. The remote's capability is `import-keeps-edits`.
+- **A dry run** with it is not blocked by findings a staged import never stops for.
+- **Gaps:** `crombolo site import` has no `--dry-run`, as before: `site apply --dry-run` of the same file says it. A list of blocks is one
+  field. A member group renamed between two imports isn't renamed in what is remembered, as for a source (`834`), so a page whose
+  access names it may be listed as edited.
+- Tests: `tests/import-again.test.ts` and `tests/import-again-cli.test.ts`, on SQLite and Postgres.
