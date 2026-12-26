@@ -25,12 +25,14 @@ import {
 } from '@crombolo/core'
 import {
   ACCESS_PREFIX,
+  type AffectedItems,
   type Arrival,
   appliedWith,
   type ChangeApproval,
   ChangeRepository,
   ChangeSourceRepository,
   type ContentKind,
+  countAffected,
   type Db,
   DbDate,
   DictionaryRepository,
@@ -46,6 +48,7 @@ import {
   mediaTypesHere,
   type Named,
   NamesThere,
+  NodeRepository,
   type NodeRow,
   nameIn,
   nameTakenWords,
@@ -109,6 +112,12 @@ import {
   itemsCarried,
 } from './extension-versions.ts'
 import { GROUPS_NEED_ADMINISTRATOR, mayChangeGroups } from './group-files.ts'
+import {
+  type DeletesFrom,
+  type FilesDeleted,
+  type FileToDelete,
+  weighDeletes,
+} from './import-deletes.ts'
 import { logger } from './logging.ts'
 import type { MediaFileStore } from './media-files.ts'
 import { groupLackingAt, groupsNotLookedUp, openPageSaid } from './members-remote.ts'
@@ -231,8 +240,10 @@ export type SiteStageOutcome =
       refused?: boolean
       /** Story 834: the pages and files edited in the workspace, which kept those edits. */
       kept?: KeptEdit[]
+      /** Story 837: what became of the files an import named to be deleted. */
+      deletes?: FilesDeleted
     }
-  | { ok: false; status: number; code: string; title: string; detail?: string }
+  | { ok: false; status: number; code: string; title: string; detail?: string; items?: string[] }
 
 /** Story 834: a page or a file whose edits in a workspace stayed as its source was staged again. */
 export interface KeptEdit {
@@ -632,6 +643,8 @@ export interface ChangeTransferOptions {
         /** Story 493: brings the list of the site's files to the disk before it is read. */
         reconcile?(): Promise<boolean>
         /** Story 458: the files a workspace's merge finds in conflict, with each one's base. */
+        throughLink?(key: string): boolean
+        startUpCode?(): Map<string, string>
         plan?(workspaceId: number): Promise<{
           conflicts: ReadonlyArray<{ path: string; definition: boolean; base: string | null }>
           /** Story 544: what the merge finds, settings a locked site would see replaced among them. */
@@ -3564,6 +3577,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         leave?: ReadonlySet<string>
         /** Fields the import's answers keep as this site has them, by page: `alias` or `alias@culture`. */
         keep?: ReadonlyMap<string, ReadonlySet<string>>
+        /** Story 837: the files it deletes. */
+        deleteFiles?: readonly FileToDelete[]
       }
       /** Story 710: the bundle's content as an import opened it, read rather than its sealed set. */
       opened?: StagedContent
@@ -3836,6 +3851,20 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       return { ...rest, published: was.length > 0, ...(was.length > 0 ? { live: was } : {}) }
     }
 
+    // Story 837: the files an import names go with it, each weighed against the site as it is.
+    const naming = input.asImport?.deleteFiles ?? []
+    const weighed =
+      naming.length > 0
+        ? await weighDeletes(naming, await deletesFrom(after, input.into))
+        : undefined
+    if (weighed?.refused)
+      return {
+        ...refused(409, 'files-not-deleted', 'These files cannot be deleted'),
+        items: weighed.refused,
+      }
+    const deleting: ReadonlyMap<string, string> = weighed?.files ?? new Map()
+    for (const [key, text] of deleting) base.files[key] = text
+
     // The change: what differs between the base and the bundle.
     const difference = (after: SiteSnapshot, prune: boolean) => {
       const files: ChangeBundleFile[] = []
@@ -3843,7 +3872,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         const before = base.files[key] ?? null
         const now = after.files[key] ?? null
         if (before === now) continue
-        if (now === null && !prune) continue
+        if (now === null && !prune && !deleting.has(key)) continue
         files.push({
           path: key,
           kind: key.startsWith('schema/') ? 'definition' : 'file',
@@ -3971,6 +4000,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       leftOut,
       memberTypes: [...memberTypes].sort(),
       workflows: [...workflows].sort(),
+      ...(weighed
+        ? { deletes: { deleted: weighed.deleted, kept: weighed.kept, gone: weighed.gone } }
+        : {}),
     }
     const memberTypesNote: ChangeConflict[] = [
       ...(memberTypes.size > 0
@@ -4107,6 +4139,84 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       ...(notes.length > 0 ? { notes } : {}),
       ...(keeping ? { opened: outcome.workspace !== undefined, kept: [] } : {}),
       ...told,
+    }
+  }
+
+  /** Story 837: the site as an import deletes files from it, with the workspace it goes into. */
+  async function deletesFrom(after: SiteSnapshot, into: string): Promise<DeletesFrom> {
+    const schema = options.schema()
+    const workspace = /^[0-9a-f-]{36}$/i.test(into)
+      ? await new WorkspaceRepository(db).byKey(into)
+      : undefined
+    const store = new WorkspaceFileRepository(db)
+    const changes = new ChangeRepository(db)
+    return {
+      main: (await schema?.copiedNow?.()) ?? new Map(),
+      ...(workspace
+        ? {
+            workspace: {
+              files: await store.files(workspace.id),
+              changes: new Map((await store.changes(workspace.id)).map((c) => [c.path, c])),
+            },
+          }
+        : {}),
+      brings: new Map(Object.entries(after.files)),
+      siteCode: schema?.startUpCode?.() ?? new Map(),
+      reaches: async (path) => ((await schema?.textNow?.(path)) ?? null) !== null,
+      throughLink: (path) => schema?.throughLink?.(path) ?? false,
+      async asImported(path, text) {
+        const [last] = await changes.touching({ file: path })
+        const run = last && (await changes.byId(last.id))
+        if (!run) return false
+        const left = (await changes.itemsOf(run.id)).find((item) => item.path === path)
+        if (left?.after !== text) return false
+        if (run.kind === 'bundle' || run.kind === 'replace') return true
+        // Published from a workspace nobody opened, it is as the import staged it.
+        const from =
+          run.kind === 'merge' && run.workspaceKey
+            ? await new WorkspaceRepository(db).byKey(run.workspaceKey)
+            : undefined
+        return from?.stagedAsCame === true
+      },
+      async drawing(types) {
+        const counts = await countAffected(
+          db,
+          types.map((type) => ({ what: 'template' as const, type })),
+          workspace?.id,
+        )
+        const brought = Object.entries(after.pages).filter(([, page]) =>
+          types.includes(page.contentTypeAlias),
+        )
+        const here = new Set(
+          (
+            await new NodeRepository(db, workspace ? { workspace: workspace.id } : {}).byKeys(
+              brought.map(([key]) => key),
+            )
+          )
+            .filter(
+              (node) => (node.workspaceId ?? null) === null || node.workspaceId === workspace?.id,
+            )
+            .map((node) => normaliseUuid(node.key)),
+        )
+        return new Map(
+          types.map((type, at) => {
+            const n: AffectedItems = counts[at] ?? {
+              pages: 0,
+              livePages: 0,
+              media: 0,
+              members: 0,
+              libraryItems: 0,
+              liveLibraryItems: 0,
+            }
+            for (const [key, page] of brought) {
+              if (page.contentTypeAlias !== type || here.has(key)) continue
+              if (page.kind === 'document') n.pages++
+              else if (page.kind === 'element') n.libraryItems++
+            }
+            return [type, n]
+          }),
+        )
+      },
     }
   }
 

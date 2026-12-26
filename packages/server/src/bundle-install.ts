@@ -129,8 +129,10 @@ import {
   recordExtensionItems,
   typePathsOf,
 } from './extension-root.ts'
+import type { FilesDeleted, FileToDelete } from './import-deletes.ts'
 import {
   type ImportStageOutcome,
+  ImportStagingRefused,
   type ImportToStage,
   NOT_COVERED,
   type StagedImport,
@@ -426,6 +428,17 @@ export interface TransferInput extends SectionOptions {
   replace?: ReplaceMode
   /** The bundle as the caller read it: its files are read again only if they are not the same. */
   read?: ResolvedBundle
+  /**
+   * Story 837: files under `components/` it deletes, each with what was last sent of it. The
+   * import is then staged into a workspace, whatever covers it.
+   */
+  deleteFiles?: readonly FileToDelete[]
+  /**
+   * Story 695: stages the import whole into a workspace and sends it, when it carries what a
+   * workflow covers, deletes files, or Main takes changes only from a workspace. Without it such
+   * an import is refused.
+   */
+  stage?: (staged: ImportToStage) => Promise<ImportStageOutcome>
 }
 
 /** Why a bundle's code, migrations or templates are refused where installs are off (story 336). */
@@ -566,6 +579,8 @@ export interface ContentCheckResult {
   publishRefusals: { key: string; reason: string }[]
   /** Story 669: the pages a workflow covers here, left out unless the workflows are skipped. */
   covered: CoveredPage[]
+  /** Story 837: what would become of the files it named to be deleted. */
+  deletes?: FilesDeleted
   /** The decisions this check ran with — the bundle's saved ones under the caller's. */
   decisions: { all: Resolution | null; byNode: Record<string, NodeResolutions> }
   problems: string[]
@@ -754,6 +769,8 @@ export async function recordWorkflowsSkipped(
   }).catch(() => {})
 }
 
+const DELETES_NEED_WORKSPACE = 'Files are deleted only by an import into a workspace.'
+
 /** Read-only: what installing a bundle here would do. Its findings go to the Changes dashboard. */
 export async function checkBundleContent(
   db: Db,
@@ -775,6 +792,23 @@ export async function checkBundleContent(
     carried: whole,
   })
   const covered = [...found.carried, ...found.kept, ...found.files]
+  let deletes: FilesDeleted | undefined
+  if (input.deleteFiles?.length) {
+    if (!input.stage) throw new ImportStagingRefused(DELETES_NEED_WORKSPACE, 400)
+    const would = await input.stage({
+      payloadDir: bundle.payloadDir,
+      opened: { set: bundle.set, openBlob: bundle.openBlob, loaded: bundle.loaded },
+      name: bundle.package.packageName ?? bundle.set.manifest.id,
+      bundleId: bundle.set.manifest.id,
+      replace: Boolean(input.replace),
+      publish: input.publish ?? false,
+      under: prepared.under?.key ?? null,
+      ...leftByAnswers(prepared.options),
+      deleteFiles: input.deleteFiles,
+      check: true,
+    })
+    if (would && would !== NOT_COVERED) deletes = would.deletes
+  }
   const set = bundle.set
   const carried = whole
   const check = await checkBundle(db, set, prepared.options)
@@ -845,6 +879,7 @@ export async function checkBundleContent(
     media: { replaced: media.replaced, refused: media.refused },
     publishRefusals: refusals,
     covered,
+    ...(deletes ? { deletes } : {}),
     decisions: {
       all: prepared.options.resolveAll ?? null,
       byNode: { ...(prepared.options.resolutions ?? {}) },
@@ -873,11 +908,6 @@ export interface ContentImportInput extends TransferInput {
   skipWorkflows?: boolean
   /** Story 695: a site's first content, written whole: nothing is in Main for a workflow to keep. */
   firstContent?: boolean
-  /**
-   * Story 695: stages the import whole into a workspace and sends it, when it carries what a
-   * workflow covers or Main takes changes only from a workspace. Without it such an import is refused.
-   */
-  stage?: (staged: ImportToStage) => Promise<ImportStageOutcome>
   publish?: boolean
   label?: string
   /** Postgres: the caller has taken a backup itself. */
@@ -913,6 +943,8 @@ export interface ContentImportResult {
   staged?: StagedImport | null
   /** Story 695: what a workflow covers in it, as the check names it. */
   covered?: CoveredPage[]
+  /** Story 837: what became of the files it named to be deleted. */
+  deletes?: FilesDeleted
   /** Story 669: the covered pages written to Main without approval, as asked. */
   withoutApproval?: CoveredPage[]
   /** What the file's site data did here, when it carried any (story 189). */
@@ -1113,13 +1145,18 @@ async function installBundleContentAs(
   const coveredAll = [...covered.carried, ...covered.kept, ...covered.files]
   const workspaceOnly = config.mainWorkspaceOnly === true && input.firstContent !== true
   const skipping = input.firstContent === true || (input.skipWorkflows === true && !workspaceOnly)
-  if (!skipping && (coveredAll.length > 0 || workspaceOnly)) {
+  const deleteFiles = input.deleteFiles ?? []
+  if (deleteFiles.length > 0 && (skipping || input.skipWorkflows))
+    throw new ImportStagingRefused(DELETES_NEED_WORKSPACE, 400)
+  if (!skipping && (coveredAll.length > 0 || workspaceOnly || deleteFiles.length > 0)) {
     if (!input.stage)
       return {
         ...refuse([
-          workspaceOnly
-            ? 'Main takes changes only from a workspace: make this change in one.'
-            : `a workflow covers what this import brings: ${coveredAll.map((page) => `"${page.name}" (${page.workflow})`).join(', ')}`,
+          deleteFiles.length > 0
+            ? DELETES_NEED_WORKSPACE
+            : workspaceOnly
+              ? 'Main takes changes only from a workspace: make this change in one.'
+              : `a workflow covers what this import brings: ${coveredAll.map((page) => `"${page.name}" (${page.workflow})`).join(', ')}`,
         ]),
         covered: coveredAll,
         provenance,
@@ -1133,9 +1170,16 @@ async function installBundleContentAs(
       publish: effective.publish ?? false,
       under: prepared.under?.key ?? null,
       ...leftByAnswers(prepared.options),
+      ...(deleteFiles.length > 0 ? { deleteFiles } : {}),
     })
     if (staged !== NOT_COVERED)
-      return { ...refuse([]), staged: staged ?? null, covered: coveredAll, provenance }
+      return {
+        ...refuse([]),
+        staged: staged?.workspace ? staged : null,
+        ...(staged?.deletes ? { deletes: staged.deletes } : {}),
+        covered: coveredAll,
+        provenance,
+      }
   }
 
   // The coarse layer, under the fine-grained revert: in-place conversion is not

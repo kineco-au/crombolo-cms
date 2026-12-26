@@ -323,6 +323,7 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'changes-named',
         // Story 834: staged again, a source keeps the edits made in its workspace.
         'staging-keeps-edits',
+        'import-deletes-files',
         'workspace-links',
         // Story 241: installed bundles, managed as Settings → Bundles does.
         'bundle-manage',

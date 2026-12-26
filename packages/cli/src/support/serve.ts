@@ -677,7 +677,7 @@ async function importStartupBundles(
           ...leftByAnswers(prepared.options),
         })
         if (staged !== NOT_COVERED) {
-          sayStagedAt(set.manifest.id, staged)
+          sayStagedAt(set.manifest.id, staged?.workspace ? staged : undefined)
           continue
         }
       }

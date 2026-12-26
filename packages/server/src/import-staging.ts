@@ -16,6 +16,7 @@ import { ApprovalRefused } from './approvals.ts'
 import { codeFilesOf } from './change-code.ts'
 import type { ChangeTransfer, StagedContent } from './change-transfer.ts'
 import type { CromboloConfig } from './config.ts'
+import type { FilesDeleted, FileToDelete } from './import-deletes.ts'
 import { letGo } from './let-go.ts'
 import { RequestRefused, type WorkspaceRequests } from './workspace-requests.ts'
 
@@ -46,6 +47,16 @@ export interface ImportToStage {
   editable?: boolean
   /** Story 700: where Main takes changes only from a workspace, published at once as its importer when nothing covers it. */
   toMain?: boolean
+  /** Story 837: the files it deletes. It is then staged whether or not a workflow covers it. */
+  deleteFiles?: readonly FileToDelete[]
+  /** Story 837: only what it would delete, staging nothing. */
+  check?: boolean
+}
+
+/** Story 837: nothing was left staged; what became of the files it named to be deleted. */
+export interface NothingStaged {
+  workspace: null
+  deletes: FilesDeleted
 }
 
 /**
@@ -71,6 +82,8 @@ export interface StagedImport {
   notStaged: string[]
   /** Story 793: what arrives not live, and what is left as it is here. */
   notes?: string[]
+  /** Story 837: what became of the files it named to be deleted. */
+  deletes?: FilesDeleted
 }
 
 /**
@@ -80,7 +93,7 @@ export interface StagedImport {
 export const NOT_COVERED = 'not-covered' as const
 
 /** What staging an import came to: staged, not covered after all, or nothing to change. */
-export type ImportStageOutcome = StagedImport | typeof NOT_COVERED | undefined
+export type ImportStageOutcome = StagedImport | NothingStaged | typeof NOT_COVERED | undefined
 
 /** A refusal: nothing was staged. */
 export class ImportStagingRefused extends Error {
@@ -181,6 +194,12 @@ export function createImportStaging(options: ImportStagingOptions) {
         'Workspaces are not turned on for this site, so this import cannot be sent for approval.',
         409,
       )
+    const deleteFiles = input.deleteFiles ?? []
+    if (deleteFiles.length > 0 && input.replace)
+      throw new ImportStagingRefused(
+        'A replace deletes everything its file lacks: name no files to delete with it.',
+        400,
+      )
     // Story 658: into a named workspace only where it is yours and still staged.
     let into = importWorkspaceName(input.name)
     let existing = false
@@ -220,7 +239,9 @@ export function createImportStaging(options: ImportStagingOptions) {
           under: input.under ?? null,
           leave: input.leave,
           keep: input.keep,
+          deleteFiles,
         },
+        check: input.check === true,
       },
       principal,
       (change) =>
@@ -228,28 +249,38 @@ export function createImportStaging(options: ImportStagingOptions) {
     )
     if (!staged.ok)
       throw new ImportStagingRefused(
-        staged.detail ? `${staged.title}. ${staged.detail}` : staged.title,
+        staged.detail
+          ? `${staged.title}. ${staged.detail}`
+          : staged.items
+            ? `${staged.title}.`
+            : staged.title,
         staged.status,
+        staged.items,
       )
     letGo(staged.pages.length)
     const notStaged = [...staged.leftOut]
-    const said = staged.notes?.length ? { notes: staged.notes.map((n) => n.says) } : {}
-    if (staged.conflicts.length > 0 && !staged.workspace)
+    const said = {
+      ...(staged.notes?.length ? { notes: staged.notes.map((n) => n.says) } : {}),
+      ...(staged.deletes ? { deletes: staged.deletes } : {}),
+    }
+    const nothing = staged.deletes ? { workspace: null, deletes: staged.deletes } : undefined
+    if (staged.conflicts.length > 0 && !staged.workspace && (!input.check || staged.refused))
       throw new ImportStagingRefused(
         'It cannot be staged here.',
         409,
         staged.conflicts.map((c) => c.says),
       )
-    if (!staged.workspace) return undefined
+    if (!staged.workspace) return nothing
     let workspace = (await workspaces.byId(staged.workspace.id)) ?? staged.workspace
     if (staged.pages.length === 0 && staged.files.length === 0 && !existing) {
       await workspaces.discard(workspace.id, principal.id, { quiet: true })
-      return undefined
+      return nothing
     }
     const requests = options.requests()
     if (
       !options.config.mainWorkspaceOnly &&
       !existing &&
+      deleteFiles.length === 0 &&
       requests &&
       (await requests.coverage(workspace)).workflows.length === 0
     ) {

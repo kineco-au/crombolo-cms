@@ -748,6 +748,8 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
         'changes-named',
         // Story 834: a site staged again with `keep-edits` keeps what its workspace was edited to.
         'staging-keeps-edits',
+        // Story 837: a bundle applied here deletes the files named with it.
+        'import-deletes-files',
         // Story 730: a workspace's change updates the one it is linked to.
         ...(options.linked?.() && options.atLeast('content') ? ['workspace-links'] : []),
       ]

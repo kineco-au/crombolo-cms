@@ -106,6 +106,7 @@ import {
 } from './form-entries-routes.ts'
 import { GROUPS_NEED_ADMINISTRATOR, mayChangeGroups } from './group-files.ts'
 import type { HoldingCopy } from './holding-page.ts'
+import { filesToDelete } from './import-deletes.ts'
 import {
   type ImportAsked,
   type ImportStageOutcome,
@@ -1243,6 +1244,7 @@ export function createRemote(options: RemoteOptions): Remote {
       editable: raw.editable === true,
       toMain: raw.toMain === true,
       mergeBefore: raw.merge !== undefined,
+      deleteFiles: raw.deleteFiles === undefined ? [] : filesToDelete(raw.deleteFiles),
       label: typeof raw.label === 'string' ? raw.label.slice(0, 200) : undefined,
       resolutions,
       resolveAll,
@@ -1289,6 +1291,9 @@ export function createRemote(options: RemoteOptions): Remote {
         title:
           '`merge` is now `toMain`, so nothing was written: upgrade the crombolo sending this to 0.111 or later',
       })
+    const { deleteFiles } = asked
+    if (typeof deleteFiles === 'string')
+      return problem(400, { code: 'files-to-delete', title: deleteFiles })
     if (asked.publish) {
       const covered = await workflowCovers(
         principal,
@@ -1328,7 +1333,7 @@ export function createRemote(options: RemoteOptions): Remote {
         read = readBundle(dir, config.siteDir)
         carried = read.carried
         letGo(read.set.nodes.length)
-        structural = carriesSections(carried)
+        structural = carriesSections(carried) || deleteFiles.length > 0
         // A bundle's value migrations are code too (story 300), and so are its templates (336).
         code = [
           ...codeChanges(planCode(config, carried)),
@@ -1370,18 +1375,19 @@ export function createRemote(options: RemoteOptions): Remote {
         })
       // Code that would change this site's files (story 241): installed here, and
       // only by someone a group has given InstallCode, administrators included.
-      if (code.length > 0 && !config.runtimeInstalls)
+      const changing = code.length + deleteFiles.length
+      if (changing > 0 && !config.runtimeInstalls)
         return problem(409, {
           code: 'installs-elsewhere',
           title: 'This site does not install code while it runs',
           detail: 'Installing code while the site runs is turned off on this site.',
         })
-      if (code.length > 0 && !may(principal, RemotePermissions.InstallCode))
+      if (changing > 0 && !may(principal, RemotePermissions.InstallCode))
         return problem(403, {
           code: 'forbidden-code',
           title: 'You may not install code on this site',
-          detail: `The bundle would change ${code.length} code file(s) here, which needs Crombolo.Remote.InstallCode, given by a group.`,
-          items: code.map((file) => file.path),
+          detail: `The bundle would change ${changing} code file(s) here, which needs Crombolo.Remote.InstallCode, given by a group.`,
+          items: [...code, ...deleteFiles].map((file) => file.path),
         })
       // Story 669: an administrator's choice, or a CI deploy's, each time, and audited.
       if (asked.skipWorkflows && !(principal.ci || (principal.isAdmin && !principal.viaExchange)))
@@ -1402,6 +1408,24 @@ export function createRemote(options: RemoteOptions): Remote {
         allowDowngrade: asked.allowDowngrade,
         by: principal.name,
         read,
+        deleteFiles,
+        ...(options.stager
+          ? {
+              stage: options.stager(principal, {
+                ...(asked.workspace ? { workspace: asked.workspace } : {}),
+                editable: asked.editable,
+                ...(asked.toMain ? { toMain: true } : {}),
+              }),
+            }
+          : {}),
+      }
+      const notStaged = (error: unknown) => {
+        if (!(error instanceof ImportStagingRefused)) throw error
+        return problem(error.status, {
+          code: 'not-staged',
+          title: error.message,
+          ...(error.items.length > 0 ? { items: error.items } : {}),
+        })
       }
       const report = (check: {
         counts: unknown
@@ -1418,7 +1442,12 @@ export function createRemote(options: RemoteOptions): Remote {
         outstanding: check.outstanding.length,
       })
       if (asked.dryRun) {
-        const checked = await checkBundleContent(db, config, input)
+        let checked: Awaited<ReturnType<typeof checkBundleContent>>
+        try {
+          checked = await checkBundleContent(db, config, input)
+        } catch (error) {
+          return notStaged(error)
+        }
         return Response.json({
           dryRun: true,
           structural,
@@ -1431,6 +1460,7 @@ export function createRemote(options: RemoteOptions): Remote {
           problems: checked.problems,
           mediaReplaced: checked.media.replaced,
           covered: checked.covered,
+          ...(checked.deletes ? { deletes: checked.deletes } : {}),
         })
       }
       // A backup wherever this server can take one; on Postgres that needs CROMBOLO_PG_DUMP.
@@ -1441,23 +1471,9 @@ export function createRemote(options: RemoteOptions): Remote {
           ...input,
           backupTaken: !canBackUp,
           label: asked.label ?? `bundle from ${principal.name}`,
-          ...(options.stager
-            ? {
-                stage: options.stager(principal, {
-                  ...(asked.workspace ? { workspace: asked.workspace } : {}),
-                  editable: asked.editable,
-                  ...(asked.toMain ? { toMain: true } : {}),
-                }),
-              }
-            : {}),
         })
       } catch (error) {
-        if (!(error instanceof ImportStagingRefused)) throw error
-        return problem(error.status, {
-          code: 'not-staged',
-          title: error.message,
-          ...(error.items.length > 0 ? { items: error.items } : {}),
-        })
+        return notStaged(error)
       }
       // Story 695: staged into a workspace and sent for approval; Main is unchanged.
       if (result.staged !== undefined) {
@@ -1483,6 +1499,7 @@ export function createRemote(options: RemoteOptions): Remote {
           publishedToMain: result.staged?.publishedToMain ?? null,
           notStaged: result.staged?.notStaged ?? [],
           notes: result.staged?.notes ?? [],
+          ...(result.deletes ? { deletes: result.deletes } : {}),
           covered: result.covered ?? [],
         })
       }

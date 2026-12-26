@@ -199,6 +199,7 @@ export * from './identity-provider-overrides.ts'
 export * from './identity-providers.ts'
 export * from './image-metadata.ts'
 export * from './imaging.ts'
+export type { FileKept, FilesDeleted, FileToDelete } from './import-deletes.ts'
 export {
   type ImportStageOutcome,
   ImportStagingRefused,
@@ -206,6 +207,7 @@ export {
   importNote,
   importWorkspaceName,
   NOT_COVERED,
+  type NothingStaged,
   type StagedContent,
   type StagedImport,
 } from './import-staging.ts'
