@@ -32,6 +32,7 @@ import {
   updateMedia,
 } from './media-library.ts'
 import type { RemoteContext } from './remote-context.ts'
+import { createMediaTransferAnswers, MEDIA_TRANSFER } from './remote-media-transfer.ts'
 import { any, type Gate, type Params, routeTable } from './route-table.ts'
 import { inSettingsPlace, type SettingsScope } from './settings-edits.ts'
 import { pageShown } from './undo.ts'
@@ -50,13 +51,20 @@ export interface MediaLibraryRouteOptions {
   /** A refusal when the site's remote access level takes no changes to content. */
   levelRefusal(): Response | undefined
   /** Streams a request's body to a file, refusing one past the site's upload limit. */
-  receive(request: Request, path: string): Promise<{ size: number } | undefined>
+  receive(request: Request, path: string): Promise<{ sha256: string; size: number } | undefined>
   /** Told after an item's permissions change, for the media cache here. */
   onAccessChange?(key: string): void | Promise<void>
   /** This server's name, on the cache instruction a permissions change appends. */
   nodeId?: string
   /** Asked before a route that may write runs (story 543). */
   gate?: Gate
+  /** The largest file taken, in bytes. */
+  maxUploadBytes?: number
+  /** Story 845: the workspace an import's request names, with its media, or why not. */
+  inWorkspace?(
+    request: Request,
+    principal: Principal,
+  ): Promise<{ id: number; media: MediaOperations } | Response | undefined>
   /** Story 544: where an item's permissions are read and set, Main or the workspace named. */
   settingsScope?: SettingsScope
 }
@@ -69,6 +77,7 @@ const STATUS: Record<MediaLibraryError['kind'], [number, string]> = {
   usage: [400, 'bad-request'],
   refused: [422, 'refused'],
   forbidden: [403, 'forbidden'],
+  covered: [409, 'covered'],
 }
 
 const body = async (request: Request): Promise<Record<string, unknown> | undefined> => {
@@ -337,7 +346,16 @@ export function createMediaLibraryRoutes(options: MediaLibraryRouteOptions) {
     })
   }
 
+  const transfer = createMediaTransferAnswers({ ...options, body, notAllowed })
+
   const routes = routeTable<RemoteContext>([
+    // Story 845: files in, and files out.
+    any('media-import', 'content', media(transfer.begin)),
+    any('media-import/folder', 'content', media(transfer.folder)),
+    any('media-import/owner', 'content', media(transfer.owner)),
+    any('media-import/file', 'content', media(transfer.file)),
+    any('media-files', 'content', media(transfer.listed)),
+    any('media-files/:ref', 'content', media(transfer.sent)),
     any('media-items', 'content', media(listed)),
     any('media-items/folders', 'content', media(folders)),
     any('media-items/:ref', 'content', media(item)),
@@ -374,7 +392,13 @@ export function createMediaLibraryRoutes(options: MediaLibraryRouteOptions) {
 
   return {
     /** The capabilities these routes add to discovery. */
-    capabilities: ['media-library', 'media-access', 'media-history', 'content-show'],
+    capabilities: [
+      'media-library',
+      'media-access',
+      'media-history',
+      MEDIA_TRANSFER,
+      'content-show',
+    ],
 
     /** Whether a principal may use the media routes: a person with the Media section. */
     mayMedia: (principal: Principal) => !principal.ci && hasSection(principal, 'media'),
@@ -384,7 +408,7 @@ export function createMediaLibraryRoutes(options: MediaLibraryRouteOptions) {
 
     /** Whether a request is a new file, streamed past the usual body limit. */
     isUpload: (what: string, method: string) =>
-      method === 'PUT' && /^media-items\/[^/]+\/file$/.test(what),
+      method === 'PUT' && /^(media-items\/[^/]+|media-import)\/file$/.test(what),
 
     routes,
 

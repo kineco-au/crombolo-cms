@@ -44,6 +44,7 @@ import {
   DocumentRepository,
   describeRefFailure,
   IMAGE_ALT_TEXT_ALIAS,
+  isOfType,
   LanguageRepository,
   type MediaAccessEntry,
   type MediaAccessGroup,
@@ -67,7 +68,8 @@ import { recordSettingsEdit, settingsPlace } from './settings-edits.ts'
 import { namedPath } from './undo.ts'
 import { currentWorkspace } from './workspaces.ts'
 
-export type MediaLibraryErrorKind = 'not_found' | 'usage' | 'refused' | 'forbidden'
+/** `covered`: Main takes it from a workspace alone, or a workflow covers media there. */
+export type MediaLibraryErrorKind = 'not_found' | 'usage' | 'refused' | 'forbidden' | 'covered'
 
 /** Why a media item could not be read or changed, in words for a person. */
 export class MediaLibraryError extends Error {
@@ -99,11 +101,11 @@ export function parseFocalPoint(value: string): FocalPoint | undefined {
   return left >= 0 && left <= 1 && top >= 0 && top <= 1 ? { left, top } : undefined
 }
 
-const principalOf = (actor: Actor): Principal | undefined =>
+export const mediaPrincipal = (actor: Actor): Principal | undefined =>
   actor.kind === 'user' ? (actor.principal as Principal) : undefined
 
 /** A media node's ancestors' keys then its own, root first. */
-export async function mediaChain(db: Db, path: string): Promise<string[]> {
+export async function mediaChain(db: Db, path: string, workspace?: number): Promise<string[]> {
   const ids = path
     .split(',')
     .map(Number)
@@ -111,24 +113,38 @@ export async function mediaChain(db: Db, path: string): Promise<string[]> {
   const byId = new Map((await new NodeRepository(db).byIds(ids)).map((row) => [row.id, row]))
   return ids.flatMap((id) => {
     const row = byId.get(id)
-    return row && row.objectType === ObjectTypes.Media ? [row.key] : []
+    return row && isOfType(row, ObjectTypes.Media, workspace) ? [row.key] : []
   })
 }
 
 /** Whether a person may see a media node: the Media section, within their start nodes. */
-export async function maySeeMedia(db: Db, principal: Principal, node: NodeRow): Promise<boolean> {
+export async function maySeeMedia(
+  db: Db,
+  principal: Principal,
+  node: NodeRow,
+  workspace?: number,
+): Promise<boolean> {
   return (
     hasSection(principal, 'media') &&
-    hasPathAccess(principal.startNodes.media, await mediaChain(db, node.path), node.trashed)
+    hasPathAccess(
+      principal.startNodes.media,
+      await mediaChain(db, node.path, workspace),
+      node.trashed,
+    )
   )
 }
 
-/** The media item or folder a path or key names, which the actor may see. */
-export async function mediaNode(db: Db, actor: Actor, ref: string): Promise<NodeRow> {
-  const resolved = await resolveNodeRef(db, [ObjectTypes.Media], ref)
+/** The media item or folder a path or key names, in Main or a workspace, which the actor may see. */
+export async function mediaNode(
+  db: Db,
+  actor: Actor,
+  ref: string,
+  workspace?: number,
+): Promise<NodeRow> {
+  const resolved = await resolveNodeRef(db, [ObjectTypes.Media], ref, workspace)
   if (!resolved.ok) throw new MediaLibraryError('not_found', describeRefFailure(ref, resolved))
   const node = resolved.node
-  if (node.objectType !== ObjectTypes.Media)
+  if (!isOfType(node, ObjectTypes.Media, workspace))
     throw new MediaLibraryError('not_found', `"${ref}" is not a media item.`)
   if (node.trashed)
     throw new MediaLibraryError(
@@ -136,8 +152,8 @@ export async function mediaNode(db: Db, actor: Actor, ref: string): Promise<Node
       `"${ref}" is in the recycle bin.`,
       '`crombolo recycle-bin restore` brings it back.',
     )
-  const principal = principalOf(actor)
-  if (principal && !(await maySeeMedia(db, principal, node)))
+  const principal = mediaPrincipal(actor)
+  if (principal && !(await maySeeMedia(db, principal, node, workspace)))
     throw new MediaLibraryError('forbidden', `You may not see "${ref}".`)
   return node
 }
@@ -250,7 +266,7 @@ async function pageOf(
   const { skip, take } = mediaPaging(query.skip, query.take)
   const folder = query.under ? await mediaNode(db, actor, query.under) : undefined
   const culture = await mediaLanguage(db, query.culture)
-  const principal = principalOf(actor)
+  const principal = mediaPrincipal(actor)
   const start = principal?.startNodes.media
   let startIds: number[] | undefined
   if (start && !start.root) {
@@ -539,7 +555,7 @@ export interface MediaUpdated {
 }
 
 /** The editor each property of a media type uses, by alias. */
-async function editorsOf(db: Db, typeKey: string): Promise<Map<string, string>> {
+export async function editorsOf(db: Db, typeKey: string): Promise<Map<string, string>> {
   const properties = (await new ContentTypeRepository(db, { kind: 'media' }).byKey(typeKey))
     ?.properties
   const dataTypes = new DataTypeRepository(db)
@@ -1131,7 +1147,7 @@ const accessRefused = async (
   node: NodeRow,
   change: boolean,
 ) => {
-  const principal = principalOf(actor)
+  const principal = mediaPrincipal(actor)
   const refused = principal && (await mediaAccessRefusal(context.db, principal, node, change))
   if (refused === 'section')
     throw new MediaLibraryError('forbidden', 'Media permissions need the Media section.')
@@ -1224,7 +1240,7 @@ export async function setMediaAccess(
       rule: request.rule as RuleBody | null,
       item: request.item as { readPolicy: MediaPolicy; writePolicy: MediaPolicy },
     },
-    principalOf(actor)?.id,
+    mediaPrincipal(actor)?.id,
   )
   if (refused) throw new MediaLibraryError('refused', refused)
   return accessView(context, node)

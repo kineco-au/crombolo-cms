@@ -253,6 +253,8 @@ export interface RemoteOptions {
     /** Story 683: a workspace's own, for a request its header names. */
     documentsIn?: (workspace: Workspace) => DocumentOperations
     media: MediaOperations
+    /** Story 845: a workspace's own, for an import its header names. */
+    mediaIn?: (workspace: Workspace) => MediaOperations
     /** Story 592: a Library item's history rolled back as a page's is. */
     elements?: ElementOperations
     approvals?: Approvals
@@ -663,14 +665,13 @@ export function createRemote(options: RemoteOptions): Remote {
     minPassphrase: MIN_PASSPHRASE,
   })
 
-  /** Story 683: the workspace a page's request names, its own operations, or why not. */
-  const pageWorkspace = async (
+  /** The workspace a request names, or why it can't be used. */
+  const namedWorkspace = async (
     request: Request,
     principal: Principal,
-  ): Promise<DocumentOperations | Response | undefined> => {
+  ): Promise<Workspace | Response | undefined> => {
     const named = workspaceHeaderOf(request)
-    const documentsIn = options.operations?.documentsIn
-    if (!named || !documentsIn) return undefined
+    if (!named) return undefined
     if (!workspacesOn(config))
       return problem(400, {
         code: 'not-enabled',
@@ -687,7 +688,24 @@ export function createRemote(options: RemoteOptions): Remote {
       return problem(409, { code: 'conflict', title: sentReadOnly(found) })
     if (request.method !== 'GET' && found.stagedReadOnly)
       return problem(409, { code: 'conflict', title: STAGED_WHOLE })
-    return documentsIn(found)
+    return found
+  }
+
+  /** Story 683: the operations of the workspace a page's request names, or why not. */
+  const pageWorkspace = async (
+    request: Request,
+    principal: Principal,
+  ): Promise<DocumentOperations | Response | undefined> => {
+    const documentsIn = options.operations?.documentsIn
+    const found = documentsIn && (await namedWorkspace(request, principal))
+    return !found || found instanceof Response ? found : documentsIn(found)
+  }
+
+  /** Story 845: the same, for an import. */
+  const mediaWorkspace = async (request: Request, principal: Principal) => {
+    const mediaIn = options.operations?.mediaIn
+    const found = mediaIn && (await namedWorkspace(request, principal))
+    return !found || found instanceof Response ? found : { id: found.id, media: mediaIn(found) }
   }
 
   const memberRoutes = createMemberRoutes({
@@ -744,6 +762,8 @@ export function createRemote(options: RemoteOptions): Remote {
         levelRefusal: () =>
           atLeast('content') ? undefined : notAtLevel('content', 'changes to media'),
         receive: (request, path) => receive(request, path),
+        maxUploadBytes: settings.maxUploadBytes,
+        inWorkspace: mediaWorkspace,
         onAccessChange: options.onMediaAccessChange,
         settingsScope: options.settingsScope,
         nodeId: config.nodeId,

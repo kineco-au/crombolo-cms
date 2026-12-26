@@ -309,6 +309,8 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'media-library',
         'media-access',
         'media-history',
+        // Story 845: files imported into the media library, and exported from it.
+        'media-transfer',
         'content-show',
         // Story 546: what this site has published, for a working copy that names it its live site.
         'published-items',
