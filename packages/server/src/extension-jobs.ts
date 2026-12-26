@@ -26,6 +26,9 @@ const log = logger('extension-jobs')
 /** The remote's capability: it lists the jobs a host carries out, and gives up on one. */
 export const EXTENSION_JOBS = 'extension-jobs'
 
+/** The remote's capability: it says which version of an extension it would install (story 871). */
+export const EXTENSION_OFFER = 'extension-offer'
+
 /** The event a signed-in back office hears when a job moves. */
 export const EXTENSION_JOBS_EVENT = {
   eventSource: 'Crombolo:ExtensionJobs',

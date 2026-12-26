@@ -1,10 +1,15 @@
-import type { ExtensionJobView, InstalledBundles, UpgradeChanges } from '@crombolo/server'
+import type {
+  BundleAdmin,
+  ExtensionJobView,
+  InstalledBundles,
+  UpgradeChanges,
+} from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
 import { hostedOrHere, profileArg } from '../../profiles/choose.ts'
 import { acceptFlag } from '../../support/accept.ts'
-import { cliActor, remoteBundles, withLocalBundles } from '../../support/bundles.ts'
+import { cliActor, newerLine, remoteBundles, withLocalBundles } from '../../support/bundles.ts'
 import { followExtensionJob, waitFlag } from '../../support/extension-jobs.ts'
 import { confirm } from '../../support/prompt.ts'
 import { profileFlags } from '../../support/remote.ts'
@@ -31,7 +36,7 @@ export default class ExtensionUpgrade extends BaseCommand {
   static override flags = {
     accept: acceptFlag,
     version: Flags.string({
-      summary: 'the version to install; the latest otherwise',
+      summary: 'the version to install; the newest the site can run otherwise',
       helpValue: '<v>',
     }),
     yes: Flags.boolean({ summary: 'go ahead without being asked' }),
@@ -68,18 +73,26 @@ export default class ExtensionUpgrade extends BaseCommand {
     const { args, flags } = await this.parse(ExtensionUpgrade)
     const site = hostedOrHere(flags)
     const remote = site ? await remoteBundles(site) : undefined
-    const read = async (): Promise<{ item?: Listed; changes?: UpgradeChanges }> => {
+    const read = async (): Promise<{
+      item?: Listed
+      changes?: UpgradeChanges
+      offer?: Awaited<ReturnType<BundleAdmin['inspect']>>
+    }> => {
       const items = remote
         ? (await remote.installed()).items
         : await withLocalBundles(async (admin) => (await admin.installed()).items)
       const item = items.find((i) => i.packageName === args.name || i.id === args.name)
-      if (!item) return {}
+      if (!item || flags.version === item.version) return { item }
+      const offer = remote
+        ? await remote.offer(item.packageName, flags.version)
+        : await withLocalBundles((admin) => admin.inspect(item.packageName, flags.version))
+      if (offer && !offer.ok) throw new CliError('refused', offer.message)
       const changes = remote
         ? await remote.upgradePreview(item.packageName)
         : await withLocalBundles((admin) => admin.upgradePreview(item.packageName))
-      return { item, ...(changes ? { changes } : {}) }
+      return { item, ...(offer ? { offer } : {}), ...(changes ? { changes } : {}) }
     }
-    const { item, changes } = await read()
+    const { item, changes, offer } = await read()
     if (!item)
       throw new CliError(
         'not_found',
@@ -90,9 +103,30 @@ export default class ExtensionUpgrade extends BaseCommand {
       )
     if (flags.version && flags.version === item.version)
       throw new CliError('usage', `${item.packageName}@${item.version} is the version installed.`)
+    const newer = offer?.ok ? offer.newer : undefined
+    // The version named here is the one installed; a site too old to say chooses its own.
+    const version = offer?.ok ? offer.version : flags.version
+    // One asked for may be older than the one installed; one chosen never is.
+    if (
+      offer?.ok &&
+      (offer.version === item.version ||
+        (!flags.version && Bun.semver.order(offer.version, item.version) < 0))
+    ) {
+      this.changedNothing = true
+      this.say(`  ${item.packageName}@${item.version} is the version installed.`)
+      if (newer) this.say(newerLine(newer))
+      return {
+        name: item.packageName,
+        version: item.version,
+        replaces: 0,
+        restartPending: false,
+        remote: site?.name ?? null,
+      }
+    }
     this.say(
-      `  upgrades ${item.packageName} from ${item.version}${flags.version ? ` to ${flags.version}` : ''}${site ? ` on ${site.name}` : ''}`,
+      `  upgrades ${item.packageName} from ${item.version}${version ? ` to ${version}` : ''}${site ? ` on ${site.name}` : ''}`,
     )
+    if (newer) this.say(newerLine(newer))
     const lines = changes?.lines ?? []
     const replacing =
       (changes?.pages.length ?? 0) + (changes?.types.length ?? 0) + (changes?.fields.length ?? 0)
@@ -104,7 +138,7 @@ export default class ExtensionUpgrade extends BaseCommand {
       })
     const request = {
       name: item.packageName,
-      version: flags.version,
+      version,
       grant: grantOf(item),
       applyContent: true,
     }
@@ -136,7 +170,7 @@ export default class ExtensionUpgrade extends BaseCommand {
       this.say(`  Not live until \`crombolo restart${site ? profileArg(site) : ''}\`.`)
     return {
       name: item.packageName,
-      version: job?.version ?? outcome.dependency?.version ?? flags.version ?? null,
+      version: job?.version ?? outcome.dependency?.version ?? version ?? null,
       replaces: replacing,
       restartPending: outcome.restartPending === true,
       remote: site?.name ?? null,

@@ -99,7 +99,7 @@ import { CONTENT_INSPECT, type DeveloperTools } from './developer-tools.ts'
 import type { EmailPort } from './email.ts'
 import { entryFormsOf } from './entry-forms.ts'
 import { hostOf } from './extension-handler.ts'
-import { EXTENSION_JOBS } from './extension-jobs.ts'
+import { EXTENSION_JOBS, EXTENSION_OFFER } from './extension-jobs.ts'
 import { entryAccess } from './form-entries-api.ts'
 import { FORM_ENTRIES_HELD, FORM_ENTRIES_WORDED } from './form-entries-remote.ts'
 import {
@@ -501,7 +501,9 @@ export function createRemote(options: RemoteOptions): Remote {
       ...(workspaceRoutes?.capabilities() ?? []),
       ...(changeRoutes?.capabilities() ?? []),
       ...(settings.approvals ? ['approvals'] : []),
-      ...(options.bundles && atLeast('read') ? ['bundle-manage', EXTENSION_JOBS] : []),
+      ...(options.bundles && atLeast('read')
+        ? ['bundle-manage', EXTENSION_JOBS, EXTENSION_OFFER]
+        : []),
       ...(options.restart && atLeast('all') ? ['restart'] : []),
     ],
     environments: [environment()],
@@ -1751,7 +1753,9 @@ export function createRemote(options: RemoteOptions): Remote {
     // Story 824: held to the same rights as the install or the removal it ends.
     const giving = /^jobs\/(.+)\/give-up$/.exec(what)
     const givesUp = giving !== null && request.method === 'POST'
-    if (!installing && !removing && !givesUp) return new Response(null, { status: 405 })
+    const offering = what === 'offer' && request.method === 'GET'
+    if (!installing && !removing && !givesUp && !offering)
+      return new Response(null, { status: 405 })
     if (!mayChange(principal) || !may(principal, RemotePermissions.ApplyTypes))
       return problem(403, {
         code: 'forbidden-structure',
@@ -1785,6 +1789,15 @@ export function createRemote(options: RemoteOptions): Remote {
           config.installsElsewhere?.message ??
           "Add the bundle to the site's package.json and deploy it, so every server has it.",
       })
+    if (offering) {
+      const { searchParams } = new URL(request.url)
+      return Response.json(
+        await bundles.inspect(
+          searchParams.get('name') ?? '',
+          searchParams.get('version') ?? undefined,
+        ),
+      )
+    }
     if (removing) {
       const name = decodeURIComponent(what.slice('installed/'.length))
       const outcome = await bundles.uninstall(actor, name, {
@@ -2500,6 +2513,8 @@ export function createRemote(options: RemoteOptions): Remote {
     any('installed/*rest', 'allowed', ({ request, principal }, { rest }) =>
       manageBundles(request, principal, rest ? `installed/${rest}` : 'installed'),
     ),
+    // Story 871: the version an install would take, to be named when it is asked for.
+    read('extension-offer', ({ request, principal }) => manageBundles(request, principal, 'offer')),
     // 543: gives up on a job, installing and removing nothing
     any('extension-jobs/*rest', 'allowed', ({ request, principal }, { rest }) =>
       manageBundles(request, principal, rest ? `jobs/${rest}` : 'jobs'),

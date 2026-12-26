@@ -27,12 +27,15 @@ setDefaultTimeout(60_000)
 
 const NAME = '@acme/crm'
 const ID = 'crm'
+const [major, minor] = VERSION.split('.').map(Number) as [number, number]
+const NEXT = `${major}.${minor + 1}.0`
+const LATER = `>=${NEXT}`
 
-const manifest = (version: string, permissions: Record<string, string>) => ({
+const manifest = (version: string, permissions: Record<string, string>, needs = `^${VERSION}`) => ({
   name: NAME,
   version,
   exports: './src/server/index.js',
-  peerDependencies: { '@crombolo/crombolo': `^${VERSION}` },
+  peerDependencies: { '@crombolo/crombolo': needs },
   peerDependenciesMeta: { '@crombolo/crombolo': { optional: true } },
   crombolo: {
     bundleType: 'extension',
@@ -69,6 +72,8 @@ function installed(site: LocalSite, version = '1.0.0') {
 
 /** Versions a stub registry serves, by version. */
 const published = new Map<string, { json: object; tarball: Uint8Array<ArrayBuffer> }>()
+/** Runs once, after the extension has been read: someone publishing just then. */
+let afterRead: (() => void) | undefined
 const registry = Bun.serve({
   port: 0,
   fetch(request) {
@@ -81,7 +86,7 @@ const registry = Bun.serve({
     if (decodeURIComponent(url.pathname.slice(1)) !== NAME)
       return new Response('Not Found', { status: 404 })
     const latest = [...published.keys()].sort(Bun.semver.order).at(-1) as string
-    return Response.json({
+    const answer = Response.json({
       name: NAME,
       'dist-tags': { latest },
       versions: Object.fromEntries(
@@ -97,15 +102,18 @@ const registry = Bun.serve({
         ]),
       ),
     })
+    afterRead?.()
+    afterRead = undefined
+    return answer
   },
 })
 const REGISTRY = `http://localhost:${registry.port}`
 afterAll(() => registry.stop(true))
 
-function publish(version: string, permissions: Record<string, string>) {
+function publish(version: string, permissions: Record<string, string>, needs?: string) {
   const dir = mkdtempSync(join(process.cwd(), 'output', 'extension-cli-pack-'))
   try {
-    const json = manifest(version, permissions)
+    const json = manifest(version, permissions, needs)
     writePackage(dir, json)
     published.set(version, { json, tarball: packDirectory(dir) })
   } finally {
@@ -364,6 +372,30 @@ describe('extension uninstall', () => {
   }, 60_000)
 })
 
+describe('extension install', () => {
+  test('takes the newest this CMS can run, the one it read, and says what needs a later one', async () => {
+    published.clear()
+    publish('1.0.0', ASKS)
+    publish('2.0.0', { ...ASKS, 'members.read': 'Matches contacts to members' }, LATER)
+    const grant = ['--grant', 'content.read']
+    const would = await runAsync('extension', 'install', NAME, ...grant, '--dry-run')
+    expect(would.code, would.err).toBe(0)
+    expect(would.out).toContain(`would install ${NAME}@1.0.0`)
+    expect(would.out).toContain(`2.0.0 needs Crombolo ${NEXT} or later.`)
+    expect(readRecord(here.dir)[ID]).toBeUndefined()
+
+    afterRead = () => publish('1.1.0', ASKS)
+    const done = await runAsync('extension', 'install', NAME, ...grant, '-o', 'json')
+    expect(done.code, done.err).toBe(0)
+    expect(JSON.parse(done.out)).toMatchObject({ version: '1.0.0' })
+    expect(readRecord(here.dir)[ID]?.version).toBe('1.0.0')
+
+    const exact = await runAsync('extension', 'install', `${NAME}@2.0.0`, ...grant)
+    expect(exact.code).toBe(ERROR_KINDS.refused.exitCode)
+    expect(exact.err).toContain(`2.0.0 needs Crombolo ${NEXT} or later, and this site runs`)
+  }, 120_000)
+})
+
 describe('extension upgrade', () => {
   test('installs the newer version, keeping what the installed one was granted', async () => {
     published.clear()
@@ -401,11 +433,43 @@ describe('extension upgrade', () => {
     expect(readRecord(here.dir)[ID]?.version).toBe('1.0.0')
   }, 120_000)
 
-  test('asks first, and off a terminal upgrades nothing without --yes', () => {
+  test('goes to the newest this CMS can run, and to no other published meanwhile', async () => {
+    published.clear()
     installed(here)
-    const asked = run('extension', 'upgrade', NAME)
+    ok('extension', 'grant', NAME, '--grant', 'content.read')
+    publish('1.1.0', ASKS)
+    publish('3.0.0', { ...ASKS, 'members.read': 'Matches contacts to members' }, LATER)
+    afterRead = () => publish('1.2.0', ASKS)
+    const upgraded = await runAsync('extension', 'upgrade', NAME, '--yes')
+    expect(upgraded.code, upgraded.err).toBe(0)
+    expect(upgraded.out).toContain(`upgrades ${NAME} from 1.0.0 to 1.1.0`)
+    expect(upgraded.out).toContain(`3.0.0 needs Crombolo ${NEXT} or later.`)
+    expect(readRecord(here.dir)[ID]?.version).toBe('1.1.0')
+  }, 120_000)
+
+  test('with nothing newer that this CMS can run, changes nothing and says what needs a later one', async () => {
+    published.clear()
+    installed(here, '1.5.0')
+    publish('1.0.0', ASKS)
+    publish('2.0.0', ASKS, LATER)
+    for (const version of ['1.0.0', '1.5.0']) {
+      publish(version, ASKS)
+      const same = await runAsync('extension', 'upgrade', NAME)
+      expect(same.code, same.err).toBe(0)
+      expect(same.out).toContain(`${NAME}@1.5.0 is the version installed.`)
+      expect(same.out).toContain(`2.0.0 needs Crombolo ${NEXT} or later.`)
+    }
+    expect(readRecord(here.dir)[ID]?.version).toBe('1.5.0')
+    expect(existsSync(join(here.dir, 'extensions', ID, 'bun.lock'))).toBe(false)
+  }, 120_000)
+
+  test('asks first, and off a terminal upgrades nothing without --yes', async () => {
+    published.clear()
+    installed(here)
+    publish('1.1.0', ASKS)
+    const asked = await runAsync('extension', 'upgrade', NAME)
     expect(asked.code).toBe(ERROR_KINDS.confirmation_required.exitCode)
-    expect(asked.out).toContain(`upgrades ${NAME} from 1.0.0`)
+    expect(asked.out).toContain(`upgrades ${NAME} from 1.0.0 to 1.1.0`)
     expect(asked.err).toContain('--yes')
   }, 60_000)
 

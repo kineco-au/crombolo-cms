@@ -7,7 +7,12 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ExtensionJobRepository } from '@crombolo/data'
-import { bootstrapDatabase, type ExtensionJobView, REMOTE_API_PATH } from '@crombolo/server'
+import {
+  bootstrapDatabase,
+  type ExtensionJobView,
+  REMOTE_API_PATH,
+  VERSION,
+} from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { commandBeside } from './support/command.ts'
 import { type FakeHost, fakeHost } from './support/extension-host.ts'
@@ -15,10 +20,13 @@ import { BACKOFFICE, giveAdminsInstallCode, signedInServer } from './support/har
 import { hostConfig, hostSite, movesFiles, registryStub, shopPackage } from './support/host-site.ts'
 import { cli, localSite, withSiteDb } from './support/local-site.ts'
 
+const [major, minor] = VERSION.split('.').map(Number) as [number, number]
+const NEXT = `${major}.${minor + 1}.0`
 const registry = registryStub()
 beforeAll(() => {
   registry.publish(shopPackage({ version: '1.0.0' }))
   registry.publish(shopPackage({ version: '2.0.0' }))
+  registry.publish(shopPackage({ version: '3.0.0', needs: `>=${NEXT}` }))
 })
 afterAll(() => registry.stop())
 
@@ -28,7 +36,7 @@ afterEach(async () => {
 })
 
 /** A folder with a profile for an address, and the commands run in it. */
-function commandsFor(url: string, token: string) {
+function commandsFor(url: string, token: string, npm = registry.url) {
   const dir = mkdtempSync(join(process.cwd(), 'output', 'host-cli-'))
   cleanup.push(() => rmSync(dir, { recursive: true, force: true }))
   writeFileSync(join(dir, 'profiles'), `[prod]\nurl = "${url}"\n`)
@@ -39,12 +47,12 @@ function commandsFor(url: string, token: string) {
         ...process.env,
         CROMBOLO_PROFILES_FILE: join(dir, 'profiles'),
         CROMBOLO_TOKEN: token,
-        CROMBOLO_NPM_REGISTRY: registry.url,
+        CROMBOLO_NPM_REGISTRY: npm,
       },
     })
 }
 
-async function hosted(host: FakeHost) {
+async function hosted(host: FakeHost, npm?: string) {
   const dir = hostSite()
   movesFiles(host, registry.url, dir)
   const h = await signedInServer({
@@ -84,7 +92,7 @@ async function hosted(host: FakeHost) {
   const made = (await (
     await h.post(`${BACKOFFICE}/crombolo/api/cli-tokens`, { name: 'host' })
   ).json()) as { token: string }
-  return { h, away, run: commandsFor(`http://localhost:${listening.port}`, made.token) }
+  return { h, away, run: commandsFor(`http://localhost:${listening.port}`, made.token, npm) }
 }
 
 const GRANT = ['--grant', 'content.read']
@@ -106,7 +114,13 @@ describe('on a hosted site, with --profile', () => {
 
     const upgraded = await run('upgrade', '@acme/shop', '--yes')
     expect(upgraded.code, upgraded.err).toBe(0)
+    // Story 871: the newest that site can run, which the site itself says.
+    expect(upgraded.out).toContain('upgrades @acme/shop from 1.0.0 to 2.0.0 on prod')
+    expect(upgraded.out).toContain(`3.0.0 needs Crombolo ${NEXT} or later.`)
     expect(upgraded.out).toContain('Shop 2.0.0 is upgraded.')
+    const again = await run('upgrade', '@acme/shop')
+    expect(again.code, again.err).toBe(0)
+    expect(again.out).toContain('@acme/shop@2.0.0 is the version installed.')
     expect(host.told()).toEqual(['install', 'upgrade', 'restart'])
 
     host.stands = () => ({ state: 'failed', reasons: ['Server 2 is not reachable.'] })
@@ -163,10 +177,31 @@ describe('on a hosted site, with --profile', () => {
     expect((await run('give-up', 'shop')).code).toBe(ERROR_KINDS.not_found.exitCode)
   }, 180_000)
 
+  test('takes the version that site can run, though this machine reads another registry', async () => {
+    const host = fakeHost()
+    const { run } = await hosted(host, 'http://127.0.0.1:9')
+    const would = await run('install', '@acme/shop', ...GRANT, '--dry-run')
+    expect(would.code, would.err).toBe(0)
+    expect(would.out).toContain('would install @acme/shop@2.0.0 on prod')
+    expect(host.asked).toEqual([])
+    const done = await run('install', '@acme/shop', ...GRANT, '-o', 'json')
+    expect(done.code, done.err).toBe(0)
+    expect(JSON.parse(done.out)).toMatchObject({ version: '2.0.0', remote: 'prod' })
+    const none = await run('install', '@acme/shop@3.0.0', ...GRANT)
+    expect(none.code).toBe(ERROR_KINDS.refused.exitCode)
+    expect(none.err).toContain(`3.0.0 needs Crombolo ${NEXT} or later, and this site runs`)
+    expect(host.told()).toEqual(['install'])
+  }, 180_000)
+
   test('a site from before says it needs a newer crombolo', async () => {
+    const sent: unknown[] = []
+    const took = (body: unknown): Response => {
+      sent.push(body)
+      return Response.json({ ok: true, message: 'Installed @acme/shop@1.0.0.' })
+    }
     const older: ReturnType<typeof Bun.serve> = Bun.serve({
       port: 0,
-      fetch: (request): Response =>
+      fetch: async (request): Promise<Response> =>
         new URL(request.url).pathname === '/.well-known/crombolo-remote'
           ? Response.json({
               protocol: 'crombolo-remote',
@@ -178,7 +213,7 @@ describe('on a hosted site, with --profile', () => {
               environments: [{ id: 'production', name: 'production', protected: false }],
             })
           : request.method === 'POST'
-            ? Response.json({ ok: true, message: 'Installed @acme/shop@1.0.0.' })
+            ? took(await request.json())
             : new Response('Not Found', { status: 404 }),
     })
     cleanup.push(() => older.stop(true))
@@ -192,6 +227,12 @@ describe('on a hosted site, with --profile', () => {
     const installed = await run('install', '@acme/shop@1.0.0', ...GRANT)
     expect(installed.code, installed.err).toBe(0)
     expect(installed.out).toContain('Installed @acme/shop@1.0.0.')
+    // It chooses its own version, as it always did.
+    expect((await run('install', '@acme/shop', ...GRANT)).code).toBe(0)
+    expect(sent).toEqual([
+      expect.objectContaining({ version: '1.0.0' }),
+      expect.not.objectContaining({ version: expect.anything() }),
+    ])
   }, 60_000)
 })
 

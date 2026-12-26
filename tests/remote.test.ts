@@ -351,6 +351,8 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'bundle-manage',
         // Story 824: extensions installed through the host.
         'extension-jobs',
+        // Story 871: the version of an extension it would install.
+        'extension-offer',
       ],
       environments: [{ id: 'production', name: 'production', protected: true, access: 'all' }],
     })

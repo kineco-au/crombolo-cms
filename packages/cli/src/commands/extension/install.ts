@@ -24,6 +24,7 @@ import {
   cliActor,
   confirmLevel,
   grantGaps,
+  newerLine,
   parseSpec,
   remoteBundles,
   withLocalBundles,
@@ -130,21 +131,29 @@ export default class ExtensionInstall extends BaseCommand {
     if (!flags['dry-run']) await confirmLevel((line) => this.say(line), spec.name, grant)
 
     // Read first, so a grant that does not match refuses before anything lands.
+    const remote = site && (await remoteBundles(site))
+    const offered = await remote?.offer(spec.name, spec.version)
     const inspected = spec.file
       ? undefined
-      : site
-        ? await createMarketplace({
+      : remote
+        ? (offered ??
+          // A site too old to say takes the latest, whatever it needs.
+          (await createMarketplace({
             ...registryOf(),
             extensions: NO_EXTENSIONS,
             siteDir: process.cwd(),
-          }).inspect(spec.name, spec.version)
+            cms: null,
+          }).inspect(spec.name, spec.version)))
         : await withLocalBundles((admin) => admin.inspect(spec.name, spec.version))
     if (inspected && !inspected.ok) throw new CliError('refused', inspected.message)
+    // The version that was read is the one installed, though a newer is published meanwhile.
+    const version = (remote ? offered?.ok && offered.version : inspected?.version) || spec.version
+    if (inspected?.newer) this.say(newerLine(inspected.newer))
     if (inspected?.ok && inspected.server) this.#refuseGaps(spec.name, inspected.permissions, grant)
     if (flags['dry-run']) {
       this.changedNothing = true
       this.say(
-        `  would install ${spec.name}${spec.version ? `@${spec.version}` : ''}${site ? ` on ${site.name}` : ''}`,
+        `  would install ${spec.name}${version ? `@${version}` : ''}${site ? ` on ${site.name}` : ''}`,
       )
       if (inspected?.ok) this.say(`  signed   ${describeProvenance(inspected.provenance)}`)
       if (inspected?.ok && inspected.server)
@@ -153,7 +162,7 @@ export default class ExtensionInstall extends BaseCommand {
         )
       return {
         name: spec.name,
-        version: spec.version ?? null,
+        version: version ?? null,
         restartPending: false,
         wired: false,
         remote: site?.name ?? null,
@@ -162,11 +171,10 @@ export default class ExtensionInstall extends BaseCommand {
       }
     }
 
-    if (site) {
-      const remote = await remoteBundles(site)
+    if (site && remote) {
       const outcome = await remote.install({
         name: spec.name,
-        version: spec.version,
+        version,
         grant,
         applyContent: flags['apply-content'],
         delegateTo: delegateOf(flags['delegate-to']),
@@ -178,7 +186,7 @@ export default class ExtensionInstall extends BaseCommand {
       if (outcome.restartPending) this.say(`  ${RESTART}${profileArg(remote.site)}\`.`)
       return {
         name: spec.name,
-        version: job?.version ?? outcome.dependency?.version ?? spec.version ?? null,
+        version: job?.version ?? outcome.dependency?.version ?? version ?? null,
         restartPending: outcome.restartPending === true,
         wired: false,
         remote: remote.name,
@@ -190,7 +198,7 @@ export default class ExtensionInstall extends BaseCommand {
     return withLocalBundles(async (admin, _siteDir) => {
       const outcome = await admin.install(cliActor(), {
         name: spec.file ?? spec.name,
-        version: spec.version,
+        version,
         file: Boolean(spec.file),
         applyContent: flags['apply-content'],
         grant,
@@ -214,7 +222,7 @@ export default class ExtensionInstall extends BaseCommand {
       if (outcome.restartPending) this.say(`  ${RESTART}\`.`)
       return {
         name,
-        version: outcome.dependency?.version ?? spec.version ?? null,
+        version: outcome.dependency?.version ?? version ?? null,
         restartPending: outcome.restartPending === true || wired,
         wired,
         remote: null,

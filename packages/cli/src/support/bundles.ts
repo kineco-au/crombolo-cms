@@ -12,6 +12,7 @@ import {
   type ExtensionJobView,
   type InstalledBundles,
   localBundleAdmin,
+  type NeedsCms,
   type ProvenanceResult,
   type UpgradeChanges,
   useSchemaStore,
@@ -51,6 +52,9 @@ export async function withLocalBundles<T>(
   }
 }
 
+/** The line for a newer version that needs a later Crombolo than the site runs (story 871). */
+export const newerLine = (newer: NeedsCms) => `  ${newer.version} needs Crombolo ${newer.needs}.`
+
 /** A hosted site's installed bundles, and the calls that change them. */
 export async function remoteBundles(remote: HostedSite) {
   const { client, discovery, environment, site } = await connectSite(remote)
@@ -62,10 +66,18 @@ export async function remoteBundles(remote: HostedSite) {
       { hint: 'It needs a newer CMS, and CROMBOLO_REMOTE_ACCESS of at least read.' },
     )
   const base = `environments/${id}/installed`
+  const offers = (discovery.capabilities ?? []).includes('extension-offer')
   return {
     name: site.name,
     site,
     installed: () => client.json<InstalledBundles>(base),
+    /** What it would install (story 871); undefined from a site too old to say. */
+    offer: async (name: string, version?: string) =>
+      offers
+        ? client.json<Awaited<ReturnType<BundleAdmin['inspect']>>>(
+            `environments/${id}/extension-offer?${new URLSearchParams({ name, ...(version ? { version } : {}) })}`,
+          )
+        : undefined,
     /** What an upgrade replaces that the site changed since install (story 459). */
     upgradePreview: (name: string) =>
       client.json<UpgradeChanges>(`${base}/${encodeURIComponent(name)}/upgrade`),
