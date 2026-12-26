@@ -1,8 +1,7 @@
-import { updateBlock } from '@crombolo/server/content-commands'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../../base.ts'
-import { askedHere } from '../../../support/asked.ts'
 import { blockArgs, blockFlags, blockSpec, blocksOf, sayBlocks } from '../../../support/blocks.ts'
+import { contentSite } from '../../../support/content-site.ts'
 import { setsOf } from '../../../support/pages.ts'
 
 /** A block's values, settings or alias changed (story 253). */
@@ -37,7 +36,8 @@ export default class ContentBlockUpdate extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(ContentBlockUpdate)
-    const updated = await updateBlock(askedHere(flags), {
+    const site = await contentSite(this, flags)
+    const updated = await site.updateBlock({
       ...blocksOf(args, flags),
       block: args.block,
       alias: flags.alias,

@@ -1,7 +1,5 @@
-import { addBlock } from '@crombolo/server/content-commands'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../../base.ts'
-import { askedHere } from '../../../support/asked.ts'
 import {
   blockArgs,
   blockFlags,
@@ -10,6 +8,7 @@ import {
   placeFlags,
   sayBlocks,
 } from '../../../support/blocks.ts'
+import { contentSite } from '../../../support/content-site.ts'
 import { setsOf } from '../../../support/pages.ts'
 
 /** A block added to a page's block list (story 253). */
@@ -52,7 +51,8 @@ export default class ContentBlockAdd extends BaseCommand {
   async run() {
     const { args, flags } = await this.parse(ContentBlockAdd)
     const { before, after, first, last } = flags
-    const added = await addBlock(askedHere(flags), {
+    const site = await contentSite(this, flags)
+    const added = await site.addBlock({
       ...blocksOf(args, flags),
       type: flags.type,
       alias: flags.alias,

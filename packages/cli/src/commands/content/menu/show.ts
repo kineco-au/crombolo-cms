@@ -1,7 +1,7 @@
-import { showMenu } from '@crombolo/server/content-commands'
 import { BaseCommand } from '../../../base.ts'
-import { askedHere } from '../../../support/asked.ts'
+import { contentSite } from '../../../support/content-site.ts'
 import { menuArgs, sayItems } from '../../../support/menus.ts'
+import { profileFlags } from '../../../support/remote.ts'
 
 const STATES: Record<string, string> = {
   Draft: 'a draft, not published',
@@ -21,6 +21,7 @@ export default class ContentMenuShow extends BaseCommand {
     '<%= config.bin %> content menu show footer -o json',
   ]
   static override args = menuArgs
+  static override flags = profileFlags
   static override access = 'site' as const
   static override section = 'library' as const
   static override spec = {
@@ -31,8 +32,9 @@ export default class ContentMenuShow extends BaseCommand {
   } as const
 
   async run() {
-    const { args } = await this.parse(ContentMenuShow)
-    const menu = await showMenu(askedHere(), { menu: args.alias })
+    const { args, flags } = await this.parse(ContentMenuShow)
+    const site = await contentSite(this, flags)
+    const menu = await site.showMenu({ menu: args.alias })
     this.say(`${menu.name}  (${menu.alias})  ${menu.path}`)
     this.say(`  ${STATES[menu.state] ?? menu.state}`)
     if (menu.items.length === 0) this.say('  It has no items yet.')

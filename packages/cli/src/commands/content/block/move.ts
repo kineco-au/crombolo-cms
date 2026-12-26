@@ -1,7 +1,5 @@
-import { moveBlock } from '@crombolo/server/content-commands'
 import { Args } from '@oclif/core'
 import { BaseCommand } from '../../../base.ts'
-import { askedHere } from '../../../support/asked.ts'
 import {
   blockArgs,
   blockFlags,
@@ -10,6 +8,7 @@ import {
   placeFlags,
   sayBlocks,
 } from '../../../support/blocks.ts'
+import { contentSite } from '../../../support/content-site.ts'
 
 /** A block put elsewhere in its list (story 253). */
 export default class ContentBlockMove extends BaseCommand {
@@ -31,7 +30,8 @@ export default class ContentBlockMove extends BaseCommand {
   async run() {
     const { args, flags } = await this.parse(ContentBlockMove)
     const { before, after, first, last } = flags
-    const moved = await moveBlock(askedHere(flags), {
+    const site = await contentSite(this, flags)
+    const moved = await site.moveBlock({
       ...blocksOf(args, flags),
       block: args.block,
       place: { before, after, first, last },

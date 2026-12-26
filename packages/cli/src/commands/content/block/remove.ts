@@ -1,8 +1,7 @@
-import { removeBlock } from '@crombolo/server/content-commands'
 import { Args } from '@oclif/core'
 import { BaseCommand } from '../../../base.ts'
-import { askedHere } from '../../../support/asked.ts'
 import { blockArgs, blockFlags, blockSpec, blocksOf, sayBlocks } from '../../../support/blocks.ts'
+import { contentSite } from '../../../support/content-site.ts'
 
 /** A block taken off a page (story 253). */
 export default class ContentBlockRemove extends BaseCommand {
@@ -19,7 +18,8 @@ export default class ContentBlockRemove extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(ContentBlockRemove)
-    const removed = await removeBlock(askedHere(flags), {
+    const site = await contentSite(this, flags)
+    const removed = await site.removeBlock({
       ...blocksOf(args, flags),
       block: args.block,
     })

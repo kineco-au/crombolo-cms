@@ -1,7 +1,7 @@
-import { newBlueprint } from '@crombolo/server/content-commands'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../../base.ts'
-import { askedHere } from '../../../support/asked.ts'
+import { contentSite } from '../../../support/content-site.ts'
+import { profileFlags } from '../../../support/remote.ts'
 
 /** A page's values saved as a blueprint (story 358), as "Create Document Blueprint" saves one. */
 export default class ContentBlueprintNew extends BaseCommand {
@@ -22,6 +22,7 @@ export default class ContentBlueprintNew extends BaseCommand {
       summary: 'the page whose values it keeps, by path or key',
       helpValue: '<page>',
     }),
+    ...profileFlags,
   }
   static override audit = {
     category: 'content',
@@ -45,7 +46,9 @@ export default class ContentBlueprintNew extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(ContentBlueprintNew)
-    const made = await newBlueprint(askedHere(), { name: args.name, from: flags.from })
+    const site = await contentSite(this, flags)
+    this.auditedElsewhere = site.hosted !== undefined
+    const made = await site.newBlueprint({ name: args.name, from: flags.from })
     this.auditKey = made.key
     this.say(`Saved "${made.from}" as the blueprint "${made.name}" (${made.type})`)
     return { ...made, changed: true }

@@ -1,7 +1,6 @@
-import { removeMenuItem } from '@crombolo/server/content-commands'
 import { Args } from '@oclif/core'
 import { BaseCommand } from '../../../base.ts'
-import { askedHere } from '../../../support/asked.ts'
+import { contentSite } from '../../../support/content-site.ts'
 import {
   andBelow,
   changedJson,
@@ -40,7 +39,8 @@ export default class ContentMenuRemove extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(ContentMenuRemove)
-    const removed = await removeMenuItem(askedHere(), {
+    const site = await contentSite(this, flags)
+    const removed = await site.removeMenuItem({
       menu: args.alias,
       item: args.item,
       publish: flags.publish,

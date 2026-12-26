@@ -1,7 +1,6 @@
-import { addMenuItem } from '@crombolo/server/content-commands'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../../base.ts'
-import { askedHere } from '../../../support/asked.ts'
+import { contentSite } from '../../../support/content-site.ts'
 import {
   changedJson,
   menuArgs,
@@ -51,7 +50,8 @@ export default class ContentMenuAdd extends BaseCommand {
   async run() {
     const { args, flags } = await this.parse(ContentMenuAdd)
     const { under, first, before, after } = flags
-    const added = await addMenuItem(askedHere(), {
+    const site = await contentSite(this, flags)
+    const added = await site.addMenuItem({
       menu: args.alias,
       link: args.link,
       label: flags.label,

@@ -3,6 +3,7 @@ import type { MenuItemChanged, MenuShownItem } from '@crombolo/server/content-co
 import { Args, Flags } from '@oclif/core'
 import { acceptFlag } from './accept.ts'
 import { draftNote } from './library.ts'
+import { profileFlags } from './remote.ts'
 import type { Io } from './site.ts'
 
 /** What was done to a menu's item, or would be. */
@@ -57,6 +58,7 @@ export const menuWriteFlags = {
     summary: 'publish the menu too, so templates and the Delivery API follow',
   }),
   'dry-run': Flags.boolean({ summary: 'say what would change, and change nothing' }),
+  ...profileFlags,
 }
 
 export const menuWriteSpec = {

@@ -1,7 +1,6 @@
-import { moveMenuItem } from '@crombolo/server/content-commands'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../../base.ts'
-import { askedHere } from '../../../support/asked.ts'
+import { contentSite } from '../../../support/content-site.ts'
 import {
   andBelow,
   changedJson,
@@ -42,7 +41,8 @@ export default class ContentMenuMove extends BaseCommand {
   async run() {
     const { args, flags } = await this.parse(ContentMenuMove)
     const { under, top, first, before, after } = flags
-    const moved = await moveMenuItem(askedHere(), {
+    const site = await contentSite(this, flags)
+    const moved = await site.moveMenuItem({
       menu: args.alias,
       item: args.item,
       place: { under, top, first, before, after },

@@ -1,8 +1,8 @@
-import { blueprintNamed, removeBlueprint } from '@crombolo/server/content-commands'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../../base.ts'
-import { askedHere } from '../../../support/asked.ts'
+import { contentSite } from '../../../support/content-site.ts'
 import { confirm } from '../../../support/prompt.ts'
+import { profileFlags } from '../../../support/remote.ts'
 
 /** A blueprint deleted (story 358), as Settings deletes one: for good, since blueprints have no recycle bin. */
 export default class ContentBlueprintRemove extends BaseCommand {
@@ -20,6 +20,7 @@ export default class ContentBlueprintRemove extends BaseCommand {
   static override flags = {
     type: Flags.string({ summary: 'the page type it is for', helpValue: '<type>' }),
     yes: Flags.boolean({ summary: "don't ask" }),
+    ...profileFlags,
   }
   static override audit = {
     category: 'content',
@@ -42,11 +43,12 @@ export default class ContentBlueprintRemove extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(ContentBlueprintRemove)
-    const asked = askedHere()
-    const { key, name } = await blueprintNamed(asked, { name: args.name, type: flags.type })
+    const site = await contentSite(this, flags)
+    this.auditedElsewhere = site.hosted !== undefined
+    const { key, name } = await site.blueprintNamed({ name: args.name, type: flags.type })
     if (!flags.yes)
       await confirm(`  Delete the blueprint "${name}", for good? [y/N]`, { bypass: '--yes' })
-    await removeBlueprint(asked, { key, named: args.name })
+    await site.removeBlueprint({ key, named: args.name })
     this.auditKey = key
     this.say(`  deleted  the blueprint "${name}"`)
     return { key, name, changed: true }

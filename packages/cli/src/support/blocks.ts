@@ -5,6 +5,7 @@ import { Args, Flags } from '@oclif/core'
 import { acceptFlag } from './accept.ts'
 import { workspaceField } from './in-workspace.ts'
 import { pageFlags, sayNamed, saySaved } from './pages.ts'
+import { profileFlags } from './remote.ts'
 import type { Io } from './site.ts'
 
 /** What was done to a page's blocks, or would be; answers what the command gives as JSON. */
@@ -57,6 +58,7 @@ export const blockFlags = {
   reason: pageFlags.reason,
   'dry-run': pageFlags['dry-run'],
   workspace: pageFlags.workspace,
+  ...profileFlags,
 }
 
 export const blockArgs = {

@@ -1,7 +1,7 @@
-import { listBlueprints } from '@crombolo/server/content-commands'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../../base.ts'
-import { askedHere } from '../../../support/asked.ts'
+import { contentSite } from '../../../support/content-site.ts'
+import { profileFlags } from '../../../support/remote.ts'
 
 /** The site's blueprints (story 358), as the Settings tree lists them. */
 export default class ContentBlueprintList extends BaseCommand {
@@ -14,6 +14,7 @@ export default class ContentBlueprintList extends BaseCommand {
   ]
   static override flags = {
     type: Flags.string({ summary: "only this page type's", helpValue: '<type>' }),
+    ...profileFlags,
   }
   static override access = 'site' as const
   static override section = ['site', 'settings'] as const
@@ -40,7 +41,8 @@ export default class ContentBlueprintList extends BaseCommand {
 
   async run() {
     const { flags } = await this.parse(ContentBlueprintList)
-    const { items } = await listBlueprints(askedHere(), { type: flags.type })
+    const site = await contentSite(this, flags)
+    const { items } = await site.listBlueprints({ type: flags.type })
     if (items.length === 0)
       this.say(flags.type ? `"${flags.type}" has no blueprints.` : 'The site has no blueprints.')
     for (const item of items)
