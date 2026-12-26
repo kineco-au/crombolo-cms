@@ -1,12 +1,7 @@
-import { mayAt } from '@crombolo/content'
-import { DocumentPermissions } from '@crombolo/core'
+import { newBlueprint } from '@crombolo/server/content-commands'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../../base.ts'
-import { CliError } from '../../../errors.ts'
-import { signedInPerson } from '../../../support/acting.ts'
-import { chainOf, withBlueprints } from '../../../support/blueprints.ts'
-import { findPage } from '../../../support/pages.ts'
-import { OPERATOR } from '../../../support/people.ts'
+import { askedHere } from '../../../support/asked.ts'
 
 /** A page's values saved as a blueprint (story 358), as "Create Document Blueprint" saves one. */
 export default class ContentBlueprintNew extends BaseCommand {
@@ -50,35 +45,9 @@ export default class ContentBlueprintNew extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(ContentBlueprintNew)
-    const name = args.name.trim()
-    if (!name) throw new CliError('usage', 'Give the blueprint a name.')
-    return withBlueprints(async ({ site, port }) => {
-      const page = await findPage(site, flags.from)
-      const person = signedInPerson()
-      if (person) {
-        const { chain, trashed } = await chainOf(site, page.doc.key)
-        if (!mayAt(person, [DocumentPermissions.Create], chain, trashed))
-          throw new CliError('refused', 'You may not make a blueprint from this page.')
-      }
-      const taken = (await port.forContentType(page.type.key, { skip: 0, take: 100_000 })).items
-      if (taken.some((b) => b.name === name))
-        throw new CliError(
-          'refused',
-          `Nothing was made: "${page.type.name}" already has a blueprint called "${name}".`,
-          {
-            hint: `\`crombolo content blueprint remove "${name}" --type ${page.type.alias}\` frees the name.`,
-          },
-        )
-      const key = crypto.randomUUID()
-      const made = await port.fromDocument(
-        page.doc.key,
-        { key, name, parentKey: null },
-        person ?? OPERATOR,
-      )
-      if (!made.ok) throw new CliError('refused', `Nothing was made: ${made.reason}`)
-      this.auditKey = made.key
-      this.say(`Saved "${page.path}" as the blueprint "${name}" (${page.type.alias})`)
-      return { key: made.key, name, type: page.type.alias, from: page.path, changed: true }
-    })
+    const made = await newBlueprint(askedHere(), { name: args.name, from: flags.from })
+    this.auditKey = made.key
+    this.say(`Saved "${made.from}" as the blueprint "${made.name}" (${made.type})`)
+    return { ...made, changed: true }
   }
 }

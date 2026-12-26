@@ -1,8 +1,7 @@
-import { normaliseUuid } from '@crombolo/core'
+import { listBlueprints } from '@crombolo/server/content-commands'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../../base.ts'
-import { CliError } from '../../../errors.ts'
-import { allBlueprints, withBlueprints } from '../../../support/blueprints.ts'
+import { askedHere } from '../../../support/asked.ts'
 
 /** The site's blueprints (story 358), as the Settings tree lists them. */
 export default class ContentBlueprintList extends BaseCommand {
@@ -41,38 +40,11 @@ export default class ContentBlueprintList extends BaseCommand {
 
   async run() {
     const { flags } = await this.parse(ContentBlueprintList)
-    return withBlueprints(async ({ site, port }) => {
-      let wanted: Set<string> | undefined
-      if (flags.type !== undefined) {
-        const type = await site.lookup.typeOf('document', flags.type)
-        if (!type || type.isElement)
-          throw new CliError('not_found', `The site has no page type called "${flags.type}".`, {
-            hint: '`crombolo types list --kind content` lists them.',
-          })
-        const of = await port.forContentType(type.key, { skip: 0, take: 100_000 })
-        wanted = new Set(of.items.map((b) => normaliseUuid(b.key)))
-      }
-      const aliases = new Map<string, string>()
-      const items = []
-      for (const b of await allBlueprints(port)) {
-        if (wanted && !wanted.has(b.key)) continue
-        if (!aliases.has(b.contentTypeKey))
-          aliases.set(
-            b.contentTypeKey,
-            (await site.lookup.typeByKey('document', b.contentTypeKey))?.alias ?? '',
-          )
-        items.push({
-          key: b.key,
-          name: b.name,
-          type: aliases.get(b.contentTypeKey) ?? '',
-          folder: b.folder,
-        })
-      }
-      if (items.length === 0)
-        this.say(flags.type ? `"${flags.type}" has no blueprints.` : 'The site has no blueprints.')
-      for (const item of items)
-        this.say(`  ${item.name}  (${item.type})${item.folder ? `  in ${item.folder}` : ''}`)
-      return { items }
-    })
+    const { items } = await listBlueprints(askedHere(), { type: flags.type })
+    if (items.length === 0)
+      this.say(flags.type ? `"${flags.type}" has no blueprints.` : 'The site has no blueprints.')
+    for (const item of items)
+      this.say(`  ${item.name}  (${item.type})${item.folder ? `  in ${item.folder}` : ''}`)
+    return { items }
   }
 }

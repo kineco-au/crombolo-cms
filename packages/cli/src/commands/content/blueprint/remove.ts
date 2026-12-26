@@ -1,7 +1,7 @@
+import { blueprintNamed, removeBlueprint } from '@crombolo/server/content-commands'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../../base.ts'
-import { CliError } from '../../../errors.ts'
-import { findBlueprint, withBlueprints } from '../../../support/blueprints.ts'
+import { askedHere } from '../../../support/asked.ts'
 import { confirm } from '../../../support/prompt.ts'
 
 /** A blueprint deleted (story 358), as Settings deletes one: for good, since blueprints have no recycle bin. */
@@ -42,26 +42,13 @@ export default class ContentBlueprintRemove extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(ContentBlueprintRemove)
-    return withBlueprints(async ({ site, port }) => {
-      let typeKey: string | undefined
-      if (flags.type !== undefined) {
-        const type = await site.lookup.typeOf('document', flags.type)
-        if (!type || type.isElement)
-          throw new CliError('not_found', `The site has no page type called "${flags.type}".`, {
-            hint: '`crombolo types list --kind content` lists them.',
-          })
-        typeKey = type.key
-      }
-      const blueprint = await findBlueprint(port, args.name, typeKey)
-      if (!flags.yes)
-        await confirm(`  Delete the blueprint "${blueprint.name}", for good? [y/N]`, {
-          bypass: '--yes',
-        })
-      if (!(await port.remove(blueprint.key)))
-        throw new CliError('not_found', `There is no blueprint called "${args.name}".`)
-      this.auditKey = blueprint.key
-      this.say(`  deleted  the blueprint "${blueprint.name}"`)
-      return { key: blueprint.key, name: blueprint.name, changed: true }
-    })
+    const asked = askedHere()
+    const { key, name } = await blueprintNamed(asked, { name: args.name, type: flags.type })
+    if (!flags.yes)
+      await confirm(`  Delete the blueprint "${name}", for good? [y/N]`, { bypass: '--yes' })
+    await removeBlueprint(asked, { key, named: args.name })
+    this.auditKey = key
+    this.say(`  deleted  the blueprint "${name}"`)
+    return { key, name, changed: true }
   }
 }
