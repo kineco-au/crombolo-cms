@@ -100,7 +100,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `272` | Shared Library elements inside block editors | should | L | ready | 027, 277, 345 |
 | `274` | Who else is editing a page | could | L | ready | 172 |
 | `826` | The preview follows as you type | should | L | ready | 582 |
-| `911` | Clearing a schedule publishes nothing (0.116.0) | must | S | backlog | 874 |
+| `911` | Clearing a schedule publishes nothing (0.116.0) | must | S | ready | 874 |
 | `915` | Children are sorted by their name in the language asked for (0.116.0) | should | S | backlog | 911 |
 
 ### Epic D — Members and identity
@@ -216,7 +216,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `371` | Pages served as Markdown | could | M | abandoned | superseded by 450 |
 | `449` | A site's public files edited in the back office | could | M | abandoned | superseded by 450 |
 | `617` | The site about Crombolo goes live | must | M | ready | 614 |
-| `874` | Walkthroughs for Insights, extensions, search, history and apps | should | L | in progress | — |
 | `875` | The guides' smaller gaps | could | L | ready | 870 |
 
 ### Epic P — The command line
