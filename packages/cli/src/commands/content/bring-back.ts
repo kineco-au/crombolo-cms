@@ -1,10 +1,10 @@
+import { bringBack } from '@crombolo/server/content-commands'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
+import { askedHere } from '../../support/asked.ts'
 import { many } from '../../support/flags.ts'
-import { workspaceField } from '../../support/in-workspace.ts'
-import { needSection, refersToLibrary } from '../../support/library.ts'
-import { bringBackElement } from '../../support/library-content.ts'
-import { bringBackPage, publishArgs } from '../../support/publish.ts'
+import { heldIn, workspaceField } from '../../support/in-workspace.ts'
+import { publishArgs } from '../../support/publish.ts'
 
 /** A page taken down brought back in a workspace (story 793). */
 export default class ContentBringBack extends BaseCommand {
@@ -42,10 +42,14 @@ export default class ContentBringBack extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(ContentBringBack)
-    if (await refersToLibrary(args.page)) {
-      return bringBackElement(this, args.page, flags.culture, flags.workspace)
-    }
-    needSection(false)
-    return bringBackPage(this, args.page, flags)
+    const { library, key, name, path, cultures, workspace } = await bringBack(askedHere(flags), {
+      ref: args.page,
+      cultures: flags.culture,
+    })
+    this.say(
+      `  brought back ${library ? path : name}${cultures.length > 0 ? ` in ${cultures.join(', ')}` : ''}`,
+    )
+    if (workspace !== null) this.say(heldIn({ name: workspace }))
+    return { key, name, cultures, ...(library ? {} : { workspace }) }
   }
 }

@@ -353,8 +353,8 @@ async function saveMenu(
       variants: doc.variants.map(({ culture, segment, name }) => ({ culture, segment, name })),
     }
     const saved = input.publish
-      ? await site.items.saveAndPublish(asked.actor(), doc.key, next, null)
-      : await site.items.save(asked.actor(), doc.key, next)
+      ? await site.items.saveAndPublish(asked.libraryActor(), doc.key, next, null)
+      : await site.items.save(asked.libraryActor(), doc.key, next)
     if (!saved.ok) throw refusedInLibrary(saved)
   }
   return {

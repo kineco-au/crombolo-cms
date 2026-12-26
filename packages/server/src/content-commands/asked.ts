@@ -33,6 +33,8 @@ export interface ContentAsked {
   principal: Principal
   /** Whom a write is made as, asked for only when one is; it may refuse. */
   actor(): Actor
+  /** The same for a Library item: no workflow covers one, so none is gone past. */
+  libraryActor(): Actor
   /** The place: a workspace by its name or key, opened if there is none; Main without one. */
   workspace?: string
   withSite<T>(work: (site: CommandSite) => Promise<T>): Promise<T>
@@ -57,5 +59,5 @@ export const placeOf = async (
 const MAIN = 'main'
 
 /** Whether the place asked for is a workspace, known without opening one. */
-export const inWorkspace = (asked: ContentAsked): boolean =>
+export const inWorkspace = (asked: Pick<ContentAsked, 'workspace'>): boolean =>
   asked.workspace !== undefined && asked.workspace.trim().toLowerCase() !== MAIN

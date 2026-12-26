@@ -1,22 +1,22 @@
 /**
- * Taking a page or a branch live, and back off again, without the backoffice.
- *
- * A publish can be refused per node — an unpublished ancestor, an unpublished
- * mandatory language, an empty mandatory property — so the whole selection is
- * checked before any of it is written. Half a published branch is a state
- * nobody asked for and nobody can reason about. It goes through the same
- * document operations as a backoffice publish (story 170).
+ * What `content publish`, `unpublish` and `unschedule` take and say; the work of the first two is
+ * done by `@crombolo/server/content-commands`.
  */
 
-import type { Refusal } from '@crombolo/content'
 import { ObjectTypes } from '@crombolo/core'
 import { describeRefFailure, resolveNodeRef } from '@crombolo/data'
 import { bootstrapDatabase, siteDocumentOperations } from '@crombolo/server'
+import {
+  type Published as PublishDone,
+  publishContent,
+  scheduleTimes,
+} from '@crombolo/server/content-commands'
 import { Args, Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
 import { chooseSite } from '../profiles/choose.ts'
 import { acceptFlag } from './accept.ts'
 import { approvalHint, commandActor } from './acting.ts'
+import { askedHere } from './asked.ts'
 import { many } from './flags.ts'
 import {
   heldIn,
@@ -28,10 +28,19 @@ import {
   workspaceFlag,
   workspaceForPages,
 } from './in-workspace.ts'
-import { libraryHint } from './library.ts'
-import { type PublishingRequest, pageKeyInMain } from './merge-at-once.ts'
+import { libraryHint, needSection, refersToLibrary } from './library.ts'
+import {
+  dryRunAtOnce,
+  type PublishingRequest,
+  pageKeyInMain,
+  refuseLibraryToMain,
+  withPublishAtOnce,
+} from './merge-at-once.ts'
+import { saying } from './refusals.ts'
 import { profileFlags } from './remote.ts'
 import { type Io, siteConfig } from './site.ts'
+
+export { scheduleTimes } from '@crombolo/server/content-commands'
 
 export const publishArgs = {
   page: Args.string({ required: true, description: 'the page: a path or a uuid' }),
@@ -77,28 +86,6 @@ export const publishSpec = {
   errors: ['not_found', 'refused', 'usage'],
 } as const
 
-const when = (value: string | undefined, what: string): Date | null => {
-  if (value === undefined) return null
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime()))
-    throw new CliError('usage', `${what} "${value}" is not a date I can read.`, {
-      hint: 'Try 2026-10-01T09:00.',
-    })
-  return date
-}
-
-/** `--at` is when the command's own action happens and `--until` when its opposite does. */
-export function scheduleTimes(
-  publishing: boolean,
-  flags: { at?: string; until?: string },
-): { publishTime: Date | null; unpublishTime: Date | null } {
-  const at = when(flags.at, '--at')
-  const until = when(flags.until, '--until')
-  return publishing
-    ? { publishTime: at, unpublishTime: until }
-    : { publishTime: until, unpublishTime: at }
-}
-
 /** Story 669: what `--for-approval` answers now. */
 export const FOR_APPROVAL_RETIRED =
   '--for-approval is retired: make the change with --workspace <name>, then send it with `crombolo workspace send <name>`.'
@@ -116,11 +103,11 @@ export function refuseHostedPublish(flags: { profile?: string }) {
 export function sayScheduled(
   io: Io,
   name: string,
-  publishTime: Date | null,
-  unpublishTime: Date | null,
+  publishAt: string | null,
+  unpublishAt: string | null,
 ): void {
   io.say(
-    `  scheduled ${name}${publishTime ? `  publish ${publishTime.toISOString()}` : ''}${unpublishTime ? `  unpublish ${unpublishTime.toISOString()}` : ''}`,
+    `  scheduled ${name}${publishAt ? `  publish ${publishAt}` : ''}${unpublishAt ? `  unpublish ${unpublishAt}` : ''}`,
   )
 }
 
@@ -138,128 +125,85 @@ export function sayPublished(
   )
 }
 
-export async function publishPages(
+/** A time as it is asked for: read here, in this machine's time zone; one that is none, as typed. */
+const timeAsked = (value: string | undefined): string | undefined => {
+  if (value === undefined) return undefined
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? value : date.toISOString()
+}
+
+interface PublishFlags {
+  descendants: boolean
+  culture: string[]
+  at?: string
+  until?: string
+  'for-approval'?: boolean
+  'to-main'?: boolean
+  'dry-run'?: boolean
+  'skip-approval'?: boolean
+  'without-approval'?: boolean
+  reason?: string
+  workspace?: string
+  profile?: string
+}
+
+/** `content publish` and `content unpublish`. */
+export async function publishAsked(
   io: Io,
   publishing: boolean,
   ref: string,
-  flags: {
-    descendants: boolean
-    culture: string[]
-    at?: string
-    until?: string
-    'skip-approval'?: boolean
-    'without-approval'?: boolean
-    reason?: string
-    workspace?: string
-  },
-): Promise<Published> {
-  const cultures = flags.culture
-  const { publishTime, unpublishTime } = scheduleTimes(publishing, flags)
-  // The rules a backoffice publish follows, as the person at this command line
-  // (stories 170, 350, 672): an administrator's --without-approval --reason is audited.
-  const actor = commandActor({
-    skipApproval: flags['skip-approval'],
-    withoutApproval: flags['without-approval'],
-    ...(flags.reason !== undefined ? { reason: flags.reason } : {}),
-    ...(flags.reason !== undefined ? { reason: flags.reason } : {}),
-  })
-  const config = await siteConfig()
-  const { db } = await bootstrapDatabase(config)
-  try {
-    const workspace = await workspaceForPages(db, config, flags.workspace)
-    const resolved = await resolveNodeRef(db, [ObjectTypes.Document], ref, workspace?.id)
-    if (!resolved.ok)
-      throw new CliError('not_found', describeRefFailure(ref, resolved), {
-        hint: await libraryHint(db, ref),
-      })
-    const { operations } = await siteDocumentOperations(db, config, { workspace })
-    // Parents before children, which is the order publishing has to happen in.
-    const { nodes } = operations.repository
-    const below = flags.descendants
-      ? await nodes.descendants(resolved.node, [ObjectTypes.Document], workspace?.id)
-      : []
-    const targets = [resolved.node, ...(await nodes.namedIn(below, workspace?.id))]
-    const nameOf = (key: string) => targets.find((node) => node.key === key)?.text ?? key
-    const refused = (result: Refusal & { blocked?: Array<{ key: string; reasons: string[] }> }) =>
-      new CliError(
-        result.kind === 'notFound' ? 'not_found' : 'refused',
-        result.kind === 'needsApproval' ? approvalHint(result.reason) : refusalWords(result),
-        result.blocked
-          ? {
-              details: result.blocked.map(
-                (entry) => `${nameOf(entry.key)}  ${entry.reasons.join('; ')}`,
-              ),
-            }
-          : undefined,
-      )
-    const items: { key: string; name: string; changed: boolean }[] = []
-
-    if (publishTime || unpublishTime) {
-      // A schedule is a statement about the future, so today's blockers are not
-      // the question: the background job checks them when the time comes. One
-      // entry per culture named, or one for the whole page.
-      const entries = (cultures.length > 0 ? cultures : [null]).map((culture) => ({
-        culture,
-        publishTime,
-        unpublishTime,
-      }))
-      for (const node of targets) {
-        const result = await operations.schedule(actor, node.key, entries)
-        if (!result.ok) throw refused(result)
-        items.push({ key: node.key, name: node.text ?? node.key, changed: true })
-        sayScheduled(io, node.text ?? node.key, publishTime, unpublishTime)
-      }
-      if (workspace) io.say(heldIn(workspace))
-      return { pages: items, scheduled: true, cultures, workspace: workspace?.name ?? null }
+  flags: PublishFlags,
+): Promise<object> {
+  if (flags['for-approval']) throw new CliError('usage', FOR_APPROVAL_RETIRED)
+  refuseHostedPublish(flags)
+  const run = async (io: Io, workspace: string | undefined) => {
+    const input = {
+      ref,
+      publishing,
+      descendants: flags.descendants,
+      cultures: flags.culture,
+      at: timeAsked(flags.at),
+      until: timeAsked(flags.until),
     }
-
-    // Every page is checked first and all are written in one transaction: half a
-    // published branch is a state nobody asked for and nobody can reason about.
-    const result = await operations.publishMany(
-      actor,
-      targets.map((node) => node.key),
-      cultures.length > 0 ? cultures : null,
-      publishing ? 'publish' : 'unpublish',
+    const scheduled = (done: PublishDone) => {
+      for (const page of done.pages) sayScheduled(io, page.name, done.publishAt, done.unpublishAt)
+    }
+    const done = await saying(
+      publishContent(askedHere({ ...flags, workspace }), input),
+      (done) => {
+        if (done.scheduled) scheduled(done)
+        else if (!done.library) sayPublished(io, publishing, done.pages, done.cultures)
+        else
+          io.say(
+            `  ${publishing ? 'published' : 'unpublished'} ${done.path}${done.cultures.length > 0 ? ` in ${done.cultures.join(', ')}` : ''}`,
+          )
+        if (done.workspace !== null) io.say(heldIn({ name: done.workspace }))
+      },
+      scheduled,
     )
-    if (!result.ok) throw refused(result)
-    const changed = new Set(result.changed)
-    for (const node of targets)
-      items.push({ key: node.key, name: node.text ?? node.key, changed: changed.has(node.key) })
-    sayPublished(io, publishing, items, cultures)
-    if (workspace) io.say(heldIn(workspace))
-    return { pages: items, scheduled: false, cultures, workspace: workspace?.name ?? null }
-  } finally {
-    await db.close()
+    const { pages, cultures } = done
+    return {
+      library: done.library,
+      published: { pages, scheduled: done.scheduled, cultures },
+      workspace: done.workspace,
+    }
   }
-}
-
-/** Story 793: a page taken down, set to go live with its workspace again. */
-export async function bringBackPage(
-  io: Io,
-  ref: string,
-  flags: { workspace: string; culture: string[] },
-): Promise<{ key: string; name: string; cultures: string[]; workspace: string | null }> {
-  const config = await siteConfig()
-  const { db } = await bootstrapDatabase(config)
-  try {
-    const workspace = await workspaceForPages(db, config, flags.workspace)
-    const resolved = await resolveNodeRef(db, [ObjectTypes.Document], ref, workspace?.id)
-    if (!resolved.ok)
-      throw new CliError('not_found', describeRefFailure(ref, resolved), {
-        hint: await libraryHint(db, ref),
-      })
-    const { operations } = await siteDocumentOperations(db, config, { workspace })
-    const { key, text } = resolved.node
-    const cultures = flags.culture.length > 0 ? flags.culture : null
-    const back = await operations.bringBack(commandActor(), key, cultures)
-    if (!back.ok)
-      throw new CliError(back.kind === 'notFound' ? 'not_found' : 'refused', refusalWords(back))
-    io.say(`  brought back ${text ?? key}${cultures ? ` in ${cultures.join(', ')}` : ''}`)
-    if (workspace) io.say(heldIn(workspace))
-    return { key, name: text ?? key, cultures: flags.culture, workspace: workspace?.name ?? null }
-  } finally {
-    await db.close()
+  const pagesRun = async (io: Io, workspace: string | undefined): Promise<Published> => {
+    const { published, workspace: place } = await run(io, workspace)
+    return { ...published, workspace: place }
   }
+  if (flags['to-main'] || flags['dry-run']) {
+    if (await refersToLibrary(ref)) refuseLibraryToMain(flags['to-main'])
+    else {
+      needSection(false)
+      const request = () => publishRequest(publishing, ref, flags)
+      return flags['dry-run']
+        ? dryRunAtOnce(io, flags, request, publishing ? 'publish' : 'take down')
+        : withPublishAtOnce(io, flags, pagesRun, request)
+    }
+  }
+  const { library, published, workspace } = await run(io, flags.workspace)
+  return library ? published : { ...published, workspace, published: null }
 }
 
 export interface Unscheduled {
@@ -368,7 +312,9 @@ export async function publishRequest(
   flags: { descendants: boolean; culture: string[]; at?: string; until?: string },
 ): Promise<PublishingRequest<Published>> {
   const { publishTime, unpublishTime } = scheduleTimes(publishing, flags)
-  const scheduled = publishTime !== null || unpublishTime !== null
+  const publishAt = publishTime?.toISOString() ?? null
+  const unpublishAt = unpublishTime?.toISOString() ?? null
+  const scheduled = publishAt !== null || unpublishAt !== null
   const cultures = flags.culture
   return {
     action: scheduled ? 'schedule' : publishing ? 'publish' : 'unpublish',
@@ -376,8 +322,8 @@ export async function publishRequest(
       page: await pageKeyInMain(ref),
       cultures: cultures.length > 0 ? cultures : null,
       below: flags.descendants,
-      ...(publishTime ? { publishAt: publishTime.toISOString() } : {}),
-      ...(unpublishTime ? { unpublishAt: unpublishTime.toISOString() } : {}),
+      ...(publishAt ? { publishAt } : {}),
+      ...(unpublishAt ? { unpublishAt } : {}),
     },
     done: (io, answer) => {
       const pages = answer.pages.map((p) => ({
@@ -385,7 +331,7 @@ export async function publishRequest(
         name: p.name,
         changed: scheduled || p.changed,
       }))
-      if (scheduled) for (const p of pages) sayScheduled(io, p.name, publishTime, unpublishTime)
+      if (scheduled) for (const p of pages) sayScheduled(io, p.name, publishAt, unpublishAt)
       else sayPublished(io, publishing, pages, cultures)
       return { pages, scheduled, cultures, workspace: answer.workspace?.name ?? null }
     },

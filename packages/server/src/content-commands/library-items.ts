@@ -26,6 +26,7 @@ import {
   withLibrary,
 } from './library.ts'
 import { variantsNamed, withValuesSet } from './pages.ts'
+import type { BroughtBack, PublishContent, Published } from './publish.ts'
 import type { Copied, Moved, NodeNamed, Selected } from './tree.ts'
 
 const nameOf = (node: NodeRow | null) => node?.text ?? node?.key ?? ''
@@ -90,8 +91,8 @@ export function moveLibrary(
       const already = node.parentId === parentId && !node.trashed
       if (!already && !dryRun) {
         const moved = isFolder(node)
-          ? await site.items.moveFolder(asked.actor(), node.key, target?.key ?? null)
-          : await site.items.move(asked.actor(), node.key, target?.key ?? null)
+          ? await site.items.moveFolder(asked.libraryActor(), node.key, target?.key ?? null)
+          : await site.items.move(asked.libraryActor(), node.key, target?.key ?? null)
         if (!moved.ok) throw refusedAfter(moved, answer())
       }
       out.push({ key: node.key, name: nameOf(node), changed: !already })
@@ -126,8 +127,8 @@ export function trashLibrary(
     for (const node of items) {
       if (!node.trashed && !dryRun) {
         const trashed = isFolder(node)
-          ? await site.items.trashFolder(asked.actor(), node.key)
-          : await site.items.trash(asked.actor(), node.key)
+          ? await site.items.trashFolder(asked.libraryActor(), node.key)
+          : await site.items.trash(asked.libraryActor(), node.key)
         if (!trashed.ok) throw refusedAfter(trashed, selected(out, dryRun))
       }
       out.push({ key: node.key, name: nameOf(node), changed: !node.trashed })
@@ -168,7 +169,7 @@ export function copyElement(
       }
       return answer
     }
-    const copied = await site.items.copy(asked.actor(), element.doc.key, target?.key ?? null)
+    const copied = await site.items.copy(asked.libraryActor(), element.doc.key, target?.key ?? null)
     if (!copied.ok) throw refusedInLibrary(copied)
     return { ...answer, key: copied.key, changed: true }
   })
@@ -273,8 +274,8 @@ export async function newElement(asked: ContentAsked, input: NewContent): Promis
       variants: [{ culture, segment: null, name }],
     }
     const created = input.publish
-      ? await site.items.createAndPublish(asked.actor(), element, null)
-      : await site.items.create(asked.actor(), element)
+      ? await site.items.createAndPublish(asked.libraryActor(), element, null)
+      : await site.items.create(asked.libraryActor(), element)
     if (!created.ok) throw refusedInLibrary(created)
     return { ...answer, changed: true, published: input.publish === true }
   })
@@ -306,7 +307,11 @@ export async function updateElement(
           `${found.path} is a folder: it has only a name, --name.`,
         )
       if (!input.dryRun) {
-        const renamed = await site.items.renameFolder(asked.actor(), found.node.key, input.name)
+        const renamed = await site.items.renameFolder(
+          asked.libraryActor(),
+          found.node.key,
+          input.name,
+        )
         if (!renamed.ok) throw refusedInLibrary(renamed)
       }
       return { ...answer, folder: true }
@@ -336,9 +341,77 @@ export async function updateElement(
       variants: variantsNamed(doc, culture, input.name),
     }
     const saved = input.publish
-      ? await site.items.saveAndPublish(asked.actor(), doc.key, element, null)
-      : await site.items.save(asked.actor(), doc.key, element)
+      ? await site.items.saveAndPublish(asked.libraryActor(), doc.key, element, null)
+      : await site.items.save(asked.libraryActor(), doc.key, element)
     if (!saved.ok) throw refusedInLibrary(saved)
     return { ...answer, folder: false, published: input.publish === true }
+  })
+}
+
+/** An element taken down, going live with its workspace again. */
+export function bringBackElement(
+  asked: ContentAsked,
+  { ref, cultures }: { ref: string; cultures: readonly string[] },
+): Promise<BroughtBack> {
+  needSection(asked.person, true)
+  return withLibrary(asked, async (site) => {
+    const { doc, node, path } = await findElement(site, ref)
+    const back = await site.items.bringBack(
+      asked.libraryActor(),
+      doc.key,
+      cultures.length > 0 ? [...cultures] : null,
+    )
+    if (!back.ok) throw refusedInLibrary(back)
+    return {
+      library: true,
+      key: doc.key,
+      name: nameOf(node),
+      path,
+      cultures: [...cultures],
+      workspace: null,
+    }
+  })
+}
+
+/** One element published or taken down, now; a menu changes the site once published. */
+export function publishElement(
+  asked: ContentAsked,
+  { ref, publishing, descendants, cultures, at, until }: PublishContent,
+): Promise<Published> {
+  if (descendants)
+    throw new CommandRefusal(
+      'usage',
+      'A Library element has nothing below it: leave out --descendants.',
+    )
+  if (at !== undefined || until !== undefined)
+    throw new CommandRefusal(
+      'usage',
+      `A Library element is ${publishing ? 'published' : 'unpublished'} now from here: leave out --at and --until.`,
+      "Its Publish dialog in the back office's Library schedules it.",
+    )
+  needSection(asked.person, true)
+  return withLibrary(asked, async (site) => {
+    const element = await findLibraryItem(site, ref)
+    if (element.folder)
+      throw new CommandRefusal(
+        'refused',
+        `${element.path} is a folder: ${publishing ? 'publish' : 'unpublish'} the elements in it.`,
+      )
+    const { key } = element.doc
+    const named = cultures.length > 0 ? [...cultures] : null
+    const result = publishing
+      ? await site.items.publish(asked.libraryActor(), key, named)
+      : await site.items.unpublish(asked.libraryActor(), key, named)
+    if (!result.ok) throw refusedInLibrary(result)
+    return {
+      library: true,
+      pages: [{ key, name: nameOf(element.node), changed: true }],
+      path: element.path,
+      scheduled: false,
+      publishAt: null,
+      unpublishAt: null,
+      cultures: [...cultures],
+      workspace: null,
+    }
   })
 }

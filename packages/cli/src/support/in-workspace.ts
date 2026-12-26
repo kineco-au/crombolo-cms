@@ -3,11 +3,6 @@
  * workspace it names, for whoever is at this command line.
  */
 
-import {
-  ITEM_LIVE_WITH_WORKSPACE,
-  LIVE_WITH_WORKSPACE,
-  SCHEDULE_THE_WORKSPACE,
-} from '@crombolo/content'
 import type { Db, Workspace } from '@crombolo/data'
 import {
   type CromboloConfig,
@@ -21,8 +16,6 @@ import { signedInPerson } from './acting.ts'
 import { asCliError } from './refusals.ts'
 
 export { COVERED_HINT, refusalWords } from './refusals.ts'
-
-const MAIN = 'main'
 
 export const workspaceFlag = Flags.string({
   summary: 'in this workspace, by its name or key, opened if there is none; main for the site',
@@ -119,24 +112,3 @@ export const reasonFlag = Flags.string({
 export const skipApprovalFlag = Flags.boolean({
   summary: 'retired: an administrator uses --without-approval --reason <text>',
 })
-
-/** Story 793: a publish asked in a workspace, refused before one is opened for it. */
-export function refusePublishThere(
-  flags: { workspace?: string; publish?: boolean },
-  library = false,
-): void {
-  if (!flags.publish || flags.workspace === undefined) return
-  if (flags.workspace.trim().toLowerCase() === MAIN) return
-  throw new CliError('refused', library ? ITEM_LIVE_WITH_WORKSPACE : LIVE_WITH_WORKSPACE, {
-    hint: '`crombolo content update` saves it, and `crombolo content bring-back` brings it back.',
-  })
-}
-
-/** Story 788: a page's own time asked in a workspace, refused before one is opened for it. */
-export function refuseTimesThere(flags: { workspace?: string; at?: string; until?: string }): void {
-  if (flags.at === undefined && flags.until === undefined) return
-  if (flags.workspace === undefined || flags.workspace.trim().toLowerCase() === MAIN) return
-  throw new CliError('refused', SCHEDULE_THE_WORKSPACE, {
-    hint: '`crombolo workspace publish <name> --at <time>` schedules it.',
-  })
-}

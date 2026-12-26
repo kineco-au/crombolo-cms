@@ -22,7 +22,11 @@ import {
 } from './pages.ts'
 
 /** Story 793: a publish asked in a workspace, refused before one is opened for it. */
-export function refusePublishThere(asked: ContentAsked, publish = false, library = false): void {
+export function refusePublishThere(
+  asked: Pick<ContentAsked, 'workspace'>,
+  publish = false,
+  library = false,
+): void {
   if (!publish || !inWorkspace(asked)) return
   throw new CommandRefusal(
     'refused',

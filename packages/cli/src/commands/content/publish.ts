@@ -1,24 +1,7 @@
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
-import { refusePublishThere, refuseTimesThere } from '../../support/in-workspace.ts'
-import { needSection, refersToLibrary } from '../../support/library.ts'
-import { publishElement } from '../../support/library-content.ts'
-import {
-  dryRunAtOnce,
-  publishedField,
-  refuseLibraryToMain,
-  toMainFlags,
-  withPublishAtOnce,
-} from '../../support/merge-at-once.ts'
-import {
-  FOR_APPROVAL_RETIRED,
-  publishArgs,
-  publishFlags,
-  publishPages,
-  publishRequest,
-  publishSpec,
-  refuseHostedPublish,
-} from '../../support/publish.ts'
+import { publishedField, toMainFlags } from '../../support/merge-at-once.ts'
+import { publishArgs, publishAsked, publishFlags, publishSpec } from '../../support/publish.ts'
 
 export default class ContentPublish extends BaseCommand {
   static override summary = 'take a page live; --descendants for the branch below it'
@@ -47,24 +30,6 @@ export default class ContentPublish extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(ContentPublish)
-    if (flags['for-approval']) this.fail('usage', FOR_APPROVAL_RETIRED)
-    refuseHostedPublish(flags)
-    const now = flags.at === undefined && flags.until === undefined
-    refuseTimesThere(flags)
-    if (await refersToLibrary(args.page)) {
-      refuseLibraryToMain(flags['to-main'])
-      refusePublishThere({ workspace: flags.workspace, publish: now }, true)
-      return publishElement(this, true, args.page, flags)
-    }
-    needSection(false)
-    refusePublishThere({ workspace: flags.workspace, publish: now })
-    if (flags['dry-run'])
-      return dryRunAtOnce(this, flags, () => publishRequest(true, args.page, flags), 'publish')
-    return withPublishAtOnce(
-      this,
-      flags,
-      (io, workspace) => publishPages(io, true, args.page, { ...flags, workspace }),
-      () => publishRequest(true, args.page, flags),
-    )
+    return publishAsked(this, true, args.page, flags)
   }
 }

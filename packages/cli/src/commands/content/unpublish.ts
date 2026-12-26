@@ -1,24 +1,7 @@
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
-import { refuseTimesThere } from '../../support/in-workspace.ts'
-import { needSection, refersToLibrary } from '../../support/library.ts'
-import { publishElement } from '../../support/library-content.ts'
-import {
-  dryRunAtOnce,
-  publishedField,
-  refuseLibraryToMain,
-  toMainFlags,
-  withPublishAtOnce,
-} from '../../support/merge-at-once.ts'
-import {
-  FOR_APPROVAL_RETIRED,
-  publishArgs,
-  publishFlags,
-  publishPages,
-  publishRequest,
-  publishSpec,
-  refuseHostedPublish,
-} from '../../support/publish.ts'
+import { publishedField, toMainFlags } from '../../support/merge-at-once.ts'
+import { publishArgs, publishAsked, publishFlags, publishSpec } from '../../support/publish.ts'
 
 export default class ContentUnpublish extends BaseCommand {
   static override summary = 'take a page down; --descendants for the branch below it'
@@ -47,21 +30,6 @@ export default class ContentUnpublish extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(ContentUnpublish)
-    if (flags['for-approval']) this.fail('usage', FOR_APPROVAL_RETIRED)
-    refuseHostedPublish(flags)
-    refuseTimesThere(flags)
-    if (await refersToLibrary(args.page)) {
-      refuseLibraryToMain(flags['to-main'])
-      return publishElement(this, false, args.page, flags)
-    }
-    needSection(false)
-    if (flags['dry-run'])
-      return dryRunAtOnce(this, flags, () => publishRequest(false, args.page, flags), 'take down')
-    return withPublishAtOnce(
-      this,
-      flags,
-      (io, workspace) => publishPages(io, false, args.page, { ...flags, workspace }),
-      () => publishRequest(false, args.page, flags),
-    )
+    return publishAsked(this, false, args.page, flags)
   }
 }

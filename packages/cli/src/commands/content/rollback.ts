@@ -1,13 +1,9 @@
+import { refusePublishThere } from '@crombolo/server/content-commands'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
 import { acceptFlag } from '../../support/accept.ts'
-import {
-  heldIn,
-  refusePublishThere,
-  workspaceField,
-  workspaceFlag,
-} from '../../support/in-workspace.ts'
+import { heldIn, workspaceField, workspaceFlag } from '../../support/in-workspace.ts'
 import { profileFlags } from '../../support/remote.ts'
 import { describeVersion, pickVersion, saidPlan, withUndo } from '../../support/undo.ts'
 
@@ -116,7 +112,7 @@ export default class ContentRollback extends BaseCommand {
   async run() {
     const { args, flags } = await this.parse(ContentRollback)
     if (flags['skip-approval']) this.fail('usage', '--skip-approval is retired.')
-    refusePublishThere(flags)
+    refusePublishThere(flags, flags.publish)
     const inWorkspace = flags.workspace ? { named: flags.workspace, reading: false } : undefined
     return withUndo(
       flags,

@@ -5,14 +5,7 @@
  */
 import { ObjectTypes } from '@crombolo/core'
 import { type Db, NodeRepository, type NodeRow } from '@crombolo/data'
-import {
-  findElement,
-  findLibraryItem,
-  isFolder,
-  refusedInLibrary,
-  withLibrary,
-} from '@crombolo/server/content-commands'
-import { CliError } from '../errors.ts'
+import { findLibraryItem, isFolder, withLibrary } from '@crombolo/server/content-commands'
 import { askedHere } from './asked.ts'
 import { isLibraryTop, needLibraryVerb, needSection, resolveLibrary } from './library.ts'
 import { sayValues } from './pages.ts'
@@ -77,77 +70,6 @@ export async function showLibraryItem(io: Io, ref: string) {
       folder: false,
       variants: doc.variants.map((v) => ({ culture: v.culture, name: v.name, state: v.state })),
       values,
-    }
-  })
-}
-
-/** `content bring-back library:/…`: an element taken down, going live with its workspace again. */
-export async function bringBackElement(
-  io: Io,
-  ref: string,
-  cultures: readonly string[],
-  workspace: string,
-) {
-  const asked = askedHere({ workspace })
-  needSection(true)
-  return withLibrary(asked, async (site) => {
-    const element = await findElement(site, ref)
-    const back = await site.items.bringBack(
-      asked.actor(),
-      element.doc.key,
-      cultures.length > 0 ? [...cultures] : null,
-    )
-    if (!back.ok) throw refusedInLibrary(back)
-    io.say(
-      `  brought back ${element.path}${cultures.length > 0 ? ` in ${cultures.join(', ')}` : ''}`,
-    )
-    return { key: element.doc.key, name: nameOf(element.node), cultures: [...cultures] }
-  })
-}
-
-/** `content publish|unpublish library:/…`: one element, now; a menu changes the site once published. */
-export async function publishElement(
-  io: Io,
-  publishing: boolean,
-  ref: string,
-  flags: {
-    descendants: boolean
-    culture: string[]
-    at?: string
-    until?: string
-    workspace?: string
-  },
-) {
-  const asked = askedHere({ workspace: flags.workspace })
-  if (flags.descendants)
-    throw new CliError('usage', 'A Library element has nothing below it: leave out --descendants.')
-  if (flags.at !== undefined || flags.until !== undefined)
-    throw new CliError(
-      'usage',
-      `A Library element is ${publishing ? 'published' : 'unpublished'} now from here: leave out --at and --until.`,
-      { hint: "Its Publish dialog in the back office's Library schedules it." },
-    )
-  needSection(true)
-  return withLibrary(asked, async (site) => {
-    const element = await findLibraryItem(site, ref)
-    if (element.folder)
-      throw new CliError(
-        'refused',
-        `${element.path} is a folder: ${publishing ? 'publish' : 'unpublish'} the elements in it.`,
-      )
-    const cultures = flags.culture.length > 0 ? flags.culture : null
-    const result = publishing
-      ? await site.items.publish(asked.actor(), element.doc.key, cultures)
-      : await site.items.unpublish(asked.actor(), element.doc.key, cultures)
-    if (!result.ok) throw refusedInLibrary(result)
-    const name = nameOf(element.node)
-    io.say(
-      `  ${publishing ? 'published' : 'unpublished'} ${element.path}${cultures ? ` in ${cultures.join(', ')}` : ''}`,
-    )
-    return {
-      pages: [{ key: element.doc.key, name, changed: true }],
-      scheduled: false,
-      cultures: flags.culture,
     }
   })
 }

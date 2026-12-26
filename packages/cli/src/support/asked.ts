@@ -27,6 +27,7 @@ export const askedHere = (flags: AskedFlags = {}): ContentAsked => ({
       withoutApproval: flags['without-approval'],
       ...(flags.reason !== undefined ? { reason: flags.reason } : {}),
     }),
+  libraryActor: () => commandActor(),
   ...(flags.workspace !== undefined ? { workspace: flags.workspace } : {}),
   async withSite(work) {
     const config = await siteConfig()
