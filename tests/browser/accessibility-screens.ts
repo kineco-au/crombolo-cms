@@ -921,6 +921,19 @@ export const SCREENS: Screen[] = [
     },
   },
   {
+    name: "A user's details, their sign-in read only",
+    covers: ['Crombolo.WorkspaceView.User.Details'],
+    open: async (page, find) => {
+      // An administrator may change anyone's, so the answer is one for someone who may not
+      await page.route(/users-managed\?signIn=/, (route) => route.fulfill({ json: { signIn: [] } }))
+      await page.goto(
+        `/crombolo/section/settings/users/workspace/user/edit/${await find.user()}/view/details`,
+      )
+      return 'crombolo-user-details-read-only'
+    },
+    close: (page) => page.unroute(/users-managed\?signIn=/),
+  },
+  {
     name: "A user's tokens",
     covers: ['Crombolo.WorkspaceView.User.CliTokens'],
     open: async (page, find) =>
