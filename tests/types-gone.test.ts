@@ -22,7 +22,7 @@ import {
   property,
   type TypeKind,
 } from './support/workspace-definition-tries.ts'
-import { type OperationsSite, operationsSite } from './support/workspace-operations.ts'
+import { type OperationsSite, operationsSite, WORKSPACES } from './support/workspace-operations.ts'
 
 const KINDS: Record<'page' | 'element' | 'media' | 'member', TypeKind> = {
   page: PAGE,
@@ -531,11 +531,16 @@ describe(`a data type something uses stays (${dialectUnderTest})`, () => {
     await usable()
     await purge(1)
     await usable()
-    // Its own types can't be built again on Main's files until the field goes.
-    const file = `${aliasOf(name)}.type.ts, which this site does not have`
+    // What it saves is built on its own types, as Main's do not go with them (story 901).
     const body = await s.read<object>(`/document-type/${type}`, here)
-    await s.refused(file, 'PUT', `/document-type/${type}`, { ...body, icon: 'icon-star' }, here)
-    await s.ok('PUT', `/document-type/${type}`, { ...body, properties: [] }, here)
+    await s.ok('PUT', `/document-type/${type}`, { ...body, icon: 'icon-star' }, here)
+    await makeType(s, PAGE, here)
+    await usable()
+    const refused = await s.send('POST', `${WORKSPACES}/${here}/publish`, { accept: ACCEPT })
+    expect(`${refused.status} ${await refused.text()}`).toMatch(
+      new RegExp(`^409 .*${aliasOf(name)}\\.type\\.ts, which this site does not have`, 's'),
+    )
+    expect(await listedIn('data', name)).toEqual([])
   })
 
   test('a form’s field, and a type’s: a sync without its file is refused', async () => {
