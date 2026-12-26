@@ -818,6 +818,7 @@ export interface CoreTables {
   }
   page_comment_told: {
     comment_id: string
+    handle: string | null
     read_at: Timestamp | null
     reason: string
     user_key: string
@@ -1179,6 +1180,7 @@ export interface CoreTables {
     email: string
     email_confirmed_date: Timestamp | null
     failed_login_attempts: number
+    handle: string | null
     id: Generated<number>
     invited_date: Timestamp | null
     is_approved: Bool

@@ -157,6 +157,7 @@ import { trustedSignersMigration } from './trusted-signers.ts'
 import { twoFactorMigration } from './two-factor.ts'
 import { upgradeReportMigration } from './upgrade-report.ts'
 import { userGroupOwnersMigration } from './user-group-owners.ts'
+import { userHandlesMigration } from './user-handles.ts'
 import { userStartNodesDroppedMigration } from './user-start-nodes-dropped.ts'
 import { usersInSettingsMigration } from './users-in-settings.ts'
 import { usersLocalisationMigration } from './users-localisation.ts'
@@ -365,4 +366,5 @@ export const cromboloPlan = new MigrationPlan([
   tableNamesMigration,
   rejectionThreadsMigration,
   personPicturesMigration,
+  userHandlesMigration,
 ])

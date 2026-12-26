@@ -14,7 +14,7 @@ import {
   readLedger,
   readState,
   STATE_CONTENT_APPLIED,
-  STATE_PERSON_PICTURES,
+  STATE_USER_HANDLES,
   seedIdentity,
 } from '@crombolo/data'
 import { summariseUpgrades, VERSION } from '@crombolo/server'
@@ -243,10 +243,11 @@ describe('upgrading from the previous release', () => {
       'AddCustomTablesNames',
       'AddRejectionThreads',
       'AddPersonPictures',
+      'AddUserHandles',
     ])
-    expect(await readState(db)).toBe(STATE_PERSON_PICTURES)
+    expect(await readState(db)).toBe(STATE_USER_HANDLES)
     const summary = summariseUpgrades(await readLedger(db), VERSION)
-    expect(summary.lastUpgrade).toMatchObject({ release: '0.116.0', steps: 126 })
+    expect(summary.lastUpgrade).toMatchObject({ release: '0.116.0', steps: 127 })
   })
 
   test('the Changes dashboard reports the version, the install and the last upgrade', async () => {

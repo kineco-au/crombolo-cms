@@ -7,6 +7,7 @@ import { normaliseUuid } from '@crombolo/core'
 import { inboxChanged } from '../cluster.ts'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
+import { wordsNow } from '../handles.ts'
 import { nodeOfItem, threadNotes } from '../rejection-notes.ts'
 
 export interface CommentPerson {
@@ -14,14 +15,20 @@ export interface CommentPerson {
   name: string
 }
 
+/** Someone a comment mentions, and what they are mentioned by now. */
+export interface MentionedPerson extends CommentPerson {
+  handle: string | null
+}
+
 export interface PageComment {
   id: string
   author: CommentPerson
+  /** With the handles that those it mentions have now. */
   text: string
   createdAt: Date
   editedAt: Date | null
-  /** The people it mentions. */
-  mentions: CommentPerson[]
+  /** The people it mentions, each with the handle its text did it by when written. */
+  mentions: Array<MentionedPerson & { written: string | null }>
 }
 
 /** An item of a workspace, as its marks name it. */
@@ -57,7 +64,12 @@ export type ToldReason = 'mention' | 'reply'
 export interface Told {
   userKey: string
   reason: ToldReason
+  /** The handle its text mentions them by, where it does (story 869). */
+  handle?: string | null
 }
+
+/** Someone a comment mentions, and the handle its text does it by. */
+export type Mention = Pick<Told, 'userKey' | 'handle'>
 
 /** A comment someone has yet to read. */
 export interface UnreadComment {
@@ -91,15 +103,20 @@ export class PageCommentRepository {
     this.#db = db
   }
 
-  async #names(keys: readonly string[]): Promise<Map<string, string>> {
+  async #people(keys: readonly string[]): Promise<Map<string, MentionedPerson>> {
     const wanted = [...new Set(keys.map(normaliseUuid))]
     if (wanted.length === 0) return new Map()
     const rows = await this.#db.q
       .selectFrom('user_account')
-      .select(['key', 'user_name'])
+      .select(['key', 'user_name', 'handle'])
       .where('key', 'in', wanted)
       .execute()
-    return new Map(rows.map((row) => [normaliseUuid(String(row.key)), String(row.user_name)]))
+    return new Map(
+      rows.map((row) => {
+        const key = normaliseUuid(String(row.key))
+        return [key, { key, name: String(row.user_name), handle: row.handle ?? null }]
+      }),
+    )
   }
 
   async #hydrate(rows: Array<Record<string, unknown>>): Promise<PageCommentThread[]> {
@@ -119,7 +136,7 @@ export class PageCommentRepository {
       comments.length > 0
         ? await this.#db.q
             .selectFrom('page_comment_told')
-            .select(['comment_id', 'user_key'])
+            .select(['comment_id', 'user_key', 'handle'])
             .where('reason', '=', 'mention')
             .where(
               'comment_id',
@@ -128,13 +145,19 @@ export class PageCommentRepository {
             )
             .execute()
         : []
-    const names = await this.#names([
+    const words = await wordsNow(
+      this.#db,
+      comments.map((c) => ({ id: String(c.id), text: String(c.text) })),
+    )
+    const people = await this.#people([
       ...told.map((t) => String(t.user_key)),
       ...rows.flatMap((row) => (row.resolved_by ? [String(row.resolved_by)] : [])),
     ])
-    const person = (key: string): CommentPerson => ({
+    const person = (key: string): MentionedPerson =>
+      people.get(normaliseUuid(key)) ?? { key: normaliseUuid(key), name: 'Someone', handle: null }
+    const named = (key: string): CommentPerson => ({
       key: normaliseUuid(key),
-      name: names.get(normaliseUuid(key)) ?? 'Someone',
+      name: person(key).name,
     })
     return rows.map((row) => ({
       id: String(row.id),
@@ -145,19 +168,19 @@ export class PageCommentRepository {
       culture: row.iso_code ? String(row.iso_code) : null,
       createdAt: DbDate.fromDb(row.created_at) ?? new Date(0),
       resolvedAt: DbDate.fromDb(row.resolved_at) ?? null,
-      resolvedBy: row.resolved_by ? person(String(row.resolved_by)) : null,
+      resolvedBy: row.resolved_by ? named(String(row.resolved_by)) : null,
       changeId: row.change_id ? String(row.change_id) : null,
       comments: comments
         .filter((c) => String(c.thread_id) === String(row.id))
         .map((c) => ({
           id: String(c.id),
           author: { key: normaliseUuid(String(c.author_key)), name: String(c.author_name) },
-          text: String(c.text),
+          text: words.get(String(c.id)) ?? String(c.text),
           createdAt: DbDate.fromDb(c.created_at) ?? new Date(0),
           editedAt: DbDate.fromDb(c.edited_at) ?? null,
           mentions: told
             .filter((t) => String(t.comment_id) === String(c.id))
-            .map((t) => person(String(t.user_key))),
+            .map((t) => ({ ...person(String(t.user_key)), written: t.handle ?? null })),
         })),
     }))
   }
@@ -242,16 +265,17 @@ export class PageCommentRepository {
   }
 
   async #tell(tx: Db, commentId: string, told: readonly Told[]) {
-    for (const { userKey, reason } of told)
+    for (const { userKey, reason, handle = null } of told)
       await tx.q
         .insertInto('page_comment_told')
         .values({
           comment_id: commentId,
           user_key: normaliseUuid(userKey),
           reason,
+          handle,
           read_at: null,
         })
-        .onConflict((oc) => oc.columns(['comment_id', 'user_key']).doUpdateSet({ reason }))
+        .onConflict((oc) => oc.columns(['comment_id', 'user_key']).doUpdateSet({ reason, handle }))
         .execute()
   }
 
@@ -361,7 +385,7 @@ export class PageCommentRepository {
   }
 
   /** Changes a comment's words; `mentions` are all it names now, the new ones told. */
-  async edit(commentId: string, text: string, mentions: readonly string[]): Promise<void> {
+  async edit(commentId: string, text: string, mentions: readonly Mention[]): Promise<void> {
     await this.#db.transaction(async (tx) => {
       await tx.q
         .updateTable('page_comment')
@@ -381,18 +405,17 @@ export class PageCommentRepository {
         .execute()
       const gone = before
         .map((row) => String(row.user_key))
-        .filter((key) => !mentions.some((m) => same(m, key)))
+        .filter((key) => !mentions.some((m) => same(m.userKey, key)))
       if (gone.length > 0)
         await tx.q
           .deleteFrom('page_comment_told')
           .where('comment_id', '=', commentId)
           .where('user_key', 'in', gone)
           .execute()
-      const added = mentions.filter((m) => !before.some((row) => same(m, String(row.user_key))))
       await this.#tell(
         tx,
         commentId,
-        added.map((userKey) => ({ userKey, reason: 'mention' })),
+        mentions.map((mention) => ({ ...mention, reason: 'mention' })),
       )
       await inboxChanged(tx)
     })
@@ -476,12 +499,16 @@ export class PageCommentRepository {
       .orderBy('c.created_at', 'desc')
       .orderBy('c.id')
       .execute()
+    const words = await wordsNow(
+      this.#db,
+      rows.map((row) => ({ id: String(row.id), text: String(row.text) })),
+    )
     return rows.map((row) => ({
       id: String(row.id),
       threadId: String(row.thread_id),
       reason: String(row.reason) as ToldReason,
       author: { key: normaliseUuid(String(row.author_key)), name: String(row.author_name) },
-      text: String(row.text),
+      text: words.get(String(row.id)) ?? String(row.text),
       at: DbDate.fromDb(row.created_at) ?? new Date(0),
       page: row.unique_id
         ? { key: normaliseUuid(String(row.unique_id)), name: String(row.page_name ?? '') }

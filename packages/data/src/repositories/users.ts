@@ -16,6 +16,7 @@ import {
 import { pictureChanged } from '../cluster.ts'
 import type { Db } from '../database.ts'
 import { DbDate, fromDbBool } from '../dialect.ts'
+import { freeHandle, leaveHandle } from '../handles.ts'
 import { FolderRepository } from './folders.ts'
 import { mapNode, type NodeRow } from './nodes.ts'
 
@@ -44,6 +45,8 @@ export interface UserRecord {
   key: string
   name: string
   userName: string
+  /** What they are mentioned by; null for a service account (story 869). */
+  handle: string | null
   email: string
   languageIsoCode: string | null
   avatar: string | null
@@ -188,6 +191,8 @@ export interface UserInput {
   kind: UserKind
   groupKeys: string[]
   languageIsoCode: string | null
+  /** One of their own; unset, one is made from their name. */
+  handle?: string
   /** Invited users are created unapproved, with an invitation date. */
   invited?: boolean
 }
@@ -213,6 +218,7 @@ const USER_COLUMNS = [
   'key',
   'user_name',
   'login',
+  'handle',
   'email',
   'language',
   'avatar',
@@ -331,6 +337,7 @@ export class UserRepository {
         key: normaliseUuid(String(row.key)),
         name: String(row.user_name),
         userName: String(row.login),
+        handle: (row.handle as string | null) ?? null,
         email: String(row.email),
         languageIsoCode: (row.language as string | null) ?? null,
         avatar: (row.avatar as string | null) ?? null,
@@ -398,6 +405,30 @@ export class UserRepository {
         .execute()
   }
 
+  async byHandle(handle: string): Promise<UserRecord | undefined> {
+    return (await this.#hydrate(await users(this.#db).where('handle', '=', handle).execute()))[0]
+  }
+
+  /** Changes what someone is mentioned by; the database keeps two people from having one. */
+  async setHandle(key: string, handle: string): Promise<'changed' | 'taken' | 'not-found'> {
+    const holder = await this.byHandle(handle)
+    if (holder) return holder.key === normaliseUuid(key) ? 'changed' : 'taken'
+    try {
+      return await this.#db.transaction(async (tx) => {
+        const result = await tx.q
+          .updateTable('user_account')
+          .set({ handle, update_date: DbDate.toDb(new Date()) })
+          .where('key', '=', normaliseUuid(key))
+          .where('kind', '=', 0)
+          .executeTakeFirst()
+        return Number(result.numUpdatedRows) > 0 ? 'changed' : 'not-found'
+      })
+    } catch (error) {
+      if (await this.byHandle(handle)) return 'taken'
+      throw error
+    }
+  }
+
   /** Creates the user; undefined when a group does not exist. */
   async create(input: UserInput): Promise<UserRecord | undefined> {
     return this.#db.transaction(async (tx) => {
@@ -406,24 +437,36 @@ export class UserRepository {
       if (!groupIds) return undefined
       const now = DbDate.toDb(new Date())
       const bool = (v: boolean) => tx.dialect.boolValue(v) as boolean | number
-      await tx.q
-        .insertInto('user_account')
-        .values({
-          key: normaliseUuid(input.key),
-          user_name: input.name,
-          login: input.userName,
-          email: input.email,
-          security_stamp: crypto.randomUUID(),
-          language: input.languageIsoCode,
-          kind: input.kind === 'Api' ? 1 : 0,
-          is_locked_out: bool(false),
-          is_approved: bool(!input.invited),
-          failed_login_attempts: 0,
-          invited_date: input.invited ? now : null,
-          create_date: now,
-          update_date: now,
-        })
-        .execute()
+      const insert = async (handle: string | null) => {
+        const rows = await tx.q
+          .insertInto('user_account')
+          .values({
+            key: normaliseUuid(input.key),
+            user_name: input.name,
+            login: input.userName,
+            handle,
+            email: input.email,
+            security_stamp: crypto.randomUUID(),
+            language: input.languageIsoCode,
+            kind: input.kind === 'Api' ? 1 : 0,
+            is_locked_out: bool(false),
+            is_approved: bool(!input.invited),
+            failed_login_attempts: 0,
+            invited_date: input.invited ? now : null,
+            create_date: now,
+            update_date: now,
+          })
+          .onConflict((oc) => oc.column('handle').doNothing())
+          .returning('id')
+          .execute()
+        return rows.length > 0
+      }
+      if (input.kind === 'Api') await insert(null)
+      else {
+        // Someone made at the same time can take a handle between the look and the write.
+        let made = input.handle !== undefined && (await insert(input.handle))
+        while (!made) made = await insert(await freeHandle(tx, input.name, input.userName))
+      }
       const created = await repo.byKey(input.key)
       if (!created) return undefined
       await repo.#setGroups(created.id, groupIds)
@@ -644,6 +687,7 @@ export class UserRepository {
       await tx.q.deleteFrom('external_login').where('user_or_member_key', '=', user.key).execute()
       await tx.q.deleteFrom('two_factor_login').where('owner_key', '=', user.key).execute()
       await tx.q.deleteFrom('two_factor_recovery_code').where('owner_key', '=', user.key).execute()
+      await leaveHandle(tx, user.key)
       // What they wrote stays, under the name they had (story 583).
       for (const table of ['page_comment_told', 'page_comment_email'] as const)
         await tx.q.deleteFrom(table).where('user_key', '=', user.key).execute()

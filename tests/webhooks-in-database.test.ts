@@ -26,6 +26,7 @@ import {
   scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
+  userHandlesMigration,
   WEBHOOK_FILES_TO_MOVE,
   WebhookRepository,
   WorkspaceFileRepository,
@@ -48,7 +49,7 @@ import { migratedDb, undoWebhooksInDatabase } from './support/db.ts'
 async function before151(db: Db): Promise<void> {
   await undoWebhooksInDatabase(db)
   await db.exec(
-    'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     [
       mergeChoicesMigration.to,
       webhooksInDatabaseMigration.to,
@@ -67,6 +68,7 @@ async function before151(db: Db): Promise<void> {
       scheduledClashesMigration.to,
       rejectionThreadsMigration.to,
       personPicturesMigration.to,
+      userHandlesMigration.to,
     ],
   )
 }

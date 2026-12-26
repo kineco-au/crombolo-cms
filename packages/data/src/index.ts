@@ -1,4 +1,12 @@
 export * from './groups-losing.ts'
+export {
+  eachHandle,
+  freeHandle,
+  giveHandles,
+  handlesIn,
+  handleTyped,
+  isHandle,
+} from './handles.ts'
 export * from './schema/agent-sign-in.ts'
 export * from './schema/analytics-figures.ts'
 export * from './schema/approval-notices.ts'
@@ -139,6 +147,7 @@ export * from './schema/trusted-signers.ts'
 export * from './schema/two-factor.ts'
 export * from './schema/upgrade-report.ts'
 export * from './schema/user-group-owners.ts'
+export * from './schema/user-handles.ts'
 export * from './schema/user-start-nodes-dropped.ts'
 export * from './schema/users-in-settings.ts'
 export * from './schema/users-localisation.ts'

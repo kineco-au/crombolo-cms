@@ -12,6 +12,7 @@ import {
 } from '@crombolo/core'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
+import { freeHandle } from '../handles.ts'
 
 const ELEMENT_EDIT = [
   'Umb.Element.Create',
@@ -271,13 +272,14 @@ export async function insertSuperUser(
   const bool = (value: boolean) => db.dialect.boolValue(value)
   await db.exec(
     `INSERT INTO user_account
-       (key, user_name, login, email, password_hash, password_config, security_stamp, language,
+       (key, user_name, login, handle, email, password_hash, password_config, security_stamp, language,
         kind, is_locked_out, is_approved, failed_login_attempts, create_date, update_date)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       SUPER_USER_KEY,
       options.admin.name,
       options.admin.login,
+      await freeHandle(db, options.admin.name, options.admin.login),
       options.admin.email,
       await options.hashPassword(options.admin.password),
       options.passwordConfig,

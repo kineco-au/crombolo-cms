@@ -17,9 +17,9 @@ import {
   linkedWorkspacesMigration,
   migrate,
   pauseWrites,
-  personPicturesMigration,
   resumeWrites,
   UserGroupRepository,
+  userHandlesMigration,
   WorkspaceFileRepository,
   WorkspaceRepository,
   WriteRejectedError,
@@ -435,7 +435,7 @@ describe(`migration 157, linked workspaces (${dialectUnderTest})`, () => {
       await undoLinkedWorkspaces(db)
       await db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
         linkedWorkspacesMigration.from,
-        personPicturesMigration.to,
+        userHandlesMigration.to,
       ])
       await expect(new LinkedWorkspaceRepository(db).ended()).rejects.toThrow()
       await migrate(db, cromboloPlan, { by: 'test' })

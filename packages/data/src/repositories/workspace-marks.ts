@@ -6,6 +6,7 @@
 import { normaliseUuid } from '@crombolo/core'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
+import { wordsNow } from '../handles.ts'
 
 export type WorkspaceMarkKind = 'accepted' | 'rejected'
 
@@ -62,7 +63,12 @@ export class WorkspaceMarkRepository {
       .where('workspace_id', '=', workspaceId)
       .orderBy('id')
       .execute()
-    return rows.map(markFrom)
+    const marks = rows.map(markFrom)
+    const words = await wordsNow(
+      this.#db,
+      marks.flatMap((m) => (m.commentId && m.note ? [{ id: m.commentId, text: m.note }] : [])),
+    )
+    return marks.map((m) => ({ ...m, note: words.get(m.commentId ?? '') ?? m.note }))
   }
 
   /** Sets an item's mark at a stage, in place of the one it had; null takes it away. */
