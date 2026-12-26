@@ -280,7 +280,9 @@ export default function WalkthroughView({
         >
           {current.step.title}
         </h3>
-        <div className="prose-site" dangerouslySetInnerHTML={{ __html: current.step.text }} />
+        {current.step.text ? (
+          <div className="prose-site" dangerouslySetInnerHTML={{ __html: current.step.text }} />
+        ) : null}
         {current.step.code.map((code) => (
           <Code
             key={`${current.step.id}:${code.file ?? ''}:${code.text}`}

@@ -107,7 +107,7 @@ const textOf = (html: string): string =>
 
 /**
  * A walkthrough page's steps (`docs/walkthroughs/*.md`): each `##` is a stage and
- * each `###` a step, holding a sentence, its code, and quotes for what to
+ * each `###` a step, holding a sentence, its code or both, and quotes for what to
  * expect. A quote opening in bold is a note to act on. Ids match the body's.
  * `choice` ("Database: SQLite, Postgres") lets the reader pick one option, and
  * a step whose heading ends "[Postgres]" is shown only for that one.
@@ -132,7 +132,8 @@ export function walkthroughOf(file: string, markdown: string, choice?: string): 
   const finish = () => {
     const step = stages.at(-1)?.steps.at(-1)
     if (!step || !parts) return
-    if (parts.text.length === 0) throw new Error(`${file}: the step "${step.title}" says nothing`)
+    if (parts.text.length === 0 && step.code.length === 0)
+      throw new Error(`${file}: the step "${step.title}" says nothing`)
     step.text = html(parts.text)
     if (parts.see.length > 0) step.see = html(parts.see)
     if (parts.note.length > 0) step.note = html(parts.note)

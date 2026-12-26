@@ -221,7 +221,9 @@ describe('a walkthrough', () => {
   })
 
   test('refuses a step with nothing to say, and anything between a stage and its steps', () => {
-    expect(() => walkthroughOf('w.md', '## A\n\n### B\n\n```sh\nx\n```')).toThrow(
+    const [step] = walkthroughOf('w.md', '## A\n\n### B\n\n```sh\nx\n```').stages[0]?.steps ?? []
+    expect(step).toMatchObject({ title: 'B', text: '', code: [{ lang: 'sh', text: 'x' }] })
+    expect(() => walkthroughOf('w.md', '## A\n\n### B\n\n> Seen.')).toThrow(
       'the step "B" says nothing',
     )
     expect(() => walkthroughOf('w.md', '## A\n\nStray.\n\n### B\n\nb')).toThrow(
