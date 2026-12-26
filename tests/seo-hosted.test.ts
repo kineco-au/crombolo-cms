@@ -246,7 +246,10 @@ describe(`crombolo seo on a hosted site (${dialectUnderTest})`, () => {
     // Nothing to remove is nothing to record.
     await ok('seo', 'unset', 'titleSuffix')
     expect(await saves()).toHaveLength(1)
-    // The command is this folder's no more than its answer is.
+    // A page by its key there, named by its path in the answer.
+    const home = await createPage(site, 'Home')
+    expect((await ok('seo', 'set', 'notFoundPage', home)).out).toContain(`/Home (${home})`)
+    // The answer to show names the site too.
     expect((await ok('seo', 'show', '-o', 'json')).out).toContain('"where": "prod › production')
   })
 
