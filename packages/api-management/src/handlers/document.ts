@@ -6,6 +6,8 @@ import type { DocumentOperations, Precondition, Refusal } from '@crombolo/conten
 import {
   DRAFT_IN_MAIN_HEADER,
   reasonFromHeader,
+  SCHEDULE_SAID,
+  scheduleDid,
   userActor,
   WITHOUT_APPROVAL_HEADER,
   WITHOUT_APPROVAL_REASON_HEADER,
@@ -38,7 +40,7 @@ import {
   PREVIEW_IN_APP,
   type PreviewPort,
 } from '../ports.ts'
-import type { DocumentPort, PortFailure, SaveDocument } from '../ports-content.ts'
+import type { DocumentPort, PortFailure, PublishSchedule, SaveDocument } from '../ports-content.ts'
 import type { ManagementApiRouter, RequestContext } from '../router.ts'
 import { isWithheld } from '../withheld.ts'
 import { created, paging } from './content-type.ts'
@@ -211,19 +213,15 @@ function readCultures(body: unknown): string[] | null {
   return null
 }
 
-/** `publishSchedules` as dates, or 'invalid' when one does not parse. */
-export function readSchedules(
-  body: Record<string, unknown>,
-):
-  | Array<{ culture: string | null; publishTime: Date | null; unpublishTime: Date | null }>
-  | 'invalid' {
+/** `publishSchedules` as dates, a language given no schedule marked `now`; 'invalid' when one does not parse. */
+export function readSchedules(body: Record<string, unknown>): PublishSchedule[] | 'invalid' {
   if (!Array.isArray(body.publishSchedules)) return []
   const parse = (value: unknown): Date | null | 'invalid' => {
     if (value === null || value === undefined || value === '') return null
     const date = new Date(String(value))
     return Number.isNaN(date.getTime()) ? 'invalid' : date
   }
-  const result = []
+  const result: PublishSchedule[] = []
   for (const entry of body.publishSchedules as Array<Record<string, unknown>>) {
     const schedule = (entry.schedule ?? null) as Record<string, unknown> | null
     const publishTime = parse(schedule?.publishTime)
@@ -233,6 +231,7 @@ export function readSchedules(
       culture: typeof entry.culture === 'string' ? entry.culture : null,
       publishTime,
       unpublishTime,
+      ...(schedule === null ? { now: true } : {}),
     })
   }
   return result
@@ -709,7 +708,6 @@ export function registerDocumentHandlers(
       return problemResponse(
         problemDetails({ title: 'A schedule date is not a valid date', status: 400 }),
       )
-    // A future publish time schedules the variant instead of publishing it now.
     const result = await operations.publish(actorOf(ctx), key, {
       cultures: readCultures(body),
       schedules,
@@ -722,7 +720,7 @@ export function registerDocumentHandlers(
       })
     if (result.scheduledOnly)
       ctx.notifications.push({
-        message: 'Publishing scheduled',
+        message: SCHEDULE_SAID[scheduleDid(schedules)],
         category: 'Content',
         type: 'Success',
       })

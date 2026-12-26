@@ -1045,9 +1045,9 @@ which ones it applied (story `395`), so editors there are offered only what is l
   taken from the site that made it once that runs 0.110.0.
 - **A change that only schedules says so** (story `417`): `Change.Kind: "schedule"`, with
   the times as `Change.Schedule`. A publish that also sets or clears a time (live now,
-  down on Friday) says no kind and carries `Change.Schedule` too. Clearing a time through
-  the Management API's publish publishes the page now, so it is told as a publish with an
-  empty `Schedule`.
+  down on Friday) says no kind and carries `Change.Schedule` too. Clearing a page's times is a
+  change of the same kind with an empty `Schedule`; before 0.116.0 clearing them through the Management
+  API's publish published the page as well (story `911`).
 - **A schedule set in a workspace goes with its change** (story `414`). A publish sets
   each page's schedule in Main as the workspace has it, a cleared one cleared, and its
   change holds it as one set in Main does; a page made there arrives unpublished, with

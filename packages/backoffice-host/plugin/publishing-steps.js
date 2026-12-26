@@ -213,11 +213,11 @@ async function reopenInMain(host, context, publishing) {
 }
 
 /** What Umbraco says once the work is done, as its own publish would. */
-function sayDone(tell, does, context, answer, variantIds) {
+function sayDone(tell, does, context, answer, variantIds, schedules) {
   if (does === 'schedule') {
     tell.server('positive', SERVER_SAID.saved)
     tell.warnings(answer)
-    tell.server('positive', SERVER_SAID.scheduled)
+    tell.server('positive', SERVER_SAID.scheduled(schedules))
     tell.term('positive', 'speechBubbles_editContentScheduledSavedText')
     return
   }
@@ -366,7 +366,7 @@ export async function publishInOneStep(host, { context, publishing, does, name }
           publishing,
           does,
           answer,
-          done: (tell) => sayDone(tell, does, context, answer, variantIds),
+          done: (tell) => sayDone(tell, does, context, answer, variantIds, asked.schedules ?? []),
         })
       },
       async () => {

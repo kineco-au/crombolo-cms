@@ -53,6 +53,10 @@ actors and sources as the table below. The router leaves them out too
 `Copy` against the original, `Move`, `Trash`). The router leaves them out
 (`ELEMENT_WRITE_OPERATIONS`).
 
+**Times** (story 911): a page or Library item set to go live is a `Publish` entry, as before. Clearing its times,
+or setting only one to come down, publishes nothing and is a `Schedule` entry, with *Schedule cleared* or
+*Unpublishing scheduled* as its detail.
+
 | Actor | `user_name` | `source` | `detail` |
 | --- | --- | --- | --- |
 | a backoffice user | the user | `request` | — |

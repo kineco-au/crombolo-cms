@@ -88,7 +88,9 @@ export async function auditLogResponse(
       user: entry.userKey,
       timestamp: entry.occurredAt,
       logType: ACTION_TYPE[entry.action] ?? 'Custom',
-      comment: COMMENT[entry.action] ?? (ACTION_TYPE[entry.action] ? entry.detail : entry.action),
+      comment:
+        COMMENT[entry.action] ??
+        (ACTION_TYPE[entry.action] || entry.action === 'Schedule' ? entry.detail : entry.action),
     })
 
   let shown = Number.isNaN(sinceTime)

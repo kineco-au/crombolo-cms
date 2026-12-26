@@ -68,6 +68,7 @@ import {
   type WriteKind,
   writesEveryProperty,
 } from './policy.ts'
+import { publishesNow, type ScheduleEntry, scheduleDid } from './schedule.ts'
 import { typesAsPlaced } from './types-as-placed.ts'
 
 /** A page as a save sends it. */
@@ -82,12 +83,6 @@ export interface DocumentInput {
   parentKey: string | null
   values: DocumentValue[]
   variants: Array<{ culture: string | null; segment: string | null; name: string }>
-}
-
-export interface ScheduleEntry {
-  culture: string | null
-  publishTime: Date | null
-  unpublishTime: Date | null
 }
 
 /** Why an operation did nothing: the transport turns `kind` into its own answer. */
@@ -1331,8 +1326,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     },
 
     /**
-     * Publishes a page now, or schedules it: a schedule entry with a publish time
-     * still to come schedules that culture instead of publishing it.
+     * Publishes a page now, or sets or clears its times: an entry that carries a schedule
+     * publishes nothing, unless its publish time has passed (story 911).
      */
     async publish(
       actor: Actor,
@@ -1375,7 +1370,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       const now = request.now ?? Date.now()
       const later = (s: ScheduleEntry) => s.publishTime !== null && s.publishTime.getTime() > now
       try {
-        const immediate = schedules.filter((s) => !later(s))
+        const immediate = schedules.filter((s) => publishesNow(s, now))
         const scheduledOnly = timesOnly || (schedules.length > 0 && immediate.length === 0)
         const cultures = immediate.some((s) => s.culture !== null)
           ? immediate.flatMap((s) => (s.culture === null ? [] : [s.culture]))
@@ -1402,7 +1397,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
           },
           (done): DocumentEvent[] =>
             done === 'scheduled'
-              ? [{ type: 'scheduled', key }]
+              ? [{ type: 'scheduled', key, did: scheduleDid(schedules) }]
               : done
                 ? [
                     {
@@ -1606,7 +1601,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         await commit(
           actor,
           (tx) => tx.setSchedule(key, entries),
-          () => [{ type: 'scheduled', key }],
+          () => [{ type: 'scheduled', key, did: scheduleDid(entries) }],
           [key],
         )
         changed()

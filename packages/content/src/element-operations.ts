@@ -38,7 +38,6 @@ import {
   ITEM_SCHEDULE_THE_WORKSPACE,
   type Refusal,
   type Result,
-  type ScheduleEntry,
 } from './operations.ts'
 import {
   culturesSaved,
@@ -57,6 +56,7 @@ import {
   SHARED_REFUSAL,
   withinLibrary,
 } from './policy.ts'
+import { type ScheduleEntry, scheduleDid } from './schedule.ts'
 
 /** An element as a save sends it; it has no template, whatever `componentKey` says. */
 export type ElementInput = DocumentInput
@@ -452,7 +452,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
         [key],
       ),
 
-    /** Publishes now, or schedules: a publish time still to come schedules that culture. */
+    /** Publishes now, or sets or clears times, as a page's publish does. */
     publish: (
       actor: Actor,
       key: string,
@@ -468,7 +468,10 @@ export function createElementOperations(options: ElementOperationsOptions) {
             : liveWithIt) ??
           (await languagesRefused(store, actor, key, 'publish', cultures, schedules)) ??
           store.publish(key, cultures, schedules),
-        () => ({ type: 'published', key }),
+        (done) =>
+          done.scheduledOnly
+            ? { type: 'scheduled', key, did: scheduleDid(schedules) }
+            : { type: 'published', key },
         [key],
       ),
 

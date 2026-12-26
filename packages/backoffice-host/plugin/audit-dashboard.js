@@ -30,6 +30,7 @@ const ACTIONS = {
   SaveAndPublish: 'Saved and published',
   Publish: 'Published',
   PublishWithDescendants: 'Published with everything below it',
+  Schedule: 'Changed the schedule',
   Unpublish: 'Unpublished',
   Delete: 'Deleted',
   Move: 'Moved',

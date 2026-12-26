@@ -16,6 +16,7 @@ const VERBS = {
   SaveAndPublish: 'published %',
   Publish: 'published %',
   PublishWithDescendants: 'published % and the pages below it',
+  Schedule: 'changed the schedule of %',
   Unpublish: 'unpublished %',
   Trash: 'moved % to the recycle bin',
   Restore: 'restored %',

@@ -25,6 +25,8 @@ export interface PublishSchedule {
   culture: string | null
   publishTime: Date | null
   unpublishTime: Date | null
+  /** The request gave this language no schedule, so it is published now. */
+  now?: true
 }
 
 /** A failed port call; `status` overrides the handler's default 400 (409 for a write gate). */
@@ -111,8 +113,8 @@ export interface ElementPort {
     author: ElementAuthor,
   ): Promise<{ ok: true } | PortFailure>
   /**
-   * Publishes now, or schedules: an entry with a publish time still to come
-   * schedules that culture instead of publishing it, as a document's does.
+   * Publishes now, or sets or clears times: an entry that carries a schedule
+   * publishes nothing, unless its publish time has passed, as a document's does.
    */
   publish(
     key: string,

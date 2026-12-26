@@ -78,7 +78,12 @@ export const schedulesOf = (chosen) =>
 export const SERVER_SAID = {
   headline: 'Content',
   saved: 'Document saved',
-  scheduled: 'Publishing scheduled',
+  scheduled: (schedules) =>
+    schedules.some((s) => s.publishAt)
+      ? 'Publishing scheduled'
+      : schedules.some((s) => s.unpublishAt)
+        ? 'Unpublishing scheduled'
+        : 'Schedule cleared',
   branch: (n) => `${n} published`,
 }
 

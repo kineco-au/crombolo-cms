@@ -62,7 +62,7 @@ export const changeReadsBody = (operationId: string): boolean =>
   BY_OPERATION[operationId]?.from === 'body-parent' ||
   BY_OPERATION[operationId]?.scheduleOnly === true
 
-/** Whether every culture in a publish request is scheduled for later rather than published now. */
+/** Whether a publish request only sets or clears times, publishing no language now (story 911). */
 const onlySchedules = (body: unknown): boolean => {
   const schedules = (
     body as { publishSchedules?: Array<{ schedule?: { publishTime?: unknown } | null }> }
@@ -70,7 +70,11 @@ const onlySchedules = (body: unknown): boolean => {
   return (
     Array.isArray(schedules) &&
     schedules.length > 0 &&
-    schedules.every((entry) => Boolean(entry?.schedule?.publishTime))
+    schedules.every((entry) => {
+      if (!entry?.schedule) return false
+      const at = entry.schedule.publishTime
+      return !at || new Date(String(at)).getTime() > Date.now()
+    })
   )
 }
 

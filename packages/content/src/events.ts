@@ -7,6 +7,7 @@
  */
 import type { Db, PageAccess, PageMarkers } from '@crombolo/data'
 import { type Actor, actorName, actorNote, actorUserKey } from './actor.ts'
+import { SCHEDULE_SAID, type ScheduleDid } from './schedule.ts'
 
 /** `stood`: where the page stood before the write, for its change to keep (story 594). */
 export type DocumentEvent = DocumentWrite & { stood?: PageMarkers }
@@ -19,7 +20,7 @@ type DocumentWrite =
   /** `scheduled`: it set or cleared a time as well (story 417). */
   | { type: 'published'; key: string; cultures: readonly string[] | null; scheduled?: true }
   /** Only scheduled: nothing is published until the schedule fires. */
-  | { type: 'scheduled'; key: string }
+  | { type: 'scheduled'; key: string; did?: ScheduleDid }
   /** A page and the pages below it: `published` names each one that went live. */
   | { type: 'branchPublished'; key: string; published: readonly string[] }
   | { type: 'unpublished'; key: string; cultures: readonly string[] | null }
@@ -89,6 +90,12 @@ export const both = (...sinks: EventSink[]): EventSink => ({
   },
 })
 
+/** One set to go live is logged as a publish, as it always was; nothing else said to publish is. */
+const scheduledAs = (did: ScheduleDid | undefined): { action: string; detail?: string } =>
+  did === undefined || did === 'publish'
+    ? { action: 'Publish' }
+    : { action: 'Schedule', detail: SCHEDULE_SAID[did] }
+
 /** The audit entry an event writes: the same whichever transport started it. Pure. */
 export function auditFor(event: DocumentEvent): {
   category: 'content' | 'permission'
@@ -113,8 +120,9 @@ export function auditFor(event: DocumentEvent): {
     case 'savedAndPublished':
       return doc('SaveAndPublish', event.key)
     case 'published':
-    case 'scheduled':
       return doc('Publish', event.key)
+    case 'scheduled':
+      return { ...doc('Schedule', event.key), ...scheduledAs(event.did) }
     case 'branchPublished':
       return doc('PublishWithDescendants', event.key)
     case 'unpublished':
@@ -337,8 +345,9 @@ export type ElementEvent =
   | { type: 'saved'; key: string }
   | { type: 'createdAndPublished'; key: string }
   | { type: 'savedAndPublished'; key: string }
-  /** Published now, or only scheduled to be. */
   | { type: 'published'; key: string }
+  /** Only its times were set or cleared. */
+  | { type: 'scheduled'; key: string; did: ScheduleDid }
   | { type: 'unpublished'; key: string }
   /** Story 793: in a workspace: live again when it is published. */
   | { type: 'broughtBack'; key: string }
@@ -371,6 +380,7 @@ export function elementAuditFor(event: ElementEvent): {
   action: string
   entityType: 'Element' | 'ElementFolder'
   entityKey: string
+  detail?: string
 } {
   const element = (action: string) => ({
     category: 'content' as const,
@@ -390,6 +400,8 @@ export function elementAuditFor(event: ElementEvent): {
       return element('SaveAndPublish')
     case 'published':
       return element('Publish')
+    case 'scheduled':
+      return { ...element('Schedule'), ...scheduledAs(event.did) }
     case 'unpublished':
       return element('Unpublish')
     case 'broughtBack':
@@ -459,8 +471,9 @@ export function elementWebhookFor(
 /** The whole audit entry a Library event writes, with who acted and from where. Pure. */
 export function elementAuditEntryFor(event: ElementEvent, actor: Actor) {
   const drafted = actor.kind === 'user' ? (actor.draftInMain?.workflows ?? []) : []
+  const entry = elementAuditFor(event)
   return {
-    ...elementAuditFor(event),
+    ...entry,
     source: actor.origin.source,
     userKey: actorUserKey(actor),
     userName: actorName(actor),
@@ -468,6 +481,8 @@ export function elementAuditEntryFor(event: ElementEvent, actor: Actor) {
     forwardedFor: actor.origin.forwardedFor ?? null,
     // Story 720: an administrator's draft of a covered Library item, kept in Main.
     detail:
-      drafted.length > 0 ? DRAFT_IN_MAIN_DETAIL(drafted) : (sentence(actorNote(actor)) ?? null),
+      drafted.length > 0
+        ? DRAFT_IN_MAIN_DETAIL(drafted)
+        : (sentence(actorNote(actor)) ?? entry.detail ?? null),
   }
 }

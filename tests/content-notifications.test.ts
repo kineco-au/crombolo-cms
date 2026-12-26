@@ -155,6 +155,16 @@ describe('which changes notify', () => {
       publishSchedules: [{ culture: null, schedule: { publishTime: '2030-01-01T00:00:00Z' } }],
     }
     expect(of('PutDocumentByIdPublish', scheduled)).toBeUndefined()
+    // Nor does clearing one, or a time to come down (story 911); a time already past publishes.
+    const timed = (schedule: object) => ({ publishSchedules: [{ culture: null, schedule }] })
+    for (const schedule of [
+      { publishTime: null, unpublishTime: null },
+      { unpublishTime: '2030-01-01T00:00:00Z' },
+    ])
+      expect(of('PutDocumentByIdPublish', timed(schedule))).toBeUndefined()
+    expect(
+      of('PutDocumentByIdPublish', timed({ publishTime: '2020-01-01T00:00:00Z' }))?.actions,
+    ).toEqual(['Umb.Document.Publish'])
     expect(
       of('PutDocumentByIdPublish', { publishSchedules: [{ culture: null }] })?.actions,
     ).toEqual(['Umb.Document.Publish'])

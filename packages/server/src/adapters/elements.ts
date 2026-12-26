@@ -13,7 +13,7 @@
  */
 
 import type { ElementAuthor, ElementPort } from '@crombolo/api-management/domain'
-import { branchKeys, type ElementStore } from '@crombolo/content'
+import { branchKeys, type ElementStore, publishesNow } from '@crombolo/content'
 import {
   type ElementTreeItem,
   MENU_ALIAS_PROPERTY,
@@ -325,7 +325,7 @@ export function createElementPort(
       const now = Date.now()
       const later = (s: { publishTime: Date | null }) =>
         s.publishTime !== null && s.publishTime.getTime() > now
-      const immediate = schedules.filter((s) => !later(s))
+      const immediate = schedules.filter((s) => publishesNow(s, now))
       // Story 793: in a workspace only its times are set: it goes live with it, or by them.
       const scheduledOnly =
         options.workspace !== undefined || (schedules.length > 0 && immediate.length === 0)

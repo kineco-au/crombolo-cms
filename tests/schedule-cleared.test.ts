@@ -3,6 +3,7 @@
  * one that carries none publishes now. For pages and Library items, in one language and several.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
+import { elementWebhookFor, webhookFor } from '@crombolo/content'
 import { DocumentRepository } from '@crombolo/data'
 import { V1 } from './support/harness.ts'
 import { DA, EN, languageSite } from './support/language-site.ts'
@@ -81,7 +82,14 @@ async function site(path: 'document' | 'element', varies: boolean) {
         .filter((v) => v.alias === 'title')
         .map((v) => [v.culture ?? 'all', v.value]),
     )
-  return { ...s, key, publish, save, now, live }
+  /** What its Info tab lists, newest first. */
+  const history = async () =>
+    (
+      await s.h.json<{ items: Array<{ logType: string; comment: string | null }> }>(
+        `${V1}/${path}/${key}/audit-log?skip=0&take=50`,
+      )
+    ).items.map((line) => [line.logType, line.comment])
+  return { ...s, key, publish, save, now, live, history }
 }
 
 describe.each(KINDS)('the schedule of a $kind', ({ path }) => {
@@ -162,7 +170,7 @@ describe.each(KINDS)('the schedule of a $kind', ({ path }) => {
   })
 
   test('says what it did: set, cleared, or published', async () => {
-    const { publish } = await site(path, false)
+    const { publish, history } = await site(path, false)
     expect(await publish({ culture: null, schedule: { publishTime: ahead(24) } })).toContain(
       'Publishing scheduled',
     )
@@ -171,5 +179,18 @@ describe.each(KINDS)('the schedule of a $kind', ({ path }) => {
     expect(cleared).not.toMatch(/scheduled|published/i)
     const down = await publish({ culture: null, schedule: { unpublishTime: ahead(24) } })
     expect(down).toContain('Unpublishing scheduled')
+    await publish({ culture: null })
+    expect((await history()).reverse()).toEqual([
+      ['New', null],
+      ['Publish', null],
+      ['Custom', 'Schedule cleared'],
+      ['Custom', 'Unpublishing scheduled'],
+      ['Publish', null],
+    ])
   })
+})
+
+test('the event of an item only scheduled raises no webhook, as a page’s raises none', () => {
+  const event = { type: 'scheduled', key: 'k', did: 'cleared' } as const
+  expect([elementWebhookFor(event), webhookFor(event)]).toEqual([undefined, undefined])
 })

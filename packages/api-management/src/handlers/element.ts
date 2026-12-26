@@ -16,6 +16,7 @@
  * user, so it is checked and audited as one from the command line is.
  */
 import type { ElementOperations } from '@crombolo/content'
+import { SCHEDULE_SAID, scheduleDid } from '@crombolo/content/rules'
 import type { DocumentAggregate, ElementTreeItem } from '@crombolo/core'
 import {
   invalidSkipTake,
@@ -376,7 +377,10 @@ export function registerElementHandlers(
       )
     const result = await operations.publish(actorOf(ctx), key, readCultures(body), schedules)
     if (!result.ok) return failed('Could not publish the element', result)
-    return done(ctx, result.scheduledOnly ? 'Publishing scheduled' : 'Element published')
+    return done(
+      ctx,
+      result.scheduledOnly ? SCHEDULE_SAID[scheduleDid(schedules)] : 'Element published',
+    )
   })
 
   handle('PutElementByIdUnpublish', async (ctx) => {
