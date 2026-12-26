@@ -17,7 +17,7 @@ A button that approves is as good as a sign-in, so an e-mail address that matche
 
 ## Acceptance criteria
 
-- [ ] The design is approved, with `878`.
+- [x] The design is approved: boards 24 to 31, 2026-12-26.
 - [ ] From Slack or from *Your profile*, a person links their account, signed in to the back office, after being asked. Both accounts are named.
 - [ ] The link offered in Slack works once, for a short time, and only for the Slack account it was given to.
 - [ ] Nobody can link someone else's, an administrator included, on any screen, by a command or over the remote protocol.

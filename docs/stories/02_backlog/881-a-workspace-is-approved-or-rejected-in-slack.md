@@ -17,7 +17,7 @@ The rules are those of `664`, `666`, `842` and `849`, through the same functions
 
 ## Acceptance criteria
 
-- [ ] The design is approved, with `878`.
+- [x] The design is approved: boards 24 to 31, 2026-12-26.
 - [ ] *Approve* and *Reject* do what the Inbox's do, as the linked person, and are refused where it would refuse them, in its words.
 - [ ] A workflow with the switch off still tells its approvers, with *Review* alone, and a press on an older message is refused. The switch is in the workflow's
       settings, in its file and in `crombolo workflows`.

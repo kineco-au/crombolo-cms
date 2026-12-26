@@ -44,8 +44,7 @@ Found on 2026-12-26 by running the steps of `873` and `874` on a new site at 0.1
 2. `SCREENS_NOTICE` and the sentence about developers are gone. One with server code says "It takes effect when the site restarts.", and one
    an administrator turned off "… is turned off until it is enabled again." The command line prints the server's message.
 3. `--section approvals` is out of the walkthroughs, and *Approvals* out of the back-office ones. `tests/docs-commands.test.ts` refuses a
-   section that is gone in any doc's command, and `follow()` in `cli-site.integration.ts` fails on "is left out:". The integration files run
-   only in CI, so that criterion waits for it.
+   section that is gone in any doc's command, and `follow()` in `cli-site.integration.ts` fails on "is left out:". The walkthroughs were followed whole, on SQLite.
 4. A group's `mine` also counts someone who may only send back, as it draws the marks and *Send back*. The tag now reads `can.approve`
    of the part instead, in `workspace-review-model.js` and `workspace-requests.ts`, which an older site answers too. Whoever sent a
    workspace and is in the approving group still finds it in their Inbox and under `--waiting-for-me`, to send back.

@@ -15,7 +15,7 @@ Webhooks carry facts and never a note or a release's workspaces by name. A chann
 
 ## Acceptance criteria
 
-- [ ] The design is approved, with `878`.
+- [x] The design is approved: boards 24 to 31, 2026-12-26.
 - [ ] When a stage starts waiting, each of its linked approvers has a direct message, or the workflow's channel has one: the workspace, who sent
       it, what it changes and what it takes away, by name, and *Review*, which opens it in the back office.
 - [ ] The sender is told it was approved or sent back.

@@ -13,7 +13,7 @@ Asked for by the maintainer, 2026-12-26, as part of the first version of [Slack]
 
 ## Acceptance criteria
 
-- [ ] The design is approved, with `878`.
+- [x] The design is approved: boards 24 to 31, 2026-12-26.
 - [ ] Each of the three has a channel of its own choosing, or none, and none is on until it is chosen.
 - [ ] **Pages:** published and taken down, by name, by whom and in which languages, with a link. Narrowed to a part of the site or to page types. A
       publish of many pages is one message.
