@@ -112,6 +112,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `827` | Click to edit on a separate front end (0.114.0) | should | L | done | 582 |
 | `847` | The header reads well in High contrast (0.114.0) | should | S | done | — |
 | `858` | A notice's link is one to follow (0.115.0) | should | S | done | — |
+| `870` | Your profile is a page | should | M | done | — |
 
 ### Epic D — Members and identity
 

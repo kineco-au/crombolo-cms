@@ -100,9 +100,8 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `272` | Shared Library elements inside block editors | should | L | ready | 027, 277, 345 |
 | `274` | Who else is editing a page | could | L | ready | 172 |
 | `826` | The preview follows as you type | should | L | ready | 582 |
-| `870` | Your profile is a page | should | M | in progress | — |
-| `868` | A person's picture is shown where they are named | should | L | backlog | 870 |
-| `869` | People are mentioned by a handle | should | M | backlog | 870 |
+| `868` | A person's picture is shown where they are named | should | L | ready | 870 |
+| `869` | People are mentioned by a handle | should | M | ready | 870 |
 
 ### Epic D — Members and identity
 
@@ -217,7 +216,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `617` | The site about Crombolo goes live | must | M | ready | 614 |
 | `873` | Walkthroughs for what the guides leave out | should | L | ready | — |
 | `874` | Walkthroughs for Insights, extensions, search, history and apps | should | L | ready | — |
-| `875` | The guides' smaller gaps | could | L | backlog | 870 |
+| `875` | The guides' smaller gaps | could | L | ready | 870 |
 | `876` | Five faults found while writing the walkthroughs | should | M | ready | — |
 | `877` | An import staged again keeps what people changed | should | M | ready | — |
 
