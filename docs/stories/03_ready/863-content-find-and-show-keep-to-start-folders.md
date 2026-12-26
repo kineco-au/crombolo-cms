@@ -12,7 +12,11 @@ means the same in both.
 
 Found while building `831`, which made the commands that change content keep to start folders. In a site's own folder, `content
 find` still searches as the operator, over everything (`OPERATOR_SCOPE`, `packages/cli/src/commands/content/find.ts`), and
-`content show` shows a page outside them. On a hosted site both already keep to them.
+`--references` names pages that a person may not see. `content show` itself has kept to start folders since `831`: a page outside
+them is *not found*. On a hosted site `content find` keeps to them.
+
+**How:** `content find` is given the signed-in person's scope (`contentQueryScope`), as the back office's search is, and the
+Library's equivalent.
 
 Someone with the site's folder can read its database anyway. This is about one answer everywhere, not a barrier.
 
@@ -20,7 +24,7 @@ Someone with the site's folder can read its database anyway. This is about one a
 
 - [ ] Signed in, in a site's own folder, `content find` leaves out what is outside the person's start folders or that they may not
       read, and doesn't count it. `--under` and `--parent` there are *not found*.
-- [ ] `content show` answers *not found* (5) for one, as `831`'s commands do, and `--references` leaves out what they may not see.
+- [ ] `content show --references` names nothing that the person may not see, here and with `--profile`.
 - [ ] The Library the same.
 - [ ] With nobody signed in, the command line reaches everything, as now.
 - [ ] A test compares each with the same command on a hosted site. No new command.

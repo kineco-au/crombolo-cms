@@ -14,10 +14,14 @@ Found while building `831`. A dictionary change made in the back office is recor
 `crombolo dictionary set`, `rename`, `move`, `remove` or `import` is not, in a site's own folder or on a hosted one: the audit
 log says it happened, and nothing keeps what was there before.
 
+**How:** the back office's port records the dictionary's text before and after each write (`recordingDictionaryPort`), and
+`crombolo revert <change>` undoes one. The commands write past that port (`writingDictionary`).
+
 ## Acceptance criteria
 
 - [ ] A change by each of the five commands is recorded with who made it and what was there before, here and with `--profile`.
 - [ ] It is listed with the back office's changes and undone the same way. An import is undone as one.
 - [ ] One that changed nothing, and a dry run, record nothing.
-- [ ] `crombolo undo` undoes one, if it undoes the back office's; otherwise the story says when planned which command does.
+- [ ] `crombolo revert <change>` undoes one, here and with `--profile`, and each command gives the change's id in `-o json`. No new
+      command.
 - [ ] The docs say so, with tests on SQLite and Postgres and release notes.

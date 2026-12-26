@@ -15,6 +15,9 @@ language is found by comparing `schema/languages.ts` in the workspace with Main'
 `packages/schema/src/describe-changes.ts`). Where Main has no such file, as on a site whose languages were only ever set in
 the back office, there is nothing to compare with and the removal isn't listed. Read in the code, not run.
 
+**How:** with no file in Main, what is compared is the file Main's own languages would be written as, which a workspace's
+languages already read (`languagesFileOf`). `describeWrites` in `workspace-schema.ts` is the one place it goes in.
+
 ## Acceptance criteria
 
 - [ ] A test shows it first: Main with two languages and no `schema/languages.ts`, and a workspace that removes one.
