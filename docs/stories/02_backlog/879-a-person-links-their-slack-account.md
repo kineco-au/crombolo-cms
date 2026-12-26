@@ -13,15 +13,14 @@ Accepted by the maintainer, 2026-12-26, from [the proposal](../../proposals/slac
 
 A button that approves is as good as a sign-in, so an e-mail address that matches is not enough.
 
-## To decide
-
-1. Whether an administrator may also link people, or only each person themselves.
+**Decided** (2026-12-26): each person links their own. An administrator can only remove a link.
 
 ## Acceptance criteria
 
 - [ ] The design is approved, with `878`.
 - [ ] From Slack or from *Your profile*, a person links their account, signed in to the back office, after being asked. Both accounts are named.
 - [ ] The link offered in Slack works once, for a short time, and only for the Slack account it was given to.
+- [ ] Nobody can link someone else's, an administrator included, on any screen, by a command or over the remote protocol.
 - [ ] A Slack account is linked to one person, and a person to one Slack account.
 - [ ] *Your profile* shows it, and unlinks it. An administrator can unlink anyone's.
 - [ ] Someone disabled or deleted on the site can do nothing from Slack from then on.

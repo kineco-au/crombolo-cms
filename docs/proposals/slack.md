@@ -164,8 +164,7 @@ The review's times and conditions are from its [guidelines](https://docs.slack.d
 5. **How comments go.** a. Both ways, in threads under a message Crombolo posted (recommended). b. To Slack, answered there with *Reply*
    alone, which needs no permission to read a channel. c. To Slack only.
 6. **What a channel is shown** unless changed. Decided: names only.
-7. **How someone is linked.** a. By themselves, signed in to the back office (recommended). b. An administrator may also link people, for a site where
-   everyone signs in through one provider.
+7. **How someone is linked.** Decided: by themselves, signed in to the back office.
 8. **Which app.** Decided (maintainer, 2026-12-26): each company's own. No Marketplace listing and no agreement with Slack: if it can't be
    built without them, it isn't built.
 9. **Teams.** a. Slack alone, with what isn't Slack's kept apart so that Teams can follow (recommended). b. Both designed together.
