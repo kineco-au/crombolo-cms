@@ -242,8 +242,8 @@ for (const kind of ['document', 'media'] as const) {
         const alias = at ? 'notice' : 'poster'
         const type = await s.type(kind, alias, [], at)
         const [one, two] = [
-          await s.item(kind, type, 'One', null, at),
-          await s.item(kind, type, 'Two', null, at),
+          await s.item(kind, type, `One ${alias}`, null, at),
+          await s.item(kind, type, `Two ${alias}`, null, at),
         ]
         const said = [await refusal(await s.post(kind, type, 'Below', one, at))]
         for (const how of HOW) said.push(await refusal(await s.under(kind, how, two, one, at)))

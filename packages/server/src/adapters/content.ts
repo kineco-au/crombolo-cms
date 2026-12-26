@@ -18,6 +18,7 @@ import { CONTENT_FILES_READ_ONLY } from '@crombolo/api-management/domain'
 import {
   type ContentTypeAggregate,
   type DataTypeModel,
+  normaliseUuid,
   ObjectTypes,
   type Page,
   SystemNodes,
@@ -375,6 +376,25 @@ export function createContentTypePort(
     return items
   }
 
+  /** Story 912: refuses a type newly named beneath this one that is not there, by its key. */
+  const unknownBeneath = async (
+    aggregate: ContentTypeAggregate,
+    before?: ContentTypeAggregate,
+  ): Promise<PortFailure | undefined> => {
+    const known = new Set(
+      [aggregate.key, ...(before?.allowedContentTypes ?? []).map((c) => c.contentTypeKey)].map(
+        normaliseUuid,
+      ),
+    )
+    for (const { contentTypeKey } of aggregate.allowedContentTypes)
+      if (!known.has(normaliseUuid(contentTypeKey)) && !(await repo.byKey(contentTypeKey)))
+        return {
+          ok: false,
+          reason: `There is no type "${contentTypeKey}" to allow under this one.`,
+        }
+    return undefined
+  }
+
   const create = async (
     aggregate: ContentTypeAggregate,
     principal: Principal,
@@ -456,8 +476,13 @@ export function createContentTypePort(
       byKey: (key) => repo.byKey(key),
       byKeys: (keys) => repo.byKeys(keys),
 
-      create,
-      update,
+      async create(aggregate, principal, place) {
+        return (await unknownBeneath(aggregate)) ?? create(aggregate, principal, place)
+      },
+      async update(key, aggregate, principal) {
+        const unknown = await unknownBeneath({ ...aggregate, key }, await repo.byKey(key))
+        return unknown ?? update(key, aggregate, principal)
+      },
 
       async remove(key, how = {}) {
         await options.beforeWrite?.()
@@ -652,6 +677,7 @@ export function createContentTypePort(
           })
         }
 
+        const key = existing?.key ?? crypto.randomUUID()
         const keyFor = async (alias: string) => (await repo.byAlias(alias))?.key
         const compositions = []
         for (const alias of parsed.compositionAliases) {
@@ -661,7 +687,7 @@ export function createContentTypePort(
         }
         const allowed = []
         for (const [index, alias] of parsed.allowedAliases.entries()) {
-          const found = await keyFor(alias)
+          const found = alias === parsed.alias ? key : await keyFor(alias)
           if (found) allowed.push({ contentTypeKey: found, sortOrder: index })
         }
         const aggregate: ContentTypeAggregate = {
@@ -674,7 +700,7 @@ export function createContentTypePort(
             },
             parentKey: null,
           }),
-          key: existing?.key ?? crypto.randomUUID(),
+          key,
           alias: parsed.alias,
           name: parsed.name,
           description: parsed.description,

@@ -21,7 +21,6 @@ import {
   AccessPageError,
   AuditLog,
   appendCacheInstruction,
-  ContentTypeRepository,
   type Db,
   DocumentRepository,
   type DocumentRepositoryOptions,
@@ -69,6 +68,7 @@ import {
   type WriteKind,
   writesEveryProperty,
 } from './policy.ts'
+import { typesAsPlaced } from './types-as-placed.ts'
 
 /** A page as a save sends it. */
 const sharedAlias = (twice: { property: string; alias: string }) =>
@@ -451,9 +451,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       : undefined
   // Story 436: a key the workspace holds its own of answers its own.
   const nodes = new NodeRepository(db, { workspace })
-  const types = new ContentTypeRepository(db, {
-    kind: repo.kind === 'media' ? 'media' : 'document',
-  })
+  const types = typesAsPlaced(db, repo.kind === 'media' ? 'media' : 'document', workspace)
   const changed = () => options.onChange?.()
 
   /**
@@ -787,7 +785,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
   const placement = async (actor: Actor, typeKey: string, parentKey: string | null) =>
     actor.kind === 'system' || repo.kind === 'blueprint'
       ? undefined
-      : types.placementRefusal(typeKey, parentKey)
+      : (await types()).placementRefusal(typeKey, parentKey)
   const typeOf = async (key: string): Promise<string | undefined> => {
     const rows = await db.q
       .selectFrom('node as n')

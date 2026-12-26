@@ -380,6 +380,9 @@ export class ContentTypeRepository {
     const workspace = this.#workspace as WorkspaceScope
     const copied = async (table: 'content_type' | 'data_type', key: string) => {
       const stored = this.#stored(key)
+      // Story 912: a type naming itself is not stored yet the first time.
+      if (table === 'content_type' && normaliseUuid(key) === normaliseUuid(aggregate.key))
+        return stored
       const rows =
         table === 'content_type'
           ? await db.q
@@ -735,8 +738,16 @@ export class ContentTypeRepository {
 
   /** The same of several items, in the order given; each parent and type is read once. */
   async placementRefusals(
-    places: ReadonlyArray<{ typeKey: string; parentKey: string | null }>,
+    asked: ReadonlyArray<{ typeKey: string; parentKey: string | null }>,
   ): Promise<Array<string | undefined>> {
+    // Story 912: an item in a workspace names its copy of a type, read as the type it stands for.
+    const origins = this.#workspace
+      ? await this.#origins(asked.map((place) => place.typeKey))
+      : undefined
+    const places = asked.map(({ typeKey, parentKey }) => ({
+      typeKey: origins?.get(normaliseUuid(typeKey)) ?? typeKey,
+      parentKey,
+    }))
     const parents = new Map<string, PlacementParent[]>()
     for (const keys of inChunks(
       new Set(
@@ -798,7 +809,7 @@ export class ContentTypeRepository {
     // page beneath a catalogue.
     if (SHOP_PAGE_TYPES.has(normaliseUuid(typeKey))) return undefined
     const parent = parents?.[0]
-    if (parent?.typeKey === PRODUCT_CATALOGUE_TYPE_KEY) return undefined
+    if (parent?.readAs === PRODUCT_CATALOGUE_TYPE_KEY) return undefined
     const type = await held.once(`type:${typeKey}`, () => this.#placedType(typeKey))
     if (!type) return undefined
     if (parents === null)

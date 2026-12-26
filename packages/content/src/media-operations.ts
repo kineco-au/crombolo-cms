@@ -25,7 +25,6 @@ import {
 import {
   appendCacheInstruction,
   askAhead,
-  ContentTypeRepository,
   type Db,
   DocumentRepository,
   type DocumentRepositoryOptions,
@@ -58,6 +57,7 @@ import {
   SHARED_REFUSAL,
   withoutUntouched,
 } from './policy.ts'
+import { typesAsPlaced } from './types-as-placed.ts'
 
 /** A media item as a save sends it. */
 export interface MediaInput {
@@ -375,7 +375,7 @@ export function createMediaOperations(options: MediaOperationsOptions) {
   const repo = new DocumentRepository(db, { ...options.repository, kind: 'media' })
   // Story 436: a key the workspace holds its own of answers its own.
   const nodes = new NodeRepository(db, { workspace: options.repository?.workspace })
-  const types = new ContentTypeRepository(db, { kind: 'media' })
+  const types = typesAsPlaced(db, 'media', options.repository?.workspace)
   const nodeId = options.repository?.nodeId
 
   const whole = <T>(write: () => Promise<T>): Promise<T> =>
@@ -561,7 +561,7 @@ export function createMediaOperations(options: MediaOperationsOptions) {
 
   /** Where an item of this type may go; the system acts on what was already decided. */
   const placement = async (actor: MediaActor, typeKey: string, parentKey: string | null) =>
-    actor.kind === 'system' ? undefined : types.placementRefusal(typeKey, parentKey)
+    actor.kind === 'system' ? undefined : (await types()).placementRefusal(typeKey, parentKey)
   const typeOf = async (key: string): Promise<string | undefined> => {
     const rows = await db.q
       .selectFrom('node as n')
