@@ -18,7 +18,7 @@ Found on 2026-12-26 by running the steps of `873` and `874` on a new site at 0.1
    and deploy the site": it ran after a restart. "Its screens run in the browser of everyone who uses the back office"
    (`SCREENS_NOTICE`, `marketplace.ts`): since `431` its screens are described, and the back office draws them.
 3. **"Set up approvals" passes `--section approvals`,** which `854` took away. The command leaves it out and says so, and the group is made.
-4. **"Yours to decide" is shown to the person who sent the workspace,** where nobody else is told they can't approve it.
+4. **"Yours to decide" is shown to the person who sent the workspace,** though they can't approve it.
    `approvals approve` then refuses: "There is no stage waiting for your decision".
 5. **Removing a field in a workspace can do nothing and say it worked.** Open a workspace, add a field to a type in Main, then
    `types property remove … --workspace`. The type is then as it was when the workspace opened, so nothing is recorded as changed: `diff`,
