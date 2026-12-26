@@ -124,7 +124,8 @@ git push origin umbraco/crombolo   # before main: CI builds the pinned commit fr
     landing page uses (see "Settings" below).
   - **What the theme reaches** (story 237): the header's hairline, its
     current tab's text, and the sidebar's ground read `--crombolo-*` tokens.
-    Buttons in the header draw in the header's ink.
+    Buttons in the header draw in the header's ink. The header's logo has cream lettering where the header is
+    dark: the Dark theme, the live side and High contrast (story 847).
   - **Accessibility** (story 275), each to offer upstream:
     - an unpublished page's name takes `--umb-document-tree-item-draft-color` in place of 60%
       opacity, which the themes set;

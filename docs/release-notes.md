@@ -136,6 +136,9 @@ point at `docs/stories/`.
   *Restore German*, *Restore all languages* and *Restore selected properties*. In Main, which has drafts, the words are as
   they were, and what restoring does is unchanged. `crombolo content history` and `content rollback` with `--workspace` say
   the same. No migration.
+- **The header can be read in High contrast (847).** Its logo was dark brown on navy, and the current section outlined in
+  terracotta. The logo has cream lettering there now and the outline is white, on both sides, as soon as the theme is chosen.
+  The other themes are as they were. No migration.
 
 ### Security
 

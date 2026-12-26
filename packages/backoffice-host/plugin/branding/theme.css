@@ -220,4 +220,7 @@
   --crombolo-tag-varies-text: #000;
   --crombolo-tag-line: #000;
   --uui-color-positive-standalone: #0a7339;
+  /* The header is dark on both sides, so the current section is outlined in white. */
+  --crombolo-header-current: #fff;
+  --crombolo-header-current-text: #fff;
 }

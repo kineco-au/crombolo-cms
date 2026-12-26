@@ -22,7 +22,7 @@ chosen so text on them clears WCAG AA (`tests/brand-exports.test.ts`).
 | --- | --- |
 | `favicon.svg` | The two-layer mark: the back office tab icon, and `faviconSvg` in `crombolo/branding` |
 | `logo-header.svg` | The back office header, and `logoSvg` in `crombolo/branding` |
-| `logo-header-dark.svg` | The same with cream lettering: the header in the dark, the sign-in page, and `logoDarkSvg` |
+| `logo-header-dark.svg` | The same with cream lettering: the header in the dark and under High contrast, the sign-in page, and `logoDarkSvg` |
 | `logo-surface.svg` | The same logo where Umbraco shows its alternative logo |
 | `icon-mark.js` | The mark in one colour, served in place of the Umbraco icon in the icon registry |
 | `backdrop.svg` | The backdrop of the client's own sign-in and error screens, with the mark as a watermark |
@@ -89,7 +89,7 @@ vendored `dark.css` for every token, then the brand on top of it.
 Cream text clears 13:1 on the panels, and the accent's dark text clears 7.3:1.
 `tests/theme.test.ts` checks every pair against WCAG AA. "Match my system"
 (`theme-system.css`) is the dark palette behind `prefers-color-scheme: dark`.
-High contrast stays Umbraco's own.
+High contrast stays Umbraco's own, but its header, which is dark, has the cream-lettered logo and marks the current section in white (story 847).
 
 ### The sign-in
 

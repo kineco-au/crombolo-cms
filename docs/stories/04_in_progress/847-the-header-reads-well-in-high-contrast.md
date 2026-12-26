@@ -16,10 +16,21 @@ one with cream lettering (`logo-header-dark.svg`), and the outline white. Nothin
 
 ## Acceptance criteria
 
-- [ ] Under High contrast the header shows the cream-lettered logo and a white outline round the current section, on Main
+- [x] Under High contrast the header shows the cream-lettered logo and a white outline round the current section, on Main
       and on the live side, and both change with the theme without a reload.
-- [ ] Each clears 3:1 against the header, and text 4.5:1.
-- [ ] A site's own logo is left as the site gave it.
-- [ ] The other themes are unchanged.
-- [ ] No command: it is how a screen looks.
-- [ ] Release notes.
+- [x] Each clears 3:1 against the header, and text 4.5:1.
+- [x] A site's own logo is left as the site gave it.
+- [x] The other themes are unchanged.
+- [x] No command: it is how a screen looks.
+- [x] Release notes.
+
+## Implementation
+
+- **In the fork** (`docs/backoffice-hosting.md`): the header's logo follows the theme, asking for `logo-dark` under High contrast
+  as it does on the live side.
+- **In `theme.css`:** `--crombolo-header-current` and its text are white under High contrast, for the section's mark and the outline
+  in the switcher between the two sides.
+- **Measured against the header:** on Main's navy, lettering 13:1 and the outline and text 14.6:1; on the live side, whose header
+  is teal in every theme, over 10:1, 11.9:1 and 7.7:1.
+- **A site's own logo:** the back office has no setting for one. An extension that hides or sizes the logo with
+  `--umb-header-logo-*` does so still.
