@@ -1024,6 +1024,12 @@ nothing below shows.
   asked for sooner made once the time is up. Never the check. A read that fails, answers
   nothing or is overtaken by a newer answer leaves what is shown; otherwise the switcher, its
   mark and the Inbox's count follow it in place (`liveSiteState`).
+- **An extension asks for it sooner** (story 859) by raising `crombolo:live-site-changed` on
+  `window`, with no detail, once what its `liveSite` answers has changed
+  ([`extensions.md`](extensions.md), "The live site"). The same `GET` is made at once, or 2 seconds
+  after the last read; the many raised in that time are one read, and one raised while the tab is
+  hidden is read as it shows. The person's own Inbox count is not read. The other causes keep their
+  30 seconds.
 - **One page while it does not answer** (`live-site-away.js`): in place of any live-side
   section, the live site's name and that it isn't answering (or turned this site away), the
   reason where one is given, Try again, and an extension's action as a link. Once a check

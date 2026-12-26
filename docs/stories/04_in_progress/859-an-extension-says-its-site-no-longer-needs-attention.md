@@ -28,10 +28,26 @@ Taken as defaults, not asked:
 
 ## Acceptance criteria
 
-- [ ] Raised on an extension's screen, the event has the badge read again, and one no longer needed goes without a reload.
-- [ ] Raised many times at once it makes one read, and one more for a later change, never a read for each.
-- [ ] It reads what the site last learned, as the other causes do: it never checks the live site, or reads the Inbox's count.
-- [ ] Hidden, the tab reads nothing until it shows. A read that fails leaves the badge as it was.
-- [ ] `crombolo:inbox-changed` goes on doing what it does.
-- [ ] No command: it is a signal within the back office.
-- [ ] The event is in the supported API and `docs/backoffice-hosting.md`, beside *Read again*, with tests and release notes.
+- [x] Raised on an extension's screen, the event has the badge read again, and one no longer needed goes without a reload.
+- [x] Raised many times at once it makes one read, and one more for a later change, never a read for each.
+- [x] It reads what the site last learned, as the other causes do: it never checks the live site, or reads the Inbox's count.
+- [x] Hidden, the tab reads nothing until it shows. A read that fails leaves the badge as it was.
+- [x] `crombolo:inbox-changed` goes on doing what it does.
+- [x] No command: it is a signal within the back office.
+- [x] The event is in the supported API and `docs/backoffice-hosting.md`, beside *Read again*, with tests and release notes.
+
+## Implementation
+
+- `live-site-asks-model.js`: `soon()`, beside `ask()`, reads 2 seconds after the last read of any cause, or at once if that is past.
+  It goes by the timer always, so what is raised at one moment is one read, and takes the place of a read waiting for its 30
+  seconds. One raised while the tab is hidden, or waiting as it was hidden, is read as the tab shows.
+- `live-site.js`: `keepCurrent` hears `crombolo:live-site-changed`. The read is `readAgain`, as for the other causes.
+- `LIVE_SITE_CHANGED` is exported from `@crombolo/crombolo/workspace`, the subpath for back-office code, and is in
+  `docs/api/surface.json`. `docs/extensions.md`, "The live site"; `docs/backoffice-hosting.md`, beside "Read again".
+
+**Choices.** The name is exported beside the workspace's rather than from a subpath of its own. Raising the event by its name, with
+nothing imported, does the same.
+
+**Gaps.** Seen by hand with the site's answer stood in for: thirty raised at once made one read, the badge went without a reload, a
+failed read left it, and neither the Inbox nor the live site was asked. No browser test was added: the timing and the listening are
+unit tested.

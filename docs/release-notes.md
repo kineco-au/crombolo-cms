@@ -23,6 +23,10 @@ point at `docs/stories/`.
   give the heading, as `headline`, in place of *Live* and *Not live yet*, and leave a notice of the kind `info`, for what is
   neither a success nor a failure. A path a browser could take for another site is refused. A notice sent as before without a
   link looks as it did. No migration. `docs/changes.md`, "A host leaves the person a notice".
+- **An extension says its site no longer needs attention (859).** The badge beside the site's name stayed for up to five
+  minutes after a person had seen to it. An extension's screen can now raise `crombolo:live-site-changed` on `window`
+  (`LIVE_SITE_CHANGED` in `@crombolo/crombolo/workspace`), and the badge is read again within 2 seconds, without a reload. No
+  migration. `docs/extensions.md`, "The live site".
 
 ## v0.114.0 — 2026-12-26
 

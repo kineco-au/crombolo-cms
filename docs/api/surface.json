@@ -751,7 +751,13 @@
     ]
   },
   "@crombolo/crombolo/workspace": {
-    "names": ["chooseWorkspace", "type ChosenWorkspace", "currentWorkspace", "WORKSPACE_CHOSEN"],
+    "names": [
+      "chooseWorkspace",
+      "type ChosenWorkspace",
+      "currentWorkspace",
+      "LIVE_SITE_CHANGED",
+      "WORKSPACE_CHOSEN"
+    ],
     "deprecated": []
   },
   "@crombolo/crombolo/navigation": {

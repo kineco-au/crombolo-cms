@@ -388,6 +388,16 @@ export function host() {
   is told as it appears, changes or goes. It is cleaned as `between` is, and cut at 60
   characters; one whose link is refused shows nothing. One badge at most: the first answer.
   An extension built with an earlier toolkit has no `attention`, and carries on as before.
+- **Its own screen says when that changed** (story 859), so the badge goes without a reload:
+  raise `crombolo:live-site-changed` on `window` once your server would answer differently. It
+  has no detail. All three are asked again, once however often it is raised, and at most every
+  2 seconds; a hidden tab waits until it shows. An earlier back office takes no notice of it.
+
+  ```ts
+  import { LIVE_SITE_CHANGED } from '@crombolo/crombolo/workspace'
+
+  window.dispatchEvent(new Event(LIVE_SITE_CHANGED))
+  ```
 - **Each is given** `bundle`, `caller`, `principal` and `signal`, as a screen is, and has 2
   seconds: one that is late, throws or answers something else counts as no answer, and the
   signal is aborted. Answers are cleaned as a screen's are: text only, and a link kept only
