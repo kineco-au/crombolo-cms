@@ -929,7 +929,7 @@ export async function runWorkspaceMerge(
             return false
           }
           const had = await repo.scheduleEntries(page.key)
-          await repo.setSchedule(page.key, [
+          const set = await repo.setSchedule(page.key, [
             ...had
               .filter((h) => !page.entries.some((e) => e.culture === h.culture))
               .map((h) => ({ culture: h.culture, publishTime: null, unpublishTime: null })),
@@ -939,6 +939,10 @@ export async function runWorkspaceMerge(
               unpublishTime: e.unpublishTime ? new Date(e.unpublishTime) : null,
             })),
           ])
+          if (!set) {
+            refusals.push(`"${page.name}": its schedule could not be set, as it is not in Main.`)
+            return false
+          }
           await record({ type: 'scheduled', key: page.key })
           if (page.kind === 'document') saying.push(...scheduledOutcomes(page, page.entries))
           const path = `schedules/${page.key}`
@@ -1285,6 +1289,29 @@ async function apply(
   }
   const given = await namesAtMerge(sharedAll, plan, out.together)
   out.named.push(...given.taken)
+  /**
+   * Story 892: moves an item where the workspace has it, or refuses the publish: its new parent
+   * may have been deleted, binned or moved beneath it in Main. Undefined where it was refused.
+   */
+  const moveTo = async (
+    { key, name, objectKind, targetParentId }: MergePlan['pending'][number]['pending'],
+    options: { accessChecked?: boolean } = {},
+  ): Promise<{ to: string | null } | undefined> => {
+    const to = await keyOf(targetParentId)
+    const gone = to === null && targetParentId !== null && targetParentId !== SystemNodes.Root
+    const moved = gone
+      ? 'notFound'
+      : await sharedAll
+          .ofKind(objectKind ?? 'document')
+          .move(key as string, to, { ...options, keepNames: true })
+    if (moved === 'moved') return { to }
+    out.refuse(
+      moved === 'notFound'
+        ? `"${name}": where it was moved to is no longer in Main. Move it somewhere else first.`
+        : `"${name}": where it was moved to is in the recycle bin in Main, or beneath it there. Move it somewhere else first.`,
+    )
+    return undefined
+  }
   /** A moved page's name where it goes, live with it where the page is and may be. */
   const nameWhere = async (key: string) => {
     const names = given.names.get(normaliseUuid(key))
@@ -1309,10 +1336,7 @@ async function apply(
     if (!node?.trashed) continue
     const from = { parentKey: await keyOf(node.parentId ?? null), trashed: true }
     const before = await shared.eventMarkers(pending.key)
-    await shared.move(pending.key, await keyOf(pending.targetParentId), {
-      keepNames: true,
-      accessChecked: true,
-    })
+    if (!(await moveTo(pending, { accessChecked: true }))) continue
     await nameWhere(pending.key)
     await record({ type: 'moved', key: pending.key, from })
     outOfBin.set(pending.nodeId, { from, before })
@@ -1330,6 +1354,13 @@ async function apply(
       .ofKind(kind)
       .adoptWorkspacePages(
         plan.pages.flatMap(({ page }) => (page.made && page.kind === kind ? [page.nodeId] : [])),
+      )
+  const made = plan.pages.filter(({ page }) => page.made)
+  const typeless = await sharedAll.ofWorkspaceTypes(made.map(({ page }) => page.nodeId))
+  for (const { page, name } of made)
+    if (typeless.has(page.nodeId))
+      out.refuse(
+        `"${name}" is made of a type that is not in Main. Bring the type back, or delete it first.`,
       )
   const placed = plan.pages.filter(({ page }) => page.made && page.kind === 'document')
   const placement = new Map(
@@ -1411,7 +1442,10 @@ async function apply(
         const why = await refusal(page.key, 'unpublish')
         if (why) out.refuse(`"${pagePlan.name}": ${why}`)
         else {
-          await shared.unpublish(page.key, cultures)
+          if (!(await shared.unpublish(page.key, cultures))) {
+            out.refuse(`"${pagePlan.name}": it could not be taken down, as it is not in Main.`)
+            continue
+          }
           await out.later({ type: 'unpublished', key: page.key, cultures })
           say('unpublished', cultures)
           unpublished = true
@@ -1525,9 +1559,14 @@ async function apply(
       sorts.map((p) => p.key && normaliseUuid(p.key)),
     )
     const reader = sharedAll.reading({ pages: ahead })
-    const beneath = new Map<string | null, Array<{ key: string; sortOrder: number }>>()
+    interface Beneath {
+      parentKey: string | null
+      kind: ContentKind
+      places: Array<{ key: string; sortOrder: number }>
+    }
+    const beneath = new Map<string, Beneath>()
     const parentOf = new Map<string, string | null>()
-    for (const { key, nodeId, sortOrder } of sorts) {
+    for (const { key, nodeId, sortOrder, objectKind } of sorts) {
       const node = await reader.nodes.byId(nodeId)
       const parent =
         node && node.parentId !== SystemNodes.Root
@@ -1535,16 +1574,21 @@ async function apply(
           : undefined
       const parentKey = parent?.key ?? null
       parentOf.set(key as string, parentKey)
-      const places = beneath.get(parentKey) ?? []
-      beneath.set(parentKey, places)
-      places.push({ key: key as string, sortOrder: sortOrder as number })
+      // Each kind has a top level of its own, and its own repository.
+      const kind = objectKind ?? 'document'
+      const slot = `${kind}:${parentKey ?? ''}`
+      const held: Beneath = beneath.get(slot) ?? { parentKey, kind, places: [] }
+      beneath.set(slot, held)
+      held.places.push({ key: key as string, sortOrder: sortOrder as number })
     }
-    for (const [parentKey, places] of beneath) {
+    for (const { parentKey, kind, places } of beneath.values()) {
+      const shared = sharedAll.ofKind(kind)
       const slot = parentKey ?? ''
-      if (!orders.has(slot)) orders.set(slot, { parentKey, before: await childKeys(parentKey) })
+      if (kind === 'document' && !orders.has(slot))
+        orders.set(slot, { parentKey, before: await childKeys(parentKey) })
       // One that is not there any more keeps none of the others from its place.
-      if ((await sharedAll.sort(parentKey, places)) === 'notFound')
-        for (const place of places) await sharedAll.sort(parentKey, [place])
+      if ((await shared.sort(parentKey, places)) === 'notFound')
+        for (const place of places) await shared.sort(parentKey, [place])
     }
     for (const pending of sorts) {
       const key = pending.key as string
@@ -1599,9 +1643,10 @@ async function apply(
         trashed: node?.trashed ?? false,
         ...(node ? { sortOrder: node.sortOrder } : {}),
       }
-      const to = await keyOf(pending.targetParentId)
+      const moved = left ? { to: await keyOf(pending.targetParentId) } : await moveTo(pending)
+      if (!moved) continue
+      const { to } = moved
       if (!left) {
-        await shared.move(key, to, { keepNames: true })
         await nameWhere(key)
         await record({ type: 'moved', key, from })
       }
@@ -1622,8 +1667,13 @@ async function apply(
     } else if (pending.kind === 'trash') {
       // One that went with its branch stays in it.
       // By key: a page made in the workspace may have gone into Main's copy of it.
-      if (!(await shared.nodes.byKey(key))?.trashed)
-        await shared.moveToRecycleBin(key, { accessChecked: true })
+      if (
+        !(await shared.nodes.byKey(key))?.trashed &&
+        !(await shared.moveToRecycleBin(key, { accessChecked: true }))
+      ) {
+        out.refuse(`"${pending.name}": it could not be moved to the recycle bin in Main.`)
+        continue
+      }
       await record({ type: 'trashed', key })
     } else if (pending.kind === 'delete') {
       if (!rulesDropped) {
@@ -1633,7 +1683,11 @@ async function apply(
           still.flatMap((p) => (p.kind === kind ? [p.key as string] : []))
         await sharedAll.ofKind('document').dropAccess(of('delete'), of('move'))
       }
-      await shared.delete(key, { accessChecked: true })
+      // One deleted in Main since, or with what it was beneath, is gone already.
+      if (!(await shared.delete(key, { accessChecked: true })) && (await shared.nodes.byKey(key))) {
+        out.refuse(`"${pending.name}": it could not be deleted in Main.`)
+        continue
+      }
       await record({ type: 'deleted', key, name: pending.name })
     }
     out.done.push({ key, name: pending.name, kind: pending.kind })

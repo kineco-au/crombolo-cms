@@ -2513,13 +2513,22 @@ export class DocumentRepository {
    */
   /** Whether a page is of a type only its workspace has (story 376). */
   async madeOfWorkspaceType(nodeId: number): Promise<boolean> {
-    const rows = await this.#db.q
-      .selectFrom('content as c')
-      .innerJoin('content_type as ct', 'ct.node_id', 'c.content_type_id')
-      .select('ct.workspace_id')
-      .where('c.node_id', '=', nodeId)
-      .execute()
-    return rows[0]?.workspace_id !== null && rows[0]?.workspace_id !== undefined
+    return (await this.ofWorkspaceTypes([nodeId])).size > 0
+  }
+
+  /** Those of these pages of a type only a workspace has. */
+  async ofWorkspaceTypes(nodeIds: readonly number[]): Promise<Set<number>> {
+    const out = new Set<number>()
+    for (const some of inChunks(nodeIds))
+      for (const row of await this.#db.q
+        .selectFrom('content as c')
+        .innerJoin('content_type as ct', 'ct.node_id', 'c.content_type_id')
+        .select('c.node_id')
+        .where('c.node_id', 'in', some)
+        .where('ct.workspace_id', 'is not', null)
+        .execute())
+        out.add(Number(row.node_id))
+    return out
   }
 
   async adoptWorkspacePages(nodeIds: readonly number[]): Promise<void> {
