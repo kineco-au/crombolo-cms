@@ -36,7 +36,9 @@ request that neither their Inbox nor its count ever shows. And someone with it c
 - **No group is given *Code* or *Members* for having held *Types and forms*:** *Code* runs on the server. The upgrade names the
   groups that lose something.
 - *Approvals* goes. A request is shown to whoever it involves: who is asked to decide it, decided it, sent it or works in its
-  workspace, and administrators. *Form entries* stays, under *Inbox*.
+  workspace, and administrators. *Form entries* stays.
+- *Form entries* is a switch like the others, in place of None, Read and Review: on is to read them, with *Approve, reject and
+  delete* and *See sensitive answers* to tick below. The *Inbox* heading goes, with one card left under it.
 
 ## What becomes of each group
 
@@ -75,8 +77,10 @@ request that neither their Inbox nor its count ever shows. And someone with it c
       may decide it there, by link and with `crombolo approvals`.
 - [ ] A request is listed, in the back office and by `crombolo inbox` and `approvals list`, only to whoever it involves and to
       administrators. Who may approve is unchanged.
-- [ ] The Inbox is shown to whoever has *Site*, may read form entries, or has a request that involves them. *Form entries* and
-      *See sensitive answers* stay on the *Access* tab, under *Inbox*.
+- [ ] The Inbox is shown to whoever has *Site*, may read form entries, or has a request that involves them.
+- [ ] *Form entries* is a switch on the *Access* tab, with *Approve, reject and delete* and *See sensitive answers* below it when
+      on, the second marked *Trusted people only*. Every group holds what it did: the verbs are unchanged, and switching it off
+      takes all three away.
 - [ ] The upgrade gives no group a permission it did not hold, and `crombolo upgrade` and the release notes name what a group
       may lose. The groups that did are listed by name.
 - [ ] A server on the release before, still running beside an upgraded one, gives nobody more than it did.
