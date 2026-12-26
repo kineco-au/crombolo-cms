@@ -7,6 +7,7 @@ import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   ContentTypeRepository,
+  DataTypeRepository,
   DbDate,
   ensureBuiltInDataTypes,
   NodeRepository,
@@ -224,6 +225,9 @@ async function left() {
   await s.ok('PUT', `/document-type/${type}`, { ...whole, properties: [] })
   return { name, key, type, item, whole }
 }
+/** What `crombolo types purge` does, for what was retired before so many minutes from now. */
+const purge = (minutes: number) =>
+  new ContentTypeRepository(s.db).purgeRetired(new Date(Date.now() + minutes * 60_000))
 const kept = async (key: string) => (await new NodeRepository(s.db).byKey(key)) !== undefined
 const wordsOf = async (item: string) =>
   (await s.read<{ values: Array<{ value: unknown }> }>(`/document/${item}`)).values.map(
@@ -251,11 +255,13 @@ describe(`deleted in Main (${dialectUnderTest})`, () => {
     expect(await kept(key)).toBe(false)
   })
 
-  test('or with the type that had the field', async () => {
+  test('or at a purge once the type that had the field is deleted', async () => {
     const { key, type, item } = await left()
     await s.ok('DELETE', `/data-type/${key}`)
     await s.ok('DELETE', `/document/${item}`)
     await s.ok('DELETE', `/document-type/${type}`)
+    expect(await kept(key)).toBe(true)
+    await purge(1)
     expect(await kept(key)).toBe(false)
   })
 
@@ -424,5 +430,127 @@ describe(`its file gone at a sync (${dialectUnderTest})`, () => {
     await gone('data', id, name)
     await ensureBuiltInDataTypes(s.db)
     await back('data', id, name)
+  })
+})
+
+describe(`a data type retired with its settings (${dialectUnderTest})`, () => {
+  const settingsOf = async (key: string) =>
+    (await new DataTypeRepository(s.db).byKey(key, { includeRetired: true }))?.values
+  const LIMIT = [{ alias: 'maxChars', value: 40 }]
+  const goes = {
+    'a sync': (name: string) => without('data', name),
+    'a publish': async (_name: string, key: string) => {
+      const here = await s.opened()
+      await s.ok('DELETE', `/data-type/${key}`, undefined, here)
+      await s.publish(here, ACCEPT)
+    },
+  }
+  for (const [by, go] of Object.entries(goes)) {
+    const retired = async () => {
+      const name = s.fresh('Shade')
+      const key = await makeData(s, undefined, name)
+      await go(name, key)
+      await gone('data', key, name)
+      return { name, key }
+    }
+
+    test(`by ${by}: kept whatever else is deleted, and gone at a purge once old enough`, async () => {
+      const { key } = await retired()
+      const other = await makeData(s, undefined, s.fresh('Other'))
+      await s.ok('DELETE', `/data-type/${other}`)
+      expect(await kept(other)).toBe(false)
+      await s.ok('DELETE', `/document-type/${await makeType(s, PAGE)}`)
+      expect(await settingsOf(key)).toEqual(LIMIT)
+      await purge(-60)
+      expect(await settingsOf(key)).toEqual(LIMIT)
+      expect(await purge(1)).toContainEqual(expect.objectContaining({ dataType: true }))
+      expect(await kept(key)).toBe(false)
+    })
+
+    test(`by ${by}: made again by its name, it has its key`, async () => {
+      const { name, key } = await retired()
+      expect(await makeData(s, undefined, name)).toBe(key)
+      await back('data', key, name)
+    })
+  }
+
+  test('by a sync: its file again brings back its key and settings', async () => {
+    const name = s.fresh('Shade')
+    const key = await makeData(s, undefined, name)
+    await (await without('data', name))()
+    await back('data', key, name)
+    expect(await settingsOf(key)).toEqual(LIMIT)
+  })
+})
+
+describe(`a data type something uses stays (${dialectUnderTest})`, () => {
+  test('the collection of a type: its delete is refused by name, in Main and in a workspace', async () => {
+    const shade = s.fresh('Shade')
+    const key = await makeData(s, undefined, shade)
+    const name = s.fresh('Lists by it')
+    const type = await makeType(s, PAGE, undefined, { name, collection: { id: key } })
+    for (const workspace of [undefined, await s.opened()])
+      await s.refused(name, 'DELETE', `/data-type/${key}`, undefined, workspace)
+    await back('data', key, shade)
+    expect((await s.read<{ collection: unknown }>(`/document-type/${type}`)).collection).toEqual({
+      id: key,
+    })
+  })
+
+  test('the collection of a retired type is kept at a purge while the type is', async () => {
+    const shade = s.fresh('Shade')
+    const key = await makeData(s, undefined, shade)
+    const name = s.fresh('Lists by it')
+    const type = await makeType(s, PAGE, undefined, { name, collection: { id: key } })
+    await itemOf('page', type)
+    await without('page', name)
+    await s.ok('DELETE', `/data-type/${key}`)
+    await purge(1)
+    expect(await kept(key)).toBe(true)
+  })
+
+  test('a field only an open workspace has: it is there still, listed and usable', async () => {
+    const name = s.fresh('Shade')
+    const key = await makeData(s, undefined, name)
+    const here = await s.opened()
+    const type = await makeType(s, PAGE, here, { properties: [property('words', 'Words', key)] })
+    await without('data', name)
+    const usable = async () => {
+      expect(await listedIn('data', name, here)).toEqual(lists('data', name))
+      expect(await nameOf('data', key, here)).toBe(name)
+      const item = await itemOf('page', type, here)
+      const { values } = await s.read<{ values: Array<{ value: unknown }> }>(
+        `/document/${item}`,
+        here,
+      )
+      expect(values.map((v) => v.value)).toEqual(['Kept'])
+    }
+    await usable()
+    // A save builds the workspace's types again, following Main.
+    await makeType(s, PAGE, here)
+    await usable()
+    await purge(1)
+    await usable()
+  })
+
+  test('a form’s field, and a type’s: a sync without its file is refused', async () => {
+    const name = s.fresh('Shade')
+    const key = await makeData(s, undefined, name)
+    const alias = aliasOf(name)
+    const form = join(s.root, 'components/content-types', `ask${alias}.type.ts`)
+    writeFileSync(
+      form,
+      `import { formType } from '@crombolo/crombolo/schema'
+import { ${alias} } from '../data-types/${alias}.type.ts'
+
+export const ask${alias} = formType({ name: 'Ask ${name}', properties: { a: { type: ${alias}, name: 'A' } } })
+`,
+    )
+    await sync()
+    await s.refused(`Ask ${name}`, 'DELETE', `/data-type/${key}`)
+    await expect(without('data', name)).rejects.toThrow()
+    await back('data', key, name)
+    rmSync(form)
+    await sync()
   })
 })
