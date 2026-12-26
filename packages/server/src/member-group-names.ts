@@ -7,6 +7,7 @@ import {
   accessRenamed,
   answersHeld,
   appendCacheInstruction,
+  asMainWriter,
   ChangeRepository,
   type Db,
   groupsRenamed,
@@ -311,9 +312,14 @@ export async function followGroupRenames(
   })
 }
 
-/** Runs `write` in one transaction that no other change to the site's content runs beside. */
-const alone = <T>(db: Db, write: (tx: Db) => Promise<T>): Promise<T> =>
-  db.locks.withLock(Locks.ContentTree, () => db.transaction(write))
+/**
+ * Runs `write` in one transaction that no other change to the site's content runs beside. What
+ * scheduled workspaces change of Main follows the names with it, so none is asked about.
+ */
+export const renamingGroups = <T>(db: Db, write: (tx: Db) => Promise<T>): Promise<T> =>
+  asMainWriter({ goesAhead: true, silent: true, since: new Date() }, () =>
+    db.locks.withLock(Locks.ContentTree, () => db.transaction(write)),
+  )
 
 /** Renames a group of this site's own, on the caller's transaction and under the content lock. */
 export async function renameGroupIn(tx: Db, key: string, name: string): Promise<MemberGroupStatus> {
@@ -335,7 +341,7 @@ export async function renameGroupIn(tx: Db, key: string, name: string): Promise<
 }
 
 export const renameGroup = (db: Db, key: string, name: string): Promise<MemberGroupStatus> =>
-  alone(db, (tx) => renameGroupIn(tx, key, name))
+  renamingGroups(db, (tx) => renameGroupIn(tx, key, name))
 
 const LIVE_GROUPS = 'crombolo:live-member-groups'
 
@@ -370,7 +376,7 @@ export async function followLiveGroups(
     ),
   )
   if ((await readKeyValue(db, LIVE_GROUPS)) === listed) return false
-  return alone(db, async (tx) => {
+  return renamingGroups(db, async (tx) => {
     const followed = await groupsFollowed(tx)
     const renames = followed ? renamedSince(followed, groups) : []
     if (followed && renames.length > 0) {
@@ -388,7 +394,7 @@ export async function followLiveGroups(
 
 /** A group of the live site's renamed from here. */
 export const followLiveRename = (db: Db, key: string, { from, to }: GroupRename): Promise<void> =>
-  alone(db, async (tx) => {
+  renamingGroups(db, async (tx) => {
     const followed = await groupsFollowed(tx)
     // Followed already, by a server that listed the live site's groups in between.
     if (followed?.get(normaliseUuid(key)) === to) return

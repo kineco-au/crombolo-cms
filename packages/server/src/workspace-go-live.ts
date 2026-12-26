@@ -617,10 +617,11 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
         scheduled,
         still: async (tx: Db) => {
           if (!(await times(tx).claimed(workspace.id, claim))) return GO_LIVE_REASONS.failed
-          if ((await workspaceHolds(tx, workspace.id)) !== goLive.holds)
+          // Read again: a member group renamed since moves what it held with it (story 850).
+          const now = await times(tx).locked(workspace.id)
+          if ((await workspaceHolds(tx, workspace.id)) !== now.goLive?.holds)
             return GO_LIVE_REASONS.changed
           // Story 789: moved, deleted or taken down in Main between the check and here.
-          const now = await times(tx).locked(workspace.id)
           const moved = now.goLive?.main
             ? await mainSince(tx, await touchesIn(tx, workspace), now.goLive.main)
             : []
