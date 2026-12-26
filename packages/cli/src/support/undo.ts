@@ -447,6 +447,7 @@ export function saidPlan(plan: RollbackPlan): string[] {
     ['kept, as it was added later', plan.kept],
     ['kept, as the old value cannot be used now', left('stored-differently')],
     ['not brought back, as all languages now share one value', left('shared-now')],
+    ['not brought back, as the site no longer has it', left('file-gone')],
   ]
   return [
     ...lines

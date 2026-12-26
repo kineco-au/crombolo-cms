@@ -20,7 +20,7 @@ export default class MediaUpdate extends BaseCommand {
   static override summary =
     "change a media item's name, alternative text, focal point or file, keeping what uses it working"
   static override description = [
-    'A new file replaces the old one in the same item, so the pages, links and other media that use the item show the new file. The old file is removed.',
+    'A new file replaces the old one in the same item, so the pages, links and other media that use the item show the new file. The old file stays with the version that had it: `media rollback` brings it back.',
     'Where its media type varies by language, --culture names the language changed, the default when not given. One the item is not in yet is added, named as the default unless --name says otherwise. --remove takes a language away: its file, name and values there.',
     'The change is made as the back office makes it, and the audit log records who made it.',
   ].join('\n\n')

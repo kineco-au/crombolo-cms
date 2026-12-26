@@ -254,7 +254,8 @@ describe('in a site folder', () => {
       expect(page.link).toBe(after.file as string)
       expect(page.text).toBe(after.file as string)
       expect((await h.call(after.file as string)).status).toBe(200)
-      expect((await h.call(made.hero.src)).status).toBe(404)
+      const visitor = await h.server.fetch(new Request(new URL(made.hero.src, 'http://localhost')))
+      expect(visitor.status).toBe(404)
     } finally {
       await h.db.close()
     }
@@ -434,7 +435,9 @@ describe('on a hosted site, with --profile', () => {
     expect(src).toEndWith('dawn.png')
     const page = articleAddresses(await (await site.h.call('/')).text())
     expect([page.hero?.split('?')[0], page.link, page.text]).toEqual([src, src, src])
-    expect((await site.h.call(hero.src)).status).toBe(404)
+    // Kept for the version that had it, and not served to visitors (story 846).
+    const visitor = await site.h.server.fetch(new Request(new URL(hero.src, 'http://localhost')))
+    expect(visitor.status).toBe(404)
 
     const folders = json<{ made: string[] }>(
       await run(['media', 'folder', 'new', '/Gallery/2026', '-o', 'json']),

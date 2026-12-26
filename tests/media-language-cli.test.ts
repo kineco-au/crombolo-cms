@@ -245,7 +245,8 @@ describe('in a site folder', () => {
     const gone = ['media', 'update', '/alone.de-DE.guide', '--culture', FR, '--remove']
     expect(ok(...gone)).toContain(`Took ${FR} away from /alone.de-DE.guide.`)
     expect(show('/alone.de-DE.guide').languages.map((l) => l.culture)).toEqual([EN, DE])
-    expect(() => bytesOf(french.file)).toThrow()
+    // Kept for the version that had it (story 846).
+    expect(bytesOf(french.file)).toBe('nouvelle')
     for (const [args, kind, says] of [
       [gone.slice(2), not_found, `is not in ${FR}`],
       [['/alone.de-DE.guide', '--remove'], usage, '--culture'],

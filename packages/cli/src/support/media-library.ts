@@ -6,9 +6,13 @@
  * the person signed in, and are audited as them.
  */
 import { basename } from 'node:path'
+import type { Refusal } from '@crombolo/content'
+import type { RollbackPlan } from '@crombolo/core'
 import { type Db, SETTINGS_MEDIA_ACCESS_FILE } from '@crombolo/data'
 import {
   bootstrapDatabase,
+  type Compared,
+  compareMedia,
   FILE_NAME_HEADER,
   type FocalPoint,
   type FoldersMade,
@@ -17,14 +21,19 @@ import {
   type MediaAccessChange,
   type MediaAccessView,
   MediaFileStore,
+  type MediaHistory,
   type MediaItem,
   MediaLibraryError,
   type MediaPage,
   type MediaQuery,
+  type MediaStorage,
   type MediaUpdated,
   makeFolders,
   mediaAccess,
+  mediaHistory,
   mediaLanguage,
+  mediaNode,
+  mediaStorage,
   mediaStoreFor,
   type ReferencePage,
   setMediaAccess,
@@ -36,13 +45,13 @@ import { MEDIA_LANGUAGES } from '@crombolo/transfer'
 import { Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
 import { type HostedSite, hostedOrHere, type ProfileFlagValues } from '../profiles/choose.ts'
-import { commandActor as actingAs } from './acting.ts'
+import { commandActor as actingAs, approvalHint } from './acting.ts'
 import { workspaceHere } from './in-workspace.ts'
 import { type KindFlags, settingWhere } from './kinds.ts'
 import { connectSite, needEnvironment } from './remote.ts'
 import { siteConfig } from './site.ts'
 
-export type { MediaAccessView, MediaItem, MediaPage, MediaUpdated, ReferencePage }
+export type { MediaAccessView, MediaHistory, MediaItem, MediaPage, MediaUpdated, ReferencePage }
 
 /** What `media update` asks for: a new file by its path here. */
 export interface MediaEdit {
@@ -68,12 +77,25 @@ export interface MediaSite {
   folders(path: string): Promise<FoldersMade>
   access(ref: string): Promise<MediaAccessView>
   setAccess(ref: string, change: MediaAccessChange): Promise<MediaAccessView>
+  /** Story 846: an item's versions, each with its files. */
+  history(ref: string, culture?: string): Promise<MediaHistory>
+  compare(key: string, from: string, to?: string, culture?: string): Promise<Compared>
+  plan(key: string, version: string, cultures: readonly string[]): Promise<RollbackPlan>
+  rollback(key: string, version: string, cultures: readonly string[]): Promise<void>
+  /** The files a version shows that the site still has, and whether each goes with it. */
+  versionFiles(key: string, version: string): Promise<VersionFiles>
+  /** Deletes one earlier version for good, saying which files went. */
+  deleteVersion(key: string, version: string): Promise<string[]>
+  storage(): Promise<MediaStorage>
 }
+
+export type VersionFiles = Array<{ src: string; goes: boolean }>
 
 /** What each part needs of a hosted site, in the words its refusal uses. */
 const CAPABILITIES = {
   'media-library': 'list, show and change its media',
   'media-access': 'show and set who may see its media',
+  'media-history': 'show and roll back the history of its media',
 } as const
 
 const refusal = (error: MediaLibraryError): CliError =>
@@ -82,6 +104,31 @@ const refusal = (error: MediaLibraryError): CliError =>
     error.message,
     error.hint ? { hint: error.hint } : undefined,
   )
+
+const refusedAs = (result: Refusal): CliError =>
+  new CliError(
+    result.kind === 'notFound' ? 'not_found' : 'refused',
+    result.kind === 'needsApproval' ? approvalHint(result.reason) : result.reason,
+  )
+
+/** The one version `previous` or its key names. Pure. */
+export function pickMediaVersion(
+  history: MediaHistory,
+  ref: string,
+): MediaHistory['versions'][number] {
+  const { versions } = history
+  const wanted = ref.trim().toLowerCase()
+  const now = versions.findIndex((v) => v.draft)
+  const found = wanted === 'previous' ? versions[now + 1] : versions.find((v) => v.id === wanted)
+  if (found) return found
+  throw new CliError(
+    'not_found',
+    wanted === 'previous'
+      ? `"${history.page.name}" has no version before its current one.`
+      : `"${history.page.name}" has no version ${ref}.`,
+    { hint: '`crombolo media history <item>` lists its versions.' },
+  )
+}
 
 /** A file to send, read from its path here; refused when there is none. */
 async function fileAt(path: string): Promise<File> {
@@ -120,13 +167,17 @@ export async function withMediaLibrary<T>(
         withoutApproval: flags['without-approval'],
         ...(flags.reason !== undefined ? { reason: flags.reason } : {}),
       })
-    const writer = async () => {
-      const workspace =
-        flags.workspace === undefined ? undefined : await workspaceHere(db, config, flags.workspace)
+    const placeOf = async (options: { reading?: boolean } = {}) =>
+      flags.workspace === undefined
+        ? undefined
+        : workspaceHere(db, config, flags.workspace, options)
+    const files = async () => new MediaFileStore(await mediaStoreFor(config))
+    const writer = async (options: { reading?: boolean } = {}) => {
+      const workspace = await placeOf(options)
       return {
         db,
         media: await siteMediaOperations(db, config, { workspace }),
-        files: new MediaFileStore(await mediaStoreFor(config)),
+        files: await files(),
       }
     }
     const access = { db, nodeId: `cli:${config.nodeId}` }
@@ -165,6 +216,54 @@ export async function withMediaLibrary<T>(
               () => setMediaAccess(access, commandActor(), ref, change),
             )
           ).value,
+        history: async (ref, culture) => {
+          const node = await mediaNode(db, commandActor(), ref)
+          const workspace = await placeOf({ reading: true })
+          const found = await mediaHistory(db, await files(), node.key, {
+            workspace: workspace?.id,
+            ...(culture ? { show: culture } : {}),
+          })
+          if (!found) throw new CliError('not_found', `"${ref}" is not a media item.`)
+          return found
+        },
+        compare: async (key, from, to, culture) => {
+          const workspace = await placeOf({ reading: true })
+          const found = await compareMedia(
+            db,
+            await files(),
+            key,
+            from,
+            to,
+            culture ?? 'all',
+            workspace?.id,
+          )
+          if (!found) throw new CliError('not_found', 'There is no such version.')
+          return found
+        },
+        plan: async (key, version, cultures) => {
+          const { media } = await writer({ reading: true })
+          const planned = await media.rollbackPlan(commandActor(), key, version, scopeOf(cultures))
+          if (!planned.ok) throw refusedAs(planned)
+          return planned.plan
+        },
+        rollback: async (key, version, cultures) => {
+          const { media } = await writer()
+          const done = await media.rollback(commandActor(), key, version, scopeOf(cultures))
+          if (!done.ok) throw refusedAs(done)
+        },
+        versionFiles: async (key, version) => {
+          const { media } = await writer({ reading: true })
+          const found = await media.versionFiles(key, version)
+          if (!found) throw new CliError('not_found', 'There is no such version.')
+          return found
+        },
+        deleteVersion: async (key, version) => {
+          const { media } = await writer()
+          const done = await media.deleteVersion(commandActor(), key, version)
+          if (!done.ok) throw refusedAs(done)
+          return done.removed
+        },
+        storage: async () => mediaStorage(db, await files()),
       })
     } finally {
       await db.close()
@@ -173,6 +272,8 @@ export async function withMediaLibrary<T>(
     throw error instanceof MediaLibraryError ? refusal(error) : error
   }
 }
+
+const scopeOf = (cultures: readonly string[]) => (cultures.length > 0 ? { cultures } : {})
 
 async function hostedMedia(site: HostedSite, needs: keyof typeof CAPABILITIES): Promise<MediaSite> {
   const { discovery, client, environment } = await connectSite(site)
@@ -187,7 +288,8 @@ async function hostedMedia(site: HostedSite, needs: keyof typeof CAPABILITIES): 
         hint: `${discovery.name} has to be upgraded first.`,
       })
   }
-  const env = `environments/${needEnvironment(environment, discovery)}/media-items`
+  const place = `environments/${needEnvironment(environment, discovery)}`
+  const env = `${place}/media-items`
   const item = (ref: string) => `${env}/${encodeURIComponent(ref)}`
   const send = <T>(path: string, method: string, body: unknown) =>
     client.json<T>(path, {
@@ -263,6 +365,34 @@ async function hostedMedia(site: HostedSite, needs: keyof typeof CAPABILITIES): 
     folders: (path) => send(`${env}/folders`, 'POST', { path }),
     access: (ref) => client.json(`${item(ref)}/access`),
     setAccess: (ref, change) => send(`${item(ref)}/access`, 'PUT', change),
+    history: (ref, culture) =>
+      client.json(
+        `${item(ref)}/history${culture ? `?${new URLSearchParams({ show: culture })}` : ''}`,
+      ),
+    compare: (key, from, to, culture) =>
+      client.json(
+        `${item(key)}/compare?${new URLSearchParams({
+          from,
+          ...(to ? { to } : {}),
+          ...(culture ? { show: culture } : {}),
+        })}`,
+      ),
+    plan: (key, version, cultures) =>
+      client.json(
+        `${item(key)}/versions/${version}/plan?${new URLSearchParams(cultures.map((c) => ['culture', c]))}`,
+      ),
+    async rollback(key, version, cultures) {
+      await send(`${item(key)}/versions/${version}/rollback`, 'POST', { cultures })
+    },
+    versionFiles: async (key, version) =>
+      (await client.json<{ files: VersionFiles }>(`${item(key)}/versions/${version}`)).files,
+    deleteVersion: async (key, version) =>
+      (
+        await client.json<{ removed: string[] }>(`${item(key)}/versions/${version}`, {
+          method: 'DELETE',
+        })
+      ).removed,
+    storage: () => client.json(`${place}/media-storage`),
   }
 }
 
