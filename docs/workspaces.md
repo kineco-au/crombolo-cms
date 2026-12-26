@@ -161,6 +161,12 @@ wrote it.
   chosen over hooking every place Main's types change (a publish, a sync, a back-office
   save, an applied change, another node): following on use needs no hook, reads the
   database every node shares, and reuses the build "update from Main" runs.
+- **A change from the command line starts from Main as it is now (story 876).** `types …`, `components new`
+  and `assets new` with `--workspace` work out a change from Main's files, and `edit` in `workspace-schema.ts` writes it:
+  a file the workspace has not changed is brought to Main's first, so removing a field Main gained after it opened is
+  recorded; one it has changed takes Main's changes, then this one over its own, setting by setting for a property. Where
+  Main and the workspace contradict each other the command is refused and nothing is written, until the
+  workspace is updated from Main. A file the workspace made is not made over again.
 - **A value for a property the type has not is refused** (story 558), 400, naming it:
   `This document's type has no property "x".`, as PATCH says it. A create, save and
   save-and-publish check every value against the type as the request sees it (the

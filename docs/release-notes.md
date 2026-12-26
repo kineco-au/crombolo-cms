@@ -70,6 +70,19 @@ point at `docs/stories/`.
   *Upgrading:* on a site with no `schema/languages.ts`, a workspace that removes a language with pages in it, already scheduled or
   approved, stops at its publish until the language is accepted.
 
+- **Five corrections to what Crombolo says and does (876).** No migration.
+  - Changing a type with `--workspace` from the command line starts from Main as it is now. Removing or changing a field that Main
+    gained after the workspace opened said it worked and was not recorded properly. A second such change to a type the workspace had
+    already changed replaced the first; both are now kept. `docs/workspaces.md`, "It follows Main's types".
+  - `crombolo changes <id>` says how many pages a change holds, where it said "undefined page(s)".
+  - Installing or upgrading an extension says that it takes effect when the site restarts, and that it is turned off where it is. It no longer says that
+    developers must turn it on, or that its screens run in the browser.
+  - *Yours to decide* is shown only to someone whose approval would be taken, in the Inbox and by `crombolo approvals show`.
+  - The "Set up approvals" walkthroughs no longer name the Approvals section, which went in 854.
+
+  *Upgrading:* a command with `--workspace` is now refused where Main and the workspace have changed the same thing differently, saying
+  to run `crombolo workspace update` first, and `assets new` or `components new` for a file already made in that workspace is refused.
+
 ## v0.115.0 — 2026-12-26
 
 Tried beside 0.114.0.

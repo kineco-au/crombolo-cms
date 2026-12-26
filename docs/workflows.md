@@ -916,7 +916,8 @@ typed reason, always recorded, and the approvers passed over are told.
   for approval*, its name, who sent it and when, their note, and *Look round its site*, which
   opens the workspace in the back office, read only, at the first item the approver decides,
   with the review bar on each page (story 667, [workspaces](workspaces.md#what-was-accepted-and-rejected-story-667)). A card for each
-  covering workflow says its stage and state: *Yours to decide*, *Waiting*, or *Approved* with
+  covering workflow says its stage and state: *Yours to decide* where the reader's approval would be taken (so not to whoever
+  sent it, where they may not approve their own; story 876), *Waiting*, or *Approved* with
   who and when. Below, each workflow's changes are grouped under it, each with where it is,
   what happens to it (*New*, *Edited*, *Deleted*, *Moved*, *Taken down*) and *Compare*, which
   shows its fields beside Main's (`workspaces/{key}/changes/diff`, read by whoever decides it

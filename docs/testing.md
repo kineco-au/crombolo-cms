@@ -929,6 +929,8 @@ until that run has passed.
 - `test:integration:postgres` follows them again, taking the Postgres choice. The
   step that starts a database in Docker gets one on the run's own server.
 - A walkthrough with a command and no test here fails the suite.
+- A step whose command says it leaves out something the step gave it (`"approvals" is left out: …`) fails (story 876).
+  `tests/docs-commands.test.ts` finds a section that is gone in any doc's command, without running it.
 
 Not run: `uname`, `bun --version`, `docker info` and `bun install`, which concern the
 reader's own machine, and `claude`, which is the reader's own agent. In "Make a page with
