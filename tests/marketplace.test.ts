@@ -312,7 +312,7 @@ describe('searching the registry', () => {
       refuses: 500,
       onSearch: (text) => seen.push(text),
     })
-    const problem = 'The package registry answered 500.'
+    const problem = "npm couldn't be reached. Try again later."
     expect(await market.search(undefined)).toEqual({ items: [], problem })
     expect(await market.search('redirect rules')).toEqual({ items: [], problem })
     expect(seen).toHaveLength(4)
@@ -347,7 +347,7 @@ describe('searching the registry', () => {
     const { market } = marketplace({ fail: true })
     expect(await market.search(undefined)).toEqual({
       items: [],
-      problem: 'The package registry could not be reached.',
+      problem: "npm couldn't be reached. Try again later.",
     })
   })
 
@@ -904,7 +904,7 @@ describe('the endpoints', () => {
       items: unknown[]
       problem: string
     }>(`${PACKAGES}/marketplace`)
-    expect(body.problem).toBe('The package registry could not be reached.')
+    expect(body.problem).toBe("npm couldn't be reached. Try again later.")
     expect(body.keyword).toBe('crombolo-extension')
     expect(body.url).toContain('crombolo-extension')
     expect(Array.isArray(body.items)).toBe(true)

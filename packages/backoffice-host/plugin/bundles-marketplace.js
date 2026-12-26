@@ -100,8 +100,8 @@ export default class CromboloBundlesMarketplaceElement extends UmbLitElement {
       this.#follower.keep(result.jobs)
       // Story 324: installing is an administrator's, as granting is.
       this._isAdmin = this._mayGrant.limited === 'yes'
-    } catch (error) {
-      this._error = error instanceof Error ? error.message : String(error)
+    } catch {
+      this._error = "npm couldn't be reached. Try again later."
     } finally {
       if (query === this._query) this._loading = false
     }

@@ -98,7 +98,7 @@ const CACHE_MS = 5 * 60 * 1000
 const PAGE = 250
 const PAGES = 8
 
-const UNREACHABLE_REGISTRY = 'The package registry could not be reached.'
+const UNREACHABLE_REGISTRY = "npm couldn't be reached. Try again later."
 
 /** Whether each word is in its name, description or publisher; no words match all. Pure. */
 const matches = (
@@ -271,13 +271,6 @@ export interface InstallOutcome {
   job?: ExtensionJobView
   /** The file an install from a file keeps in the site, to commit: `bundles/acme-crm-1.2.0.tgz` (story 245). */
   file?: string
-}
-
-/** The registry answered, and not with a list. */
-class RegistryRefused extends Error {
-  constructor(status: number) {
-    super(`The package registry answered ${status}.`)
-  }
 }
 
 interface SearchObject {
@@ -540,7 +533,7 @@ export function createMarketplace(options: MarketplaceOptions): Marketplace {
         `${options.registry}/-/v1/search?text=${encodeURIComponent(`keywords:${keyword}`)}&size=${PAGE}&from=${read}`,
         { headers: { accept: 'application/json' } },
       )
-      if (!response.ok) throw new RegistryRefused(response.status)
+      if (!response.ok) throw new Error(`the registry answered ${response.status}`)
       const { objects = [], total } = (await response.json()) as {
         objects?: SearchObject[]
         total?: number
@@ -582,10 +575,7 @@ export function createMarketplace(options: MarketplaceOptions): Marketplace {
       log.warning('The package registry could not be searched: {detail}', {
         detail: error instanceof Error ? error.message : String(error),
       })
-      return {
-        listings: [],
-        problem: error instanceof RegistryRefused ? error.message : UNREACHABLE_REGISTRY,
-      }
+      return { listings: [], problem: UNREACHABLE_REGISTRY }
     }
   }
 

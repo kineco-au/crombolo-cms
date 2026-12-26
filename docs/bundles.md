@@ -638,8 +638,9 @@ The gap this leaves: a package that declares `crombolo` but forgets the keyword
 is invisible to npm's search. Typing its exact name finds it, as the package is then
 read by name.
 
-A search that fails says so beside whatever was found, and is not kept: the next one
-asks again. At most 2,000 packages are read for each keyword.
+A search that fails says that npm couldn't be reached, beside whatever was found, with the
+cause in the log. It is not kept: the next one asks again. At most 2,000 packages are read
+for each keyword.
 
 ## The marketplace
 
