@@ -313,6 +313,7 @@ it.
 | `842` | An approver accepts what a workspace takes away (0.114.0) | must | M | ready | 832 |
 | `843` | `--keep-edits` replaces a workspace nobody has opened (0.114.0) | should | S | ready | 834 |
 | `849` | A rejection is a conversation (0.114.0) | should | M | backlog | 675, 842 |
+| `851` | A page's history says no draft in a workspace (0.114.0) | could | S | ready | 714, 793 |
 
 ### Epic T — Types and templates
 

@@ -16,7 +16,8 @@ it: earlier versions count too. **Decided** (2026-12-26): a dialog says what goe
 **The design** was approved on 2026-12-26. It is deleted for good, and the dialog says so. A user group limited to that
 language alone is named as left with no language, and doesn't stop the delete.
 
-To settle as it is planned: translations kept for a type that no longer varies, which nothing counts today.
+**Also decided** (2026-12-26): what is still kept in the language for a type that no longer varies, which nothing shows or
+counts today, goes with it and is in the counts.
 
 ## Acceptance criteria
 
@@ -24,6 +25,7 @@ To settle as it is planned: translations kept for a type that no longer varies, 
 - [ ] Deleting a language in use says how many pages, how many of them live, Library items, media items and files,
       dictionary words, host names, schedules and user groups are affected, and asks. Only an administrator may go on.
 - [ ] Confirmed, all of it goes in one transaction, files after it, and every other language is untouched.
+- [ ] Values and names kept in it for types and properties that no longer vary are counted and deleted too.
 - [ ] The default language, and one another falls back to, are refused as now.
 - [ ] A page live only in that language is named before it is taken down.
 - [ ] Refused while a scheduled or waiting workspace holds changes in it, saying which.
