@@ -79,8 +79,6 @@ export interface People {
   groups: UserGroupPort
   repository: UserRepository
   twoFactor: TwoFactorService
-  /** The link the last invite would have e-mailed. */
-  lastLink(): string | undefined
   /** Story 682: hands open workspaces over as a change takes their owner's rights away. */
   handover: (() => WorkspaceHandover | undefined) | undefined
   /** Closes the database, and the site when a change to rights needed it. */
@@ -113,17 +111,14 @@ function handoverFor(db: Db, config: CromboloConfig) {
 export async function openPeople(config: CromboloConfig): Promise<People> {
   const { db } = await bootstrapDatabase(config)
   const store = new AuthStore(db)
-  let link: string | undefined
   const rights = handoverFor(db, config)
   const { users, groups } = createUserPorts(db, {
     handover: rights.handover,
     auditSource: 'cli',
     config: {
       ...config,
-      // Captured, not sent: the command prints it, for a site with no e-mail.
-      sendUserLink: async (message) => {
-        link = message.link
-      },
+      // Never sent: a link is printed by the command that makes it.
+      sendUserLink: async () => {},
     },
     mediaFiles: new MediaFileStore(await mediaStoreFor(config)),
     nodes: createNodeLookup(db),
@@ -138,7 +133,6 @@ export async function openPeople(config: CromboloConfig): Promise<People> {
     groups,
     repository: new UserRepository(db),
     twoFactor: new TwoFactorService(db, { secretKey: config.secretKey, issuer: config.siteName }),
-    lastLink: () => link,
     handover: rights.handover,
     close: async () => {
       await rights.close()

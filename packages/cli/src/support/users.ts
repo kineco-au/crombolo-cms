@@ -171,6 +171,14 @@ export async function withUsers<T>(
   }
 }
 
+/** A link from a hosted site at the address it is reached by, where it was never told its own. */
+export function reachable(link: string, site: string): string {
+  const url = new URL(link, site)
+  return ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+    ? new URL(`${url.pathname}${url.search}`, site).href
+    : url.href
+}
+
 async function hostedUsers(site: HostedSite): Promise<UserSite> {
   const { discovery, client, environment } = await connectSite(site)
   if (!discovery.capabilities?.includes('users'))
@@ -231,9 +239,7 @@ async function hostedUsers(site: HostedSite): Promise<UserSite> {
         ...(signIn === 'link' ? { invite: true } : signIn ? { password: signIn.password } : {}),
         dryRun,
       })
-      return made.link?.startsWith('/')
-        ? { ...made, link: new URL(made.link, site.url).href }
-        : made
+      return made.link ? { ...made, link: reachable(made.link, site.url) } : made
     },
     async pageAccess(alias, page) {
       forPages()

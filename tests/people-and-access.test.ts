@@ -12,6 +12,7 @@ import { DocumentPermissions } from '@crombolo/core'
 import { AuditLog, type Db, UserGroupRepository, UserRepository } from '@crombolo/data'
 import { bootstrapDatabase, ensureApiClient, REMOTE_API_PATH } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
+import { reachable } from '../packages/cli/src/support/users.ts'
 import { commandBeside } from './support/command.ts'
 import { createPage, type TreeSite, treeSite, writeTreeSite } from './support/content-tree.ts'
 import { dialectUnderTest } from './support/db.ts'
@@ -409,7 +410,7 @@ describe(`on a hosted site, with --profile (${dialectUnderTest})`, () => {
   }
 
   test('users made and invited there can sign in, and the log names no password or link', async () => {
-    const { site, db, run, url } = await hosted({ applicationUrl: '' })
+    const { site, db, run, url } = await hosted()
     const made = await run(['users', 'new', 'ada@example.com', '--group', 'writer', '--password'])
     expect(made.code, made.err).toBe(0)
     const password = made.out.trim()
@@ -432,6 +433,9 @@ describe(`on a hosted site, with --profile (${dialectUnderTest})`, () => {
     const link = new URL(invited.link)
     expect(invited.link).toStartWith(url)
     expect((await new UserRepository(db).byKey(invited.id))?.email).toBe('cy@example.com')
+    expect(reachable('https://cms.example/crombolo/login?x=1', url)).toBe(
+      'https://cms.example/crombolo/login?x=1',
+    )
 
     const text = await auditText(db)
     expect(text).not.toContain(password)
