@@ -331,6 +331,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `863` | Finding and showing content keeps to a person's start folders (0.116.0) | should | S | done | — |
 | `893` | What a workspace holds is shown only to who may see it (0.116.0) | must | M | done | 890 |
 | `894` | Host names, "Used by" and suggestions keep to what someone may open (0.116.0) | must | M | done | 863, 890 |
+| `902` | Conflicts and exports of a workspace keep to what someone may open (0.116.0) | must | S | done | 893 |
 
 ### Epic J — Forms
 

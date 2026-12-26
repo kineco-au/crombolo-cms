@@ -1171,10 +1171,10 @@ const KIND_WORDS: Record<ChangeKind, string> = {
   blueprint: 'blueprint',
 }
 
-/** Story 679: a page or a file a workspace changed, as *Update from Main* names it. */
 /** A field a conflict is about, with its two values. */
 type SettledField = Pick<ScheduledConflict, 'kind' | 'key' | 'field' | 'name' | 'mine' | 'theirs'>
 
+/** Story 679: a page or a file a workspace changed, as *Update from Main* names it. */
 interface UpdatedPage {
   page: string
   kind: ChangeKind
@@ -4976,7 +4976,7 @@ export function createWorkspacesApi(
             answer(planView(await merging.preview(found, principal)))
           )
         }
-        const item = UUID.test(page) ? await changedItem(found, { page }) : undefined
+        const item = UUID.test(page) ? await changedItem(found, principal, { page }) : undefined
         if (item instanceof Response) return item
         if (item && isUpdatedPage(item)) {
           // Those left unanswered are settled too, as the workspace has them.
