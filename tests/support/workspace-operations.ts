@@ -306,8 +306,6 @@ export interface Try {
   operations: readonly string[]
   says: string
   origins?: readonly Origin[]
-  /** A story that is to make it pass. */
-  waits?: string
   run(s: OperationsSite, origin: Origin): Promise<void>
 }
 
@@ -319,10 +317,9 @@ export function tryAll(what: string, rows: readonly Try[]): void {
       s = await operationsSite()
     })
     afterAll(() => s.close())
-    for (const { operations, says, origins = ORIGINS, waits, run } of rows)
+    for (const { operations, says, origins = ORIGINS, run } of rows)
       for (const origin of origins) {
-        const name = `${SAID[origin]} ${says}${waits ? ` (waits for ${waits})` : ''}`
-        ;(waits ? test.failing : test)(name, async () => {
+        test(`${SAID[origin]} ${says}`, async () => {
           s.asked.clear()
           await run(s, origin)
           expect(operations.filter((id) => !s.asked.has(id))).toEqual([])

@@ -139,7 +139,7 @@ describe(`a start folder in a workspace (${dialectUnderTest})`, () => {
 
   for (const kind of ['document', 'element', 'media'] as const)
     test(`${kind}: theirs is moved, binned and deleted there, and never into or out of what is outside`, async () => {
-      const s = await site()
+      const s = await workspaceSite()
       const inside = await s.folder(kind, 'Inside')
       const outside = await s.folder(kind, 'Outside')
       const sale = await s.workspace('Sale')

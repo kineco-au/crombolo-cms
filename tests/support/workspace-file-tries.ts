@@ -581,27 +581,18 @@ const LANGUAGES: Try[] = [
       expect((await look()).sort(by)).toEqual(was)
     },
   },
-  ...(
-    [
-      [['made'], undefined],
-      [['untouched', 'changed'], '888'],
-    ] as Array<[Origin[], string | undefined]>
-  ).map(
-    ([origins, waits]): Try => ({
-      operations: ['DeleteLanguageByIsoCode'],
-      says: 'is deleted, and not in Main once published',
-      origins,
-      ...(waits ? { waits } : {}),
-      async run(s, origin) {
-        const { t, look, isoCode } = await languages(s, origin)
-        const codes = async (workspace?: string) => (await look(workspace)).map((l) => l.isoCode)
-        await t.quiet(() => s.ok('DELETE', `/language/${isoCode}`, undefined, t.here))
-        expect(await codes(t.here)).not.toContain(isoCode)
-        await s.publish(t.here)
-        expect(await codes()).not.toContain(isoCode)
-      },
-    }),
-  ),
+  {
+    operations: ['DeleteLanguageByIsoCode'],
+    says: 'is deleted, and not in Main once published',
+    async run(s, origin) {
+      const { t, look, isoCode } = await languages(s, origin)
+      const codes = async (workspace?: string) => (await look(workspace)).map((l) => l.isoCode)
+      await t.quiet(() => s.ok('DELETE', `/language/${isoCode}`, undefined, t.here))
+      expect(await codes(t.here)).not.toContain(isoCode)
+      await s.publish(t.here)
+      expect(await codes()).not.toContain(isoCode)
+    },
+  },
 ]
 
 type Word = { id: string; name: string; parent: string | null; words: unknown }

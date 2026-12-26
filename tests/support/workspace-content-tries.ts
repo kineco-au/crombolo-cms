@@ -437,18 +437,25 @@ function liveness(kind: 'document' | 'element', Kind: string): Try[] {
 
 /** An earlier version brought back, from the versions the workspace lists. */
 const rollback = (kind: 'document' | 'element', Kind: string): Try => ({
-  operations: [`Post${Kind}VersionByIdRollback`],
-  says: 'is rolled back to each of its versions',
+  operations: [`Get${Kind}VersionById`, `Post${Kind}VersionByIdRollback`],
+  says: 'has its versions read there alone, and is rolled back to the first',
   async run(s, origin) {
     const t = await two(s, kind)
     const name = s.fresh('First')
     const key = await s.item(kind, origin, t.here, null, name)
-    await s.change(kind, key, s.fresh('Second'), t.here)
+    const second = s.fresh('Second')
+    await s.change(kind, key, second, t.here)
     const { versions } = await s.read<{ versions: Array<{ id: string }> }>(
       `${BACKOFFICE}/crombolo/api/history/content/${key}/history`,
       t.here,
     )
-    const oldest = versions.at(-1)?.id as string
+    const [newest, oldest] = [versions[0]?.id as string, versions.at(-1)?.id as string]
+    const version = async (id: string) =>
+      (await s.read<{ values: Array<{ value: unknown }> }>(`/${kind}-version/${id}`, t.here)).values
+    expect((await version(newest)).map((v) => v.value)).toEqual([second])
+    expect((await version(oldest)).map((v) => v.value)).toEqual([name])
+    for (const elsewhere of [undefined, t.other])
+      expect(await s.status(`/${kind}-version/${newest}`, elsewhere)).toBe(404)
     await t.quiet(() => s.ok('POST', `/${kind}-version/${oldest}/rollback`, undefined, t.here))
     expect(await t.one(key, t.here)).toMatchObject({ name, title: name })
     await t.live()
