@@ -19,13 +19,14 @@ same day in `search` (`packages/server/src/marketplace.ts`) and with the same se
 - **npm refuses a search over 64 characters** (400, `ERR_TEXT_LENGTH`). The keywords take 43 and a space, so anything over 20 fails. The
   refusal is logged as a registry that couldn't be reached, and the page is given an empty list, as if nothing were published.
 
-## To decide when planned
+## Decided
 
-- npm orders its answer by a search and doesn't filter by it, so *redirects* lists every extension. Whether those that don't match are
-  left out.
+- npm orders its answer by a search and doesn't filter by it, so *redirects* lists every extension. Those that don't match the search
+  text in their name, description or publisher are left out (maintainer, 2026-12-26).
 
 ## Acceptance criteria
 
+- [ ] A search lists only extensions with its text in their name, description or publisher; an empty one lists them all.
 - [ ] An extension carrying either keyword is listed, and one carrying both is listed once.
 - [ ] No search sent is longer than npm takes, whatever is typed.
 - [ ] The exact name of a package finds it, whatever its length.
