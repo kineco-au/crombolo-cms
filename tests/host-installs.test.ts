@@ -615,7 +615,7 @@ export const contentPage = pageType({
   }
   const removing = { name: '@acme/shop', dropContent: true }
 
-  test('is not added while editing is paused, and why is said (story 860)', async () => {
+  test('is not added where editing is paused part way, and why is said (story 860)', async () => {
     const own = registryStub()
     const host = fakeHost()
     try {
@@ -629,7 +629,11 @@ export const contentPage = pageType({
       })
       open.push(h)
       await page(h, crypto.randomUUID(), 'Home')
-      await pauseWrites(h.server.db, { reason: 'a restore' })
+      // A job waits out a pause the server knows of, so this one comes once the job is under way.
+      host.stands = async () => {
+        await pauseWrites(h.server.db, { reason: 'a restore' })
+        return { state: 'done' }
+      }
       const started = await install(h, { grant: [] })
       expect(started.ok, started.message).toBe(true)
       expect(await ended(h)).toMatchObject({
