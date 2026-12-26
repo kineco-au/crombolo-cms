@@ -7,6 +7,7 @@ import { hasSection, type Principal } from '@crombolo/api-management/domain'
 import { mayAt } from '@crombolo/content'
 import {
   DocumentPermissions,
+  type GroupGrant,
   hasPathAccess,
   ObjectTypes,
   ROOT_ACCESS,
@@ -51,6 +52,22 @@ export interface Reach {
   /** Whether they may be told its name: one they may open, or one above a start folder. */
   names(node: NodeRow): Promise<boolean>
 }
+
+/** Whether some group they are in reads every page, whatever is set on one. */
+export const browsesEverything = (groups: readonly GroupGrant[]) =>
+  groups.some(
+    (group) =>
+      group.defaults.includes(DocumentPermissions.Read) &&
+      [...group.granular.values()].every((verbs) => verbs.includes(DocumentPermissions.Read)),
+  )
+
+/** Whether there is nothing in the trees they may not open, so that a list need not be looked through. */
+export const opensEverything = (person: Principal): boolean =>
+  (['document', 'media', 'element'] as const).every(
+    (tree) => (person.startNodes[tree] ?? ROOT_ACCESS).root,
+  ) &&
+  (['pages', 'media', 'library', 'members'] as const).every((name) => hasSection(person, name)) &&
+  browsesEverything(person.groups)
 
 const EVERYTHING: Reach = {
   among: async (nodes) => new Set(nodes.map((node) => node.id)),

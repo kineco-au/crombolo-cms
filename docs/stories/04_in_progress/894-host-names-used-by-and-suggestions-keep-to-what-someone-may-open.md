@@ -47,6 +47,11 @@ the client's pages and its dialogs before a delete need no change: *An item you 
 ids the client asks the names of, so `item/document` answers an id of nothing with *A page you may not open*
 (`packages/api-management/src/withheld.ts`). `are-referenced` answers only which of the ids asked for are in use, and is as it was.
 
+Someone who may open everything (`opensEverything` in `content-commands/reach.ts`: every start folder is the top level, their groups give
+the four sections, and one of them reads every page, with no page set apart) is answered a page of the list at a time, as before. For
+anyone else the whole list is read and looked through, 400 ids to a statement (`inChunks`). An item 5,000 pages use, on a
+laptop: 43 ms on SQLite and 90 ms on Postgres, against 3 ms and 11 ms a page at a time.
+
 **Suggestions.** `resolveWithin` where a path was resolved for anyone: `content inspect`, the `media` commands, `workspace undo`, `copy`,
 `update` and the check of who else changed a page, `seo set`, `entries list` and `export` with `--page`, `users groups access`, `users groups update`, `site
 export --subtree`, and comments and translation, which gave the keys of pages of one name. The workspace routes, comments and translation

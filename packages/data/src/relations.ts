@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto'
 import { normaliseUuid, ObjectTypes } from '@crombolo/core'
 import type { Db } from './database.ts'
 import { DbDate, fromDbBool } from './dialect.ts'
+import { inChunks } from './read-ahead.ts'
 
 /** RFC 4122's URL namespace, which Umbraco's `string.ToGuid()` hashes in. */
 const URL_NAMESPACE = '6ba7b811-9dad-11d1-80b4-00c04fd430c8'
@@ -252,32 +253,33 @@ interface NodeFacts {
 
 async function describeNodes(db: Db, ids: readonly number[]): Promise<Map<number, NodeFacts>> {
   const facts = new Map<number, NodeFacts>()
-  if (ids.length === 0) return facts
-  const rows = await db.q
-    .selectFrom('node as n')
-    .select((eb) => [
-      'n.id',
-      'n.unique_id',
-      'n.text',
-      eb.fn
-        .coalesce(
-          eb
-            .selectFrom('content_version as cv')
-            .select((sub) => sub.fn.max('cv.version_date').as('latest'))
-            .whereRef('cv.node_id', '=', 'n.id')
-            .where('cv.workspace_id', 'is', null),
-          'n.create_date',
-        )
-        .as('d'),
-    ])
-    .where('n.id', 'in', [...ids])
-    .execute()
-  for (const row of rows)
-    facts.set(Number(row.id), {
-      key: normaliseUuid(String(row.unique_id)),
-      name: row.text,
-      date: DbDate.fromDb(row.d) ?? new Date(0),
-    })
+  for (const some of inChunks(ids)) {
+    const rows = await db.q
+      .selectFrom('node as n')
+      .select((eb) => [
+        'n.id',
+        'n.unique_id',
+        'n.text',
+        eb.fn
+          .coalesce(
+            eb
+              .selectFrom('content_version as cv')
+              .select((sub) => sub.fn.max('cv.version_date').as('latest'))
+              .whereRef('cv.node_id', '=', 'n.id')
+              .where('cv.workspace_id', 'is', null),
+            'n.create_date',
+          )
+          .as('d'),
+      ])
+      .where('n.id', 'in', some)
+      .execute()
+    for (const row of rows)
+      facts.set(Number(row.id), {
+        key: normaliseUuid(String(row.unique_id)),
+        name: row.text,
+        date: DbDate.fromDb(row.d) ?? new Date(0),
+      })
+  }
   return facts
 }
 

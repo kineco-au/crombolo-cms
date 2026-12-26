@@ -5,12 +5,7 @@
  * filtered or sorted on.
  */
 import type { Principal } from '@crombolo/api-management/domain'
-import {
-  DocumentPermissions,
-  type GroupGrant,
-  permissionsForPath,
-  ROOT_ACCESS,
-} from '@crombolo/core'
+import { DocumentPermissions, permissionsForPath, ROOT_ACCESS } from '@crombolo/core'
 import {
   ContentQueryRefused,
   type Db,
@@ -18,14 +13,7 @@ import {
   type QueryScope,
   queryDocuments,
 } from '@crombolo/data'
-
-/** Whether every group the user is in can browse every page. */
-const browsesEverything = (groups: readonly GroupGrant[]) =>
-  groups.some(
-    (group) =>
-      group.defaults.includes(DocumentPermissions.Read) &&
-      [...group.granular.values()].every((verbs) => verbs.includes(DocumentPermissions.Read)),
-  )
+import { browsesEverything } from './content-commands/reach.ts'
 
 /** The scope a signed-in back-office user queries within. */
 export function contentQueryScope(principal: Principal): QueryScope {

@@ -14,6 +14,7 @@ import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signInAsGroup, V1 } from './support/harness.ts'
 import { type HostedContent, hostedContent, SITE } from './support/hosted-content.ts'
 import { keepSignIn, localSite, sessionFor, withSiteDb } from './support/local-site.ts'
+import { countingQueries } from './support/query-count.ts'
 import { writeFiles } from './support/schema-files.ts'
 
 setDefaultTimeout(300_000)
@@ -268,6 +269,106 @@ describe(`used by, and suggestions, on a site (${dialectUnderTest})`, () => {
     const asker = await signInAsGroup(site.h, 'site-only', 'third@example.com')
     expect((await asker.post(api, { entity: 'document' })).status).toBe(403)
     expect((await who.post(api, { entity: 'document' })).status).toBe(200)
+  })
+
+  test('an item thousands of pages use is answered, and read a page at a time for who may open them all', async () => {
+    const MANY = 5000
+    const { db } = site
+    const by = async (key: string) =>
+      Number(
+        (
+          await db.q
+            .selectFrom('node')
+            .select('id')
+            .where('unique_id', '=', key)
+            .executeTakeFirstOrThrow()
+        ).id,
+      )
+    const offers = await by(keys['/Home/News/Offers'] as string)
+    const parents = [
+      await by(keys['/Home/News'] as string),
+      await by(keys['/Home/Secret'] as string),
+    ]
+    const rowsOf = async (table: 'node' | 'content' | 'document' | 'property_value') =>
+      (await db.q
+        .selectFrom(table)
+        .selectAll()
+        .where((table === 'node' ? 'id' : 'node_id') as never, '=', offers as never)
+        .execute()) as Array<Record<string, unknown>>
+    const paths = await db.q
+      .selectFrom('node')
+      .select(['id', 'path'])
+      .where('id', 'in', parents)
+      .execute()
+    const pathOf = new Map(paths.map((row) => [Number(row.id), row.path]))
+    const FIRST = 5_000_000
+    for (const table of ['node', 'content', 'document', 'property_value'] as const) {
+      const like = await rowsOf(table)
+      const using =
+        table === 'property_value'
+          ? like.filter((row) => row.varchar_value || row.text_value).slice(0, 1)
+          : like
+      const rows = Array.from({ length: MANY }, (_, n) => {
+        const id = FIRST + n
+        const parent = parents[n % 2] as number
+        return using.map(({ id: _, ...row }) =>
+          table === 'node'
+            ? {
+                ...row,
+                id,
+                parent_id: parent,
+                path: `${pathOf.get(parent)},${id}`,
+                text: `Many ${String(n).padStart(5, '0')}`,
+                unique_id: randomUUID(),
+              }
+            : {
+                ...row,
+                node_id: id,
+                ...(table === 'property_value' ? { id, text_value: keys.Hero } : {}),
+              },
+        )
+      }).flat()
+      for (let at = 0; at < rows.length; at += 100)
+        await db.q
+          .insertInto(table)
+          .values(rows.slice(at, at + 100) as never)
+          .execute()
+    }
+
+    const editor = await (async () => {
+      await site.person('everywhere', {})
+      return signInAsGroup(site.h, 'everywhere', 'fourth@example.com')
+    })()
+    const path = `media/${keys.Hero}/referenced-by`
+    /** The answer, and the most values any one statement was sent with. */
+    const widest = async (as: Harness, asked: string) => {
+      let most = 0
+      const { result } = await countingQueries(db, () => read(as, asked), {
+        sending: (sql) => {
+          most = Math.max(most, sql.match(/\?|\$\d+/g)?.length ?? 0)
+        },
+      })
+      return { ...result, most }
+    }
+    const every = await widest(site.h, `${path}?skip=0&take=10`)
+    expect(every.total).toBeGreaterThan(MANY)
+    expect(every.items).toHaveLength(10)
+    expect(every.most).toBeLessThan(100)
+    const theirs = await widest(editor, `${path}?skip=0&take=10`)
+    expect(theirs).toMatchObject({ total: every.total, items: every.items })
+    expect(theirs.most).toBeLessThan(100)
+
+    const limited = await widest(who, `${path}?skip=0&take=10`)
+    expect(limited.total).toBe(every.total)
+    expect(limited.items.map((item) => item.name)).toEqual(
+      Array.from({ length: 10 }, (_, n) => `Many ${String(n * 2).padStart(5, '0')}`),
+    )
+    expect(limited.most).toBeLessThan(1000)
+    const end = await widest(who, `${path}?skip=${MANY / 2}&take=10`)
+    expect(end.items.map((item) => item.name)).toEqual([
+      'Offers',
+      ...Array.from({ length: 9 }, () => WITHHELD),
+    ])
   })
 })
 

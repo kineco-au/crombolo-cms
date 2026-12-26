@@ -12,6 +12,7 @@
  */
 import { normaliseUuid } from '@crombolo/core'
 import type { Db } from '../database.ts'
+import { inChunks } from '../read-ahead.ts'
 import { RelationRepository } from '../relations.ts'
 
 export interface ReferencingNode {
@@ -67,8 +68,17 @@ export class ReferenceRepository {
     return found
   }
 
+  /** In name order. */
   async #describe(ids: readonly number[]): Promise<ReferencingNode[]> {
-    if (ids.length === 0) return []
+    const chunks = inChunks(ids)
+    const found: ReferencingNode[] = []
+    for (const some of chunks) for (const node of await this.#described(some)) found.push(node)
+    if (chunks.length > 1)
+      found.sort((a, b) => (a.name ?? '').localeCompare(b.name ?? '') || a.id - b.id)
+    return found
+  }
+
+  async #described(ids: readonly number[]): Promise<ReferencingNode[]> {
     const rows = await this.#db.q
       .selectFrom('node as n')
       .leftJoin('content as c', 'c.node_id', 'n.id')

@@ -10,7 +10,7 @@ import type { Db } from '../database.ts'
 import { DbDate, fromDbBool } from '../dialect.ts'
 import { heldWritesOf } from '../held-writes.ts'
 import { sql } from '../query.ts'
-import type { ReadAhead } from '../read-ahead.ts'
+import { inChunks, type ReadAhead } from '../read-ahead.ts'
 import { fullTextHits, kindOf } from '../search-providers.ts'
 import type { CoreTables } from '../tables.gen.ts'
 
@@ -198,12 +198,14 @@ export class NodeRepository {
   }
 
   async byKeys(keys: readonly string[]): Promise<NodeRow[]> {
-    if (keys.length === 0) return []
-    const rows = await this.#db.q
-      .selectFrom('node')
-      .select(NODE_COLUMNS)
-      .where('unique_id', 'in', keys.map(normaliseUuid))
-      .execute()
+    const read = (some: readonly string[]) =>
+      this.#db.q
+        .selectFrom('node')
+        .select(NODE_COLUMNS)
+        .where('unique_id', 'in', some.map(normaliseUuid))
+        .execute()
+    const rows: Awaited<ReturnType<typeof read>> = []
+    for (const some of inChunks(keys)) for (const row of await read(some)) rows.push(row)
     // Story 436: one row a key, the nearest to the scope.
     const nearest = new Map<string, (typeof rows)[number]>()
     for (const row of rows) {
@@ -581,13 +583,16 @@ export class NodeRepository {
 
   /** The nodes with these ids, in no particular order; one query. */
   async byIds(ids: readonly number[]): Promise<NodeRow[]> {
-    if (ids.length === 0) return []
-    const rows = await this.#db.q
-      .selectFrom('node')
-      .select(NODE_COLUMNS)
-      .where('id', 'in', [...ids])
-      .execute()
-    return rows.map(mapNode)
+    const out: NodeRow[] = []
+    for (const some of inChunks(ids)) {
+      const rows = await this.#db.q
+        .selectFrom('node')
+        .select(NODE_COLUMNS)
+        .where('id', 'in', some)
+        .execute()
+      for (const row of rows) out.push(mapNode(row))
+    }
+    return out
   }
 
   /** Ancestors of a node, root first, excluding the node itself. */

@@ -61,7 +61,7 @@ import {
   WorkspaceFileRepository,
 } from '@crombolo/data'
 import { createMediaPort } from './adapters/media.ts'
-import { reachOf, resolveWithin } from './content-commands/reach.ts'
+import { opensEverything, reachOf, resolveWithin } from './content-commands/reach.ts'
 import { type KeyedItem, readKeyedLines, writeKeyedLines } from './keyed-lines.ts'
 import type { MediaFileStore } from './media-files.ts'
 import { FILE_PROPERTIES } from './seed/media-files.ts'
@@ -435,8 +435,9 @@ export async function referencesTo(
 ): Promise<ReferencePage> {
   const { skip, take } = mediaPaging(paging.skip, paging.take)
   const references = new ReferenceRepository(db)
-  const all = person && (await references.referencedBy(key, 0, Number.MAX_SAFE_INTEGER))
-  const theirs = all && (await openable(db, person as Principal, all.items, currentWorkspace()?.id))
+  const limited = person && !opensEverything(person) ? person : undefined
+  const all = limited && (await references.referencedBy(key, 0, Number.MAX_SAFE_INTEGER))
+  const theirs = all && (await openable(db, limited, all.items, currentWorkspace()?.id))
   const found = all
     ? { total: all.total, items: (theirs ?? []).slice(skip, skip + take) }
     : await references.referencedBy(key, skip, take)

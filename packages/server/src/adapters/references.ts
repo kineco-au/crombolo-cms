@@ -6,6 +6,7 @@
 import { type Principal, type ReferencePort, withWithheld } from '@crombolo/api-management/domain'
 import { ObjectTypes } from '@crombolo/core'
 import { type Db, NodeRepository, ReferenceRepository, type ReferencingNode } from '@crombolo/data'
+import { opensEverything } from '../content-commands/reach.ts'
 import { openable, openableNodes } from '../media-library.ts'
 import { currentWorkspace } from '../workspaces.ts'
 
@@ -67,7 +68,7 @@ export function createReferencePort(db: Db): ReferencePort {
     paging: { skip: number; take: number },
     person: Principal | undefined,
   ) => {
-    if (!person) {
+    if (!person || opensEverything(person)) {
       const { total, items } = await found(paging.skip, paging.take)
       return { total, items: items.map(toReference) }
     }
@@ -90,11 +91,19 @@ export function createReferencePort(db: Db): ReferencePort {
     referencedBy: (key, paging, person) =>
       shown((skip, take) => references.referencedBy(key, skip, take), paging, person),
     async referencedDescendants(key, paging, person) {
+      if (!person || opensEverything(person)) {
+        const { total, items } = await references.referencedDescendants(
+          key,
+          paging.skip,
+          paging.take,
+        )
+        return { total, items: items.map((id) => ({ id })) }
+      }
       const { total, items } = await references.referencedDescendants(key, 0, ALL)
       const workspace = currentWorkspace()?.id
-      const rows = person ? await new NodeRepository(db, { workspace }).byKeys(items) : []
-      const may = person && (await openableNodes(db, person, rows, workspace))
-      const theirs = may ? rows.filter((row) => may.has(row.id)).map((row) => row.key) : items
+      const rows = await new NodeRepository(db, { workspace }).byKeys(items)
+      const may = await openableNodes(db, person, rows, workspace)
+      const theirs = rows.filter((row) => may.has(row.id)).map((row) => row.key)
       const item = (id: string) => ({ id })
       return withWithheld(theirs, total, paging, item, item)
     },
