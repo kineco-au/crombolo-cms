@@ -30,23 +30,24 @@ A CI job acts as user groups too, chosen with `crombolo remote trust add --group
 
 ## Plan
 
-1. The design: boards 10 and 11 of "Designs for 0.114.0". Each of the three keeps its description, and has an amber tag, *Trusted
+1. The design: boards 10 and 11 of "Designs for 0.114.0". Each of the four keeps its description, and has an amber tag, *Trusted
    people only*, and a line of its own:
    - **Settings:** "They can hide the site from search engines, redirect visitors, and see who signed in and from where."
    - **Code:** "What they write runs on the server and can reach everything on it."
    - **Form entries:** "They can read names, email addresses and other personal details." Added on 2026-12-26: any access to
      entries is for trusted people.
+   - **Members:** "They can read members' personal details, and change or delete their accounts." Added the same day.
 2. The words and the amber mark on the *Access* tab.
 3. The same words from the command line, and in `docs/permissions.md`.
 
 ## Acceptance criteria
 
 - [ ] The design and its words are approved before the build.
-- [ ] A group's *Access* tab says what *Settings*, *Code* and *Form entries* let someone do, whether each is on or off, and marks them.
+- [ ] A group's *Access* tab says what *Settings*, *Code*, *Form entries* and *Members* let someone do, whether each is on or off, and marks them.
 - [ ] The mark is not by colour alone, and a screen reader is told it.
-- [ ] `crombolo users groups sections` says the same of *Settings* and *Code*, the permissions list of form entries, and
+- [ ] `crombolo users groups sections` says the same of *Settings*, *Code* and *Members*, the permissions list of form entries, and
       `-o json` gives which are marked.
-- [ ] `remote trust add` and `remote trust groups` say so when a group given to a CI job holds one of the three. They refuse
+- [ ] `remote trust add` and `remote trust groups` say so when a group given to a CI job holds one of the four. They refuse
       nothing, and `-o json` is not broken by it.
 - [ ] `docs/permissions.md` has *What Settings reaches*, beside *What Code reaches*.
 - [ ] Who may do what is unchanged. No new command: the ones there are say more.
