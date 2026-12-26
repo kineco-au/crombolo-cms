@@ -72,13 +72,6 @@ test('a sensitive member field is read only outside its group, and Components is
   diagnostics,
 }) => {
   await signIn(page)
-  const listed = await page.request.get(`${API}/tree/member-type/root?skip=0&take=10`)
-  const { items } = (await listed.json()) as { items: Array<{ id: string }> }
-  const id = items[0]?.id
-  const was = (await (await page.request.get(`${API}/member-type/${id}`)).json()) as {
-    containers: Array<{ id: string }>
-    properties: unknown[]
-  }
   const texts = await page.request.get(`${API}/item/data-type/search?query=Textstring&take=1`)
   const dataType = ((await texts.json()) as { items: Array<{ id: string }> }).items[0]?.id
   const box = { id: crypto.randomUUID(), parent: null, name: 'Kept', type: 'Group', sortOrder: 9 }
@@ -97,18 +90,28 @@ test('a sensitive member field is read only outside its group, and Components is
     isSensitive,
     visibility: { memberCanView: false, memberCanEdit: false },
   })
-  const saved = await page.request.put(`${API}/member-type/${id}`, {
+  // One of its own: a type that ships would be the site's own, for every test after this.
+  const id = crypto.randomUUID()
+  const made = await page.request.post(`${API}/member-type`, {
     data: {
-      ...was,
-      containers: [...was.containers, box],
+      id,
+      alias: 'keeper854',
+      name: 'Keeper 854',
+      description: null,
+      icon: 'icon-user',
+      allowedAsRoot: false,
+      variesByCulture: false,
+      variesBySegment: false,
+      isElement: false,
+      containers: [box],
+      compositions: [],
       properties: [
-        ...was.properties,
         field('nickname854', 'Nickname', false),
         field('taxNumber854', 'Tax number', true),
       ],
     },
   })
-  expect(saved.status(), await saved.text()).toBe(200)
+  expect(made.status(), await made.text()).toBe(201)
   try {
     const key = await group(page, ['Umb.Section.Content', 'Umb.Section.Members'])
     const email = `keeper${Math.random().toString(36).slice(2, 7)}@example.com`
@@ -143,6 +146,6 @@ test('a sensitive member field is read only outside its group, and Components is
     await expect(keeper.getByRole('link', { name: 'Components', exact: true })).toHaveCount(0)
     await context.close()
   } finally {
-    await page.request.put(`${API}/member-type/${id}`, { data: was })
+    await page.request.delete(`${API}/member-type/${id}`)
   }
 })

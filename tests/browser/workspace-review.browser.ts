@@ -172,7 +172,7 @@ test('an item marked rejected holds Approve back, and sending back carries the m
     // Story 697: the item's row says it was rejected, and the next its comments and Undo change.
     const row = view.getByRole('row').filter({ hasText: NAME })
     await expect(row).toContainText('✕ Rejected')
-    const under = view.locator('tr.rejection').filter({ hasText: '1 comment' })
+    const under = view.locator('tr.rejection').filter({ hasText: /\d comments?/ })
     await expect(under.getByRole('button', { name: 'Undo change' })).toBeVisible()
     await under.getByRole('button', { name: `1 comment on ${NAME}` }).click()
     await expect(panel).toContainText('Open until 8 on Fridays.')

@@ -8,7 +8,9 @@ const API = '/umbraco/management/api/v1'
 const id = Math.random().toString(36).slice(2, 7)
 const ISO = 'cy-GB'
 
-test('a language is deleted once what is in it has been shown', async ({ page }) => {
+test('a language is deleted once what is in it has been shown', async ({ page, diagnostics }) => {
+  // What the second question is for.
+  diagnostics.allowed.push('409')
   await signIn(page)
   const word = async (name: string) => {
     const made = await page.request.post(`${API}/dictionary`, {

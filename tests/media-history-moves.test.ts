@@ -42,6 +42,9 @@ const versionsOf = async (s: MovingSite, key: string) => {
   return rows.length
 }
 
+/** Two sites at once, each with a database of its own. */
+const between = test.skipIf(dialectUnderTest !== 'sqlite')
+
 describe(`what leaves a site (${dialectUnderTest})`, () => {
   test('a selection and a whole site carry the current files alone', async () => {
     const s = await site()
@@ -58,37 +61,45 @@ describe(`what leaves a site (${dialectUnderTest})`, () => {
     }
   })
 
-  test('staged into another site it arrives as one version, with the current files', async () => {
-    const [from, to] = [await site(), await site()]
-    const { key } = await replaced(from)
-    const staged = await to.stage(await from.unpacked(await from.siteFile()))
-    expect(staged.status, JSON.stringify(staged.body)).toBe(200)
-    await to.publish(staged.body.workspace as string)
-    expect(await to.src(key, DE)).toEndWith('new-de.png')
-    expect(names(join(to.root, 'media')).some((path) => path.includes('old-de'))).toBe(false)
-    expect(await versionsOf(to, key)).toBe(1)
-  })
+  between(
+    'staged into another site it arrives as one version, with the current files',
+    async () => {
+      const [from, to] = [await site(), await site()]
+      const { key } = await replaced(from)
+      const staged = await to.stage(await from.unpacked(await from.siteFile()))
+      expect(staged.status, JSON.stringify(staged.body)).toBe(200)
+      await to.publish(staged.body.workspace as string)
+      expect(await to.src(key, DE)).toEndWith('new-de.png')
+      expect(names(join(to.root, 'media')).some((path) => path.includes('old-de'))).toBe(false)
+      expect(await versionsOf(to, key)).toBe(1)
+    },
+  )
 
-  test('an import that replaces a file keeps the one before, and undoing it puts it back', async () => {
-    const [from, to] = [await site(), await site()]
-    const key = await from.create({ [EN]: 'Hours', [DE]: 'Zeiten' }, [
-      await from.file(EN, 'en.png'),
-      await from.file(DE, 'old-de.png', { body: picture(5, 5) }),
-    ])
-    await to.bring(from.written(await from.mediaBundle([key])))
-    const was = await to.src(key, DE)
-    await from.save(key, { [DE]: 'Zeiten' }, [
-      await from.file(DE, 'new-de.png', { body: picture(6, 6) }),
-    ])
-    const run = await to.bring(from.written(await from.mediaBundle([key])))
-    expect(await to.src(key, DE)).toEndWith('new-de.png')
-    expect(to.stored(was)).toBe(true)
-    expect(await to.served(was)).toBe(404)
-    const undone = await revertRun(to.db, run.runId as string, {})
-    expect(undone.check.outstanding).toEqual([])
-    const back = await to.src(key, DE)
-    expect(back).toEndWith('old-de.png')
-    expect(existsSync(join(to.root, 'media', ...back.replace('/media/', '').split('/')))).toBe(true)
-    expect(await to.served(back)).toBe(200)
-  })
+  between(
+    'an import that replaces a file keeps the one before, and undoing it puts it back',
+    async () => {
+      const [from, to] = [await site(), await site()]
+      const key = await from.create({ [EN]: 'Hours', [DE]: 'Zeiten' }, [
+        await from.file(EN, 'en.png'),
+        await from.file(DE, 'old-de.png', { body: picture(5, 5) }),
+      ])
+      await to.bring(from.written(await from.mediaBundle([key])))
+      const was = await to.src(key, DE)
+      await from.save(key, { [DE]: 'Zeiten' }, [
+        await from.file(DE, 'new-de.png', { body: picture(6, 6) }),
+      ])
+      const run = await to.bring(from.written(await from.mediaBundle([key])))
+      expect(await to.src(key, DE)).toEndWith('new-de.png')
+      expect(to.stored(was)).toBe(true)
+      expect(await to.served(was)).toBe(404)
+      const undone = await revertRun(to.db, run.runId as string, {})
+      expect(undone.check.outstanding).toEqual([])
+      const back = await to.src(key, DE)
+      expect(back).toEndWith('old-de.png')
+      expect(existsSync(join(to.root, 'media', ...back.replace('/media/', '').split('/')))).toBe(
+        true,
+      )
+      expect(await to.served(back)).toBe(200)
+    },
+  )
 })

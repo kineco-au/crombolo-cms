@@ -223,10 +223,10 @@ describe(`a language deleted with what it holds (${dialectUnderTest})`, () => {
     const changed = Object.keys(before).filter(
       (table) => JSON.stringify(before[table]) !== JSON.stringify(after[table]),
     )
-    // The page live in it alone is taken down, and its file's own record goes.
+    // The page live in it alone is taken down, and its file's own record goes. `server` is its own check-in.
     expect(
       changed.filter(
-        (t) => !['document', 'document_version', 'media_file', 'node_file'].includes(t),
+        (t) => !['document', 'document_version', 'media_file', 'node_file', 'server'].includes(t),
       ),
     ).toEqual([])
     const onlyId = await s.db.q
