@@ -68,7 +68,7 @@ request that neither their Inbox nor its count ever shows. And someone with it c
 
 ## Acceptance criteria
 
-- [ ] The design is approved before the build: the *Access* tab, and a sensitive field someone may not change.
+- [x] The design is approved before the build: the *Access* tab, and a sensitive field someone may not change (boards 10 and 12, 2026-12-26).
 - [ ] Types, forms and blueprints are opened and changed with *Code*, in Main and in a workspace, and in what a publish asks.
       Blueprints are still opened with *Library*.
 - [ ] Member types are opened and changed with *Members*. They still change while code is locked, and never in a workspace.

@@ -24,6 +24,8 @@ Taken by the maintainer, 2026-12-26:
 - ***Releases* stays a permission.** It says who sees the tab, and who may create and schedule a release. Dropping it, as
   *Approvals* is in `854`, was offered and declined.
 - **It is marked *Trusted people only*,** with story `853`.
+- **On a new site only *Administrators* and *Editors* start with it,** not *Writers* or *Translators*. A site there already keeps
+  what it has.
 
 Taken as defaults, not asked:
 
@@ -41,6 +43,7 @@ Taken as defaults, not asked:
 - [ ] Someone without it is not offered to create a release where a workspace is added to one, and can still add to one there is.
 - [ ] A release already scheduled goes live at its time, whatever has become of its scheduler's *Releases* permission since.
 - [ ] A CI job may create a release only where a group it acts as has *Releases*. It may still not schedule one.
+- [ ] A new site's *Writers* and *Translators* start without *Releases*, and its *Administrators* and *Editors* with it.
 - [ ] Nobody who has *Site* and *Releases* today loses anything at the upgrade.
 - [ ] No new command: `crombolo release` is refused by the same rule, and `users groups new` and `update` already set `releases`.
 - [ ] `docs/permissions.md` and `docs/workspaces.md` say so, with tests for each refusal, and release notes with what to check when
