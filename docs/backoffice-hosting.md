@@ -723,13 +723,16 @@ restore sends and warns of, are `history-model.js`, tested on their own.
 
 A media item's (story 846) is `media-history-tab.js`, with `media-history-model.js`, on
 `Umb.Workspace.Media`. It reads `<backoffice>/crombolo/api/media-history/<item>/`, the remote
-protocol's routes for one item, and draws a picture for each version. An open workspace's own
-picture is served on the workspace's site alone, so there the tab draws an icon in its place.
+protocol's routes for one item, and draws a picture for each version, an open workspace's own
+too (story 866), or an icon where one can't be shown.
 
 Its restore buttons are in the workspace's footer. The open tab says what they are in
 `history-bar.js`, by the item's key; the workspace action `history-actions.js` draws them; and
 the condition `Crombolo.Condition.HistoryOpen`, appended to the Save, Save and preview and Save
 and publish actions with `match: false` (`history-views.js`), keeps those off while it is open.
+So it is to the buttons that take their place in a workspace and where a workflow covers the
+item in Main (story 867): a new one is named in `SAVING_ACTIONS` too, which
+`tests/history-tab.test.ts` checks.
 
 A page's template is its type's (story 498). The page's Info names it and, for those who may
 change it, offers "Edit template", which opens the type's Template tab: the fork asks

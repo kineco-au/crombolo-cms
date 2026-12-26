@@ -19,8 +19,19 @@ told to go when the tab opens. So a covered page in Main should show the same fa
 
 ## Acceptance criteria
 
-- [ ] In a workspace, the History tab of a page, a Library item and a media item shows its restore buttons and no saving ones.
-- [ ] The same in Main for an item that a workflow covers.
-- [ ] Leaving the tab brings the workspace's own buttons back, with unsaved changes kept.
+- [x] In a workspace, the History tab of a page, a Library item and a media item shows its restore buttons and no saving ones.
+- [x] The same in Main for an item that a workflow covers.
+- [x] Leaving the tab brings the workspace's own buttons back, with unsaved changes kept.
 - [ ] A browser test covers one of each. No command: it is what a screen shows.
-- [ ] Release notes say so.
+- [x] Release notes say so.
+
+## Implementation
+
+- **The fault in Main,** seen before the fix: a covered page kept all its saving buttons, an administrator's and an editor's. A covered
+  Library or media item did not, as its buttons take on the conditions of the ones they stand in for (`registerCoveredKinds`).
+- **The fix:** `SAVING_ACTIONS` in `history-views.js` names the buttons of the workspace's bar and of the covered ones, from the
+  models that make them. A unit test fails for a button of these screens that isn't in it.
+- **Seen on a throwaway site:** each of the three in a workspace, covered in Main and not covered, with a name and a field typed and
+  kept.
+- **As before:** with the current version or the draft chosen there is nothing to restore, so the bar is empty.
+- **Not seen yet:** the browser test (`tests/browser/history-bar.browser.ts`) runs in CI.

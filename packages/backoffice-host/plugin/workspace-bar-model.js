@@ -151,6 +151,17 @@ export function shortNames(names) {
 
 const IN_WORKSPACE = 'Crombolo.Condition.InWorkspace'
 
+/** The aliases of one bar's menu and *Save*, by the kind Umbraco names it by. Pure. */
+const barActions = (name) => {
+  const at = `Crombolo.WorkspaceAction.${name}`
+  return { more: `${at}.MoreInWorkspace`, save: `${at}.SaveInWorkspace` }
+}
+
+/** The aliases of both bars' buttons. */
+export const WORKSPACE_BAR_ACTIONS = ['Document', 'Element'].flatMap((name) =>
+  Object.values(barActions(name)),
+)
+
 /** The bars' buttons and menus, given their condition's, actions' and element's classes. Pure. */
 export function workspaceBarManifests(apis) {
   const kinds = [
@@ -174,8 +185,7 @@ export function workspaceBarManifests(apis) {
       { alias: 'Umb.Condition.EntityIsNotTrashed' },
       { alias: IN_WORKSPACE, match: true },
     ]
-    const at = `Crombolo.WorkspaceAction.${name}`
-    const more = `${at}.MoreInWorkspace`
+    const { more, save: saveHere } = barActions(name)
     const save = `Umb.WorkspaceAction.${name}.Save`
     const item = (does, label, weight) => ({
       type: 'workspaceActionMenuItem',
@@ -205,7 +215,7 @@ export function workspaceBarManifests(apis) {
       {
         type: 'workspaceAction',
         kind: 'default',
-        alias: `${at}.SaveInWorkspace`,
+        alias: saveHere,
         name: `Crombolo ${name} Save In Workspace`,
         overwrites: [save],
         // Last in the bar, after Save and preview.

@@ -3,6 +3,10 @@
  * marked words, and what a restore sends and warns of.
  */
 import { describe, expect, test } from 'bun:test'
+import {
+  coveredKindManifests,
+  coveredSaveManifests,
+} from '../packages/backoffice-host/plugin/covered-save-model.js'
 import { barOf, hideBar, onBar, showBar } from '../packages/backoffice-host/plugin/history-bar.js'
 import {
   asText,
@@ -21,6 +25,9 @@ import {
   timeline,
   wordDiff,
 } from '../packages/backoffice-host/plugin/history-model.js'
+import { SAVING_ACTIONS } from '../packages/backoffice-host/plugin/history-views.js'
+import { publishToMainManifests } from '../packages/backoffice-host/plugin/publish-to-main-model.js'
+import { workspaceBarManifests } from '../packages/backoffice-host/plugin/workspace-bar-model.js'
 
 const languages = [
   { culture: 'en-US', name: 'English' },
@@ -443,5 +450,34 @@ describe('what a restore would do (story 599)', () => {
     const row = { property: 'gone', name: 'Gone', culture: null, from: 'x', to: null, same: false }
     const groups = compareGroups({ rows: [{ ...row, removed: true }] }, languages)
     expect(groups[0]?.rows[0]?.removed).toBe(true)
+  })
+})
+
+describe('the bar while the History tab is open (story 867)', () => {
+  test('no saving button stays, in Main, under a workflow or in a workspace', () => {
+    const withHistory = ['Document', 'Element', 'Media'].map((name) => `Umb.Workspace.${name}`)
+    const manifests = [
+      ...publishToMainManifests({}),
+      ...coveredSaveManifests({}),
+      ...coveredKindManifests({}),
+      ...workspaceBarManifests({}),
+    ] as Array<{
+      type: string
+      alias: string
+      overwrites?: string[]
+      conditions?: Array<{ alias: string; match?: unknown }>
+    }>
+    const buttons = manifests.filter(
+      (m) =>
+        m.type === 'workspaceAction' &&
+        m.conditions?.some(
+          (c) =>
+            c.alias === 'Umb.Condition.WorkspaceAlias' && withHistory.includes(String(c.match)),
+        ),
+    )
+    expect(buttons.length).toBeGreaterThan(10)
+    const named = buttons.flatMap((m) => [m.alias, ...(m.overwrites ?? [])])
+    expect(named.filter((alias) => !SAVING_ACTIONS.includes(alias))).toEqual([])
+    expect(new Set(SAVING_ACTIONS).size).toBe(SAVING_ACTIONS.length)
   })
 })

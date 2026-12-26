@@ -89,6 +89,10 @@ point at `docs/stories/`.
   in to the back office who may open that item in that workspace, and no cache keeps it: to visitors, members and everyone else
   it is still a 404, its crops too. No migration. `docs/workspaces.md`, "Media and the Library".
 
+- **The History tab offers only its restore buttons in a workspace too (867).** *Save* and the *More* menu stayed beside them there,
+  and so did *Save*, *Save and preview* and *Publish without approval* on a page in Main that a workflow covers. They come back on
+  leaving the tab, and what was typed is kept. No migration.
+
 ## v0.115.0 — 2026-12-26
 
 Tried beside 0.114.0.
