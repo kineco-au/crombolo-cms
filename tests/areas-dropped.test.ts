@@ -5,7 +5,7 @@
  * gives none anything.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Principal } from '@crombolo/api-management'
 import { AuthService, AuthStore, hashPassword, passwordConfigJson } from '@crombolo/auth'
@@ -26,11 +26,19 @@ import {
   UserGroupRepository,
 } from '@crombolo/data'
 import { bootstrapDatabase, ciAccess, shownSections } from '@crombolo/server'
+import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { coversAccess } from '../packages/server/src/access-compared.ts'
 import { principalOf } from '../packages/server/src/principal.ts'
 import { dialectUnderTest, migratedDb } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
-import { cli, localSite, withSiteDb } from './support/local-site.ts'
+import {
+  cli,
+  keepSignIn,
+  localSite,
+  serveSite,
+  sessionFor,
+  withSiteDb,
+} from './support/local-site.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const { EntriesRead: READ, EntriesManage: REVIEW, EntriesSensitive: SENSITIVE } = FormPermissions
@@ -424,5 +432,77 @@ describe('the upgrade', () => {
     const halved = run('update', 'whole', '--remove-permission', 'form-entries:sensitive')
     expect(halved.code).not.toBe(0)
     expect(halved.err).toContain('form-entries:manage needs form-entries:sensitive too.')
+  }, 120_000)
+
+  test('a group file from before is read without them, `upgrade check` says so, and --fix writes it so', () => {
+    const local = localSite('areas-dropped-file')
+    dirs.push(local.dir)
+    const file = 'schema/user-groups/reviewers.ts'
+    writeFiles(local.dir, {
+      [file]: `import { userGroup } from '@crombolo/crombolo/schema'
+
+export const reviewers = userGroup({
+  name: 'Reviewers',
+  sections: ['site', 'approvals'],
+  permissions: ['${READ}', '${REVIEW}'],
+})
+`,
+    })
+    const check = cli(local, ['upgrade', 'check']).out
+    expect(check).toContain('approvals is left out, as Approvals is no longer a section')
+    expect(check).toContain(
+      'form-entries:manage is left out, as it needs form-entries:sensitive too',
+    )
+    const fixed = cli(local, ['upgrade', 'check', '--fix', '--backup-taken'])
+    expect(fixed.code, fixed.out + fixed.err).toBe(0)
+    const now = readFileSync(join(local.dir, file), 'utf8')
+    expect(now).toContain("sections: ['site'],")
+    expect(now).toContain(`permissions: ['${READ}'],`)
+    expect(cli(local, ['types', 'sync']).code).toBe(0)
+  }, 120_000)
+})
+
+describe('from the command line, signed in', () => {
+  test('types and forms ask for Code, and a member type for Members', async () => {
+    const local = localSite('areas-dropped-types')
+    dirs.push(local.dir)
+    writeFiles(local.dir, {
+      'schema/member-types/trader.type.ts': `import { memberType } from '@crombolo/crombolo/schema'
+
+export const trader = memberType({ name: 'Trader' })
+`,
+      'components/content-types/plainPage.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+
+export const plainPage = pageType({ name: 'Page', allowAtRoot: true })
+`,
+    })
+    const h = await serveSite(local)
+    try {
+      await before(h.server.db, 'coders', ['site', 'code'])
+      await before(h.server.db, 'keepers', ['members'])
+      await before(h.server.db, 'modellers', ['site', 'types'])
+      for (const alias of ['coders', 'keepers', 'modellers'])
+        await signInAsGroup(h, alias, `${alias}@example.com`)
+    } finally {
+      await h.db.close()
+    }
+    const run = (...args: string[]) => cli(local, args, { CROMBOLO_CLI_ACCESS: 'sign-in' })
+    const REFUSED = ERROR_KINDS.refused.exitCode
+    const codes = async (alias: string) => {
+      await keepSignIn(local, await sessionFor(local, `${alias}@example.com`))
+      return [
+        ['types', 'show', 'plainPage'],
+        ['types', 'show', 'trader'],
+        ['forms', 'list'],
+      ].map((args) => run(...args).code)
+    }
+    expect(await codes('modellers')).toEqual([REFUSED, REFUSED, REFUSED])
+    expect(await codes('coders')).toEqual([0, REFUSED, 0])
+    expect(run('types', 'list').out).not.toContain('trader')
+    expect(run('types', 'show', 'trader').err).toContain('needs the Members section')
+    expect(await codes('keepers')).toEqual([REFUSED, 0, REFUSED])
+    const listed = run('types', 'list').out
+    expect(listed).toContain('trader')
+    expect(listed).not.toContain('plainPage')
   }, 120_000)
 })

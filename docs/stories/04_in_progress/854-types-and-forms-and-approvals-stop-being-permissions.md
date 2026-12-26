@@ -69,37 +69,54 @@ request that neither their Inbox nor its count ever shows. And someone with it c
 ## Acceptance criteria
 
 - [x] The design is approved before the build: the *Access* tab, and a sensitive field someone may not change (boards 10 and 12, 2026-12-26).
-- [ ] Types, forms and blueprints are opened and changed with *Code*, in Main and in a workspace, and in what a publish asks.
+- [x] Types, forms and blueprints are opened and changed with *Code*, in Main and in a workspace, and in what a publish asks.
       Blueprints are still opened with *Library*.
-- [ ] Member types are opened and changed with *Members*. They still change while code is locked, and never in a workspace.
-- [ ] Only someone in the *Sensitive data* group may change, delete or unmark a sensitive field of a member type, or delete a type
+- [x] Member types are opened and changed with *Members*. They still change while code is locked, and never in a workspace.
+- [x] Only someone in the *Sensitive data* group may change, delete or unmark a sensitive field of a member type, or delete a type
       or remove a composition that has one. Anyone else is told so, and may change the rest. The same holds from the command
       line and for a CI job.
-- [ ] Whoever a workflow names finds the request in their Inbox, its count and `crombolo inbox`, whatever their group holds, and
+- [x] Whoever a workflow names finds the request in their Inbox, its count and `crombolo inbox`, whatever their group holds, and
       may decide it there, by link and with `crombolo approvals`.
-- [ ] A request is listed, in the back office and by `crombolo inbox` and `approvals list`, only to whoever it involves and to
+- [x] A request is listed, in the back office and by `crombolo inbox` and `approvals list`, only to whoever it involves and to
       administrators. Who may approve is unchanged.
-- [ ] The Inbox is shown to whoever has *Site*, may read form entries, or has a request that involves them.
-- [ ] *Form entries* is a switch on the *Access* tab, with *See sensitive answers* below it when on, and *Approve, reject and
+- [x] The Inbox is shown to whoever has *Site*, may read form entries, or has a request that involves them.
+- [x] *Form entries* is a switch on the *Access* tab, with *See sensitive answers* below it when on, and *Approve, reject and
       delete* below that, which can't be ticked without it. Switching it off takes all three away.
 - [ ] Approving, rejecting, deleting and adding entries is refused to someone who may not see sensitive answers, saying so: in the
       back office, from the command line, and on a live site looked at from another copy. Someone in *Editors* and in the
       *Sensitive data* group has both, and may.
-- [ ] The upgrade takes reviewing from each group without sensitive answers and names it. A new site's *Editors* read only.
-- [ ] `users groups new` and `update` refuse `form-entries:manage` without `form-entries:sensitive`, naming what is missing. A
+- [x] The upgrade takes reviewing from each group without sensitive answers and names it. A new site's *Editors* read only.
+- [x] `users groups new` and `update` refuse `form-entries:manage` without `form-entries:sensitive`, naming what is missing. A
       group file from before with one alone is read as reading only, and it is said.
-- [ ] The upgrade gives no group a permission it did not hold, and `crombolo upgrade` and the release notes name what a group
+- [x] The upgrade gives no group a permission it did not hold, and `crombolo upgrade` and the release notes name what a group
       may lose. The groups that did are listed by name.
 - [ ] A server on the release before, still running beside an upgraded one, gives nobody more than it did.
-- [ ] A group file, bundle, command or extension naming `types`, `structure`, `approvals` or `workflow` is still read; the area is dropped, and
+- [x] A group file, bundle, command or extension naming `types`, `structure`, `approvals` or `workflow` is still read; the area is dropped, and
       it is said.
-- [ ] `users groups new`, `update` and `sections` no longer offer `types` or `approvals`. `crombolo types` and `crombolo forms` ask for *Code*,
+- [x] `users groups new`, `update` and `sections` no longer offer `types` or `approvals`. `crombolo types` and `crombolo forms` ask for *Code*,
       and for a member type *Members*. No new command.
-- [ ] An extension screen shown to people with *Types and forms* is shown to those with *Code*, and one shown to those
+- [x] An extension screen shown to people with *Types and forms* is shown to those with *Code*, and one shown to those
       with *Approvals* to those who see the Inbox.
-- [ ] `docs/permissions.md`, the guides and the release notes follow, with the migration.
+- [x] `docs/permissions.md`, the guides and the release notes follow, with the migration.
 - [ ] Tested on SQLite and Postgres, with a group of each kind in the table above.
 
 ## Not in it
 
 - `remote:apply-types` and `remote:install-code`, what a CI job may send: they stay two permissions.
+
+## Implementation
+
+- **Sensitive fields:** the guard is where a member type is written (`packages/data/src/sensitive-fields.ts`), asked of Main's
+  writer, and before its file is (`sensitive-in-files.ts`).
+- **Areas gone:** `droppedArea` (`renamed-names.ts`) drops `types`, `structure`, `approvals` and `workflow` wherever they are read.
+  Types, data types and forms ask *Code*, member types *Members*.
+- **No migration.** What a group held stays stored for a server on 0.113, is dropped as it is read, and goes when the group is
+  saved. `groupsLosing` (`groups-losing.ts`) names who loses what, while an upgrade crosses into 0.114.
+- **Requests:** `involves` and `list` in `workspace-requests.ts`; `seesInbox` in `ports.ts`. The section keeps its alias, as an
+  extension names it, and no group is given it.
+- **Form entries:** `entryAccess.manage` needs sensitive answers, except for an extension acting as itself. Someone's groups are
+  added up first. A new site's *Editors* do not hold reviewing, so *Editors* with *Sensitive data* there reads and sees, and does
+  not review; on an upgraded site it does, until *Editors* is saved again.
+- **A sensitive field on the Design tab** is asked for through `umbCromboloHooks.keptPropertyTypes`. The fork must call it: until
+  its commit is pinned the field looks editable, and the save is refused.
+- **Browser tests:** `tests/browser/areas-dropped.browser.ts`.

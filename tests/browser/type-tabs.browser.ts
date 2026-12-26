@@ -152,65 +152,6 @@ test('Source saves the file the type is defined in', async ({ page }) => {
     .toContain('// kept by the Source tab')
 })
 
-test('someone with Structure and without Code opens a type read-only, with no Save', async ({
-  page,
-  browser,
-  diagnostics,
-}) => {
-  await signIn(page)
-  const key = await typeKey(page, 'homePage')
-  const name = `Modellers${Math.random().toString(36).slice(2, 7)}`
-  const group = await page.request.post(`${API}/user-group`, {
-    data: {
-      name,
-      alias: name,
-      sections: ['Umb.Section.Content', 'Crombolo.Section.Types'],
-      languages: [],
-      hasAccessToAllLanguages: true,
-      documentRootAccess: true,
-      documentStartNode: null,
-      mediaRootAccess: true,
-      mediaStartNode: null,
-      elementRootAccess: false,
-      elementStartNode: null,
-      fallbackPermissions: [],
-      permissions: [],
-    },
-  })
-  expect(group.status()).toBe(201)
-  const email = `${name.toLowerCase()}@example.com`
-  const user = await page.request.post(`${API}/user`, {
-    data: {
-      kind: 'Default',
-      email,
-      userName: email,
-      name,
-      userGroupIds: [{ id: group.headers()['umb-generated-resource'] }],
-    },
-  })
-  expect(user.status()).toBe(201)
-  const reset = await page.request.post(
-    `${API}/user/${user.headers()['umb-generated-resource']}/reset-password`,
-  )
-  const { resetPassword } = (await reset.json()) as { resetPassword: string }
-
-  const context = await browser.newContext()
-  const modeller = await context.newPage()
-  diagnostics.attach(modeller)
-  await signIn(modeller, { login: email, password: resetPassword })
-  await modeller.goto(typeAt(key, 'design'))
-  await expect(modeller.locator('umb-content-type-design-editor')).toBeVisible()
-  await expect(modeller.locator('[data-mark="add-tab-button"]')).toHaveCount(0)
-  await expect(modeller.locator('[data-mark="toggle-sort-mode"]')).toHaveCount(0)
-  await expect(modeller.locator('umb-content-type-design-editor-property').first()).toBeVisible()
-  await expect(modeller.locator('#name-alias-input')).toHaveCount(0)
-  await expect(modeller.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0)
-  await modeller.goto(typeAt(key, 'template'))
-  await expect(modeller.locator('umb-code-editor .monaco-editor')).toBeVisible()
-  await expect(modeller.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0)
-  await context.close()
-})
-
 /** Replaces the editor's text, as a paste would. */
 const setEditorText = (page: Page, text: string) =>
   page.locator('umb-code-editor').evaluate((host, value) => {
