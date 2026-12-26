@@ -18,12 +18,8 @@ Accepted by the maintainer, 2026-12-26, from [the proposal](../../proposals/slac
 - **It comes ready to create:** *Connect* opens Slack with everything filled in, and what is left is to approve it, install it and paste its keys back.
   Written steps were thought too technical. The maintainer accepted what Slack's terms say of templates.
 - **The first version is notifications and approvals:** this story, `879` to `882` and `885`. Releases made in Slack, and comments answered there, are not in it.
+- **The site opens the connection itself,** and that is the only way. Slack never calls the site, so there is no signature to check and no third key.
 - **A channel is shown names only,** never a note, a reason or a comment, until whoever sets it up chooses otherwise.
-
-## To decide
-
-1. **How Slack reaches the site.** a. The site opens the connection itself, and that is the only way (recommended): it works everywhere, public or private. The
-   criterion on signatures then goes. b. That, or Slack calls the site's public address where a site is set up so.
 
 ## Plan
 
@@ -50,7 +46,7 @@ Accepted by the maintainer, 2026-12-26, from [the proposal](../../proposals/slac
 - [ ] *Connect* opens Slack with the app filled in: nobody types a permission, an address or an event. The screen shows where each key is found, and one
       that is wrong, or in the other's place, is said as it is pasted.
 - [ ] It works for a site with no public address.
-- [ ] Called by Slack, a request with a wrong signature, or older than five minutes, is refused.
+- [ ] The site has no address that Slack calls.
 - [ ] A press or message that Slack sends twice is done once, with several servers too.
 - [ ] The keys can be set in the environment instead. They are encrypted, and never shown, logged, exported or carried to another site.
 - [ ] A copy of a site posts nothing as the original, and neither does a preview or a rehearsal.

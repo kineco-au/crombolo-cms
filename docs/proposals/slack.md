@@ -26,9 +26,8 @@ Builds on [workflows](../workflows.md), [releases](../workspaces.md#releases-sto
 - *Settings → Slack*, for an administrator. It opens Slack with the app already described (Slack takes an app's manifest in a link),
   the administrator there creates it, and its keys are pasted back or set in the environment. The site keeps them encrypted, as it does
   other secrets, and never shows them again. Taking the connection off forgets them.
-- **How Slack reaches the site.** By default the site opens the connection itself (Slack's Socket Mode), so a site on a laptop, behind a
-  sign-in or on a private network works with no public address. A site with a public address can have Slack call it instead, each call
-  checked against Slack's signature and refused when older than five minutes.
+- **How Slack reaches the site.** The site opens the connection itself (Slack's Socket Mode), so a site on a laptop, behind a sign-in or on a
+  private network works with no public address. Decided, 2026-12-26: that is the only way, and Slack never calls the site.
 
 **Who someone is.**
 
@@ -172,7 +171,7 @@ The review's times and conditions are from its [guidelines](https://docs.slack.d
 
 | Step | What | Size |
 |---|---|---|
-| 1 | A trial of the connection, both ways in, on a site with two servers | S |
+| 1 | A trial of the connection, on a site with two servers | S |
 | 2 | Connecting a site: the screen, the app's manifest, keys, `crombolo slack connect`, `status`, `test`, `disconnect` | L |
 | 3 | Linking a person's account, in *Your profile* and from the command line | M |
 | 4 | Told: approvals, releases and mentions, to channels and people, with one message kept up to date | L |
