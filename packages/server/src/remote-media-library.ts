@@ -336,7 +336,7 @@ export function createMediaLibraryRoutes(options: MediaLibraryRouteOptions) {
     return Response.json({
       ...page,
       ...(url.searchParams.get('references') === 'true'
-        ? { references: await referencesTo(db, node.key, paging(url)) }
+        ? { references: await referencesTo(db, node.key, principal, paging(url)) }
         : {}),
     })
   }

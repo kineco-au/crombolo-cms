@@ -8,12 +8,18 @@ import {
   queryDocuments,
   SORT_FIELDS,
 } from '@crombolo/data'
-import { OPERATOR_SCOPE } from '@crombolo/server'
+import { commandQueryScope } from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
 import { type HostedSite, hostedOrHere } from '../../profiles/choose.ts'
-import { libraryPath, needSection, refersToLibrary } from '../../support/library.ts'
+import { signedInPerson } from '../../support/acting.ts'
+import {
+  libraryPath,
+  needLibraryVerb,
+  needSection,
+  refersToLibrary,
+} from '../../support/library.ts'
 import { libraryScope } from '../../support/library-content.ts'
 import { connectSite, needEnvironment, profileFlags } from '../../support/remote.ts'
 import { resolveItem, withSite } from '../../support/tree.ts'
@@ -33,7 +39,7 @@ export function whereClause(text: string): { alias: string; op: string; value?: 
 export default class ContentFind extends BaseCommand {
   static override summary = 'find pages by their type, place, dates, state, name, text and values'
   static override description = [
-    'Answers from the drafts, as the back office shows them. Here, on the site’s own database, it sees everything; on a hosted site, chosen with --profile, it answers as you, within your start nodes and what you may read there.',
+    'Answers from the drafts, as the back office shows them. It answers as you, within your start folders and what you may read, here and on a hosted site chosen with --profile. Here, with nobody signed in, it sees everything.',
     'A value comparison reads the property as its editor stores it, so numbers and dates compare as numbers and dates. Structured values (blocks, pickers, rich text) take only `exists` and `empty`; --text searches them.',
     '`--under library:/` searches the Library’s elements instead, and `--under library:/<folder>` those in a folder. The Library is searched on this site’s own database only.',
   ].join('\n\n')
@@ -179,6 +185,7 @@ export default class ContentFind extends BaseCommand {
     if (library && flags.text !== undefined)
       throw new CliError('usage', '--text searches pages only: leave it out for the Library.')
     needSection(library)
+    if (library) needLibraryVerb('read')
     const result = site
       ? await this.#remote(site, body, flags.under, flags.parent)
       : library
@@ -214,7 +221,7 @@ export default class ContentFind extends BaseCommand {
       if (!parsed.ok)
         throw new CliError('usage', parsed.problems[0] as string, { details: parsed.problems })
       try {
-        return await queryDocuments(db, parsed.query, OPERATOR_SCOPE)
+        return await queryDocuments(db, parsed.query, commandQueryScope(signedInPerson(), false))
       } catch (error) {
         if (error instanceof ContentQueryRefused) throw new CliError('refused', error.message)
         throw error
@@ -236,7 +243,9 @@ export default class ContentFind extends BaseCommand {
       if (!parsed.ok)
         throw new CliError('usage', parsed.problems[0] as string, { details: parsed.problems })
       try {
-        return await queryDocuments(db, parsed.query, OPERATOR_SCOPE, { library: true })
+        return await queryDocuments(db, parsed.query, commandQueryScope(signedInPerson(), true), {
+          library: true,
+        })
       } catch (error) {
         if (error instanceof ContentQueryRefused) throw new CliError('refused', error.message)
         throw error

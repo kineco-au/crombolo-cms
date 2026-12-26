@@ -44,6 +44,13 @@ export function contentQueryScope(principal: Principal): QueryScope {
 /** Everything, for an operator at the command line on the site's own database. */
 export const OPERATOR_SCOPE: QueryScope = { start: ROOT_ACCESS, readsProperty: () => true }
 
+/** What `content find` searches: a person's pages or Library, or everything with nobody signed in. */
+export function commandQueryScope(person: Principal | undefined, library: boolean): QueryScope {
+  if (!person) return OPERATOR_SCOPE
+  if (!library) return contentQueryScope(person)
+  return { start: person.startNodes.element ?? ROOT_ACCESS, readsProperty: () => true }
+}
+
 /** A 400 the back office and the remote protocol both read: a title, and every problem. */
 const badQuery = (problems: string[]) =>
   Response.json(

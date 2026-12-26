@@ -6414,6 +6414,11 @@
           "items": {
             "type": "string"
           }
+        },
+        {
+          "name": "withheld",
+          "type": "integer",
+          "description": "how many pages were left out as ones you may not open, not counting those below"
         }
       ],
       "args": [
@@ -6428,7 +6433,7 @@
           "description": "every page, Library element and media item, with its file"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "auth"]
+      "errors": ["usage", "internal", "not_found", "refused", "auth"]
     },
     {
       "name": "content find",

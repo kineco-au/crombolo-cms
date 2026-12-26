@@ -117,6 +117,8 @@ function filesOf(
 export interface SeedExportOptions {
   /** The pages to export, each with every page below it. */
   pages: readonly NodeRow[]
+  /** Whether whoever asks may open a page; one they may not is left out with those below it. */
+  opens?: (page: NodeRow) => Promise<boolean>
   /** Every Library element too. */
   library?: boolean
   /** Every media item too, with its file. */
@@ -134,6 +136,8 @@ export interface SeedExportResult {
   written: string[]
   /** Those written files whose page or Library item has unpublished edits, left out. */
   leftOut: string[]
+  /** How many pages were left out as ones they may not open, not counting those below them. */
+  withheld: number
 }
 
 export async function exportSeed(
@@ -208,7 +212,12 @@ export async function exportSeed(
     entries.push({ kind, node, path, order })
     return path
   }
+  let withheld = 0
   const walkPages = async (node: NodeRow, parent: string | null, order: number) => {
+    if (options.opens && !(await options.opens(node))) {
+      withheld++
+      return
+    }
     const path = place('content', node, parent, order, segmentOf(node.text ?? node.key))
     const children = await nodes.children(node.id, ObjectTypes.Document, 0, Number.MAX_SAFE_INTEGER)
     for (const [index, child] of children.items.entries()) await walkPages(child, path, index)
@@ -424,5 +433,5 @@ export async function exportSeed(
       ...(await valueData(doc.values, await editorsOf(doc.contentTypeKey))),
     })
   }
-  return { written, leftOut }
+  return { written, leftOut, withheld }
 }

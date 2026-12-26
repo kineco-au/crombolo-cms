@@ -9,10 +9,17 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { DocumentAggregate } from '@crombolo/core'
-import { WorkspaceRepository } from '@crombolo/data'
+import { UserGroupRepository, WorkspaceRepository } from '@crombolo/data'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { matchPage, skusIn } from '../packages/cli/src/support/commerce-match.ts'
-import { cli, type LocalSite, localSite, withSiteDb } from './support/local-site.ts'
+import {
+  cli,
+  keepSignIn,
+  type LocalSite,
+  localSite,
+  sessionFor,
+  withSiteDb,
+} from './support/local-site.ts'
 import { writeFiles } from './support/schema-files.ts'
 
 const PICKER = `import { dataType } from '@crombolo/crombolo/schema'
@@ -80,7 +87,7 @@ function shopSite(): LocalSite {
   return site
 }
 
-const page = (site: LocalSite, path: string, sku?: string) =>
+const page = (site: LocalSite, path: string, sku?: string, extra: string[] = []) =>
   ok(
     cli(site, [
       'content',
@@ -89,6 +96,7 @@ const page = (site: LocalSite, path: string, sku?: string) =>
       '--type',
       'productPage',
       ...(sku ? ['--set', `sku=${sku}`] : []),
+      ...extra,
     ]),
   )
 
@@ -176,6 +184,26 @@ describe('crombolo commerce match', () => {
     ok(match(site, [], { CROMBOLO_WORKSPACES_REQUIRED: 'true' }))
     expect(await names()).toEqual(['Products'])
     expect(held(site, '/Coffee')).toEqual(['house-blend-coffee'])
+  }, 120_000)
+
+  test('names and changes only the pages someone signed in may open', async () => {
+    const site = shopSite()
+    const at = JSON.parse(page(site, '/Coffee', 'HOUSE-250', ['-o', 'json']).out) as { key: string }
+    page(site, '/Mug', 'MUG-S')
+    await withSiteDb(site, async (db) => {
+      const groups = new UserGroupRepository(db)
+      const { id: _, ...admins } = (await groups.byAlias('admin')) as NonNullable<
+        Awaited<ReturnType<typeof groups.byAlias>>
+      >
+      const top = { root: true, key: null }
+      const document = { root: false, key: at.key }
+      const startNodes = { document, media: top, element: top, blueprint: top }
+      const key = crypto.randomUUID()
+      await groups.save({ ...admins, key, alias: 'coffee', name: 'Coffee', startNodes })
+    })
+    ok(cli(site, ['users', 'new', 'ada@example.com', '--group', 'coffee', '--password']))
+    await keepSignIn(site, await sessionFor(site, 'ada@example.com'))
+    expect(report(match(site, ['-o', 'json'])).map((r) => r.name)).toEqual(['Coffee'])
   }, 120_000)
 
   test('a shop that cannot match by SKU, or --into naming another kind, is refused in words', () => {

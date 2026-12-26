@@ -107,6 +107,19 @@ point at `docs/stories/`.
   `--profile`, and as `scheduledInMain` in `-o json`. A hosted site on an older release says what it did. No migration.
   `docs/workspaces.md`, "From the command line".
 
+- **Finding and showing content keeps to a person's start folders (863).** Signed in, in a site's own folder, `crombolo content
+  find` listed and counted every page and Library item. It now answers as the back office and a hosted site do: within your start
+  folders and what you may read. `content show --references` and `media show --references` count what you may not open without
+  naming it, *and 2 you may not open*, here and with `--profile`, and as `hidden` in `-o json`. The same holds in the folder for
+  `content access`, `recycle-bin list` and `restore`, `content export` and `commerce match`, and on a hosted site for who may see a
+  page. With nobody signed in, the command line reaches everything, as before. No migration.
+  `docs/operations.md`, "What you may read".
+
+  *Upgrading:* a script that signs in as someone with start folders, or whose groups may not read some pages, now finds fewer
+  pages; `--under` and `--parent` a page they may not open are refused as not found, with `--profile` too. `content export --all` is
+  refused to someone who may not open every page, Library item and media item: name the pages with `--root`, or run it as someone who
+  may. A hosted site on an older release still names all that uses an item.
+
 ### Security
 
 - **Someone limited to some languages is held to them when they name none (887).** Their groups' languages were checked only

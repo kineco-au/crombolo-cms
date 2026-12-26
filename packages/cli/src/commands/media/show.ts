@@ -3,6 +3,7 @@ import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import {
   cultureFlag,
+  namedOf,
   referenceFields,
   referenceLines,
   showingWords,
@@ -132,7 +133,7 @@ export default class MediaShow extends BaseCommand {
         const showing = showingWords(
           flags.skip,
           item.references.items.length,
-          item.references.total,
+          namedOf(item.references),
         )
         if (showing) this.say(`\n  ${showing}`)
       }

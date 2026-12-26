@@ -5,8 +5,7 @@
  * signed in; with nobody signed in, as the command line, which sees every value.
  */
 import type { Principal } from '@crombolo/api-management/domain'
-import { ObjectTypes } from '@crombolo/core'
-import { type Db, describeRefFailure, looksLikeKey, resolveNodeRef } from '@crombolo/data'
+import { looksLikeKey } from '@crombolo/data'
 import {
   type AccessInput,
   bootstrapDatabase,
@@ -44,6 +43,7 @@ import { workspaceForPages } from './in-workspace.ts'
 import { OPERATOR } from './people.ts'
 import { connectSite, needEnvironment } from './remote.ts'
 import { siteConfig } from './site.ts'
+import { resolveItem } from './tree.ts'
 
 export type { MemberDetail, MemberGroupInfo, MemberSummary, PageAccess }
 
@@ -98,14 +98,6 @@ const cliError = (thrown: unknown): unknown => {
     : thrown
 }
 
-async function pageKey(db: Db, ref: string, workspace?: number): Promise<string> {
-  const resolved = await resolveNodeRef(db, [ObjectTypes.Document], ref, workspace)
-  if (!resolved.ok) throw new CliError('not_found', describeRefFailure(ref, resolved))
-  if (resolved.node.objectType !== ObjectTypes.Document)
-    throw new CliError('not_found', `"${ref}" is not a page.`)
-  return resolved.node.key
-}
-
 /** Runs `work` on the site chosen: this one, a folder profile's, or a hosted one. */
 export async function withMembers<T>(
   flags: ProfileFlagValues & { workspace?: string },
@@ -142,7 +134,7 @@ export async function withMembers<T>(
         newGroup: (name) => newGroup(ports, name, me()),
         removeGroup: (name, confirmed) => removeGroup(ports, name, confirmed, me()),
         renameGroup: (name, to, options) => renameMemberGroup(ports, name, to, options, me()),
-        page: (ref) => pageKey(db, ref, workspace?.id),
+        page: async (ref) => (await resolveItem(db, 'content', ref, workspace?.id)).key,
         access: async (page) => pageAccess(ports, page, await operations()),
         setAccess: async (page, input) =>
           setPageAccess(ports, await operations(), commandActor(), page, input),

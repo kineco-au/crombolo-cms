@@ -652,7 +652,8 @@ read ([`search.md`](search.md), "Finding content by its properties").
 ```
 
 - **Errors:** a query that cannot be run answers 400 with `problems`, each
-  named. A person without the Content section answers 403 `forbidden`.
+  named. A person without the Content section answers 403 `forbidden`. An `under` or `parent` they may
+  not open answers 404 `not-found`, as one that is not there (story 863).
 - **The reference server** does not record the read.
 
 ## Site search (`site-search`, optional)
@@ -1249,7 +1250,8 @@ Library items as well as pages.
 
 - **Where a person may work (story 489):** a page outside the caller's start nodes,
   and each of its versions, answers `404` as one that does not exist, for history,
-  a version, `keep` and `rollback` alike. The recycle bin belongs to whoever starts
+  a version, `keep` and `rollback` alike, and so does a Library item outside their
+  Library start folder (story 863). The recycle bin belongs to whoever starts
   at the root, pages and media each by their own start nodes: the list leaves the
   other kind out (`403` when that kind is asked for by name), and a restore of it is
   a `404`.
@@ -1348,7 +1350,7 @@ person.
 | `POST <api>/environments/{id}/member-groups` `{ name }` | a new group; 201 `{ key, name }` |
 | `PATCH <api>/environments/{id}/member-groups/{name}` `{ name, dryRun?, confirmed? }` | renames it, with `member-groups-rename` (story 166); `{ key, name, was, members, pages, changed, leftAt }` |
 | `DELETE <api>/environments/{id}/member-groups/{name}[?confirmed=true]` | removes it; its members stay |
-| `GET <api>/environments/{id}/content/{key}/access` | who may see the page |
+| `GET <api>/environments/{id}/content/{key}/access` | who may see the page; 404 for one the person may not open |
 | `PUT <api>/environments/{id}/content/{key}/access` `{ groups?, members?, loginPage?, noAccessPage? }` | makes it for those groups or members; the access as it is then |
 | `DELETE <api>/environments/{id}/content/{key}/access` | removes its own rule; `{ access, changed }` |
 
@@ -1580,6 +1582,8 @@ confused with `media/{key}`, a push's or a pull's file.
   "type": "Image", "folder": false, "size": 81234 }] }
 ```
 
+- **`references`** is `{ total, hidden, items }`: `total` all that use it, `hidden` how many of those the person may not
+  open, and `items` a page of the rest (story 863). A site from before 0.116.0 gives no `hidden`, and names them all.
 - **`{item}` and `{page}`** are a key, or a path (`/Gallery/hero.jpg`) encoded as one
   segment; the route resolves it.
 - **Paging:** `take` is 1 to 100, 25 by default.

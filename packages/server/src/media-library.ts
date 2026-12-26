@@ -55,12 +55,14 @@ import {
   type NodeRow,
   nodePlaces,
   ReferenceRepository,
+  type ReferencingNode,
   resolveNodeRef,
   ruleOf,
   SETTINGS_MEDIA_ACCESS_FILE,
   WorkspaceFileRepository,
 } from '@crombolo/data'
 import { createMediaPort } from './adapters/media.ts'
+import { reachOf } from './content-commands/reach.ts'
 import { type KeyedItem, readKeyedLines, writeKeyedLines } from './keyed-lines.ts'
 import type { MediaFileStore } from './media-files.ts'
 import { FILE_PROPERTIES } from './seed/media-files.ts'
@@ -367,28 +369,69 @@ export interface Reference {
 }
 
 export interface ReferencePage {
+  /** All that use it, those not named among them. */
   total: number
+  /** How many of them the person asking may not open; absent from an older site. */
+  hidden?: number
   items: Reference[]
 }
 
 const KINDS: Record<string, Reference['kind']> = {
   [ObjectTypes.Document]: 'page',
+  [ObjectTypes.WorkspaceDocument]: 'page',
   [ObjectTypes.Media]: 'media',
+  [ObjectTypes.WorkspaceMedia]: 'media',
   [ObjectTypes.Element]: 'library',
+  [ObjectTypes.WorkspaceElement]: 'library',
   [ObjectTypes.Member]: 'member',
+}
+
+const REFERENCE_SECTIONS: Partial<Record<Reference['kind'], Parameters<typeof hasSection>[1]>> = {
+  page: 'pages',
+  media: 'media',
+  library: 'library',
+  member: 'members',
+}
+
+/** Those of the items found that a person may open, each where the workspace has it, or its own where it is one's. */
+async function openable(
+  db: Db,
+  person: Principal,
+  found: readonly ReferencingNode[],
+  workspace?: number,
+) {
+  const rows = await new NodeRepository(db).byIds(found.map((ref) => ref.id))
+  const byId = new Map(rows.map((row) => [row.id, row]))
+  const out: ReferencingNode[] = []
+  for (const ref of found) {
+    const node = byId.get(ref.id)
+    if (!node) continue
+    const section = REFERENCE_SECTIONS[KINDS[node.objectType ?? ''] ?? 'other']
+    if (section && !hasSection(person, section)) continue
+    if (await reachOf(db, person, node.workspaceId ?? workspace).holds(node)) out.push(ref)
+  }
+  return out
 }
 
 /**
  * What uses a page or media item, from the values as they are now: pickers,
  * links and images in rich text, as the back office's "Used by" finds them.
+ * What the person asking may not open is counted and not named; undefined for
+ * the command line itself, which is told everything.
  */
 export async function referencesTo(
   db: Db,
   key: string,
+  person: Principal | undefined,
   paging: { skip?: number; take?: number } = {},
 ): Promise<ReferencePage> {
   const { skip, take } = mediaPaging(paging.skip, paging.take)
-  const found = await new ReferenceRepository(db).referencedBy(key, skip, take)
+  const references = new ReferenceRepository(db)
+  const all = person && (await references.referencedBy(key, 0, Number.MAX_SAFE_INTEGER))
+  const theirs = all && (await openable(db, person as Principal, all.items, currentWorkspace()?.id))
+  const found = all
+    ? { total: all.total, items: (theirs ?? []).slice(skip, skip + take) }
+    : await references.referencedBy(key, skip, take)
   const items: Reference[] = []
   for (const ref of found.items) {
     const kind = (ref.objectType && KINDS[ref.objectType]) || 'other'
@@ -406,7 +449,7 @@ export async function referencesTo(
       type: ref.contentTypeAlias,
     })
   }
-  return { total: found.total, items }
+  return { total: found.total, hidden: found.total - (theirs?.length ?? found.total), items }
 }
 
 const plural = (count: number, one: string, many = `${one}s`) =>
@@ -417,11 +460,15 @@ const listed = (parts: string[]) =>
     ? (parts[0] ?? '')
     : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1) as string}`
 
-/** "Used by 3 pages and 1 media item", or "Nothing uses it." when nothing does. Pure. */
+/** "Used by 3 pages and 2 you may not open", or "Nothing uses it." when nothing does. Pure. */
 export function usedByWords(references: ReferencePage): string {
   if (references.total === 0) return 'Nothing uses it.'
-  if (references.items.length < references.total)
-    return `Used by ${plural(references.total, 'item')}.`
+  const { hidden = 0 } = references
+  const named = references.total - hidden
+  if (named === 0) return `Used by ${plural(hidden, 'item')} you may not open.`
+  const withheld = hidden ? [`${hidden} you may not open`] : []
+  if (references.items.length < named)
+    return `Used by ${listed([plural(named, 'item'), ...withheld])}.`
   const count = (kind: Reference['kind']) => references.items.filter((r) => r.kind === kind).length
   const parts = [
     count('page') ? plural(count('page'), 'page') : '',
@@ -429,6 +476,7 @@ export function usedByWords(references: ReferencePage): string {
     count('library') ? plural(count('library'), 'Library item') : '',
     count('member') ? plural(count('member'), 'member') : '',
     count('other') ? plural(count('other'), 'other item') : '',
+    ...withheld,
   ].filter(Boolean)
   return `Used by ${listed(parts)}.`
 }
@@ -515,7 +563,9 @@ export async function showMedia(
     })),
     access: state ? summarise(state) : '',
     protected: state?.protected ?? false,
-    ...(options.references ? { references: await referencesTo(db, node.key, options) } : {}),
+    ...(options.references
+      ? { references: await referencesTo(db, node.key, mediaPrincipal(actor), options) }
+      : {}),
   }
 }
 
@@ -710,7 +760,7 @@ export async function updateMedia(
   }
   if (added && changed.length > 0) changed.push('language')
   const references = change.file
-    ? await referencesTo(db, node.key, { take: MEDIA_PAGE_MAX })
+    ? await referencesTo(db, node.key, mediaPrincipal(actor), { take: MEDIA_PAGE_MAX })
     : undefined
   const done = async (): Promise<MediaUpdated> => ({
     key: node.key,

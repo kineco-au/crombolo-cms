@@ -1,9 +1,11 @@
 import { boundedCommerce } from '@crombolo/core'
 import { CommerceReferenceRepository, ContentTypeRepository } from '@crombolo/data'
 import { bootstrapDatabase, schemaLookup, siteDocumentOperations } from '@crombolo/server'
+import { mayOpen } from '@crombolo/server/content-commands'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { acceptFlag } from '../../support/accept.ts'
+import { signedInPerson } from '../../support/acting.ts'
 import {
   isProductPicker,
   matchPage,
@@ -109,7 +111,11 @@ export default class CommerceMatch extends BaseCommand {
         this.fail('not_found', `No page type has both "${flags.property}" and "${flags.into}".`)
 
       const shared = (await siteDocumentOperations(db, config)).operations
-      const keys = await new CommerceReferenceRepository(db).pagesOfTypes(chosen.map((t) => t.key))
+      const keys: string[] = []
+      for (const key of await new CommerceReferenceRepository(db).pagesOfTypes(
+        chosen.map((t) => t.key),
+      ))
+        if (await mayOpen(db, signedInPerson(), key)) keys.push(key)
       const docs = (await Promise.all(keys.map((key) => shared.repository.byKey(key)))).filter(
         (doc) => doc !== undefined,
       )

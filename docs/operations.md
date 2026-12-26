@@ -1351,6 +1351,17 @@ and `update` with `--culture` change that language and leave the others as they 
   language too, so someone limited to some has to name one (story 887). `content rollback --publish`
   publishes the languages they name, and every one for anyone else.
 
+**What you may read** (stories 831, 863): signed in, these commands name only what you may open, in a site's own
+folder as on a hosted site. What is outside your start folders, or that your groups may not read, is *not found*
+and isn't counted by `content find`. With nobody signed in, the command line in the folder reaches everything.
+
+- **`--references`** counts what uses an item that you may not open without naming it: *Used by 3 pages and 2 you may
+  not open.* `-o json` gives `total`, those among them, and `hidden`, how many they are.
+- **`content export --all`** is refused unless you may open all it writes. With `--root`, a page you may not open is left
+  out with those below it, and how many is said.
+- **The recycle bin** is for who starts at the top, pages and media each by their own start folder.
+- Someone with the site's folder can read its database anyway: this is one answer everywhere, not a barrier.
+
 **Changing a hosted site's content** (story 831): every command that makes, changes, publishes or
 removes content takes `--profile` and `--env`: `content new`, `update`, `publish`, `unpublish`,
 `unschedule` and `bring-back`, those above, blocks, menus, blueprints, `content check`, the
@@ -1524,7 +1535,7 @@ permissions are checked, and each is audited as theirs.
 | --- | --- |
 | `crombolo media list [--under <folder>] [--type <alias>] [--culture <code>]` | the items in a folder, or at the top: type, size, place and the languages each is in, by name; with `--culture`, their names and sizes in that language |
 | `crombolo media find --name <text> [--under <folder>] [--type <alias>] [--culture <code>]` | items whose names, in the default language or `--culture`'s, hold the text, anywhere below `--under` |
-| `crombolo media show <item> [--references] [--culture <code>]` | its type, folder, file and address, size, dimensions, alternative text, focal point and who can see it; with `--references` the pages, Library items and media that use it |
+| `crombolo media show <item> [--references] [--culture <code>]` | its type, folder, file and address, size, dimensions, alternative text, focal point and who can see it; with `--references` the pages, Library items and media that use it, those you may not open counted and not named |
 | `crombolo media update <item> [--name] [--alt] [--focal <x,y>] [--file <path>] [--set <property>=<value>] [--culture <code>] [--remove] [--dry-run]` | changes what is named, in `--culture`'s language or the default, a language the item is not in being added; `--culture <code> --remove` takes one away with its file. A new file goes into the same item, so what uses it keeps working; the old file stays with its version |
 | `crombolo media history <item> [--culture <code>] [--workspace <name>]` | its versions, newest first: when, who, what each changed, and its file, marked where it is no longer kept |
 | `crombolo media history compare <item> <version> [<version>] [--all] [--culture <code>] [--workspace <name>]` | two versions, or one and the current: file, crops, focal point and words |
@@ -1533,7 +1544,7 @@ permissions are checked, and each is audited as theirs.
 | `crombolo media storage` | how many files are kept for earlier versions alone, and how much they take |
 | `crombolo media folder new <path>` | makes the folders along the path that are missing, and nothing when they are all there |
 | `crombolo media access show\|set <item>` | who can see and change it, as its Permissions dialog does ([`rendering.md`](rendering.md#protected-media)) |
-| `crombolo content show <page> --references` | what uses a page |
+| `crombolo content show <page> --references` | what uses a page, what you may not open counted and not named |
 | `crombolo content inspect <page> [--data] [--activity] [--logs] [--everything] [--timing] [--route] [--problems] [--head] [--workspace <name>] [--culture <code>]` | what drew its draft: components, files, props and times; with `--data`, the values it was given and what else it read; with `--activity`, what the posts of your newest preview of it did; with `--logs`, what it and those posts logged, and with `--everything` Crombolo's information lines too; with `--timing`, what its time went on, by component and lookup; with `--route`, how its address was answered and what a visitor is sent; with `--problems`, what is wrong with its code, exiting 20 for any; with `--head`, what its head says and what is missing from it. Needs Code, and `CROMBOLO_DEVELOPER_TOOLS` on ([`rendering.md`](rendering.md#what-drew-a-page)) |
 
 - **An item** is named by its path (`/Gallery/hero.jpg`) or its key, on a hosted site

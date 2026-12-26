@@ -9,6 +9,7 @@ import { hasSection, type Principal } from '@crombolo/api-management/domain'
 import { type DocumentOperations, userActor } from '@crombolo/content'
 import type { Db } from '@crombolo/data'
 import { recordAudit } from './adapters/audit.ts'
+import { mayOpen } from './content-commands/reach.ts'
 import {
   type AccessInput,
   changeMember,
@@ -241,6 +242,8 @@ export function createMemberRoutes(options: MemberRouteOptions) {
     const there = await options.inWorkspace?.(request, principal)
     if (there instanceof Response) return there
     const ports = await options.ports()
+    if (!(await mayOpen(options.db, principal, key, { gone: true })))
+      return problem(404, { code: 'not-found', title: 'There is no such page.' })
     if (method === 'GET') return Response.json(await pageAccess(ports, key, there))
     const level = options.levelRefusal()
     if (level) return level

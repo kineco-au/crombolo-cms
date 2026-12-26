@@ -422,6 +422,9 @@ export function showingWords(skip: number, shown: number, total: number): string
 export const mediaLine = (item: MediaPage['items'][number]): string =>
   `  ${(item.folder ? 'folder' : item.type).padEnd(14)} ${sizeWords(item.size).padEnd(10)} ${item.path}${item.languages?.length ? `  (${item.languages.join(', ')})` : ''}`
 
+/** How many of what uses something are named: all but those the person may not open. Pure. */
+export const namedOf = ({ total, hidden = 0 }: ReferencePage): number => total - hidden
+
 /** What uses something, a line each. Pure. */
 export function referenceLines(references: ReferencePage): string[] {
   const kind = {

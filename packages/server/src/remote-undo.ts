@@ -28,7 +28,7 @@ import { compareVersions, historyKindOf, itemHistory, rollsBack } from './page-h
 import type { RemoteContext } from './remote-context.ts'
 import { any, type Gate, routeTable } from './route-table.ts'
 import { askBeforeServing } from './scheduled-in-main.ts'
-import { type BinItem, type BinKind, binItems, pageVersion, placeGone } from './undo.ts'
+import { type BinItem, type BinKind, binItems, binKindsOf, pageVersion, placeGone } from './undo.ts'
 
 interface Problem {
   code: string
@@ -115,6 +115,12 @@ export function createUndoRoutes(options: UndoRouteOptions) {
     return kind === 'document'
       ? mayAt(principal, [DocumentPermissions.Read], place.chain, place.trashed)
       : hasPathAccess(start, place.chain, place.trashed)
+  }
+
+  /** Whether they may see what a version is of, a page or a Library item. */
+  async function maySeeVersion(principal: Principal, key: string): Promise<boolean> {
+    const kind = await historyKindOf(db, key, workspace())
+    return kind !== undefined && maySee(principal, key, kind)
   }
 
   /** The recycle bin is its own place: theirs only who starts at the root, as a restore asks. */
@@ -268,7 +274,7 @@ export function createUndoRoutes(options: UndoRouteOptions) {
     if (level) return level
     const keeping = (await body(request)).keep !== false
     const version = await pageVersion(db, id)
-    if (!version || !(await maySee(principal, version.page.key, 'document')))
+    if (!version || !(await maySeeVersion(principal, version.page.key)))
       return notHere('There is no such version')
     const repo = new DocumentRepository(db, { workspace: workspace() })
     if (!(await repo.setPreventCleanup(id, keeping))) return notHere('There is no such version')
@@ -276,9 +282,7 @@ export function createUndoRoutes(options: UndoRouteOptions) {
   }
 
   const kindsFor = (principal: Principal, asked: string | null): BinKind[] | Response => {
-    const held = (['content', 'media'] as const).filter(
-      (kind) => hasSection(principal, SECTION[kind]) && startsAtRoot(principal, kind),
-    )
+    const held = binKindsOf(principal)
     if (asked === 'content' || asked === 'media')
       return held.includes(asked) ? [asked] : noSection(`see the ${asked} recycle bin`)
     if (asked) return problem(400, { code: 'bad-query', title: 'kind is content or media' })
@@ -443,7 +447,7 @@ export function createUndoRoutes(options: UndoRouteOptions) {
       const shown = await pageVersion(db, id as string, {
         diff: url.searchParams.get('diff') === 'true',
       })
-      return shown && (await maySee(principal, shown.page.key, 'document'))
+      return shown && (await maySeeVersion(principal, shown.page.key))
         ? Response.json(shown)
         : notHere('There is no such version')
     }),

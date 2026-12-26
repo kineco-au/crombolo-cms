@@ -186,10 +186,13 @@ crombolo content find --type newsPage --updated-from 2026-10-01 --where "summary
 crombolo content find --under /Products --where "price gte 10" --sort updateDate --desc -o json
 ```
 
-- **On the site's own database** it sees everything, as the operator.
-- **With `--profile <name>`** naming a hosted site, it answers as you through the remote protocol's
+- **In a site's own folder** it answers as the person signed in, within their start folders and what they
+  may read, as the back office's search does (story `863`); the Library within their Library start folder.
+  With nobody signed in it sees everything.
+- **With `--profile <name>`** naming a hosted site, it answers the same through the remote protocol's
   `content-query` capability (`remote-protocol.md`), and `--under`/`--parent`
   take a page's uuid.
+- **`--under` and `--parent`** a page or Library folder you may not open are *not found*, in both.
 
 ## Keeping it current: the queue
 

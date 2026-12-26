@@ -9,10 +9,11 @@ import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
 import { hostedOrHere } from '../../profiles/choose.ts'
+import { signedInPerson } from '../../support/acting.ts'
 import { refuseLibraryInWorkspace, workspaceFlag } from '../../support/in-workspace.ts'
 import { libraryPath, needSection, refersToLibrary } from '../../support/library.ts'
 import { showLibraryItem } from '../../support/library-content.ts'
-import { referenceLines, showingWords } from '../../support/media-library.ts'
+import { namedOf, referenceLines, showingWords } from '../../support/media-library.ts'
 import { findPage, sayValues, withPages } from '../../support/pages.ts'
 import { connectSite, needEnvironment, profileFlags } from '../../support/remote.ts'
 
@@ -36,7 +37,7 @@ export default class ContentShow extends BaseCommand {
   static override description = [
     'Values are shown in the shorthand `content new` and `content update` take, and each block with its type, alias and key, which `content block` names it by.',
     'A scheduled page lists when each language goes live and comes down; `content unschedule` clears it.',
-    '--references lists what uses the page: other pages, the Library and media that link to it or pick it.',
+    '--references lists what uses the page: other pages, the Library and media that link to it or pick it. What you may not open is counted and not named.',
   ].join('\n\n')
   static override examples = [
     '<%= config.bin %> content show "/Home/Visit us"',
@@ -116,7 +117,7 @@ export default class ContentShow extends BaseCommand {
             ...shown,
             workspace: site.workspace?.name ?? null,
             ...(flags.references
-              ? { references: await referencesTo(site.db, found.doc.key, paging) }
+              ? { references: await referencesTo(site.db, found.doc.key, signedInPerson(), paging) }
               : {}),
           }
         },
@@ -139,7 +140,11 @@ export default class ContentShow extends BaseCommand {
     if (page.references) {
       this.say(`\n  ${usedByWords(page.references)}`)
       for (const line of referenceLines(page.references)) this.say(line)
-      const showing = showingWords(paging.skip, page.references.items.length, page.references.total)
+      const showing = showingWords(
+        paging.skip,
+        page.references.items.length,
+        namedOf(page.references),
+      )
       if (showing) this.say(`\n  ${showing}`)
     }
     return {

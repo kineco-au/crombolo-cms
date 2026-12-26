@@ -15,6 +15,7 @@ import type { Db } from '../database.ts'
 import { RelationRepository } from '../relations.ts'
 
 export interface ReferencingNode {
+  id: number
   key: string
   name: string | null
   objectType: string | null
@@ -75,6 +76,7 @@ export class ReferenceRepository {
       .leftJoin('node as tn', 'tn.id', 'ct.node_id')
       .leftJoin('document as d', 'd.node_id', 'n.id')
       .select([
+        'n.id',
         'n.unique_id',
         'n.text',
         'n.node_object_type',
@@ -87,6 +89,7 @@ export class ReferenceRepository {
       .orderBy('n.text')
       .execute()
     return rows.map((row) => ({
+      id: Number(row.id),
       key: String(row.unique_id),
       name: row.text,
       objectType: row.node_object_type,

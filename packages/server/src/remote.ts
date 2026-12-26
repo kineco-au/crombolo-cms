@@ -24,6 +24,7 @@ import { mayOpenPage, userActor } from '@crombolo/content'
 import {
   EXPLICIT_PERMISSIONS,
   managementApiPath,
+  ObjectTypes,
   RemotePermissions,
   type RemoteVerb,
   trustedAreasOf,
@@ -32,7 +33,9 @@ import {
   AuditLog,
   auditRecord,
   type Db,
+  describeRefFailure,
   InTheWayError,
+  looksLikeKey,
   mediaVaries,
   type RemoteJob,
   RemoteJobRepository,
@@ -94,6 +97,7 @@ import {
   type RemoteAccess,
   workspacesOn,
 } from './config.ts'
+import { resolveWithin } from './content-commands/reach.ts'
 import { answerContentQuery, contentQueryScope } from './content-query.ts'
 import { CONTENT_INSPECT, type DeveloperTools } from './developer-tools.ts'
 import type { EmailPort } from './email.ts'
@@ -2460,11 +2464,16 @@ export function createRemote(options: RemoteOptions): Remote {
     write('POST', 'content/query', 'allowed', async ({ request, principal }) => {
       if (!hasSection(principal, 'site'))
         return problem(403, { code: 'forbidden', title: 'You may not search content here' })
-      return answerContentQuery(
-        db,
-        contentQueryScope(principal),
-        await request.json().catch(() => undefined),
-      )
+      const asked: unknown = await request.json().catch(() => undefined)
+      // A place they may not open is answered as one that is not there.
+      const { under, parent } = (asked ?? {}) as { under?: unknown; parent?: unknown }
+      for (const place of [under, parent]) {
+        if (typeof place !== 'string' || !looksLikeKey(place.trim())) continue
+        const found = await resolveWithin(db, principal, [ObjectTypes.Document], place)
+        if (!found.ok)
+          return problem(404, { code: 'not-found', title: describeRefFailure(place, found) })
+      }
+      return answerContentQuery(db, contentQueryScope(principal), asked)
     }),
     mount('', membersFileRoutes.routes),
     ...(membersHeldRoutes ? [mount('', membersHeldRoutes.routes)] : []),

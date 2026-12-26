@@ -3449,8 +3449,9 @@ crombolo content export --all
 
 - `written` (array of string)
 - `leftOut` (array of string)
+- `withheld` (integer)
 
-**Fails with:** `usage`, `internal`, `not_found`, `auth`.
+**Fails with:** `usage`, `internal`, `not_found`, `refused`, `auth`.
 
 ### `crombolo content find`
 

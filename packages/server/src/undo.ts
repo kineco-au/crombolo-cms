@@ -4,6 +4,7 @@
  * own database and for the remote protocol. The writes go through the content
  * and media operations, as the back office's do.
  */
+import { hasSection, type Principal } from '@crombolo/api-management/domain'
 import { type DocumentAggregate, normaliseUuid, ObjectTypes } from '@crombolo/core'
 import {
   currentSchemaState,
@@ -298,6 +299,16 @@ const BIN_TYPES: Record<BinKind, { objectType: string; kind: 'document' | 'media
   content: { objectType: ObjectTypes.Document, kind: 'document' },
   media: { objectType: ObjectTypes.Media, kind: 'media' },
 }
+
+const BIN_SECTION = { content: 'site', media: 'media' } as const
+
+/** The recycle bins a person may see: theirs only who starts at the root. */
+export const binKindsOf = (person: Principal): BinKind[] =>
+  (['content', 'media'] as const).filter(
+    (kind) =>
+      hasSection(person, BIN_SECTION[kind]) &&
+      person.startNodes[kind === 'media' ? 'media' : 'document'].root,
+  )
 
 /** What is in the recycle bin, newest first: what was trashed directly, not what went with it. */
 export async function binItems(

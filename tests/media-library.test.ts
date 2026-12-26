@@ -197,10 +197,10 @@ describe(`the media library core (${dialectUnderTest})`, () => {
 
   test('references: a picker, a link and a rich text image each name the item', async () => {
     const s = await site()
-    expect(usedByWords(await referencesTo(s.db, s.hero.key))).toBe('Nothing uses it.')
+    expect(usedByWords(await referencesTo(s.db, s.hero.key, undefined))).toBe('Nothing uses it.')
     await s.make.article('Story', s.hero)
     await s.make.article('Another', s.hero)
-    const used = await referencesTo(s.db, s.hero.key)
+    const used = await referencesTo(s.db, s.hero.key, undefined)
     expect(used.total).toBe(2)
     expect(used.items.map((r) => [r.kind, r.path, r.type])).toEqual([
       ['page', '/Another', 'article'],
@@ -219,9 +219,9 @@ describe(`the media library core (${dialectUnderTest})`, () => {
         .execute()
     await drop('hero')
     await drop('links')
-    expect((await referencesTo(s.db, s.hero.key)).total).toBe(2)
+    expect((await referencesTo(s.db, s.hero.key, undefined)).total).toBe(2)
     await drop('body')
-    expect((await referencesTo(s.db, s.hero.key)).total).toBe(0)
+    expect((await referencesTo(s.db, s.hero.key, undefined)).total).toBe(0)
     for (const kept of ['hero', 'links', 'body']) {
       const name = `Only ${kept}`
       await s.make.article(name, s.hero)
@@ -233,7 +233,7 @@ describe(`the media library core (${dialectUnderTest})`, () => {
           )
           .execute()
       expect(
-        (await referencesTo(s.db, s.hero.key)).items.map((r) => r.name),
+        (await referencesTo(s.db, s.hero.key, undefined)).items.map((r) => r.name),
         kept,
       ).toEqual([name])
       await drop(kept)

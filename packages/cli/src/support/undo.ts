@@ -11,6 +11,7 @@ import {
   type BinItem,
   type BinKind,
   binItems,
+  binKindsOf,
   binMatches,
   bootstrapDatabase,
   type Compared,
@@ -31,7 +32,7 @@ import {
 import { CliError } from '../errors.ts'
 import { type HostedSite, hostedOrHere, type ProfileFlagValues } from '../profiles/choose.ts'
 import { RemoteError } from '../remote/client.ts'
-import { approvalHint, commandActor } from './acting.ts'
+import { approvalHint, commandActor, signedInPerson } from './acting.ts'
 import { refusalWords, workspaceForPages } from './in-workspace.ts'
 import { inLibrary, resolveLibrary } from './library.ts'
 import { historyNow } from './names-before.ts'
@@ -115,6 +116,18 @@ function refusal(result: Refusal & { blocked?: Array<{ key: string; reasons: str
 export interface UndoWorkspace {
   named: string
   reading: boolean
+}
+
+/** Of the recycle bins asked for, those whoever is signed in may see; refused with none. */
+function binsSeen(kinds: readonly BinKind[]): BinKind[] {
+  const person = signedInPerson()
+  const seen = kinds.filter((kind) => !person || binKindsOf(person).includes(kind))
+  if (seen.length === 0)
+    throw new CliError(
+      'refused',
+      `You may not see the ${kinds.length === 1 ? `${kinds[0]} ` : ''}recycle bin here`,
+    )
+  return seen
 }
 
 /** Runs `work` on the site chosen: this one, a folder profile's, or a hosted one. */
@@ -205,7 +218,10 @@ export async function withUndo<T>(
           throw new CliError('not_found', `There is no version ${id}.`)
       },
       bin: (kinds, olderThanDays) =>
-        binItems(db, { kinds, ...(olderThanDays !== undefined ? { olderThanDays } : {}) }),
+        binItems(db, {
+          kinds: binsSeen(kinds),
+          ...(olderThanDays !== undefined ? { olderThanDays } : {}),
+        }),
       async place(kind, ref) {
         const node = await resolvePlace(db, kind, ref)
         return node ? { key: node.key, name: node.text ?? node.key } : null
