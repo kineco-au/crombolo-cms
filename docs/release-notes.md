@@ -6,6 +6,13 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **The language screens can be read (844).** In the list of languages beside the name of a page, a media item or a Library
+  item, the names were white on white in the light theme and as hard to read in the dark one. They take the text colour now,
+  and *Open in split view* is always there, after the language's name instead of over it. The button that opens the list says
+  *Languages*; with two languages side by side, each side names its own. A field shared by every language always says
+  *All languages*, not only under the pointer. In a type's design, each property that varies says *Varies by language*. An
+  item with no name in the language ends its breadcrumb with its default language's name, in brackets. No migration.
+
 ## v0.113.1 — 2026-12-26
 
 Tried beside 0.113.0 and 0.112.0.

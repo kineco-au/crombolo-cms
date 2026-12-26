@@ -132,6 +132,19 @@ git push origin umbraco/crombolo   # before main: CI builds the pinned commit fr
     - the member type filter is named with the type it shows;
     - the image cropper's focal point is a slider, with its place as its value;
     - an entity's actions sit above a card's own open button, where checkers took them for covered.
+  - **Languages can be read** (story 844), each to offer upstream but the words:
+    - the list beside an item's name takes the text colour, in every theme, and shows *Open in split
+      view* after each language's name, where it covered it on hover;
+    - its button says *Languages*, and side by side each names its language, cut short where the side is
+      narrow; the button's name to a screen reader starts with what it shows, and the one that closes a side has a name;
+    - the name field gives way to the tabs on a narrow side, which it ran under;
+    - a shared field's tag always shows, not only on hover or focus;
+    - a type's design tags each property that varies *Varies by language*, and the editor link's name has its tags;
+    - an open item's breadcrumb ends with its default language's name in brackets where it has none in the
+      language, as its row in the tree does; it ended with nothing.
+
+    The tags' colours are `--crombolo-tag-shared`, `--crombolo-tag-varies`, their `-text` and `--crombolo-tag-line`,
+    set in `theme.css` and `theme-dark.css`.
   - **Umbraco's own deprecations stay silent** in production wherever the
     client is served. Umbraco recognised its own code only under
     `/umbraco/backoffice/`, so under `/crombolo/backoffice/` each of its internal

@@ -237,9 +237,9 @@ export default ({ model }) => (
         '/tree/media-type/root?take=100',
       )
       const kept = types.items.find((t) => t.name === 'Sweep leaflet')?.id
-      const media = await this.#json<{ items: Array<{ id: string; variants: { name: string }[] }> }>(
-        '/tree/media/root?skip=0&take=100',
-      )
+      const media = await this.#json<{
+        items: Array<{ id: string; variants: { name: string }[] }>
+      }>('/tree/media/root?skip=0&take=100')
       const item = media.items.find((m) => m.variants[0]?.name === 'Sweep leaflet')?.id
       if (kept && item) return JSON.stringify({ type: kept, item })
       const danish = await this.page.request.post(`${API}/language`, {
