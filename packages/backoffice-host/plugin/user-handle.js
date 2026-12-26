@@ -1,21 +1,43 @@
 /**
- * What a person is mentioned by, in a box of its own on the Users screens (story 869), with its own
- * *Save*: where the site's people are managed elsewhere the screen has none. Nothing for a service
- * account.
+ * What a person is mentioned by, in a box on the Users screens (story 869). The screen's *Save* saves
+ * it; where the site's people are managed elsewhere the screen has none, so the box has its own.
+ * Nothing for a service account.
  */
-import { css, html, LitElement, nothing } from '@umbraco-cms/backoffice/external/lit'
+import { umbExtensionsRegistry } from '@umbraco-cms/backoffice/extension-registry'
+import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
+import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import './handle-field.js'
+import { draftOf, keepDraft } from './user-handle-draft.js'
 
-class CromboloUserHandleElement extends LitElement {
-  static properties = { user: { type: String }, _saving: { state: true } }
+class CromboloUserHandleElement extends UmbLitElement {
+  static properties = {
+    user: { type: String },
+    /** The screen's workspace. */
+    workspace: { attribute: false },
+    _saving: { state: true },
+    _saves: { state: true },
+  }
+
+  constructor() {
+    super()
+    this._saves = true
+    this.observe(umbExtensionsRegistry.byAlias('Umb.WorkspaceAction.User.Save'), (save) => {
+      this._saves = save !== undefined
+    })
+  }
 
   get #field() {
     return this.renderRoot.querySelector('crombolo-handle-field')
   }
 
-  #changed = () => {
-    this.hidden = !this.#field.known
+  #changed(field) {
+    this.hidden = !field.known
     this._saving = undefined
+    if (this.workspace)
+      keepDraft(
+        this.workspace,
+        field.changed ? { typed: field._typed, save: () => field.save() } : undefined,
+      )
     this.requestUpdate()
   }
 
@@ -34,9 +56,13 @@ class CromboloUserHandleElement extends LitElement {
     const field = this.hasUpdated ? this.#field : undefined
     return html`<uui-box headline="Handle">
       <div>
-        <crombolo-handle-field .user=${this.user} @handle=${this.#changed}></crombolo-handle-field>
+        <crombolo-handle-field
+          .user=${this.user}
+          .typed=${draftOf(this.workspace)?.typed}
+          @handle=${(event) => this.#changed(event.target)}
+        ></crombolo-handle-field>
         ${
-          field?.mayChange
+          field?.mayChange && !this._saves
             ? html`<uui-button
                 look="secondary"
                 label="Save handle"

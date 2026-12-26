@@ -78,7 +78,10 @@ export class CromboloUserDetailsElement extends UmbLitElement {
     return html`<div id="main">
       <umb-stack>
         ${this.readOnly ? this.#profile() : html`<umb-user-workspace-profile-settings></umb-user-workspace-profile-settings>`}
-        <crombolo-user-handle .user=${this._user.unique}></crombolo-user-handle>
+        <crombolo-user-handle
+          .user=${this._user.unique}
+          .workspace=${this.#workspace}
+        ></crombolo-user-handle>
         <umb-user-workspace-assign-access></umb-user-workspace-assign-access>
         <umb-user-workspace-access></umb-user-workspace-access>
       </umb-stack>

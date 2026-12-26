@@ -1390,8 +1390,8 @@ The client's own Users screens keep its avatar.
 What a person is mentioned by (story 869, [`comments.md`](comments.md)) is read, checked and changed at `crombolo/api/handle`,
 for the reader, or with `?user=` for someone else: `GET` gives `{ handle, mayChange }`, `GET …/check?handle=` a `{ problem }` in
 words or null, and `PUT { handle }` keeps it. An administrator may change anyone's, also where the site's users are managed
-elsewhere, and nobody else may. On the Users screens it is a box of its own with its own *Save*
-(`user-handle.js`), since such a site has none for the rest. For it, `user-details.js` stands in for the client's
+elsewhere, and nobody else may. On the Users screens it is a box of its own (`user-handle.js`). The
+screen's *Save* saves it, and leaving with one unsaved asks first (`user-handle-draft.js`); such a site has no *Save* there, so the box has one. For it, `user-details.js` stands in for the client's
 *Details* view, with the client's own boxes.
 
 ### Viewing as a group

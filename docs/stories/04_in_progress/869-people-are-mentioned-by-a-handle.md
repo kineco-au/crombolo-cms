@@ -69,7 +69,8 @@ Nobody has a handle today: an account has a name, a sign-in name, often an e-mai
   deleted leaves theirs as words. Comments from before keep the name.
 - **Refused by the handle typed:** "@gracehopper can't open this page. Take it out to post."
 - **Changing one:** `crombolo/api/handle`, for oneself, and for anyone by an administrator. `handle-field.js` is in *Your
-  profile* and in a box of its own under Users, where `user-details.js` stands in for the client's view.
+  profile* and in a box of its own under Users, where `user-details.js` stands in for the client's view. The screen's *Save*
+  saves it, and leaving asks first; the box has a *Save* of its own only where users are managed elsewhere.
 - **What is shown:** `mention.js`, with `crombolo-person` and the handle inside it.
 - **Users files, the protocol and the command line** carry it: `users-handle` and `comment-handles` tell an older site apart.
 - **Tests:** `user-handles`, `comment-handles`, `handle-api`, `comments-model`, `rejection-comments`, `users-cli`, `comments-cli`,

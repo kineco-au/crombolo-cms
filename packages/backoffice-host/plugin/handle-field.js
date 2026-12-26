@@ -14,6 +14,8 @@ const calls = callerOf('handle')
 export class CromboloHandleFieldElement extends LitElement {
   static properties = {
     user: { type: String },
+    /** What was typed before and not saved, to go on with. */
+    typed: { type: String },
     _kept: { state: true },
     _typed: { state: true },
     _problem: { state: true },
@@ -50,7 +52,8 @@ export class CromboloHandleFieldElement extends LitElement {
     if (user !== this.user) return
     this._kept = found?.handle ?? undefined
     this._mayChange = found?.mayChange === true
-    this.#said()
+    if (this.typed !== undefined && this.mayChange) this.#take(this.typed)
+    else this.#said()
   }
 
   /** Whether there is one: a service account has none. */
@@ -63,7 +66,7 @@ export class CromboloHandleFieldElement extends LitElement {
   }
 
   get changed() {
-    return this._typed !== undefined && handleTyped(this._typed) !== this._kept
+    return this.known && this._typed !== undefined && handleTyped(this._typed) !== this._kept
   }
 
   get problem() {
@@ -74,8 +77,8 @@ export class CromboloHandleFieldElement extends LitElement {
     this.dispatchEvent(new Event('handle'))
   }
 
-  #type(event) {
-    this._typed = event.target.value
+  #take(typed) {
+    this._typed = typed
     this._problem = handleProblem(this._typed)
     clearTimeout(this.#checking)
     const asked = ++this.#asked
@@ -119,7 +122,7 @@ export class CromboloHandleFieldElement extends LitElement {
         spellcheck="false"
         .value=${this._typed ?? this._kept}
         ?error=${this.problem !== ''}
-        @input=${this.#type}
+        @input=${(event) => this.#take(event.target.value)}
         ><span slot="prepend" aria-hidden="true">@</span></uui-input
       >
       <p role="status">${this.problem}</p>`
