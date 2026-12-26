@@ -225,7 +225,7 @@ Story `855` renamed Data in 0.114, read and refused the same way:
 | `section/data`, `live/section/data` in the back office's address | `section/tables`, `live/section/tables` |
 | *Hidden columns shown* in the audit log | *Personal details shown*; a search for either finds both |
 
-- **Migration 174** writes the new names beside the old, so a server on 0.113 beside this one still finds its own. A group
+- **Migration 173** writes the new names beside the old, so a server on 0.113 beside this one still finds its own. A group
   saved again holds only the new, and in that server's back office is without Data until it is upgraded too.
 - **A site on a release before 0.114 does not know the new names,** so it refuses a change or a push carrying a group file
   that gives them. Upgrade it first, or leave the file with the names from before, which this release reads.

@@ -24,7 +24,7 @@ import {
 } from '@crombolo/core'
 import {
   AREAS_RENAMED_IN_140,
-  AREAS_RENAMED_IN_174,
+  AREAS_RENAMED_IN_173,
   areaNamesMigration,
   currentSchemaState,
   type Db,
@@ -34,7 +34,7 @@ import {
   updateSchemaStateHash,
   VERBS_RENAMED_IN_140,
   VERBS_RENAMED_IN_165,
-  VERBS_RENAMED_IN_174,
+  VERBS_RENAMED_IN_173,
 } from '@crombolo/data'
 import { hashSchemaSet, loadSchemaDirectory, storedByEarlier } from '@crombolo/schema'
 import { bootstrapDatabase, REMOTE_API_PATH, syncSchemaDirectory } from '@crombolo/server'
@@ -183,10 +183,10 @@ describe('the one table of names from before', () => {
 
   test('migrations 140, 165 and 174 write the same names out, since the table goes at 1.0 and they do not', () => {
     expect(
-      [...AREAS_RENAMED_IN_140, ...AREAS_RENAMED_IN_174].map(([before, after]) => [before, after]),
+      [...AREAS_RENAMED_IN_140, ...AREAS_RENAMED_IN_173].map(([before, after]) => [before, after]),
     ).toEqual(Object.entries(RENAMED_AREAS))
     expect(
-      [...VERBS_RENAMED_IN_140, ...VERBS_RENAMED_IN_165, ...VERBS_RENAMED_IN_174].map(
+      [...VERBS_RENAMED_IN_140, ...VERBS_RENAMED_IN_165, ...VERBS_RENAMED_IN_173].map(
         ([before, after]) => [before, after],
       ),
     ).toEqual(Object.entries(RENAMED_VERBS))

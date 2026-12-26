@@ -884,7 +884,7 @@ a group, on a page of its own and in a CI rule, and a webhook keeps an old event
   here.
 - **The old ones go** in a `contract` migration, when the old permissions do (story `619`).
 
-Migration 174 (story `855`) does the same for `data` and `Crombolo.Data.Sensitive`, now `tables` and
+Migration 173 (story `855`) does the same for `data` and `Crombolo.Data.Sensitive`, now `tables` and
 `Crombolo.Tables.Personal`. A site's definitions keep their version: a group is also hashed by those names alone
 (`hashBeforeTables`), as 0.111 to 0.113 took it.
 

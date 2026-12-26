@@ -1,6 +1,6 @@
 /**
  * Story 855: Data is Custom tables, and its *See hidden columns* is *See personal details*. The
- * names before are read wherever one arrives, migration 174 writes the new beside the old, so
+ * names before are read wherever one arrives, migration 173 writes the new beside the old, so
  * nobody gains or loses a right while a server on the release before runs beside this one, and
  * a site's definitions keep their version.
  */
@@ -129,7 +129,7 @@ describe('the names before are read as the ones that replaced them', () => {
   })
 })
 
-describe(`migration 174 (${dialectUnderTest})`, () => {
+describe(`migration 173 (${dialectUnderTest})`, () => {
   async function seeded(): Promise<Db> {
     const db = await migratedDb()
     dbs.push(db)

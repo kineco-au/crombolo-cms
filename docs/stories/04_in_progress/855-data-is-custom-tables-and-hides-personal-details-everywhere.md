@@ -59,7 +59,7 @@ and `tableView` in `site-tables.ts` then hides nothing. On the live site itself 
   address is moved by `movedPath` as the back office loads.
 - **Kept as they were,** so a site on an earlier release works on either side: the routes `data/…` and `live/data/…`, the capability
   `site-tables` and the header `Crombolo-Sensitive`.
-- **Migration 174** (`packages/data/src/schema/table-names.ts`) writes each new name beside the old, as 165 does.
+- **Migration 173** (`packages/data/src/schema/table-names.ts`) writes each new name beside the old, as 165 does.
 
 Not ticked:
 

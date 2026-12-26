@@ -25,22 +25,6 @@ point at `docs/stories/`.
   *Upgrading:* delete a language only once every server is on this release. On a site whose files can't be written, take it
   out of `schema/languages.ts` too, or the next deploy adds it back, empty.
 
-### Security
-
-- **Looking after users no longer lets someone sign in as them (857).** Someone with *Users* who was not an administrator could
-  set or reset the password of anyone but an administrator or a service account, change their e-mail address or user name, reset
-  their two-factor or send their invitation again, and so sign in as a person with more access than they have: with *Code*, for
-  one, which runs on the server. Each now needs everything that person has, or an administrator. It is refused in the back
-  office, which no longer offers it, in the Management API (`403`, `HasMoreAccess`), by `crombolo users reset-password`,
-  `reset-2fa` and `update`, and on a live site changed from another copy. A refused attempt is in the audit log, naming who
-  tried and whose account. A client in `users.managedBy` goes on as before. No migration. `docs/permissions.md`, "Changing how
-  someone signs in".
-
-  *Upgrading:* a help desk group, with *Users* and little else, can no longer reset the password or two-factor of anyone with
-  more than it has, change their e-mail address, or send their invitation again. It still sees them, changes their name and
-  language, and disables, enables, unlocks and removes them. People reset their own password with *Forgot password*; where the
-  site sends no e-mail, and for a lost authenticator, an administrator does it. To see whether *Users* was used this way, look
-  in the audit log for *Reset password* and *Changed password* by people who are not administrators.
 - **An approver accepts what a workspace takes away (842).** A workspace that removes a property, a type or a language can be
   sent for approval, and an approver accepts each thing it takes away. It used to be refused until whoever sent it accepted
   them. The request lists each under *To accept*, "12 pages lose their subtitle, 2 edited, 2 deleted", and the number opens
@@ -57,6 +41,22 @@ point at `docs/stories/`.
   again once every server is on this release. A script that reads the words of what is to accept, "12 pages, 9 live", should
   read the numbers in `-o json`.
 
+### Security
+
+- **Looking after users no longer lets someone sign in as them (857).** Someone with *Users* who was not an administrator could
+  set or reset the password of anyone but an administrator or a service account, change their e-mail address or user name, reset
+  their two-factor or send their invitation again, and so sign in as a person with more access than they have: with *Code*, for
+  one, which runs on the server. Each now needs everything that person has, or an administrator. It is refused in the back
+  office, which no longer offers it, in the Management API (`403`, `HasMoreAccess`), by `crombolo users reset-password`,
+  `reset-2fa` and `update`, and on a live site changed from another copy. A refused attempt is in the audit log, naming who
+  tried and whose account. A client in `users.managedBy` goes on as before. No migration. `docs/permissions.md`, "Changing how
+  someone signs in".
+
+  *Upgrading:* a help desk group, with *Users* and little else, can no longer reset the password or two-factor of anyone with
+  more than it has, change their e-mail address, or send their invitation again. It still sees them, changes their name and
+  language, and disables, enables, unlocks and removes them. People reset their own password with *Forgot password*; where the
+  site sends no e-mail, and for a lost authenticator, an administrator does it. To see whether *Users* was used this way, look
+  in the audit log for *Reset password* and *Changed password* by people who are not administrators.
 - **People's details in the site's own tables are hidden from whoever may not see them (855).** In a site's own back office,
   anyone given *Data* saw every column of the tables the site's own code and its extensions keep, such as the names and
   e-mail addresses in orders, whether or not their group had *See hidden columns*, and nothing recorded it. On a live site
@@ -67,7 +67,7 @@ point at `docs/stories/`.
 
   The permission and its section are now **Custom tables**, and the toggle is **See personal details**: `tables` and
   `tables:personal` on the command line, `section/tables` in the back office. The names from before are read until 1.0.
-  `docs/permissions.md`, "Names from before 0.105". Migration 174 gives each group and CI rule holding an old name the new one
+  `docs/permissions.md`, "Names from before 0.105". Migration 173 gives each group and CI rule holding an old name the new one
   beside it, and nobody anything else.
 
   *Upgrading:* someone who relied on seeing these details in their own site's back office needs *See personal details* on
