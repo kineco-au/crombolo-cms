@@ -5,6 +5,7 @@
 import { UMB_DOCUMENT_WORKSPACE_CONTEXT } from '@umbraco-cms/backoffice/document'
 import { UMB_ELEMENT_WORKSPACE_CONTEXT } from '@umbraco-cms/backoffice/element'
 import { UmbConditionBase } from '@umbraco-cms/backoffice/extension-registry'
+import { UMB_MEDIA_WORKSPACE_CONTEXT } from '@umbraco-cms/backoffice/media'
 import { barOf, onBar } from './history-bar.js'
 
 export class CromboloHistoryOpenCondition extends UmbConditionBase {
@@ -20,7 +21,11 @@ export class CromboloHistoryOpenCondition extends UmbConditionBase {
     super(host, args)
     this.#check()
     this.#stop = onBar(this.#check)
-    for (const token of [UMB_DOCUMENT_WORKSPACE_CONTEXT, UMB_ELEMENT_WORKSPACE_CONTEXT])
+    for (const token of [
+      UMB_DOCUMENT_WORKSPACE_CONTEXT,
+      UMB_ELEMENT_WORKSPACE_CONTEXT,
+      UMB_MEDIA_WORKSPACE_CONTEXT,
+    ])
       this.consumeContext(token, (context) => {
         if (!context) return
         this.observe(context.unique, (unique) => {

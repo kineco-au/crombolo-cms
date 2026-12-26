@@ -1666,6 +1666,28 @@
       ]
     },
     {
+      "type": "workspaceView",
+      "alias": "Crombolo.WorkspaceView.Media.History",
+      "name": "Crombolo Media History",
+      "element": "/crombolo-plugin/media-history-tab.js",
+      "weight": 40,
+      "meta": {
+        "label": "History",
+        "pathname": "history",
+        "icon": "icon-history"
+      },
+      "conditions": [
+        {
+          "alias": "Umb.Condition.WorkspaceAlias",
+          "match": "Umb.Workspace.Media"
+        },
+        {
+          "alias": "Umb.Condition.WorkspaceEntityIsNew",
+          "match": false
+        }
+      ]
+    },
+    {
       "type": "workspaceInfoApp",
       "alias": "Crombolo.WorkspaceInfoApp.Document.Workflow",
       "name": "Crombolo Document Workflow Info",

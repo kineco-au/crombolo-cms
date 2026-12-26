@@ -808,6 +808,16 @@ export const SCREENS: Screen[] = [
       ),
   },
   {
+    name: "A media item's history",
+    covers: ['Crombolo.WorkspaceView.Media.History'],
+    open: async (page, find) =>
+      at(
+        page,
+        `/crombolo/section/media/workspace/media/edit/${await find.media()}/invariant/view/history`,
+        'crombolo-media-history-tab',
+      ),
+  },
+  {
     name: "A page's workflow, on its Info tab",
     covers: ['Crombolo.WorkspaceInfoApp.Document.Workflow'],
     open: async (page, find) => {

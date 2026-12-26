@@ -11,11 +11,15 @@ const ask = callerOf('history', {
   otherwise: notAllowedOr(),
 })
 
-const call = (path, init) =>
-  answered(ask(`/${path}`, init)).catch(() => ({
-    ok: false,
-    message: 'The site could not be reached.',
-  }))
+const reached = (answer) =>
+  answered(answer).catch(() => ({ ok: false, message: 'The site could not be reached.' }))
+const call = (path, init) => reached(ask(`/${path}`, init))
+
+const askMedia = callerOf('media-history', {
+  workspace: true,
+  reads: ['message', 'title'],
+  otherwise: notAllowedOr(),
+})
 
 const query = (params) => {
   const q = new URLSearchParams(
@@ -44,3 +48,25 @@ export const restoreVersion = (id, body) =>
 /** Story 675: the threads a merge kept, by its change's id. */
 export const mergeComments = (key, id) =>
   call(`content/${encodeURIComponent(key)}/changes/workspace-${encodeURIComponent(id)}/comments`)
+
+const ofItem = (key, path, init) => reached(askMedia(`/${encodeURIComponent(key)}/${path}`, init))
+const ofVersion = (key, id, path = '', init = undefined) =>
+  ofItem(key, `versions/${encodeURIComponent(id)}${path}`, init)
+
+/** Story 846: a media item's History tab, by the item's key. */
+export const mediaVersions = {
+  history: (key, show) => ofItem(key, `history${query({ show })}`),
+  /** A version beside the current one. */
+  compare: (key, from, show) => ofItem(key, `compare${query({ from, show })}`),
+  /** The files it shows, and which go with it. */
+  version: (key, id) => ofVersion(key, id),
+  plan: (key, id, cultures) =>
+    ofVersion(
+      key,
+      id,
+      `/plan${cultures.length ? `?${new URLSearchParams(cultures.map((c) => ['culture', c]))}` : ''}`,
+    ),
+  restore: (key, id, cultures) =>
+    ofVersion(key, id, '/rollback', { method: 'POST', body: { cultures } }),
+  remove: (key, id) => ofVersion(key, id, '', { method: 'DELETE' }),
+}

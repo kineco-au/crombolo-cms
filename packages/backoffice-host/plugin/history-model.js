@@ -332,6 +332,7 @@ export function restoreNotes(plan, languages) {
     ['Kept, as it was added later', plan.kept],
     ["Kept, as the old value can't be used now", left('stored-differently')],
     ['Not brought back, as all languages now share one value', left('shared-now')],
+    ['No longer kept', left('file-gone')],
     ['Needs fixing before the next save', plan.refused],
   ]
     .filter(([, list]) => list.length > 0)

@@ -145,6 +145,10 @@ dialog.crombolo-language-dialog .tag { padding: 2px 12px; border-radius: 999px; 
 dialog.crombolo-language-dialog .tag.approved { background: #d9f2e3; color: #0b5a35; }
 dialog.crombolo-language-dialog .tag.scheduled { background: #dbe8f7; color: #1b4a7a; }
 dialog.crombolo-language-dialog [role='alert'] { margin: var(--uui-size-space-3, 12px) 0 0; color: var(--uui-color-danger-standalone, #d42054); }
+dialog.crombolo-media-version-dialog { width: min(35rem, calc(100vw - 2rem)); }
+dialog.crombolo-media-version-dialog .file { display: flex; align-items: center; gap: var(--uui-size-space-4, 16px); margin-bottom: var(--uui-size-space-4, 16px); overflow-wrap: anywhere; }
+dialog.crombolo-media-version-dialog img { flex: none; width: 96px; height: 72px; object-fit: cover; border-radius: var(--uui-border-radius, 3px); }
+dialog.crombolo-media-version-dialog [role='alert'] { color: var(--uui-color-danger-standalone, #d42054); }
 dialog.crombolo-covered-dialog crombolo-callout { margin-bottom: var(--uui-size-space-4, 16px); }
 dialog.crombolo-without-approval-dialog { width: min(36rem, calc(100vw - 2rem)); }
 dialog.crombolo-without-approval-dialog h3 { margin: 0 0 var(--uui-size-space-2, 6px); font-size: 15px; font-weight: 700; }

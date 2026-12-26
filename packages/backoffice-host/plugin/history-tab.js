@@ -28,7 +28,6 @@ import {
   inOrder,
   languageName,
   PAGE_SIZE,
-  pageNumbers,
   pendingChanges,
   restoreActions,
   restoreBody,
@@ -36,6 +35,7 @@ import {
   timeline,
   when,
 } from './history-model.js'
+import { historyPages } from './history-pages.js'
 
 export default class CromboloHistoryTabElement extends UmbElementMixin(LitElement) {
   static properties = {
@@ -250,7 +250,9 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
             ? html`<p class="none">No changes${this._show === 'all' ? '' : ` in ${this.#showName()}`}.</p>`
             : html`<ol>${this._entries.slice(from, from + PAGE_SIZE).map((e) => this.#entry(e))}</ol>`
         }
-        ${this.#pages()}
+        ${historyPages(this._entries.length, this._page, (page) => {
+          this._page = page
+        })}
       </section>
       <section class="compare" aria-label="Compare">${this.#panel(history)}</section>
     </div>`
@@ -278,39 +280,6 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
         @change=${this.#showLanguage}
       ></uui-select
     ></label>`
-  }
-
-  #pages() {
-    const numbers = pageNumbers(this._entries.length, this._page)
-    const last = numbers.at(-1) - 1
-    if (last === 0) return nothing
-    const go = (page) => {
-      this._page = page
-    }
-    const step = (label, sign, page, off) => html`<uui-button
-      compact
-      look="outline"
-      label=${label}
-      ?disabled=${off}
-      @click=${() => go(page)}
-      >${sign}</uui-button
-    >`
-    return html`<nav class="pages" aria-label="Pages">
-      ${step('Previous page', '‹', this._page - 1, this._page === 0)}
-      ${numbers.map((n) =>
-        n === null
-          ? html`<span class="gap">…</span>`
-          : html`<uui-button
-              compact
-              look=${n - 1 === this._page ? 'primary' : 'outline'}
-              label=${String(n)}
-              aria-current=${n - 1 === this._page ? 'page' : 'false'}
-              @click=${() => go(n - 1)}
-              >${n}</uui-button
-            >`,
-      )}
-      ${step('Next page', '›', this._page + 1, this._page === last)}
-    </nav>`
   }
 
   #entry(e) {
@@ -448,6 +417,7 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
 
   static styles = [
     comparisonStyles,
+    historyPages.styles,
     css`
     :host {
       display: block;
@@ -569,18 +539,6 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
       align-items: center;
       gap: var(--uui-size-space-3);
       flex-wrap: wrap;
-    }
-    .pages {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: center;
-      gap: var(--uui-size-space-1);
-      padding-top: var(--uui-size-space-4);
-    }
-    .pages uui-button {
-      min-width: 44px;
-      min-height: 44px;
     }
     .thread {
       display: flex;

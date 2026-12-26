@@ -1,6 +1,6 @@
 /**
  * Story 592: the History tab takes the place of Umbraco's History box on the Info view of
- * a page and a Library item. Media keeps its box. Umbraco's Links box goes too, as General
+ * a page, a Library item and a media item (story 846). Umbraco's Links box goes too, as General
  * names the page's link (story 675). Story 714: with the tab open, its restore buttons take the
  * place of the saving ones in the bar at the foot.
  */
@@ -9,6 +9,7 @@ import { PUBLISH_TO_MAIN_ACTION } from './publish-to-main-model.js'
 export const HIDDEN_HISTORY = [
   'Umb.WorkspaceInfoApp.Document.History',
   'Umb.WorkspaceInfoApp.Element.History',
+  'Umb.WorkspaceInfoApp.Media.History',
   'Umb.WorkspaceInfoApp.Document.Links',
 ]
 
@@ -22,6 +23,7 @@ export const SAVING_ACTIONS = [
   PUBLISH_TO_MAIN_ACTION,
   'Umb.WorkspaceAction.Element.Save',
   'Umb.WorkspaceAction.Element.SaveAndPublish',
+  'Umb.WorkspaceAction.Media.Save',
 ]
 
 export const HISTORY_ACTIONS = [
