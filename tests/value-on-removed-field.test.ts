@@ -3,7 +3,7 @@
  * its publish, whatever else the workspace did in between, and comes back with the field. One Main
  * moved, or the workspace made again, is the field it was, or asked about the same.
  */
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
 import { dialectUnderTest } from './support/db.ts'
 import {
   makeData,
@@ -29,7 +29,11 @@ const NUMERIC = '2e6d3631-066e-44b8-aec4-96f09099b2b5'
 
 let s: OperationsSite
 let english: string
-beforeAll(async () => {
+let tried = 0
+/** A site of its own for every ten: a workspace builds all the types made before it. */
+beforeEach(async () => {
+  if (tried++ % 10 > 0) return
+  await s?.close()
   s = await operationsSite()
   const { items } = await s.read<{ items: Array<{ isoCode: string }> }>('/language?skip=0&take=9')
   english = items[0]?.isoCode as string
