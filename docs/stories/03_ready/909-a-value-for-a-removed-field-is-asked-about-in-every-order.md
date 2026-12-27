@@ -25,7 +25,7 @@ that already follow Main's, without `b`, so the page is compared without it. Whe
 - [x] The same holds for a media item, a Library item, a value in one language, a field moved out with a composition, and a page made in the workspace.
 - [x] A field the workspace itself removed is not asked about as though Main had.
 - [x] *Changes* and `crombolo workspace changes` show the value until it is published, not only the publish.
-- [ ] No new command. The docs say so, with tests on SQLite and Postgres and release notes.
+- [x] No new command. The docs say so, with tests on SQLite and Postgres and release notes.
 
 ## Implementation
 
