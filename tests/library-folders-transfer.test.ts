@@ -349,9 +349,9 @@ describe('importing under a folder in the recycle bin (story 930)', () => {
     await here.h.del(`${V1}/recycle-bin/element/${quote}`)
     await here.h.put(`${V1}/element/folder/${shelf}/move-to-recycle-bin`, {})
 
-    await expect(importBundle(here.db, set, { under: await row() })).rejects.toThrow(
-      `"${outer}" could not be taken out of the recycle bin: its parent is in it.`,
-    )
+    const refused = await importBundle(here.db, set, { under: await row() })
+    expect(refused.runId).toBeUndefined()
+    expect(refused.check.outstanding.map((f) => f.code)).toEqual(['place-in-bin'])
     expect((await here.row(outer))?.trashed).toBe(true)
     expect(await here.row(quote)).toBeUndefined()
 

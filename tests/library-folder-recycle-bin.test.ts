@@ -485,6 +485,21 @@ describe(`a Library deletion made in Main can be undone (${dialectUnderTest}, st
     expect(await s.stands(winter)).toEqual(['out', 'Published'])
   })
 
+  test('one deleted for good is not made again in a folder in the bin, and says so (story 937)', async () => {
+    const s = await library()
+    const { shelf, box } = await s.stocked()
+    await s.binFolder(box)
+    const [made] = await s.changes()
+    await s.call('DELETE', BIN)
+    await s.binFolder(shelf)
+    const answer = await s.undo(made?.id)
+    expect([answer.status, await answer.text()]).toEqual([409, expect.stringContaining('"Box"')])
+    expect(await s.binnedKeys(shelf)).toEqual([])
+    await s.restoreFolder(shelf)
+    await s.ok(await s.undo(made?.id))
+    expect(await s.inFolder(shelf)).toEqual([box])
+  })
+
   test('one restored by hand since is in the way, and an editor may undo it', async () => {
     const s = await library()
     const { box, winter } = await s.stocked()
