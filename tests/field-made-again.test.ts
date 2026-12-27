@@ -3,11 +3,14 @@
  * every workspace shows what Main has in it, also on a site where the two had come apart.
  */
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ContentTypeRepository } from '@crombolo/data'
+import { ContentTypeRepository, FormEntryRepository } from '@crombolo/data'
 import { syncSchemaDirectory } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
+import { BACKOFFICE, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
+import { formFiles } from './support/site-forms.ts'
 import {
   makeData,
   makeType,
@@ -327,6 +330,69 @@ describe(`a field made again by its name (${dialectUnderTest})`, () => {
   })
 })
 
+describe(`a form’s field made again by its name (${dialectUnderTest})`, () => {
+  // An answer is held by its field's name, so what could be lost is the field itself.
+  for (const [how, again] of Object.entries(WAYS))
+    test(`${how}: every workspace has the field and its answers`, async () => {
+      const alias = s.fresh('form').replace(' ', '')
+      const formKey = crypto.randomUUID()
+      writeFiles(
+        s.root,
+        formFiles(alias, {
+          key: formKey,
+          name: alias,
+          fields: [
+            ['words', 'textstring', 'Words'],
+            ['extra', 'textstring', 'Extra'],
+          ],
+        }),
+      )
+      await sync()
+      const type = (await new ContentTypeRepository(s.db).byAlias(`${alias}Answers`))?.key as string
+      const at: At = { of: PAGE, type, item: type, varies: false }
+      await new FormEntryRepository(s.db).create({
+        formKey,
+        formAlias: alias,
+        culture: null,
+        pageKey: null,
+        ipHash: null,
+        userAgent: null,
+        values: [
+          { fieldAlias: 'words', values: ['Kept'], sensitive: false },
+          { fieldAlias: 'extra', values: [MAIN], sensitive: false },
+        ],
+      })
+      /** The field's key where it is looked at, and what its answers are. */
+      const seen = async (workspace?: string): Promise<unknown[]> => {
+        const path = `${BACKOFFICE}/crombolo/api/form-entries/forms/${formKey}`
+        const { items } = await s.read<{
+          items: Array<{ values: Array<{ fieldAlias: string; values: string[] }> }>
+        }>(path, workspace)
+        const { properties } = await typeAt(PAGE, type, workspace)
+        return [
+          properties.filter((p) => p.alias === 'extra').map((p) => p.id),
+          items.map((i) => i.values.find((v) => v.fieldAlias === 'extra')?.values),
+        ]
+      }
+      expect((await seen())[1]).toEqual([[MAIN]])
+      const open = await s.opened()
+      await makeData(s, open)
+      await again(at)
+      await inStep(at)
+      const [own] = await seen()
+      expect(own).toHaveLength(1)
+      const changed = await s.opened()
+      const there = await typeAt(PAGE, type, changed)
+      const more = { ...property('more', 'More'), sortOrder: 2 }
+      await save(at, { ...there, properties: [...there.properties, more] }, changed)
+      for (const workspace of [undefined, open, changed])
+        expect(await seen(workspace)).toEqual([own, [[MAIN]]])
+      await publish(changed)
+      expect(await seen()).toEqual([own, [[MAIN]]])
+      expect((await typeAt(PAGE, type)).properties.map((p) => p.alias)).toContain('more')
+    })
+})
+
 describe(`a site whose field and file had two keys (${dialectUnderTest})`, () => {
   /** Main's field under a key its file has not, as before 0.116.0. */
   const apart = async (at: At) => {
@@ -456,6 +522,97 @@ describe(`what a workspace makes again itself (${dialectUnderTest})`, () => {
     await publish(here)
     expect(await addedIn()).toBe(TYPED)
   })
+})
+
+describe(`two sites on the same definition files (${dialectUnderTest})`, () => {
+  test('both end with the files’ key, whichever each had, and neither writes them', async () => {
+    await s.close()
+    const root = mkdtempSync(join(process.cwd(), 'output', 'same-files-'))
+    const [first, second, stray] = Array.from({ length: 3 }, () => crypto.randomUUID())
+    const TYPE = 'components/content-types/contentPage.type.ts'
+    const typeFile = (
+      key: string | undefined,
+    ) => `import { pageType, textstring } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  properties: { extra: { key: '${key}', type: textstring, name: 'Extra' } },
+})
+`
+    const settings = (major: number) =>
+      SCHEMA_TS.replace(/version: '[^']+'/, `version: '${major}.0.0'`)
+    const written = () =>
+      [TYPE, 'schema/schema.ts'].map((path) => readFileSync(join(root, path), 'utf8'))
+    const started = async () => {
+      const h = await signedInServer({
+        config: {
+          siteDir: root,
+          schemaDir: join(root, 'schema'),
+          componentsDir: join(root, 'components'),
+          componentsCacheDir: join(root, '.cache', 'components'),
+          schemaWritable: true,
+          development: false,
+        },
+      })
+      const { config, db } = h.server
+      const type = () => new ContentTypeRepository(db).byAlias('contentPage')
+      const made = await h.post(`${V1}/document`, {
+        documentType: { id: (await type())?.key },
+        parent: null,
+        values: [{ alias: 'extra', culture: null, segment: null, value: MAIN }],
+        variants: [{ culture: null, segment: null, name: 'Item' }],
+      })
+      expect(made.status, await made.clone().text()).toBe(201)
+      const page = made.headers.get('umb-generated-resource')
+      /** The field's key, and what the page holds in it. */
+      const holds = async () => [
+        (await type())?.properties[0]?.key,
+        (await h.json<{ values: Value[] }>(`${V1}/document/${page}`)).values.map((v) => v.value),
+      ]
+      /** As when the site starts. */
+      const takesFiles = async () => {
+        const node = { nodeId: config.nodeId, revision: config.schemaRevision }
+        expect((await syncSchemaDirectory(db, config, node)).problems).toEqual([])
+      }
+      return { db, h, holds, takesFiles }
+    }
+    /** One after the other, each on a database of its own: Postgres has one to give at a time. */
+    const site = async (act: (on: Awaited<ReturnType<typeof started>>) => Promise<void>) => {
+      const on = await started()
+      try {
+        await act(on)
+      } finally {
+        await on.h.db.close()
+      }
+    }
+    try {
+      writeFiles(root, { [TYPE]: typeFile(first), 'schema/schema.ts': settings(1) })
+      // One that had the key the files had before they were given another.
+      await site(async ({ holds, takesFiles }) => {
+        expect(await holds()).toEqual([first, [MAIN]])
+        writeFiles(root, { [TYPE]: typeFile(second), 'schema/schema.ts': settings(2) })
+        await takesFiles()
+        expect(await holds()).toEqual([second, [MAIN]])
+        expect(written()).toEqual([typeFile(second), settings(2)])
+      })
+      // One that kept a key of its own over the files', as before 0.116.0.
+      await site(async ({ db, holds, takesFiles }) => {
+        await db.q
+          .updateTable('property_type')
+          .set({ unique_id: stray })
+          .where('unique_id', '=', second as string)
+          .execute()
+        expect(await holds()).toEqual([stray, [MAIN]])
+        await takesFiles()
+        expect(await holds()).toEqual([second, [MAIN]])
+        expect(written()).toEqual([typeFile(second), settings(2)])
+      })
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+      s = await operationsSite()
+    }
+  }, 60_000)
 })
 
 describe('with `crombolo types property`, in a site’s folder', () => {
