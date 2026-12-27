@@ -304,6 +304,33 @@ describe(`retirement (${dialectUnderTest})`, () => {
     available = await canConnect()
   })
 
+  test('a removed property whose name ends in a number is read by its own name, and by that of one which took it (story 928)', async () => {
+    if (!available) return
+    const { db, typeKey } = await prepared()
+    const types = new ContentTypeRepository(db)
+    const type = (await types.byKey(typeKey)) as NonNullable<
+      Awaited<ReturnType<typeof types.byKey>>
+    >
+    const title = type.properties.find((p) => p.alias === 'title') as (typeof type.properties)[0]
+    const removed = async () => (await types.retiredProperties(typeKey)).map((p) => p.alias).sort()
+    const numbered = { ...title, key: crypto.randomUUID(), alias: 'size-2', name: 'Size 2' }
+    await types.save({ ...type, properties: [title, numbered] })
+    await types.save({ ...type, properties: [title] })
+    expect(await removed()).toEqual(['size-2', 'summary'])
+
+    // Another of the name, moved here from a second type with its key, takes it.
+    const other = { ...type, key: crypto.randomUUID(), alias: 'other', name: 'Other' }
+    const moved = { ...numbered, key: crypto.randomUUID() }
+    await types.save({ ...other, containers: [], properties: [{ ...moved, containerKey: null }] })
+    await types.save({ ...other, containers: [], properties: [] })
+    await types.save({ ...type, properties: [title, moved] })
+    expect((await types.byKey(typeKey))?.properties.map((p) => p.alias)).toEqual([
+      'title',
+      'size-2',
+    ])
+    expect(await removed()).toEqual(['size-2', 'summary'])
+  })
+
   test('removing a property keeps every value, and re-adding it brings them back', async () => {
     if (!available) return
     const { db, typeKey } = await prepared()
