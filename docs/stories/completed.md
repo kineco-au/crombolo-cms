@@ -844,6 +844,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `903` | A type or data type that is deleted is gone from every list (0.116.0) | must | M | done | 892 |
 | `904` | A block type composed of another stops no workspace (0.116.0) | must | S | done | 892 |
 | `923` | Compositions offered are ones a save takes, and nothing is left out silently (0.116.0) | should | S | done | 904 |
+| `933` | A field made again under another key keeps its values in every workspace (0.116.0) | must | S | done | 903, 928 |
 
 
 ### Epic U — The Components tab
