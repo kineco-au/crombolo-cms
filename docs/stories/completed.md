@@ -808,6 +808,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `917` | An earlier version says the names it had (0.116.0) | must | S | done | — |
 | `910` | Synonyms are written for a language the workspace adds (0.116.0) | should | S | done | 892 |
 | `921` | A rollback in a workspace restores every language's name (0.116.0) | must | S | done | 917 |
+| `907` | Answering one conflict settles no other (0.116.0) | must | S | done | 902 |
 
 
 ### Epic T — Types and templates
