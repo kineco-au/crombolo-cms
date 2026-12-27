@@ -184,7 +184,10 @@ describe(`content type export and import (${process.env.CROMBOLO_DB ?? 'sqlite'}
       'umb-generated-resource',
     ) as string
     const other = (
-      await h.post(`${V1}/document-type`, contentType({ alias: 'other', name: 'Other' }))
+      await h.post(
+        `${V1}/document-type`,
+        contentType({ alias: 'other', name: 'Other', properties: [], containers: [] }),
+      )
     ).headers.get('umb-generated-resource') as string
     const xml = await (await h.call(`${V1}/document-type/${key}/export`)).text()
 
