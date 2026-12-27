@@ -1,6 +1,7 @@
 /**
- * Story 909: a value typed in a workspace for a field Main has removed since is asked about at
- * its publish, whatever else the workspace did in between, and comes back with the field.
+ * Stories 909 and 922: a value typed in a workspace for a field Main has removed since is asked about at
+ * its publish, whatever else the workspace did in between, and comes back with the field. One Main
+ * moved, or the workspace made again, is the field it was, or asked about the same.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { dialectUnderTest } from './support/db.ts'
@@ -24,6 +25,7 @@ const MEDIA: TypeKind = {
 const REMOVED = 'value-on-removed-property'
 const TYPED = 'Typed in the workspace'
 const DANISH = 'da-DK'
+const NUMERIC = '2e6d3631-066e-44b8-aec4-96f09099b2b5'
 
 let s: OperationsSite
 let english: string
@@ -121,6 +123,40 @@ async function composed(takes: 'the composition off' | 'the field from it'): Pro
     restore: async () => void (await s.ok('PUT', `/document-type/${key}`, whole)),
   }
 }
+/** Main moves `extra` between the type and its composition: another field of that name. */
+async function moved(of: TypeKind, item: Setting['item'], to: 'composition' | 'type') {
+  const lent = [property('lent', 'Lent')]
+  const extra = [property('extra', 'Extra')]
+  const up = to === 'type'
+  const lends = await makeType(s, of, undefined, { properties: up ? [...lent, ...extra] : lent })
+  const type = await makeType(s, of, undefined, {
+    properties: up ? FIELDS().slice(0, 1) : FIELDS(),
+    compositions: [{ [of.ref]: { id: lends }, compositionType: 'Composition' }],
+  })
+  const [from, into] = up ? [lends, type] : [type, lends]
+  const [had, gets] = [await typeAt(of, from), await typeAt(of, into)]
+  const move = async (workspace?: string) => {
+    await s.ok('PUT', `/${of.path}/${from}`, without(had, 'extra'), workspace)
+    const properties = [...gets.properties, { ...property('extra', 'Extra'), sortOrder: 5 }]
+    await s.ok('PUT', `/${of.path}/${into}`, { ...gets, properties }, workspace)
+  }
+  return {
+    of,
+    item,
+    type,
+    culture: null,
+    move,
+    async remove() {
+      const other = await s.opened()
+      await move(other)
+      await s.publish(other)
+    },
+    async restore() {
+      await s.ok('PUT', `/${of.path}/${into}`, gets)
+      await s.ok('PUT', `/${of.path}/${from}`, had)
+    },
+  }
+}
 const SETTINGS: Record<string, () => Promise<Setting>> = {
   'a page': () => setting(PAGE, 'document'),
   'a media item': () => setting(MEDIA, 'media'),
@@ -137,6 +173,10 @@ const SETTINGS: Record<string, () => Promise<Setting>> = {
     ),
   'a page, its composition taken off': () => composed('the composition off'),
   'a page, the field taken from its composition': () => composed('the field from it'),
+  'a page, the field moved to its composition': () => moved(PAGE, 'document', 'composition'),
+  'a page, the field moved from its composition': () => moved(PAGE, 'document', 'type'),
+  'a media item, the field moved to its composition': () => moved(MEDIA, 'media', 'composition'),
+  'a Library item, the field moved from its composition': () => moved(ELEMENT, 'element', 'type'),
 }
 
 const body = (at: Setting, extra: string) => {
@@ -162,14 +202,23 @@ const extraOf = async (at: Setting, key: string, workspace?: string) =>
     (v) => v.alias === 'extra' && v.culture === at.culture,
   )?.value
 /** An item with a value typed for `extra` in the workspace: Main's, or one made there. */
-async function typed(at: Setting, workspace: string, made: boolean): Promise<string> {
-  if (made) return s.keyOf(await s.ok('POST', `/${at.item}`, body(at, TYPED), workspace))
+async function begun(
+  at: Setting,
+  workspace: string,
+  made: boolean,
+): Promise<() => Promise<string>> {
+  if (made)
+    return async () => s.keyOf(await s.ok('POST', `/${at.item}`, body(at, TYPED), workspace))
   const key = s.keyOf(await s.ok('POST', `/${at.item}`, body(at, 'As in Main')))
-  const now = await s.read<object>(`/${at.item}/${key}`, workspace)
-  const { values, variants } = body(at, TYPED)
-  await s.ok('PUT', `/${at.item}/${key}`, { ...now, values, variants }, workspace)
-  return key
+  return async () => {
+    const now = await s.read<object>(`/${at.item}/${key}`, workspace)
+    const { values, variants } = body(at, TYPED)
+    await s.ok('PUT', `/${at.item}/${key}`, { ...now, values, variants }, workspace)
+    return key
+  }
 }
+const typed = async (at: Setting, workspace: string, made: boolean) =>
+  (await begun(at, workspace, made))()
 
 const defined = (workspace: string) => makeData(s, workspace)
 const described = async (workspace: string, at: Setting) => {
@@ -182,6 +231,8 @@ const ORDERS: Record<
   {
     before?(workspace: string, at: Setting): Promise<unknown>
     after?(workspace: string): Promise<unknown>
+    /** It is typed once the field has gone from Main, where the workspace has it still. */
+    typedLast?: boolean
   }
 > = {
   'with no definition saved': {},
@@ -189,6 +240,7 @@ const ORDERS: Record<
   'its type changed before': { before: described },
   'its type changed before, and one saved after': { before: described, after: defined },
   'with one saved after': { after: defined },
+  'typed after, where the workspace has the field still': { before: described, typedLast: true },
   'with one saved before and after': { before: defined, after: defined },
   'updated from Main after': {
     after: (here) => s.ok('POST', `${WORKSPACES}/${here}/update`, {}),
@@ -222,6 +274,7 @@ const EITHER = [
   'with one saved after',
   'its type changed before',
   'its type changed before, and one saved after',
+  'typed after, where the workspace has the field still',
 ]
 const settling = new Map<string, string>()
 
@@ -239,15 +292,17 @@ async function askedAndKept(at: Setting, here: string, key: string): Promise<voi
 describe(`a value for a field Main removed (${dialectUnderTest})`, () => {
   for (const [what, from] of Object.entries(SETTINGS))
     for (const made of [false, true])
-      for (const [order, { before, after }] of Object.entries(ORDERS)) {
+      for (const [order, { before, after, typedLast }] of Object.entries(ORDERS)) {
         // Each order is tried on a page; the rest on the two that differ.
         if (what !== 'a page' && !EITHER.includes(order)) continue
         test(`${what} ${made ? 'made' : 'changed'} there, ${order}`, async () => {
           const at = await from()
           const here = await s.opened()
           await before?.(here, at)
-          const key = await typed(at, here, made)
+          const type = await begun(at, here, made)
+          const early = typedLast ? undefined : await type()
           await at.remove()
+          const key = early ?? (await type())
           await after?.(here)
           await askedAndKept(at, here, key)
         })
@@ -351,4 +406,163 @@ describe(`a value for a field Main has not removed is not asked about (${dialect
     await at.restore()
     expect(await extraOf(at, key)).toBe('As in Main')
   })
+})
+
+describe(`a field of that name made again (${dialectUnderTest})`, () => {
+  /** Main removes `extra`, and the workspace adds one of its name, of its own making. */
+  const madeAgain = async (at: Setting, here: string, dataType?: string) => {
+    await at.remove()
+    const own = await typeAt(at.of, at.type, here)
+    const again = { ...property('extra', 'Extra', dataType), sortOrder: 1 }
+    const varies = { ...again, variesByCulture: at.culture !== null }
+    const properties = [...own.properties, varies]
+    await s.ok('PUT', `/${at.of.path}/${at.type}`, { ...own, properties }, here)
+  }
+  const KINDS = ['a page', 'a media item', 'a Library item', 'a page in one language']
+  for (const [what, from] of Object.entries(SETTINGS).filter(([name]) => KINDS.includes(name)))
+    for (const made of [false, true]) {
+      const which = `${what} ${made ? 'made' : 'changed'} there`
+      test(`${which}, of the same data type: the value is in it`, async () => {
+        const at = await from()
+        const here = await s.opened()
+        const key = await typed(at, here, made)
+        await madeAgain(at, here)
+        expect(await extraOf(at, key, here)).toBe(TYPED)
+        expect(await accepting(here)).toMatch(/^200 /)
+        expect(await extraOf(at, key)).toBe(TYPED)
+      })
+      for (const filled of [false, true])
+        test(`${which}, of another, ${filled ? 'filled' : 'empty'}: it is asked about, and kept`, async () => {
+          const at = await from()
+          const here = await s.opened()
+          const key = await typed(at, here, made)
+          await madeAgain(at, here, NUMERIC)
+          if (filled) {
+            const now = await s.read<{ values: Value[] }>(`/${at.item}/${key}`, here)
+            const seven = { alias: 'extra', culture: at.culture, segment: null, value: 7 }
+            const values = [...now.values.filter((v) => v.alias !== 'extra'), seven]
+            await s.ok('PUT', `/${at.item}/${key}`, { ...now, values }, here)
+          }
+          const diff = await s.read(`${WORKSPACES}/${here}/changes/diff?page=${key}`)
+          expect(JSON.stringify(diff)).toContain(TYPED)
+          expect(await accepting(here)).toMatch(/^409 .*extra was removed from its type/s)
+          expect(await accepting(here, REMOVED)).toMatch(/^200 /)
+          expect(await extraOf(at, key)).toBe(filled ? 7 : undefined)
+          if (filled) return
+          await at.restore()
+          expect(await extraOf(at, key)).toBe(TYPED)
+        })
+    }
+
+  test('what Main had in it, where the workspace changed something else', async () => {
+    const at = await setting(PAGE, 'document')
+    const here = await s.opened()
+    const key = s.keyOf(await s.ok('POST', '/document', body(at, 'As in Main')))
+    const now = await s.read<{ values: Value[] }>(`/document/${key}`, here)
+    const values = now.values.map((v) => (v.alias === 'words' ? { ...v, value: 'New' } : v))
+    await s.ok('PUT', `/document/${key}`, { ...now, values }, here)
+    await madeAgain(at, here)
+    expect(await accepting(here)).toMatch(/^200 /)
+    expect(await extraOf(at, key)).toBe('As in Main')
+  })
+})
+
+describe(`a field moved (${dialectUnderTest})`, () => {
+  for (const to of ['composition', 'type'] as const) {
+    test(`Main’s own value stays with the field it was in, moved to the ${to}`, async () => {
+      const at = await moved(PAGE, 'document', to)
+      const key = s.keyOf(await s.ok('POST', '/document', body(at, 'As in Main')))
+      await at.remove()
+      expect(await extraOf(at, key)).toBeUndefined()
+      await at.restore()
+      expect(await extraOf(at, key)).toBe('As in Main')
+    })
+    test(`one typed after, in the field where it is now, is published there, on the ${to}`, async () => {
+      const at = await moved(PAGE, 'document', to)
+      const here = await s.opened()
+      const type = await begun(at, here, false)
+      await at.remove()
+      const key = await type()
+      expect(await accepting(here)).toMatch(/^200 /)
+      expect(await extraOf(at, key)).toBe(TYPED)
+    })
+    test(`a workspace moves it to the ${to} itself: its value stays as Main’s does, unasked`, async () => {
+      const at = await moved(PAGE, 'document', to)
+      const here = await s.opened()
+      const key = await typed(at, here, false)
+      await at.move(here)
+      expect(await accepting(here)).toMatch(/^200 /)
+      expect(await extraOf(at, key)).toBeUndefined()
+      await at.restore()
+      expect(await extraOf(at, key)).toBe(TYPED)
+    })
+  }
+
+  test('a value nobody typed there does not follow either, and is not asked about', async () => {
+    const at = await moved(PAGE, 'document', 'composition')
+    const here = await s.opened()
+    await described(here, at)
+    const key = s.keyOf(await s.ok('POST', '/document', body(at, 'As in Main')))
+    const now = await s.read<{ values: Value[] }>(`/document/${key}`, here)
+    const values = now.values.map((v) => (v.alias === 'words' ? { ...v, value: 'New' } : v))
+    await s.ok('PUT', `/document/${key}`, { ...now, values }, here)
+    await at.remove()
+    expect(await accepting(here)).toMatch(/^200 /)
+    expect(await extraOf(at, key)).toBeUndefined()
+    await at.restore()
+    expect(await extraOf(at, key)).toBe('As in Main')
+  })
+})
+
+describe(`what a publish says and leaves (${dialectUnderTest})`, () => {
+  for (const how of ['removed', 'moved'])
+    test(`two published together: one ${how} the field, the other typed in it`, async () => {
+      const moves = how === 'moved' ? await moved(PAGE, 'document', 'composition') : undefined
+      const at = moves ?? (await setting(PAGE, 'document'))
+      const [first, here] = [await s.opened(), await s.opened()]
+      const key = await typed(at, here, false)
+      const own = await typeAt(PAGE, at.type, first)
+      if (moves) await moves.move(first)
+      else await s.ok('PUT', `/document-type/${at.type}`, without(own, 'extra'), first)
+      const together = (accept: string[]) =>
+        s.send('POST', `${WORKSPACES}/publish`, { workspaces: [first, here], accept })
+      const asked = await together(['property-retired'])
+      expect(`${asked.status} ${await asked.text()}`).toMatch(/^409 .*extra was removed/s)
+      const done = await together(['property-retired', REMOVED])
+      expect(`${done.status} ${await done.text()}`).toMatch(/^200 /)
+      await at.restore()
+      expect(await extraOf(at, key)).toBe(TYPED)
+    })
+
+  test('a field Main added and filled since keeps its value', async () => {
+    const at = await setting(PAGE, 'document')
+    const here = await s.opened()
+    await described(here, at)
+    const key = await typed(at, here, false)
+    const main = await typeAt(PAGE, at.type)
+    const added = { ...property('added', 'Added'), sortOrder: 2 }
+    await s.ok('PUT', `/document-type/${at.type}`, {
+      ...main,
+      properties: [...main.properties, added],
+    })
+    const page = await s.read<{ values: Value[] }>(`/document/${key}`)
+    const more = { alias: 'added', culture: null, segment: null, value: 'Filled' }
+    await s.ok('PUT', `/document/${key}`, { ...page, values: [...page.values, more] })
+    expect(await accepting(here)).toMatch(/^200 /)
+    const { values } = await s.read<{ values: Value[] }>(`/document/${key}`)
+    expect(values.find((v) => v.alias === 'added')?.value).toBe('Filled')
+    expect(await extraOf(at, key)).toBe(TYPED)
+  })
+
+  for (const [what, from] of Object.entries(SETTINGS).slice(0, 3))
+    test(`Changes names the fields of ${what}`, async () => {
+      const at = await from()
+      const here = await s.opened()
+      const key = await typed(at, here, true)
+      const { cards } = await s.read<{ cards: Array<{ field: string }> }>(
+        `${WORKSPACES}/${here}/changes/diff?page=${key}`,
+      )
+      expect(cards.map((c) => c.field)).toContain('Extra')
+      expect(cards.map((c) => c.field)).toContain('Words')
+    })
 })
