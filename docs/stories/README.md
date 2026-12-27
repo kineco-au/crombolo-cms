@@ -342,6 +342,7 @@ locked where the code is locked. The stories record decisions to settle before e
 |---|---|---|---|---|---|
 | `506` | A type imported with several templates keeps one | should | S | abandoned | superseded by 498, 508 |
 | `512` | A big site's content checked by the compiler | could | M | backlog | 504, 373 |
+| `932` | A type file is imported from the back office | should | M | ready | 923 |
 
 ### Epic U — The Components tab
 
