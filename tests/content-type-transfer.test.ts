@@ -224,6 +224,110 @@ describe(`content type export and import (${process.env.CROMBOLO_DB ?? 'sqlite'}
     ).toBe(404)
   })
 
+  describe('naming a type the site does not have (story 923)', () => {
+    /** An export as another site's: its own alias and key, naming these. */
+    async function fromElsewhere(h: Harness, change: (xml: string) => string) {
+      const key = (await h.post(`${V1}/document-type`, contentType())).headers.get(
+        'umb-generated-resource',
+      ) as string
+      const xml = (await (await h.call(`${V1}/document-type/${key}/export`)).text())
+        .replace('<Alias>article</Alias>', '<Alias>story</Alias>')
+        .replace(`<Key>${key}</Key>`, `<Key>${crypto.randomUUID()}</Key>`)
+      return { key, xml: change(xml) }
+    }
+    const bring = async (h: Harness, xml: string) =>
+      h.post(`${V1}/document-type/import`, { file: { id: await upload(h, xml) } })
+    const composed = (...aliases: string[]) =>
+      `<Compositions>${aliases.map((a) => `<Composition>${a}</Composition>`).join('')}</Compositions>`
+    const none = (xml: string) => xml.replace(/<Compositions>\s*<\/Compositions>/g, '')
+    // Umbraco writes them inside Info; this site's earlier exports, beside it.
+    const places = {
+      'as Umbraco writes it': (xml: string, ...aliases: string[]) =>
+        none(xml).replace('</Info>', `${composed(...aliases)}</Info>`),
+      'as an earlier export here': (xml: string, ...aliases: string[]) =>
+        none(xml).replace('</Info>', `</Info>${composed(...aliases)}`),
+    }
+
+    for (const [place, naming] of Object.entries(places))
+      test(`a composition, ${place}, is refused by name, and taken once it is here`, async () => {
+        const h = await harness()
+        const { xml } = await fromElsewhere(h, (one) => naming(one, 'byline', 'menu', 'credits'))
+        const refused = await bring(h, xml)
+        const said = await refused.text()
+        expect(refused.status, said).toBe(400)
+        for (const alias of ['byline', 'credits']) expect(said).toContain(alias)
+        expect(said).not.toContain('menu')
+        for (const alias of ['byline', 'credits'])
+          expect(
+            (
+              await h.post(
+                `${V1}/document-type`,
+                contentType({ alias, name: alias, properties: [], containers: [] }),
+              )
+            ).status,
+          ).toBe(201)
+        const taken = await bring(h, xml)
+        expect(taken.status, await taken.clone().text()).toBe(201)
+        const { compositions } = await h.json<{ compositions: unknown[] }>(
+          `${V1}/document-type/${taken.headers.get('umb-generated-resource')}`,
+        )
+        expect(compositions).toHaveLength(3)
+      })
+
+    test('the type it inherits from is refused by name too', async () => {
+      const h = await harness()
+      const { xml } = await fromElsewhere(h, (one) =>
+        one.replace('</Info>', '<Master>basePage</Master></Info>'),
+      )
+      const refused = await bring(h, xml)
+      expect(refused.status).toBe(400)
+      expect(await refused.text()).toContain('basePage')
+    })
+
+    test('an import over a type already here leaves it as it was', async () => {
+      const h = await harness()
+      const key = (await h.post(`${V1}/document-type`, contentType())).headers.get(
+        'umb-generated-resource',
+      ) as string
+      const xml = (await (await h.call(`${V1}/document-type/${key}/export`)).text()).replace(
+        '<Name>Article</Name>',
+        '<Name>Changed</Name>',
+      )
+      const refused = await h.call(`${V1}/document-type/${key}/import`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          file: { id: await upload(h, places['as Umbraco writes it'](xml, 'byline')) },
+        }),
+      })
+      expect(refused.status).toBe(400)
+      expect((await h.json<{ name: string }>(`${V1}/document-type/${key}`)).name).toBe('Article')
+    })
+
+    test('a type allowed beneath it is left out, as Umbraco leaves it, and said', async () => {
+      const h = await harness()
+      const { xml } = await fromElsewhere(h, (one) =>
+        one.replace(
+          /<Structure>\s*<\/Structure>/,
+          '<Structure><DocumentType>gallery</DocumentType></Structure>',
+        ),
+      )
+      const taken = await bring(h, xml)
+      expect(taken.status, await taken.clone().text()).toBe(201)
+      expect(decodeURIComponent(taken.headers.get('umb-notifications') ?? '')).toContain('gallery')
+    })
+
+    test('its compositions are written where Umbraco reads them', async () => {
+      const h = await harness()
+      const { xml } = await fromElsewhere(h, (one) => places['as Umbraco writes it'](one, 'menu'))
+      const key = (await bring(h, xml)).headers.get('umb-generated-resource')
+      const written = await (await h.call(`${V1}/document-type/${key}/export`)).text()
+      const info = written.slice(written.indexOf('<Info>'), written.indexOf('</Info>'))
+      expect(info).toContain('<Composition>menu</Composition>')
+      expect(readContentTypeUdt(written)?.compositionAliases).toEqual(['menu'])
+    })
+  })
+
   test('refuses a media type file aimed at content types', async () => {
     const h = await harness()
     const media = `<?xml version="1.0" encoding="utf-8"?>

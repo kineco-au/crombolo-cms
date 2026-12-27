@@ -78,6 +78,14 @@ const model = (alias: string, of: string[], more = {}) => ({
   ...more,
 })
 
+interface Offering {
+  id?: string
+  isElement: boolean
+  currentCompositeIds?: string[]
+  variesByCulture?: boolean
+  isForm?: boolean
+}
+
 async function site(files: Record<string, string> = FILES) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'composed-types-'))
@@ -149,7 +157,7 @@ async function site(files: Record<string, string> = FILES) {
   }
   const type = async (...args: Parameters<typeof post>) =>
     (await ok(await post(...args), 201)).headers.get('umb-generated-resource') as string
-  const offered = async (body: { id?: string; isElement: boolean }, workspace?: string) => {
+  const offered = async (body: Offering, workspace?: string) => {
     const answer = await ok(
       await call(
         'POST',
@@ -431,4 +439,79 @@ test('from the command line, here and in a workspace (story 904)', async () => {
   expect(readFileSync(fileOf('asked'), 'utf8')).not.toContain('news')
   expect(existsSync(fileOf('teaser'))).toBe(false)
   ok('types', 'check')
+})
+
+for (const place of ['Main', 'a workspace'] as const)
+  describe(`compositions a save takes, in ${place} (${dialectUnderTest}, story 923)`, () => {
+    const VARIED = {
+      ...FILES,
+      'components/content-types/intro.type.ts': `import { composition, textstring } from '@crombolo/crombolo/schema'
+
+export const intro = composition({
+  name: 'intro',
+  variesByCulture: true,
+  properties: { opening: { type: textstring, name: 'Opening words', variesByCulture: true } },
+})
+`,
+    }
+    const inPlace = async (s: Awaited<ReturnType<typeof site>>) =>
+      place === 'Main' ? undefined : s.opened('Cards')
+
+    test('one with a field that varies by language is for a type that does', async () => {
+      const s = await site(VARIED)
+      const at = await inPlace(s)
+      const names = async (more: Omit<Offering, 'isElement'>) =>
+        (await s.offered({ isElement: false, ...more }, at)).map((one) => one.name)
+      expect(await names({ variesByCulture: false })).not.toContain('intro')
+      expect(await names({ variesByCulture: false })).toContain('byline')
+      expect(await names({ variesByCulture: true })).toContain('intro')
+      // Nothing said, as Umbraco's own back office asks: a saved type is as it was saved.
+      const [plain, varied] = [
+        await s.type('plain', [], {}, at),
+        await s.type('varied', [], { variesByCulture: true }, at),
+      ]
+      expect(await names({ id: plain })).not.toContain('intro')
+      expect(await names({ id: varied })).toContain('intro')
+      // Changed since, and not saved yet.
+      expect(await names({ id: plain, variesByCulture: true })).toContain('intro')
+      expect(await names({ id: varied, variesByCulture: false })).not.toContain('intro')
+      // Already chosen, it stays, to be taken off.
+      const intro = await s.keyOf('intro', at)
+      expect(await names({ id: plain, currentCompositeIds: [intro] })).toContain('intro')
+
+      const refused = await s.compose(plain, [intro], at)
+      const said = await refused.text()
+      expect(refused.status, said).toBe(400)
+      expect(said).toContain('Opening words')
+      await s.ok(await s.compose(varied, [intro], at))
+      expect(await s.composedOf(varied, at)).toEqual(['intro'])
+    })
+
+    test("a form's type not saved yet is offered compositions alone", async () => {
+      const s = await site(VARIED)
+      const at = await inPlace(s)
+      const list = await s.offered({ isElement: false, isForm: true, variesByCulture: false }, at)
+      expect(list.map((one) => one.name).sort()).toEqual(['Caching', 'Search & sharing', 'byline'])
+    })
+  })
+
+test(`a media type is offered what its save takes (${dialectUnderTest}, story 923)`, async () => {
+  const s = await site({
+    ...FILES,
+    'components/media-types/captioned.type.ts': `import { mediaType, textstring } from '@crombolo/crombolo/schema'
+
+export const captioned = mediaType({
+  name: 'captioned',
+  variesByCulture: true,
+  properties: { caption: { type: textstring, name: 'Caption', variesByCulture: true } },
+})
+`,
+  })
+  const names = async (more: object) => {
+    const body = { id: null, currentPropertyAliases: [], currentCompositeIds: [], ...more }
+    const answer = await s.call('POST', '/media-type/available-compositions', body)
+    return ((await (await s.ok(answer)).json()) as Array<{ name: string }>).map((one) => one.name)
+  }
+  expect(await names({ variesByCulture: false })).not.toContain('captioned')
+  expect(await names({ variesByCulture: true })).toContain('captioned')
 })

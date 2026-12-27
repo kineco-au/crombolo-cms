@@ -99,4 +99,18 @@ describe('deliberate differences from the contract', () => {
     )
     expect(media).toEqual(pages as string[])
   })
+
+  test('the compositions offered may be asked for more exactly, or as Umbraco asks (story 923)', () => {
+    for (const [name, more] of [
+      ['DocumentTypeCompositionRequestModel', ['isForm', 'variesByCulture']],
+      ['MediaTypeCompositionRequestModel', ['variesByCulture']],
+    ] as const) {
+      const { properties, required } = loadSpec().components.schemas[name] as {
+        properties: Record<string, unknown>
+        required: string[]
+      }
+      expect(Object.keys(properties)).toEqual(expect.arrayContaining([...more]))
+      for (const field of more) expect(required).not.toContain(field)
+    }
+  })
 })
