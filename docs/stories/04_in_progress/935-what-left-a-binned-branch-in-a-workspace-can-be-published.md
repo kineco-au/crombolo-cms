@@ -27,7 +27,7 @@ Found while building 930, 2026-12-26.
 
 ## Implementation
 
-`tests/workspace-out-of-a-binned-branch.test.ts` failed 17 of 22 before the change. Two of the failures were a restore made in a workspace, which is refused as it always was (*Not in a workspace*):
+`tests/workspace-out-of-a-binned-branch.test.ts` failed 17 of 23 before the change. Three of the failures were a restore made in a workspace, which is refused as it always was (*Not in a workspace*):
 the recycle bin is Main's, and a workspace takes an item out by moving it. Those tests are gone.
 
 1. **Out of a branch.** A move records where the item stood (`base_parent_id`). For one in the bin at any depth that is now the bin itself, as it was for one in it alone, so the publish knows it is

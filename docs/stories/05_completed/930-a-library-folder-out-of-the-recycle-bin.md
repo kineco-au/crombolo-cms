@@ -49,4 +49,4 @@ A Library item deleted for good in Main comes back from an undo live, with its n
 
 - `recycle-bin empty` deletes pages and media only.
 - Media deleted by hand in Main is not recorded as a change.
-- An item in a binned folder that a workspace moves out can't be published (*is no longer in Main*), as a page below a binned page can't.
+- An item in a binned folder that a workspace moves out can't be published (*is no longer in Main*), as a page below a binned page can't. Story 935 puts that right.
