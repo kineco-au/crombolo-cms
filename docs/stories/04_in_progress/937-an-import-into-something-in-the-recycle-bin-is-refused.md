@@ -17,8 +17,23 @@ Found while testing 930, 2026-12-27.
 
 ## Acceptance criteria
 
-- [ ] The check names it as something that stops the import, for pages, media and the Library, by key and by path, also where the place is inside something in the recycle bin.
-- [ ] The same answer from `site apply` and `site import`, here and with `--profile`, into Main and into a workspace, from `start --bundle`, from the back office, and for an extension being installed. No answer to a finding gets round it.
-- [ ] It names the place only to someone who may open it.
-- [ ] A Library folder can't be made in one that is in the recycle bin, by an import, the API or an undo, and each says so.
-- [ ] The docs say so, with tests on SQLite and Postgres and release notes.
+- [x] The check names it as something that stops the import, for pages, media and the Library, by key and by path, also where the place is inside something in the recycle bin.
+- [x] The same answer from `site apply` and `site import`, here and with `--profile`, into Main and into a workspace, from `start --bundle`, from the back office, and for an extension being installed. No answer to a finding gets round it.
+- [x] It names the place only to someone who may open it.
+- [x] A Library folder can't be made in one that is in the recycle bin, by an import, the API or an undo, and each says so.
+- [x] The docs say so, with tests on SQLite and Postgres and release notes.
+
+## Implementation
+
+`tests/import-into-the-bin.test.ts` and `tests/import-into-the-bin-cli.test.ts` failed 16 of 18 before the change.
+
+1. **The check** (`packages/transfer/src/check.ts`) adds `place-in-bin`, blocking, where `under` or an extension's root is in the recycle bin, read again as it runs. It is the bundle's finding, so no
+   answer to an item reaches it.
+2. **Before staging.** Staging doesn't wait for the check, so `installBundleContent`, its check and `start --bundle` refuse it before they stage anything; the first also before it backs up.
+3. **By path.** `inBinAt` (`packages/data/src/node-ref.ts`) finds what a path named before it, or something above it, was deleted. Only for a path that names nothing now.
+4. **Its name.** The finding is listed in Settings, Changes for everyone, so it holds no name. `mayOpen`, given by the command line, the remote API and the back office for whoever asks, adds it to their answer. An
+   extension's install and a whole-site push name nothing.
+5. **A folder in the bin.** `FolderRepository.create` throws `InvalidParentError`, as an item's does, so no caller can miss it. The API answers 400. An undo already refused it by name, before writing
+   (`folderStands`), and a publish that files items in folders reads each one first.
+
+`media import --under` refused a folder in the recycle bin already. No migration.

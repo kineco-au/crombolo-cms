@@ -182,8 +182,10 @@ describe(`an import into something in the recycle bin (${dialectUnderTest}, stor
     const { dir, key } = await packageOf('document')
     expect((await install({ bundle: dir, under: path })).runId).toBeDefined()
     expect((await nodes.byKey(key))?.parentId).toBe((await nodes.byKey(live))?.id as number)
-    await make('document', 'Shelf', top)
-    await expect(check({ bundle: dir, under: path })).rejects.toThrow('more than one')
+    // Library folders may share a name.
+    const library = await places('element', false)
+    for (let i = 0; i < 2; i++) await make('element', 'Shelf', library.top)
+    await expect(check({ bundle: dir, under: library.path })).rejects.toThrow('more than one')
   })
 
   test('it is named only to someone who may open it', async () => {
