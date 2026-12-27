@@ -207,8 +207,11 @@ export class PropertyOnAnotherType extends Error {
 }
 
 /** The alias a removed property had, before another of its type took the name (`heldAlias`). */
-export const propertyAliasOf = (alias: unknown): string => String(alias).replace(/-\d+$/, '')
-const heldAlias = (alias: string, id: number): string => `${propertyAliasOf(alias)}-${id}`
+export const propertyAliasOf = (row: { id: unknown; alias: unknown }): string => {
+  const [alias, own] = [String(row.alias), `-${row.id}`]
+  return alias.endsWith(own) ? alias.slice(0, -own.length) : alias
+}
+const heldAlias = (alias: string, id: number): string => `${propertyAliasOf({ id, alias })}-${id}`
 
 /** Whether items are made of a type, or of one composed of it. */
 const usedType = (eb: ExpressionBuilder<{ ct: CoreTables['content_type'] } & CoreTables, 'ct'>) =>
@@ -567,12 +570,12 @@ export class ContentTypeRepository {
     const removed = await tx.q
       .selectFrom('property_type as p')
       .innerJoin('data_type as d', 'd.node_id', 'p.data_type_id')
-      .select(['p.alias', 'p.unique_id', 'd.db_type'])
+      .select(['p.id', 'p.alias', 'p.unique_id', 'd.db_type'])
       .where('p.content_type_id', '=', shared.id)
       .where('p.retired_at', 'is not', null)
       .execute()
-    for (const { alias, unique_id, db_type } of removed) {
-      const added = aggregate.properties.find((p) => p.alias === propertyAliasOf(alias))
+    for (const { id, alias, unique_id, db_type } of removed) {
+      const added = aggregate.properties.find((p) => p.alias === propertyAliasOf({ id, alias }))
       if (!added) continue
       const stored = await tx.q
         .selectFrom('property_type as p')
@@ -1498,13 +1501,13 @@ export class ContentTypeRepository {
     if (!node) return []
     const rows = await this.#db.q
       .selectFrom('property_type')
-      .select(['unique_id', 'alias', 'retired_at'])
+      .select(['id', 'unique_id', 'alias', 'retired_at'])
       .where('content_type_id', '=', node.id)
       .where('retired_at', 'is not', null)
       .execute()
     return rows.map((row) => ({
       key: normaliseUuid(String(row.unique_id)),
-      alias: propertyAliasOf(row.alias),
+      alias: propertyAliasOf(row),
       retiredAt: DbDate.fromDb(row.retired_at) ?? new Date(0),
     }))
   }
@@ -1542,7 +1545,7 @@ export class ContentTypeRepository {
         await tx.q.deleteFrom('property_value').where('property_type_id', '=', id).execute()
         await tx.q.deleteFrom('member_property_type').where('property_type_id', '=', id).execute()
         await tx.q.deleteFrom('property_type').where('id', '=', id).execute()
-        purged.push({ type: String(row.type_alias), alias: propertyAliasOf(row.alias) })
+        purged.push({ type: String(row.type_alias), alias: propertyAliasOf(row) })
       }
       for (const type of await new ContentTypeRepository(tx).#unneededTypes(olderThan)) {
         await new ContentTypeRepository(tx, { kind: type.kind }).delete(type.key)

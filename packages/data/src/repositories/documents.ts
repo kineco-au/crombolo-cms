@@ -7690,7 +7690,7 @@ export class DocumentRepository {
       .orderBy('p.id')
     const all = (
       await (options.retired ? query : query.where('p.retired_at', 'is', null)).execute()
-    ).map((row) => (row.retired_at === null ? row : { ...row, alias: propertyAliasOf(row.alias) }))
+    ).map((row) => (row.retired_at === null ? row : { ...row, alias: propertyAliasOf(row) }))
     const live = new Set(all.filter((row) => row.retired_at === null).map((row) => row.alias))
     const rows = options.everyOne
       ? all
