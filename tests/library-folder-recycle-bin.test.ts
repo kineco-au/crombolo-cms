@@ -1,0 +1,439 @@
+/** Story 930: a Library folder comes out of the recycle bin with what is in it. */
+import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { ContentTypeRepository } from '@crombolo/data'
+import { dialectUnderTest } from './support/db.ts'
+import { V1 } from './support/harness.ts'
+import { API, closeSites, site, WORKSPACES } from './support/waiting-workspaces.ts'
+
+setDefaultTimeout(60_000)
+afterEach(closeSites)
+
+const PROMO = `import { blockType, textstring } from '@crombolo/crombolo/schema'
+
+export const promo = blockType({
+  name: 'Promo',
+  allowInLibrary: true,
+  properties: { body: { type: textstring, name: 'Body' } },
+})
+`
+const TREE_PAGE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
+
+export const branch = pageType({
+  name: 'Branch',
+  allowAtRoot: true,
+  get allowChildren() { return [branch] },
+  properties: { body: { type: textstring, name: 'Body' } },
+})
+`
+const BIN = `${V1}/recycle-bin/element`
+const FOLDER = `${V1}/element/folder`
+const PAGE = 'skip=0&take=100'
+
+interface Listed {
+  id: string
+  isFolder?: boolean
+  hasChildren: boolean
+  isTrashed: boolean
+}
+
+async function library() {
+  const s = await site({
+    files: {
+      'components/content-types/promo.type.ts': PROMO,
+      'components/content-types/branch.type.ts': TREE_PAGE,
+      'components/content-types/branch.tsx': 'export default () => <main />\n',
+    },
+  })
+  const types = new ContentTypeRepository(s.db)
+  const call = async (method: string, path: string, body?: unknown, workspace?: string) =>
+    s.ok(await s.call(s.admin, method, path, body, workspace))
+  const answers = async (method: string, path: string, body?: unknown, workspace?: string) =>
+    (await s.call(s.admin, method, path, body, workspace)).status
+  const read = async <T>(path: string, workspace?: string) =>
+    (await (await call('GET', path, undefined, workspace)).json()) as T
+  const madeBy = async (response: Response) =>
+    (await s.ok(response, 201)).headers.get('umb-generated-resource') as string
+  const folder = async (name: string, parent: string | null = null) =>
+    madeBy(await s.call(s.admin, 'POST', FOLDER, { name, parent: parent && { id: parent } }))
+  const make = async (kind: 'document' | 'element', name: string, parent: string | null = null) => {
+    const type = kind === 'document' ? 'branch' : 'promo'
+    const key = await madeBy(
+      await s.call(s.admin, 'POST', `${V1}/${kind}`, {
+        documentType: { id: (await types.byAlias(type))?.key },
+        template: null,
+        parent: parent && { id: parent },
+        values: [{ alias: 'body', culture: null, segment: null, value: name }],
+        variants: [{ culture: null, segment: null, name }],
+      }),
+    )
+    await call('PUT', `${V1}/${kind}/${key}/publish`, { publishSchedules: [{ culture: null }] })
+    return key
+  }
+  const item = (name: string, parent: string | null = null) => make('element', name, parent)
+  /** What an item says of itself: whether it is in the bin, and its state. */
+  const stands = async (key: string, kind = 'element') => {
+    const said = await read<{ isTrashed: boolean; variants: Array<{ state: string }> }>(
+      `${V1}/${kind}/${key}`,
+    )
+    return [said.isTrashed ? 'bin' : 'out', said.variants[0]?.state]
+  }
+  const listed = async (path: string) =>
+    (await read<{ total: number; items: Listed[] }>(path)).items.map((i) => i.id)
+  const inFolder = (key: string | null) =>
+    listed(
+      key
+        ? `${V1}/tree/element/children?parentId=${key}&${PAGE}`
+        : `${V1}/tree/element/root?${PAGE}`,
+    )
+  const inBin = async (key?: string) =>
+    (
+      await read<{ items: Listed[] }>(
+        key ? `${BIN}/children?parentId=${key}&${PAGE}` : `${BIN}/root?${PAGE}`,
+      )
+    ).items
+  const binnedKeys = async (key?: string) => (await inBin(key)).map((i) => i.id).sort()
+  const binFolder = (key: string) => call('PUT', `${FOLDER}/${key}/move-to-recycle-bin`, {})
+  const binItem = (key: string) => call('PUT', `${V1}/element/${key}/move-to-recycle-bin`, {})
+  const restoreFolder = (key: string, body: object = {}) =>
+    call('PUT', `${BIN}/folder/${key}/restore`, body)
+  const opened = async (name: string) =>
+    ((await (await s.ok(await s.call(s.admin, 'POST', WORKSPACES, { name }), 201)).json()) as {
+      key: string
+    }).key
+  const changes = async () =>
+    (await read<{ items: Array<{ id: string; name: string | null }> }>(`${API}/changes`)).items
+  const undo = (id: string | undefined, who = s.admin) =>
+    s.call(who, 'POST', `${API}/changes/${id}/revert`, {})
+
+  /** Shelf / Box / [Inner / Winter], Autumn; and Old, binned from Box before it. */
+  const stocked = async () => {
+    const shelf = await folder('Shelf')
+    const box = await folder('Box', shelf)
+    const inner = await folder('Inner', box)
+    const winter = await item('Winter', inner)
+    const autumn = await item('Autumn', box)
+    const old = await item('Old', box)
+    await binItem(old)
+    return { shelf, box, inner, winter, autumn, old }
+  }
+  return {
+    ...s,
+    asked: s.call,
+    call,
+    answers,
+    read,
+    folder,
+    make,
+    item,
+    stands,
+    inFolder,
+    inBin,
+    binnedKeys,
+    binFolder,
+    binItem,
+    restoreFolder,
+    opened,
+    changes,
+    undo,
+    stocked,
+  }
+}
+
+describe(`a Library folder and the recycle bin (${dialectUnderTest}, story 930)`, () => {
+  test('the bin shows it, with what is in it and where it was', async () => {
+    const s = await library()
+    const { shelf, box, inner, winter, autumn, old } = await s.stocked()
+    await s.binFolder(box)
+    expect(await s.binnedKeys()).toEqual([box, old].sort())
+    const [shown] = (await s.inBin()).filter((i) => i.id === box)
+    expect(shown).toMatchObject({ isFolder: true, hasChildren: true, isTrashed: true })
+    expect(await s.binnedKeys(box)).toEqual([inner, autumn].sort())
+    expect(await s.binnedKeys(inner)).toEqual([winter])
+    expect(await s.read<unknown>(`${BIN}/folder/${box}/original-parent`)).toEqual({ id: shelf })
+    const beside = await s.read<{ items: Listed[] }>(
+      `${BIN}/siblings?target=${old}&before=10&after=10`,
+    )
+    expect(beside.items.map((i) => i.id).sort()).toEqual([box, old].sort())
+  })
+
+  for (const [how, body] of [
+    ['restored', undefined],
+    ['restored to a place given', 'target'],
+    ['moved out', 'move'],
+  ] as const)
+    test(`${how}: all in it is out of the bin, unpublished and in its place`, async () => {
+      const s = await library()
+      const { shelf, box, inner, winter, autumn, old } = await s.stocked()
+      await s.binFolder(box)
+      const other = await s.folder('Other')
+      if (body === 'move') await s.call('PUT', `${FOLDER}/${box}/move`, { target: { id: other } })
+      else await s.restoreFolder(box, body === 'target' ? { target: { id: other } } : {})
+      expect(await s.inFolder(body === undefined ? shelf : other)).toEqual([box])
+      expect(await s.inFolder(box)).toEqual([inner, autumn])
+      expect(await s.inFolder(inner)).toEqual([winter])
+      for (const key of [winter, autumn]) expect(await s.stands(key)).toEqual(['out', 'Draft'])
+      expect(await s.binnedKeys()).toEqual([old])
+      expect(await s.stands(old)).toEqual(['bin', 'Trashed'])
+      await s.call('PUT', `${V1}/element/${winter}/publish`, {
+        publishSchedules: [{ culture: null }],
+      })
+      expect(await s.stands(winter)).toEqual(['out', 'Published'])
+      expect(await s.stands(autumn)).toEqual(['out', 'Draft'])
+    })
+
+  test('with its own folder gone it goes to the top level, and in the bin it asks for a place', async () => {
+    const s = await library()
+    const { shelf, box, winter } = await s.stocked()
+    await s.binFolder(box)
+    await s.binFolder(shelf)
+    expect(await s.answers('PUT', `${BIN}/folder/${box}/restore`, {})).toBe(400)
+    expect(await s.answers('PUT', `${FOLDER}/${box}/move`, { target: { id: shelf } })).toBe(400)
+    await s.call('DELETE', `${BIN}/folder/${shelf}`)
+    await s.restoreFolder(box)
+    expect(await s.inFolder(null)).toEqual([box])
+    expect(await s.stands(winter)).toEqual(['out', 'Draft'])
+  })
+
+  test('an item or folder in it restored alone goes as a page below a binned page does', async () => {
+    const s = await library()
+    const { box, inner, winter, autumn } = await s.stocked()
+    const top = await s.make('document', 'Top')
+    const below = await s.make('document', 'Below', top)
+    await s.binFolder(box)
+    await s.call('PUT', `${V1}/document/${top}/move-to-recycle-bin`, {})
+    await s.call('PUT', `${V1}/recycle-bin/document/${below}/restore`, {})
+    expect(await s.stands(below, 'document')).toEqual(['out', 'Draft'])
+    const pages = await s.read<{ items: Listed[] }>(`${V1}/tree/document/root?${PAGE}`)
+    expect(pages.items.map((i) => i.id)).toContain(below)
+
+    await s.call('PUT', `${BIN}/${autumn}/restore`, {})
+    await s.restoreFolder(inner)
+    expect(await s.stands(autumn)).toEqual(['out', 'Draft'])
+    const root = await s.inFolder(null)
+    expect(root).toContain(autumn)
+    expect(root).toContain(inner)
+    expect(await s.inFolder(inner)).toEqual([winter])
+    await s.restoreFolder(box)
+    expect(await s.inFolder(box)).toEqual([])
+  })
+
+  test('each address answers for its own kind, and binning twice keeps where it was', async () => {
+    const s = await library()
+    const { shelf, box, autumn } = await s.stocked()
+    expect(await s.answers('PUT', `${BIN}/folder/${box}/restore`, {})).toBe(404)
+    await s.binFolder(box)
+    await s.binFolder(box)
+    expect(await s.answers('PUT', `${BIN}/folder/${autumn}/restore`, {})).toBe(404)
+    expect(await s.answers('PUT', `${BIN}/${box}/restore`, {})).toBe(404)
+    await s.restoreFolder(box)
+    expect(await s.inFolder(shelf)).toEqual([box])
+    const kept = await s.db.q
+      .selectFrom('audit_entry')
+      .select(['action', 'entity_type'])
+      .where('entity_key', '=', box)
+      .where('action', '=', 'Restore')
+      .execute()
+    expect(kept).toEqual([{ action: 'Restore', entity_type: 'ElementFolder' }])
+  })
+
+  test('emptying the bin takes it and all in it for good', async () => {
+    const s = await library()
+    const { shelf, box, inner, winter, autumn, old } = await s.stocked()
+    await s.binFolder(box)
+    await s.call('DELETE', BIN)
+    expect(await s.inBin()).toEqual([])
+    for (const key of [winter, autumn, old])
+      expect(await s.answers('GET', `${V1}/element/${key}`)).toBe(404)
+    for (const key of [box, inner]) expect(await s.answers('GET', `${FOLDER}/${key}`)).toBe(404)
+    expect(await s.inFolder(null)).toEqual([shelf])
+  })
+
+  test('what uses an item in it is said again once it is out', async () => {
+    const s = await library()
+    const { box, winter } = await s.stocked()
+    const page = await s.make('document', winter)
+    const users = async () =>
+      (
+        await s.read<{ items: Array<{ id: string }> }>(
+          `${V1}/element/${winter}/referenced-by?${PAGE}`,
+        )
+      ).items.map((i) => i.id)
+    const below = async () =>
+      (
+        await s.read<{ items: Array<{ id: string }> }>(
+          `${FOLDER}/${box}/referenced-descendants?${PAGE}`,
+        )
+      ).items.map((i) => i.id)
+    expect([await users(), await below()]).toEqual([[page], [winter]])
+    await s.binFolder(box)
+    await s.restoreFolder(box)
+    expect([await users(), await below()]).toEqual([[page], [winter]])
+  })
+
+  test('in a workspace the bin and folders are Main’s, and its work on an item is kept', async () => {
+    const s = await library()
+    const { shelf, box, winter } = await s.stocked()
+    const top = await s.make('document', 'Top')
+    const below = await s.make('document', 'Below', top)
+    const workspace = await s.opened('Season')
+    const say = (kind: string, key: string, value: string) =>
+      s.call(
+        'PUT',
+        `${V1}/${kind}/${key}`,
+        {
+          template: null,
+          values: [{ alias: 'body', culture: null, segment: null, value }],
+          variants: [{ culture: null, segment: null, name: 'Changed' }],
+        },
+        workspace,
+      )
+    await say('element', winter, 'Snow')
+    await say('document', below, 'Snow')
+    await s.binFolder(box)
+    await s.call('PUT', `${V1}/document/${top}/move-to-recycle-bin`, {})
+    for (const [path, body] of [
+      [`${BIN}/folder/${box}/restore`, {}],
+      [`${FOLDER}/${box}/move`, { target: null }],
+    ] as const)
+      expect(await s.answers('PUT', path, body, workspace)).toBeGreaterThanOrEqual(400)
+    expect(await s.binnedKeys()).toContain(box)
+    await s.restoreFolder(box)
+    await s.call('PUT', `${V1}/recycle-bin/document/${top}/restore`, {})
+    expect(await s.inFolder(shelf)).toEqual([box])
+    const valueOf = async (kind: string, key: string, where?: string) =>
+      (await s.read<{ values: Array<{ value: unknown }> }>(`${V1}/${kind}/${key}`, where)).values[0]
+        ?.value
+    expect(await valueOf('element', winter, workspace)).toBe('Snow')
+    const { findings } = await s.read<{ findings: Array<{ id: string }> }>(
+      `${WORKSPACES}/${workspace}/publish`,
+    )
+    await s.ok(await s.merge(s.admin, workspace, { accept: findings.map((f) => f.id) }))
+    expect(await valueOf('element', winter)).toBe('Snow')
+    expect(await s.stands(winter)).toEqual(await s.stands(below, 'document'))
+  })
+
+  test('an item in it taken out in a workspace does as a page below a binned page does', async () => {
+    const s = await library()
+    const { shelf, box, winter } = await s.stocked()
+    const [top, home] = [await s.make('document', 'Top'), await s.make('document', 'Home')]
+    const below = await s.make('document', 'Below', top)
+    await s.binFolder(box)
+    await s.call('PUT', `${V1}/document/${top}/move-to-recycle-bin`, {})
+    const taken = async (kind: string, key: string, target: string) => {
+      const workspace = await s.opened(`Take ${kind}`)
+      await s.call('PUT', `${V1}/${kind}/${key}/move`, { target: { id: target } }, workspace)
+      return [(await s.merge(s.admin, workspace)).status, await s.stands(key, kind)]
+    }
+    expect(await taken('element', winter, shelf)).toEqual(await taken('document', below, home))
+    expect(await s.binnedKeys()).toContain(box)
+  })
+})
+
+describe(`a Library deletion made in Main can be undone (${dialectUnderTest}, story 930)`, () => {
+  for (const [how, method, path] of [
+    ['to the bin', 'PUT', '/move-to-recycle-bin'],
+    ['for good', 'DELETE', ''],
+  ] as const)
+    test(`an item deleted ${how}`, async () => {
+      const s = await library()
+      const { inner, winter } = await s.stocked()
+      const before = (await s.changes()).length
+      await s.call(method, `${V1}/element/${winter}${path}`, method === 'PUT' ? {} : undefined)
+      const [made, ...rest] = await s.changes()
+      expect(rest).toHaveLength(before)
+      const { pageChanges } = await s.read<{ pageChanges: unknown[] }>(`${API}/changes/${made?.id}`)
+      expect(pageChanges).toEqual([
+        expect.objectContaining({ key: winter, action: 'recycle', kind: 'element', wasLive: true }),
+      ])
+      await s.ok(await s.undo(made?.id))
+      expect(await s.stands(winter)).toEqual(['out', 'Published'])
+      expect(await s.inFolder(inner)).toEqual([winter])
+    })
+
+  test('a folder comes back where it was, with what was live in it live', async () => {
+    const s = await library()
+    const { shelf, box, inner, winter, autumn, old } = await s.stocked()
+    await s.call('PUT', `${V1}/element/${autumn}/unpublish`, { cultures: null })
+    await s.binFolder(box)
+    const [made] = await s.changes()
+    const said = await s.read<{ items: Array<{ key: string; becomes: string }> }>(
+      `${API}/changes/${made?.id}/revert`,
+    )
+    expect(said.items.map((i) => [i.key, i.becomes]).sort()).toEqual(
+      [box, inner, winter, autumn].map((key) => [key, 'back']).sort(),
+    )
+    await s.ok(await s.undo(made?.id))
+    expect(await s.inFolder(shelf)).toEqual([box])
+    expect(await s.inFolder(box)).toEqual([inner, autumn])
+    expect(await s.stands(winter)).toEqual(['out', 'Published'])
+    expect(await s.stands(autumn)).toEqual(['out', 'Draft'])
+    expect(await s.binnedKeys()).toEqual([old])
+    const [undone] = await s.changes()
+    await s.ok(await s.undo(undone?.id))
+    expect(await s.inFolder(shelf)).toEqual([])
+    expect(await s.stands(winter)).toEqual(['bin', 'Trashed'])
+  })
+
+  test('an empty folder, and one deleted for good since, come back too', async () => {
+    const s = await library()
+    const bare = await s.folder('Bare')
+    await s.binFolder(bare)
+    await s.ok(await s.undo((await s.changes())[0]?.id))
+    expect(await s.inFolder(null)).toEqual([bare])
+    const { shelf, box, inner, winter } = await s.stocked()
+    await s.binFolder(box)
+    const [made] = await s.changes()
+    await s.call('DELETE', BIN)
+    await s.ok(await s.undo(made?.id))
+    expect(await s.inFolder(shelf)).toEqual([box])
+    expect(await s.inFolder(inner)).toEqual([winter])
+    expect(await s.stands(winter)).toEqual(['out', 'Published'])
+  })
+
+  test('one restored by hand since is in the way, and an editor may undo it', async () => {
+    const s = await library()
+    const { box, winter } = await s.stocked()
+    await s.binFolder(box)
+    const [made] = await s.changes()
+    await s.restoreFolder(box)
+    expect((await s.undo(made?.id)).status).toBe(409)
+    await s.binFolder(box)
+    await s.ok(await s.undo((await s.changes())[0]?.id, s.people.editor))
+    expect((await s.stands(winter))[0]).toBe('out')
+  })
+})
+
+test(`a media folder does all this already (${dialectUnderTest}, story 930)`, async () => {
+  const s = await library()
+  const media = async (name: string, parent: string | null) =>
+    (
+      await s.ok(
+        await s.asked(s.admin, 'POST', `${V1}/media`, {
+          mediaType: { id: 'f38bd2d7-65d0-48e6-95dc-87ce06ec2d3d' },
+          parent: parent && { id: parent },
+          values: [],
+          variants: [{ culture: null, segment: null, name }],
+        }),
+        201,
+      )
+    ).headers.get('umb-generated-resource') as string
+  const [shelf, other] = [await media('Shelf', null), await media('Other', null)]
+  const box = await media('Box', shelf)
+  const inner = await media('Inner', box)
+  const old = await media('Old', box)
+  const trashed = async (key: string) =>
+    (await s.read<{ isTrashed: boolean }>(`${V1}/media/${key}`)).isTrashed
+  const children = async (key: string) =>
+    (
+      await s.read<{ items: Listed[] }>(`${V1}/tree/media/children?parentId=${key}&${PAGE}`)
+    ).items.map((i) => i.id)
+  const bin = (key: string) => s.call('PUT', `${V1}/media/${key}/move-to-recycle-bin`, {})
+  await bin(old)
+  await bin(box)
+  await s.call('PUT', `${V1}/recycle-bin/media/${box}/restore`, {})
+  expect([await children(shelf), await children(box)]).toEqual([[box], [inner]])
+  await bin(box)
+  await s.call('PUT', `${V1}/media/${box}/move`, { target: { id: other } })
+  expect([await children(other), await children(box)]).toEqual([[box], [inner]])
+  expect([await trashed(inner), await trashed(old)]).toEqual([false, true])
+})
