@@ -1,6 +1,6 @@
 # 879 — A person links their Slack account
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** M · **Release:** 0.117.0
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** M · **Release:** 0.118.0
 **Depends on:** 870, 878
 
 ## Story

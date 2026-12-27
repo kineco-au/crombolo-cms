@@ -1,6 +1,6 @@
 # 883 — A form entry raises an event
 
-**Epic:** J — Forms · **Priority:** should · **Size:** M · **Release:** 0.117.0
+**Epic:** J — Forms · **Priority:** should · **Size:** M · **Release:** 0.118.0
 **Depends on:** —
 
 ## Story

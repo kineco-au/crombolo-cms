@@ -1,6 +1,6 @@
 # 885 — Slack tells of pages, form entries and problems
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** M · **Release:** 0.117.0
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** M · **Release:** 0.118.0
 **Depends on:** 880, 883, 884
 
 ## Story
