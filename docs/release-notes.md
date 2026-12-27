@@ -6,6 +6,16 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A page out of the recycle bin is a draft in every language (919).** A page in several languages came back from the recycle bin saying
+  *Published* while visitors got a 404. Publishing one language of it then put every language that had been live back on the site, unasked.
+  It now comes back a draft in each, with the pages below it, and publishing one language publishes that one alone. The same for
+  Library items, however it was deleted and however it comes back. Undoing the delete still puts back the languages that were live. Migration 178 puts
+  right what was restored before and not published since, and takes down nothing that is live. `docs/data-model.md`, "Out of the recycle bin".
+
+  *Upgrading:* a page restored before this release and published since may be live in a language nobody meant to publish. That can't be
+  told from one published in all of them, so it is left as it is. For each page you took out of the recycle bin, `crombolo content show <page>` says
+  which languages are live, and `crombolo content unpublish <page> --culture <language>` takes one down.
+
 - **A workspace keeps every language of a field that started to vary (929).** On a page whose field had begun to vary by language, or had stopped, changing
   any other field in a workspace emptied that one in every language, and publishing took its text off the site. A required field stopped the publish
   instead. What such a field had before is now left alone. No migration. `docs/data-model.md`, "When a type changes".

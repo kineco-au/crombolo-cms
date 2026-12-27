@@ -224,6 +224,18 @@ having been there if any item of the type held a value for it by then.
 Undoing a change (`crombolo revert`) asks for the page exactly as it was, so it empties what
 was added since.
 
+## Out of the recycle bin
+
+Story 919. A page or Library item taken out of the recycle bin is a draft in every language, and so is everything below it. Publishing
+one language publishes that one alone.
+
+- `document.published` is the item's own flag, and `document_culture_variation.published` each language's. Moving an item to the bin
+  clears both, as unpublishing does, and so does taking it out (`languagesDown`): an older server beside this one leaves the languages'.
+- What was live is kept by the change that deleted it (`servedBefore`), read before the move, so undoing it publishes the same languages.
+- Migration 178 (`RestoredAsDrafts`) clears the languages of each page and Library item that is not live itself, and those a workspace took from
+  one. It changes nothing that is live. A page restored earlier and published since is live, and is left alone.
+- Media is published in no language, and comes back as it was.
+
 ## A media item's history
 
 Story 846. Media keeps its versions as a page does, each with its file, and an earlier one can be
