@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { atVersionOf } from '@crombolo/core'
 import {
   currentSchemaState,
   fileHash,
@@ -37,7 +38,7 @@ interface Staged {
   workspace: string
   conflicts: unknown[]
   files: Array<{ path: string }>
-  notes?: string[]
+  notes?: Array<{ item: string; says: string }>
 }
 interface Plan {
   files: { conflicts: unknown[] }
@@ -138,7 +139,7 @@ describe(`a checkout pushed to a workspace (${dialectUnderTest}, story 927)`, ()
     const behind = await s.push('CI', settings('1.0.0'), { [NOTICE]: type('notice', 'One') })
     expect(behind.notes ?? []).toEqual([])
     const ahead = await s.push('Next', settings('9.3.1'), { [NOTICE]: type('notice', 'Two') })
-    expect(ahead.notes).toEqual([
+    expect(ahead.notes?.map((note) => note.says)).toEqual([
       'The version in schema.ts, 9.3.1, is not taken: Main has its own, which each publish raises.',
     ])
   })
@@ -257,7 +258,7 @@ describe(`undoing a publish (${dialectUnderTest}, story 927)`, () => {
     await s.raised()
     expect(await s.version()).toBe('1.3.0')
     await s.ok(await s.call(s.admin, 'POST', `${API}/changes/${items[0]?.id}/revert`, {}))
-    expect(await s.version()).toBe('1.4.0')
+    expect(await s.version()).toBe('2.0.0')
     expect(s.main(SETTINGS)).not.toContain('hideTopLevel')
     expect(s.main(NOTICE)).toContain("'Notice'")
     expect(s.main(NOTE)).toContain('Jottings')
@@ -281,7 +282,41 @@ describe(`a server behind its database (${dialectUnderTest}, story 927)`, () => 
     const refused = await s.merge(s.admin, workspace, { accept: [] })
     const said = await refused.text()
     expect(refused.status, said).toBe(409)
-    expect(said).not.toContain('compatibility mode')
-    expect(said).not.toContain('5.0.0')
+    expect(JSON.parse(said).blockers).toEqual([
+      'This site is being updated, so nothing was changed. Try again shortly.',
+    ])
+  })
+})
+
+describe('schema.ts at another’s version (story 927)', () => {
+  const upgraded = `  upgradedFrom: {
+    version: '1.0.0',
+    hash: 'x',
+  },
+`
+  test.each([
+    ['its own version', settings('1.0.0', URLS), settings('2.0.0'), settings('2.0.0', URLS)],
+    [
+      'what it was raised from goes',
+      settings('1.0.0', upgraded),
+      settings('2.0.0'),
+      settings('2.0.0'),
+    ],
+    ['Main’s comes', settings('2.0.0'), settings('1.0.0', upgraded), settings('1.0.0', upgraded)],
+    [
+      'comments and nested versions are left',
+      `// version: 'no'\n${settings('1.0.0', "  urls: { version: '7' },\n")}`,
+      settings('2.0.0'),
+      `// version: 'no'\n${settings('2.0.0', "  urls: { version: '7' },\n")}`,
+    ],
+    [
+      'one that does not read',
+      'export const settings = {}',
+      settings('2.0.0'),
+      'export const settings = {}',
+    ],
+  ])('%s', (_, text, main, expected) => {
+    expect(atVersionOf(SETTINGS, text, main)).toBe(expected)
+    expect(atVersionOf(NOTE, text, main)).toBe(text)
   })
 })

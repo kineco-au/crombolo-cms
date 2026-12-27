@@ -59,6 +59,7 @@ import {
   reconcile,
   SCHEDULE,
 } from './linked-state.ts'
+import { atMainsVersion } from './mains-version.ts'
 import { holdStaged, openStaged, stagedKey, stagedKeys, sweepStaged } from './staged-media.ts'
 import { createEnds } from './workspace-end.ts'
 import { STAGED_WHOLE, sentWords } from './workspaces.ts'
@@ -515,6 +516,9 @@ async function stageOn(
     ])
   const last = await sources.stagedIn(workspace.id)
   const { before, remembered } = lastStaged(last, input)
+  const versioned = await atMainsVersion(options.schema()?.textNow)
+  if (before) versioned.record(before.files)
+  if (before?.staged) versioned.record(before.staged.files)
   if (workspace.stagedAsCame) {
     if (!input.mayReplace) return locked()
     const holds = await heldBeside(

@@ -60,6 +60,7 @@ import {
   touchesIn,
   waysWords,
 } from './scheduled-in-main.ts'
+import { SERVER_BEHIND } from './staging-unavailable.ts'
 import {
   RequestRefused,
   type ScheduledApproval,
@@ -669,7 +670,7 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
         ? await approval.merge(setter, run)
         : await options.merge(workspace, setter, { accepted: goLive.accepted, ...run })
       if (!merged.ok) {
-        if (merged.blockers.includes(AGAIN)) {
+        if (merged.blockers.some((why) => why === AGAIN || why === SERVER_BEHIND)) {
           await times().release(workspace.id, claim)
           return undefined
         }

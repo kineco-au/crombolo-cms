@@ -26,7 +26,15 @@ import {
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { ACTIONS_DIR, MIDDLEWARE_DIR, ROUTES_DIR } from '@crombolo/common'
 import { type MergeUndo, valueHash } from '@crombolo/content'
-import { CHANGE_CLASSES, costlier, isMemberTypeBefore, oldLayoutFolder } from '@crombolo/core'
+import {
+  atVersionOf,
+  CHANGE_CLASSES,
+  costlier,
+  isMemberTypeBefore,
+  oldLayoutFolder,
+  SITE_SETTINGS_FILE,
+  sameButVersion,
+} from '@crombolo/core'
 import {
   appendCacheInstruction,
   type ChangeItemInput,
@@ -65,7 +73,6 @@ import {
   nextSchemaVersion,
   type SchemaLanguage,
   type SyncReport,
-  setupText,
   siteFiles,
   syncSchema,
   validateSchemaSet,
@@ -126,6 +133,7 @@ import { FileMergeRefused, type TypeInUse, TypeInUseRefused } from './file-merge
 import type { LanguageGone } from './language-refusals.ts'
 import { domainsWithout, type LanguageEdit } from './languages-in-files.ts'
 import { logger } from './logging.ts'
+import { settingsAt } from './mains-version.ts'
 import { type MiddlewareChange, middlewareChanges } from './middleware-changes.ts'
 import { databaseId, openJournal, recoverPublishes } from './publish-journal.ts'
 import { markRestartPending } from './restart-pending.ts'
@@ -143,6 +151,7 @@ import { mergeSynonyms, settingsLabel, synonymsLeft } from './settings-files.ts'
 import { reconcileSiteFiles } from './site-files.ts'
 import { readTurnedOff, siteMiddlewareNow } from './site-middleware.ts'
 import { routesBeside, siteRoutesNow } from './site-routes.ts'
+import { SERVER_BEHIND } from './staging-unavailable.ts'
 import { tableRowsLeftOut, tableRowsRefusal } from './table-rows-files.ts'
 import {
   groupFilesWithout,
@@ -535,6 +544,7 @@ export function createWorkspaceSchema(
     direction: 'merge' | 'update' = 'merge',
     shared?: DefinitionTree,
   ): { text: string | null } | undefined => {
+    ;[base, mine] = [atVersionOf(key, base, now), atVersionOf(key, mine, now)]
     const kept = mergeDatabaseFile(key, base, mine, now)
     if (kept !== undefined) return kept ?? undefined
     const typedKind = definedKindOfKey(key)
@@ -565,6 +575,7 @@ export function createWorkspaceSchema(
     theirs: string | null,
     take: 'mine' | 'theirs',
   ): string | null => {
+    ;[base, mine] = [atVersionOf(key, base, theirs), atVersionOf(key, mine, theirs)]
     if (isDatabaseFile(key) && key !== WORKSPACE_DICTIONARY) {
       const [own, other] = take === 'mine' ? [mine, theirs] : [theirs, mine]
       const merged = (key === SETTINGS_SYNONYMS_FILE ? mergeSynonyms : mergeKeyedLines)(
@@ -899,7 +910,7 @@ export function createWorkspaceSchema(
 
   /**
    * Main's definitions with the merge's laid over them, by key, at the version it moves
-   * them to; `settings` is the key of the file that says it.
+   * them to, which is raised from Main's own; `settings` is the key of the file that says it.
    */
   async function mergedDefinitions(
     handle: Db,
@@ -907,28 +918,19 @@ export function createWorkspaceSchema(
     change: ChangeClass,
   ): Promise<{ files: Map<string, string>; next: string; settings: string }> {
     const files = await sharedDefinitions(handle)
+    const main = files.get(SITE_SETTINGS_FILE)
     for (const [key, text] of definitions) {
       if (text === null) files.delete(key)
-      else files.set(key, text)
+      else files.set(key, atVersionOf(key, text, main ?? null))
     }
     const set = await inTree(files, (tree) => tree.loaded.set)
     const next = nextSchemaVersion(set.version, change === 'none' ? 'additive' : change)
-    const settings = {
-      version: next,
-      ...(set.urls ? { urls: set.urls } : {}),
-      ...(set.environments ? { environments: set.environments } : {}),
-    }
-    const ts = `${WORKSPACE_SCHEMA_PREFIX}schema.ts`
+    const settings = { version: next, urls: set.urls, environments: set.environments }
     files.set(
-      ts,
-      setupText(
-        join(config.schemaDir, 'schema.ts'),
-        files.get(ts),
-        { kind: 'site', settings },
-        { schemaDir: config.schemaDir },
-      ),
+      SITE_SETTINGS_FILE,
+      settingsAt(config.schemaDir, files.get(SITE_SETTINGS_FILE), settings),
     )
-    return { files, next, settings: ts }
+    return { files, next, settings: SITE_SETTINGS_FILE }
   }
 
   /**
@@ -1060,7 +1062,8 @@ export function createWorkspaceSchema(
     )
     if (!change) return undefined
     const now = await mainFor(change, await sharedTextNow(key))
-    return { key, base: change.base, mine: change.now, now, behind: now !== change.base }
+    const [base, mine] = [atVersionOf(key, change.base, now), atVersionOf(key, change.now, now)]
+    return { key, base, mine, now, behind: now !== base }
   }
 
   /** Story 679: one file merged as *Update from Main* merges it; undefined where it does not. */
@@ -1090,6 +1093,7 @@ export function createWorkspaceSchema(
     mine: string | null,
     theirs: string | null,
   ): Promise<{ text: string | null } | undefined> {
+    ;[base, theirs] = [atVersionOf(key, base, mine), atVersionOf(key, theirs, mine)]
     if (!isDatabaseFile(key)) {
       const byLine = mergeFile(base, mine, theirs)
       const reads = !byLine?.text || !isDefinitionKey(key) || !unreadable(key, byLine.text)
@@ -1178,9 +1182,17 @@ export function createWorkspaceSchema(
     let published: Awaited<ReturnType<typeof languagesPublished>> | undefined
     const shared = lazyTree(() => sharedDefinitions(handle))
     try {
-      for (const c of changes) {
-        if (misplaced.includes(c.path) || lost.includes(c)) continue
-        const now = nowOf(c.path)
+      for (const held of changes) {
+        if (misplaced.includes(held.path) || lost.includes(held)) continue
+        const now = nowOf(held.path)
+        const c =
+          held.path === SITE_SETTINGS_FILE
+            ? {
+                ...held,
+                base: atVersionOf(held.path, held.base, now),
+                now: atVersionOf(held.path, held.now, now),
+              }
+            : held
         const definition = isDefinitionKey(c.path)
         const tree = definedKindOfKey(c.path) ? await shared.get() : undefined
         let merged = mergeOf(c.path, c.base, c.now, now, 'merge', tree)
@@ -1511,6 +1523,7 @@ export function createWorkspaceSchema(
           },
         )
       })
+      if (report.action === 'skipped-older') throw new FileMergeRefused(SERVER_BEHIND)
       if (report.action !== 'applied')
         throw new FileMergeRefused(
           `Main's definitions would not take the workspace's: ${refusalWords(report).join(' ')}`,
@@ -1862,7 +1875,7 @@ export function createWorkspaceSchema(
     ): boolean {
       if (published === after) return false
       const merged = mergeOf(path, base, after, published)
-      return merged === undefined || merged.text !== after
+      return merged === undefined || !sameButVersion(path, merged.text, after)
     },
 
     /** Story 789: of `both`, the files two workspaces change apart, the first's as it publishes it. */
@@ -1957,7 +1970,7 @@ export function createWorkspaceSchema(
               continue
             }
             await store.rebase(workspace.id, key, now, merged.text)
-            updated.push(shown(key))
+            if (!sameButVersion(key, base, now)) updated.push(shown(key))
           }
         } finally {
           shared.close()
@@ -1988,7 +2001,7 @@ export function createWorkspaceSchema(
         const now = isDatabaseFile(c.path)
           ? await databaseFileText(db, c.path)
           : await mainFor(c, sharedText(c.path, schema))
-        if (now !== c.base) out.add(c.path)
+        if (!sameButVersion(c.path, c.base, now)) out.add(c.path)
       }
       return out
     },

@@ -35,7 +35,6 @@ import {
   type SchemaUpgradedFrom,
   type SchemaUrls,
   type SyncReport,
-  setupText,
   validateSchemaSet,
 } from '@crombolo/schema'
 import { recordAudit } from './adapters/audit.ts'
@@ -46,6 +45,7 @@ import {
   shownProblems,
   withDefinitionTree,
 } from './definition-tree.ts'
+import { settingsAt } from './mains-version.ts'
 import { filesInTheWay } from './scheduled-in-main.ts'
 import { checkSchemaDirectory, importSchema } from './schema.ts'
 import { publishSchema, type SchemaStore } from './schema-store.ts'
@@ -256,23 +256,13 @@ export function createSchemaTransfer(
     urls: SchemaUrls | undefined,
     environments: string[] | undefined,
   ): string {
-    return setupText(
-      join(config.schemaDir, 'schema.ts'),
-      current.text,
-      {
-        kind: 'site',
-        settings: {
-          version,
-          ...(urls ? { urls } : {}),
-          ...(environments ? { environments } : {}),
-          // A new version leaves it behind: only the version it was written at needs it.
-          ...(current.upgradedFrom && version === current.version
-            ? { upgradedFrom: current.upgradedFrom }
-            : {}),
-        },
-      },
-      { schemaDir: config.schemaDir },
-    )
+    return settingsAt(config.schemaDir, current.text, {
+      version,
+      urls,
+      environments,
+      // A new version leaves it behind: only the version it was written at needs it.
+      upgradedFrom: version === current.version ? current.upgradedFrom : undefined,
+    })
   }
 
   /** What a settings file sent from elsewhere says; undefined where it does not read. */

@@ -21,7 +21,10 @@ import {
   mediaViewOf,
   normaliseUuid,
   ObjectTypes,
+  SITE_SETTINGS_FILE,
+  sameButVersion,
   validationPath,
+  versionSaid,
 } from '@crombolo/core'
 import {
   ACCESS_PREFIX,
@@ -132,6 +135,7 @@ import {
   weighDeletes,
 } from './import-deletes.ts'
 import { logger } from './logging.ts'
+import { atMainsVersion, versionNotTaken } from './mains-version.ts'
 import type { MediaFileStore } from './media-files.ts'
 import { groupLackingAt, groupsNotLookedUp, openPageSaid } from './members-remote.ts'
 import type { WorkspaceMerging } from './node-operations.ts'
@@ -1453,18 +1457,24 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     return { change: bundle, media: await mediaBytes(bundle.media) }
   }
 
+  /** Story 927: a `schema.ts` read at Main's version, here and in every bundle that comes. */
+  const atVersion = () => atMainsVersion(options.schema()?.textNow)
+
   /** An open workspace, as the change its merge will be: it keeps the workspace's key. */
   async function exportWorkspace(workspace: Workspace, linked = false, withMedia = true) {
-    const files: ChangeBundleFile[] = (await new WorkspaceFileRepository(db).changes(workspace.id))
-      .filter((c) => !isWorkflowKey(c.path))
-      .map((c) => ({
+    const held = (await new WorkspaceFileRepository(db).changes(workspace.id)).filter(
+      (c) => !isWorkflowKey(c.path),
+    )
+    const files: ChangeBundleFile[] = (await atVersion()).files(
+      held.map((c) => ({
         path: c.path,
         kind: c.path.startsWith('schema/') ? 'definition' : 'file',
         class: c.class ?? 'none',
         before: c.base,
         after: c.now,
         lastChange: null,
-      }))
+      })),
+    )
     const pages: ChangeBundlePage[] = []
     const made = (
       await Promise.all(PAGE_KINDS.map((kind) => repo(kind, workspace.id).workspaceMergePages()))
@@ -1796,9 +1806,18 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       ? new Set<string>()
       : new Set([...(await changes.held(keys)), ...stagedHere])
     const skipped = keys.filter((k) => held.has(normaliseUuid(k)))
+    const versioned = await atVersion()
+    const versionNotes: ChangeConflict[] = []
     const todo = bundles
       .filter((b) => !held.has(normaliseUuid(b.change.key)))
-      .map((b) => ({ ...b }))
+      .map((b) => {
+        const settings = b.change.files.find((f) => f.path === SITE_SETTINGS_FILE)
+        // Its own site may have been ahead already: only one the change itself set is said.
+        const set = settings && versionSaid(settings.after) !== versionSaid(settings.before)
+        const says = set ? versionNotTaken(settings.after, versioned.main) : undefined
+        if (says) versionNotes.push({ change: b.change.key, item: SITE_SETTINGS_FILE, says })
+        return { ...b, change: { ...b.change, files: versioned.files(b.change.files) } }
+      })
     const conflicts: ChangeConflict[] = []
     const accept: string[] = []
     if (todo.length === 0) return { workspace: into, skipped, conflicts }
@@ -1976,9 +1995,11 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       let typesChanged = false
       for (const file of change.files) {
         // A workspace holds the dictionary only once it changes it: until then it is Main's.
-        const now =
+        const now = versioned.text(
+          file.path,
           (await store.files(workspace.id, file.path)).get(file.path) ??
-          (isDatabaseFile(file.path) ? await sharedText(file.path) : null)
+            (isDatabaseFile(file.path) ? await sharedText(file.path) : null),
+        )
         // Story 459: here already as the change leaves it, it is held, whatever the change found.
         if (now === file.after) continue
         const taken = options.schema()?.textNow && (await excused({ file: file.path }))
@@ -2241,6 +2262,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       linked && into ? into.stagedAsCame : !todo.some((b) => b.change.kind === SENT_BACK),
     )
     const notes = [
+      ...versionNotes,
       ...liveNotes,
       ...(await groupsLacking(todo)),
       ...todo.flatMap(({ change }) =>
@@ -3988,6 +4010,12 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         'Give base=now to measure from the site as it is, or base=<change key> to measure from the site as that change left it.',
       )
 
+    // Story 927: a `schema.ts` says nothing by its version, which is Main's.
+    const versioned = await atVersion()
+    const versionSays = versionNotTaken(after.files[SITE_SETTINGS_FILE] ?? null, versioned.main)
+    versioned.record(after.files)
+    versioned.record(base.files)
+
     // Story 402: the dictionary as this site holds one, then measured item by item. The
     // source's next base is the bundle as fitted, not what is staged.
     let remembered: SiteSnapshot = after
@@ -4216,7 +4244,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         ? { deletes: { deleted: weighed.deleted, kept: weighed.kept, gone: weighed.gone } }
         : {}),
     }
-    const memberTypesNote: ChangeConflict[] = [
+    const leftAsHere: ChangeConflict[] = [
+      ...(versionSays ? [{ change: change.key, item: SITE_SETTINGS_FILE, says: versionSays }] : []),
       ...(memberTypes.size > 0
         ? [
             {
@@ -4273,7 +4302,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       if ('ok' in outcome) return outcome
       const notes = [
         ...(outcome.notes ?? []),
-        ...(outcome.refused ? [] : [...keeping.besides, ...memberTypesNote]),
+        ...(outcome.refused ? [] : [...keeping.besides, ...leftAsHere]),
       ]
       return {
         ok: true,
@@ -4287,7 +4316,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       const outcome = await stage([{ change, media }], principal, undefined, true)
       if (outcome.workspace)
         await workspaces.discard(outcome.workspace.id, principal.id, { quiet: true })
-      const notes = [...(outcome.notes ?? []), ...memberTypesNote]
+      const notes = [...(outcome.notes ?? []), ...leftAsHere]
       return {
         ok: true,
         ...outcome,
@@ -4382,7 +4411,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           : '{}',
       )
     }
-    const notes = [...(outcome.notes ?? []), ...besides, ...memberTypesNote]
+    const notes = [...(outcome.notes ?? []), ...besides, ...leftAsHere]
     return {
       ok: true,
       ...outcome,
@@ -4490,7 +4519,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       : {}
     const edited = new Set(changes.keys())
     for (const [path, text] of Object.entries(staged))
-      if ((files.get(path) ?? null) !== text) edited.add(path)
+      if (!sameButVersion(path, files.get(path) ?? null, text)) edited.add(path)
       else {
         edited.delete(path)
         changes.delete(path)

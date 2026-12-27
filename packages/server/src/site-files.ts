@@ -22,6 +22,7 @@ import {
 } from '@crombolo/data'
 import { fileClass } from './adapters/change-recording.ts'
 import { databaseFilesNow, databaseFileText } from './database-files.ts'
+import { versionAlone } from './mains-version.ts'
 import { knowsTableOwners, tableRowsPaths } from './table-rows-files.ts'
 
 /** What reads Main's files as they are: the workspace schema does. */
@@ -215,6 +216,10 @@ async function reconcileIn(
     differences = differences.filter((d) => !isSettingsFile(d.path))
   }
   differences = await takeTableRowsQuietly(tx, differences)
+  // Story 927: the version a publish or a deploy raised is nobody's change.
+  const raised = differences.filter(versionAlone)
+  await files.set(raised.map((d) => [d.path, d.after] as const))
+  differences = differences.filter((d) => !raised.includes(d))
   const changes = new ChangeRepository(tx)
   if (how.run && !(how.pending && differences.length === 0)) {
     for (const d of differences) await changes.item(how.run, itemOf(d))

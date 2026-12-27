@@ -5,7 +5,14 @@
  */
 import { mayChangeAt, type Principal } from '@crombolo/api-management/domain'
 import type { MergePlan, PageMergePlan } from '@crombolo/content'
-import { type DocumentAggregate, normaliseUuid, SystemNodes, sameValue } from '@crombolo/core'
+import {
+  type DocumentAggregate,
+  normaliseUuid,
+  SITE_SETTINGS_FILE,
+  SystemNodes,
+  sameButVersion,
+  sameValue,
+} from '@crombolo/core'
 import {
   ACCESS_PREFIX,
   type Change,
@@ -43,6 +50,7 @@ import { checkRevert } from '@crombolo/transfer'
 import { languagesIn, WORKSPACE_LANGUAGES } from './adapters/workspace-languages-read.ts'
 import { areaOfFile } from './change-areas.ts'
 import { DefinitionsRefused, isDefinitionKey } from './definition-tree.ts'
+import { versionAlone } from './mains-version.ts'
 import { problemsTold } from './openable.ts'
 import { languagesPutBack } from './workspace-language-removal.ts'
 import { shownPath } from './workspace-marks.ts'
@@ -182,7 +190,7 @@ async function markDrafts(
 export async function readUndo(db: Db, change: Change, principal: Principal): Promise<ChangeUndo> {
   const all = await new ChangeRepository(db).itemsOf(change.id, { pages: true })
   // Story 544: a settings file carried whole to level another site is no edit to undo.
-  const files = all.filter((i) => i.kind !== 'page' && i.kind !== LEVELLED)
+  const files = all.filter((i) => i.kind !== 'page' && i.kind !== LEVELLED && !versionAlone(i))
   const under = (prefix: string) =>
     new Map(
       all
@@ -561,10 +569,11 @@ export const undoesCode = (undo: ChangeUndo): boolean =>
 
 /** Whether two texts of a definition say the same, as one written again may differ in its layout. */
 const sameFile = (path: string, one: string | null, other: string | null): boolean =>
-  isDefinitionKey(path) &&
-  one !== null &&
-  other !== null &&
-  describeFileChange(path, one, other).length === 0
+  sameButVersion(path, one, other) ||
+  (isDefinitionKey(path) &&
+    one !== null &&
+    other !== null &&
+    describeFileChange(path, one, other).length === 0)
 
 /** What was changed again since, or stands where something goes back to. */
 export async function undoInTheWay(
@@ -589,7 +598,16 @@ export async function undoInTheWay(
     if (!names.has(changeId)) names.set(changeId, (await changes.byId(changeId))?.name ?? null)
     return names.get(changeId) ?? null
   }
-  const files = await changes.laterTouching(id)
+  const files: Array<{ path: string; changeId: string }> = []
+  for (const later of await changes.laterTouching(id)) {
+    // Story 927: before 0.116.0 each publish of a type kept the version it raised as a change.
+    const raisedAlone =
+      later.path === SITE_SETTINGS_FILE &&
+      (await changes.itemsOf(later.changeId))
+        .filter((i) => i.path === SITE_SETTINGS_FILE)
+        .every(versionAlone)
+    if (!raisedAlone) files.push(later)
+  }
   // Story 895: a file that is not as the change left it, where no later change says why.
   const unsaid: InTheWay[] = []
   for (const { path, after } of undo.files) {

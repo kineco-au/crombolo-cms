@@ -23,6 +23,10 @@ export class StagingUnavailable extends Error {
   }
 }
 
+/** Said where this server's files are behind the database's, as another newer than it runs beside it. */
+export const SERVER_BEHIND =
+  'This site is being updated, so nothing was changed. Try again shortly.'
+
 /** What the remote protocol says of it. */
 export const problemBody = ({ code, title, detail }: StagingUnavailable) => ({
   code,
@@ -44,10 +48,7 @@ export function asStagingUnavailable(error: unknown): unknown {
       error.paused.reason || undefined,
     )
   if (error instanceof WriteRejectedError)
-    return new StagingUnavailable(
-      'server-behind',
-      'This site is being updated, so nothing was changed. Try again shortly.',
-    )
+    return new StagingUnavailable('server-behind', SERVER_BEHIND)
   return error
 }
 

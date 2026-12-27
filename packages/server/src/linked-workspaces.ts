@@ -47,6 +47,7 @@ import {
   type Take,
   unsettled,
 } from './linked-state.ts'
+import { atMainsVersion } from './mains-version.ts'
 import type { MediaFileStore } from './media-files.ts'
 import { holdStaged } from './staged-media.ts'
 import { createEnds } from './workspace-end.ts'
@@ -193,6 +194,16 @@ export function createLinkedWorkspaces(options: {
     textNow: async (key) => (await options.schema()?.textNow(key)) ?? null,
   })
 
+  /** Story 927: a `schema.ts` from the other end, or as the two agreed it, at this site's version. */
+  const atVersion = () => atMainsVersion(options.schema()?.textNow)
+  const receivedHere = async (received: Received): Promise<Received> => ({
+    ...received,
+    change: {
+      ...received.change,
+      files: (await atVersion()).files(received.change.files),
+    },
+  })
+
   /** What this end would send: its own, with what is unsettled as it was agreed. */
   async function sending(workspace: Workspace, link: LinkedWorkspace | undefined) {
     const agreed = link?.agreed ?? NOTHING_AGREED
@@ -218,7 +229,13 @@ export function createLinkedWorkspaces(options: {
 
   const linkOf = async (workspace: Workspace): Promise<LinkedWorkspace | undefined> => {
     const link = await links.of(workspace.key)
-    return link && !link.ended ? link : undefined
+    if (!link || link.ended) return undefined
+    const versioned = await atVersion()
+    versioned.record(link.agreed.files)
+    for (const c of link.conflicts)
+      if (c.kind === 'file' && 'theirs' in c)
+        c.theirs = versioned.text(c.key, c.theirs as string | null)
+    return link
   }
 
   /** The workspace here a change is for: this person's, open, linked to the one that sends it. */
@@ -399,7 +416,7 @@ export function createLinkedWorkspaces(options: {
     ): Promise<LinkedOutcome> {
       await transfer().assertWritable()
       const { found, link } = await linkedHere(asked, principal)
-      const { reconciled, change } = await plan(received, link, found)
+      const { reconciled, change } = await plan(await receivedHere(received), link, found)
       return {
         workspace: found,
         skipped: [],
@@ -412,12 +429,9 @@ export function createLinkedWorkspaces(options: {
      * A change from the other end taken: into the workspace it is linked to, or as the first,
      * into one it opens under its own name. Never merged, and never skipped as held.
      */
-    async receive(
-      received: Received,
-      asked: LinkAsked,
-      principal: Principal,
-    ): Promise<LinkedOutcome> {
+    async receive(sent: Received, asked: LinkAsked, principal: Principal): Promise<LinkedOutcome> {
       await transfer().assertWritable()
+      const received = await receivedHere(sent)
       if (asked.to === undefined) {
         const theirs = linkedStateOf(received.change)
         const outcome = await transfer().stage(

@@ -55,6 +55,7 @@ import {
 } from '../definition-tree.ts'
 import { type ExtensionOffer, extensionFieldProblems, offerOf } from '../extension-offers.ts'
 import { logger } from '../logging.ts'
+import { settingsAt } from '../mains-version.ts'
 import { anythingScheduled, type FileWrite, filesInTheWay } from '../scheduled-in-main.ts'
 import { publishSchema } from '../schema-store.ts'
 import { templateRenameEdits } from '../type-template-rename.ts'
@@ -338,18 +339,10 @@ export function createSchemaFileWriter(
       const loaded = loadSite(files)
       const next = nextSchemaVersion(loaded.set.version, classification)
       if (next === loaded.set.version) return
-      writeSetup(
-        setupPaths('site', { schemaDir: files.schemaDir, siteDir: dirname(files.schemaDir) }),
-        setupPlacesOf(loaded),
-        {
-          kind: 'site',
-          settings: {
-            version: next,
-            ...(loaded.set.urls ? { urls: loaded.set.urls } : {}),
-            ...(loaded.set.environments ? { environments: loaded.set.environments } : {}),
-          },
-        },
-      )
+      const file = join(files.schemaDir, 'schema.ts')
+      const text = existsSync(file) ? readFileSync(file, 'utf8') : undefined
+      const { urls, environments } = loaded.set
+      writeFileSync(file, settingsAt(files.schemaDir, text, { version: next, urls, environments }))
       logger('schema').info('Schema version {from} → {to} ({classification})', {
         from: loaded.set.version,
         to: next,

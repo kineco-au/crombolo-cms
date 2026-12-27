@@ -4,7 +4,13 @@
  * (`workspace_file`). The list is taken when the workspace opens; the hash then
  * is each file's merge base, and the workspace changes only its own list.
  */
-import { MEMBER_TYPES_BEFORE, OLD_DEFINITION_EXTENSION, OLD_LAYOUT_FOLDERS } from '@crombolo/core'
+import {
+  atVersionOf,
+  MEMBER_TYPES_BEFORE,
+  OLD_DEFINITION_EXTENSION,
+  OLD_LAYOUT_FOLDERS,
+  SITE_SETTINGS_FILE,
+} from '@crombolo/core'
 import type { Db } from '../database.ts'
 import { rowLock } from '../query.ts'
 import { inChunks } from '../read-ahead.ts'
@@ -75,6 +81,27 @@ export class WorkspaceFileRepository {
     this.#db = db
   }
 
+  /**
+   * Story 927: `schema.ts` at the version it began from, as one kept before 0.116.0 may not be;
+   * `texts` holds what that makes of it. A version alone is then no change.
+   */
+  async #atItsVersion<T extends { path: unknown; base_hash: unknown; hash: unknown }>(
+    rows: T[],
+    texts = new Map<string, string>(),
+  ): Promise<T[]> {
+    const at = rows.findIndex((row) => row.path === SITE_SETTINGS_FILE)
+    const row = rows[at]
+    if (!row?.base_hash || !row.hash || row.base_hash === row.hash) return rows
+    const kept = await textsOf(this.#db, [row.base_hash, row.hash])
+    const own = kept.get(String(row.hash))
+    if (own === undefined) return rows
+    const text = atVersionOf(SITE_SETTINGS_FILE, own, kept.get(String(row.base_hash)) ?? null)
+    if (text === own) return rows
+    const hash = fileHash(text)
+    texts.set(hash, text)
+    return rows.with(at, { ...row, hash })
+  }
+
   /** The workspace's list as Main's files are at open: each file's base and its own. */
   async snapshot(workspaceId: number, files: ReadonlyMap<string, string>): Promise<void> {
     await namingTexts(this.#db, { texts: files.values() }, (tx) =>
@@ -117,11 +144,13 @@ export class WorkspaceFileRepository {
   async hashes(
     workspaceId: number,
   ): Promise<Map<string, { base: string | null; now: string | null }>> {
-    const rows = await this.#db.q
-      .selectFrom('workspace_file')
-      .select(['path', 'base_hash', 'hash'])
-      .where('workspace_id', '=', workspaceId)
-      .execute()
+    const rows = await this.#atItsVersion(
+      await this.#db.q
+        .selectFrom('workspace_file')
+        .select(['path', 'base_hash', 'hash'])
+        .where('workspace_id', '=', workspaceId)
+        .execute(),
+    )
     return new Map(
       rows.map((row) => [
         String(row.path),
@@ -177,11 +206,13 @@ export class WorkspaceFileRepository {
     workspaceId: number,
     which: string | ((path: string) => boolean) = '',
   ): Promise<Map<string, string>> {
+    const own = new Map<string, string>()
     const named = await this.#named(
       workspaceId,
       typeof which === 'string' ? (path) => path.startsWith(which) : which,
+      own,
     )
-    const texts = await textsOf(this.#db, named.values())
+    const texts = new Map([...(await textsOf(this.#db, named.values())), ...own])
     return new Map(
       [...named].map(([path, hash]) => {
         const text = texts.get(hash)
@@ -194,37 +225,48 @@ export class WorkspaceFileRepository {
   async #named(
     workspaceId: number,
     which: (path: string) => boolean,
+    /** Given, `schema.ts` is named at its own version, and its text put here. */
+    own?: Map<string, string>,
   ): Promise<Map<string, string>> {
     const rows = await this.#db.q
       .selectFrom('workspace_file')
-      .select(['path', 'hash'])
+      .select(['path', 'base_hash', 'hash'])
       .where('workspace_id', '=', workspaceId)
       .where('hash', 'is not', null)
       .execute()
+    const picked = rows.filter((row) => which(String(row.path)))
     return new Map(
-      rows
-        .filter((row) => which(String(row.path)))
-        .map((row) => [String(row.path), String(row.hash)]),
+      (own ? await this.#atItsVersion(picked, own) : picked).map((row) => [
+        String(row.path),
+        String(row.hash),
+      ]),
     )
   }
 
   /** Each file whose text is not what it was at open. */
   async changes(workspaceId: number, prefix = ''): Promise<WorkspaceFileChange[]> {
+    const own = new Map<string, string>()
     const rows = (
-      await this.#db.q
-        .selectFrom('workspace_file')
-        .select(['path', 'base_hash', 'hash', 'class'])
-        .where('workspace_id', '=', workspaceId)
-        .orderBy('path')
-        .execute()
+      await this.#atItsVersion(
+        await this.#db.q
+          .selectFrom('workspace_file')
+          .select(['path', 'base_hash', 'hash', 'class'])
+          .where('workspace_id', '=', workspaceId)
+          .orderBy('path')
+          .execute(),
+        own,
+      )
     ).filter(
       (row) =>
         (row.base_hash ?? null) !== (row.hash ?? null) && String(row.path).startsWith(prefix),
     )
-    const texts = await textsOf(
-      this.#db,
-      rows.flatMap((row) => [row.base_hash, row.hash]),
-    )
+    const texts = new Map([
+      ...(await textsOf(
+        this.#db,
+        rows.flatMap((row) => [row.base_hash, row.hash]),
+      )),
+      ...own,
+    ])
     return rows.map((row) => {
       const path = String(row.path)
       return withTexts(
@@ -236,6 +278,19 @@ export class WorkspaceFileRepository {
     })
   }
 
+  /** Story 927: a `schema.ts` to be written, at the version the workspace's began from. */
+  async #atBase(workspaceId: number, path: string, text: string): Promise<string> {
+    if (path !== SITE_SETTINGS_FILE) return text
+    const row = await this.#db.q
+      .selectFrom('workspace_file')
+      .select('base_hash')
+      .where('workspace_id', '=', workspaceId)
+      .where('path', '=', path)
+      .executeTakeFirst()
+    const base = row?.base_hash ?? null
+    return atVersionOf(path, text, (await textsOf(this.#db, [base])).get(base ?? '') ?? null)
+  }
+
   /** Writes a file in the workspace, or removes it (null), with the class of the change. */
   async write(
     workspaceId: number,
@@ -244,8 +299,9 @@ export class WorkspaceFileRepository {
     changeClass: string | null = null,
   ): Promise<void> {
     if (text !== null) heldToOnePlace(path)
-    const hash = text === null ? null : fileHash(text)
-    await namingTexts(this.#db, { texts: [text] }, async (tx) => {
+    const own = text === null ? null : await this.#atBase(workspaceId, path, text)
+    const hash = own === null ? null : fileHash(own)
+    await namingTexts(this.#db, { texts: [own] }, async (tx) => {
       const found = await tx.q
         .selectFrom('workspace_file')
         .select('path')
@@ -274,13 +330,15 @@ export class WorkspaceFileRepository {
   async held(workspaceId: number, path: string): Promise<{ text: string | null } | undefined> {
     const row = await this.#db.q
       .selectFrom('workspace_file')
-      .select('hash')
+      .select(['path', 'base_hash', 'hash'])
       .where('workspace_id', '=', workspaceId)
       .where('path', '=', path)
       .executeTakeFirst()
     if (!row) return undefined
-    if (row.hash === null) return { text: null }
-    const text = (await textsOf(this.#db, [row.hash])).get(row.hash)
+    const own = new Map<string, string>()
+    const hash = (await this.#atItsVersion([row], own))[0]?.hash
+    if (!hash) return { text: null }
+    const text = own.get(hash) ?? (await textsOf(this.#db, [hash])).get(hash)
     if (text === undefined) throw lostNow(path)
     return { text }
   }
@@ -326,9 +384,10 @@ export class WorkspaceFileRepository {
     text: string | null,
   ): Promise<void> {
     if (text !== null || base !== null) heldToOnePlace(path)
+    const own = atVersionOf(path, text, base)
     const baseHash = base === null ? null : fileHash(base)
-    const hash = text === null ? null : fileHash(text)
-    await namingTexts(this.#db, { texts: [base, text] }, async (tx) => {
+    const hash = own === null ? null : fileHash(own)
+    await namingTexts(this.#db, { texts: [base, own] }, async (tx) => {
       await tx.q
         .deleteFrom('workspace_file')
         .where('workspace_id', '=', workspaceId)
