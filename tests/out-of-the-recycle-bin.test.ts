@@ -1,7 +1,17 @@
 /** Story 919: what comes out of the recycle bin is a draft in every language. */
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { ContentTypeRepository, DocumentRepository, LanguageRepository } from '@crombolo/data'
-import { dialectUnderTest } from './support/db.ts'
+import { ObjectTypes } from '@crombolo/core'
+import {
+  ContentTypeRepository,
+  cromboloPlan,
+  DocumentRepository,
+  FolderRepository,
+  LanguageRepository,
+  MIGRATION_STATE_KEY,
+  migrate,
+  restoredAsDraftsMigration,
+} from '@crombolo/data'
+import { dialectUnderTest, RESTORED_AS_DRAFTS_REWIND } from './support/db.ts'
 import { V1 } from './support/harness.ts'
 import { type MediaLanguageSite, mediaLanguageSite } from './support/media-languages.ts'
 import { API, closeSites, site, WORKSPACES } from './support/waiting-workspaces.ts'
@@ -190,23 +200,65 @@ for (const kind of ['document', 'element'] as const)
       expect(await s.states(key)).toEqual({ [EN]: 'Published', [NL]: 'Published', [FR]: 'Draft' })
     })
 
-    test('taken out in a workspace, one language brought back there goes live alone', async () => {
+    test('taken out in a workspace and published: the same', async () => {
       const s = await languages(kind)
       const key = await s.make('Offers')
       await s.bin(key)
       const workspace = await s.opened('Back')
       await s.call('PUT', `${s.at}/${key}/move`, { target: null }, workspace)
-      const back = await s.call(
-        'POST',
-        `${API}/publishing/bring-back`,
-        { page: key, cultures: [EN] },
-        workspace,
-      )
-      expect(await back.json()).toMatchObject({ outcome: 'done' })
-      expect((await s.states(key, workspace))[NL]).toBe('Draft')
       await s.go(workspace)
+      expect(await s.states(key)).toEqual(DRAFT)
+      await s.publish(key, [EN])
       expect(await s.live(key)).toEqual([EN])
-      expect((await s.states(key))[NL]).toBe('Draft')
+    })
+
+    test('the upgrade puts right what an earlier release restored, and leaves what is live', async () => {
+      const s = await languages(kind)
+      const [restored, binned, untouched, down] = [
+        await s.make('Restored'),
+        await s.make('Binned'),
+        await s.make('Untouched'),
+        await s.make('Down'),
+      ]
+      await s.bin(restored)
+      await s.restore(restored)
+      await s.bin(binned)
+      await s.call('PUT', `${s.at}/${down}/unpublish`, { cultures: [NL] })
+      const yes = s.db.dialect.boolValue(true) as boolean
+      // As an earlier release left the two.
+      await s.db.q
+        .updateTable('document_culture_variation')
+        .set({ published: yes, edited: s.db.dialect.boolValue(false) as boolean })
+        .where('language_id', 'in', (eb) =>
+          eb.selectFrom('language').select('id').where('iso_code', 'in', [EN, NL]),
+        )
+        .where('node_id', 'in', (eb) =>
+          eb.selectFrom('node').select('id').where('unique_id', 'in', [restored, binned]),
+        )
+        .execute()
+      expect((await s.states(restored))[EN]).toBe('Published')
+      // A workspace that began on it since took its marks.
+      const workspace = await s.opened('Since')
+      const read = (await (await s.call('GET', `${s.at}/${restored}`)).json()) as object
+      await s.call('PUT', `${s.at}/${restored}`, { ...read, template: null }, workspace)
+      expect((await s.states(restored, workspace))[NL]).toMatch(/^Published/)
+
+      for (const statement of RESTORED_AS_DRAFTS_REWIND) await s.db.exec(statement)
+      await s.db.exec('UPDATE key_value SET value = ? WHERE key = ?', [
+        restoredAsDraftsMigration.from,
+        MIGRATION_STATE_KEY,
+      ])
+      expect((await migrate(s.db, cromboloPlan, { by: 'test' })).applied).toEqual([
+        'RestoredAsDrafts',
+      ])
+      expect(await s.states(restored)).toEqual(DRAFT)
+      expect(await s.states(restored, workspace)).toEqual(DRAFT)
+      expect(await s.live(untouched)).toEqual([EN, NL])
+      expect(await s.live(down)).toEqual([EN])
+      await s.publish(restored, [EN])
+      expect(await s.live(restored)).toEqual([EN])
+      await s.restore(binned)
+      expect(await s.states(binned)).toEqual(DRAFT)
     })
   })
 
@@ -223,12 +275,28 @@ describe(`out of the recycle bin with what is above it (${dialectUnderTest}, sto
     expect(await s.live(child)).toEqual([EN])
   })
 
+  test('undoing a delete made in Main puts back the languages that were live', async () => {
+    const s = await languages('document')
+    const key = await s.make('Offers')
+    await s.bin(key)
+    const [made] = (
+      (await (await s.call('GET', `${API}/changes`)).json()) as { items: Array<{ id: string }> }
+    ).items
+    expect(made?.id, 'the delete is a change').toBeDefined()
+    await s.undo(made?.id as string)
+    expect(await s.live(key)).toEqual([EN, NL])
+  })
+
   test('a Library item comes back with its folder a draft in every language', async () => {
     const s = await languages('element')
     const folder = await s.folder('Box')
     const key = await s.make('Winter', folder)
     await s.call('PUT', `${V1}/element/folder/${folder}/move-to-recycle-bin`, {})
-    await s.call('PUT', `${V1}/element/folder/${folder}/move`, { target: null })
+    // As the revert of an import takes one out.
+    await new FolderRepository(s.db, ObjectTypes.ElementContainer, ObjectTypes.Element).restore(
+      folder,
+      null,
+    )
     expect(await s.states(key)).toEqual(DRAFT)
     await s.publish(key, [EN])
     expect(await s.live(key)).toEqual([EN])

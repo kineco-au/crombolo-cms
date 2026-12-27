@@ -11,7 +11,7 @@ import {
   isHandle,
   migrate,
   readState,
-  STATE_KEPT_BASES,
+  restoredAsDraftsMigration,
   UserRepository,
   userHandlesMigration,
 } from '@crombolo/data'
@@ -121,13 +121,14 @@ describe(`everyone's handle (${dialectUnderTest})`, () => {
     for (const statement of USER_HANDLES_REWIND) await db.exec(statement)
     await db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       userHandlesMigration.from,
-      STATE_KEPT_BASES,
+      restoredAsDraftsMigration.to,
     ])
     expect((await migrate(db, cromboloPlan, { by: 'test' })).applied).toEqual([
       'AddUserHandles',
       'AddKeptBases',
+      'RestoredAsDrafts',
     ])
-    expect(await readState(db)).toBe(STATE_KEPT_BASES)
+    expect(await readState(db)).toBe(restoredAsDraftsMigration.to)
     const given = {
       'ada@example.com': 'adalovelace',
       'ada.two@example.com': 'adalovelaceb',

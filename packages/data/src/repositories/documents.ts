@@ -88,6 +88,7 @@ import { recordSearchRemovals, searchesOutsideDatabase } from '../search-provide
 import type { CoreTables } from '../tables.gen.ts'
 import { TREE_GROUP_FOLDER, TREE_GROUP_ITEM } from '../tree-groups.ts'
 import { AccessPageError, inTheWay } from './access-pages.ts'
+import { languagesDown } from './languages-down.ts'
 import { fileOwners, recordFiles, recordNodeFiles } from './media-access.ts'
 import { NodeRepository, type NodeRow } from './nodes.ts'
 import { type PageAccess, PublicAccessRepository, storedAccess } from './public-access.ts'
@@ -4529,7 +4530,7 @@ export class DocumentRepository {
 
   /** What each language of a page serves now (story 594). */
   async #servedLanguages(nodeId: number, published: number | undefined): Promise<ServedLanguage[]> {
-    // The recycle bin clears the page's own flag and leaves each language's, so it decides.
+    // An older server beside this one bins a page and leaves its languages' flags, so its own decides.
     const page = await this.#documentRow(nodeId)
     const live = page !== undefined && fromDbBool(page.published)
     const rows = (await this.#variesByCulture(nodeId))
@@ -5262,6 +5263,7 @@ export class DocumentRepository {
               .where((w) => w.or([w('id', '=', node.id), w('path', 'like', `${node.path},%`)])),
           )
           .execute()
+        await languagesDown(tx, node)
         await repo.nodes.move(node.id, bin)
         await tx.q
           .updateTable('node')
@@ -5558,6 +5560,7 @@ export class DocumentRepository {
         // Out of the bin is a restore, as Umbraco's Move treats it.
         if (node.trashed) {
           if (!options.accessChecked) await repo.#assertAccess('restore', [node])
+          await repo.#outOfBin(node)
           await tx.q
             .updateTable('node')
             .set({ trashed: tx.dialect.boolValue(false) as boolean })
@@ -5784,6 +5787,7 @@ export class DocumentRepository {
         if (!options.accessChecked) await repo.#assertAccess('restore', [node])
         await this.#assertMayWrite(tx)
         const parentId = parent?.id ?? SystemNodes.Root
+        await repo.#outOfBin(node)
         await tx.q
           .updateTable('node')
           .set({ trashed: tx.dialect.boolValue(false) as boolean })
@@ -5806,6 +5810,13 @@ export class DocumentRepository {
         return 'restored' as const
       }),
     )
+  }
+
+  /** Story 919: a branch binned by an earlier release kept the languages it was live in. */
+  async #outOfBin(node: NodeRow): Promise<void> {
+    await languagesDown(this.#db, node)
+    for (const { id } of [node, ...(await this.#nodes.below(node, [this.objectType]))])
+      this.#written(id, 'page-languages')
   }
 
   /**

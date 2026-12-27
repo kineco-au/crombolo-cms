@@ -122,6 +122,7 @@ import { remoteMigration } from './remote.ts'
 import { remoteExchangeMigration } from './remote-exchange.ts'
 import { remoteTrustMigration } from './remote-trust.ts'
 import { remoteTrustGroupsMigration } from './remote-trust-groups.ts'
+import { restoredAsDraftsMigration } from './restored-as-drafts.ts'
 import { richTextUiMigration } from './rich-text-ui.ts'
 import { rolledBackToMigration } from './rolled-back-to.ts'
 import { scheduledClashesMigration } from './scheduled-clashes.ts'
@@ -369,4 +370,5 @@ export const cromboloPlan = new MigrationPlan([
   personPicturesMigration,
   userHandlesMigration,
   keptBasesMigration,
+  restoredAsDraftsMigration,
 ])

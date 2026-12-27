@@ -3887,6 +3887,33 @@ export const varied = pageType({
     expect(await states(target)).toEqual(there)
   }, 60_000)
 
+  test('taken out of the recycle bin by a change, it is a draft in every language there too', async () => {
+    const both = async (s: Copy) =>
+      act(s, 'PUT', `document/${PAGE}/publish`, {
+        publishSchedules: [{ culture: 'en-US' }, { culture: 'da-DK' }],
+      })
+    const source = await site({ files: VARIED })
+    await danish(source)
+    await make(source, undefined, ['en-US', 'da-DK'])
+    await both(source)
+    const made = await newest(source)
+    await act(source, 'PUT', `document/${PAGE}/move-to-recycle-bin`, {})
+    const back = await merged(source, 'Back', (w) =>
+      act(source, 'PUT', `document/${PAGE}/move`, { target: null }, w),
+    )
+    const drafts = { 'en-US': 'Draft', 'da-DK': 'Draft' }
+    expect(await states(source)).toEqual(drafts)
+    await source.close()
+    const target = await site({ files: VARIED })
+    await danish(target)
+    expect((await target.put(made)).status).toBe(200)
+    expect(await states(target)).toEqual({ 'en-US': 'Published', 'da-DK': 'Published' })
+    await act(target, 'PUT', `document/${PAGE}/move-to-recycle-bin`, {})
+    const taken = await target.put(back)
+    expect(taken.status, await taken.clone().text()).toBe(200)
+    expect(await states(target)).toEqual(drafts)
+  }, 60_000)
+
   test('a page only unpublished is unpublished where the change is taken', async () => {
     const source = await site()
     const earlier = await merged(source, 'Made', (w) => make(source, w))

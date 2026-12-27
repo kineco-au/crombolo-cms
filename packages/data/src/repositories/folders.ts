@@ -6,6 +6,7 @@
 import type { Page } from '@crombolo/core'
 import { SystemNodes } from '@crombolo/core'
 import type { Db } from '../database.ts'
+import { languagesDown } from './languages-down.ts'
 import { NodeRepository, type NodeRow } from './nodes.ts'
 
 export interface FolderModel {
@@ -126,6 +127,7 @@ export class FolderRepository {
   async toRecycleBin(key: string, bin: number): Promise<boolean> {
     const node = await this.#nodes.byKey(key)
     if (!node || node.objectType !== this.#objectType) return false
+    await languagesDown(this.#db, node)
     await this.#nodes.move(node.id, bin)
     const moved = await this.#nodes.byKey(key)
     const branch = `${moved?.path ?? node.path},%`
@@ -155,6 +157,7 @@ export class FolderRepository {
   async restore(key: string, parentKey: string | null): Promise<boolean> {
     const node = await this.#nodes.byKey(key)
     if (!node || node.objectType !== this.#objectType || !node.trashed) return false
+    await languagesDown(this.#db, node)
     await this.#db.q
       .updateTable('node')
       .set({ trashed: this.#db.dialect.boolValue(false) as boolean })

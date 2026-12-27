@@ -449,13 +449,19 @@ export const REJECTION_THREADS_REWIND: readonly string[] = [
   "DELETE FROM migration_history WHERE name = 'AddRejectionThreads'",
 ]
 
-/** The statements that undo 177 on SQLite and Postgres (story 907): one answer settles a page. */
+/** The statement that undoes 178 on SQLite and Postgres (story 919): it moves no table on. */
+export const RESTORED_AS_DRAFTS_REWIND: readonly string[] = [
+  "DELETE FROM migration_history WHERE name = 'RestoredAsDrafts'",
+]
+
+/** The statements that undo 177, and 178 after it, on SQLite and Postgres (story 907): one answer settles a page. */
 export const KEPT_BASES_REWIND: readonly string[] = [
+  ...RESTORED_AS_DRAFTS_REWIND,
   'ALTER TABLE workspace_document DROP COLUMN kept_bases',
   "DELETE FROM migration_history WHERE name = 'AddKeptBases'",
 ]
 
-/** The statements that undo 176, and 177 after it, on SQLite and Postgres (story 869). */
+/** The statements that undo 176, and 177 and 178 after it, on SQLite and Postgres (story 869). */
 export const USER_HANDLES_REWIND: readonly string[] = [
   ...KEPT_BASES_REWIND,
   'DROP INDEX ux_user_account_handle',
