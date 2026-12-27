@@ -311,9 +311,21 @@ export function agreedByAll(
   losses: readonly WeighedLoss[],
   accepted: readonly string[],
   marks: readonly WorkspaceMark[],
-  /** The pages deleted under a workflow asked, which its approval accepts. */
+  /** What is deleted under a workflow asked, which its approval accepts. */
   deleted: ReadonlySet<string>,
+  /** The request approved: its approvals say how much was to go with each. */
+  request?: number,
 ): string[] {
+  const decides = (loss: WeighedLoss) => loss.deletes !== undefined && deleted.has(loss.deletes)
+  /** Story 925: a deletion at the counts it was approved at. */
+  const approvals = (loss: WeighedLoss) =>
+    marks.filter(
+      (m) =>
+        m.itemKind === LOSS_MARK &&
+        m.mark === 'accepted' &&
+        m.itemKey === lossKey(loss.id) &&
+        m.requestId === request,
+    )
   const marked = losses.flatMap((loss) =>
     marks
       .filter(
@@ -321,15 +333,23 @@ export function agreedByAll(
           m.itemKind === LOSS_MARK &&
           m.mark === 'accepted' &&
           m.itemKey === lossKey(loss.id) &&
+          !decides(loss) &&
           covers(loss, m.version),
       )
       .map((m) => agreementTo(loss, m.version)),
   )
-  const decided = losses.flatMap((l) =>
-    l.deletes && deleted.has(l.deletes) ? [agreementTo(l, l.version)] : [],
-  )
+  const approved = losses.filter((l) => decides(l) && approvals(l).length > 0)
+  // One approved before its counts were kept is agreed to as it is now.
+  const decided = losses
+    .filter(decides)
+    .flatMap((l) =>
+      approved.includes(l)
+        ? approvals(l).map((m) => agreementTo(l, m.version))
+        : [agreementTo(l, l.version)],
+    )
+  const bySender = (a: string) => approved.some((l) => a === l.id || a.startsWith(`${l.id}@`))
   // A draft agreed to again since it was sent is agreed to as it is now.
   const again = (a: string) =>
     namesDraft(a) && marked.some((m) => namesDraft(m) && m.split('@')[0] === a.split('@')[0])
-  return [...new Set([...accepted.filter((a) => !again(a)), ...marked, ...decided])]
+  return [...new Set([...accepted.filter((a) => !again(a) && !bySender(a)), ...marked, ...decided])]
 }

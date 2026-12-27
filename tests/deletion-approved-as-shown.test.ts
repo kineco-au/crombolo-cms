@@ -6,7 +6,11 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import { ContentTypeRepository, NodeRepository } from '@crombolo/data'
 import { reviewModel } from '../packages/backoffice-host/plugin/workspace-review-model.js'
-import * as cli from '../packages/cli/src/support/workspace-requests.ts'
+import {
+  approvalAgreed,
+  requestInFullLines,
+  type ShownRequestInFull,
+} from '../packages/cli/src/support/workspace-requests.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, V1 } from './support/harness.ts'
 import { make, RELEASES } from './support/releases.ts'
@@ -108,9 +112,9 @@ async function deleting(
   const full = async (as: Harness = who) =>
     (await (
       await s.ok(await s.remote(as, 'GET', `approvals/workspaces/${key}`))
-    ).json()) as cli.ShownRequestInFull
+    ).json()) as ShownRequestInFull
   const goes = async (as: Harness = who) => (await full(as)).groups[0]?.items[0]?.goes
-  const approve = async (as: Harness, asked: Record<string, unknown> = {}) => {
+  const decide = async (as: Harness, asked: Record<string, unknown> = {}) => {
     const answer = await s.remote(as, 'POST', `approvals/workspaces/${key}/approve`, asked)
     return { status: answer.status, said: await answer.text() }
   }
@@ -121,7 +125,7 @@ async function deleting(
     const answer = await s.merge(as, key)
     return { status: answer.status, said: await answer.text() }
   }
-  return { ...s, add, top, below, key, who, full, goes, approve, gone, remove, publish }
+  return { ...s, add, top, below, key, who, full, goes, decide, gone, remove, publish }
 }
 
 for (const kind of ['document', 'media'] as const)
@@ -132,23 +136,23 @@ for (const kind of ['document', 'media'] as const)
       expect(shown?.loses).toBe(WORDS[kind][0])
       await s.add('Added since', s.top)
 
-      const refused = await s.approve(s.who, { accept: [shown?.accept] })
+      const refused = await s.decide(s.who, { accept: [shown?.accept] })
       expect(refused.status).toBe(409)
       expect(JSON.parse(refused.said).title).toBe(
-        `"Terms deleted" has changed since you looked. Now ${WORDS[kind][1]}. Accept it again to go on.`,
+        `"Terms deleted" has changed since you looked. Now ${WORDS[kind][1]}. Approve it again to go on.`,
       )
       expect((await s.request(s.key, s.admin)).request?.state).toBe('waiting')
       expect(await s.gone()).toBe(false)
 
       const now = await s.goes()
       expect(now?.loses).toBe(WORDS[kind][1])
-      expect((await s.approve(s.who, { accept: [now?.accept] })).status).toBe(200)
+      expect((await s.decide(s.who, { accept: [now?.accept] })).status).toBe(200)
       expect(await s.gone()).toBe(true)
     })
 
     test('approved and held, it is not published with more', async () => {
       const s = await deleting(kind)
-      expect((await s.approve(s.who, { hold: true })).status).toBe(200)
+      expect((await s.decide(s.who, { hold: true })).status).toBe(200)
       const added = await s.add('Added since', s.top)
       const refused = await s.publish()
       expect(refused.status).toBe(409)
@@ -163,7 +167,7 @@ for (const kind of ['document', 'media'] as const)
 
     test('fewer than were approved goes ahead', async () => {
       const s = await deleting(kind)
-      expect((await s.approve(s.who, { hold: true })).status).toBe(200)
+      expect((await s.decide(s.who, { hold: true })).status).toBe(200)
       await s.remove(s.below)
       expect((await s.publish()).status).toBe(200)
       expect(await s.gone()).toBe(true)
@@ -177,13 +181,13 @@ describe(`a deletion approved, before it is published (${dialectUnderTest}, stor
     const shown = await s.goes()
     expect(shown?.loses).toBeUndefined()
     await s.add('Added since', s.top)
-    expect((await s.approve(s.who, { accept: [shown?.accept] })).status).toBe(409)
+    expect((await s.decide(s.who, { accept: [shown?.accept] })).status).toBe(409)
   })
 
   test('at a time, it is not published with more', async () => {
     const at = new Date(Date.now() + 3600_000)
     const s = await deleting('document', { at: at.toISOString() })
-    expect((await s.approve(s.who)).status).toBe(200)
+    expect((await s.decide(s.who)).status).toBe(200)
     await s.add('Added since', s.top)
     await s.admin.server.runScheduledWorkspaces(new Date(at.getTime() + 1000))
     expect(await s.gone()).toBe(false)
@@ -193,7 +197,7 @@ describe(`a deletion approved, before it is published (${dialectUnderTest}, stor
   test('in a release, whoever publishes it is asked about the rest', async () => {
     const s = await deleting('document')
     const release = await make(s, s.admin, 'January', [s.key])
-    expect((await s.approve(s.who)).status).toBe(200)
+    expect((await s.decide(s.who)).status).toBe(200)
     await s.add('Added since', s.top)
     const publish = (accept: string[] = []) =>
       s.call(s.admin, 'POST', `${RELEASES}/${release.key}/publish`, { accept })
@@ -208,17 +212,17 @@ describe(`a deletion approved, before it is published (${dialectUnderTest}, stor
   test('what its sender accepted does not stand for its approver', async () => {
     const s = await deleting('document', { accept: ['page-deleted'] })
     await s.remove(s.below)
-    expect((await s.approve(s.who, { hold: true })).status).toBe(200)
+    expect((await s.decide(s.who, { hold: true })).status).toBe(200)
     await s.add('Added since', s.top)
     expect((await s.publish()).status).toBe(409)
   })
 
   test('the last of two stages approves what it was shown', async () => {
     const s = await deleting('document', {}, TWO_STAGES)
-    expect((await s.approve(s.people.legal)).status).toBe(200)
+    expect((await s.decide(s.people.legal)).status).toBe(200)
     await s.add('Added since', s.top)
     expect((await s.goes(s.people.brand))?.loses).toBe('2 pages go with it')
-    expect((await s.approve(s.people.brand, { hold: true })).status).toBe(200)
+    expect((await s.decide(s.people.brand, { hold: true })).status).toBe(200)
     expect((await s.publish()).status).toBe(200)
   })
 
@@ -233,9 +237,9 @@ describe(`a deletion approved, before it is published (${dialectUnderTest}, stor
         await site.ok(await site.edit(notice, 'Offers new', workspace, site.admin))
       },
     )
-    expect((await s.approve(s.people.legal)).status).toBe(200)
+    expect((await s.decide(s.people.legal)).status).toBe(200)
     await s.add('Added since', s.top)
-    expect((await s.approve(s.people.brand)).status).toBe(200)
+    expect((await s.decide(s.people.brand)).status).toBe(200)
     expect(await s.gone()).toBe(false)
     const { past } = await s.request(s.key, s.admin)
     expect(past[0]?.state).toBe('sent-back')
@@ -244,7 +248,7 @@ describe(`a deletion approved, before it is published (${dialectUnderTest}, stor
 
   test('approved on 0.115.0, by its name alone, it goes ahead as before', async () => {
     const s = await deleting('document')
-    expect((await s.approve(s.who, { hold: true })).status).toBe(200)
+    expect((await s.decide(s.who, { hold: true })).status).toBe(200)
     await s.db.q.deleteFrom('workspace_mark').execute()
     // As one approved on 0.115.0 is kept: by its name alone.
     await s.db.q
@@ -266,8 +270,8 @@ describe(`what an approver is shown (${dialectUnderTest}, story 925)`, () => {
     expect(model.agreed).toEqual([`page-deleted:${s.top}@p1.m0.u0.l0`])
 
     const full = await s.full()
-    expect(cli.requestInFullLines(full).join('\n')).toContain('Terms  Deleted  1 page goes with it')
-    expect(cli.approvalAgreed(full)).toEqual(model.agreed)
+    expect(requestInFullLines(full).join('\n')).toContain('Terms  Deleted  1 page goes with it')
+    expect(approvalAgreed(full)).toEqual(model.agreed)
 
     await s.add('Added since', s.top)
     const refused = await s.call(s.who, 'POST', `${inbox}/approve`, { accept: model.agreed })

@@ -11,9 +11,12 @@ import { profileFlags } from './remote.ts'
 import type { Io } from './site.ts'
 import type { WorkSite } from './work-site.ts'
 import {
+  deletionsDecided,
+  itemLine,
   needsHolds,
   needsLosses,
   requestCall,
+  type ShownRequestInFull,
   type ShownWorkspaceRequest,
   workspaceRequestLines,
 } from './workspace-requests.ts'
@@ -123,6 +126,18 @@ export async function decide(
   if (flags.hold) needsHolds(site)
   const accept = itemsAccepted(flags.accept)
   if (accept.length > 0) needsLosses(site)
+  if (verb === 'approve' && site.offers('workspace-marks')) {
+    // One that can't be read is refused by the approval itself.
+    const shown = await requestCall<ShownRequestInFull>(
+      site,
+      'GET',
+      `approvals/workspaces/${encodeURIComponent(subject)}`,
+    ).catch(() => undefined)
+    const going = shown ? deletionsDecided(shown, flags.workflow) : []
+    for (const item of going) io.say(itemLine(item))
+    const named = (id: string) => accept.some((a) => a === id || a.startsWith(`${id}@`))
+    for (const { goes } of going) if (goes?.accept && !named(goes.id)) accept.push(goes.accept)
+  }
   const done = await requestCall<ShownWorkspaceRequest>(
     site,
     'POST',

@@ -38,7 +38,7 @@ export function tallyOf(items) {
 /**
  * @typedef {{ says: string, color?: string }} ReviewTag
  * @typedef {{ key: string, name: string, detail: string, by?: import('./workspace-request-model.js').PersonWhen, mine: boolean, tag: ReviewTag }} ReviewCard
- * @typedef {{ key: string, kind: string, name: string, where: string, what: string, mine: boolean, accepted: boolean, rejected: boolean, since: string, marked?: { by: { key: string, name: string }, tag: ReviewTag } }} ReviewRow
+ * @typedef {{ key: string, kind: string, name: string, where: string, what: string, mine: boolean, accepted: boolean, rejected: boolean, since: string, goes?: { id: string, loses?: string, accept?: string, pages?: number }, marked?: { by: { key: string, name: string }, tag: ReviewTag } }} ReviewRow
  * @typedef {{ key: string, workflow: { alias: string, name: string }, name: string, mine: boolean, tally: string, tag?: ReviewTag, items: ReviewRow[] }} ReviewGroup
  */
 
@@ -59,6 +59,7 @@ const rowOf = (item, mine) => {
     mine,
     accepted: mark?.mark === 'accepted',
     rejected: mark?.mark === 'rejected',
+    ...(item.goes ? { goes: item.goes } : {}),
     ...(item.marked && !mine
       ? { marked: { by: item.marked.by, tag: MARK_TAGS[item.marked.mark] } }
       : {}),
@@ -71,7 +72,7 @@ const rowOf = (item, mine) => {
  * @param {any} full
  * @param {Date} [now]
  * @param {string} [timeZone]
- * @returns {{ heading: string, title: string, sent: import('./workspace-request-model.js').PersonWhen, note: string, cards: ReviewCard[], groups: ReviewGroup[], uncovered: ReviewRow[], losses: ReturnType<typeof lossRows>, rejects: boolean, waiting: boolean, mayLook: boolean, blocked: boolean, blockedSays: string, held: string, mayHold: boolean, mayApprove: boolean, maySendBack: boolean }}
+ * @returns {{ heading: string, title: string, sent: import('./workspace-request-model.js').PersonWhen, note: string, cards: ReviewCard[], groups: ReviewGroup[], uncovered: ReviewRow[], losses: ReturnType<typeof lossRows>, agreed: string[], rejects: boolean, waiting: boolean, mayLook: boolean, blocked: boolean, blockedSays: string, held: string, mayHold: boolean, mayApprove: boolean, maySendBack: boolean }}
  */
 export function reviewModel(full, now = new Date(), timeZone = undefined) {
   const groups = full.groups ?? []
@@ -125,6 +126,10 @@ export function reviewModel(full, now = new Date(), timeZone = undefined) {
     waiting: full.state === 'waiting',
     mayLook: full.mayLook === true,
     losses: lossRows(full.toAccept, now, timeZone),
+    // Story 925: each deletion they decide, as it is shown.
+    agreed: shown
+      .filter((g) => g.mine)
+      .flatMap((g) => g.items.flatMap((row) => row.goes?.accept ?? [])),
     rejects: rejected > 0,
     blocked: rejected > 0 || left > 0,
     blockedSays: rejected > 0 ? blockedWords(rejected) : stillToAccept(left),

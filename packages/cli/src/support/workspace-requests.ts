@@ -6,7 +6,7 @@ import { CliError } from '../errors.ts'
 import { problemOf } from '../remote/client.ts'
 import { type LosingPages, lossLines, type ShownLoss } from './losses.ts'
 import type { WorkSite } from './work-site.ts'
-import { minute, toAcceptField } from './workspace-commands.ts'
+import { minute, type ToAccept, toAcceptField } from './workspace-commands.ts'
 
 /** A workspace's request as the site's routes answer it. */
 export interface ShownWorkspaceRequest {
@@ -214,6 +214,8 @@ export interface ShownRequestItem {
   does: string[]
   where: string[]
   mark: { mark: 'accepted' | 'rejected'; note: string | null; changedSince: boolean } | null
+  /** Story 925: one deleted, and what goes with it; absent from a site of before it. */
+  goes?: ToAccept
 }
 
 /** Story 666: a waiting request as its approvers decide it. */
@@ -268,8 +270,29 @@ export function itemLine(item: ShownRequestItem): string {
   const mark = item.mark
     ? `  ${item.mark.mark === 'rejected' ? 'Rejected' : 'Accepted'}${item.mark.note ? `: ${item.mark.note}` : ''}${item.mark.changedSince ? ' (changed since)' : ''}`
     : ''
-  return `      ${item.name}${where}  ${doesWords(item.does)}${mark}`
+  const goes = item.goes?.loses ? `  ${item.goes.loses}` : ''
+  return `      ${item.name}${where}  ${doesWords(item.does)}${goes}${mark}`
 }
+
+/** Story 925: the deletions someone approves, in one workflow or each of theirs. Pure. */
+export function deletionsDecided(
+  request: ShownRequestInFull,
+  workflow?: string,
+): ShownRequestItem[] {
+  const wanted = workflow?.trim().toLowerCase()
+  return request.groups
+    .filter(
+      (g) =>
+        g.mine &&
+        (!wanted || [g.workflow.alias, g.workflow.name].some((n) => n.toLowerCase() === wanted)),
+    )
+    .flatMap((g) => g.items.filter((item) => item.goes))
+}
+
+/** Those as approving sends them: no more than was shown. Pure. */
+export const approvalAgreed = (request: ShownRequestInFull, workflow?: string): string[] => [
+  ...new Set(deletionsDecided(request, workflow).flatMap((item) => item.goes?.accept ?? [])),
+]
 
 /** Story 842: what a request must have accepted, as lines. Pure. */
 export function toAcceptLines(request: ShownRequestInFull): string[] {

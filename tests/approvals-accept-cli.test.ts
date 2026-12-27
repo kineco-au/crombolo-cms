@@ -34,6 +34,9 @@ const type = (alias: string, name: string) =>
 export const ${alias} = pageType({
   name: '${name}',
   allowAtRoot: true,
+  get allowChildren() {
+    return [${alias}]
+  },
   properties: {
     title: { type: textstring, name: 'Title' },
     summary: { type: textstring, name: 'Summary' },
@@ -298,6 +301,45 @@ describe('what a workspace takes away, from the command line (story 842)', () =>
         ),
       ).toMatchObject({ state: 'approved' })
     }, 120_000)
+
+  test('a deletion is approved as it was shown, with what goes with it (story 925)', async () => {
+    const add = async (name: string, parent: string | null) => {
+      const made = await h.post(`${V1}/document`, {
+        documentType: { id: typeKey },
+        template: null,
+        parent: parent ? { id: parent } : null,
+        values: [],
+        variants: [{ culture: null, segment: null, name }],
+      })
+      expect(made.status, await made.clone().text()).toBe(201)
+      return made.headers.get('umb-generated-resource') as string
+    }
+    const top = await add('Old policies', null)
+    await add('Older', top)
+    const { key } = (await (await h.post(`${API}/workspaces`, { name: 'Clear out' })).json()) as {
+      key: string
+    }
+    const gone = await h.call(`${V1}/document/${top}/move-to-recycle-bin`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', 'crombolo-workspace': key },
+      body: '{}',
+    })
+    expect(gone.status, await gone.clone().text()).toBe(200)
+    const sent = await h.post(`${API}/workspaces/${key}/send`, {})
+    expect(sent.status, await sent.clone().text()).toBe(201)
+
+    const GOES = 'Old policies  Deleted  1 page goes with it'
+    const shown = await inFolder(LEGAL, 'approvals', 'show', 'Clear out')
+    expect(shown.out).toContain(GOES)
+    const none = `page-deleted:${top}@p0.m0.u0.l0`
+    const refused = await inFolder(LEGAL, 'approvals', 'approve', 'Clear out', '--accept', none)
+    expect(refused.code).toBe(ERROR_KINDS.conflict.exitCode)
+    expect(refused.err).toContain('has changed since you looked. Now 1 page goes with it.')
+    const done = await byProfile(LEGAL, 'approvals', 'approve', 'Clear out')
+    expect(done.code, done.err).toBe(0)
+    expect(done.out).toContain(GOES)
+    expect(done.out).toContain('approved and published')
+  }, 120_000)
 
   test('an older site, reached with --profile, is said to need a newer crombolo', async () => {
     const older = Bun.serve({

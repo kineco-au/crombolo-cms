@@ -1,7 +1,8 @@
 /**
  * Story 666: a workspace's request in the Inbox. Its approver opens it, marks an item
  * rejected with a note, which holds Approve back and makes Send back the way, and sends it
- * back: the workspace's Sent back view lists the item, rejected, with its note.
+ * back: the workspace's Sent back view lists the item, rejected, with its note. Story 925: what goes
+ * with a deletion is said, and an approval of fewer is asked again.
  */
 import type { Page } from '@playwright/test'
 import { expect, settle, signIn, test } from './fixtures.ts'
@@ -10,16 +11,25 @@ const API = '/crombolo/management/api/v1'
 const WORKSPACES = '/crombolo/crombolo/api/workspaces'
 const APPROVALS = '/crombolo/crombolo/api/approvals'
 
-async function homePage(page: Page, name: string): Promise<string> {
+async function homePage(page: Page, name: string, parent: string | null = null): Promise<string> {
   const types = (await (
     await page.request.get(`${API}/document-type/allowed-at-root?skip=0&take=10`)
   ).json()) as { items: Array<{ id: string; name: string }> }
   const type = types.items.find((t) => t.name === 'Home Page') as { id: string }
   const made = await page.request.post(`${API}/document`, {
+    // One below a page a workflow covers takes an administrator's reason.
+    ...(parent
+      ? {
+          headers: {
+            'crombolo-without-approval': 'true',
+            'crombolo-without-approval-reason': 'setup',
+          },
+        }
+      : {}),
     data: {
       documentType: { id: type.id },
       template: null,
-      parent: null,
+      parent: parent ? { id: parent } : null,
       values: [{ alias: 'title', culture: null, segment: null, value: 'Welcome' }],
       variants: [{ culture: null, segment: null, name }],
     },
@@ -180,6 +190,62 @@ test('an item marked rejected holds Approve back, and sending back carries the m
     await reply.locator('textarea').fill('Until 8 it is.')
     await reply.getByRole('button', { name: 'Reply' }).click()
     await expect(under).toContainText('2 comments', { timeout: 30_000 })
+  } finally {
+    await page.request.delete(`${APPROVALS}/workflows/${alias}`, {
+      data: { accept: ['workflow-requests-withdrawn'] },
+    })
+  }
+})
+
+test('a deletion is approved with what goes with it, and asked again where more does', async ({
+  page,
+  diagnostics,
+}) => {
+  diagnostics.allowed.push(
+    'Tree context is not set',
+    'repository is missing',
+    'provideAt is not a function',
+    '409 POST /crombolo/crombolo/api/approvals/workspace/',
+    'status of 409 (Conflict)',
+  )
+  const word = Math.random().toString(36).slice(2, 7)
+  await signIn(page)
+  const top = await homePage(page, `Old ${word}`)
+  await homePage(page, `First ${word}`, top)
+  const alias = await coverPage(page, top)
+  try {
+    const made = await page.request.post(WORKSPACES, { data: { name: `Clear ${word}` } })
+    const workspace = ((await made.json()) as { key: string }).key
+    const gone = await page.request.put(`${API}/document/${top}/move-to-recycle-bin`, {
+      headers: { 'crombolo-workspace': workspace },
+      data: {},
+    })
+    expect(gone.ok(), await gone.text()).toBe(true)
+    const sent = await page.request.post(`${WORKSPACES}/${workspace}/send`, { data: {} })
+    expect(sent.status(), await sent.text()).toBe(201)
+
+    await page.goto('/crombolo/section/inbox/view/items?kind=approval')
+    await settle(page)
+    await page
+      .locator('crombolo-inbox .row')
+      .filter({ hasText: `Clear ${word}` })
+      .click()
+    const review = page.locator('crombolo-workspace-review')
+    const group = review.getByRole('region', { name: 'Editorial review' })
+    await expect(group.getByRole('button', { name: '1 page goes with it' })).toBeVisible({
+      timeout: 30_000,
+    })
+    await homePage(page, `Second ${word}`, top)
+    await review.getByRole('button', { name: 'Approve' }).click()
+    await expect(review.getByRole('alert')).toContainText('Now 2 pages go with it.')
+    await group.getByRole('button', { name: '2 pages go with it' }).click()
+    await expect(group.getByRole('link', { name: `Second ${word}` })).toBeVisible()
+    await review.getByRole('button', { name: 'Approve' }).click()
+    await expect
+      .poll(async () => (await page.request.get(`${WORKSPACES}/${workspace}/request`)).text(), {
+        timeout: 30_000,
+      })
+      .toContain('"published"')
   } finally {
     await page.request.delete(`${APPROVALS}/workflows/${alias}`, {
       data: { accept: ['workflow-requests-withdrawn'] },

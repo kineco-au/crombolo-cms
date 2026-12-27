@@ -110,6 +110,7 @@ export class CromboloWorkspaceReview extends LitElement {
     this._said = ''
     const answer = await decideWorkspace(this.#key, verb, {
       note: this.#note,
+      ...(verb === 'approve' ? { accept: reviewModel(this._full).agreed } : {}),
       ...(verb === 'approve' && this._hold ? { hold: true } : {}),
     })
     this._busy = false
@@ -209,6 +210,11 @@ export class CromboloWorkspaceReview extends LitElement {
         <span class="name">
           <strong>${row.name}</strong>
           ${row.where ? html`<span class="hint">${row.where}</span>` : nothing}
+          ${
+            row.goes?.loses
+              ? html`<crombolo-losing-pages .loss=${row.goes} .read=${losingInRequest(this.#key)}></crombolo-losing-pages>`
+              : nothing
+          }
           ${
             row.since
               ? html`<span class="since"><uui-tag look="secondary">${row.since}</uui-tag><uui-tag look="secondary">${MARKED_WORDS.changedSince}</uui-tag></span>`

@@ -15,7 +15,7 @@ import { whereField } from '../../support/site-flags.ts'
 export default class ApprovalsApprove extends BaseCommand {
   static override summary = "approve a workspace's request at a stage you can approve"
   static override description =
-    'As the Inbox does: only for a stage whose groups you are in, never your own request where the workflow refuses that, and with a note where the workflow asks for one. The workspace is named by its name or key: --workflow chooses among the workflows you may decide it in, --stage among their stages, and the last approval publishes it, unless it is held. What it takes away has to be accepted by an approver first, by its number of pages as they are now: --accept accepts one of them as it is approved, and without it the refusal says what is left. --hold leaves it approved, to be published with `workspace publish`.'
+    'As the Inbox does: only for a stage whose groups you are in, never your own request where the workflow refuses that, and with a note where the workflow asks for one. The workspace is named by its name or key: --workflow chooses among the workflows you may decide it in, --stage among their stages, and the last approval publishes it, unless it is held. What it takes away has to be accepted by an approver first, by its number of pages as they are now: --accept accepts one of them as it is approved, and without it the refusal says what is left. How many items go with each deletion you approve is said first, and the approval covers no more. --hold leaves it approved, to be published with `workspace publish`.'
   static override examples = [
     '<%= config.bin %> approvals approve "Spring sale"',
     '<%= config.bin %> approvals approve "Spring sale" --hold',
