@@ -15,6 +15,10 @@ import {
 } from '@crombolo/core'
 import {
   ACCESS_PREFIX,
+  type BinnedWith,
+  binnedBelow,
+  binnedIn,
+  binnedItems,
   type Change,
   type ChangeItem,
   type ChangeItemInput,
@@ -27,6 +31,7 @@ import {
   DomainRepository,
   hasNewerDraft,
   InvalidParentError,
+  inChunks,
   type KeptLimits,
   LANGUAGE_ADDED_PREFIX,
   LanguageRepository,
@@ -57,7 +62,7 @@ import {
   WorkspaceRepository,
 } from '@crombolo/data'
 import { describeFileChange, type SchemaLanguage, saidOfText } from '@crombolo/schema'
-import { checkRevert } from '@crombolo/transfer'
+import { checkRevert, servedAgain } from '@crombolo/transfer'
 import { languagesIn, WORKSPACE_LANGUAGES } from './adapters/workspace-languages-read.ts'
 import { areaOfFile } from './change-areas.ts'
 import {
@@ -127,7 +132,7 @@ interface UndoPage {
   /** Deleted for good, and made again as the change kept it. */
   remake?: RemovedItem
   /** It went with what was above it (story 931): the item the change deleted, where it comes back. */
-  wentWith?: { top: string | null }
+  wentWith?: { top: string | null; parentKey: string | null }
   /** Deleted by a release that kept its newer draft alone, not what was live: a draft again (story 926). */
   onlyDraft: boolean
   /** What each language served before the change, and serves now. */
@@ -263,34 +268,111 @@ const wentWith = (
   wasInBin: false,
   staysDraft: false,
   remake: was,
-  wentWith: { top },
+  wentWith: { top, parentKey: was.parentKey ? normaliseUuid(was.parentKey) : null },
   onlyDraft: false,
   before: was.served,
   now: [],
   ...(was.limits ? { limits: was.limits } : {}),
 })
 
+/**
+ * What the bin still holds below one that comes out of it (story 934), as the change kept each: it
+ * is served again as it was. One of a change of an earlier release is a draft.
+ */
+async function comesOut(
+  db: Db,
+  documents: DocumentRepository,
+  changeId: string,
+  tops: ReadonlyArray<{ key: string; kind: ContentKind; node: NodeRow }>,
+  kept: ReadonlyMap<string, BinnedWith>,
+  own: ReadonlySet<string>,
+): Promise<{ pages: UndoPage[]; untold: Set<string> }> {
+  const pages: UndoPage[] = []
+  const untold = new Set<string>()
+  const nodes = new NodeRepository(db)
+  const languages = await new LanguageRepository(db).all()
+  // A language removed since has nothing left to serve.
+  const servedNow = (served: readonly ServedLanguage[]) =>
+    served.filter(
+      ({ culture }) => culture === null || languages.some((l) => sameIso(l.isoCode, culture)),
+    )
+  for (const top of tops) {
+    const rows = await nodes.below(top.node, [top.node.objectType as string])
+    const keyOf = new Map([top.node, ...rows].map((row) => [row.id, normaliseUuid(row.key)]))
+    for (const some of inChunks(rows)) {
+      const pagesAhead = new ReadAhead()
+      pagesAhead.expect(
+        'id',
+        some.map((row) => row.id),
+      )
+      pagesAhead.expect(
+        'key',
+        some.map((row) => normaliseUuid(row.key)),
+      )
+      const reader = documents.ofKind(top.kind).reading({ pages: pagesAhead })
+      for (const node of some) {
+        const key = normaliseUuid(node.key)
+        if (own.has(key)) continue
+        const was = kept.get(key)
+        const head = (await reader.eventMarkers(key))?.head ?? null
+        const parentKey = keyOf.get(node.parentId) ?? null
+        if (!was) untold.add(top.key)
+        const moved = was && was.parentKey !== parentKey
+        const page: UndoPage = {
+          row: {
+            id: 0,
+            runId: changeId,
+            nodeKey: key,
+            kind: top.kind,
+            action: 'recycle',
+            beforeEventId: was ? was.head : head,
+            beforePublishedEventId: was?.published ?? null,
+            eventId: head,
+          },
+          key,
+          kind: top.kind,
+          name: node.text ?? key,
+          node,
+          doc: await reader.byKey(key),
+          ...(moved ? { backTo: { parentKey: was.parentKey, sortOrder: was.sortOrder } } : {}),
+          wasInBin: false,
+          staysDraft: false,
+          wentWith: { top: top.key, parentKey: moved ? was.parentKey : parentKey },
+          onlyDraft: false,
+          before: servedNow(was?.served ?? []),
+          now: [],
+          ...(was?.limits ? { limits: was.limits } : {}),
+        }
+        pages.push(page)
+      }
+    }
+  }
+  return { pages, untold }
+}
+
 const HOST_WHY = { taken: 'host', language: 'hostLanguage', free: 'hostHeld' } as const
 
 /** Who may see each thing it brings back, and what is said of those less open than they were. */
-async function sayLimits(db: Db, pages: UndoPage[], left: Left[]): Promise<void> {
-  const coming = pages.filter((p) => p.row.action === 'recycle' && p.backTo)
+async function sayLimits(db: Db, change: string, pages: UndoPage[], left: Left[]): Promise<void> {
+  const coming = pages.filter((p) => p.row.action === 'recycle' && (p.backTo || p.wentWith))
   if (coming.length === 0) return
   const moved = pages.filter((p) => p.row.action === 'update' && p.backTo)
   const limits = await limitsBack(
     db,
-    coming.map(({ key, kind, backTo, remake, limits }) => ({
+    coming.map(({ key, kind, backTo, remake, limits, wentWith }) => ({
       key,
       kind,
       contentTypeKey: remake?.contentTypeKey,
-      parentKey: backTo?.parentKey ?? null,
+      parentKey: (backTo ?? wentWith)?.parentKey ?? null,
       limits,
       madeAgain: remake !== undefined,
+      below: wentWith !== undefined,
     })),
     {
       going: new Set(pages.filter((p) => goesAway(p) && !p.staysDraft).map((p) => p.key)),
       rules: new Map(pages.flatMap((p) => (p.access ? [[p.key, p.access.before]] : []))),
       moved: new Map(moved.map((p) => [p.key, p.backTo?.parentKey ?? null])),
+      change,
     },
   )
   for (const page of coming) {
@@ -404,17 +486,35 @@ export async function readUndo(
   const tops = pages.flatMap(({ key, kind, remake }) =>
     remake ? [{ key, kind, was: remake as RemovedTop }] : [],
   )
+  const own = new Set(pages.map((p) => p.key))
+  const binned = binnedIn(all)
+  const fromBin = pages.flatMap(({ key, kind, node, backTo }) =>
+    node && inBinItself(node) && backTo ? [{ key, kind, node }] : [],
+  )
+  const out = await comesOut(db, documents, change.id, fromBin, binned, own)
   const { back, left } = await whatComesBack(
     db,
     principal,
     tops,
     removed,
-    new Set(pages.map((p) => p.key)),
+    own,
     holds,
+    new Set([...fromBin, ...out.pages].map(({ key }) => key)),
   )
+  for (const { key, name, kind } of pages)
+    if (kind === 'document' && out.untold.has(key)) left.push({ key, name, why: 'drafts' })
   const without = new Set(left.flatMap(({ key, why }) => (why === 'file' ? [key] : [])))
   pages = pages.filter((p) => !(p.remake && without.has(p.key)))
-  const topOf = topOfEach(removed, new Set(tops.map(({ key }) => key)))
+  const topOf = topOfEach(
+    new Map([
+      ...removed,
+      ...out.pages.map(
+        ({ key, wentWith }) => [key, { parentKey: wentWith?.parentKey ?? null }] as const,
+      ),
+    ]),
+    new Set([...tops, ...fromBin].map(({ key }) => key)),
+  )
+  pages.push(...out.pages)
   pages.push(...back.map(({ key, was }) => wentWith(change.id, key, was, topOf.get(key) ?? null)))
   const byKey = new Map(pages.map((page) => [page.key, page]))
   const levels = new Map<string, number>()
@@ -423,13 +523,16 @@ export async function readUndo(
     const known = levels.get(page.key)
     if (known !== undefined) return known
     levels.set(page.key, page.node?.level ?? 1)
-    const above = byKey.get(page.backTo?.parentKey ?? '')
-    const at = above && (!page.node || above.remake) ? level(above) + 1 : (page.node?.level ?? 1)
+    const above = byKey.get((page.backTo ?? page.wentWith)?.parentKey ?? '')
+    const at =
+      above && (!page.node || page.wentWith || above.remake)
+        ? level(above) + 1
+        : (page.node?.level ?? 1)
     levels.set(page.key, at)
     return at
   }
   await markDrafts(db, { pages, files }, principal)
-  await sayLimits(db, pages, left)
+  await sayLimits(db, change.id, pages, left)
   return {
     change,
     nodeState,
@@ -609,7 +712,7 @@ async function askedOf(
     const nodeId = ids.get(key) as number
     const backId = page.backTo ? await idOf(page.backTo.parentKey) : undefined
     if (!node || node.trashed) chains.set(nodeId, await chainTo(key))
-    if (page.remake && !opens(kind, chains.get(nodeId) ?? [])) {
+    if ((page.remake || page.wentWith) && !opens(kind, chains.get(nodeId) ?? [])) {
       closed = true
       continue
     }
@@ -618,7 +721,7 @@ async function askedOf(
     if (made) {
       for (const v of doc.variants) cultures.add(v.culture)
       for (const v of doc.values) cultures.add(v.culture)
-    } else
+    } else if (!page.wentWith || row.beforeEventId !== row.eventId)
       for (const { eventId, cultures: only } of [
         ...versionsBefore(page),
         ...(row.beforeEventId === null
@@ -981,10 +1084,10 @@ export function placesBack(tx: Db, undo: ChangeUndo) {
       keepNames: true,
       accessChecked: true,
     })
-  // What the page goes back beneath is itself made again first (story 931).
-  const made = new Set(undo.pages.flatMap((p) => (p.remake ? [p.key] : [])))
+  // What the page goes back beneath is itself back first (stories 931 and 934).
+  const back = new Set(undo.pages.flatMap((p) => (p.row.action === 'recycle' ? [p.key] : [])))
   const waits = new Set(
-    undo.pages.filter((p) => p.row.action === 'update' && made.has(p.backTo?.parentKey ?? '')),
+    undo.pages.filter((p) => p.row.action === 'update' && back.has(p.backTo?.parentKey ?? '')),
   )
   return {
     async out(): Promise<void> {
@@ -1007,6 +1110,8 @@ export function placesBack(tx: Db, undo: ChangeUndo) {
       for (const page of undo.pages) {
         const repo = documents.ofKind(page.kind)
         if (page.wasInBin && page.row.action === 'update') {
+          const node = await nodes.byKey(page.key)
+          if (node) items.push(...binnedItems(await binnedBelow(tx, repo, node)))
           await repo.moveToRecycleBin(page.key, { accessChecked: true })
           recordPlace(page.key)
         }
@@ -1036,11 +1141,21 @@ export function placesBack(tx: Db, undo: ChangeUndo) {
         record(item)
       }
       await documents.finishPages()
+      const out = undo.pages.filter((page) => page.wentWith && !page.remake)
+      const kinds = Map.groupBy(out, ({ kind }) => kind)
+      for (const [kind, pages] of kinds)
+        await servedAgain(
+          (await pagesNow()).ofKind(kind),
+          pages.map((page) => ({
+            ...page.row,
+            servedBefore: backAsDraft(page) ? [] : page.before,
+          })),
+        )
       // Once every page a rule may name is there.
-      await putLimits(
-        tx,
-        again.map(({ key, back = {}, limits }) => ({ key, back, limits })),
-      )
+      await putLimits(tx, [
+        ...undo.pages.flatMap(({ key, back, remake }) => (back && !remake ? [{ key, back }] : [])),
+        ...again.map(({ key, back = {}, limits }) => ({ key, back, limits })),
+      ])
       for (const { key, back } of again)
         if (back?.access)
           items.push({
@@ -1051,19 +1166,20 @@ export function placesBack(tx: Db, undo: ChangeUndo) {
             after: JSON.stringify(back.access),
           })
       const pages = new ReadAhead()
+      const back = [...out, ...again]
       pages.expect(
         'key',
-        again.map((page) => page.key),
+        back.map((page) => page.key),
       )
       const written = (await pagesNow()).reading({ pages })
       const made: Array<Omit<TransferChange, 'id'>> = []
-      for (const { key, kind } of again)
+      for (const { key, kind, remake, row } of back)
         made.push({
           runId,
           nodeKey: key,
           kind,
-          action: 'create',
-          beforeEventId: null,
+          action: remake ? 'create' : 'unrecycle',
+          beforeEventId: remake ? null : row.eventId,
           beforePublishedEventId: null,
           eventId: (await written.ofKind(kind).eventMarkers(key))?.head ?? null,
         })

@@ -36,6 +36,7 @@ import {
   ChangeRepository,
   ContentEventRepository,
   currentAuditContext,
+  currentSchemaState,
   type Db,
   DocumentRepository,
   limitsBeforeBin,
@@ -241,7 +242,11 @@ async function placeInChange(
       return { key: event.key, says: { kind: 'move' } }
     }
     case 'trashed': {
-      const doc = await docs.byKey(event.key)
+      // Its values are read on the definitions as they are now, or none may be seen.
+      const { version, revision } = await currentSchemaState(tx)
+      const doc = await new DocumentRepository(tx, { nodeState: { version, revision } }).byKey(
+        event.key,
+      )
       if (!doc) return undefined
       // Story 833: kept as it stood before the bin, so an undo knows where it goes back to.
       const parentKey = (await docs.originalParent(event.key)) ?? null
@@ -251,8 +256,8 @@ async function placeInChange(
       await changes.removedBy(
         userKey,
         page(event.key),
-        { ...rest, parentKey, isTrashed: false, ...(limits ? { limits } : {}) },
-        { stood },
+        { ...rest, parentKey, isTrashed: false, stood, ...(limits ? { limits } : {}) },
+        { stood, ...(event.below ? { binned: event.below } : {}) },
       )
       const name = (doc.variants.find((v) => v.culture === null) ?? doc.variants[0])?.name ?? null
       return { key: event.key, says: { kind: 'delete', page: { key: event.key, name } } }

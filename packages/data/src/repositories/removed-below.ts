@@ -9,7 +9,7 @@ import type { ChangeItemInput } from './changes.ts'
 import type { ContentKind, DocumentRepository, RemovedItem } from './documents.ts'
 import { type KeptLimits, keptLimits } from './kept-limits.ts'
 import type { NodeRow } from './nodes.ts'
-import type { ServedLanguage } from './served-before.ts'
+import type { PageMarkers, ServedLanguage } from './served-before.ts'
 
 /** The `class` of a change's item that was below what the change deleted. */
 export const REMOVED_BELOW = 'below'
@@ -27,6 +27,8 @@ export type RemovedTop = RemovedItem & {
   below?: true
   /** What was in the recycle bin already, and came from this item or from below it, by key. */
   inBin?: string[]
+  /** Its versions as the recycle bin found it (story 934). */
+  stood?: PageMarkers
   /** Kept where its change has no row of what it served. */
   served?: ServedLanguage[]
   /** Who may see it, its hostnames and whether it had a schedule. A change of an earlier release does not say. */
@@ -103,6 +105,101 @@ export async function keptBelow(
   return { items, inBin: binned.map((row) => normaliseUuid(String(row.unique_id))) }
 }
 
+/** The `class` of a change's item that went to the recycle bin below what the change moved there. */
+export const BINNED_BELOW = 'binned'
+
+/** An item as the recycle bin found it (story 934): its versions stay, so they are named. */
+export interface BinnedWith {
+  key: string
+  kind: ContentKind
+  parentKey: string | null
+  sortOrder: number
+  variants: Array<{ culture: null; name: string }>
+  head: number | null
+  published: number | null
+  served: ServedLanguage[]
+  limits?: KeptLimits
+  /** It whole, where the change did more to it than move it there. */
+  was?: RemovedWith
+}
+
+/** Items of Main's as they are, about to go to the recycle bin with what is above them. */
+export async function binnedWith(
+  db: Db,
+  repo: DocumentRepository,
+  rows: readonly NodeRow[],
+  limits: (rows: readonly NodeRow[]) => Promise<ReadonlyMap<string, KeptLimits>> = (some) =>
+    keptLimits(db, some),
+): Promise<BinnedWith[]> {
+  const out: BinnedWith[] = []
+  for (const some of inChunks(rows)) {
+    const keys = new Map<number, string>()
+    for (const parent of await repo.nodes.byIds([...new Set(some.map((row) => row.parentId))]))
+      keys.set(parent.id, normaliseUuid(parent.key))
+    const pages = new ReadAhead()
+    pages.expect(
+      'id',
+      some.map((row) => row.id),
+    )
+    pages.expect(
+      'key',
+      some.map((row) => normaliseUuid(row.key)),
+    )
+    const reader = repo.reading({ pages })
+    const limited = await limits(some)
+    for (const row of some) {
+      const key = normaliseUuid(row.key)
+      const at = await reader.eventMarkers(key)
+      const limit = limited.get(key)
+      out.push({
+        key,
+        kind: repo.kind,
+        parentKey: row.parentId > 0 ? (keys.get(row.parentId) ?? null) : null,
+        sortOrder: row.sortOrder,
+        variants: [{ culture: null, name: row.text ?? key }],
+        head: at?.head ?? null,
+        published: at?.published ?? null,
+        served: at?.served ?? [],
+        ...(limit ? { limits: limit } : {}),
+      })
+    }
+  }
+  return out
+}
+
+/** All that is below one about to go to the recycle bin, parents first. */
+export const binnedBelow = async (
+  db: Db,
+  repo: DocumentRepository,
+  node: NodeRow,
+  limits?: Parameters<typeof binnedWith>[3],
+): Promise<BinnedWith[]> =>
+  node.trashed
+    ? []
+    : binnedWith(db, repo, await repo.nodes.below(node, [node.objectType as string]), limits)
+
+/** A change's items for them. */
+export const binnedItems = (items: readonly BinnedWith[]): ChangeItemInput[] =>
+  items.map((item) => ({
+    path: `pages/${item.key}`,
+    kind: 'page',
+    class: BINNED_BELOW,
+    before: JSON.stringify(item),
+    after: null,
+  }))
+
+/** What a change keeps of what went to the bin below what it moved there, by key. */
+export const binnedIn = (
+  items: ReadonlyArray<{ path: string; class: string; before: string | null }>,
+): Map<string, BinnedWith> =>
+  new Map(
+    items.flatMap((item) => {
+      if (item.class !== BINNED_BELOW || !item.before) return []
+      const kept = JSON.parse(item.before) as BinnedWith
+      return [[normaliseUuid(kept.key), kept] as const]
+    }),
+  )
+
 /** A change's items for them. */
 export const belowItems = ({ items }: Pick<KeptBelow, 'items'>): ChangeItemInput[] =>
   items.map(({ key, was }) => ({
@@ -121,21 +218,24 @@ export const keptAbove = ({
   ...(inBin.length > 0 ? { inBin } : {}),
 })
 
-/** What a change keeps of an item it is about to move to the recycle bin. */
+/** What a change keeps of an item it is about to move to the recycle bin, and of all below it. */
 export async function keptBinned(
   db: Db,
   repo: DocumentRepository,
   key: string,
-): Promise<ChangeItemInput | undefined> {
+): Promise<ChangeItemInput[]> {
   const node = await repo.nodes.byKey(key)
   const was = node && (await repo.asRemoved(key))
-  if (!node || !was) return undefined
+  if (!node || !was) return []
   const limits = (await keptLimits(db, [node])).get(normaliseUuid(key))
-  return {
-    path: `pages/${normaliseUuid(key)}`,
-    kind: 'page',
-    class: 'none',
-    before: JSON.stringify({ ...was, ...(limits ? { limits } : {}) }),
-    after: null,
-  }
+  return [
+    {
+      path: `pages/${normaliseUuid(key)}`,
+      kind: 'page',
+      class: 'none',
+      before: JSON.stringify({ ...was, ...(limits ? { limits } : {}) }),
+      after: null,
+    },
+    ...binnedItems(await binnedBelow(db, repo, node)),
+  ]
 }

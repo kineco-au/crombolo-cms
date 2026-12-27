@@ -31,6 +31,7 @@ export type Why =
   | 'file'
   | 'under'
   | 'unknown'
+  | 'drafts'
   | 'rule'
   | 'unsure'
   | 'unsureFile'
@@ -115,6 +116,8 @@ export async function whatComesBack(
   /** The items the change says something of itself. */
   own: ReadonlySet<string>,
   holds: HoldsFile,
+  /** What comes out of the recycle bin with it, by key (story 934). */
+  out: ReadonlySet<string>,
 ): Promise<{ back: Array<{ key: string; was: RemovedWith }>; left: Left[] }> {
   const nodes = new Map<string, NodeRow>()
   const keys = [
@@ -142,7 +145,7 @@ export async function whatComesBack(
     if (known !== undefined) return known
     const was = below.get(key)
     const node = nodes.get(key)
-    if (!was) return node !== undefined && !node.trashed
+    if (!was) return node !== undefined && (!node.trashed || out.has(key))
     const leave = (why: Why, name = nameOfDocument(was)) => left.push({ key, name, why })
     // Set before what is above it is asked, so nothing kept in a circle is asked for ever.
     holdsOthers.set(key, false)
@@ -197,6 +200,11 @@ const LEFT_SAID: ReadonlyArray<[Why, (names: string) => string]> = [
     'unknown',
     (names) =>
       `Anything that was below ${names} doesn’t come back: this was deleted before changes kept that.`,
+  ],
+  [
+    'drafts',
+    (names) =>
+      `Anything live below ${names} comes back as a draft: this was deleted before changes kept that.`,
   ],
   ['rule', (names) => `Back as a draft, as who could see it can’t be put back: ${names}.`],
   [

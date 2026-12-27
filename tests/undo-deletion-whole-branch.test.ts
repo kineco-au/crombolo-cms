@@ -192,15 +192,11 @@ describe(`undoing a deletion for good (${dialectUnderTest}, story 931)`, () => {
         expect(await standing('document', branch.top)).toEqual(
           before.map((page) => ({
             ...page,
-            // The bin takes a whole branch down, as an undo from it finds it.
-            served: bin && page.key !== branch.top ? null : page.served,
             // A workspace holds no draft on top of what is live.
-            ...(inWorkspace && !bin && page.key === branch.newer ? { name: page.served } : {}),
+            ...(inWorkspace && page.key === branch.newer ? { name: page.served } : {}),
           })) as Stands[],
         )
-        expect(done.notBack).toEqual(
-          inWorkspace && !bin ? [{ name: newer.name, what: 'draft' }] : [],
-        )
+        expect(done.notBack).toEqual(inWorkspace ? [{ name: newer.name, what: 'draft' }] : [])
       })
 
       if (kinds.includes('media'))
@@ -439,14 +435,12 @@ describe(`undoing a deletion for good (${dialectUnderTest}, story 931)`, () => {
     expect(await standing('document', top)).toEqual(before)
   })
 
-  test('still in the bin, all of it comes out, live at the top and drafts below, as it does once emptied', async () => {
+  test('still in the bin, all of it comes out as it was, as it does once emptied', async () => {
     const { top } = await pages()
     const before = await standing('document', top)
     await s.ok('PUT', `/document/${top}/move-to-recycle-bin`)
     await undo(await lastChange(), 'in Main')
-    expect(await standing('document', top)).toEqual(
-      before.map((page) => ({ ...page, served: page.key === top ? page.served : null })),
-    )
+    expect(await standing('document', top)).toEqual(before)
   })
 
   test('a large bin, emptied a part at a time by a background job, is kept as well', async () => {

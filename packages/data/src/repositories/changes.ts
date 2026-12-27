@@ -13,10 +13,12 @@ import { DbDate } from '../dialect.ts'
 import { readKeyValue } from '../migrations.ts'
 import { grouped, inChunks } from '../read-ahead.ts'
 import { currentSchemaState } from '../schema-state.ts'
-import type { KeptLimits } from './kept-limits.ts'
 import { fileHash, LostTextError, namingTexts, textsOf, withTexts } from './kept-texts.ts'
 import {
+  BINNED_BELOW,
+  type BinnedWith,
   belowItems,
+  binnedItems,
   type KeptBelow,
   keptAbove,
   REMOVED_BELOW,
@@ -37,6 +39,9 @@ export type ChangeSource =
 
 /** Story 690: the status of a run declared for a bundle's import that has not come yet. */
 export const EXPECTED = 'expected'
+
+/** What went with an item a change removed is counted with its pages, not its files. */
+const WENT_BELOW = [REMOVED_BELOW, BINNED_BELOW]
 
 /** Story 544: set while a site's settings wait to travel whole in its next change. */
 export const SETTINGS_LEVELLING = 'Crombolo.SiteFiles.SettingsLevelling'
@@ -962,7 +967,11 @@ export class ChangeRepository {
     madeBy: string,
     page: { key: string; kind: string },
     was: object,
-    { stood, below }: { stood?: PageMarkers; below?: KeptBelow } = {},
+    {
+      stood,
+      below,
+      binned,
+    }: { stood?: PageMarkers; below?: KeptBelow; binned?: readonly BinnedWith[] } = {},
     now = new Date(),
   ): Promise<void> {
     const id = await this.#openEdit(madeBy, now)
@@ -1009,6 +1018,7 @@ export class ChangeRepository {
         after: null,
       })
     if (below) await this.keptWith(id, nodeKey, below)
+    if (binned) await this.binnedWith(id, binned)
     await this.#touch(id, now)
   }
 
@@ -1036,8 +1046,39 @@ export class ChangeRepository {
    * Story 931: what was below an item the change deleted, kept with it. What the change did to one
    * of them itself is kept no longer: its versions are gone.
    */
-  async keptWith(changeId: string, top: string, below: KeptBelow): Promise<void> {
-    for (const some of inChunks(below.items)) {
+  async keptWith(
+    changeId: string,
+    top: string,
+    below: KeptBelow,
+    /** What the one at the top served, where it goes too. */
+    live?: RemovedTop['live'],
+  ): Promise<void> {
+    await this.#keptNoMore(changeId, below.items)
+    await this.items(changeId, belowItems(below))
+    const path = `pages/${normaliseUuid(top)}`
+    const item = (await this.#items({ runId: changeId, path }))[0]
+    if (!item?.before) return
+    const was = JSON.parse(item.before) as RemovedTop
+    const inBin = [...new Set([...(was.inBin ?? []), ...below.inBin])]
+    const before = JSON.stringify({ ...was, ...(live ? { live } : {}), ...keptAbove({ inBin }) })
+    await namingTexts(this.#db, { texts: [before] }, async (tx) => {
+      await tx.q
+        .updateTable('change_item')
+        .set({ before_hash: fileHash(before) })
+        .where('id', '=', item.id)
+        .execute()
+    })
+  }
+
+  /** Story 934: what a change moved to the recycle bin below another, as each stood. */
+  async binnedWith(changeId: string, items: readonly BinnedWith[]): Promise<void> {
+    await this.#keptNoMore(changeId, items)
+    await this.items(changeId, binnedItems(items))
+  }
+
+  /** Takes what a change says of these items itself away. */
+  async #keptNoMore(changeId: string, items: ReadonlyArray<{ key: string }>): Promise<void> {
+    for (const some of inChunks(items)) {
       const rows = await this.#db.q
         .selectFrom('content_transfer_change')
         .select('id')
@@ -1063,25 +1104,13 @@ export class ChangeRepository {
         .where('path', 'in', paths)
         .execute()
     }
-    await this.items(changeId, belowItems(below))
-    const path = `pages/${normaliseUuid(top)}`
-    const item = (await this.#items({ runId: changeId, path }))[0]
-    if (!item?.before) return
-    const before = JSON.stringify({ ...JSON.parse(item.before), ...keptAbove(below) })
-    await namingTexts(this.#db, { texts: [before] }, async (tx) => {
-      await tx.q
-        .updateTable('change_item')
-        .set({ before_hash: fileHash(before) })
-        .where('id', '=', item.id)
-        .execute()
-    })
   }
 
-  /** Story 931: who might see an item the change deleted, where it says. */
-  async limitsKept(changeId: string, key: string): Promise<KeptLimits | undefined> {
+  /** Story 931: an item a change removed, as it kept it. */
+  async topKept(changeId: string, key: string): Promise<RemovedTop | undefined> {
     const path = `pages/${normaliseUuid(key)}`
     const text = (await this.#items({ runId: changeId, path }))[0]?.before
-    return text ? (JSON.parse(text) as RemovedTop).limits : undefined
+    return text ? (JSON.parse(text) as RemovedTop) : undefined
   }
 
   /**
@@ -1447,7 +1476,7 @@ export class ChangeRepository {
       .where('run_id', 'in', ids)
       // Story 425: where a page stood among its siblings is not something a change lists.
       .where('path', 'not like', `${SIBLINGS_PREFIX}%`)
-      .where('class', '<>', REMOVED_BELOW)
+      .where('class', 'not in', WENT_BELOW)
       .groupBy('run_id')
       .execute())
       items.set(String(row.run_id), Number(row.n))
@@ -1462,7 +1491,7 @@ export class ChangeRepository {
       .selectFrom('change_item')
       .select(['run_id', (eb) => eb.fn.countAll<number>().as('n')])
       .where('run_id', 'in', ids)
-      .where('class', '=', REMOVED_BELOW)
+      .where('class', 'in', WENT_BELOW)
       .groupBy('run_id')
       .execute())
       pages.set(String(row.run_id), (pages.get(String(row.run_id)) ?? 0) + Number(row.n))

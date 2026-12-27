@@ -282,6 +282,14 @@ export interface RemovalOptions {
   kept?: boolean
 }
 
+/** What an item served, by its versions, and its latest one. */
+export interface ServedAgain {
+  key: string
+  head: number | null
+  published: number | null
+  served: readonly ServedLanguage[]
+}
+
 /** How a page moved or restored is named where it goes (story 739). */
 export interface PlacedOptions
   extends Pick<SaveDocumentInput, 'keepNames' | 'userId'>,
@@ -3813,7 +3821,8 @@ export class DocumentRepository {
         const parent = input.parentKey ? await repo.nodes.byKey(input.parentKey) : undefined
         if (input.parentKey && !parent)
           throw new InvalidParentError('The parent could not be found.')
-        if (parent?.trashed) throw new InvalidParentError('The parent is in the recycle bin.')
+        if (parent?.trashed && !(this.#workspace !== undefined && (await repo.#leavesBin(parent))))
+          throw new InvalidParentError('The parent is in the recycle bin.')
         const workspace = this.#workspace
         if (workspace !== undefined && !KINDS[this.kind].workspaceObjectType)
           throw new WorkspaceRefusedError('This is made in Main only.')
@@ -5378,8 +5387,125 @@ export class DocumentRepository {
   }
 
   async #keepDeleted(node: NodeRow): Promise<void> {
-    if (node.trashed && node.parentId === this.#recycleBin)
-      await keepBelowInBin(this.#db, this, node)
+    if (node.trashed && this.#recycleBin !== undefined) await keepBelowInBin(this.#db, this, node)
+  }
+
+  /**
+   * Story 934: what the recycle bin took down is served again by the versions it was served by,
+   * which the bin leaves marked. Answers those that can't be: a version is not as it was.
+   */
+  async serveAgain<T extends ServedAgain>(items: readonly T[]): Promise<T[]> {
+    const { served, not } = await this.#servedAgain(items)
+    await this.#queueForSearch(served.map(({ id }) => id))
+    for (const { key } of served) await this.#instructContent(key)
+    return not
+  }
+
+  /** Reads a branch in the recycle bin as it was served before it went there. */
+  async readAsServed<R>(
+    node: NodeRow,
+    items: readonly ServedAgain[],
+    read: () => Promise<R>,
+  ): Promise<R> {
+    const { served } = await this.#servedAgain(items)
+    const trashed = (is: boolean) =>
+      this.#db.q
+        .updateTable('node')
+        .set({ trashed: this.#db.dialect.boolValue(is) as boolean })
+        .where((eb) => eb.or([eb('id', '=', node.id), eb('path', 'like', `${node.path},%`)]))
+        .execute()
+    await trashed(false)
+    const out = await read()
+    await trashed(true)
+    for (const some of inChunks(served.map(({ id }) => id)))
+      await this.#db.q
+        .updateTable('document')
+        .set({ published: this.#db.dialect.boolValue(false) as boolean })
+        .where('node_id', 'in', some)
+        .execute()
+    await languagesDown(this.#db, node)
+    for (const { id } of served) this.#written(id, 'document', 'page-languages')
+    return out
+  }
+
+  async #servedAgain<T extends ServedAgain>(
+    items: readonly T[],
+  ): Promise<{ served: Array<{ id: number; key: string }>; not: T[] }> {
+    const yes = this.#db.dialect.boolValue(true) as boolean
+    const served: Array<{ id: number; key: string }> = []
+    const not: T[] = []
+    for (const some of inChunks(items)) {
+      const ids = new Map(
+        (await this.#nodes.byKeys(some.map(({ key }) => key))).map((node) => [
+          normaliseUuid(node.key),
+          node.id,
+        ]),
+      )
+      const there = [...ids.values()]
+      if (there.length === 0) continue
+      const pages = new ReadAhead()
+      pages.expect('id', there)
+      const reader = this.reading({ pages })
+      const languages = grouped(
+        await this.#db.q
+          .selectFrom('document_culture_variation')
+          .select(['node_id', 'language_id', 'published_event_id'])
+          .where('node_id', 'in', there)
+          .execute(),
+        (row) => Number(row.node_id),
+      )
+      const again: number[] = []
+      const inLanguage = new Map<number, number[]>()
+      for (const item of some) {
+        const id = ids.get(normaliseUuid(item.key))
+        if (id === undefined) continue
+        const own = new Map(
+          (languages.get(id) ?? []).map((row) => [
+            Number(row.language_id),
+            Number(row.published_event_id),
+          ]),
+        )
+        // A language removed since has nothing left to serve.
+        const live = item.served.filter(
+          (each) => each.eventId !== null && (each.languageId === null || own.has(each.languageId)),
+        )
+        const same =
+          item.head === ((await reader.#headEvent(id))?.id ?? null) &&
+          (live.length === 0 ||
+            (item.published === ((await reader.#publishedEventId(id)) ?? null) &&
+              live.every((each) =>
+                each.languageId === null
+                  ? own.size === 0 && each.eventId === item.published
+                  : own.get(each.languageId) === each.eventId,
+              )))
+        if (!same) {
+          not.push(item)
+          continue
+        }
+        if (live.length === 0) continue
+        again.push(id)
+        served.push({ id, key: normaliseUuid(item.key) })
+        for (const { languageId } of live)
+          if (languageId !== null)
+            inLanguage.set(languageId, [...(inLanguage.get(languageId) ?? []), id])
+      }
+      if (again.length === 0) continue
+      await this.#db.q
+        .updateTable('document')
+        .set({ published: yes })
+        .where('node_id', 'in', again)
+        .execute()
+      for (const [languageId, pages] of inLanguage)
+        await this.#db.q
+          .updateTable('document_culture_variation')
+          .set({ published: yes })
+          .where('language_id', '=', languageId)
+          .where('node_id', 'in', pages)
+          .execute()
+      for (const id of again) this.#written(id, 'document', 'page-languages')
+      await this.#recomputeEdited(again)
+    }
+    return { served, not }
   }
 
   /**

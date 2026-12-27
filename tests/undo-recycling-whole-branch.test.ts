@@ -51,7 +51,7 @@ async function undo(id: string, where: Where = 'in Main'): Promise<Undone> {
   const done = (await (
     await s.ok('POST', `${CHANGES}/${id}/revert`, inWorkspace ? { inWorkspace } : {})
   ).json()) as Undone
-  if (inWorkspace) await s.publishing(done.undoWorkspace?.key as string)
+  if (inWorkspace) await s.publishing(done.undoWorkspace?.key as string, ['publishes-shared-draft'])
   return done
 }
 
@@ -226,6 +226,25 @@ describe(`undoing a move to the recycle bin (${dialectUnderTest}, story 934)`, (
     expect(await standing(top)).toEqual(before)
   })
 
+  test('a draft saved below in the same change comes back with it', async () => {
+    const { top, under } = await pages()
+    await s.change('document', under, s.fresh('Just saved'))
+    const before = await standing(top)
+    await undo(await binned(top))
+    expect(await standing(top)).toEqual(before)
+  })
+
+  test('one put in the bin there itself, and then the one above it: both come back', async () => {
+    const { top, first } = await pages()
+    const before = await standing(top)
+    const here = await s.opened()
+    for (const key of [first, top])
+      await s.ok('PUT', `/document/${key}/move-to-recycle-bin`, undefined, here)
+    await s.publishing(here)
+    await undo(await lastChange())
+    expect(new Set(await standing(top))).toEqual(new Set(before))
+  })
+
   test('restored from the bin by hand, all of it is a draft', async () => {
     const { top } = await pages()
     const before = await standing(top)
@@ -251,12 +270,6 @@ describe(`undoing a move to the recycle bin (${dialectUnderTest}, story 934)`, (
       const before = [await standing(top), await standing(other)]
       const here = await s.opened()
       await s.change('document', first, s.fresh('Edited there'), here)
-      await s.ok(
-        'PUT',
-        `/document/${first}/publish`,
-        { publishSchedules: [{ culture: null }] },
-        here,
-      )
       await s.ok('PUT', `/document/${under}/move`, { target: null }, here)
       await s.ok('PUT', `/document/${from}/move`, { target: { id: top } }, here)
       await s.ok('PUT', `/document/${top}/move-to-recycle-bin`, undefined, here)

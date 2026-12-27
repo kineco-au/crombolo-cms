@@ -76,7 +76,7 @@ export interface PrunedNode {
   published: number | undefined
   served?: ServedLanguage[]
   /** It as it was, with who might see it (story 931). */
-  kept?: ChangeItemInput
+  kept: ChangeItemInput[]
 }
 
 /**
@@ -145,7 +145,7 @@ export async function pruneSite(
         head: markers?.head,
         published: markers?.published,
         served: markers?.served,
-        ...(kept ? { kept } : {}),
+        kept,
       })
     }
   }
@@ -181,7 +181,7 @@ export async function recordPruned(tx: Db, runId: string, pruned: PrunedNode[]):
     })
   await new ChangeRepository(tx).items(
     runId,
-    pruned.flatMap(({ kept }) => kept ?? []),
+    pruned.flatMap(({ kept }) => kept),
   )
 }
 

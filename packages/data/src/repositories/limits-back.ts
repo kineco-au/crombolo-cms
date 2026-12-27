@@ -14,6 +14,7 @@ import type { Db } from '../database.ts'
 import { inChunks } from '../read-ahead.ts'
 import { DomainRepository } from './domains.ts'
 import { type KeptLimits, type KeptMediaRule, mediaRuleOf } from './kept-limits.ts'
+import { limitsSince } from './limits-since.ts'
 import { MediaAccessRepository } from './media-access.ts'
 import { NodeRepository } from './nodes.ts'
 import { type PageAccess, PublicAccessRepository } from './public-access.ts'
@@ -27,6 +28,8 @@ export interface ComingBack {
   limits: KeptLimits | undefined
   /** Deleted for good, and made again; else it comes out of the recycle bin. */
   madeAgain: boolean
+  /** It comes out with what is above it. */
+  below?: boolean
 }
 
 /** What else the undo does that decides who may see a page. */
@@ -37,6 +40,8 @@ export interface AlsoUndone {
   rules?: ReadonlyMap<string, PageAccess | null>
   /** Where it moves pages that stand. */
   moved?: ReadonlyMap<string, string | null>
+  /** The change it undoes. */
+  change?: string
 }
 
 export interface LimitsBack {
@@ -79,7 +84,7 @@ export function noWiderMedia(now: KeptMediaRule | null, was: KeptMediaRule): boo
 export async function limitsBack(
   db: Db,
   coming: readonly ComingBack[],
-  { going = new Set(), rules = new Map(), moved = new Map() }: AlsoUndone = {},
+  { going = new Set(), rules = new Map(), moved = new Map(), change }: AlsoUndone = {},
 ): Promise<Map<string, LimitsBack>> {
   const out = new Map<string, LimitsBack>()
   const of = new Map(coming.map((item) => [normaliseUuid(item.key), item]))
@@ -150,11 +155,30 @@ export async function limitsBack(
     return rule
   })
 
+  const since = limitsSince(db, change)
+  /** Whether one that its change says nothing of may be open to more people than when it went. */
+  const mayBeWider = async <T>(
+    key: string,
+    over: (key: string) => Promise<T | null>,
+    noWider: (now: T | null, was: T) => boolean,
+  ): Promise<boolean> => {
+    const { changed, stoodUnder } = await since(key)
+    if (changed) return true
+    for (const parent of stoodUnder) {
+      const was = await over(parent)
+      if (was && !noWider(await over(key), was)) return true
+    }
+    return false
+  }
+
   for (const [key, item] of of) {
     if (item.kind === 'document') {
       const kept = item.limits?.access
       if (!kept) {
-        out.set(key, item.madeAgain ? { held: 'unsure' } : {})
+        // One that was below is a draft as it is.
+        const wider =
+          !item.madeAgain && !item.below && (await mayBeWider(key, pageOver, noWiderAccess))
+        out.set(key, item.madeAgain ? { held: 'unsure' } : wider ? { held: 'rule' } : {})
         continue
       }
       const was = kept.own ?? kept.above
@@ -173,7 +197,8 @@ export async function limitsBack(
         const file =
           normaliseUuid(item.contentTypeKey ?? '') !== normaliseUuid(SYSTEM_MEDIA_TYPE_KEYS.Folder)
         const closed = { readPolicy: 'none', writePolicy: 'none', creator: null } as const
-        out.set(key, item.madeAgain && file ? { held: 'unsure', media: { policies: closed } } : {})
+        const close = file && (item.madeAgain || (await mayBeWider(key, mediaOver, noWiderMedia)))
+        out.set(key, close ? { held: 'unsure', media: { policies: closed } } : {})
         continue
       }
       await mediaOver(key)

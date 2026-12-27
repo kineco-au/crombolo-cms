@@ -10,7 +10,11 @@ import {
   ACCESS_PREFIX,
   type Arrival,
   appendCacheInstruction,
+  type BinnedWith,
   belowItems,
+  binnedBelow,
+  binnedItems,
+  binnedWith,
   type ChangeItemInput,
   ChangeRepository,
   type ContentKind,
@@ -441,6 +445,18 @@ const BINS: readonly number[] = [
   SystemNodes.ElementRecycleBin,
 ]
 
+/** Tells whether a workspace moves an item, or what it is below, out of the bin (story 430). */
+const comingOut = (pending: readonly WorkspacePending[]): ((node: NodeRow) => boolean) => {
+  const moved = new Set(
+    pending.flatMap((p) =>
+      p.kind === 'move' && p.baseParentId !== null && BINS.includes(p.baseParentId)
+        ? [p.nodeId]
+        : [],
+    ),
+  )
+  return (node) => node.path.split(',').some((id) => moved.has(Number(id)))
+}
+
 async function planFor(
   shared: DocumentRepository,
   workspaces: WorkspaceRepository,
@@ -710,10 +726,11 @@ async function sharedNoLongerFits(
   const types = new ContentTypeRepository(db)
   const aliases = new Map<string, string>()
   let changes: WorkspaceFileChange[] | undefined
+  const comesOut = comingOut(plan.pending.map((p) => p.pending))
   for (const { page, name, take } of plan.pages) {
     if (page.made && page.parentKey) {
       const parent = await shared.nodes.byKey(page.parentKey)
-      if (parent?.trashed)
+      if (parent?.trashed && !comesOut(parent))
         out.push({
           id: `parent-in-bin:${page.key}`,
           key: page.key,
@@ -1346,32 +1363,37 @@ async function beforeDeleted(
   tx: Db,
   workspace: number,
   plan: MergePlan,
-): Promise<{ items: Map<string, RemovedWith>; limits: Map<string, KeptLimits> }> {
+): Promise<{
+  items: Map<string, RemovedWith>
+  binned: Map<string, BinnedWith>
+  limits: Map<string, KeptLimits>
+}> {
   const items = new Map<string, RemovedWith>()
+  const binned = new Map<string, BinnedWith>()
   const removed = plan.pending.flatMap(({ pending }) =>
     pending.kind === 'delete' || pending.kind === 'trash' ? [pending] : [],
   )
-  if (removed.length === 0) return { items, limits: new Map() }
+  if (removed.length === 0) return { items, binned, limits: new Map() }
   // Who may see them, before the publish changes a rule or drops one of a page it deletes.
   const tops = new Map<number, NodeRow>()
   for (const some of inChunks(new Set(removed.map(({ nodeId }) => nodeId))))
     for (const node of await shared.nodes.byIds(some)) tops.set(node.id, node)
-  const branches = [...tops.values()]
-  const deleted = removed.filter(({ kind }) => kind === 'delete')
-  for (const { nodeId } of deleted) {
-    const top = tops.get(nodeId)
-    if (top) branches.push(...(await shared.nodes.below(top, [top.objectType as string])))
+  const branches: NodeRow[] = []
+  for (const top of tops.values()) {
+    branches.push(top)
+    if (!top.trashed) branches.push(...(await shared.nodes.below(top, [top.objectType as string])))
   }
   const limits = new Map<string, KeptLimits>()
   for (const some of inChunks(branches))
     for (const [key, kept] of await keptLimits(tx, some)) limits.set(key, kept)
-  if (deleted.length === 0) return { items, limits }
   const below = await goesWith(
     tx,
     workspace,
     plan.pending.map(({ pending }) => pending),
   )
-  const going = new Set(deleted.flatMap(({ nodeId }) => below.get(nodeId) ?? []))
+  const goingWith = (kind: 'delete' | 'trash') =>
+    new Set(removed.flatMap((p) => (p.kind === kind ? (below.get(p.nodeId) ?? []) : [])))
+  const [going, toBin] = [goingWith('delete'), goingWith('trash')]
   const touched = [
     ...plan.pages.flatMap(({ page }) => (page.made ? [] : [page])),
     ...plan.pending.flatMap(({ pending: p }) =>
@@ -1381,13 +1403,17 @@ async function beforeDeleted(
     ),
   ]
   for (const { key, nodeId, kind } of touched) {
-    if (!going.has(nodeId) || items.has(normaliseUuid(key))) continue
+    const own = normaliseUuid(key)
+    if (!(going.has(nodeId) || toBin.has(nodeId)) || items.has(own)) continue
     const node = await shared.nodes.byId(nodeId)
-    const kept = node && (await keptLimits(tx, [node])).get(normaliseUuid(key))
-    const was = await removedWith(shared.ofKind(kind), key, kept)
-    if (was) items.set(normaliseUuid(key), was)
+    const repo = shared.ofKind(kind)
+    const was = await removedWith(repo, key, node && (await keptLimits(tx, [node])).get(own))
+    if (!was) continue
+    items.set(own, was)
+    if (node && toBin.has(nodeId))
+      for (const item of await binnedWith(tx, repo, [node])) binned.set(own, { ...item, was })
   }
-  return { items, limits }
+  return { items, binned, limits }
 }
 
 /** One workspace's plan, written into Main through its own save, publish, move and delete. */
@@ -1474,7 +1500,11 @@ async function apply(
       before: Awaited<ReturnType<DocumentRepository['eventMarkers']>>
     }
   >()
-  const { items: asItWas, limits } = await beforeDeleted(sharedAll, tx, out.workspace, plan)
+  const {
+    items: asItWas,
+    binned: asItStood,
+    limits,
+  } = await beforeDeleted(sharedAll, tx, out.workspace, plan)
   for (const { pending } of plan.pending) {
     if (pending.kind !== 'move' || pending.key === null) continue
     const shared = sharedAll.ofKind(pending.objectKind ?? 'document')
@@ -1755,6 +1785,12 @@ async function apply(
     }
     await out.written()
   }
+  /** What the publish did to one that goes with another is said with that one. */
+  const notItself = (items: ReadonlyArray<{ key: string }>) => {
+    const gone = new Set(items.map((item) => item.key))
+    const own = out.pages.filter((p) => !gone.has(normaliseUuid(p.key)))
+    out.pages.splice(0, out.pages.length, ...own)
+  }
   let rulesDropped = false
   const keptWithAbove = new Set<string>()
   const madeThere = new Set(made.map(({ page }) => normaliseUuid(page.key)))
@@ -1792,15 +1828,20 @@ async function apply(
           }),
           after: null,
         })
+      const top = pending.kind === 'trash' ? await shared.nodes.byKey(key) : undefined
+      if (top && !top.trashed) {
+        const items = (await binnedBelow(tx, shared, top, async () => limits)).flatMap((item) =>
+          madeThere.has(item.key) ? [] : [asItStood.get(item.key) ?? item],
+        )
+        out.removed.push(...binnedItems(items))
+        notItself(items)
+      }
       if (below) {
         const items = below.items.flatMap(({ key, was }) =>
           madeThere.has(key) ? [] : [{ key, was: asItWas.get(key) ?? was }],
         )
         out.removed.push(...belowItems({ items }))
-        // What the publish did to one of these itself goes with its versions.
-        const gone = new Set(items.map((item) => item.key))
-        const own = out.pages.filter((p) => !gone.has(normaliseUuid(p.key)))
-        out.pages.splice(0, out.pages.length, ...own)
+        notItself(items)
         for (const { key } of items) keptWithAbove.add(key)
       }
     }

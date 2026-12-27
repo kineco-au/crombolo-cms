@@ -6,7 +6,7 @@
  * are pure, so every transport turns one event into the same entries.
  */
 import type { DocumentAggregate } from '@crombolo/core'
-import type { Db, KeptBelow, PageAccess, PageMarkers } from '@crombolo/data'
+import type { BinnedWith, Db, KeptBelow, PageAccess, PageMarkers } from '@crombolo/data'
 import { type Actor, actorName, actorNote, actorUserKey } from './actor.ts'
 import { SCHEDULE_SAID, type ScheduleDid } from './schedule.ts'
 
@@ -27,7 +27,8 @@ type DocumentWrite =
   | { type: 'unpublished'; key: string; cultures: readonly string[] | null }
   /** Story 793: in a workspace: live again when it is published. */
   | { type: 'broughtBack'; key: string; cultures: readonly string[] | null }
-  | { type: 'trashed'; key: string }
+  /** `below`: what was below it, as each stood before (story 934). */
+  | { type: 'trashed'; key: string; below?: BinnedWith[] }
   /**
    * `name` is read before it went, since it cannot be read after. `was`: the page as it
    * stood, when it was deleted from outside the recycle bin (story 411), and `below` what was

@@ -21,6 +21,8 @@ import {
   AccessPageError,
   AuditLog,
   appendCacheInstruction,
+  type BinnedWith,
+  binnedBelow,
   type Db,
   DocumentRepository,
   type DocumentRepositoryOptions,
@@ -1006,17 +1008,25 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
           unchanged,
         }
       )
+    const kept = new Map<string, BinnedWith[]>()
     const trashed = await heldByAccess(actor, () =>
       commit(
         actor,
-        async (tx) => {
+        async (tx, txDb) => {
           const out: string[] = []
           await tx.assertAccess('trash', going)
+          if (workspace === undefined)
+            for (const node of await tx.nodes.byKeys(going))
+              kept.set(node.key, await binnedBelow(txDb, tx, node))
           for (const key of going)
             if (await tx.moveToRecycleBin(key, { accessChecked: true })) out.push(key)
           return out
         },
-        (done) => done.map((key): DocumentEvent => ({ type: 'trashed', key })),
+        (done) =>
+          done.map((key): DocumentEvent => {
+            const below = kept.get(key) ?? []
+            return { type: 'trashed', key, ...(below.length > 0 ? { below } : {}) }
+          }),
         going,
       ),
     )
