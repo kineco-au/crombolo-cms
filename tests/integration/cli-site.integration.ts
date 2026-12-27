@@ -115,7 +115,7 @@ describe('a site built from the command line, and shipped as a bundle', () => {
   function environment(site: string): Record<string, string> {
     const reader = Object.fromEntries(
       Object.entries(process.env as Record<string, string>).filter(
-        ([name]) => !name.startsWith('CROMBOLO_') && name !== 'NODE_ENV' && name !== 'PORT',
+        ([name]) => !/^(CROMBOLO|GOOGLE|DEEPL|PLAUSIBLE|SHOPIFY|AWS)_|^(NODE_ENV|PORT)$/.test(name),
       ),
     )
     return {
