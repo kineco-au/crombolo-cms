@@ -316,7 +316,6 @@ it.
 | `907` | Answering one conflict settles no other (0.116.0) | must | S | ready | 902 |
 | `909` | A value for a field Main removed is asked about in every order (0.116.0) | must | S | ready | 892 |
 | `910` | Synonyms are written for a language the workspace adds (0.116.0) | should | S | ready | 892 |
-| `917` | An earlier version says the names it had (0.116.0) | must | S | ready | — |
 | `918` | A dictionary file is imported into a workspace | should | M | ready | 895 |
 | `919` | A page out of the recycle bin is published in no language (0.116.0) | must | S | ready | — |
 | `920` | A refused publish is said in plain words, and names only what you may open (0.116.0) | must | S | ready | 905, 913 |
@@ -349,7 +348,6 @@ locked where the code is locked. The stories record decisions to settle before e
 |---|---|---|---|---|---|
 | `506` | A type imported with several templates keeps one | should | S | abandoned | superseded by 498, 508 |
 | `512` | A big site's content checked by the compiler | could | M | backlog | 504, 373 |
-| `903` | A type or data type that is deleted is gone from every list (0.116.0) | must | M | in progress | 892 |
 | `904` | A block type composed of another stops no workspace (0.116.0) | must | S | ready | 892 |
 
 ### Epic U — The Components tab

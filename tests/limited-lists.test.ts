@@ -331,24 +331,23 @@ describe(`what someone may not open is counted, not named (${dialectUnderTest})`
       (await done(await send(site.h, 'GET', `${V1}${path}`, undefined, own))).json()
     const news = (await inOwn(`/document/${keys['/Home/News']}`)) as { documentType: Shown }
     const holds = (await inOwn(`/document-type/${news.documentType.id}`)) as Shown
-    const allowed = [
-      ...holds.allowedDocumentTypes,
-      { documentType: { id: article }, sortOrder: holds.allowedDocumentTypes.length },
-    ]
-    await done(
-      await send(
+    const allows = (allowedDocumentTypes: object[]) =>
+      send(
         site.h,
         'PUT',
         `${V1}/document-type/${holds.id}`,
-        { ...holds, allowedDocumentTypes: allowed },
+        { ...holds, allowedDocumentTypes },
         own,
-      ),
-    )
+      ).then(done)
+    const before = holds.allowedDocumentTypes
+    await allows([...before, { documentType: { id: article }, sortOrder: before.length }])
     const items = [
       await pageIn(own, 'Ours', '/Home/News', article),
       await pageIn(own, 'Hush', '/Home/Secret', article),
       await pageIn(own, 'Hushed', '/Home/Secret', article),
     ]
+    // Its file would name the article's, which refuses the undo first.
+    await allows(before)
     const nodes = await new NodeRepository(site.db).byKeys(items)
     const other = await opened(who, 'Elsewhere')
     const refused = async (as: Harness, method: string, path: string, body?: unknown) => {

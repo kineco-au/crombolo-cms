@@ -804,6 +804,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `895` | Undoing one dictionary change takes no other away (0.116.0) | must | M | done | 864 |
 | `906` | Every change has a place that takes it (0.116.0) | must | M | done | 703, 684 |
 | `913` | A publish says what is in the bin and what goes with a folder (0.116.0) | must | M | done | 895 |
+| `917` | An earlier version says the names it had (0.116.0) | must | S | done | — |
 
 
 ### Epic T — Types and templates
@@ -826,6 +827,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `509` | No TOML left, and a page's stored template dropped | should | L | done | 496, 497, 498, 499, 500, 501, 502, 503, 504, 505, 507, 508 |
 | `510` | A type's kind changed from the back office | could | M | done | 500, 520 |
 | `912` | A type that allows itself keeps that when it is made (0.116.0) | should | S | done | 906 |
+| `903` | A type or data type that is deleted is gone from every list (0.116.0) | must | M | done | 892 |
 
 
 ### Epic U — The Components tab
