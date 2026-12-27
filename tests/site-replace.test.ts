@@ -88,6 +88,8 @@ async function site(options: {
   pages: string[]
   title?: string
   version?: string
+  /** Not watching its files, for a test that changes them itself: a sync of its own could come first. */
+  unwatched?: boolean
 }) {
   const root = temp('site')
   for (const dir of ['components/content-types', 'css', 'scripts', 'media'])
@@ -111,6 +113,7 @@ async function site(options: {
       mediaDir: join(root, 'media'),
       // A file of its own, so the commands' own connection opens the same database.
       sqliteFile: join(root, 'site.sqlite'),
+      ...(options.unwatched ? { development: false } : {}),
     },
   })
   open.push(h)
@@ -756,7 +759,12 @@ describe(`a replace and the schema's version (${dialectUnderTest}, story 424)`, 
   }, 30_000)
 
   test('a site whose types are only in its database carries them, and is given its files (story 427)', async () => {
-    const a = await site({ types: ['contentPage'], css: 'site.css', pages: ['Home'] })
+    const a = await site({
+      types: ['contentPage'],
+      css: 'site.css',
+      pages: ['Home'],
+      unwatched: true,
+    })
     const folder = join(a.root, 'schema')
     rmSync(folder, { recursive: true })
     rmSync(join(a.root, 'components', 'content-types', 'contentPage.type.ts'))
@@ -797,7 +805,12 @@ describe(`a replace and the schema's version (${dialectUnderTest}, story 424)`, 
   }, 60_000)
 
   test('a site with a schema store is given them there, unless the store holds files (427)', async () => {
-    const a = await site({ types: ['contentPage'], css: 'site.css', pages: ['Home'] })
+    const a = await site({
+      types: ['contentPage'],
+      css: 'site.css',
+      pages: ['Home'],
+      unwatched: true,
+    })
     // Its types only in the database, as the store is to be given them.
     rmSync(join(a.root, 'components', 'content-types', 'contentPage.type.ts'))
     const db = a.h.server.db
@@ -840,7 +853,12 @@ describe(`a replace and the schema's version (${dialectUnderTest}, story 424)`, 
   }, 30_000)
 
   test('where its files cannot be written, or look to be elsewhere, the site is left as it is and says why (427)', async () => {
-    const a = await site({ types: ['contentPage'], css: 'site.css', pages: ['Home'] })
+    const a = await site({
+      types: ['contentPage'],
+      css: 'site.css',
+      pages: ['Home'],
+      unwatched: true,
+    })
     const db = a.h.server.db
     const before = (await currentSchemaState(db)).hash
     const elsewhere = temp('empty')
