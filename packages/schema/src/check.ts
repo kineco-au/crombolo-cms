@@ -104,6 +104,10 @@ export async function affectedProperties(
   const types = new ContentTypeRepository(db, { nodeState: await currentSchemaState(db) })
   const dataTypes = new DataTypeRepository(db)
   const out: AffectedProperty[] = []
+  // Story 928: where a property that keeps its key is now, for one moved to another type.
+  const byKey = new Map(
+    (await types.all()).flatMap((type) => type.properties.map((p) => [p.key, p] as const)),
+  )
   const editorOf = async (dataTypeAlias: string): Promise<string | undefined> =>
     loaded.set.dataTypes.find((d) => d.alias === dataTypeAlias)?.editor ??
     BUILTIN_DATA_TYPES.find((b) => b.alias === dataTypeAlias)?.editor ??
@@ -120,13 +124,13 @@ export async function affectedProperties(
         type: t,
         typeAggregate: existing,
         property: p,
-        live,
+        live: live ?? (p.key ? byKey.get(p.key.toLowerCase()) : undefined),
         newlyMandatory: p.mandatory && incoming,
         liveMandatory: p.mandatory && !incoming,
       }
-      if (live) {
+      if (entry.live) {
         const toEditor = await editorOf(p.type)
-        const fromEditor = (await dataTypes.byKey(live.dataTypeKey))?.editorAlias
+        const fromEditor = (await dataTypes.byKey(entry.live.dataTypeKey))?.editorAlias
         if (toEditor && fromEditor && toEditor !== fromEditor)
           entry.editorChange = {
             from: fromEditor,

@@ -189,7 +189,7 @@ describe(`a field moved with its key (${dialectUnderTest})`, () => {
         const next = await added(at, field, here)
         const path = `/${at.of.path}/${at.into}`
         const says = `"Extra" is on "${both[0]?.name}". Take it off there first.`
-        await s.refused(says, 'PUT', path, next, here)
+        await s.refused(JSON.stringify(says).slice(1, -1), 'PUT', path, next, here)
         expect(await Promise.all([at.from, at.into].map((t) => typeAt(at.of, t, here)))).toEqual(
           both,
         )
@@ -209,7 +209,7 @@ describe(`a field moved with its key (${dialectUnderTest})`, () => {
     const id = crypto.randomUUID()
     const type = await typeAt(PAGE, at.into)
     const next = { ...type, id, alias: `${type.alias}New`, name: 'New', properties: [field] }
-    await s.refused('"Extra" is on "', 'POST', '/document-type', next)
+    await s.refused('Take it off there first.', 'POST', '/document-type', next)
     expect(await s.status(`/document-type/${id}`)).toBe(404)
     await remove(at)
     await s.ok('POST', '/document-type', next)

@@ -485,6 +485,18 @@ export async function syncSchema(
               t.tab ? [[`${t.alias}|${t.tab.name}`, t.tab.key] as const] : [],
             ),
           ])
+          // Story 928: the files say where a property is, so one another type had is moved, whichever
+          // is saved first. Until the cut-over old nodes edit it where it was.
+          const saving = {
+            ...(workspace ? {} : { sinceStateId: state.id }),
+            takesProperties: true,
+          }
+          const claimed = new Map<string, string>()
+          const wasOn = new Map<string, string>()
+          if (status === 'prepared')
+            for (const { repo } of kinds)
+              for (const type of await repo.all())
+                for (const { key } of type.properties) wasOn.set(key, type.alias)
           for (const kind of kinds) {
             // A workspace holds no member type (story 540): it reads Main's.
             if (workspace && kind.name === 'member') continue
@@ -526,7 +538,7 @@ export async function syncSchema(
               const resolveProperty = (
                 p: SchemaProperty,
                 containerKey: string | null,
-              ): PropertyTypeModel => {
+              ): PropertyTypeModel[] => {
                 let key = p.key
                 let revived = false
                 if (!key) {
@@ -546,6 +558,11 @@ export async function syncSchema(
                   if (revived) report.revived.push(`${t.alias}.${p.alias}`)
                 } else if (retired.some((r) => r.key === key)) {
                   report.revived.push(`${t.alias}.${p.alias}`)
+                }
+                const from = wasOn.get(key.toLowerCase())
+                if (from !== undefined && from !== (existing?.alias ?? t.alias)) {
+                  report.deferred.push(`${t.alias}.${p.alias} (moved from ${from})`)
+                  return []
                 }
                 // Under a prepared state an existing property keeps its editor: the old
                 // nodes still edit it, and the converted values wait for the cut-over.
@@ -580,7 +597,7 @@ export async function syncSchema(
                   report.deferred.push(`${t.alias}.${p.alias} (language)`)
                   variesByCulture = liveProperty.variesByCulture
                 }
-                return {
+                const model: PropertyTypeModel = {
                   key,
                   alias: p.alias,
                   name: p.name,
@@ -604,6 +621,7 @@ export async function syncSchema(
                   siteSearch: p.siteSearch ?? 'normal',
                   formField: storedFormField(t, p),
                 }
+                return [model]
               }
               // Groups have no key in the file; they match an existing group of the same name.
               const existingContainers = existing?.containers ?? []
@@ -617,7 +635,7 @@ export async function syncSchema(
                 )?.key ??
                 fixedGroupKeys.get(`${t.alias}|${name}`) ??
                 derivedKey(typeKey, type, parentKey ?? '', name)
-              for (const p of t.properties) properties.push(resolveProperty(p, null))
+              for (const p of t.properties) properties.push(...resolveProperty(p, null))
               let rootGroupOrder = 0
               for (const g of t.groups ?? []) {
                 const groupKey = containerKeyFor(g.name, null, 'Group')
@@ -629,7 +647,7 @@ export async function syncSchema(
                   sortOrder: rootGroupOrder++,
                   parentKey: null,
                 })
-                for (const p of g.properties) properties.push(resolveProperty(p, groupKey))
+                for (const p of g.properties) properties.push(...resolveProperty(p, groupKey))
               }
               let tabOrder = 0
               for (const tab of t.tabs) {
@@ -642,7 +660,7 @@ export async function syncSchema(
                   sortOrder: tabOrder++,
                   parentKey: null,
                 })
-                for (const p of tab.properties) properties.push(resolveProperty(p, tabKey))
+                for (const p of tab.properties) properties.push(...resolveProperty(p, tabKey))
                 let groupOrder = 0
                 for (const g of tab.groups) {
                   const groupKey = containerKeyFor(g.name, tabKey)
@@ -654,7 +672,7 @@ export async function syncSchema(
                     sortOrder: groupOrder++,
                     parentKey: tabKey,
                   })
-                  for (const p of g.properties) properties.push(resolveProperty(p, groupKey))
+                  for (const p of g.properties) properties.push(...resolveProperty(p, groupKey))
                 }
               }
               aggregates.push({
@@ -714,8 +732,16 @@ export async function syncSchema(
                 } else report.retired.push(`${t.alias}.${alias}`)
               }
             }
-            for (const { aggregate } of aggregates)
-              await kind.repo.save(aggregate, workspace ? {} : { sinceStateId: state.id })
+            for (const { type, aggregate } of aggregates)
+              for (const { key, alias } of aggregate.properties) {
+                const owner = claimed.get(key.toLowerCase())
+                if (owner)
+                  throw new SchemaSyncRefused(
+                    `property "${alias}" of "${type.alias}": key already used by "${owner}"`,
+                  )
+                claimed.set(key.toLowerCase(), `${type.alias}.${alias}`)
+              }
+            for (const { aggregate } of aggregates) await kind.repo.save(aggregate, saving)
             for (const { type, aggregate } of aggregates) {
               if (type.allowChildren.length === 0) continue
               await kind.repo.save(
@@ -726,7 +752,7 @@ export async function syncSchema(
                     sortOrder,
                   })),
                 },
-                workspace ? {} : { sinceStateId: state.id },
+                saving,
               )
             }
 

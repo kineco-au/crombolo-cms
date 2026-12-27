@@ -150,12 +150,18 @@ export function mergeTypeModels(
   }
 
   const ours = propertiesOf(m)
-  const shared = propertiesOf(t)
+  const shared = propertiesOf(out)
   const earlier = was ? propertiesOf(was) : new Map<string, { p: SchemaProperty }>()
   for (const [alias, { p, at }] of ours) {
     const there = shared.get(alias)
     const then = earlier.get(alias)
+    // Another field of the name put in its place, with the key it has (story 928).
+    const rekeyed = then !== undefined && !same(p.key, then.p.key)
     if (there) {
+      if (rekeyed && !same(p.key, there.p.key)) {
+        if (same(there.p.key, then.p.key)) there.p.key = p.key
+        else if (!prefer) return { conflict: 'contradiction' }
+      }
       if (same(definition(p), definition(there.p))) continue
       if (then && same(definition(then.p), definition(there.p))) {
         const list = listFor(out, there.at)
@@ -171,7 +177,7 @@ export function mergeTypeModels(
       }
       continue
     }
-    if (then) {
+    if (then && !rekeyed) {
       // Main removed it: gone, unless the workspace changed it meanwhile.
       if (prefer || same(definition(then.p), definition(p))) continue
       return { conflict: 'contradiction' }
@@ -182,7 +188,7 @@ export function mergeTypeModels(
   for (const [alias, { p }] of shared) {
     if (ours.has(alias)) continue
     const then = earlier.get(alias)
-    if (!then) continue
+    if (!then || !same(p.key, then.p.key)) continue
     // The workspace removed it: gone, unless Main changed it meanwhile.
     if (!same(definition(then.p), definition(p))) {
       if (prefer) continue

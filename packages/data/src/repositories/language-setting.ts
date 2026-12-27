@@ -725,14 +725,15 @@ export async function holdingItems<T>(
       .where('ct.workspace_id', 'is', null)
       .execute()
   ).some((row) =>
-    changing.some(
-      ({ type, properties }) =>
-        named(type, String(row.type_key), String(row.type_alias)) &&
-        properties.some(
-          (p) =>
-            named(p, String(row.unique_id), String(row.alias)) &&
-            p.variesByCulture !== variesByCulture(Number(row.variations)),
-        ),
+    changing.some(({ type, properties }) =>
+      properties.some(
+        (p) =>
+          // By its key alone too: one moved from another type (story 928).
+          (p.key?.toLowerCase() === String(row.unique_id).toLowerCase() ||
+            (named(type, String(row.type_key), String(row.type_alias)) &&
+              named(p, String(row.unique_id), String(row.alias)))) &&
+          p.variesByCulture !== variesByCulture(Number(row.variations)),
+      ),
     ),
   )
   if (!starts && !changes) return fn()

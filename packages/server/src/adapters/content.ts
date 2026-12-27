@@ -37,6 +37,7 @@ import {
   Locks,
   type NodeRepository,
   type NodeRow,
+  PropertyOnAnotherType,
   WorkspaceFileRepository,
   WorkspaceRepository,
   type WorkspaceScope,
@@ -194,7 +195,12 @@ export async function savedIfValid<T>(
   problemsOf?: (db: Db) => Promise<string[]>,
 ): Promise<{ ok: true; value: T } | PortFailure> {
   const problems = problemsOf ?? (files ? (handle: Db) => schemaProblems(handle, files) : undefined)
-  if (!problems) return { ok: true, value: await work(db) }
+  const refused = (error: unknown): PortFailure => {
+    if (error instanceof PropertyOnAnotherType)
+      return { ok: false, status: 400, reason: error.message }
+    throw error
+  }
+  if (!problems) return work(db).then((value) => ({ ok: true as const, value }), refused)
   const before = new Set(await problems(db))
   // Story 789: Main's, held to what is scheduled before anything is kept.
   const saving = problemsOf ? work : (tx: Db) => definitionsSaved(tx, files, work)
@@ -207,7 +213,7 @@ export async function savedIfValid<T>(
     })
     return { ok: true, value }
   } catch (error) {
-    if (!(error instanceof InvalidSchemaSave)) throw error
+    if (!(error instanceof InvalidSchemaSave)) return refused(error)
     return {
       ok: false,
       status: 400,

@@ -88,6 +88,7 @@ import { recordSearchRemovals, searchesOutsideDatabase } from '../search-provide
 import type { CoreTables } from '../tables.gen.ts'
 import { TREE_GROUP_FOLDER, TREE_GROUP_ITEM } from '../tree-groups.ts'
 import { AccessPageError, inTheWay } from './access-pages.ts'
+import { propertyAliasOf } from './content-types.ts'
 import { languagesDown } from './languages-down.ts'
 import { fileOwners, recordFiles, recordNodeFiles } from './media-access.ts'
 import { NodeRepository, type NodeRow } from './nodes.ts'
@@ -7687,7 +7688,9 @@ export class DocumentRepository {
       )
       .orderBy('p.sort_order')
       .orderBy('p.id')
-    const all = await (options.retired ? query : query.where('p.retired_at', 'is', null)).execute()
+    const all = (
+      await (options.retired ? query : query.where('p.retired_at', 'is', null)).execute()
+    ).map((row) => (row.retired_at === null ? row : { ...row, alias: propertyAliasOf(row.alias) }))
     const live = new Set(all.filter((row) => row.retired_at === null).map((row) => row.alias))
     const rows = options.everyOne
       ? all

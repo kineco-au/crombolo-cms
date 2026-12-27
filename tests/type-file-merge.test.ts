@@ -64,6 +64,22 @@ describe('a type file merged as a type (story 474)', () => {
     expect(aliases(text)).toEqual(['title', 'venue', 'ticketUrl'])
   })
 
+  test('another field put in place of one of its name keeps the key it has (story 928)', () => {
+    const [was, now, other] = [1, 2, 3].map((n) => ({
+      ...prop('title'),
+      key: `00000000-0000-4000-8000-00000000000${n}`,
+    })) as [SchemaProperty, SchemaProperty, SchemaProperty]
+    const [base, mine, removed] = [typeFile([was]), typeFile([now]), typeFile([])]
+    const keys = (t: SchemaContentType) => t.tabs.flatMap((tab) => tab.properties.map((p) => p.key))
+    expect(keys(merged(base, mine, base))).toEqual([now.key])
+    expect(keys(merged(base, base, mine))).toEqual([now.key])
+    expect(keys(merged(base, mine, removed))).toEqual([now.key])
+    expect(keys(merged(base, removed, mine))).toEqual([now.key])
+    expect(mergeTypeFile(base, mine, typeFile([other]), { otherType: false })).toEqual({
+      conflict: 'contradiction',
+    })
+  })
+
   test('a property both changed differently is a contradiction', () => {
     const base = typeFile([prop('title')])
     expect(

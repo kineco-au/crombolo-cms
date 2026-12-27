@@ -128,6 +128,8 @@ export interface SaveContentTypeOptions {
   userId?: number
   /** The schema state that introduced anything created by this save. */
   sinceStateId?: number
+  /** Story 928: takes a property another type still has, as one the caller knows that type gives up. */
+  takesProperties?: boolean
 }
 
 /** A property removed from its type and kept, with its values, for revival. */
@@ -196,6 +198,17 @@ export class AliasOfDeletedType extends Error {
     super(`The alias '${alias}' is already in use.`)
   }
 }
+
+/** Story 928: a property saved on a type is one another type still has. */
+export class PropertyOnAnotherType extends Error {
+  constructor(property: string, type: string) {
+    super(`"${property}" is on "${type}". Take it off there first.`)
+  }
+}
+
+/** The alias a removed property had, before another of its type took the name (`heldAlias`). */
+export const propertyAliasOf = (alias: unknown): string => String(alias).replace(/-\d+$/, '')
+const heldAlias = (alias: string, id: number): string => `${propertyAliasOf(alias)}-${id}`
 
 /** Whether items are made of a type, or of one composed of it. */
 const usedType = (eb: ExpressionBuilder<{ ct: CoreTables['content_type'] } & CoreTables, 'ct'>) =>
@@ -430,11 +443,15 @@ export class ContentTypeRepository {
       return rows.length > 0 ? stored : key
     }
     const own = (key: string) => this.#stored(key)
+    const kept = await this.#keptUnder(
+      db,
+      aggregate.properties.map((p) => p.key),
+    )
     const properties: PropertyTypeModel[] = []
     for (const p of aggregate.properties)
       properties.push({
         ...p,
-        key: own(p.key),
+        key: kept.get(normaliseUuid(p.key)) ?? own(p.key),
         dataTypeKey: await copied('data_type', p.dataTypeKey),
         containerKey: p.containerKey ? own(p.containerKey) : null,
       })
@@ -459,6 +476,29 @@ export class ContentTypeRepository {
       compositions,
       allowedContentTypes,
     }
+  }
+
+  /**
+   * Story 928: the keys of the workspace's live properties that stand for these of Main's under a
+   * key of their own, as one it made again does (`#madeAgain`).
+   */
+  async #keptUnder(db: Db, keys: readonly string[]): Promise<Map<string, string>> {
+    if (keys.length === 0) return new Map()
+    const rows = await db.q
+      .selectFrom('property_type as p')
+      .innerJoin('content_type as ct', 'ct.node_id', 'p.content_type_id')
+      .select(['p.unique_id', 'p.origin_key'])
+      .where('p.origin_key', 'in', keys.map(normaliseUuid))
+      .where('p.retired_at', 'is', null)
+      .where('ct.workspace_id', '=', (this.#workspace as WorkspaceScope).id)
+      .where('ct.retired_at', 'is', null)
+      .execute()
+    return new Map(
+      rows.map((row) => [
+        normaliseUuid(String(row.origin_key)),
+        normaliseUuid(String(row.unique_id)),
+      ]),
+    )
   }
 
   /** Saves the workspace's copy of a type, marking each row with the key it stands for. */
@@ -493,18 +533,23 @@ export class ContentTypeRepository {
         .where('node_id', '=', node.id)
         .execute()
       const again = await this.#madeAgain(tx, aggregate)
-      for (const p of aggregate.properties)
+      for (const [i, p] of aggregate.properties.entries())
         await tx.q
           .updateTable('property_type')
           .set({ origin_key: again.get(p.alias) ?? normaliseUuid(p.key) })
-          .where('unique_id', '=', this.#stored(p.key))
+          .where('unique_id', '=', (stored.properties[i] as PropertyTypeModel).key)
           .execute()
-      for (const c of aggregate.containers)
-        await tx.q
-          .updateTable('property_type_group')
-          .set({ origin_key: normaliseUuid(c.key) })
-          .where('unique_id', '=', this.#stored(c.key))
-          .execute()
+      for (const { key } of aggregate.containers)
+        for (const [row, origin] of [
+          [this.#stored(key), normaliseUuid(key)],
+          [workspaceRowKey(stored.key, this.#stored(key)), workspaceRowKey(aggregate.key, key)],
+        ] as const)
+          await tx.q
+            .updateTable('property_type_group')
+            .set({ origin_key: origin })
+            .where('unique_id', '=', row)
+            .where('content_type_node_id', '=', node.id)
+            .execute()
       return (await this.inWorkspace(this.#workspace)
         .#within(tx)
         .byKey(aggregate.key)) as ContentTypeAggregate
@@ -527,7 +572,7 @@ export class ContentTypeRepository {
       .where('p.retired_at', 'is not', null)
       .execute()
     for (const { alias, unique_id, db_type } of removed) {
-      const added = aggregate.properties.find((p) => p.alias === alias)
+      const added = aggregate.properties.find((p) => p.alias === propertyAliasOf(alias))
       if (!added) continue
       const stored = await tx.q
         .selectFrom('property_type as p')
@@ -972,10 +1017,11 @@ export class ContentTypeRepository {
   }
 
   #write(
-    aggregate: ContentTypeAggregate,
+    given: ContentTypeAggregate,
     options: SaveContentTypeOptions,
   ): Promise<ContentTypeAggregate> {
     return this.#db.transaction(async (tx) => {
+      let aggregate = given
       const repo = this.#within(tx)
       const bool = (value: boolean) => tx.dialect.boolValue(value)
       const now = DbDate.toDb(new Date())
@@ -1085,6 +1131,7 @@ export class ContentTypeRepository {
           .where('node_id', '=', nodeId)
           .execute()
 
+      aggregate = await repo.#withGroupsOfItsOwn(aggregate, nodeId)
       // ---- groups: upsert by key
       const groupIdByKey = new Map<string, number>()
       for (const container of aggregate.containers) {
@@ -1144,6 +1191,13 @@ export class ContentTypeRepository {
             .executeTakeFirst()
         )?.id ?? 0,
       )
+      const aliases = new Map<number, string>()
+      for (const row of await tx.q
+        .selectFrom('property_type')
+        .select(['id', 'alias'])
+        .where('content_type_id', '=', nodeId)
+        .execute())
+        aliases.set(Number(row.id), String(row.alias))
       for (const property of aggregate.properties) {
         const dataTypeNode = await repo.nodes.byKey(property.dataTypeKey)
         if (!dataTypeNode)
@@ -1159,11 +1213,13 @@ export class ContentTypeRepository {
           .where('unique_id', '=', key)
           .execute()
         if (byKey.length === 0) {
+          const named = [...aliases]
+          const [id] = named.find(([, alias]) => alias === property.alias) ??
+            named.find(([id, alias]) => alias === heldAlias(property.alias, id)) ?? [0]
           const sameAlias = await tx.q
             .selectFrom('property_type')
             .select('unique_id')
-            .where('content_type_id', '=', nodeId)
-            .where('alias', '=', property.alias)
+            .where('id', '=', id)
             .execute()
           if (sameAlias[0]) key = normaliseUuid(String(sameAlias[0].unique_id))
         }
@@ -1190,9 +1246,21 @@ export class ContentTypeRepository {
         }
         const found = await tx.q
           .selectFrom('property_type')
-          .select(['id', 'variations'])
+          .select(['id', 'variations', 'content_type_id'])
           .where('unique_id', '=', key)
           .execute()
+        if (found[0] && Number(found[0].content_type_id) !== nodeId)
+          await repo.#takeProperty(Number(found[0].id), property, options)
+        for (const [id, alias] of aliases) {
+          if (alias !== property.alias || id === Number(found[0]?.id)) continue
+          // The name goes to this one; the other keeps its values, and its own if it is saved here too.
+          aliases.set(id, heldAlias(alias, id))
+          await tx.q
+            .updateTable('property_type')
+            .set({ alias: heldAlias(alias, id) })
+            .where('id', '=', id)
+            .execute()
+        }
         // Only a schema sync says whether it varies by environment; a backoffice save keeps it.
         if (property.variesByEnvironment === undefined && found[0])
           columns.variations |= Number(found[0].variations) & ENVIRONMENT_VARIATION
@@ -1200,9 +1268,10 @@ export class ContentTypeRepository {
           const id = Number(found[0].id)
           await tx.q
             .updateTable('property_type')
-            .set({ ...columns, retired_at: null })
+            .set({ ...columns, content_type_id: nodeId, retired_at: null })
             .where('id', '=', id)
             .execute()
+          aliases.set(id, property.alias)
           // Story 387: turned off, each environment's own value goes; the shared one stays.
           if (
             property.variesByEnvironment === false &&
@@ -1356,6 +1425,74 @@ export class ContentTypeRepository {
     })
   }
 
+  /** Groups with an id another type's group has take one of this type's own. */
+  async #withGroupsOfItsOwn(
+    aggregate: ContentTypeAggregate,
+    nodeId: number,
+  ): Promise<ContentTypeAggregate> {
+    if (aggregate.containers.length === 0) return aggregate
+    const rows = await this.#db.q
+      .selectFrom('property_type_group')
+      .select('unique_id')
+      .where(
+        'unique_id',
+        'in',
+        aggregate.containers.map((c) => c.key),
+      )
+      .where('content_type_node_id', '!=', nodeId)
+      .execute()
+    if (rows.length === 0) return aggregate
+    const others = new Set(rows.map((row) => normaliseUuid(String(row.unique_id))))
+    const own = (key: string) =>
+      others.has(normaliseUuid(key)) ? workspaceRowKey(aggregate.key, normaliseUuid(key)) : key
+    return {
+      ...aggregate,
+      containers: aggregate.containers.map((c) => ({
+        ...c,
+        key: own(c.key),
+        parentKey: c.parentKey ? own(c.parentKey) : null,
+      })),
+      properties: aggregate.properties.map((p) => ({
+        ...p,
+        containerKey: p.containerKey ? own(p.containerKey) : null,
+      })),
+    }
+  }
+
+  /** Story 928: lets a property of another type go to the one being saved, refused while that type has it. */
+  async #takeProperty(
+    id: number,
+    property: PropertyTypeModel,
+    options: SaveContentTypeOptions,
+  ): Promise<void> {
+    const held = await this.#db.q
+      .selectFrom('property_type as p')
+      .innerJoin('content_type as ct', 'ct.node_id', 'p.content_type_id')
+      .innerJoin('node as n', 'n.id', 'ct.node_id')
+      .leftJoin('member_property_type as m', 'm.property_type_id', 'p.id')
+      .select(['p.name', 'p.retired_at', 'p.content_type_id'])
+      .select(['ct.retired_at as type_retired_at', 'ct.is_element', 'n.text', 'm.is_sensitive'])
+      .where('p.id', '=', id)
+      .executeTakeFirstOrThrow()
+    const live = held.retired_at === null && held.type_retired_at === null
+    const [name, type] = [String(held.name), String(held.text)]
+    if (live && !options.takesProperties) throw new PropertyOnAnotherType(name, type)
+    if (
+      keepsSensitiveFields() &&
+      fromDbBool(held.is_sensitive) &&
+      (live || property.isSensitive !== true)
+    )
+      throw new SensitiveFieldKept(name, type)
+    if (this.#kind !== 'member')
+      await this.#db.q
+        .deleteFrom('member_property_type')
+        .where('property_type_id', '=', id)
+        .execute()
+    if (!live) return
+    if (fromDbBool(held.is_element)) await queueEverythingForSearch(this.#db)
+    else await queueContentTypesForSearch(this.#db, [Number(held.content_type_id)])
+  }
+
   async retiredProperties(typeKey: string): Promise<RetiredProperty[]> {
     const node = await this.#nodes.byKey(typeKey)
     if (!node) return []
@@ -1367,7 +1504,7 @@ export class ContentTypeRepository {
       .execute()
     return rows.map((row) => ({
       key: normaliseUuid(String(row.unique_id)),
-      alias: String(row.alias),
+      alias: propertyAliasOf(row.alias),
       retiredAt: DbDate.fromDb(row.retired_at) ?? new Date(0),
     }))
   }
@@ -1405,7 +1542,7 @@ export class ContentTypeRepository {
         await tx.q.deleteFrom('property_value').where('property_type_id', '=', id).execute()
         await tx.q.deleteFrom('member_property_type').where('property_type_id', '=', id).execute()
         await tx.q.deleteFrom('property_type').where('id', '=', id).execute()
-        purged.push({ type: String(row.type_alias), alias: String(row.alias) })
+        purged.push({ type: String(row.type_alias), alias: propertyAliasOf(row.alias) })
       }
       for (const type of await new ContentTypeRepository(tx).#unneededTypes(olderThan)) {
         await new ContentTypeRepository(tx, { kind: type.kind }).delete(type.key)

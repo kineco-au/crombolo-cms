@@ -776,7 +776,8 @@ class Patcher {
     return [{ start: node.start, end: node.end, text: print(d, indent, column - indent.length) }]
   }
 
-  private entry(existing: ObjectEntry, wanted: DesiredEntry): Edit[] {
+  private entry(existing: ObjectEntry, given: DesiredEntry): Edit[] {
+    const wanted = this.withItsKey(existing, given)
     if (!!existing.getter !== !!wanted.getter) {
       const indent = this.indentAt(existing.start)
       return [{ start: existing.start, end: existing.end, text: printEntry(wanted, indent) }]
@@ -786,6 +787,20 @@ class Patcher {
         ? []
         : [{ start: existing.keySpan.start, end: existing.keySpan.end, text: keyText(wanted.key) }]
     return [...renamed, ...this.value(existing.value, wanted.value)]
+  }
+
+  /** A property whose line has another's key is written with its own, derived or not (story 928). */
+  private withItsKey(existing: ObjectEntry, wanted: DesiredEntry): DesiredEntry {
+    const { matchKey, value: said } = wanted
+    if (!matchKey || said.kind !== 'object' || said.entries.some((e) => e.key === 'key'))
+      return wanted
+    if (this.keyOf(existing.key, existing).toLowerCase() === matchKey.toLowerCase()) return wanted
+    if (existing.value.kind !== 'object' || !existing.value.entries.some((e) => e.key === 'key'))
+      return wanted
+    return {
+      ...wanted,
+      value: { ...said, entries: [{ key: 'key', value: value(matchKey) }, ...said.entries] },
+    }
   }
 
   private object(node: ObjectNode, d: Desired & { kind: 'object' }): Edit[] {

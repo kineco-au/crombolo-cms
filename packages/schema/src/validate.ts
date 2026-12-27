@@ -20,12 +20,14 @@ import {
 import { composedProperties } from './compositions.ts'
 import { type ReferenceKind, resolveConfig } from './config-references.ts'
 import { formTypeProblems } from './form-types.ts'
+import { propertyKeyFor, shippedPropertyKeys, typeKeyFor } from './keys.ts'
 import {
   allProperties,
   type SchemaContentType,
   type SchemaProblem,
   type SchemaProperty,
   type SchemaSet,
+  type SchemaTypeKind,
   TYPE_KIND_FILES,
 } from './model.ts'
 import { seoMappingProblems } from './seo-mapping.ts'
@@ -76,12 +78,26 @@ export function validateSchemaSet(set: SchemaSet, options: ValidateOptions = {})
   // compositions and allowed children stay within a kind.
   const typeAliases = new Set<string>()
   const keys = new Map<string, string>()
-  const kinds: Array<{ types: readonly SchemaContentType[]; header: string; dir: string }> = [
-    { types: set.contentTypes, ...TYPE_KIND_FILES.document },
-    { types: set.mediaTypes ?? [], ...TYPE_KIND_FILES.media },
-    { types: set.memberTypes ?? [], ...TYPE_KIND_FILES.member },
+  const kinds: Array<{
+    kind: SchemaTypeKind
+    types: readonly SchemaContentType[]
+    header: string
+    dir: string
+  }> = [
+    { kind: 'document', types: set.contentTypes, ...TYPE_KIND_FILES.document },
+    { kind: 'media', types: set.mediaTypes ?? [], ...TYPE_KIND_FILES.media },
+    { kind: 'member', types: set.memberTypes ?? [], ...TYPE_KIND_FILES.member },
   ]
-  for (const { types, header, dir } of kinds) {
+  // Those of the types the framework ships, which no file has to define.
+  for (const [kind, shipped] of [
+    ['document', SYSTEM_CONTENT_TYPES],
+    ['media', SYSTEM_MEDIA_TYPES],
+  ] as const)
+    for (const { alias } of shipped)
+      if (!kinds.some((k) => k.kind === kind && k.types.some((t) => t.alias === alias)))
+        for (const [property, key] of shippedPropertyKeys(kind, alias))
+          keys.set(key.toLowerCase(), `${alias}.${property}`)
+  for (const { kind, types, header, dir } of kinds) {
     for (const t of types) {
       const file = `schema/${dir}/${t.alias}`
       if (dir !== 'member-types' && CONTENT_HELPERS.has(t.alias))
@@ -112,9 +128,9 @@ export function validateSchemaSet(set: SchemaSet, options: ValidateOptions = {})
         add(file, `${header}.alias`, `duplicate type alias "${t.alias}"`)
       typeAliases.add(t.alias)
       if (t.key) {
-        const owner = keys.get(t.key)
+        const owner = keys.get(t.key.toLowerCase())
         if (owner) add(file, `${header}.key`, `key already used by "${owner}"`)
-        keys.set(t.key, t.alias)
+        keys.set(t.key.toLowerCase(), t.alias)
       }
       if (t.since && !VERSION.test(t.since))
         add(file, `${header}.since`, `"${t.since}" is not a dotted number`)
@@ -133,6 +149,8 @@ export function validateSchemaSet(set: SchemaSet, options: ValidateOptions = {})
           'the type does not vary by culture, so no item of it is missing from a language',
         )
       const propertyAliases = new Set<string>()
+      const typeKey = t.key ?? typeKeyFor(kind, t.alias)
+      const shipped = shippedPropertyKeys(kind, t.alias)
       for (const p of allProperties(t)) {
         const path = `property "${p.alias}"`
         if (dir !== 'member-types' && !t.formType && (p.memberCanView || p.memberCanEdit))
@@ -145,11 +163,12 @@ export function validateSchemaSet(set: SchemaSet, options: ValidateOptions = {})
         if (propertyAliases.has(p.alias)) add(file, path, 'duplicate property alias')
         propertyAliases.add(p.alias)
         if (!dataTypeAliases.has(p.type)) add(file, `${path}.type`, `unknown data type "${p.type}"`)
-        if (p.key) {
-          const owner = keys.get(p.key)
-          if (owner) add(file, `${path}.key`, `key already used by "${owner}"`)
-          keys.set(p.key, `${t.alias}.${p.alias}`)
-        }
+        // With no key line too: the key it is given may be one moved to another type (story 928).
+        const key = (p.key ?? propertyKeyFor(typeKey, p.alias, shipped)).toLowerCase()
+        const owner = keys.get(key)
+        if (owner && owner !== `${t.alias}.${p.alias}`)
+          add(file, `${path}.key`, `key already used by "${owner}"`)
+        keys.set(key, `${t.alias}.${p.alias}`)
         if (p.since && !VERSION.test(p.since))
           add(file, `${path}.since`, `"${p.since}" is not a dotted number`)
         if (dir === 'media-types' && p.variesBySegment)
