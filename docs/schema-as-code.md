@@ -804,7 +804,7 @@ Reference:
 | `allowInLibrary` | A block type also offered in the Library | `false` |
 | `variesByCulture`, `variesBySegment` | Variance flags on the type. A media type may vary by culture and not by segment, a member type by neither | `false` |
 | `leaveOutWhereMissing` | Media types that vary by culture: `true` leaves an item out of a language it is missing from, rather than showing the default language's ([`data-model.md`](data-model.md#media-by-language)) | `false` |
-| `compositions` | The types whose properties are inherited, imported | `[]` |
+| `compositions` | The types whose properties are inherited, imported: see below | `[]` |
 | `allowChildren` | A getter returning the types permitted beneath this one | `[]` |
 | `collection` | The data type used as the list view, imported | none |
 | `cleanup.prevent`, `cleanup.keepAllNewerThanDays`, `cleanup.keepLatestPerDayForDays` | Version cleanup policy | global |
@@ -875,6 +875,13 @@ and the same keys, minus `cleanup`.
 Aliases are unique across document and media types together (Umbraco's
 `content_type.alias` is), and compositions and allowed children stay within
 a kind.
+
+**What a type may be composed of (story 904)** is one rule, `mayName` (`packages/schema/src/definition.ts`), for what
+reads a definition, what writes one and what saves a type, in Main and in a workspace. A page type, block type or
+composition may be composed of a composition, a page type or a block type, one that ships included. A form's type may
+be composed of compositions alone. A media type is composed of media types, and a member type of member types. The back
+office's list is shorter, as Umbraco's is: it offers a block type only block types, and nothing with compositions
+of its own. A save over the API, a file or `crombolo types … --compose` may name those too.
 
 A type's folder in the settings tree is the folder its file is in,
 `components/data-types/Pages/Blog/` for `Pages/Blog` (story 527). It is organisation, not

@@ -202,7 +202,8 @@ wrote it.
   Main's do not build with the workspace's, it is built without them as before; if that is refused because Main's pages
   use a type the workspace has not got, the save is a 409, `MainChanged`: *Main has changed. Update the workspace from
   Main, then try again.* Any other definitions refused are a 409, `InvalidDefinitions`, with why
-  (`definitions-refused.ts`); a type still in use is named, and its pages are not.
+  (`definitions-refused.ts`), after the name of the type whose definition is refused (story 904); a type still in use is
+  named, and its pages are not.
 - **A change from the command line starts from Main as it is now (story 876).** `types …`, `components new`
   and `assets new` with `--workspace` work out a change from Main's files, and `edit` in `workspace-schema.ts` writes it:
   a file the workspace has not changed is brought to Main's first, so removing a field Main gained after it opened is

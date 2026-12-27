@@ -367,6 +367,21 @@ point at `docs/stories/`.
 
   *Upgrading:* a `sort-children` request naming a language the site does not have is refused, where it was ignored.
 
+- **A type made from a block type stops no workspace (904).** The back office offers block types as compositions, and saved a page or
+  block type made from one. The site's own files could not say so: after that, no type could be saved in a workspace,
+  a workspace that made one could not be published, and the site did not start again. A page type, block type or composition may
+  now be made from any of the three, in the back office, a type's file and an imported one, over the API, with `crombolo types`
+  and in a change from another site. One made from a type that ships, such as *Menu* or *File*, was saved with no file, so
+  workspaces never had it; it now gets one. A form's type may be made from compositions alone: anything else was saved, with the
+  same result, and is now refused, and isn't offered. Where a workspace's types can't be used, the answer names the type. No
+  migration. `docs/schema-as-code.md`, "What a type may be composed of".
+
+  *Upgrading:* a site with a page or block type made from a block type starts again, and needs nothing. One made from a type that
+  ships, in an earlier release, has no file until it is saved: open each and save it, before any other type is published. One with nothing made
+  of it may be gone by then: make it again with the same alias, and it is the same type. A site with a form's type made from a page or
+  block type doesn't start, and says which file: take that out of its `compositions`. A site on an earlier release refuses a change
+  that brings a type made from a block type.
+
 ### Security
 
 - **Someone limited to some languages is held to them when they name none (887).** Their groups' languages were checked only
