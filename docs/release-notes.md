@@ -6,6 +6,16 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A Library folder comes out of the recycle bin with what is in it (930).** Restoring one answered *The element is not in the recycle bin*, and moving
+  one out left it, and all in it, in no list. Both now bring it back with everything below it as drafts, where it was, or at the top level if that is
+  gone. The Library's recycle bin shows folders, and emptying it deletes them. An item or folder you delete from the Library in Main is now in
+  the list of changes, as a page is, and can be undone. `crombolo recycle-bin list` and `restore` know the Library's: `--library` shows them alone.
+  Migration 179 puts right the folders moved out before. `docs/data-model.md`, "Out of the recycle bin".
+
+  *Upgrading:* a folder missing from the Library since it was moved out of the recycle bin is there again, its items as drafts. Emptying the
+  Library's recycle bin left the folders in it, unseen, with what was in them: they show now, and the next emptying deletes them for good, so look
+  there first. A script that reads `recycle-bin list` gets rows with `kind` `library`: add `--content` or `--media` to leave them out.
+
 - **A checkout behind the site can be published (927).** Every publish of a definition raises the version in Main's `schema.ts`. A checkout or a workspace taken
   before that was then refused when it was published: *files are at 1.1.0+0, database at 1.2.0+0; running in compatibility mode*. A publish now
   goes by Main's version, whatever the workspace's `schema.ts` says. One that differs in its version alone is no longer listed as changed, in conflict or kept in the history; its URLs

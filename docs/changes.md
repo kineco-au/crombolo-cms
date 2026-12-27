@@ -221,7 +221,9 @@ recorded as a change by its author, with the file's text before and after (a typ
 the schema writes its file). So are a language (`schema/languages.ts`), a form (its file
 under `components/forms/`), and the dictionary, as the file a workspace holds
 it in (`content/dictionary.jsonl`, one item per line); a blueprint is listed as a page
-is (story 392). A person's edits gather in one change until ten minutes
+is (story 392). A Library item or folder a person deletes, to the recycle bin or for good, is recorded as a page they delete is
+(story 930): each item with what was live, each folder with its name and place (kind `element-folder`), as a folder has no versions.
+Media deleted by hand is not recorded. A person's edits gather in one change until ten minutes
 pass with none (`EDIT_WINDOW_MS`); then it closes and the next opens. Their page edits
 in that time are listed on it too (story 388): each page as it stood before their first
 save there and as they left it. A workflow saved in Main is not: it takes effect at once and
@@ -502,6 +504,13 @@ without it. The preview's `items` say it becomes `removed`.
 - **Refused** as Main refuses it: the default, one another falls back to, and one that a workspace sent for approval or scheduled
   has changes in, in `says`. Only an administrator reverts one that holds anything straight into Main.
 - **In a workspace** it is taken out of that workspace's languages, and all of this is asked as that is published.
+
+### A Library folder deleted (story 930)
+
+A revert brings the folder back where it was, with all that went with it, and what was live in it live. One deleted for good is made again
+under its own key, before the items in it. It asks for the rights to delete and move the folder where it goes back. A folder restored since, or whose place
+is gone, is in the way. The folder is Main's, so such a change is reverted in Main and not in a workspace. A change sent to another site
+carries the items and not the folders: what the change took there stays as an empty folder.
 
 ### Who may revert (story 833)
 

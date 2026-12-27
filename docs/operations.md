@@ -1394,7 +1394,7 @@ view and recycle bin use, so permissions, approvals and the audit log are theirs
 | `crombolo content history show <page> <version> [--diff]` | that version's name, in each language it had, and its values and blocks, as `content show` gives them; `--diff` only what differs from the draft |
 | `crombolo content rollback <page> <version> [--dry-run] [--publish] [--workspace <name>]` | makes the version the page's draft, saying first what else that changes where the page type has changed since; `--dry-run` stops there; `--publish` then publishes it as `content publish` does, approvals included. A page or Library item a workflow covers is refused in Main, naming the workflow and `--workspace <name>`; with it, the rollback is made in that workspace, opened if there is none, as its newest version (story 691) |
 | `crombolo content history keep <page> <version> [--off]` | keeps a version from cleanup, or stops keeping it |
-| `crombolo recycle-bin list [--content\|--media] [--older-than <days>]` | what is in the bin: name, when, by whom, and where it came from |
+| `crombolo recycle-bin list [--content\|--media\|--library] [--older-than <days>]` | what is in the bin: name, when, by whom, and where it came from |
 | `crombolo recycle-bin restore <item> [--to <parent>]` | puts it back with what was below it |
 
 - **A version** is named by its key, which `content history` prints, or by
@@ -1405,7 +1405,10 @@ view and recycle bin use, so permissions, approvals and the audit log are theirs
   schedule, a job. "By whom" in the bin is read from the audit log's `Trash`
   entry, so it is blank once retention has removed that.
 - **An item in the bin** is named by its key, by the path it was at
-  (`/Home/Visit us`), or by its name alone when only one item has it.
+  (`/Home/Visit us`, `library:/Offers/Winter`), or by its name alone when only one item has it.
+- **The Library's items and folders** are listed and restored too (story 930), a folder with all in it. A hosted site needs the
+  `library-recycle-bin` capability for them: asked with `--library`, one without it says it needs a newer crombolo, and
+  a plain `list` leaves them out. `recycle-bin empty` deletes pages and media only.
 - **Where it goes back to** is where it came from. When that place has been
   deleted, or is in the bin itself, restoring is refused, saying so, unless
   `--to` names another (`/` for the top level). Restoring a large media branch
