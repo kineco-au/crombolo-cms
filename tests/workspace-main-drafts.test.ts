@@ -3,7 +3,7 @@
  * is saved, and what copying, moving, deleting, a type's change, an update, a conflict, an undo and
  * a discard make of it. The draft is never published unasked, and never lost unsaid.
  */
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { DocumentRepository } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE } from './support/harness.ts'
@@ -113,7 +113,14 @@ const publishAsked = async (workspace: string, kind: Kind, key: string) => {
 const lastChange = async () =>
   (await s.read<{ items: Array<{ id: string }> }>(CHANGES)).items[0]?.id as string
 
-const BEGAN = { name: 'Began', title: 'Began', intro: 'Began' }
+/** No two pages side by side have one name, so each test has its own. */
+let BEGAN: Required<Fields>
+let named: { drafted: string; there: string }
+beforeEach(() => {
+  const n = s.fresh('')
+  BEGAN = { name: `Began${n}`, title: 'Began', intro: 'Began' }
+  named = { drafted: `Drafted${n}`, there: `There${n}` }
+})
 /** When Main's draft is saved, about what is done in the workspace. */
 const WHEN = ['before it opened', 'before it was changed there', 'after it was changed there']
 
@@ -138,27 +145,28 @@ for (const kind of ['document', 'element'] as const) {
     for (const when of WHEN) {
       test(`saved ${when}: asked about, and live with the change only once accepted`, async () => {
         const key = await live(kind, BEGAN)
-        const draft = { name: 'Drafted', intro: 'Drafted' }
+        const draft = { name: named.drafted, intro: 'Drafted' }
         const here = await tried(when, key, draft, (at) => save(kind, key, { title: 'There' }, at))
         expect(await served(kind, key)).toEqual(BEGAN)
         await publishAsked(here, kind, key)
-        const now = { name: 'Drafted', title: 'There', intro: 'Drafted' }
+        const now = { name: named.drafted, title: 'There', intro: 'Drafted' }
         expect(await read(kind, key)).toEqual(now)
         expect(await served(kind, key)).toEqual(now)
       })
 
       test(`saved ${when}, never published or taken down: kept as a draft with the change, unasked`, async () => {
-        const never = await make(kind, BEGAN)
-        const down = await live(kind, BEGAN)
-        await takeDown(kind, down)
-        for (const key of [never, down]) {
-          const draft = { name: 'Drafted' }
+        for (const once of [false, true]) {
+          const began = { ...BEGAN, name: `${BEGAN.name} ${once}` }
+          const key = await make(kind, began)
+          if (once) await goLive(kind, key)
+          if (once) await takeDown(kind, key)
+          const draft = { name: `${named.drafted} ${once}` }
           const here = await tried(when, key, draft, (at) =>
             save(kind, key, { title: 'There' }, at),
           )
           expect(await asks(here)).toEqual([])
           await s.publishing(here)
-          expect(await read(kind, key)).toEqual({ ...BEGAN, name: 'Drafted', title: 'There' })
+          expect(await read(kind, key)).toEqual({ ...BEGAN, ...draft, title: 'There' })
           expect(await served(kind, key)).toBeNull()
         }
       })
@@ -236,7 +244,7 @@ for (const kind of ['document', 'element'] as const) {
       test(`a conflict with the draft, answered ${keep}: what was answered goes live, the rest asked about`, async () => {
         const key = await live(kind, BEGAN)
         const here = await s.opened()
-        await save(kind, key, { title: 'There', name: 'There' }, here)
+        await save(kind, key, { title: 'There', name: named.there }, here)
         await save(kind, key, { title: 'Drafted', intro: 'Drafted' })
         const { conflicts } = await plan(here)
         expect(conflicts.map((c) => c.field)).toEqual(['title||'])
@@ -248,7 +256,7 @@ for (const kind of ['document', 'element'] as const) {
         expect(await served(kind, key)).toEqual(BEGAN)
         await publishAsked(here, kind, key)
         const title = keep === 'mine' ? 'There' : 'Drafted'
-        const now = { name: 'There', title, intro: 'Drafted' }
+        const now = { name: named.there, title, intro: 'Drafted' }
         expect(await read(kind, key)).toEqual(now)
         expect(await served(kind, key)).toEqual(now)
       })
@@ -293,6 +301,47 @@ for (const kind of ['document', 'element'] as const) {
       await s.ok('POST', `${CHANGES}/${await lastChange()}/revert`, {})
       expect(await served(kind, key)).toEqual(BEGAN)
       expect(await read(kind, key)).toEqual(draft)
+    })
+
+    test('undoing one that put it in the recycle bin brings back what was live, and the draft', async () => {
+      const key = await live(kind, BEGAN)
+      const draft = { ...BEGAN, intro: 'Drafted' }
+      await save(kind, key, draft)
+      const here = await s.opened()
+      await s.ok('PUT', `/${kind}/${key}/move-to-recycle-bin`, undefined, here)
+      await s.publishing(here)
+      await s.ok('POST', `${CHANGES}/${await lastChange()}/revert`, {})
+      expect(await served(kind, key)).toEqual(BEGAN)
+      expect(await read(kind, key)).toEqual(draft)
+    })
+
+    test('undoing one deleted straight in Main brings back what was live, and the draft', async () => {
+      const key = await live(kind, BEGAN)
+      const draft = { ...BEGAN, intro: 'Drafted' }
+      await save(kind, key, draft)
+      await s.ok('DELETE', `/${kind}/${key}`)
+      await s.ok('POST', `${CHANGES}/${await lastChange()}/revert`, {})
+      expect(await served(kind, key)).toEqual(BEGAN)
+      expect(await read(kind, key)).toEqual(draft)
+    })
+
+    test('undone in a workspace, one deleted is live there as it was, its draft said not to be back', async () => {
+      const key = await live(kind, BEGAN)
+      await save(kind, key, { intro: 'Drafted' })
+      const here = await s.opened()
+      await s.ok('DELETE', `/${kind}/${key}`, undefined, here)
+      await s.publishing(here)
+      const undone = await s.ok('POST', `${CHANGES}/${await lastChange()}/revert`, {
+        inWorkspace: true,
+      })
+      const { undoWorkspace, notBack } = (await undone.json()) as {
+        undoWorkspace: { key: string }
+        notBack: Array<{ what: string }>
+      }
+      expect(notBack.map((n) => n.what)).toEqual(['draft'])
+      await s.publishing(undoWorkspace.key)
+      expect(await served(kind, key)).toEqual(BEGAN)
+      expect(await read(kind, key)).toEqual(BEGAN)
     })
 
     test('undoing one that deleted it brings back what was live, and the draft', async () => {
@@ -362,6 +411,30 @@ for (const kind of ['document', 'element'] as const) {
       expect(await served(kind, key)).toEqual({ ...BEGAN, title: 'There', intro: 'Drafted' })
     })
 
+    test('copied to another workspace, a field the draft changed too is still in conflict there', async () => {
+      const key = await live(kind, BEGAN)
+      const from = await s.opened()
+      await save(kind, key, { title: 'There' }, from)
+      await save(kind, key, { title: 'Drafted' })
+      const to = await s.opened()
+      await s.ok('POST', `${WORKSPACES}/${from}/changes/copy`, { page: key, to })
+      expect((await plan(to)).conflicts.map((c) => c.field)).toEqual(['title||'])
+      expect((await read(kind, key)).title).toBe('Drafted')
+    })
+
+    test('copied to another workspace, what Main published since is not put back', async () => {
+      const key = await live(kind, BEGAN)
+      const from = await s.opened()
+      await save(kind, key, { title: 'There' }, from)
+      await save(kind, key, { intro: 'Newer', name: named.drafted })
+      await goLive(kind, key)
+      const to = await s.opened()
+      await s.ok('POST', `${WORKSPACES}/${from}/changes/copy`, { page: key, to })
+      await s.publishing(to)
+      const now = { name: named.drafted, title: 'There', intro: 'Newer' }
+      expect(await served(kind, key)).toEqual(now)
+    })
+
     test('rolled back there to what is live: the draft is replaced only once accepted', async () => {
       const key = await live(kind, BEGAN)
       await save(kind, key, { intro: 'Drafted' })
@@ -387,7 +460,7 @@ for (const kind of ['document', 'element'] as const) {
       const type = await makeType(s, of, undefined, {
         properties: [property('title', 'Title'), property('intro', 'Intro')],
       })
-      const key = await live(kind, { name: 'Began', title: 'Began' }, type)
+      const key = await live(kind, { name: BEGAN.name, title: 'Began' }, type)
       await save(kind, key, { intro: 'Drafted' })
       return { type, key, here: await s.opened() }
     }
@@ -414,11 +487,11 @@ for (const kind of ['document', 'element'] as const) {
       expect(counted?.loses).toContain(kind === 'document' ? '1 page' : '1 Library item')
       expect(await read(kind, key)).toMatchObject({ intro: 'Drafted' })
       await s.publishing(here)
-      expect(await read(kind, key)).toEqual({ name: 'Began', title: 'Began' })
-      expect(await served(kind, key)).toEqual({ name: 'Began', title: 'Began' })
+      expect(await read(kind, key)).toEqual({ name: BEGAN.name, title: 'Began' })
+      expect(await served(kind, key)).toEqual({ name: BEGAN.name, title: 'Began' })
       await s.ok('POST', `${CHANGES}/${await lastChange()}/revert`, {})
       expect(await read(kind, key)).toMatchObject({ intro: 'Drafted' })
-      expect(await served(kind, key)).toEqual({ name: 'Began', title: 'Began' })
+      expect(await served(kind, key)).toEqual({ name: BEGAN.name, title: 'Began' })
     })
 
     test('a field renamed: the draft keeps its value, and is not published', async () => {
@@ -426,16 +499,16 @@ for (const kind of ['document', 'element'] as const) {
       await alter(type, here, (p) => ({ ...p, alias: 'opening', name: 'Opening' }))
       await s.publishing(here, ['property-renamed'])
       const { intro: _, ...now } = (await read(kind, key)) as Fields & { opening?: string }
-      expect(now).toEqual({ name: 'Began', title: 'Began', opening: 'Drafted' } as Fields)
-      expect(await served(kind, key)).toEqual({ name: 'Began', title: 'Began' })
+      expect(now).toEqual({ name: BEGAN.name, title: 'Began', opening: 'Drafted' } as Fields)
+      expect(await served(kind, key)).toEqual({ name: BEGAN.name, title: 'Began' })
     })
 
     test('a field made to vary by language: the draft keeps its value, and is not published', async () => {
       const { type, key, here } = await typed()
       await alter(type, here, (p) => ({ ...p, variesByCulture: true }), { variesByCulture: true })
       await s.publishing(here)
-      expect(await read(kind, key)).toMatchObject({ name: 'Began', intro: 'Drafted' })
-      expect(await served(kind, key)).toEqual({ name: 'Began', title: 'Began' })
+      expect(await read(kind, key)).toMatchObject({ name: BEGAN.name, intro: 'Drafted' })
+      expect(await served(kind, key)).toEqual({ name: BEGAN.name, title: 'Began' })
     })
   })
 }
@@ -443,43 +516,43 @@ for (const kind of ['document', 'element'] as const) {
 describe(`pages below, copies and links, with a draft in Main (${dialectUnderTest}, story 926)`, () => {
   /** A live page and one below it, each with a draft. */
   const branch = async () => {
-    const top = await s.make('document', 'Top')
+    const n = s.fresh('')
+    const top = await s.make('document', `Top${n}`)
     await goLive('document', top)
     const below = await s.make('document', 'Below', top)
     await goLive('document', below)
     await s.change('document', below, 'Below drafted')
-    await s.change('document', top, 'Top drafted')
-    return { top, below, here: await s.opened() }
+    await s.change('document', top, `Drafted${n}`)
+    const drafted = [
+      [`Drafted${n}`, `Top${n}`],
+      ['Below drafted', 'Below'],
+    ]
+    return { top, below, drafted, here: await s.opened() }
   }
   const standing = async (...keys: string[]) => {
     const all = await s.standing()
     return keys.map((key) => [all[key]?.name, all[key]?.served?.name])
   }
-  const DRAFTED = [
-    ['Top drafted', 'Top'],
-    ['Below drafted', 'Below'],
-  ]
 
   test('moved and put in order, page and the one below keep their drafts, unasked', async () => {
-    const { top, below, here } = await branch()
+    const { top, below, drafted, here } = await branch()
     const [to, beside] = [await s.make('document', 'To'), await s.make('document', 'Beside', top)]
     await goLive('document', to)
     await s.ok('PUT', `/document/${top}/move`, { target: { id: to } }, here)
     const sorting = [beside, below].map((id, sortOrder) => ({ id, sortOrder }))
     await s.ok('PUT', '/document/sort', { parent: { id: top }, sorting }, here)
     await s.publish(here)
-    expect(await standing(top, below)).toEqual(DRAFTED)
+    expect(await standing(top, below)).toEqual(drafted)
   })
 
   test('binned from above and restored, both keep their drafts', async () => {
-    const { top, below, here } = await branch()
+    const { top, below, drafted, here } = await branch()
     await s.ok('PUT', `/document/${top}/move-to-recycle-bin`, undefined, here)
     await s.publish(here)
     await s.ok('PUT', `/recycle-bin/document/${top}/restore`, { target: null })
-    expect((await standing(top, below)).map(([name]) => name)).toEqual([
-      'Top drafted',
-      'Below drafted',
-    ])
+    expect((await standing(top, below)).map(([name]) => name)).toEqual(
+      drafted.map(([name]) => name),
+    )
   })
 
   test('deleted from above, the drafts below are said to go with it', async () => {
@@ -493,12 +566,27 @@ describe(`pages below, copies and links, with a draft in Main (${dialectUnderTes
     expect(await s.status(`/document/${below}`)).toBe(404)
   })
 
+  test('deleted from above, accepted, and a draft saved below since: asked again', async () => {
+    const { top, below, here } = await branch()
+    await goLive('document', top)
+    await goLive('document', below)
+    await s.ok('DELETE', `/document/${top}`, undefined, here)
+    const agreed = async () => (await plan(here)).toAccept.map((a) => a.accept ?? a.id)
+    const first = await agreed()
+    await s.change('document', below, 'Newer')
+    await s.refused('not published', ...publishAt(here), { accept: first })
+    expect(await s.status(`/document/${below}`)).toBe(200)
+    await s.ok(...publishAt(here), { accept: await agreed() })
+    expect(await s.status(`/document/${below}`)).toBe(404)
+  })
+
   test('changed there above one with a draft: only the page changed is asked about', async () => {
     const { top, below, here } = await branch()
-    await s.change('document', top, 'Top there', here)
+    const there = s.fresh('Top there')
+    await s.change('document', top, there, here)
     await publishAsked(here, 'document', top)
     expect(await standing(top, below)).toEqual([
-      ['Top there', 'Top there'],
+      [there, there],
       ['Below drafted', 'Below'],
     ])
   })
@@ -512,7 +600,7 @@ describe(`pages below, copies and links, with a draft in Main (${dialectUnderTes
   })
 
   test('copied there with what is below: the copies hold the drafts’ words, live; Main’s stay', async () => {
-    const { top, below, here } = await branch()
+    const { top, below, drafted, here } = await branch()
     const copy = s.keyOf(
       await s.ok(
         'POST',
@@ -523,8 +611,8 @@ describe(`pages below, copies and links, with a draft in Main (${dialectUnderTes
     )
     await s.publish(here)
     const all = await s.standing()
-    expect(all[copy]?.served?.title).toBe('Top drafted')
-    expect(await standing(top, below)).toEqual(DRAFTED)
+    expect(all[copy]?.served?.title).toBe(drafted[0]?.[0])
+    expect(await standing(top, below)).toEqual(drafted)
   })
 
   test('a template taken away that only a draft uses: the page is counted, none live', async () => {
