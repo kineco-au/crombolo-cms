@@ -6,6 +6,14 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A workspace keeps every language of a field that started to vary (929).** On a page whose field had begun to vary by language, or had stopped, changing
+  any other field in a workspace emptied that one in every language, and publishing took its text off the site. A required field stopped the publish
+  instead. What such a field had before is now left alone. No migration. `docs/data-model.md`, "When a type changes".
+
+  *Upgrading:* a workspace still open reads right again without being saved. This happened in releases up to 0.115.0. If you changed whether a field varies by
+  language, and then published workspaces, look at those pages for one that is now empty: `crombolo content history <page>` lists the
+  versions, and `crombolo content rollback` brings its text back.
+
 - **Answering one conflict settles no other (907).** Where a workspace and Main both changed several fields of a page, Library item, blueprint or
   media item, answering one settled the rest as the workspace had them, and Main's changes to those were lost at the publish with nobody
   asked. The back office and `crombolo workspace resolve` answer one at a time, so this was the usual way. Now the others are still

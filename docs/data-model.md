@@ -184,6 +184,10 @@ not edited since, gives each language its own text again.
 - `holdingItems` takes the content tree's lock for it, before the transaction as a page write
   does, and only where a setting changes. A sync to a prepared state leaves the setting until the
   cut-over, so older nodes go on reading and writing as they did.
+- A workspace's copy of a page is read as of the version it began from, so it sees both what was
+  there before and what the change wrote. A save there writes nothing over what was there before
+  (story 929). Releases up to 0.115.0 wrote an empty value over it, which then read as the newest
+  value of every language: `#workspaceView` passes over such a one.
 
 **A type that starts varying by language gives each of its pages the default language first**
 (story 628, `carryTypeLanguage` in the same file), so there is a language for the values to go to.

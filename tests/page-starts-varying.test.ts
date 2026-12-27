@@ -286,6 +286,20 @@ describe(`a workspace opened on a page that started varying (${dialectUnderTest}
     expect(await s.live(home)).toEqual({ [`title@${EN}`]: 'Welcome', footer: 'Footer' })
   })
 
+  test('its title shared again since, another field changed there keeps it', async () => {
+    const { s, home, names } = await translated()
+    await s.vary(true, false)
+    expect(await s.live(home)).toEqual({ title: 'Welcome', footer: 'Footer' })
+    const summer = await s.workspace('Summer')
+    const input = s.input(home, names, 'Welcome')
+    await summer.docs.update({
+      ...input,
+      values: input.values.map((v) => (v.alias === 'footer' ? { ...v, value: 'Below' } : v)),
+    })
+    expect(await s.merge(summer)).toMatchObject({ ok: true })
+    expect(await s.live(home)).toEqual({ title: 'Welcome', footer: 'Below' })
+  })
+
   test('one an earlier release wrote, its old shared title marked emptied, keeps both', async () => {
     const { s, spring, titles, below } = await translated()
     await below()
