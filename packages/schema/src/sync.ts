@@ -735,7 +735,8 @@ export async function syncSchema(
             for (const { type, aggregate } of aggregates)
               for (const { key, alias } of aggregate.properties) {
                 const owner = claimed.get(key.toLowerCase())
-                if (owner)
+                // One renamed in a prepared sync is there twice, under both its names.
+                if (owner && !owner.startsWith(`${type.alias}.`))
                   throw new SchemaSyncRefused(
                     `property "${alias}" of "${type.alias}": key already used by "${owner}"`,
                   )

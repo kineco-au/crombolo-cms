@@ -527,7 +527,7 @@ export const part = composition({ name: 'Part', properties: {} })
 
     const target = await site({ files })
     await giveAdminsInstallCode(target.h)
-    const applied = await target.put(bundle)
+    const applied = await target.put(bundle, '?accept=property-retired')
     expect(applied.status, await applied.clone().text()).toBe(200)
     expect(await fieldsOf(target)).toEqual({ page: ['title', 'tags'], part: ['intro'] })
     expect(await target.fieldValue(HOME, 'intro')).toBe('Hello')
