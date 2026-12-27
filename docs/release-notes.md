@@ -8,7 +8,8 @@ point at `docs/stories/`.
 
 - **A Library folder comes out of the recycle bin with what is in it (930).** Restoring one answered *The element is not in the recycle bin*, and moving
   one out left it, and all in it, in no list. Both now bring it back with everything below it as drafts, where it was, or at the top level if that is
-  gone. The Library's recycle bin shows folders, and emptying it deletes them. An item or folder you delete from the Library in Main is now in
+  gone. The restore dialog names where a folder, or an item from a folder, goes back to; it never got that far. The Library's recycle bin shows
+  folders, and emptying it deletes them. An item or folder you delete from the Library in Main is now in
   the list of changes, as a page is, and can be undone. `crombolo recycle-bin list` and `restore` know the Library's: `--library` shows them alone.
   Migration 179 puts right the folders moved out before. `docs/data-model.md`, "Out of the recycle bin".
 

@@ -158,6 +158,11 @@ describe(`a Library folder and the recycle bin (${dialectUnderTest}, story 930)`
     expect(await s.binnedKeys(box)).toEqual([inner, autumn].sort())
     expect(await s.binnedKeys(inner)).toEqual([winter])
     expect(await s.read<unknown>(`${BIN}/folder/${box}/original-parent`)).toEqual({ id: shelf })
+    // The restore dialog names both, and waits for ever for a name that isn't given.
+    expect(await s.read<unknown>(`${V1}/item/element/folder?id=${box}&id=${shelf}`)).toEqual([
+      { id: box, name: 'Box', flags: [] },
+      { id: shelf, name: 'Shelf', flags: [] },
+    ])
     const beside = await s.read<{ items: Listed[] }>(
       `${BIN}/siblings?target=${old}&before=10&after=10`,
     )

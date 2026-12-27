@@ -463,7 +463,13 @@ export function registerElementHandlers(
     })
 
   handle('GetItemElementFolder', async (ctx) =>
-    Response.json((await port.folderItems(ctx.url.searchParams.getAll('id'))).map(toElementItem)),
+    Response.json(
+      (await port.folderItems(ctx.url.searchParams.getAll('id'))).map(({ key, name }) => ({
+        id: key,
+        name,
+        flags: [],
+      })),
+    ),
   )
 
   handle('GetRecycleBinElementRoot', async (ctx) => {
