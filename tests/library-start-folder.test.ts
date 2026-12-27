@@ -13,6 +13,7 @@ import {
   cromboloPlan,
   entryAnswersMarkedMigration,
   entryWorkMigration,
+  foldersInBinMigration,
   formsTablesDroppedMigration,
   formTypesMigration,
   handlerRunsEmptiedMigration,
@@ -21,7 +22,6 @@ import {
   migrate,
   personPicturesMigration,
   rejectionThreadsMigration,
-  restoredAsDraftsMigration,
   scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
@@ -188,6 +188,19 @@ describe('the Management API', () => {
     expect((await shelf.put(`${V1}/element/${mine}/move-to-recycle-bin`, {})).status).toBe(200)
     expect((await shelf.put(`${V1}/recycle-bin/element/${mine}/restore`, {})).status).toBe(403)
     expect((await h.put(`${V1}/recycle-bin/element/${mine}/restore`, {})).status).toBe(200)
+    // Story 930: a folder as an item.
+    const made = await shelf.post(`${V1}/element/folder`, { name: 'Sub', parent: { id: ours } })
+    const inside = made.headers.get('umb-generated-resource') as string
+    const folder = `${V1}/element/folder/${inside}`
+    expect((await shelf.put(`${folder}/move-to-recycle-bin`, {})).status).toBe(200)
+    const back = `${V1}/recycle-bin/element/folder/${inside}`
+    expect((await shelf.put(`${back}/restore`, {})).status).toBe(403)
+    expect((await shelf.put(`${folder}/move`, { target: { id: ours } })).status).toBe(403)
+    expect(await shelf.json<unknown>(`${V1}/recycle-bin/element/root`)).toEqual({
+      total: 0,
+      items: [],
+    })
+    expect((await h.put(`${back}/restore`, {})).status).toBe(200)
   })
 })
 
@@ -353,7 +366,7 @@ describe('groups with the Library and no folder', () => {
           rejectionThreadsMigration.to,
           personPicturesMigration.to,
           userHandlesMigration.to,
-          restoredAsDraftsMigration.to,
+          foldersInBinMigration.to,
         ],
       )
       await migrate(db, cromboloPlan, { by: 'test' })

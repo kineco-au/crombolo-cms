@@ -6,6 +6,8 @@
 import type { Page } from '@crombolo/core'
 import { SystemNodes } from '@crombolo/core'
 import type { Db } from '../database.ts'
+import { DbDate } from '../dialect.ts'
+import { inChunks } from '../read-ahead.ts'
 import { languagesDown } from './languages-down.ts'
 import { NodeRepository, type NodeRow } from './nodes.ts'
 
@@ -68,16 +70,18 @@ export class FolderRepository {
     return true
   }
 
-  /** Moves a folder, and all it holds, into another or to the top level. */
+  /** Moves a folder, and all it holds, into another or to the top level: one in the recycle bin comes out. */
   async move(
     key: string,
     parentKey: string | null,
-  ): Promise<'moved' | 'not-found' | 'target-not-found' | 'below-itself'> {
+  ): Promise<'moved' | 'not-found' | 'target-not-found' | 'target-in-bin' | 'below-itself'> {
     const node = await this.#nodes.byKey(key)
     if (!node || node.objectType !== this.#objectType) return 'not-found'
     const target = parentKey ? await this.#nodes.byKey(parentKey) : undefined
     if (parentKey && target?.objectType !== this.#objectType) return 'target-not-found'
     if (target && `${target.path},`.startsWith(`${node.path},`)) return 'below-itself'
+    if (target?.trashed) return 'target-in-bin'
+    if (node.trashed) await this.#outOfBin(node)
     await this.#nodes.move(node.id, target?.id ?? SystemNodes.Root)
     return 'moved'
   }
@@ -127,15 +131,21 @@ export class FolderRepository {
   async toRecycleBin(key: string, bin: number): Promise<boolean> {
     const node = await this.#nodes.byKey(key)
     if (!node || node.objectType !== this.#objectType) return false
+    if (node.parentId === bin) return true
     await languagesDown(this.#db, node)
-    await this.#nodes.move(node.id, bin)
-    const moved = await this.#nodes.byKey(key)
-    const branch = `${moved?.path ?? node.path},%`
     const db = this.#db
     await db.q
       .updateTable('node')
+      .set({
+        original_parent_id: node.parentId === SystemNodes.Root ? null : node.parentId,
+        trashed_date: DbDate.toDb(new Date()),
+      })
+      .where('id', '=', node.id)
+      .execute()
+    await db.q
+      .updateTable('node')
       .set({ trashed: db.dialect.boolValue(true) as boolean })
-      .where((eb) => eb.or([eb('id', '=', node.id), eb('path', 'like', branch)]))
+      .where((eb) => eb.or([eb('id', '=', node.id), eb('path', 'like', `${node.path},%`)]))
       .execute()
     await db.q
       .updateTable('document')
@@ -147,25 +157,70 @@ export class FolderRepository {
         eb
           .selectFrom('node')
           .select('id')
-          .where((w) => w.or([w('id', '=', node.id), w('path', 'like', branch)])),
+          .where((w) => w.or([w('id', '=', node.id), w('path', 'like', `${node.path},%`)])),
       )
       .execute()
+    await this.#nodes.move(node.id, bin)
     return true
   }
 
-  /** Takes a folder out of the recycle bin to `parentKey`, or the top level. */
-  async restore(key: string, parentKey: string | null): Promise<boolean> {
+  /**
+   * Takes a folder out of the recycle bin, with all in it, to `parentKey` (null: the top level),
+   * or back where it was when none is given, as an item is restored.
+   */
+  async restore(
+    key: string,
+    parentKey: string | null | undefined,
+  ): Promise<'restored' | 'not-found' | 'invalid'> {
     const node = await this.#nodes.byKey(key)
-    if (!node || node.objectType !== this.#objectType || !node.trashed) return false
+    if (!node || node.objectType !== this.#objectType || !node.trashed) return 'not-found'
+    const to = parentKey === undefined ? await this.originalParent(key) : parentKey
+    const parent = to ? await this.#nodes.byKey(to) : undefined
+    if (to && (parent?.objectType !== this.#objectType || parent.trashed)) return 'invalid'
+    await this.#outOfBin(node)
+    await this.#nodes.move(node.id, parent?.id ?? SystemNodes.Root)
+    return 'restored'
+  }
+
+  async #outOfBin(node: NodeRow): Promise<void> {
     await languagesDown(this.#db, node)
     await this.#db.q
       .updateTable('node')
       .set({ trashed: this.#db.dialect.boolValue(false) as boolean })
       .where((eb) => eb.or([eb('id', '=', node.id), eb('path', 'like', `${node.path},%`)]))
       .execute()
-    const parent = parentKey ? await this.#nodes.byKey(parentKey) : undefined
-    await this.#nodes.move(node.id, parent?.id ?? SystemNodes.Root)
-    return true
+    await this.#db.q
+      .updateTable('node')
+      .set({ original_parent_id: null, trashed_date: null })
+      .where('id', '=', node.id)
+      .execute()
+  }
+
+  /** The folder one in the recycle bin was in: null for the top level, or where that is gone. */
+  async originalParent(key: string): Promise<string | null | undefined> {
+    const node = await this.#nodes.byKey(key)
+    if (!node || node.objectType !== this.#objectType) return undefined
+    const { from } = (await this.binned([node.id])).get(node.id) ?? {}
+    return from ? ((await this.#nodes.byId(from))?.key ?? null) : null
+  }
+
+  /** Since when each is in the recycle bin, and the id of the folder it was in; absent where not recorded. */
+  async binned(
+    nodeIds: readonly number[],
+  ): Promise<Map<number, { at: Date; from: number | null }>> {
+    const out = new Map<number, { at: Date; from: number | null }>()
+    for (const some of inChunks(nodeIds))
+      for (const row of await this.#db.q
+        .selectFrom('node')
+        .select(['id', 'original_parent_id', 'trashed_date'])
+        .where('id', 'in', some)
+        .where('trashed_date', 'is not', null)
+        .execute()) {
+        const at = DbDate.fromDb(row.trashed_date)
+        const from = row.original_parent_id
+        if (at) out.set(Number(row.id), { at, from: from === null ? null : Number(from) })
+      }
+    return out
   }
 
   /** Makes `A/B/C` exist, creating what is missing; returns the leaf's key, or null for an empty path. */

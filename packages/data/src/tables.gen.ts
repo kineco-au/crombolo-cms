@@ -777,11 +777,13 @@ export interface CoreTables {
     level: number
     node_object_type: string | null
     node_user: number | null
+    original_parent_id: number | null
     parent_id: number
     path: string
     sort_order: number
     text: string | null
     trashed: Bool
+    trashed_date: Timestamp | null
     tree_group: Generated<number>
     unique_id: string
     workspace_id: number | null

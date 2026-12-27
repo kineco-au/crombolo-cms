@@ -449,8 +449,16 @@ export const REJECTION_THREADS_REWIND: readonly string[] = [
   "DELETE FROM migration_history WHERE name = 'AddRejectionThreads'",
 ]
 
-/** The statement that undoes 178 on SQLite and Postgres (story 919): it moves no table on. */
+/** The statements that undo 179 on SQLite and Postgres (story 930). */
+export const FOLDERS_IN_BIN_REWIND: readonly string[] = [
+  'ALTER TABLE node DROP COLUMN original_parent_id',
+  'ALTER TABLE node DROP COLUMN trashed_date',
+  "DELETE FROM migration_history WHERE name = 'AddFoldersInBin'",
+]
+
+/** The statements that undo 178, and 179 after it, on SQLite and Postgres (story 919). */
 export const RESTORED_AS_DRAFTS_REWIND: readonly string[] = [
+  ...FOLDERS_IN_BIN_REWIND,
   "DELETE FROM migration_history WHERE name = 'RestoredAsDrafts'",
 ]
 

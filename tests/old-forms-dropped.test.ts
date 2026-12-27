@@ -21,7 +21,7 @@ import {
   readLedger,
   readState,
   STATE_ENTRY_WORK,
-  STATE_RESTORED_AS_DRAFTS,
+  STATE_FOLDERS_IN_BIN,
   STATE_SITE_FILES,
   UpgradeRefusedError,
 } from '@crombolo/data'
@@ -261,8 +261,9 @@ describe(`migration 162 (${dialectUnderTest}, story 765)`, () => {
       'AddUserHandles',
       'AddKeptBases',
       'RestoredAsDrafts',
+      'AddFoldersInBin',
     ])
-    expect(await readState(db)).toBe(STATE_RESTORED_AS_DRAFTS)
+    expect(await readState(db)).toBe(STATE_FOLDERS_IN_BIN)
     expect((await readLedger(db)).find((step) => step.name === 'DropOldForms')).toMatchObject({
       kind: 'contract',
     })

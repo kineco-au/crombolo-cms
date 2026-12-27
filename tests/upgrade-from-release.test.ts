@@ -14,7 +14,7 @@ import {
   readLedger,
   readState,
   STATE_CONTENT_APPLIED,
-  STATE_RESTORED_AS_DRAFTS,
+  STATE_FOLDERS_IN_BIN,
   seedIdentity,
 } from '@crombolo/data'
 import { summariseUpgrades, VERSION } from '@crombolo/server'
@@ -246,10 +246,11 @@ describe('upgrading from the previous release', () => {
       'AddUserHandles',
       'AddKeptBases',
       'RestoredAsDrafts',
+      'AddFoldersInBin',
     ])
-    expect(await readState(db)).toBe(STATE_RESTORED_AS_DRAFTS)
+    expect(await readState(db)).toBe(STATE_FOLDERS_IN_BIN)
     const summary = summariseUpgrades(await readLedger(db), VERSION)
-    expect(summary.lastUpgrade).toMatchObject({ release: '0.116.0', steps: 129 })
+    expect(summary.lastUpgrade).toMatchObject({ release: '0.116.0', steps: 130 })
   })
 
   test('the Changes dashboard reports the version, the install and the last upgrade', async () => {

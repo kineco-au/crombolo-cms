@@ -14,6 +14,7 @@ import {
   DbDate,
   entryAnswersMarkedMigration,
   entryWorkMigration,
+  foldersInBinMigration,
   formsTablesDroppedMigration,
   formTypesMigration,
   handlerRunsEmptiedMigration,
@@ -29,7 +30,6 @@ import {
   personPicturesMigration,
   rejectionThreadsMigration,
   remoteTrustGroupsMigration,
-  restoredAsDraftsMigration,
   rolledBackToMigration,
   scheduledClashesMigration,
   scratchRecordPeopleMigration,
@@ -204,7 +204,7 @@ describe(`migration 137 (${dialectUnderTest})`, () => {
         rejectionThreadsMigration.to,
         personPicturesMigration.to,
         userHandlesMigration.to,
-        restoredAsDraftsMigration.to,
+        foldersInBinMigration.to,
       ],
     )
     await migrate(db, cromboloPlan, { by: 'test' })

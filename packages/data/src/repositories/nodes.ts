@@ -368,6 +368,8 @@ export class NodeRepository {
     take: number,
     /** Story 392: a workspace's own are children too, and those it deleted are not. */
     workspace?: { id: number; hidden: readonly string[] },
+    /** Those in the recycle bin, and not those out of it. */
+    trashed = false,
   ): Promise<Page<NodeRow>> {
     if (objectTypes.length === 0) return { total: 0, items: [] }
     const matching = this.#db.q
@@ -375,7 +377,7 @@ export class NodeRepository {
       .where('parent_id', '=', parentId)
       .where(ofTypes(objectTypes, workspace?.id))
       .where(listed(objectTypes))
-      .where('trashed', '=', this.#db.dialect.boolValue(false))
+      .where('trashed', '=', this.#db.dialect.boolValue(trashed))
       .$if((workspace?.hidden.length ?? 0) > 0, (q) =>
         q.where('unique_id', 'not in', (workspace?.hidden ?? []).map(normaliseUuid)),
       )

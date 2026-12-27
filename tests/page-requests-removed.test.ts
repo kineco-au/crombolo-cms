@@ -10,6 +10,7 @@ import {
   type Db,
   entryAnswersMarkedMigration,
   entryWorkMigration,
+  foldersInBinMigration,
   formsTablesDroppedMigration,
   formTypesMigration,
   handlerRunsEmptiedMigration,
@@ -23,7 +24,6 @@ import {
   pageRequestsRemovedMigration,
   personPicturesMigration,
   rejectionThreadsMigration,
-  restoredAsDraftsMigration,
   scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
@@ -158,7 +158,7 @@ describe(`migration 152, before and after (${dialectUnderTest})`, () => {
         rejectionThreadsMigration.to,
         personPicturesMigration.to,
         userHandlesMigration.to,
-        restoredAsDraftsMigration.to,
+        foldersInBinMigration.to,
       ],
     )
     return { db, requests, page, part, step }

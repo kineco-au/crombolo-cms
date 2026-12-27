@@ -10,6 +10,7 @@ import {
   entryAnswersMarkedMigration,
   entryWorkMigration,
   fileHash,
+  foldersInBinMigration,
   formsTablesDroppedMigration,
   formTypesMigration,
   handlerRunsEmptiedMigration,
@@ -19,7 +20,6 @@ import {
   pageRequestsRemovedMigration,
   personPicturesMigration,
   rejectionThreadsMigration,
-  restoredAsDraftsMigration,
   scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
@@ -132,7 +132,7 @@ describe(`migration 153, before and after (${dialectUnderTest})`, () => {
         rejectionThreadsMigration.to,
         personPicturesMigration.to,
         userHandlesMigration.to,
-        restoredAsDraftsMigration.to,
+        foldersInBinMigration.to,
       ],
     )
     await migrate(db, cromboloPlan, { by: 'test' })

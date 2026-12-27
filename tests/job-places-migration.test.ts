@@ -8,6 +8,7 @@ import {
   type Db,
   entryAnswersMarkedMigration,
   entryWorkMigration,
+  foldersInBinMigration,
   formsTablesDroppedMigration,
   formTypesMigration,
   handlerRunsEmptiedMigration,
@@ -17,7 +18,6 @@ import {
   migrate,
   personPicturesMigration,
   rejectionThreadsMigration,
-  restoredAsDraftsMigration,
   scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
@@ -70,7 +70,7 @@ describe(`migration 154, before and after (${dialectUnderTest})`, () => {
         rejectionThreadsMigration.to,
         personPicturesMigration.to,
         userHandlesMigration.to,
-        restoredAsDraftsMigration.to,
+        foldersInBinMigration.to,
       ],
     )
     const now = new Date().toISOString()

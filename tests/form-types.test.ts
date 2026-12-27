@@ -14,11 +14,11 @@ import {
   DataTypeRepository,
   EMAIL_DATA_TYPE_KEY,
   ensureBuiltInDataTypes,
+  foldersInBinMigration,
   formTypesMigration,
   migrate,
   personPicturesMigration,
   rejectionThreadsMigration,
-  restoredAsDraftsMigration,
   scheduledClashesMigration,
   userHandlesMigration,
   workspaceHoldsMigration,
@@ -776,7 +776,7 @@ test('migration 158 ships in 0.109.0, adds its columns, and is undone and applie
       rejectionThreadsMigration.to,
       personPicturesMigration.to,
       userHandlesMigration.to,
-      restoredAsDraftsMigration.to,
+      foldersInBinMigration.to,
     ])
     await migrate(db, cromboloPlan, { by: 'test' })
     const held = await db.query('SELECT form_type FROM content_type WHERE form_type IS NOT NULL')

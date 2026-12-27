@@ -10,8 +10,8 @@ import {
   ExtensionJobRepository,
   type ExtensionJobStart,
   extensionJobsMigration,
+  foldersInBinMigration,
   migrate,
-  restoredAsDraftsMigration,
   sessionSignedInWithMigration,
 } from '@crombolo/data'
 import { hostOf, hostProblem } from '@crombolo/server'
@@ -64,7 +64,7 @@ describe(`migration 171 (${dialectUnderTest})`, () => {
       await db.exec(statement)
     await db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       sessionSignedInWithMigration.to,
-      restoredAsDraftsMigration.to,
+      foldersInBinMigration.to,
     ])
     await migrate(db, cromboloPlan, { by: 'test' })
     expect(await new ExtensionJobRepository(db).all()).toEqual([])

@@ -6,12 +6,12 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import {
   cromboloPlan,
   type Db,
+  foldersInBinMigration,
   giveHandles,
   handlesIn,
   isHandle,
   migrate,
   readState,
-  restoredAsDraftsMigration,
   UserRepository,
   userHandlesMigration,
 } from '@crombolo/data'
@@ -121,14 +121,15 @@ describe(`everyone's handle (${dialectUnderTest})`, () => {
     for (const statement of USER_HANDLES_REWIND) await db.exec(statement)
     await db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       userHandlesMigration.from,
-      restoredAsDraftsMigration.to,
+      foldersInBinMigration.to,
     ])
     expect((await migrate(db, cromboloPlan, { by: 'test' })).applied).toEqual([
       'AddUserHandles',
       'AddKeptBases',
       'RestoredAsDrafts',
+      'AddFoldersInBin',
     ])
-    expect(await readState(db)).toBe(restoredAsDraftsMigration.to)
+    expect(await readState(db)).toBe(foldersInBinMigration.to)
     const given = {
       'ada@example.com': 'adalovelace',
       'ada.two@example.com': 'adalovelaceb',

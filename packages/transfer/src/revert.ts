@@ -648,8 +648,15 @@ export async function revertRun(
       const backFolders: Array<{ key: string; kind: BundleFolderKind }> = []
       for (const change of [...folderChanges].reverse()) {
         if (change.action !== 'recycle') continue
-        const parent = folderPlaces.get(change.nodeKey)?.parent ?? null
-        await foldersOf(change.kind).restore(
+        const folders = foldersOf(change.kind)
+        const node = byKey.get(change.nodeKey)
+        const own = node && (await folders.binned([node.id])).has(node.id)
+        // One an earlier release binned kept no place of its own: the run noted it.
+        const parent =
+          (own
+            ? await folders.originalParent(change.nodeKey)
+            : folderPlaces.get(change.nodeKey)?.parent) ?? null
+        await folders.restore(
           change.nodeKey,
           parent && (await repo(change.kind).nodes.byKey(parent)) ? parent : null,
         )
@@ -811,7 +818,9 @@ export async function revertRun(
       }
       for (const [nodeKey, kind, action] of [
         ...goneFolders.map(({ key, kind }) => [key, kind, 'recycle'] as const),
-        ...backFolders.map(({ key, kind }) => [key, kind, 'update'] as const),
+        ...backFolders.map(
+          ({ key, kind }) => [key, kind, options.binsAgain ? 'unrecycle' : 'update'] as const,
+        ),
       ])
         await runs.record({
           runId: newRunId,

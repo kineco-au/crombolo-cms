@@ -336,7 +336,7 @@ async function applyBundle(
         node.parent && foldersHere.has(node.parent)
           ? node.parent
           : (underOf(options, node.kind)?.key ??
-            (node.parent && (await repoFor(node.kind).nodes.byKey(node.parent))
+            (node.parent && (await repoFor(node.kind).nodes.byKey(node.parent))?.trashed === false
               ? node.parent
               : null))
       if (await folders.byKey(node.key)) await folders.restore(node.key, parentKey)

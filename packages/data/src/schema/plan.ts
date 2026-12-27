@@ -66,6 +66,7 @@ import { extensionItemsMigration } from './extension-items.ts'
 import { extensionJobsMigration } from './extension-jobs.ts'
 import { extensionSettingsMigration } from './extension-settings.ts'
 import { fileTypeWordingMigration } from './file-type-wording.ts'
+import { foldersInBinMigration } from './folders-in-bin.ts'
 import { formHandlerNamesMigration } from './form-handler-names.ts'
 import { formLibraryMigration } from './form-library.ts'
 import { formPermissionPrefixMigration } from './form-permission-prefix.ts'
@@ -371,4 +372,5 @@ export const cromboloPlan = new MigrationPlan([
   userHandlesMigration,
   keptBasesMigration,
   restoredAsDraftsMigration,
+  foldersInBinMigration,
 ])

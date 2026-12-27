@@ -11,6 +11,7 @@ import {
   type Db,
   entryAnswersMarkedMigration,
   entryWorkMigration,
+  foldersInBinMigration,
   formsTablesDroppedMigration,
   formTypesMigration,
   handlerRunsEmptiedMigration,
@@ -23,7 +24,6 @@ import {
   personPicturesMigration,
   readKeyValue,
   rejectionThreadsMigration,
-  restoredAsDraftsMigration,
   scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
@@ -70,7 +70,7 @@ async function before151(db: Db): Promise<void> {
       rejectionThreadsMigration.to,
       personPicturesMigration.to,
       userHandlesMigration.to,
-      restoredAsDraftsMigration.to,
+      foldersInBinMigration.to,
     ],
   )
 }
