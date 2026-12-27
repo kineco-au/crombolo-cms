@@ -52,7 +52,7 @@ import {
 /** A running node: a server, or a worker that runs only the jobs (story 223). */
 type RunningNode = ServerHandle | WorkerHandle
 
-import { importBundle } from '@crombolo/transfer'
+import { importBundle, placeNamed } from '@crombolo/transfer'
 import { CliError } from '../errors.ts'
 import * as ops from '../operations/commands.ts'
 import { scaffoldFiles } from '../templates.ts'
@@ -614,6 +614,7 @@ async function importStartupBundles(
             // Started from the operator's shell, as `bundle install` is (story 336).
             installTemplates: true,
             passphrase,
+            mayOpen: async () => true,
             publish: options.publish,
             label: options.label,
             backupTaken: options.backupTaken || Boolean(server.seededAdminPassword),
@@ -666,7 +667,9 @@ async function importStartupBundles(
       for (const problem of prepared.problems) io.warning(`  ${problem}`)
       const covered = isNew ? [] : await coveredInBundle(db, set, prepared.under)
       const workspaceOnly = config.mainWorkspaceOnly && !isNew
-      if (workspaceOnly || (covered.length > 0 && !skipWorkflows)) {
+      const inBin = prepared.under?.trashed ? prepared.under : undefined
+      // Told to go into the recycle bin it is not staged: the import below refuses it, saying so.
+      if (!inBin && (workspaceOnly || (covered.length > 0 && !skipWorkflows))) {
         const staged = await stage(target, {
           payloadDir: resolved.payloadDir,
           opened: { set, openBlob: resolved.openBlob, loaded: resolved.loaded },
@@ -696,7 +699,10 @@ async function importStartupBundles(
       })
       await writeReport(db, result.check.findings, { source: 'transfer', scope: set.manifest.id })
       if (!result.runId) {
-        printTransferFindings(io, result.check)
+        printTransferFindings(
+          io,
+          inBin ? placeNamed(result.check, inBin.text ?? inBin.key) : result.check,
+        )
         throw new CliError(
           'refused',
           `${target} was refused: ${result.check.outstanding.length} finding(s) outstanding. Nothing was written, and the site has not started.`,

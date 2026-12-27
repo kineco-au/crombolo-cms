@@ -143,7 +143,7 @@ export interface ElementStore extends LanguageReads {
       key?: string
       name: string
       parentKey: string | null
-    }): Promise<{ key: string }>
+    }): Promise<{ ok: true; key: string } | StoreFailure>
     renameFolder(key: string, name: string): Promise<boolean>
   }
 }
@@ -666,7 +666,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
       commit(
         actor,
         'createFolder',
-        async (store) => ({ ok: true as const, ...(await store.folders.createFolder(input)) }),
+        (store) => store.folders.createFolder(input),
         (done) => ({ type: 'folderCreated', key: done.key }),
         [input.parentKey],
       ),

@@ -98,7 +98,7 @@ import {
   workspacesOn,
 } from './config.ts'
 import { PAGES_NEEDED } from './content-commands/library.ts'
-import { resolveWithin } from './content-commands/reach.ts'
+import { mayOpen, resolveWithin } from './content-commands/reach.ts'
 import { answerContentQuery, contentQueryScope } from './content-query.ts'
 import { CONTENT_INSPECT, type DeveloperTools } from './developer-tools.ts'
 import type { EmailPort } from './email.ts'
@@ -1483,6 +1483,7 @@ export function createRemote(options: RemoteOptions): Remote {
         resolveAll: asked.resolveAll,
         allowDowngrade: asked.allowDowngrade,
         by: principal.name,
+        mayOpen: (on: Db, key: string) => mayOpen(on, principal, key),
         read,
         deleteFiles,
         ...(asked.keepEdits ? { keepEdits: true } : {}),

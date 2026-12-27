@@ -384,6 +384,7 @@ skipped — and findings in three kinds:
 | `missing-content-type` | blocking | no such type here — deploy `schema/` first |
 | `language-missing` | blocking | the bundle has content in a culture this environment has no language for |
 | `missing-parent` | blocking | the parent it names is absent; `--under` answers it |
+| `place-in-bin` | blocking | what `--under`, or the package's own answers, name to import into is in the recycle bin, or inside something there (story `937`): nothing is staged or written, whatever the findings are answered. It is named to whoever may open it, never where the finding is listed for everyone |
 | `missing-dependency` | blocking | a node a value refers to is absent and not carried |
 | `editor-mismatch` | blocking | the property's editor changed, so the value would be stored in the wrong shape. An editor Umbraco 19 split off counts as the one it came from, as both store the same values (story 634) |
 | `local-trashed` | blocking | the target is in the recycle bin here, and importing would revive it silently. Not raised by a replace for a node of the same type, which it takes back out of the bin (story `476`) |
@@ -1312,7 +1313,8 @@ bunx crombolo content unpublish "/Campaigns/Autumn 2026"
 
 ```
 
-`--root` and `--under` both take a path by name or a uuid, and the resolved uuid
+`--root` and `--under` both take a path by name or a uuid (`--under` also the path something
+in the recycle bin had, to say so), and the resolved uuid
 is what lands in the manifest, so the artifact is identity-stable either way. A
 published node carries its **published** values — what the site actually serves —
 and an unpublished one carries its draft and says so. Each page also carries its

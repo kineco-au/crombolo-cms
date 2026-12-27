@@ -301,6 +301,7 @@ import type { CommerceCache } from './commerce-cache.ts'
 import type { ShopCustomerSessions } from './commerce-customers.ts'
 import type { CommerceHandleIndex } from './commerce-handles.ts'
 import { cartCookieName } from './commerce-site.ts'
+import { mayOpen } from './content-commands/reach.ts'
 import { PUBLISHED_EVENT } from './content-events.ts'
 import {
   DEVELOPER_SCRIPT,
@@ -8742,6 +8743,7 @@ export async function createServer(
         user: principal.email,
         mayInstallCode: may(principal, RemotePermissions.InstallCode),
         isAdmin: principal.isAdmin,
+        mayOpen: (on, key) => mayOpen(on, principal, key),
         gate: pluginGate,
         stager: (asked) => stagerFor(principal, asked),
         onApplied: () => {

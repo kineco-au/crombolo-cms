@@ -5,6 +5,7 @@
  */
 import { hasSection, type Principal } from '@crombolo/api-management/domain'
 import { type Actor, operatorActor, userActor } from '@crombolo/content'
+import type { Db } from '@crombolo/data'
 import { CliError } from '../errors.ts'
 import { commandActorName } from '../operations/commands.ts'
 
@@ -16,6 +17,10 @@ export function actAs(principal: Principal | undefined): void {
 
 /** The signed-in person, when there is one. */
 export const signedInPerson = (): Principal | undefined => person
+
+/** Whether whoever a command acts as may open an item of this site's. */
+export const mayOpenHere = async (db: Db, key: string): Promise<boolean> =>
+  (await import('@crombolo/server/content-commands')).mayOpen(db, person, key)
 
 /** Whom the audit log names for a command: the signed-in person, by key and name. */
 export const signedIn = (): { key: string; name: string } | undefined =>

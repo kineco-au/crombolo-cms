@@ -170,8 +170,10 @@ describe(`an import into something in the recycle bin (${dialectUnderTest}, stor
   test('a path that names nothing, in the bin or out of it, is not found', async () => {
     const { path } = await places('document', false)
     const { dir } = await packageOf('document')
-    for (const under of [`${path}/Nothing`, '/Shelf'])
-      expect(check({ bundle: dir, under })).rejects.toThrow('nothing')
+    const other = `Other ${++made}`
+    await make('document', other)
+    for (const under of [`${path}/Nothing`, `/${other}/Shelf`])
+      await expect(check({ bundle: dir, under })).rejects.toThrow('nothing named')
   })
 
   test('one of the same name that is not in the bin is what a path names', async () => {
@@ -180,6 +182,8 @@ describe(`an import into something in the recycle bin (${dialectUnderTest}, stor
     const { dir, key } = await packageOf('document')
     expect((await install({ bundle: dir, under: path })).runId).toBeDefined()
     expect((await nodes.byKey(key))?.parentId).toBe((await nodes.byKey(live))?.id as number)
+    await make('document', 'Shelf', top)
+    await expect(check({ bundle: dir, under: path })).rejects.toThrow('more than one')
   })
 
   test('it is named only to someone who may open it', async () => {

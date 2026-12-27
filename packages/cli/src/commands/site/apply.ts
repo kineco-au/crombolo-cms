@@ -7,6 +7,7 @@ import { BaseCommand, type CommandAccess } from '../../base.ts'
 import * as ops from '../../operations/commands.ts'
 import { hostedOrHere } from '../../profiles/choose.ts'
 import { acceptFlag } from '../../support/accept.ts'
+import { mayOpenHere } from '../../support/acting.ts'
 import {
   describeBundle,
   describePlaced,
@@ -165,6 +166,7 @@ export default class SiteApply extends BaseCommand {
   ) {
     const input = {
       ...transferInput(bundle, flags),
+      mayOpen: mayOpenHere,
       passphrase: await passphraseToOpen(bundle, config),
       ...(flags.deleteFiles.length > 0 ? { deleteFiles: flags.deleteFiles } : {}),
       ...(flags.keepEdits ? { keepEdits: true } : {}),

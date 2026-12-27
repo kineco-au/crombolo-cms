@@ -96,6 +96,8 @@ export interface TransferActionContext {
   mayInstallCode?: boolean
   /** Story 669: an administrator, who may write the pages a workflow covers to Main too. */
   isAdmin?: boolean
+  /** Whether they may open an item, so that a refusal may name it (story 937). */
+  mayOpen?: (db: Db, key: string) => Promise<boolean>
   /** After an import lands: the published cache was built before it. */
   onApplied(): void
   /** Story 543: asked before each write; refuses a content write on a locked site. */
@@ -125,6 +127,7 @@ async function recheck(
     publish: pending.publish,
     allowMissingBlobs: pending.allowMissingBlobs,
     by: ctx.user,
+    mayOpen: ctx.mayOpen,
     passphrase,
   })
   return {
@@ -227,6 +230,7 @@ async function transferAction(
       backupTaken: body.backupTaken === true,
       label: pending.label ?? undefined,
       by: ctx.user,
+      mayOpen: ctx.mayOpen,
       passphrase,
       installTemplates: ctx.mayInstallCode === true,
       skipWorkflows: body.skipWorkflows === true && ctx.isAdmin === true,

@@ -121,6 +121,8 @@ export function resolutionsFor(code: string): readonly string[] {
         'deploy or transfer the parent first',
         '--under <path|uuid> to place it somewhere else',
       ]
+    case PLACE_IN_BIN:
+      return ['restore it from the recycle bin', '--under <path|uuid> to place it somewhere else']
     case 'missing-dependency':
       return ['transfer the missing node first', 'or remove the value that refers to it']
     case 'missing-content-type':
@@ -201,6 +203,38 @@ export function choicesFor(finding: {
       return [LEAVE_OUT]
     default:
       return []
+  }
+}
+
+/** Story 937: what an import is told to go into is in the recycle bin. */
+export const PLACE_IN_BIN = 'place-in-bin'
+
+/** Names nothing, as it is listed for everyone: `placeNamed` does, for who may open it. */
+export const placeInBin = (bundleId: string): Finding => ({
+  kind: 'blocking',
+  code: PLACE_IN_BIN,
+  subjectType: 'bundle',
+  subjectKey: bundleId,
+  subjectName: bundleId,
+  propertyAlias: null,
+  culture: null,
+  message: 'What it is imported into is in the recycle bin. Restore it, or choose another place.',
+  link: null,
+})
+
+/** A check with the place it is refused for named. Pure. */
+export function placeNamed(check: TransferCheck, name: string): TransferCheck {
+  const named = (finding: Finding): Finding =>
+    finding.code === PLACE_IN_BIN
+      ? {
+          ...finding,
+          message: `"${name}", which it is imported into, is in the recycle bin. Restore it, or choose another place.`,
+        }
+      : finding
+  return {
+    ...check,
+    findings: check.findings.map(named),
+    outstanding: check.outstanding.map(named),
   }
 }
 
@@ -423,6 +457,9 @@ export async function checkBundle(
       counts: { create: 0, update: 0, unchanged: 0, skip: 0 },
     }
   }
+  const place = options.under ?? options.pagesUnder
+  // Read again: it may have gone there since it was chosen.
+  if (place && (await nodes.byKey(place.key))?.trashed) findings.push(placeInBin(set.manifest.id))
   if (set.manifest.content === 'omitted')
     findings.push(
       bundleFinding(

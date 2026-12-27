@@ -34,6 +34,7 @@ import {
   type Db,
   FolderRepository,
   holdingItems,
+  InvalidParentError,
   Locks,
   type NodeRepository,
   type NodeRow,
@@ -233,8 +234,12 @@ export function createFolderPort(
   return {
     folder: (key) => folders.byKey(key),
     async createFolder(input) {
-      const created = await folders.create(input)
-      return { key: created.key }
+      try {
+        return { ok: true, key: (await folders.create(input)).key }
+      } catch (error) {
+        if (!(error instanceof InvalidParentError)) throw error
+        return { ok: false, status: 400, reason: error.message }
+      }
     },
     async renameFolder(key, name) {
       const ok = await saving((own) => own.rename(key, name))

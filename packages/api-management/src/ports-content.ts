@@ -190,7 +190,7 @@ export interface FolderPort {
   /** Name search over the tree's folders and items. */
   search(query: string, kind: TreeItemKind, paging: SkipTake): Promise<Page<TreeItem>>
   folder(key: string): Promise<{ key: string; name: string; parentKey: string | null } | undefined>
-  createFolder(input: FolderInput): Promise<{ key: string }>
+  createFolder(input: FolderInput): Promise<{ ok: true; key: string } | PortFailure>
   renameFolder(key: string, name: string): Promise<boolean>
   deleteFolder(key: string): Promise<'deleted' | 'not-empty' | 'not-found'>
   moveFolder(

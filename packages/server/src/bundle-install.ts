@@ -36,6 +36,7 @@ import {
   EXTENSION_TYPE_KINDS,
   ExtensionItemRepository,
   type Finding,
+  inBinAt,
   LEFT_OUT_PREFIX,
   Locks,
   type NodeRow,
@@ -63,6 +64,8 @@ import {
   mergeResolutions,
   type NodeResolutions,
   openBundle,
+  placeInBin,
+  placeNamed,
   type Resolution,
   rehearsePublish,
   SealedFileError,
@@ -405,6 +408,8 @@ export interface TransferInput extends SectionOptions {
   publish?: boolean
   /** Who asked, recorded on the pending import. */
   by?: string
+  /** Whether whoever asked may open an item, so that a refusal may name it (story 937). */
+  mayOpen?: (db: Db, key: string) => Promise<boolean>
   /** Opens what the bundle sealed; used for this request only, never stored. */
   passphrase?: string
   /**
@@ -538,8 +543,10 @@ export async function transferOptions(
   let under: NodeRow | undefined
   if (underRef) {
     const resolved = await resolveNodeRef(db, CONTENT_OBJECT_TYPES, underRef)
-    if (!resolved.ok) throw new CommandError(describeRefFailure(underRef, resolved))
-    under = resolved.node
+    if (resolved.ok) under = resolved.node
+    else if (resolved.reason === 'not-found')
+      under = await inBinAt(db, CONTENT_OBJECT_TYPES, underRef)
+    if (!resolved.ok && !under) throw new CommandError(describeRefFailure(underRef, resolved))
   }
   // Whether this environment has a media file is a question only its store can
   // answer; without it `missing-blob` is a finding the check could never raise.
@@ -796,6 +803,7 @@ export async function checkBundleContent(
   const signature = await signatureDecision(db, config, bundle, provenance, input)
   if (signature.problem) throw new CommandError(`This bundle is refused: ${signature.problem}.`)
   const prepared = await transferOptions(db, config, bundle, input)
+  const inBin = prepared.under?.trashed === true
   const whole = input.replace ? keepSiteWorkflows(config, bundle.carried) : bundle.carried
   const found = await coveredOf(db, bundle.set, prepared.under, input.replace, {
     config,
@@ -810,19 +818,21 @@ export async function checkBundleContent(
         input.keepEdits ? EDITS_NEED_WORKSPACE : DELETES_NEED_WORKSPACE,
         400,
       )
-    const would = await input.stage({
-      payloadDir: bundle.payloadDir,
-      opened: { set: bundle.set, openBlob: bundle.openBlob, loaded: bundle.loaded },
-      name: bundle.package.packageName ?? bundle.set.manifest.id,
-      bundleId: bundle.set.manifest.id,
-      replace: Boolean(input.replace),
-      publish: input.publish ?? Boolean(input.replace),
-      under: prepared.under?.key ?? null,
-      ...leftByAnswers(prepared.options),
-      deleteFiles: input.deleteFiles,
-      ...(input.keepEdits ? { keepEdits: true } : {}),
-      check: true,
-    })
+    const would = inBin
+      ? undefined
+      : await input.stage({
+          payloadDir: bundle.payloadDir,
+          opened: { set: bundle.set, openBlob: bundle.openBlob, loaded: bundle.loaded },
+          name: bundle.package.packageName ?? bundle.set.manifest.id,
+          bundleId: bundle.set.manifest.id,
+          replace: Boolean(input.replace),
+          publish: input.publish ?? Boolean(input.replace),
+          under: prepared.under?.key ?? null,
+          ...leftByAnswers(prepared.options),
+          deleteFiles: input.deleteFiles,
+          ...(input.keepEdits ? { keepEdits: true } : {}),
+          check: true,
+        })
     if (would && would !== NOT_COVERED) {
       deletes = would.deletes
       if (would.edits && !would.workspace)
@@ -886,8 +896,8 @@ export async function checkBundleContent(
   return {
     bundle: summarise(bundle),
     payloadDir: bundle.payloadDir,
-    under: prepared.under ? (prepared.under.text ?? prepared.under.key) : null,
-    check,
+    under: prepared.under && !inBin ? (prepared.under.text ?? prepared.under.key) : null,
+    check: await checkFor(db, check, prepared.under, input),
     sections: carriesSections(carried) ? await planSections(db, config, carried, input) : undefined,
     code: codeChanges(planCode(config, bundle.carried)),
     ...(bundle.set.manifest.bundleType === 'site'
@@ -910,6 +920,17 @@ export async function checkBundleContent(
       ...(media.refused.length > 0 ? mediaRefusal(media.refused) : []),
     ],
   }
+}
+
+/** A check as whoever asked may read it: a place in the recycle bin named if they may open it. */
+async function checkFor(
+  db: Db,
+  check: TransferCheck,
+  under: NodeRow | undefined,
+  input: Pick<TransferInput, 'mayOpen'>,
+): Promise<TransferCheck> {
+  if (!under?.trashed || !(await input.mayOpen?.(db, under.key))) return check
+  return placeNamed(check, under.text ?? under.key)
 }
 
 /** Story 669: a check's finding naming a page a workflow covers, its message the workflow. */
@@ -1162,6 +1183,20 @@ async function installBundleContentAs(
     : replaced
 
   const prepared = await transferOptions(db, config, bundle, effective)
+  const outstanding = async (check: TransferCheck, backup?: BackupResult) => {
+    await writeReport(db, check.findings, { source: 'transfer', scope: manifest.id })
+    await recordPending(db, bundle, input, prepared.options.allowMissingBlobs ?? false)
+    return {
+      ...refuse(prepared.problems, backup),
+      check: await checkFor(db, check, prepared.under, input),
+    }
+  }
+  // Story 937: before it is staged, backed up or written.
+  if (prepared.under?.trashed) {
+    const findings = [placeInBin(manifest.id)]
+    const check = { ...emptyCheck(manifest.id), findings, outstanding: findings }
+    return { ...(await outstanding(check)), provenance }
+  }
   // Story 695: what a workflow covers, or anything under Main merge-only, is staged whole into
   // a workspace and sent for approval, unless an administrator skips the workflows.
   const covered = await coveredOf(db, set, prepared.under, replace, { config, carried })
@@ -1425,9 +1460,7 @@ async function installBundleContentAs(
     if (error instanceof AccessPageError) return refuse([await error.said('everyone')], backup)
     if (!(error instanceof InstallRefused)) throw error
     if (!error.result) return refuse(error.problems, backup)
-    await writeReport(db, error.result.check.findings, { source: 'transfer', scope: manifest.id })
-    await recordPending(db, bundle, input, prepared.options.allowMissingBlobs ?? false)
-    return { ...refuse(prepared.problems, backup), check: error.result.check }
+    return outstanding(error.result.check, backup)
   }
   const runId = result.runId as string
 

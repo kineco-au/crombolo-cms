@@ -96,6 +96,25 @@ export async function resolveNodeRef(
     : { ok: false, reason: 'not-found', at: trimmed, candidates: [] }
 }
 
+/** What a path named before it, or something above it, went to the recycle bin. */
+export async function inBinAt(
+  db: Db,
+  objectTypes: readonly string[],
+  ref: string,
+): Promise<NodeRow | undefined> {
+  const segments = looksLikeKey(ref) ? [] : pathSegments(ref)
+  const nodes = new NodeRepository(db)
+  let ids: number[] = [SystemNodes.Root]
+  let found: NodeRow[] = []
+  for (const segment of segments) {
+    const live = await Promise.all(ids.map((id) => nodes.childrenCalled(id, objectTypes, segment)))
+    found = [...live.flat(), ...(await nodes.binnedCalled(ids, objectTypes, segment))]
+    if (found.length === 0) return undefined
+    ids = found.map((node) => node.id)
+  }
+  return found.find((node) => node.trashed)
+}
+
 /** The message a CLI or a finding prints for a failed resolution. */
 export function describeRefFailure(ref: string, failure: NodeRefResolution): string {
   if (failure.ok) return ''

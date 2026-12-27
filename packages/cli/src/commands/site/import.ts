@@ -6,6 +6,7 @@ import { BaseCommand } from '../../base.ts'
 import * as ops from '../../operations/commands.ts'
 import { type HostedSite, hostedOrHere } from '../../profiles/choose.ts'
 import { acceptFlag } from '../../support/accept.ts'
+import { mayOpenHere } from '../../support/acting.ts'
 import {
   counted,
   describeBundle,
@@ -161,6 +162,7 @@ export default class SiteImport extends BaseCommand {
       bundle: dir,
       passphrase,
       replace: replace ?? 'replace',
+      mayOpen: mayOpenHere,
       allowMissingBlobs,
     })
     describeBundle(this, check.bundle)
@@ -230,6 +232,7 @@ export default class SiteImport extends BaseCommand {
         passphrase,
         replace,
         allowMissingBlobs,
+        mayOpen: mayOpenHere,
         label: `${replace} from ${basename(args.file)}`,
         backupTaken: flags['backup-taken'],
         skipWorkflows: skip,
@@ -353,6 +356,7 @@ export default class SiteImport extends BaseCommand {
         ...(await sharedServer(config, stager)),
         bundle: dir,
         expects: 'site',
+        mayOpen: mayOpenHere,
         passphrase: await passphraseToOpen(dir, config),
         allowMissingBlobs: flags['allow-missing-media'],
         label: basename(file),

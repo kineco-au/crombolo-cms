@@ -413,6 +413,14 @@ export function registerFolderHandlers(
       name: String(body.name ?? ''),
       parentKey: refOf(body.parent),
     })
+    if (!result.ok)
+      return problemResponse(
+        problemDetails({
+          title: 'Could not create the folder',
+          status: result.status ?? 400,
+          detail: result.reason,
+        }),
+      )
     return created(
       `${ctx.url.origin}/umbraco/management/api/v1/${path}/folder/${result.key}`,
       result.key,

@@ -38,6 +38,14 @@ point at `docs/stories/`.
   *Upgrading:* an item moved out of a deleted branch in a workspace before the upgrade is still refused: move it again there. A restore made before it, of a page
   with others below, is still undone only by hand. A script that publishes may be asked to accept `gone` for an item its workspace moved.
 
+- **An import into something in the recycle bin is refused (937).** `crombolo site apply --under` a Library folder in the recycle bin made the new folders in it, and no
+  list showed them. With a new item in one it stopped partway, *The parent is in the recycle bin*, after a check that said nothing was in the way. The
+  check now says *What it is imported into is in the recycle bin. Restore it, or choose another place*, for pages, media and the Library, by key and by the path it had,
+  also into a workspace, with `--profile`, from `start --bundle` and in Settings, Changes. It names the place if you may open it. The API refuses, 400, a Library folder made in one in the recycle bin.
+  No migration. `docs/content-transfer.md`.
+
+  *Upgrading:* restoring a folder from the recycle bin brings back what an earlier import made in it. A script that applies a package under something in the recycle bin now fails.
+
 - **A checkout behind the site can be published (927).** Every publish of a definition raises the version in Main's `schema.ts`. A checkout or a workspace taken
   before that was then refused when it was published: *files are at 1.1.0+0, database at 1.2.0+0; running in compatibility mode*. A publish now
   goes by Main's version, whatever the workspace's `schema.ts` says. One that differs in its version alone is no longer listed as changed, in conflict or kept in the history; its URLs

@@ -762,6 +762,57 @@ export class NodeRepository {
     return rows.map(mapNode)
   }
 
+  /** What a path's segment names in the recycle bin: in something there, or taken from one of `parentIds`. */
+  async binnedCalled(
+    parentIds: readonly number[],
+    objectTypes: readonly string[],
+    name: string,
+  ): Promise<NodeRow[]> {
+    if (parentIds.length === 0 || objectTypes.length === 0) return []
+    const top = parentIds.includes(SystemNodes.Root)
+    const lower = name.toLowerCase()
+    const rows = await this.#db.q
+      .selectFrom('node')
+      .select(NODE_COLUMNS)
+      .where(ofTypes(objectTypes, undefined))
+      .where('trashed', '=', this.#db.dialect.boolValue(true))
+      .where((eb) => {
+        const from = eb.fn.coalesce(
+          'node.original_parent_id',
+          eb
+            .selectFrom('document as d')
+            .select('d.original_parent_id')
+            .whereRef('d.node_id', '=', 'node.id'),
+        )
+        const inBin = eb('parent_id', 'in', [
+          SystemNodes.ContentRecycleBin,
+          SystemNodes.MediaRecycleBin,
+          SystemNodes.ElementRecycleBin,
+        ])
+        return eb.or([
+          eb.and([eb('parent_id', 'in', [...parentIds]), eb('parent_id', '>', 0)]),
+          eb.and([inBin, eb(from, 'in', [...parentIds])]),
+          ...(top ? [eb.and([inBin, eb(from, 'is', null)])] : []),
+        ])
+      })
+      .where((eb) =>
+        eb.or([
+          eb(eb.fn('lower', ['text']), '=', lower),
+          eb.exists(
+            eb
+              .selectFrom('document_culture_variation as dcv')
+              .select('dcv.node_id')
+              .whereRef('dcv.node_id', '=', 'node.id')
+              .where('dcv.available', '=', this.#db.dialect.boolValue(true) as boolean)
+              .where((w) => w(w.fn('lower', ['dcv.name']), '=', lower)),
+          ),
+        ]),
+      )
+      .orderBy('id')
+      .execute()
+    return rows.map(mapNode)
+  }
+
   /** A node's name in the default language, a workspace's of it first, or else the tree's. */
   #mainName(eb: NodeExpressions, workspaceId: number | undefined) {
     const yes = this.#db.dialect.boolValue(true) as boolean

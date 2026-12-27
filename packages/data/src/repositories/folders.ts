@@ -3,11 +3,13 @@
  * data is a name. Files place types in them by `folder = "A/B"`; the sync makes
  * the path exist; the backoffice's folder actions rewrite the files.
  */
+
 import type { Page } from '@crombolo/core'
 import { SystemNodes } from '@crombolo/core'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
 import { inChunks } from '../read-ahead.ts'
+import { InvalidParentError } from './documents.ts'
 import { languagesDown } from './languages-down.ts'
 import { NodeRepository, type NodeRow } from './nodes.ts'
 
@@ -46,14 +48,15 @@ export class FolderRepository {
     }
   }
 
+  /** Refused in a folder that is in the recycle bin. */
   async create(init: {
     key?: string
     name: string
     parentKey: string | null
   }): Promise<FolderModel> {
-    const parentId = init.parentKey
-      ? ((await this.#nodes.byKey(init.parentKey))?.id ?? SystemNodes.Root)
-      : SystemNodes.Root
+    const parent = init.parentKey ? await this.#nodes.byKey(init.parentKey) : undefined
+    if (parent?.trashed) throw new InvalidParentError('The parent is in the recycle bin.')
+    const parentId = parent?.id ?? SystemNodes.Root
     const node = await this.#nodes.create({
       key: init.key,
       parentId,
