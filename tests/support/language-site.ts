@@ -51,7 +51,11 @@ export type Words = string | Record<string, string>
 const entries = (words: Words): Array<[string | null, string]> =>
   typeof words === 'string' ? [[null, words]] : Object.entries(words)
 
-export async function languageSite(options: { varies: boolean; workspaces?: boolean }) {
+export async function languageSite(options: {
+  varies: boolean
+  workspaces?: boolean
+  remote?: boolean
+}) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'languages-'))
   writeFiles(root, {
@@ -65,6 +69,17 @@ export async function languageSite(options: { varies: boolean; workspaces?: bool
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
       ...(options.workspaces ? { workspaces: true } : {}),
+      ...(options.remote
+        ? {
+            remote: {
+              enabled: true,
+              environment: 'production',
+              protected: false,
+              approvals: false,
+              maxUploadBytes: 16 * 1024 ** 2,
+            },
+          }
+        : {}),
     },
   })
   const db = h.server.db

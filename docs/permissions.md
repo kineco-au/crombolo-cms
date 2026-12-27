@@ -404,8 +404,8 @@ Story 893:
 - **Files** are given to every member, but for people's details in a table's rows (story 855).
 - **Settling a conflict** (story 902) needs what changing the item needs, both where the workspace has it and where Main does: the
   section, start folder and permission, the field's language, *shared fields* for one every language shares, and the property's own
-  permission on a page (`mayNotChange`, `packages/server/src/workspaces.ts`). An answer for one field of an item keeps the
-  workspace's values of the others in conflict, so all of them have to be the person's to change. It is the same for a conflict with
+  permission on a page (`mayNotChange`, `packages/server/src/workspaces.ts`). Only the fields
+  answered have to be the person's to change: the others are still asked (story 907). It is the same for a conflict with
   a copy on another site, for the fields answered, and between two workspaces, for the one a value is written into.
 - **A conflict between two workspaces,** in a release or beside a scheduled one, names an item the person may not open, marks it
   `hidden`, and gives neither value.

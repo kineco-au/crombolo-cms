@@ -79,6 +79,7 @@ import {
   UnknownPropertyError,
   type Workspace,
   WorkspaceFileRepository,
+  type WorkspacePageMerge,
   WorkspaceRefusedError,
   WorkspaceRepository,
   type WorkspaceScope,
@@ -788,6 +789,27 @@ export function stateOf(doc: DocumentAggregate): ChangePageState {
       })),
     ),
     published: doc.published,
+  }
+}
+
+/** Story 907: a field left unanswered when another was began as it was then, not as Main has it now. */
+function keptOn(before: ChangePageState, page: WorkspacePageMerge) {
+  for (const field of page.fields) {
+    if (!page.kept?.includes(field.field)) continue
+    const name = String(field.base ?? '')
+    if (field.field === '@name') before.name = name
+    else if (field.field.startsWith('@name:'))
+      before.names = { ...before.names, [field.field.slice('@name:'.length)]: name }
+    const { value } = field
+    if (!value) continue
+    const others = before.values.filter(
+      (v) =>
+        v.alias !== value.alias ||
+        v.culture !== value.culture ||
+        v.segment !== value.segment ||
+        (v.environment ?? null) !== (value.environment ?? null),
+    )
+    before.values = field.base === null ? others : [...others, { ...value, value: field.base }]
   }
 }
 
@@ -1507,6 +1529,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         after ?? null,
         null,
       )
+      if (out.before && !served) keptOn(out.before, page)
       // Story 460: who may see it, where the workspace changed it.
       const rule = page.fields.find((f) => f.field === ACCESS_FIELD)
       if (rule && out.after && !same(rule.mine, rule.base) && !(page.made && rule.mine === null)) {

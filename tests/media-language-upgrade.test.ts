@@ -6,6 +6,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import {
   cromboloPlan,
   extensionJobsMigration,
+  keptBasesMigration,
   mediaLanguagesMigration,
   migrate,
   userHandlesMigration,
@@ -28,6 +29,7 @@ const rewind = async (s: MediaLanguageSite) => {
   await s.db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
     extensionJobsMigration.to,
     userHandlesMigration.to,
+    keptBasesMigration.to,
   ])
 }
 const upgrade = async (s: MediaLanguageSite) => {
@@ -37,6 +39,7 @@ const upgrade = async (s: MediaLanguageSite) => {
     'AddRejectionThreads',
     'AddPersonPictures',
     'AddUserHandles',
+    'AddKeptBases',
   ])
   await s.h.server.poll()
 }

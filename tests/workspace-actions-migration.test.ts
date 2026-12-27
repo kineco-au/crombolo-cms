@@ -14,6 +14,7 @@ import {
   formTypesMigration,
   handlerRunsEmptiedMigration,
   jobPlacesMigration,
+  keptBasesMigration,
   linkedWorkspacesMigration,
   migrate,
   pageRequestsRemovedMigration,
@@ -113,7 +114,7 @@ describe(`migration 153, before and after (${dialectUnderTest})`, () => {
     // Back to before 153, as a site on the release before has it.
     await undoWorkspaceActions(db)
     await db.exec(
-      'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [
         pageRequestsRemovedMigration.to,
         workspaceActionsMigration.to,
@@ -131,6 +132,7 @@ describe(`migration 153, before and after (${dialectUnderTest})`, () => {
         rejectionThreadsMigration.to,
         personPicturesMigration.to,
         userHandlesMigration.to,
+        keptBasesMigration.to,
       ],
     )
     await migrate(db, cromboloPlan, { by: 'test' })

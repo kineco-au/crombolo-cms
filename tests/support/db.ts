@@ -449,15 +449,22 @@ export const REJECTION_THREADS_REWIND: readonly string[] = [
   "DELETE FROM migration_history WHERE name = 'AddRejectionThreads'",
 ]
 
-/** The statements that undo 176 on SQLite and Postgres (story 869): nobody has a handle. */
+/** The statements that undo 177 on SQLite and Postgres (story 907): one answer settles a page. */
+export const KEPT_BASES_REWIND: readonly string[] = [
+  'ALTER TABLE workspace_document DROP COLUMN kept_bases',
+  "DELETE FROM migration_history WHERE name = 'AddKeptBases'",
+]
+
+/** The statements that undo 176, and 177 after it, on SQLite and Postgres (story 869). */
 export const USER_HANDLES_REWIND: readonly string[] = [
+  ...KEPT_BASES_REWIND,
   'DROP INDEX ux_user_account_handle',
   'ALTER TABLE user_account DROP COLUMN handle',
   'ALTER TABLE page_comment_told DROP COLUMN handle',
   "DELETE FROM migration_history WHERE name = 'AddUserHandles'",
 ]
 
-/** The statements that undo 175, and 176 after it, on SQLite and Postgres (story 868). */
+/** The statements that undo 175, and those after it, on SQLite and Postgres (story 868). */
 export const PERSON_PICTURES_REWIND: readonly string[] = [
   ...USER_HANDLES_REWIND,
   'ALTER TABLE user_account DROP COLUMN picture_left',

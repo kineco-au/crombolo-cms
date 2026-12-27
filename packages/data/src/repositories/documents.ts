@@ -44,6 +44,7 @@ import {
   SystemNodes,
   sameBlocks,
   sameValue,
+  threeWay,
   toEditorValue,
   type ValidatedElementType,
   type ValueStorageTypeName,
@@ -57,6 +58,7 @@ import { appendCacheInstruction, appendCacheInstructions } from '../cluster.ts'
 import type { Db } from '../database.ts'
 import { DbDate, fromDbBool } from '../dialect.ts'
 import { HeldWrites, heldWritesOf, holdingWrites } from '../held-writes.ts'
+import { type KeptBases, keptBasesOf, keptFor } from '../kept-bases.ts'
 import { holdsValue, rowsAsTypesAre, sameStored, writtenRows } from '../language-carry.ts'
 import { type LockId, Locks } from '../locks.ts'
 import {
@@ -450,6 +452,8 @@ export interface WorkspacePageMerge {
   /** Main's latest event now, and the one the workspace began from. */
   sharedHead: number | null
   baseEvent: number | null
+  /** Story 907: fields left unanswered when another was, whose base is older than `baseEvent`. */
+  kept?: string[]
   fields: MergeField[]
   /**
    * Published state for the page, and per language: as begun, in the workspace, in
@@ -543,6 +547,7 @@ interface WorkspaceDocumentRow {
   published: boolean
   publishedEventId: number | null
   edited: boolean
+  keptBases: string | null
 }
 
 /** The draft changed after the revision a write was based on (story 172). */
@@ -1072,6 +1077,7 @@ export class DocumentRepository {
       published: fromDbBool(row.published),
       publishedEventId: row.published_event_id === null ? null : Number(row.published_event_id),
       edited: fromDbBool(row.edited),
+      keptBases: row.kept_bases,
     }
   }
 
@@ -1092,6 +1098,7 @@ export class DocumentRepository {
       published: fromDbBool(document?.published),
       publishedEventId: (await this.#publishedEventId(node.id)) ?? null,
       edited: fromDbBool(document?.edited),
+      keptBases: null,
     }
     const begun = {
       workspace_id: workspace,
@@ -1118,7 +1125,12 @@ export class DocumentRepository {
           base_published: each.published,
           base_published_event_id: each.published_event_id,
         })
-      this.#holds(node.id, 'workspace-row', { ...begun, access: null, base_access: null })
+      this.#holds(node.id, 'workspace-row', {
+        ...begun,
+        access: null,
+        base_access: null,
+        kept_bases: null,
+      })
       this.#holds(node.id, 'page-languages', languages)
       return row
     }
@@ -1384,12 +1396,19 @@ export class DocumentRepository {
       )) ?? []
     const shared = new Map<string, ValueRow>()
     const mine = new Map<string, ValueRow>()
+    /** By property, whether its own latest value is every language's: Main's written otherwise wait. */
+    const whole = new Map<string, boolean>()
+    const property = (v: ValueRow) => keyOf(v.propertyTypeId, null, v.segment, v.environment)
     for (const row of rows) {
       const value = this.#toValueRow(row)
       if (upTo !== undefined && row.workspace_id !== null && value.eventId > upTo) continue
+      if (row.workspace_id !== null) whole.set(property(value), value.languageId === null)
       const key = keyOf(value.propertyTypeId, value.languageId, value.segment, value.environment)
       ;(row.workspace_id === null ? shared : mine).set(key, value)
     }
+    for (const [key, value] of shared)
+      if ((whole.get(property(value)) ?? value.languageId === null) !== (value.languageId === null))
+        shared.delete(key)
     return [...new Map([...shared, ...mine]).values()]
   }
 
@@ -2272,6 +2291,19 @@ export class DocumentRepository {
       const own = fields.findIndex((f) => f.field === '@name')
       if (own >= 0) fields.splice(own, 1)
     }
+    // Story 907: one left unanswered when another was is compared with what it was then.
+    // Who may see it is kept in `base_access`.
+    const keptBefore = wd.keptBases
+      ? keptFor(
+          keptBasesOf(wd.keptBases),
+          new Set(fields.map((f) => f.field)),
+          new Map(propertyTypes.map((p) => [p.id, p.alias])),
+          languages.find((l) => l.isDefault)?.isoCode ?? '',
+        )
+      : undefined
+    for (const field of fields)
+      if (keptBefore?.has(field.field) && field.field !== '@access')
+        field.base = keptBefore.get(field.field)
     // Story 439: a field a staged change brought, which this site had changed since, is
     // read from what the change found, so the merge asks rather than overwrites.
     if (!fresh) {
@@ -2310,6 +2342,7 @@ export class DocumentRepository {
       parentKey: parent && parent.id !== SystemNodes.Root ? parent.key : null,
       sharedHead: sharedHead?.id ?? null,
       baseEvent: wd.baseEventId,
+      ...(keptBefore ? { kept: [...keptBefore.keys()] } : {}),
       fields,
       published: {
         base:
@@ -2391,9 +2424,9 @@ export class DocumentRepository {
   }
 
   /**
-   * Answers a page's conflicts in the workspace (story 380): it begins again from
-   * Main's latest, keeping its own value where the answer is `mine` and taking
-   * Main's where it is `theirs`, so a merge then finds nothing to ask.
+   * Answers some or all of a page's conflicts in the workspace (story 380): it begins again
+   * from Main's latest, keeping its own value where the answer is `mine` and taking Main's
+   * where it is `theirs`. One not answered keeps what it was compared with (story 907).
    */
   async rebaseWorkspacePage(
     key: string,
@@ -2419,20 +2452,35 @@ export class DocumentRepository {
           )
             answers[field.field] = 'theirs'
         Object.assign(answers, asked)
+        const open = merge.fields.filter(
+          (f) =>
+            !answers[f.field] &&
+            f.base !== undefined &&
+            threeWay(f.mine, f.theirs, { value: f.base }) === 'ask',
+        )
         const head = await repo.#headEvent(node.id)
         // Story 439: answered, what a staged change found is the base no longer.
         await new WorkspaceRepository(tx).clearStagedBases(workspace, node.key)
-        await tx.q
-          .updateTable('workspace_document')
-          .set({ base_event_id: head?.id ?? null })
-          .where('workspace_id', '=', workspace)
-          .where('node_id', '=', node.id)
-          .execute()
         const types = new Map(
           (await repo.#propertyTypes((await repo.#contentTypeNodeId(node.id)) as number)).map(
             (p) => [p.alias, p],
           ),
         )
+        const kept: KeptBases = Object.fromEntries(
+          open.map(({ field, base, value }) => [
+            field,
+            { base: base ?? null, property: value && types.get(value.alias)?.id },
+          ]),
+        )
+        await tx.q
+          .updateTable('workspace_document')
+          .set({
+            base_event_id: head?.id ?? null,
+            kept_bases: open.length > 0 ? JSON.stringify(kept) : null,
+          })
+          .where('workspace_id', '=', workspace)
+          .where('node_id', '=', node.id)
+          .execute()
         const languages = await repo.#languages()
         for (const field of merge.fields) {
           const value = field.value
@@ -2484,6 +2532,7 @@ export class DocumentRepository {
         )[0]
         if (held?.access !== null && held?.access !== undefined) {
           const theirs = answers['@access'] === 'theirs'
+          const asking = open.find((f) => f.field === '@access')
           await tx.q
             .updateTable('workspace_document')
             .set(
@@ -2491,7 +2540,9 @@ export class DocumentRepository {
                 ? { access: null, base_access: null }
                 : {
                     base_access: JSON.stringify(
-                      await new PublicAccessRepository(tx).ruleOfNode(node.id),
+                      asking
+                        ? (asking.base ?? null)
+                        : await new PublicAccessRepository(tx).ruleOfNode(node.id),
                     ),
                   },
             )
@@ -3693,7 +3744,7 @@ export class DocumentRepository {
           }
           held?.insert('workspace_document', begun)
           const row = held
-            ? { ...begun, access: null, base_access: null, base_published: null }
+            ? { ...begun, access: null, base_access: null, base_published: null, kept_bases: null }
             : await tx.q
                 .insertInto('workspace_document')
                 .values(begun)

@@ -4,6 +4,7 @@ import { withoutBlockLanguage } from '../block-languages.ts'
 import { inboxChanged } from '../cluster.ts'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
+import { keptWithout } from '../kept-bases.ts'
 import { inChunks } from '../read-ahead.ts'
 import { queueForSearch } from '../search.ts'
 import { ApprovalRepository } from './approvals.ts'
@@ -144,6 +145,20 @@ async function dropFromWorkspaces(tx: Db, language: Gone): Promise<void> {
       await tx.q
         .updateTable('workspace_schedule')
         .set({ base: JSON.stringify(kept) })
+        .where('workspace_id', '=', Number(row.workspace_id))
+        .where('node_id', '=', Number(row.node_id))
+        .execute()
+  }
+  for (const row of await tx.q
+    .selectFrom('workspace_document')
+    .select(['workspace_id', 'node_id', 'kept_bases'])
+    .where('kept_bases', 'is not', null)
+    .execute()) {
+    const kept = keptWithout(row.kept_bases as string, iso)
+    if (kept !== row.kept_bases)
+      await tx.q
+        .updateTable('workspace_document')
+        .set({ kept_bases: kept })
         .where('workspace_id', '=', Number(row.workspace_id))
         .where('node_id', '=', Number(row.node_id))
         .execute()

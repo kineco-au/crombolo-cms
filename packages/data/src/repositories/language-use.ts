@@ -9,6 +9,7 @@ import {
 import { blocksNameLanguage, withoutBlockLanguage } from '../block-languages.ts'
 import type { Db } from '../database.ts'
 import { fromDbBool } from '../dialect.ts'
+import { fieldIn } from '../kept-bases.ts'
 import { inChunks } from '../read-ahead.ts'
 import { WORKSPACE_DICTIONARY, WorkspaceFileRepository } from './workspace-files.ts'
 import { type StagedChange, stagedOf, WorkspaceRepository } from './workspaces.ts'
@@ -341,10 +342,6 @@ export const entriesWithout = <T extends { culture: string | null }>(
   entries: readonly T[],
   iso: string,
 ) => entries.filter((entry) => !sameIso(entry.culture, iso))
-
-/** Whether a field of a page, as a merge names it, is one language's: its name or a value. */
-const fieldIn = (field: string, iso: string) =>
-  sameIso(field.startsWith('@name:') ? field.slice('@name:'.length) : field.split('|')[1], iso)
 
 /** What a change staged from another site keeps beside its items, without one language. Pure. */
 export function stagedWithout(change: StagedChange, iso: string): StagedChange {

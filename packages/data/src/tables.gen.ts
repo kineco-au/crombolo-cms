@@ -1382,6 +1382,7 @@ export interface CoreTables {
     base_published: Bool | null
     created: Bool
     edited: Bool
+    kept_bases: string | null
     node_id: number
     published: Bool
     published_event_id: number | null

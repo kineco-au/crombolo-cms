@@ -30,6 +30,7 @@ async function follow(run: (...args: string[]) => Promise<Ran>) {
   await ok('content', 'new', '/Home', '--type', 'contentPage', '--set', 'title=One', '--publish')
   await ok('content', 'update', '/Home', ...both('Mine'), '--workspace', 'Spring')
   await ok('content', 'update', '/Home', ...both('Theirs'))
+  await ok('content', 'publish', '/Home')
   const { key } = JSON.parse(await ok('content', 'show', '/Home', '-o', 'json')) as { key: string }
 
   expect(await conflicts()).toContain(`${key}#title||`)
@@ -41,7 +42,7 @@ async function follow(run: (...args: string[]) => Promise<Ran>) {
 
   await ok('workspace', 'resolve', 'Spring', `${key}#body||`, '--theirs')
   expect(await conflicts()).not.toContain(key)
-  await ok('workspace', 'publish', 'Spring', '--accept', 'publishes-shared-draft')
+  await ok('workspace', 'publish', 'Spring', '--yes')
   const shown = await ok('content', 'show', '/Home', '-o', 'json')
   expect(shown).toContain('Mine title')
   expect(shown).toContain('Theirs')

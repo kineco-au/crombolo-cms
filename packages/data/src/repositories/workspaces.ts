@@ -540,15 +540,19 @@ export class WorkspaceRepository {
       .where('wd.created', '=', this.#db.dialect.boolValue(false) as boolean)
       .where('wd.base_event_id', 'is not', null)
       .where((eb) =>
-        eb.exists(
-          eb
-            .selectFrom('content_version as v')
-            .innerJoin('document_version as dv', 'dv.id', 'v.id')
-            .select('v.id')
-            .whereRef('v.node_id', '=', 'wd.node_id')
-            .where('v.workspace_id', 'is', null)
-            .whereRef('v.id', '>', 'wd.base_event_id'),
-        ),
+        eb.or([
+          // Story 907: some of its conflicts are answered, and some still asked.
+          eb('wd.kept_bases', 'is not', null),
+          eb.exists(
+            eb
+              .selectFrom('content_version as v')
+              .innerJoin('document_version as dv', 'dv.id', 'v.id')
+              .select('v.id')
+              .whereRef('v.node_id', '=', 'wd.node_id')
+              .where('v.workspace_id', 'is', null)
+              .whereRef('v.id', '>', 'wd.base_event_id'),
+          ),
+        ]),
       )
       .execute()
     return new Set(rows.map((row) => normaliseUuid(String(row.unique_id))))

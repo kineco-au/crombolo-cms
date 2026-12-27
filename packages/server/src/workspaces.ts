@@ -49,7 +49,6 @@ import {
   problemDetails,
   problemResponse,
   RemotePermissions,
-  threeWay,
   type WorkflowKind,
 } from '@crombolo/core'
 import {
@@ -3301,7 +3300,7 @@ export function createWorkspacesApi(
       !merge.made &&
       merge.sharedHead !== null &&
       merge.baseEvent !== null &&
-      merge.sharedHead > merge.baseEvent
+      (merge.sharedHead > merge.baseEvent || merge.kept !== undefined)
     return { docs, merge, names, behind }
   }
 
@@ -5110,13 +5109,8 @@ export function createWorkspacesApi(
         const item = UUID.test(page) ? await changedItem(found, principal, { page }) : undefined
         if (item instanceof Response) return item
         if (item && isUpdatedPage(item)) {
-          // Those left unanswered are settled too, as the workspace has them.
           const { merge } = await pageAgainstMain(found, item)
-          const settled = (merge?.fields ?? []).filter(
-            (f) =>
-              answers[f.field] ||
-              (f.base !== undefined && threeWay(f.mine, f.theirs, { value: f.base }) === 'ask'),
-          )
+          const settled = (merge?.fields ?? []).filter((f) => answers[f.field])
           const own = await settleRefused(
             found,
             principal,
@@ -5135,8 +5129,10 @@ export function createWorkspacesApi(
           if (error instanceof WorkspaceRefusedError) return refused(error.message, 409)
           throw error
         }
-        await workspaces.settled(found.id, { key: page })
-        return answer(planView(await merging.preview(found, principal)))
+        const plan = await merging.preview(found, principal)
+        if (!plan.conflicts.some((c) => sameKey(c.key, page)))
+          await workspaces.settled(found.id, { key: page })
+        return answer(planView(plan))
       }),
     ),
     // Story 606: how many pages go with one made here when it is deleted; null for any other.

@@ -101,7 +101,9 @@ describe(`settling a conflict (${dialectUnderTest})`, () => {
       expect((await s.conflictsOf(s.h, sale)).some((c) => c.key === theirs)).toBe(true)
       expect(await s.nameOf(kind, theirs, sale)).toBe('There')
 
-      await s.ok(await s.settle(member, sale, mine, { '@name': 'theirs' }))
+      const left = (await s.conflictsOf(s.h, sale)).filter((c) => c.key === mine)
+      const answers = Object.fromEntries(left.map((c) => [c.field, 'theirs']))
+      await s.ok(await s.settle(member, sale, mine, answers))
       expect((await s.conflictsOf(s.h, sale)).some((c) => c.key === mine)).toBe(false)
     }, 60_000)
 
@@ -116,12 +118,16 @@ describe(`settling a conflict (${dialectUnderTest})`, () => {
     const writer = await s.person('writers', [sale], {
       fallbackPermissions: [D.Read, D.Update],
     })
-    // Every field of the page is settled by it, so each has to be theirs to write.
-    expect((await s.settle(writer, sale, key, { '@name': 'mine' })).status).toBe(403)
+    // Only what is answered has to be theirs to write (story 907).
+    const value = (await s.conflictsOf(s.h, sale)).find((c) => !c.field.startsWith('@'))
+    expect((await s.settle(writer, sale, key, { [value?.field ?? '']: 'mine' })).status).toBe(403)
+    await s.ok(await s.settle(writer, sale, key, { '@name': 'mine' }))
+    expect((await s.conflictsOf(s.h, sale)).map((c) => c.field)).toEqual([value?.field ?? ''])
     const whole = await s.person('whole', [sale], {
       fallbackPermissions: [D.Read, D.Update, D.PropertyValueWrite],
     })
-    await s.ok(await s.settle(whole, sale, key, { '@name': 'mine' }))
+    await s.ok(await s.settle(whole, sale, key, { [value?.field ?? '']: 'mine' }))
+    expect(await s.conflictsOf(s.h, sale)).toEqual([])
   }, 60_000)
 
   test('is in the languages someone works in, and what they share where their groups may', async () => {

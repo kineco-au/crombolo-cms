@@ -10,6 +10,7 @@ import {
   ContentTypeRepository,
   cromboloPlan,
   DocumentRepository,
+  keptBasesMigration,
   migrate,
   userHandlesMigration,
   workspaceNowLiveMigration,
@@ -644,6 +645,7 @@ describe(`migration 164 (${dialectUnderTest}, story 793)`, () => {
     await s.db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       workspaceNowLiveMigration.from,
       userHandlesMigration.to,
+      keptBasesMigration.to,
     ])
     // Counted before the upgrade, and the same after it.
     const names = ['Home', 'Offers']

@@ -21,8 +21,8 @@ import {
   readLedger,
   readState,
   STATE_ENTRY_WORK,
+  STATE_KEPT_BASES,
   STATE_SITE_FILES,
-  STATE_USER_HANDLES,
   UpgradeRefusedError,
 } from '@crombolo/data'
 import { bootstrapDatabase, installDatabase, loadConfig } from '@crombolo/server'
@@ -259,8 +259,9 @@ describe(`migration 162 (${dialectUnderTest}, story 765)`, () => {
       'AddRejectionThreads',
       'AddPersonPictures',
       'AddUserHandles',
+      'AddKeptBases',
     ])
-    expect(await readState(db)).toBe(STATE_USER_HANDLES)
+    expect(await readState(db)).toBe(STATE_KEPT_BASES)
     expect((await readLedger(db)).find((step) => step.name === 'DropOldForms')).toMatchObject({
       kind: 'contract',
     })

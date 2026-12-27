@@ -14,7 +14,7 @@ import {
   readLedger,
   readState,
   STATE_CONTENT_APPLIED,
-  STATE_USER_HANDLES,
+  STATE_KEPT_BASES,
   seedIdentity,
 } from '@crombolo/data'
 import { summariseUpgrades, VERSION } from '@crombolo/server'
@@ -244,8 +244,9 @@ describe('upgrading from the previous release', () => {
       'AddRejectionThreads',
       'AddPersonPictures',
       'AddUserHandles',
+      'AddKeptBases',
     ])
-    expect(await readState(db)).toBe(STATE_USER_HANDLES)
+    expect(await readState(db)).toBe(STATE_KEPT_BASES)
     const summary = summariseUpgrades(await readLedger(db), VERSION)
     expect(summary.lastUpgrade).toMatchObject({ release: '0.116.0', steps: 127 })
   })

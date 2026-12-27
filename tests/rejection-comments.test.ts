@@ -7,6 +7,7 @@ import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import {
   ContentTypeRepository,
   cromboloPlan,
+  keptBasesMigration,
   migrate,
   rejectionThreadsMigration,
   UserGroupRepository,
@@ -474,6 +475,7 @@ describe(`a rejection's thread (${dialectUnderTest}, story 849)`, () => {
     await s.db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       rejectionThreadsMigration.from,
       userHandlesMigration.to,
+      keptBasesMigration.to,
     ])
     const at = '2026-12-01T09:00:00.000Z'
     await s.db.exec('UPDATE workspace_mark SET marked_at = ?', [at])
@@ -481,6 +483,7 @@ describe(`a rejection's thread (${dialectUnderTest}, story 849)`, () => {
       'AddRejectionThreads',
       'AddPersonPictures',
       'AddUserHandles',
+      'AddKeptBases',
     ])
     const { threads } = await said(s, s.people.legal, key)
     expect(threads.map((t) => [t.item.kind, t.comments[0]]).sort()).toMatchObject([

@@ -3,10 +3,16 @@
  * stop the publish, for a page's fields, languages, names and access, a Library item's and media's.
  */
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
 import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
+import { NodeRepository } from '@crombolo/data'
+import { readChangeBundle } from '@crombolo/transfer'
+import { keptFor, keptWithout } from '../packages/data/src/kept-bases.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, V1 } from './support/harness.ts'
 import { DA, EN, languageSite } from './support/language-site.ts'
+import { remoteAs } from './support/remote-as.ts'
 
 setDefaultTimeout(60_000)
 
@@ -28,7 +34,7 @@ interface Item {
 }
 
 async function site() {
-  const s = await languageSite({ varies: true, workspaces: true })
+  const s = await languageSite({ varies: true, workspaces: true, remote: true })
   closing.push(s.close)
   const send = (method: string, path: string, body?: unknown, workspace?: string) =>
     s.h.call(path, {
@@ -114,6 +120,37 @@ const NAME_EN = `@name:${EN}`
 const FIELDS = [NAME_EN, 'footer||', TITLE_DA, TITLE_EN].sort()
 const all = (value: string) => Object.fromEntries(FIELDS.map((f) => [f, `${value} ${f}`]))
 const without = (...fields: string[]) => FIELDS.filter((f) => !fields.includes(f))
+
+describe('what is kept for a field', () => {
+  const now = (...fields: string[]) => new Set(fields)
+  const kept = {
+    [TITLE_EN]: { base: 'Hello', property: 7 },
+    [TITLE_DA]: { base: 'Hej', property: 7 },
+    [NAME_EN]: { base: 'Home' },
+  }
+
+  test('is found under a new alias, and where it began or stopped varying by language', () => {
+    const under = (alias: string, ...fields: string[]) =>
+      Object.fromEntries(keptFor(kept, now(...fields), new Map([[7, alias]]), EN))
+    expect(under('title', TITLE_EN, TITLE_DA, NAME_EN)).toEqual({
+      [TITLE_EN]: 'Hello',
+      [TITLE_DA]: 'Hej',
+      [NAME_EN]: 'Home',
+    })
+    expect(under('heading', `heading|${DA}|`, 'title||')).toEqual({ [`heading|${DA}|`]: 'Hej' })
+    expect(under('title', 'title||', '@name')).toEqual({ 'title||': 'Hello', '@name': 'Home' })
+    const whole = { 'title||': { base: 'Hello' }, '@name': { base: 'Home' } }
+    expect(
+      Object.fromEntries(keptFor(whole, now(TITLE_EN, TITLE_DA, NAME_EN), new Map(), EN)),
+    ).toEqual({ [TITLE_EN]: 'Hello', [NAME_EN]: 'Home' })
+  })
+
+  test('goes with a language that is deleted', () => {
+    const left = keptWithout(JSON.stringify(kept), 'da-dk') as string
+    expect(Object.keys(JSON.parse(left))).toEqual([TITLE_EN, NAME_EN])
+    expect(keptWithout(left, EN)).toBeNull()
+  })
+})
 
 describe(`answering one conflict (${dialectUnderTest})`, () => {
   test('of a page leaves the others asked, and each side is as it was answered', async () => {
@@ -212,6 +249,61 @@ describe(`answering one conflict (${dialectUnderTest})`, () => {
     expect(await s.asked(spring)).toEqual([TITLE_DA, TITLE_EN])
     await s.vary(true, false)
     expect(await s.asked(spring)).toEqual(['title||'])
+    expect(await s.read('document', home, spring)).toMatchObject({ 'title||': `Mine ${TITLE_EN}` })
+    await s.answer(spring, home, { 'title||': 'mine' })
+    expect(await s.asked(spring)).toEqual([])
+  })
+
+  test('and taking the workspace to another site says what each was begun from', async () => {
+    const s = await site()
+    const { home, spring } = await s.clashing()
+    await s.answer(spring, home, { [TITLE_EN]: 'mine' })
+    const taken = await s.ok(await (await remoteAs(s.h))(`workspaces/${spring}/change`))
+    const dir = mkdtempSync(join(process.cwd(), 'output', 'answers-apart-'))
+    closing.push(async () => rmSync(dir, { recursive: true, force: true }))
+    await new Bun.Archive(await taken.bytes()).extract(dir)
+    const [page] = readChangeBundle(join(dir, 'package')).change.pages
+    const began = page?.before?.values.map((v) => [`${v.alias}|${v.culture ?? ''}|`, v.value])
+    expect(Object.fromEntries(began ?? [])).toEqual({
+      [TITLE_EN]: `Theirs ${TITLE_EN}`,
+      [TITLE_DA]: 'Hej',
+    })
+    expect(page?.before?.names).toEqual({ [EN]: 'Home', [DA]: 'Hjem' })
+  })
+
+  test('and an answer from a server before 0.116.0 leaves what was still asked, asked', async () => {
+    const s = await site()
+    const { home, spring } = await s.clashing()
+    await s.answer(spring, home, { [TITLE_EN]: 'mine' })
+    await s.write('document', home, { [TITLE_DA]: 'Later' })
+    // It begins again from Main's latest, and knows nothing of what is kept.
+    const node = await new NodeRepository(s.db).byKey(home)
+    const head = await s.repo().sharedHeadEvent(node?.id as number)
+    await s.db.q.updateTable('workspace_document').set({ base_event_id: head }).execute()
+    expect(await s.asked(spring)).toEqual(without(TITLE_EN))
+  })
+
+  test('leaves where the page is to be settled by itself', async () => {
+    const s = await site()
+    const [one, two] = [await s.page(), await s.page()]
+    const { home, spring } = await s.clashing()
+    const move = async (to: string, workspace?: string) =>
+      s.ok(await s.send('PUT', `${V1}/document/${home}/move`, { target: { id: to } }, workspace))
+    await move(one, spring)
+    await move(two)
+    const blockers = async () =>
+      (
+        (await (await s.ok(await s.send('GET', `${WORKSPACES}/${spring}/publish`))).json()) as {
+          blockers: string[]
+        }
+      ).blockers.filter((b) => b.includes('was moved in Main since'))
+    expect(await blockers()).toHaveLength(1)
+    await s.answer(spring, home, { [TITLE_EN]: 'mine' })
+    expect(await blockers()).toHaveLength(1)
+    expect(await s.asked(spring)).toEqual(without(TITLE_EN))
+    await s.answer(spring, home, { [TITLE_DA]: 'mine', 'footer||': 'mine', [NAME_EN]: 'mine' })
+    expect(await s.asked(spring)).toEqual([])
+    expect(await blockers()).toHaveLength(1)
   })
 
   test('is so for who may see a page, beside a field', async () => {

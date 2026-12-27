@@ -18,6 +18,7 @@ import {
   formTypesMigration,
   handlerRunsEmptiedMigration,
   jobPlacesMigration,
+  keptBasesMigration,
   linkedWorkspacesMigration,
   MAIN_WORKSPACE_KEY,
   mainWorkspaceMigration,
@@ -169,7 +170,7 @@ describe(`migration 137 (${dialectUnderTest})`, () => {
     await undoMainWorkspace(db)
     // Undoing 137 undoes what came after it too.
     await db.exec(
-      'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [
         mainWorkspaceMigration.from,
         mainWorkspaceMigration.to,
@@ -203,6 +204,7 @@ describe(`migration 137 (${dialectUnderTest})`, () => {
         rejectionThreadsMigration.to,
         personPicturesMigration.to,
         userHandlesMigration.to,
+        keptBasesMigration.to,
       ],
     )
     await migrate(db, cromboloPlan, { by: 'test' })

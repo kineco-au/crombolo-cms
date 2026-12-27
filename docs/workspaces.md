@@ -1335,7 +1335,8 @@ tree's lock:
   are made, renamed and moved there.
 - **A conflict is answered in the workspace:** `POST /{key}/conflicts` takes `mine` or
   `theirs` per field, and the page begins again from Main's latest, keeping the
-  workspace's value or taking Main's, so the next publish finds nothing to ask. Every field
+  workspace's value or taking Main's. A field in conflict and not answered is still asked, compared
+  with what it was before ([data model](data-model.md#a-conflict-left-unanswered), story `907`). Every field
   Main changed that the workspace did not (its name, its template, a language's name and
   who may see it among them) is taken from Main as it begins again, as a publish would take
   it, so answering never undoes Main's other changes (story `463`).

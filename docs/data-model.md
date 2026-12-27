@@ -459,6 +459,21 @@ existing Umbraco databases, **use argon2id** (Bun has `Bun.password`), and keep
 the `password_config` JSON marker column so the algorithm is recorded per row and
 can be rotated. Table shape is unchanged.
 
+### A conflict left unanswered
+
+Migration 177 (story 907) adds `workspace_document.kept_bases`, null for most pages. Answering a conflict moves a page's
+base (`base_event_id`) to Main's latest version, so any conflict not answered with it needs what it was compared with kept: as JSON, by field
+as a publish names it, `{ "title|en-US|": { "base": "Hello", "property": 24 } }`.
+
+- **Written** by `rebaseWorkspacePage` for each field still in conflict, whole each time, and null once none is. Who may
+  see the page is kept in `base_access` instead, which moves only once it is answered.
+- **Read** by `workspaceMergePages`, so what stands in the way of a publish, the comparison, *Update from Main* and an export all say the same.
+  A page with anything kept is *changed in Main* still. The property's id finds its field under a new alias, and one that
+  began or stopped varying by language is found in the default language (`keptFor`, `packages/data/src/kept-bases.ts`).
+- **Goes** with the workspace's copy of the page: undone, discarded or published. A deleted language's goes with the language.
+- **An older server beside this one** doesn't read it, and leaves it as it is. One that answers more leaves what a newer one kept still asked. One
+  that publishes the page meanwhile settles the rest as the workspace has them, as it always did.
+
 ### A person's handle
 
 Migration 176 (story 869) adds `user_account.handle`, what a person is mentioned by in a comment: *a* to *z*, small

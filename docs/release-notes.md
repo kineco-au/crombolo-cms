@@ -6,6 +6,18 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **Answering one conflict settles no other (907).** Where a workspace and Main both changed several fields of a page, Library item, blueprint or
+  media item, answering one settled the rest as the workspace had them, and Main's changes to those were lost at the publish with nobody
+  asked. The back office and `crombolo workspace resolve` answer one at a time, so this was the usual way. Now the others are still
+  shown and still stop the publish, until each is answered. An answered one is asked again only if Main changes it after. Answering
+  needs the right to change only what is answered. Also fixed: a workspace's text in a field that stops or starts varying by language
+  gave way to Main's, once a conflict on that page had been answered. Migration 177 (`AddKeptBases`) only adds `kept_bases` on
+  `workspace_document`. `docs/data-model.md`, "A conflict left unanswered".
+
+  *Upgrading:* answers given before the upgrade stand, and so does what they settled: a field settled unasked before it isn't asked again. To
+  see what an open workspace would change in Main, compare it before publishing. A script that answers one field and then publishes is now
+  refused (409) while others are in conflict: answer each. While an older server runs beside a new one, publish from the new one.
+
 - **A publish says what is in the recycle bin, and how much a deletion takes with it (913).** A page, media item or Library item changed in
   a workspace, and moved to Main's recycle bin since, was published with nothing said: the change went into the bin with it. It is now asked
   about by name, and once accepted the change is kept there, for when the item is restored. A page or media folder a workspace deletes, or moves
@@ -422,8 +434,7 @@ point at `docs/stories/`.
 
 - **Conflicts and copies of a workspace keep to what someone may open (902).** Anyone working in a workspace could settle a conflict
   on an item they may not change. That now needs what changing the item needs, in its language too, in the back office, on the command
-  line and with a workspace linked to another site. Answering one field of an item settles its others as the workspace has them, so all
-  of them have to be theirs to change. A conflict between two workspaces, in a release or beside a scheduled one, showed both values to
+  line and with a workspace linked to another site. A conflict between two workspaces, in a release or beside a scheduled one, showed both values to
   anyone who may open the workspaces; an item they may not open is now named, with no values. A member who may take changes could
   take away a whole workspace, wherever its items are. Only someone who may open all of it can now push it, pull it, link it or
   send it back. Anyone else is refused before anything is sent, and told what they may not open. No migration.
