@@ -287,14 +287,14 @@ describe('built-in media types', () => {
     const { h } = await site()
     const db = h.server.db
     const written: string[] = []
-    const watched: Db = Object.create(db, {
-      exec: {
-        value: (sql: string, params?: unknown[]) => {
-          written.push(sql)
-          return db.exec(sql, params)
-        },
+    const watched = {
+      dialect: db.dialect,
+      query: (sql: string, params?: unknown[]) => db.query(sql, params),
+      exec: (sql: string, params?: unknown[]) => {
+        written.push(sql)
+        return db.exec(sql, params)
       },
-    })
+    } as unknown as Db
     expect(await ensureBuiltInDataTypes(watched)).toEqual([])
     expect(written).toEqual([])
     const types = new DataTypeRepository(db)
