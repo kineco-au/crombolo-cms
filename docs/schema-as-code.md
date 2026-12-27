@@ -1242,6 +1242,10 @@ Removing a property from a file does **not** delete anything:
   writing its key back where it is not the derived one — so "I deleted it; put it back" simply works. If it
   returns with a different data type, `check` flags a data-requiring change,
   and the old values are still there, in the old storage column, to migrate.
+- **Made again under another key, it is still that property (story `933`).** Where a `key` is
+  new and the type has, or had, a property of that name, that property takes the new key, so Main and the
+  file have one key, and workspaces' copies follow. A site where an earlier release left the two apart
+  is put right by its next sync, also one with nothing else to apply, as at a start. Sites that share the files get the same key.
 - **A property that keeps its `key` is moved (story `928`).** Cut from one definition
   file and pasted in another with its `key`, or taken off one type over the Management
   API and put on another with its id, it is the same property on another type, with its

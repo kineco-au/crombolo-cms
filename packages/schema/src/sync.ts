@@ -179,6 +179,18 @@ function inCompositionOrder(types: readonly SchemaContentType[]): SchemaContentT
   return out
 }
 
+/** Story 933: Main's fields under the keys their files have, where nothing else is to be synced. */
+async function takeFileKeys(tx: Db, set: LoadedSchema['set']): Promise<void> {
+  for (const [kind, types] of [
+    ['document', set.contentTypes],
+    ['media', set.mediaTypes ?? []],
+    ['member', set.memberTypes ?? []],
+  ] as const)
+    await new ContentTypeRepository(tx, { kind }).takeFileKeys(
+      types.map((type) => ({ alias: type.alias, properties: allProperties(type) })),
+    )
+}
+
 export async function syncSchema(
   db: Db,
   loaded: LoadedSchema,
@@ -229,11 +241,17 @@ export async function syncSchema(
               reason: `files are at ${fileState.version}+${fileState.revision}, database at ${current.version}+${current.revision}; running in compatibility mode`,
             })
           if (cmp === 0 && !neverSynced && !cutOver) {
-            if (hash === current.hash) return emptySyncReport('skipped-same')
+            if (hash === current.hash) {
+              if (!options.dryRun) await takeFileKeys(tx, set)
+              return emptySyncReport('skipped-same')
+            }
             // The hash an earlier release stored for these very definitions (stories 539, 630):
             // the state takes this release's, as nothing in it changed.
             if (storedByEarlier(current.hash, loaded, hash)) {
-              if (!options.dryRun) await updateSchemaStateHash(tx, current.id, hash)
+              if (!options.dryRun) {
+                await updateSchemaStateHash(tx, current.id, hash)
+                await takeFileKeys(tx, set)
+              }
               const skipped = emptySyncReport('skipped-same', {
                 reason: 'the definitions are those an earlier release stored',
                 rehashed: true,

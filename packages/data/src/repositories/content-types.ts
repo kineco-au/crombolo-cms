@@ -535,13 +535,7 @@ export class ContentTypeRepository {
         .set({ origin_key: normaliseUuid(aggregate.key) })
         .where('node_id', '=', node.id)
         .execute()
-      const again = await this.#madeAgain(tx, aggregate)
-      for (const [i, p] of aggregate.properties.entries())
-        await tx.q
-          .updateTable('property_type')
-          .set({ origin_key: again.get(p.alias) ?? normaliseUuid(p.key) })
-          .where('unique_id', '=', (stored.properties[i] as PropertyTypeModel).key)
-          .execute()
+      await this.#standFor(tx, node.id, aggregate, stored)
       for (const { key } of aggregate.containers)
         for (const [row, origin] of [
           [this.#stored(key), normaliseUuid(key)],
@@ -560,33 +554,164 @@ export class ContentTypeRepository {
   }
 
   /**
-   * Story 922: the properties just added to a copy that Main's type had and removed, by alias, with
-   * Main's key for each: stored alike, it is that property coming back, as it is in Main.
+   * Marks each property of a copy with the key of Main's it stands for: its own where Main has that,
+   * otherwise the key of the one of its name Main's type has (story 933), or had and removed, stored
+   * alike (story 922).
    */
-  async #madeAgain(tx: Db, aggregate: ContentTypeAggregate): Promise<Map<string, string>> {
-    const out = new Map<string, string>()
+  async #standFor(
+    tx: Db,
+    nodeId: number,
+    aggregate: ContentTypeAggregate,
+    stored: ContentTypeAggregate,
+  ): Promise<void> {
     const shared = await new NodeRepository(tx).byKey(aggregate.key)
-    if (!shared) return out
-    const removed = await tx.q
+    const rowsOf = async (id: number) =>
+      (
+        await tx.q
+          .selectFrom('property_type as p')
+          .innerJoin('data_type as d', 'd.node_id', 'p.data_type_id')
+          .select(['p.id', 'p.alias', 'p.unique_id', 'p.origin_key', 'p.retired_at', 'd.db_type'])
+          .where('p.content_type_id', '=', id)
+          .execute()
+      ).map((row) => ({
+        id: Number(row.id),
+        alias: row.retired_at === null ? String(row.alias) : propertyAliasOf(row),
+        key: normaliseUuid(String(row.unique_id)),
+        origin: row.origin_key === null ? undefined : normaliseUuid(String(row.origin_key)),
+        live: row.retired_at === null,
+        storage: String(row.db_type),
+      }))
+    const copies = new Map((await rowsOf(nodeId)).flatMap((c) => (c.live ? [[c.alias, c]] : [])))
+    const theirs = (shared ? await rowsOf(shared.id) : []).sort(
+      (a, b) => Number(b.live) - Number(a.live),
+    )
+    const given = new Set(aggregate.properties.map((p) => normaliseUuid(p.key)))
+    const asked = [...given, ...[...copies.values()].flatMap((c) => c.origin ?? [])]
+    const inMain = new Set(
+      asked.length === 0
+        ? []
+        : (
+            await tx.q
+              .selectFrom('property_type as p')
+              .innerJoin('content_type as ct', 'ct.node_id', 'p.content_type_id')
+              .select('p.unique_id')
+              .where('ct.workspace_id', 'is', null)
+              .where('p.unique_id', 'in', asked)
+              .execute()
+          ).map((row) => normaliseUuid(String(row.unique_id))),
+    )
+    for (const [i, p] of aggregate.properties.entries()) {
+      const copy = copies.get(p.alias)
+      if (!copy) continue
+      const key = normaliseUuid(p.key)
+      const own = copy.key === normaliseUuid((stored.properties[i] as PropertyTypeModel).key)
+      if (copy.origin && inMain.has(copy.origin) && !(own && inMain.has(key))) continue
+      const same = inMain.has(key)
+        ? undefined
+        : theirs.find(
+            (m) =>
+              m.alias === p.alias &&
+              !given.has(m.key) &&
+              (m.live || (!copy.origin && m.storage === copy.storage)),
+          )
+      const origin = same?.key ?? key
+      if (origin === copy.origin) continue
+      await tx.q
+        .updateTable('property_type')
+        .set({ origin_key: origin })
+        .where('id', '=', copy.id)
+        .execute()
+      if (same) await this.#valuesToMain(tx, same.id, [copy.id])
+    }
+  }
+
+  /** What copies of a property of Main's hold on their own goes to it, where it is stored alike. */
+  async #valuesToMain(tx: Db, id: number, copies: readonly number[]): Promise<void> {
+    if (copies.length === 0) return
+    const rows = await tx.q
       .selectFrom('property_type as p')
       .innerJoin('data_type as d', 'd.node_id', 'p.data_type_id')
-      .select(['p.id', 'p.alias', 'p.unique_id', 'd.db_type'])
-      .where('p.content_type_id', '=', shared.id)
-      .where('p.retired_at', 'is not', null)
+      .select(['p.id', 'p.variations', 'd.db_type'])
+      .where('p.id', 'in', [id, ...copies])
       .execute()
-    for (const { id, alias, unique_id, db_type } of removed) {
-      const added = aggregate.properties.find((p) => p.alias === propertyAliasOf({ id, alias }))
-      if (!added) continue
-      const stored = await tx.q
+    const stored = (row: (typeof rows)[number]) =>
+      `${row.db_type}|${Number(row.variations) & ~ContentVariation.Culture}`
+    const main = rows.find((row) => Number(row.id) === id)
+    if (!main) return
+    for (const row of rows)
+      if (row !== main && stored(row) === stored(main))
+        await tx.q
+          .updateTable('property_value')
+          .set({ property_type_id: id })
+          .where('property_type_id', '=', Number(row.id))
+          .execute()
+  }
+
+  /** Story 933: a property of Main's takes the key it was made again under, and its copies follow. */
+  async #takeKey(tx: Db, id: number, from: string, to: string): Promise<void> {
+    const copies = await tx.q
+      .selectFrom('property_type')
+      .select('id')
+      .where('origin_key', '=', to)
+      .execute()
+    await tx.q.updateTable('property_type').set({ unique_id: to }).where('id', '=', id).execute()
+    await tx.q
+      .updateTable('property_type')
+      .set({ origin_key: to })
+      .where('origin_key', '=', from)
+      .execute()
+    await this.#valuesToMain(
+      tx,
+      id,
+      copies.map((row) => Number(row.id)),
+    )
+  }
+
+  /**
+   * Story 933: gives Main's properties the keys their definition files have for them, where a
+   * release before 0.116.0 kept another. How many took one.
+   */
+  async takeFileKeys(
+    types: ReadonlyArray<{
+      alias: string
+      properties: ReadonlyArray<{ alias: string; key?: string | undefined }>
+    }>,
+  ): Promise<number> {
+    const rows = (
+      await this.#db.q
         .selectFrom('property_type as p')
-        .innerJoin('data_type as d', 'd.node_id', 'p.data_type_id')
-        .select(['p.origin_key', 'd.db_type'])
-        .where('p.unique_id', '=', this.#stored(added.key))
-        .executeTakeFirst()
-      if (stored && stored.origin_key === null && stored.db_type === db_type)
-        out.set(added.alias, normaliseUuid(String(unique_id)))
+        .innerJoin('content_type as ct', 'ct.node_id', 'p.content_type_id')
+        .innerJoin('node as n', 'n.id', 'ct.node_id')
+        .select(['p.id', 'p.alias', 'p.unique_id', 'p.retired_at', 'ct.alias as type'])
+        .select(['ct.retired_at as type_retired_at', 'n.node_object_type'])
+        .where('ct.workspace_id', 'is', null)
+        .execute()
+    ).map((row) => ({ ...row, key: normaliseUuid(String(row.unique_id)) }))
+    const known = new Set(rows.map((row) => row.key))
+    const live = new Map(
+      rows
+        .filter(
+          (row) =>
+            row.retired_at === null &&
+            row.type_retired_at === null &&
+            normaliseUuid(String(row.node_object_type)) === normaliseUuid(this.#objectType),
+        )
+        .map((row) => [`${row.type}|${row.alias}`, row]),
+    )
+    let taken = 0
+    for (const type of types) {
+      const given = new Set(type.properties.map((p) => p.key && normaliseUuid(p.key)))
+      for (const { alias, key } of type.properties) {
+        const row = live.get(`${type.alias}|${alias}`)
+        if (!key || !row || known.has(normaliseUuid(key)) || given.has(row.key)) continue
+        await this.#takeKey(this.#db, Number(row.id), row.key, normaliseUuid(key))
+        known.add(normaliseUuid(key))
+        taken += 1
+      }
     }
-    return out
+    if (taken > 0)
+      await appendCacheInstruction(this.#db, { kind: 'content', payload: { types: true } })
+    return taken
   }
 
   /**
@@ -1195,12 +1320,16 @@ export class ContentTypeRepository {
         )?.id ?? 0,
       )
       const aliases = new Map<number, string>()
+      const keys = new Map<number, string>()
+      const asked = new Set(aggregate.properties.map((p) => normaliseUuid(p.key)))
       for (const row of await tx.q
         .selectFrom('property_type')
-        .select(['id', 'alias'])
+        .select(['id', 'alias', 'unique_id'])
         .where('content_type_id', '=', nodeId)
-        .execute())
+        .execute()) {
         aliases.set(Number(row.id), String(row.alias))
+        keys.set(Number(row.id), normaliseUuid(String(row.unique_id)))
+      }
       for (const property of aggregate.properties) {
         const dataTypeNode = await repo.nodes.byKey(property.dataTypeKey)
         if (!dataTypeNode)
@@ -1208,7 +1337,8 @@ export class ContentTypeRepository {
             `Unknown data type '${property.dataTypeKey}' on property '${property.alias}'.`,
           )
         // A key the type has never had, but an alias it has (live or retired), is
-        // that property coming back: reuse the row, so its values return with it.
+        // that property coming back: reuse the row, so its values return with it. Main's takes the
+        // key, which its file has; a copy's keeps the one it stands for Main's by (story 933).
         let key = normaliseUuid(property.key)
         const byKey = await tx.q
           .selectFrom('property_type')
@@ -1216,15 +1346,15 @@ export class ContentTypeRepository {
           .where('unique_id', '=', key)
           .execute()
         if (byKey.length === 0) {
-          const named = [...aliases]
+          const named = [...aliases].filter(([id]) => !asked.has(keys.get(id) ?? ''))
           const [id] = named.find(([, alias]) => alias === property.alias) ??
             named.find(([id, alias]) => alias === heldAlias(property.alias, id)) ?? [0]
-          const sameAlias = await tx.q
-            .selectFrom('property_type')
-            .select('unique_id')
-            .where('id', '=', id)
-            .execute()
-          if (sameAlias[0]) key = normaliseUuid(String(sameAlias[0].unique_id))
+          const was = keys.get(id)
+          if (was && this.#copiesOf !== undefined) key = was
+          else if (was) {
+            await repo.#takeKey(tx, id, was, key)
+            keys.set(id, key)
+          }
         }
         kept.add(key)
         const groupId = property.containerKey

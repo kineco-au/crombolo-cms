@@ -319,6 +319,8 @@ describe(`a field made again by its name (${dialectUnderTest})`, () => {
     const [words, extra] = whole.properties as [Type['properties'][0], Type['properties'][0]]
     const properties = [words, { ...extra, id: crypto.randomUUID() }, { ...extra, alias: 'old' }]
     await save(at, { ...whole, properties })
+    const fields = (await typeAt(PAGE, at.type)).properties.map((p) => p.alias)
+    expect(fields.sort()).toEqual(['extra', 'old', 'words'])
     const now = await s.read<{ values: Value[] }>(`/document/${key}`)
     expect(now.values.find((v) => v.alias === 'old')?.value).toBe(MAIN)
     expect(now.values.find((v) => v.alias === 'extra')).toBeUndefined()
@@ -348,6 +350,13 @@ describe(`a site whose field and file had two keys (${dialectUnderTest})`, () =>
       const here = await s.opened()
       await makeData(s, here)
       await shows(at, key, MAIN, here)
+      const another = await s.opened()
+      await makeData(s, another)
+      const now = await s.read<{ values: Value[] }>(`/${itemKind(at.of)}/${key}`, another)
+      const next = now.values.map((v) => (v.alias === 'words' ? { ...v, value: 'Changed' } : v))
+      await edit(at, key, next, another)
+      await publish(another)
+      await shows(at, key, MAIN)
       await sync(false)
       const main = (await typeAt(at.of, at.type)).properties.find((p) => p.alias === 'extra')
       expect(main?.id).toBe(file)
@@ -457,6 +466,9 @@ describe('with `crombolo types property`, in a site’s folder', () => {
         const done = await way.run(['types', 'property', ...args])
         expect(done.code, `${args.join(' ')}: ${done.err}${done.out}`).toBe(0)
       }
+      // A view reading the field would have the rename refused.
+      const view = join(s.root, 'components', 'content-types', 'contentPage.tsx')
+      writeFileSync(view, 'export default () => <main />\n')
       const at: At = { of: PAGE, type: s.pageType, item: s.pageType, varies: false }
       const body = {
         documentType: { id: at.type },
@@ -467,7 +479,7 @@ describe('with `crombolo types property`, in a site’s folder', () => {
       const key = s.keyOf(await s.ok('POST', '/document', body))
       await run('remove', 'contentPage', 'title')
       await run('add', 'contentPage', 'title', '--type', 'textstring', '--name', 'Title')
-      await run('rename', 'contentPage', 'title', 'heading', '--everywhere')
+      await run('rename', 'contentPage', 'title', 'heading')
       const rows = await s.db.q
         .selectFrom('property_value as v')
         .innerJoin('property_type as p', 'p.id', 'v.property_type_id')

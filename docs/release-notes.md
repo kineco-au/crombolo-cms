@@ -15,6 +15,15 @@ point at `docs/stories/`.
   *Upgrading:* nothing to do. A workspace refused for this can be published as it is. A pipeline that raised the version in `schema.ts` and pushed it to a workspace is now told that it isn't
   taken: the publish raises it.
 
+- **A field made again keeps what is in it, in every workspace (933).** A type deleted and made again by its name, or a field given another `key` in its
+  definition file, had one key in Main and another in the file. A workspace that then changed or deleted any type showed that field empty, and publishing a
+  page from it, whatever had been changed on the page, emptied the field in Main without asking. The two now have one key, and the workspace
+  shows what Main has. Pages, block types, compositions, media types and member types are the same. 0.115.0 has the fault too. No migration.
+  `docs/schema-as-code.md`, "Removal is retirement".
+
+  *Upgrading:* a site with such a field is put right when it starts, or at its next `crombolo types sync` where it doesn't sync at a start, and so are its open
+  workspaces, with what was typed in them. A field already emptied by a publish has its text in the page's earlier versions.
+
 - **A page out of the recycle bin is a draft in every language (919).** A page in several languages came back from the recycle bin saying
   *Published* while visitors got a 404. Publishing one language of it then put every language that had been live back on the site, unasked.
   It now comes back a draft in each, with the pages below it, and publishing one language publishes that one alone. The same for

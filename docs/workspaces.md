@@ -1377,7 +1377,8 @@ tree's lock:
   where the workspaces published with it move it. Moved with the key it has (story `928`), it is the same field: what the workspace gave it goes
   with it, and is asked about only where the page has the field no more. **A field the workspace adds of the name of one Main removed**, stored alike, is that
   field again, as it is in Main: what was typed before is in it at once. Stored otherwise, the earlier value is asked about, and
-  kept as an earlier version where the new field has one. A workspace
+  kept as an earlier version where the new field has one. Where a copy's key is one Main has not, it stands for Main's field
+  of that name, and shows what Main has in it (story `933`). A workspace
   that changed that property's own definition meets a conflict on the type's file
   instead. A page the workspace removes that Main came to use as a sign-in or no-access page
   since, and a rule of its own naming a page Main has since removed, are findings that cannot be

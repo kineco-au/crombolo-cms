@@ -76,8 +76,8 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
     why: "a published page's type: Main's only, workspace_id IS NULL",
   },
   'packages/data/src/repositories/content-types.ts': {
-    count: 18,
-    why: 'types; a property of a workspace’s copy, by the key only it has; whether a parent is a File or a Product catalogue, which its own type key says alike in every copy',
+    count: 17,
+    why: 'types; Main’s properties, joined to a type of no workspace; whether a parent is a File or a Product catalogue, which its own type key says alike in every copy',
   },
   'packages/data/src/repositories/data-types.ts': {
     count: 4,
