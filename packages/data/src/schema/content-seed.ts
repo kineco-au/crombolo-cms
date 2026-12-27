@@ -618,7 +618,8 @@ async function insertDataType(db: Db, dataType: SeedDataType, sortOrder: number)
 
 /**
  * Inserts any built-in data type a database seeded by an older version lacks,
- * by its fixed key, unless the site has one of that alias. Never changes one that exists. Idempotent; runs at boot.
+ * by its fixed key, unless the site has one of that alias. Brings back one that was deleted and
+ * changes no other. Runs at boot.
  */
 export async function ensureBuiltInDataTypes(db: Db): Promise<string[]> {
   const added: string[] = []
@@ -628,13 +629,16 @@ export async function ensureBuiltInDataTypes(db: Db): Promise<string[]> {
   )
   let sortOrder = Number(count[0]?.n ?? 0)
   for (const dataType of ALL_SEEDED_DATA_TYPES) {
-    const found = await db.query<{ id: number }>('SELECT id FROM node WHERE unique_id = ?', [
-      dataType.key,
-    ])
-    if (found.length > 0) {
-      await db.exec('UPDATE data_type SET retired_at = NULL WHERE node_id = ?', [
-        Number(found[0]?.id),
-      ])
+    const [found] = await db.query<{ id: number; retired_at: unknown }>(
+      'SELECT n.id, d.retired_at FROM node n LEFT JOIN data_type d ON d.node_id = n.id WHERE n.unique_id = ?',
+      [dataType.key],
+    )
+    if (found) {
+      // Read first: a write, even of nothing, has a start wait for another server's.
+      if (found.retired_at != null)
+        await db.exec('UPDATE data_type SET retired_at = NULL WHERE node_id = ?', [
+          Number(found.id),
+        ])
       continue
     }
     const own = await db.query(
