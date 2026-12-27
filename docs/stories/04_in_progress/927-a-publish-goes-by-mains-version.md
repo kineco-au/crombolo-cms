@@ -19,12 +19,27 @@ An upload in Settings and `schema-edit` (`packages/server/src/schema-transfer.ts
 
 ## Acceptance criteria
 
-- [ ] Tests show it first: a checkout behind Main, and one ahead; a workspace open while another is published; several published together in a release; an approved one and a scheduled one;
+- [x] Tests show it first: a checkout behind Main, and one ahead; a workspace open while another is published; several published together in a release; an approved one and a scheduled one;
       `crombolo workspace push` between linked copies; undoing a publish that raised it; Update from Main.
-- [ ] The version is always Main's, as it is in the publish's own transaction, raised as the change needs.
-- [ ] A `schema.ts` that differs in its version alone is no change: not listed, no conflict, nothing for a workflow to cover, nothing kept as an edit. Its URLs and environments still merge, and a
+- [x] The version is always Main's, as it is in the publish's own transaction, raised as the change needs.
+- [x] A `schema.ts` that differs in its version alone is no change: not listed, no conflict, nothing for a workflow to cover, nothing kept as an edit. Its URLs and environments still merge, and a
       version that differs beside them is neither a change nor a conflict.
-- [ ] A version set on purpose in a workspace's `schema.ts` is ignored, and that is said where it is saved. A site's own deploy, where files win, is as it was.
-- [ ] One way of doing it, for a workspace, an upload and a direct save.
-- [ ] Nobody is told of versions in words like those above. A refusal of that kind that can still happen in a publish says what to do.
-- [ ] No new command, no migration. Tests on SQLite and Postgres, docs, release notes.
+- [x] A version set on purpose in a workspace's `schema.ts` is ignored, and that is said where it is saved. A site's own deploy, where files win, is as it was.
+- [x] One way of doing it, for a workspace, an upload and a direct save.
+- [x] Nobody is told of versions in words like those above. A refusal of that kind that can still happen in a publish says what to do.
+- [x] No new command, no migration. Tests on SQLite and Postgres, docs, release notes.
+
+## Implementation
+
+`tests/publish-by-mains-version.test.ts` and one test in `tests/linked-workspaces.test.ts` failed, each of them, before the change.
+
+- **The version.** `mergedDefinitions` raises the version in Main's `schema.ts`, read before the workspace's files are laid over Main's. `settingsAt` (`packages/server/src/mains-version.ts`) writes the raise for a publish, an upload and
+  a type saved in Main.
+- **No change.** `atVersionOf` (`packages/core/src/settings-version.ts`) puts one `schema.ts` at another's version, `upgradedFrom` with it, and leaves every other line. `WorkspaceFileRepository` keeps a workspace's at the version it began
+  from, and reads one kept before 0.116.0 so. Merges compare the workspace's sides at Main's version. A checkout, a change and a linked copy are read at Main's as they come in.
+- **History.** Each publish of a type left Main's raised version in the history as *Changed outside the back office*, which then stopped an earlier change to `schema.ts` from being undone. It isn't kept now, and what is there from before
+  stops nothing.
+- **Set on purpose.** The docs said nothing of it in a workspace, so it is ignored. A push whose version is later than Main's is told; one merely behind is told nothing.
+- **A server older than the database** refuses in `860`'s words, a publish of pages alone among them, which failed with no answer. It looks at no scheduled workspace or release, so each waits for the newer server.
+- An undo is published as a breaking change, as before, so it raises the first number.
+- Docs: `docs/schema-as-code.md`, "The version is Main's". No migration, no new command.

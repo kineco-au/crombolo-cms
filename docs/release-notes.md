@@ -6,6 +6,15 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A checkout behind the site can be published (927).** Every publish of a definition raises the version in Main's `schema.ts`. A checkout or a workspace taken
+  before that was then refused when it was published: *files are at 1.1.0+0, database at 1.2.0+0; running in compatibility mode*. A publish now
+  goes by Main's version, whatever the workspace's `schema.ts` says. One that differs in its version alone is no longer listed as changed, in conflict or kept in the history; its URLs
+  and environments still merge. The same for workspaces open meanwhile, published together, approved, scheduled or linked, and for undoing a publish.
+  A site's own deploy sets its version as before. No migration. `docs/schema-as-code.md`, "The version is Main's".
+
+  *Upgrading:* nothing to do. A workspace refused for this can be published as it is. A pipeline that raised the version in `schema.ts` and pushed it to a workspace is now told that it isn't
+  taken: the publish raises it.
+
 - **A page out of the recycle bin is a draft in every language (919).** A page in several languages came back from the recycle bin saying
   *Published* while visitors got a 404. Publishing one language of it then put every language that had been live back on the site, unasked.
   It now comes back a draft in each, with the pages below it, and publishing one language publishes that one alone. The same for

@@ -1391,6 +1391,23 @@ A site with no `schema/` directory keeps its definitions in the database alone.
   block type's or composition's files, and edits a data, media or member type's
   `folder` (story 500).
 
+## The version is Main's
+
+Story 927. A site's own deploy sets its version, in `schema/schema.ts`: there, the files win. Anywhere else a `schema.ts` comes from, its
+version is ignored: a workspace, a checkout pushed to one, a linked copy, an upload in Settings, `crombolo types edit`. Every publish or save of a
+definition raises Main's version as the change needs, so any copy taken before it says an older one.
+
+- **A publish raises the version Main has** in the publish's own transaction, whatever the workspace's `schema.ts` says. In a release, each workspace
+  raises it from where the one before left it.
+- **A `schema.ts` at another version alone is no change:** it isn't listed, asked about, sent for approval or kept as a change, in a workspace or in Main's history.
+  Its URLs and environments merge as any setting does, and a different version beside them is neither a change nor a conflict.
+- **A later version set on purpose** in a checkout pushed to a workspace isn't taken, and the push says so. Raise it in the site's own files, with a deploy.
+- **A server older than the database** publishes nothing, as its files would undo what a newer one wrote: it says that the site is being updated. A workspace scheduled for
+  then is published once the server is up to date.
+
+`atVersionOf` (`packages/core/src/settings-version.ts`) puts a `schema.ts` at another's version, leaving every other line. `WorkspaceFileRepository` keeps
+a workspace's copy at the version it began from; `packages/server/src/mains-version.ts` reads one that comes from elsewhere at Main's, and writes each raise.
+
 ## Exported and imported from Settings
 
 Story `342`. Settings → Developers → **Schema** is for an administrator moving

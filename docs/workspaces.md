@@ -323,7 +323,8 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
   Main's file in place. A side that does not read there is left to the line publish.
 - **Every other definition merges by line,** and one the lines leave unreadable is a
   conflict, never a broken Main.
-- **The version** moves in the site's own settings file, `schema.ts`.
+- **The version** moves in the site's own settings file, `schema.ts`. It is raised from Main's; what the
+  workspace's says is ignored (story 927, `schema-as-code.md`, "The version is Main's").
 - **Where the code is locked,** a type kept in `components/` is code and is not
   changed, in Main or a workspace.
 
