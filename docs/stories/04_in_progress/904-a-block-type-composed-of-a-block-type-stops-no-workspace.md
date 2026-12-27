@@ -19,7 +19,7 @@ To settle first: whether an import from Umbraco, a schema file or a starter site
 
 - [x] A test shows it first, and the story says what an import can bring and which way was chosen.
 - [x] What Main accepts and what the definitions accept are the same, in the back office, over the API, and from the command line.
-- [x] The list of compositions offers only what a save accepts.
+- [ ] The list of compositions offers only what a save accepts. *So for page and block types and a saved form's type; see below for the two left.*
 - [x] A site that already has one has a way through: a type save in a workspace is answered with the reason and the type's name, never a 500, and the composition can be taken off in Main and in a workspace.
 - [x] No new command. The docs say so, with tests on SQLite and Postgres and release notes.
 
@@ -39,6 +39,8 @@ To settle first: whether an import from Umbraco, a schema file or a starter site
 - **Found on the way: a form's type** was offered pages and block types, which its definition refuses by design (`740`). It keeps that rule: a save is refused
   by name (`formCompositionProblems` in `adapters/schema-files.ts`), and the list leaves them out, except one already chosen, so that it can be taken off.
   A form's type not saved yet is not known to be one when the list is asked for, so it is still offered them; its save is refused.
+- Left as it was: a type that doesn't vary by language is offered one with a field that does, and its save is refused saying why. The list is asked for
+  without saying whether the type varies.
 - **A way through.** A block type is taken off in Main and in a workspace. A form's type already made from a page is taken off in Main, or in its file:
   a workspace is not built until then, and its answer names the type (`definitions-refused.ts`).
 - The list still offers a block type only block types, as Umbraco's does, though a file may name a page type or a composition.
