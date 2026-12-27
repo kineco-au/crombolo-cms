@@ -234,6 +234,24 @@ describe(`an import compares three ways (${dialectUnderTest})`, () => {
     expect(result.check.outstanding.map((f) => f.code)).toEqual(['move-refused'])
   })
 
+  test('a move beneath a page left in the recycle bin stops the import, and nothing is written', async () => {
+    const { target, set, about, news } = await imported()
+    const { db } = target.h.server
+    const home = (await target.node(news)).parentId
+    await target.docs.moveToRecycleBin(about)
+    const moved = changed(changed(set, news, { parent: about }), news, { title: 'Newer' })
+    const skipping = { nodeId: 'target', resolutions: { [about]: { '*': 'skip' as const } } }
+    await expect(importBundle(db, moved, skipping)).rejects.toThrow(
+      `"${news}" could not be moved: its parent is in the recycle bin.`,
+    )
+    expect((await target.node(news)).parentId).toBe(home)
+    expect(await target.title(news)).not.toBe('Newer')
+
+    await target.docs.restore(about, undefined)
+    expect((await importBundle(db, moved, skipping)).runId).toBeDefined()
+    expect((await target.node(news)).parentId).toBe((await target.node(about)).id)
+  })
+
   test('a node no import recorded is compared as before', async () => {
     const { target, set, about } = await imported()
     await target.h.server.db.exec('DELETE FROM content_applied')

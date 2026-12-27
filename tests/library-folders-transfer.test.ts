@@ -334,6 +334,33 @@ describe('importing', () => {
   })
 })
 
+describe('importing under a folder in the recycle bin (story 930)', () => {
+  test('a folder that would come out of the bin into it stops the import, and nothing is written', async () => {
+    const source = await site()
+    const outer = await source.folder('Outer')
+    const quote = await source.element('A quote', outer)
+    const set = await exported(source, [quote])
+    const here = await site()
+    const shelf = await here.folder('Shelf')
+    const row = async () => (await here.row(shelf)) as NodeRow
+    const { runId } = await importBundle(here.db, set, { under: await row() })
+    await revertRun(here.db, runId as string, {})
+    await here.h.del(`${V1}/element/${quote}`)
+    await here.h.del(`${V1}/recycle-bin/element/${quote}`)
+    await here.h.put(`${V1}/element/folder/${shelf}/move-to-recycle-bin`, {})
+
+    await expect(importBundle(here.db, set, { under: await row() })).rejects.toThrow(
+      `"${outer}" could not be taken out of the recycle bin: its parent is in it.`,
+    )
+    expect((await here.row(outer))?.trashed).toBe(true)
+    expect(await here.row(quote)).toBeUndefined()
+
+    await here.h.put(`${V1}/recycle-bin/element/folder/${shelf}/restore`, {})
+    expect((await importBundle(here.db, set, { under: await row() })).runId).toBeDefined()
+    expect(await here.parentOf(outer)).toBe(shelf)
+  })
+})
+
 describe('reverting', () => {
   async function imported() {
     const source = await site()

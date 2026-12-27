@@ -1,7 +1,7 @@
 /** Story 935: what a workspace takes out of a binned branch can be published. */
 import { describe, expect, test } from 'bun:test'
 import { NodeRepository } from '@crombolo/data'
-import { binLink } from '../packages/backoffice-host/plugin/workspace-client.js'
+import { binLink, mergeSections } from '../packages/backoffice-host/plugin/workspace-client.js'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, V1 } from './support/harness.ts'
 import { closeSites, WORKSPACES, workspaceSite } from './support/workspace-site.ts'
@@ -172,6 +172,43 @@ test(`a page restored by hand with one below it can be undone, until another is 
   expect(undone.status, await undone.clone().text()).toBe(200)
   expect(await s.stands(s.top)).toEqual(['bin', 'binned'])
   expect(await s.stands(s.frost)).toEqual(['Winter', 'binned'])
+})
+
+describe(`a deleted item in a publish’s summary (${dialectUnderTest}, story 935)`, () => {
+  for (const [kind, bin] of [
+    ['document', 'section/content/workspace/document-recycle-bin-root'],
+    ['media', 'section/content/media/workspace/media-recycle-bin-root'],
+    ['element', 'section/content/library/workspace/element-recycle-bin-root'],
+  ] as const)
+    test(`${kind}: links to its own bin, until it is deleted from there`, async () => {
+      const s = await workspaceSite()
+      const key = await s.make(kind, 'Winter', null)
+      const home = await s.folder(kind, 'Home')
+      const own = await s.workspace('Own')
+      const send = async (method: string, path: string, body?: unknown, workspace?: string) => {
+        const answer = await s.send(s.h, method, path, body, workspace)
+        expect(answer.status, `${path}: ${await answer.clone().text()}`).toBeLessThan(300)
+        return answer
+      }
+      await send('PUT', `${V1}/${kind}/${key}/move-to-recycle-bin`, {}, own)
+      const published = await send('POST', `${WORKSPACES}/${own}/publish`, {
+        accept: ['page-deleted'],
+      })
+      const { changeId } = (await published.json()) as { changeId: string }
+
+      const held = await s.person('held', [], s.startingAt(kind, home))
+      const links = async () => {
+        const change = await (await send('GET', `${CHANGES}/${changeId}?undo=true`)).json()
+        const [section, ...more] = mergeSections(change, new Map())
+        expect(more).toEqual([])
+        expect(section).toMatchObject({ kind: 'deleted', rows: [{ key }] })
+        const people = [s.h, held].map((who) => who.json<object>(`${V1}/user/current`))
+        return (await Promise.all(people)).map((person) => binLink(section?.rows[0], person))
+      }
+      expect(await links()).toEqual([bin, undefined])
+      await send('DELETE', `${V1}/recycle-bin/${kind}/${key}`)
+      expect(await links()).toEqual([undefined, undefined])
+    })
 })
 
 describe('the recycle bin a publish’s summary links each deleted item to (story 935)', () => {
