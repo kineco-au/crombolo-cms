@@ -415,9 +415,10 @@ describe(`revival through the API path (${dialectUnderTest})`, () => {
     await types.save({ ...type, properties: [] })
     expect((await types.byKey(typeKey))?.properties).toEqual([])
     // …and re-added as the backoffice does: a fresh key, the same alias
-    await types.save({ ...type, properties: [{ ...title, key: crypto.randomUUID() }] })
+    const again = crypto.randomUUID()
+    await types.save({ ...type, properties: [{ ...title, key: again }] })
     const back = await types.byKey(typeKey)
-    expect(back?.properties.map((p) => [p.key, p.alias])).toEqual([[title.key, 'title']])
+    expect(back?.properties.map((p) => [p.key, p.alias])).toEqual([[again, 'title']])
     expect((await repo.byKey(key))?.values.map((v) => v.value)).toEqual(['kept'])
   })
 })
