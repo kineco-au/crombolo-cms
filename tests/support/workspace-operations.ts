@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { listOperations, loadSpec } from '@crombolo/contracts'
 import { MANAGEMENT_API_PATH, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
-import { ContentTypeRepository } from '@crombolo/data'
+import { ContentTypeRepository, DocumentRepository } from '@crombolo/data'
 import type { CromboloConfig } from '@crombolo/server'
 import { dialectUnderTest } from './db.ts'
 import { BACKOFFICE, signedInServer, V1 } from './harness.ts'
@@ -61,6 +61,19 @@ const SAID: Record<Origin, string> = {
   changed: 'one of Main’s changed there',
 }
 
+/** How Main has a page or Library item the tries make in it (story 926). */
+export type InMain = 'live' | 'never' | 'draft' | 'down'
+export const WITH_A_DRAFT: readonly InMain[] = ['never', 'draft', 'down']
+const IN_MAIN: Record<InMain, string> = {
+  live: 'live',
+  never: 'never published',
+  draft: 'live with a newer draft',
+  down: 'taken down with a draft',
+}
+/** The kinds that are published, so have a draft of their own. */
+const PUBLISHED_KINDS = ['document', 'element'] as const
+type PublishedKind = (typeof PUBLISHED_KINDS)[number]
+
 export type ContentKind = 'document' | 'media' | 'element' | 'document-blueprint'
 
 export interface Seen {
@@ -82,6 +95,16 @@ const ACCEPT = [
   'language-values-dropped',
   'language-removed',
 ]
+
+const DRAFT = 'publishes-shared-draft'
+
+/** An item as Main has it: its draft, and what visitors are served, if anything. */
+export interface Standing {
+  name: string
+  title: unknown
+  edited: boolean
+  served: { name: string; title: unknown } | null
+}
 
 /** The operation a request is, as the contract names it. */
 const OPERATIONS = listOperations(loadSpec()).map((o) => ({
@@ -198,7 +221,7 @@ export async function operationsSite(options: OperationsOptions = {}) {
   const opened = async (name = fresh('Work')) =>
     ((await (await ok('POST', WORKSPACES, { name })).json()) as { key: string }).key
   /** Publishes, going ahead with what the tries take away; what stood in the way is shown. */
-  const publish = async (workspace: string, accept: readonly string[] = []) => {
+  const publishing = async (workspace: string, accept: readonly string[] = []) => {
     await ok('POST', `${WORKSPACES}/${workspace}/publish`, { accept: [...ACCEPT, ...accept] })
   }
 
@@ -228,7 +251,7 @@ export async function operationsSite(options: OperationsOptions = {}) {
     const now = await read(`/${kind}/${key}`, workspace)
     await ok('PUT', `/${kind}/${key}`, { ...now, ...written(kind, name) }, workspace)
   }
-  /** An item by where it came from; Main's is live. */
+  /** An item by where it came from; Main's is as `site.inMain` says. */
   const item = async (
     kind: ContentKind,
     origin: Origin,
@@ -237,9 +260,15 @@ export async function operationsSite(options: OperationsOptions = {}) {
     name = fresh('Item'),
   ) => {
     if (origin === 'made') return make(kind, name, parent, workspace)
-    const key = await make(kind, name, parent)
-    if (kind === 'document' || kind === 'element')
+    let has: InMain = kind === 'document' || kind === 'element' ? site.inMain : 'live'
+    // Nothing goes live beneath a page that is not.
+    if (kind === 'document' && has === 'down' && parent) has = 'never'
+    const drafted = has === 'draft' || has === 'down'
+    const key = await make(kind, drafted ? `${name} before` : name, parent)
+    if ((kind === 'document' || kind === 'element') && has !== 'never')
       await ok('PUT', `/${kind}/${key}/publish`, { publishSchedules: [{ culture: null }] })
+    if (has === 'down') await ok('PUT', `/${kind}/${key}/unpublish`, { cultures: null })
+    if (drafted) await change(kind, key, name)
     if (origin === 'changed') await change(kind, key, `${name} changed`, workspace)
     return key
   }
@@ -269,7 +298,99 @@ export async function operationsSite(options: OperationsOptions = {}) {
   const binned = async (kind: 'document' | 'media' | 'element') =>
     (await read<Branch>(`/recycle-bin/${kind}/root?skip=0&take=500`)).items.map((i) => i.id)
 
-  return {
+  /** Every page and Library item as Main has it, by key. */
+  const standing = async (): Promise<Record<string, Standing>> => {
+    const out: Record<string, Standing> = {}
+    const edited = new Map(
+      (
+        await h.server.db.q
+          .selectFrom('document as d')
+          .innerJoin('node as n', 'n.id', 'd.node_id')
+          .select(['n.unique_id', 'd.edited'])
+          .execute()
+      ).map((row) => [String(row.unique_id).toLowerCase(), Boolean(row.edited)]),
+    )
+    const title = (values: ReadonlyArray<{ value: unknown }>) => values[0]?.value ?? null
+    for (const kind of PUBLISHED_KINDS) {
+      const repo = new DocumentRepository(h.server.db, {
+        kind,
+        nodeState: h.server.schema.nodeState,
+      })
+      const live = new Map((await repo.loadPublished()).map((one) => [one.key, one]))
+      for (const { key, name, values } of await repo.loadCurrent()) {
+        const served = live.get(key)
+        out[key] = {
+          name,
+          title: title(values),
+          edited: edited.get(key) ?? false,
+          served: served ? { name: served.name, title: title(served.values) } : null,
+        }
+      }
+    }
+    return out
+  }
+
+  /**
+   * Publishes, holding it to docs/workspaces.md, "What goes live", for every page and Library item
+   * of Main's: a draft of Main's is asked about where the publish makes its page live, and only there.
+   */
+  const publish = async (workspace: string, accept: readonly string[] = []) => {
+    const before = await standing()
+    const { items } = await read<{ items: Array<{ key: string; kind: string }> }>(
+      `${WORKSPACES}/${workspace}/changes`,
+    )
+    const leaving = new Set(
+      items.flatMap((i) => (i.kind === 'trash' || i.kind === 'delete' ? [i.key] : [])),
+    )
+    type There = Seen & { live: boolean }
+    const there = new Map<string, There>()
+    for (const kind of PUBLISHED_KINDS)
+      for (const one of await seen(kind, workspace))
+        if (before[one.key]) {
+          const { variants } = await read<{ variants: Array<{ state: string }> }>(
+            `/${kind}/${one.key}`,
+            workspace,
+          )
+          const live = variants[0]?.state.startsWith('Published') === true
+          there.set(one.key, { ...one, live })
+        }
+    const goes = (key: string | null): boolean =>
+      key !== null && (leaving.has(key) || goes(there.get(key)?.parent ?? null))
+    const expected: Record<string, Standing> = {}
+    const asks: string[] = []
+    for (const [key, was] of Object.entries(before)) {
+      const now = there.get(key)
+      if (!now || goes(key)) continue
+      const { name, title, live } = now
+      const changed = name !== was.name || title !== was.title
+      if (was.served && !live) expected[key] = { name, title, edited: true, served: null }
+      else if (!changed) expected[key] = was
+      else {
+        expected[key] = { name, title, edited: !live, served: live ? { name, title } : null }
+        if (live && was.edited) asks.push(key)
+      }
+    }
+    const { findings } = await read<{ findings: Array<{ id: string; key: string }> }>(
+      `${WORKSPACES}/${workspace}/publish`,
+    )
+    const drafts = findings.filter((f) => f.id.startsWith(DRAFT)).map((f) => f.key)
+    expect(drafts.sort(), 'the drafts asked about').toEqual(asks.sort())
+    if (asks.length > 0) {
+      const path = `${WORKSPACES}/${workspace}/publish`
+      await refused('were not published', 'POST', path, { accept: [...ACCEPT, ...accept] })
+      expect(await standing()).toEqual(before)
+    }
+    await publishing(workspace, asks.length > 0 ? [...accept, DRAFT] : accept)
+    const after = await standing()
+    // One that is down is all a draft, whatever its last save was.
+    for (const [key, one] of Object.entries(expected))
+      expect({ ...after[key], ...(one.served ? {} : { edited: one.edited }) }).toEqual(one)
+  }
+
+  const site = {
+    /** How the tries' items of Main's stand before the workspace touches them. */
+    inMain: 'live' as InMain,
+    standing,
     h,
     root,
     db: h.server.db,
@@ -286,6 +407,7 @@ export async function operationsSite(options: OperationsOptions = {}) {
     fresh,
     opened,
     publish,
+    publishing,
     body,
     make,
     change,
@@ -298,9 +420,10 @@ export async function operationsSite(options: OperationsOptions = {}) {
       other: string,
       act: () => Promise<R>,
     ): Promise<R> {
-      const before = [await look(), await look(other)]
+      const now = async () => [await look(), await look(other), await standing()]
+      const before = await now()
       const done = await act()
-      expect([await look(), await look(other)]).toEqual(before)
+      expect(await now()).toEqual(before)
       return done
     },
     async close() {
@@ -308,6 +431,7 @@ export async function operationsSite(options: OperationsOptions = {}) {
       rmSync(root, { recursive: true, force: true })
     },
   }
+  return site
 }
 
 export type OperationsSite = Awaited<ReturnType<typeof operationsSite>>
@@ -320,21 +444,37 @@ export interface Try {
   run(s: OperationsSite, origin: Origin): Promise<void>
 }
 
-/** A file's tries on one site. A try has to ask for each operation it names. */
-export function tryAll(what: string, rows: readonly Try[]): void {
-  describe(`${what} in a workspace (${dialectUnderTest})`, () => {
-    let s: OperationsSite
-    beforeAll(async () => {
-      s = await operationsSite()
-    })
-    afterAll(() => s.close())
-    for (const { operations, says, origins = ORIGINS, run } of rows)
-      for (const origin of origins) {
-        test(`${SAID[origin]} ${says}`, async () => {
-          s.asked.clear()
-          await run(s, origin)
-          expect(operations.filter((id) => !s.asked.has(id))).toEqual([])
+/** So many tries share a site: every look reads the whole of a kind, so a full site is a slow one. */
+const TRIES_A_SITE = 8
+
+/** A file's tries, for each way Main's items stand. A try has to ask for each operation it names. */
+export function tryAll(
+  what: string,
+  rows: readonly Try[],
+  standings: readonly InMain[] = ['live'],
+): void {
+  const some = Array.from({ length: Math.ceil(rows.length / TRIES_A_SITE) }, (_, n) =>
+    rows.slice(n * TRIES_A_SITE, (n + 1) * TRIES_A_SITE),
+  )
+  for (const inMain of standings)
+    for (const tries of some) {
+      const where = inMain === 'live' ? '' : `, Main’s ${IN_MAIN[inMain]}`
+      describe(`${what} in a workspace${where} (${dialectUnderTest})`, () => {
+        let s: OperationsSite
+        beforeAll(async () => {
+          s = await operationsSite()
+          s.inMain = inMain
         })
-      }
-  })
+        afterAll(() => s.close())
+        for (const { operations, says, origins = ORIGINS, run } of tries)
+          for (const origin of origins) {
+            if (inMain !== 'live' && origin === 'made') continue
+            test(`${SAID[origin]} ${says}`, async () => {
+              s.asked.clear()
+              await run(s, origin)
+              expect(operations.filter((id) => !s.asked.has(id))).toEqual([])
+            })
+          }
+      })
+    }
 }

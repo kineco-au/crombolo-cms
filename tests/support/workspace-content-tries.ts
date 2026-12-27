@@ -425,9 +425,17 @@ function liveness(kind: 'document' | 'element', Kind: string): Try[] {
             .variants[0]?.state
         const down = ['PUT', `/${kind}/${key}/unpublish`, { cultures: null }, t.here] as const
         if (origin === 'made') return s.refused(MADE_HERE, ...down)
+        const was = await state()
+        expect(was).toBe(
+          s.inMain === 'live'
+            ? 'Published'
+            : s.inMain === 'draft'
+              ? 'PublishedPendingChanges'
+              : 'Draft',
+        )
         await t.quiet(() => s.ok(...down))
         expect(await state(t.here)).toBe('Draft')
-        expect(await state()).toBe('Published')
+        expect(await state()).toBe(was)
         await s.publish(t.here)
         expect(await state()).toBe('Draft')
       },
@@ -443,6 +451,7 @@ const rollback = (kind: 'document' | 'element', Kind: string): Try => ({
     const t = await two(s, kind)
     const name = s.fresh('First')
     const key = await s.item(kind, origin, t.here, null, name)
+    const first = s.inMain === 'draft' || s.inMain === 'down' ? `${name} before` : name
     const second = s.fresh('Second')
     await s.change(kind, key, second, t.here)
     const { versions } = await s.read<{ versions: Array<{ id: string }> }>(
@@ -453,13 +462,13 @@ const rollback = (kind: 'document' | 'element', Kind: string): Try => ({
     const version = async (id: string) =>
       (await s.read<{ values: Array<{ value: unknown }> }>(`/${kind}-version/${id}`, t.here)).values
     expect((await version(newest)).map((v) => v.value)).toEqual([second])
-    expect((await version(oldest)).map((v) => v.value)).toEqual([name])
+    expect((await version(oldest)).map((v) => v.value)).toEqual([first])
     for (const elsewhere of [undefined, t.other])
       expect(await s.status(`/${kind}-version/${newest}`, elsewhere)).toBe(404)
     await t.quiet(() => s.ok('POST', `/${kind}-version/${oldest}/rollback`, undefined, t.here))
-    expect(await t.one(key, t.here)).toMatchObject({ name, title: name })
+    expect(await t.one(key, t.here)).toMatchObject({ name: first, title: first })
     await t.live()
-    expect(await t.one(key)).toMatchObject({ name, title: name })
+    expect(await t.one(key)).toMatchObject({ name: first, title: first })
   },
 })
 
@@ -797,6 +806,7 @@ const LIBRARY: Try[] = [
       await t.quiet(() => move(s, 'element', key, folder, t.here))
       if (origin === 'made') expect(await t.one(key, t.here)).toMatchObject({ parent: folder })
       else expect(await t.waiting(key)).toEqual(['move'])
+      await s.read(`/tree/element/children?parentId=${folder}&skip=0&take=10`, t.here)
       const above = await s.read<Array<{ id: string }>>(
         `/tree/element/ancestors?descendantId=${key}`,
         t.here,
