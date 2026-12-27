@@ -239,6 +239,8 @@ export interface GoLiveOptions {
     principal: Principal,
     accepted: readonly string[],
     approval: ScheduledApproval | undefined,
+    /** Story 920: who is told what it meets, that person by default; null where it is kept. */
+    told?: Principal | null,
   ): Promise<Met>
   /** Story 789: tried after those going live before it, all undone; what stands in its way. */
   rehearseAfter(
@@ -508,7 +510,7 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
     const blocker = (await options.inItsWay(workspace, accepted))[0]
     if (blocker) return { reason: asReason(blocker) }
     if (whole) {
-      const met = await options.rehearse(workspace, setter, accepted, approval)
+      const met = await options.rehearse(workspace, setter, accepted, approval, null)
       if (met.refusals[0]) return { reason: saidOf(name, met.refusals[0]) }
       if (met.blockers[0]) return { reason: asReason(met.blockers[0]) }
       const after = await triedAfter([{ workspace, answers }], before, setter, accepted)

@@ -4,8 +4,16 @@
  * key; what the switch offers; and the calls the switch and its panels make.
  */
 
-import { apiUrl, callerOf, headerFor, WORKSPACE_HEADER, workspaceHeaders } from './api.js'
+import {
+  apiUrl,
+  callerOf,
+  headerFor,
+  refusalForScreen,
+  WORKSPACE_HEADER,
+  workspaceHeaders,
+} from './api.js'
 import { unreachable } from './connection-guard-model.js'
+import { forScreen, publishingForScreen } from './screen-words.js'
 import { currentSide } from './sides.js'
 import { CHOSEN_KEY, readStored, writeStored } from './workspace-contract.js'
 import { goLiveAbout, goLiveTag } from './workspace-go-live-model.js'
@@ -882,11 +890,11 @@ export const workspacesApi = {
       body: JSON.stringify(body),
     })
     const said = await response.json().catch(() => undefined)
-    if (response.ok && said?.outcome) return said
+    if (response.ok && said?.outcome) return publishingForScreen(said)
     if (unreachable(response) || (response.ok && !said)) throw new TypeError(`${response.status}`)
     return {
       outcome: 'refused',
-      reasons: [String(said?.message ?? `The server answered ${response.status}.`)],
+      reasons: [forScreen(String(said?.message ?? `The server answered ${response.status}.`))],
       keptIn: null,
       stage: 'check',
     }
@@ -921,7 +929,7 @@ export const workspacesApi = {
       headers: { accept: 'application/gzip, application/json' },
     })
     if (!response.ok) {
-      const body = await response.json().catch(() => ({}))
+      const body = refusalForScreen(await response.json().catch(() => ({})))
       throw Object.assign(new Error(body.message ?? `The server answered ${response.status}.`), {
         body,
         status: response.status,

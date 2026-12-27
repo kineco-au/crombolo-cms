@@ -148,6 +148,7 @@ export function createApprovalRoutes(options: ApprovalRouteOptions) {
           mark,
           ...(text(said.note) ? { note: text(said.note) } : {}),
           ...(text(said.workflow) ? { workflow: text(said.workflow) } : {}),
+          ...(text(said.accept) ? { accept: text(said.accept) } : {}),
         }),
       )
     } catch (error) {

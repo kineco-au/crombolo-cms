@@ -1379,6 +1379,13 @@ tree's lock:
   (`page-deleted:<id>@p12.m0.u0.l0`) and is asked again once more goes. The back office sends that, an approval and a publish set for a time
   keep it, and an id or a kind alone accepts it whatever goes. `…/losing?item=page-deleted:<id>` lists the pages, those the reader
   may not open counted without a name. Of several workspaces published together, each is asked again with the ones before it in Main.
+- **A type still in use is refused by the names the reader may open** (story `920`), the rest counted: *"News", "Offers" and 2 you may
+  not open* (`typeKeptTold`). Whoever publishes is the reader, at the check and at the publish. Words that are kept for more than one
+  person, a sent-back request's or why a scheduled publish can't go ahead, give the number alone.
+- **The back office leaves out how the command line accepts** (story `920`): *Accept "page-deleted" to go ahead* is
+  in what the API answers, and `forScreen` takes it out of every refusal and kept reason a screen shows. What is asked about is ticked there:
+  on the publish view, and in the dialogs that publish or give a time to a release or a scheduled workspace. In `GET /{key}/publish`, `accepted` on one of
+  `toAccept` says its approval or its time already covers it.
 - **What Main's definitions no longer allow is named, and nothing publishes.** A page
   made under one Main moved to the recycle bin is a finding that cannot be accepted
   (`parent-in-bin`, `blocking`): move it in the workspace first. As each page is written,

@@ -394,6 +394,16 @@ point at `docs/stories/`.
   *Upgrading:* import a type's compositions before the type itself. A script reading the refusal *has fields that vary by culture* finds
   *has a field that varies by language* instead.
 
+- **A refused publish is said in plain words, and an approver accepts what they saw (920).** Taking away a type still in use was refused with the
+  names of the pages, media and members using it, whoever asked. It names those you may open and counts the rest: *"News", "Offers" and
+  2 you may not open*. Where the reason is kept for several people to read, it gives the number alone. The back office no longer says
+  *Accept "page-deleted" to go ahead*: what is asked about is there to tick, now also when you publish or schedule a release, and
+  when you change the time of a workspace. The command line and API say what they said. If more goes with something by the time an approver
+  accepts it, that isn't kept, and they are asked again with the new count. No migration. `docs/workflows.md`, "What a
+  workspace takes away".
+
+  *Upgrading:* nothing to do. A program that marks things for approval may send `accept` as it was shown; without it, nothing changes.
+
 ### Security
 
 - **Someone limited to some languages is held to them when they name none (887).** Their groups' languages were checked only

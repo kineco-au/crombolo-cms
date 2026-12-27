@@ -88,11 +88,13 @@ export class CromboloWorkspaceReview extends LitElement {
     const answer = await markWorkspaceItem(this.#key, {
       item: group ? row.key : row.id,
       mark,
-      ...(group ? { workflow: group.workflow.alias } : {}),
+      ...(group ? { workflow: group.workflow.alias } : { accept: row.accept }),
     })
     this._busy = false
     if (!answer.ok) {
       this._said = answer.message ?? 'That did not work.'
+      // Story 920: more may go with it than was shown.
+      if (!group) await this.#load()
       return
     }
     this._full = answer

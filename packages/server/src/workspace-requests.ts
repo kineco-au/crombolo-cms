@@ -927,6 +927,8 @@ export interface WorkspaceRequestsOptions {
     accepted: readonly string[],
     skipped?: readonly string[],
     approvedBy?: readonly StoredWorkflow[],
+    /** Story 920: who is told what it meets, that person by default. */
+    told?: Principal,
   ): Promise<{ refusals: string[]; blockers: string[]; outcome?: WorkspaceMergeOutcome }>
   /** Story 789: refuses giving it this time before a scheduled one it clashes with. */
   clashesAt?(workspace: Workspace, at: Date, reader: Principal): Promise<void>
@@ -963,6 +965,8 @@ export interface WorkspaceRequestsOptions {
       imported?: boolean
       /** Story 787: the workflows that approved it, as they stood then, rather than as now. */
       approvedBy?: readonly StoredWorkflow[]
+      /** Story 920: who is told why it is refused, its sender by default; null where it is kept. */
+      told?: Principal | null
       /** Story 787: asked in the merge's transaction: why it may not go ahead, if it may not. */
       still?: (tx: Db) => Promise<string | undefined>
       /** Story 788: the last thing in it, once the change it made is known. */
@@ -1023,6 +1027,10 @@ export class RequestRefused extends ApprovalRefused {
     super(message, status)
   }
 }
+
+/** Story 920: more goes with something accepted than whoever accepted it was shown. */
+const notAsShownWords = ({ title, loses }: WeighedLoss) =>
+  `"${title}" has changed since you looked.${loses ? ` Now ${loses}.` : ''} Accept it again to go on.`
 
 const SAID = {
   notCovered: 'No workflow covers this workspace: publish it instead.',
@@ -2126,6 +2134,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       .map((p) => p.workflow.alias)
     const merged = await options.merge(workspace, sender, {
       accepted: request.accepted,
+      told: null,
       approvals: through,
       skipped,
       closing: recordingIt(principal, request, workspace, approvals, said.about),
@@ -2979,7 +2988,14 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
             ])
           : new RequestRefused(SAID.mergeBlocked, 409, met.blockers)
       if (asked.rehearse) {
-        const met = await options.rehearse(workspace, sender, request.accepted, skipped, approvedBy)
+        const met = await options.rehearse(
+          workspace,
+          sender,
+          request.accepted,
+          skipped,
+          approvedBy,
+          principal,
+        )
         if (met.refusals.length + met.blockers.length > 0) throw refusedWith(met)
         return met.outcome
       }
@@ -2987,6 +3003,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       const approvals = await approvalsOf(request, principal)
       const merged = await options.merge(workspace, sender, {
         accepted: request.accepted,
+        told: principal,
         approvals: throughWords(approvals),
         skipped,
         approvedBy,
@@ -3025,6 +3042,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
           const recording = recordingIt(setter, request, workspace, approvals, about)
           const merged = await options.merge(workspace, setter, {
             accepted,
+            told: null,
             approvals: throughWords(approvals),
             skipped,
             approvedBy,
@@ -3317,6 +3335,8 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         note?: string
         workflow?: string
         stage?: string
+        /** Story 920: something to accept as it was shown; refused where more goes with it now. */
+        accept?: string
       },
     ): Promise<WorkspaceRequestInFull> {
       const request = await waitingOf(workspace)
@@ -3360,6 +3380,9 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
           ),
         )
         if (at.length === 0) throw new ApprovalRefused(SAID.noStage, 403)
+        const [loss] = lost as [WeighedLoss]
+        if (asked.mark === 'accepted' && asked.accept && !acceptedWith(loss, [asked.accept]))
+          throw new ApprovalRefused(notAsShownWords(loss), 409)
         const why = asked.mark === 'rejected' ? asked.note?.trim() || null : null
         await markLosses(principal, request, workspace, lost, at, asked.mark, why)
         return inFull(principal, request, workspace)

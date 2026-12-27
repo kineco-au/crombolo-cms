@@ -2,7 +2,9 @@
  * Releases (story 790) as the back office says them: where one stands and what it waits for, each
  * workspace in it, each conflict between them, and what may be done about it. Pure.
  */
+
 import { valueWords } from './scheduled-prompt-model.js'
+import { forScreen } from './screen-words.js'
 import { clock, GO_LIVE_TAGS, GO_LIVE_WORDS, longMoment } from './workspace-go-live-model.js'
 
 export const RELEASE_WORDS = {
@@ -117,7 +119,12 @@ export function comingAbout(row, timeZone, now = Date.now()) {
   if (!goLive) return joined([rowHolds(row), waits || changes])
   const what = row.state === 'not-published' ? 'not published' : 'can’t be published'
   const when = `${what} ${dayWords(goLive.at, timeZone, now)}, ${clock(goLive.at, timeZone)}`
-  return joined([rowHolds(row), changes, waits, goLive.reason ? `${when}: ${goLive.reason}` : when])
+  return joined([
+    rowHolds(row),
+    changes,
+    waits,
+    goLive.reason ? `${when}: ${forScreen(goLive.reason)}` : when,
+  ])
 }
 
 /** Where one coming up stands, as its tag; what it waits for is beside it. */
@@ -197,9 +204,9 @@ export function releaseLines(release, timeZone) {
   return {
     line: goLive && state !== 'not-published' ? `Goes live ${at}` : '',
     by: goLive ? { says: 'Scheduled by', who: goLive.by } : undefined,
-    failed: state === 'not-published' ? `Not published ${at}: ${goLive.reason}` : '',
+    failed: state === 'not-published' ? `Not published ${at}: ${forScreen(goLive.reason)}` : '',
     warnings: [
-      ...(state === 'cannot-publish' ? [`Can’t be published: ${goLive.reason}`] : []),
+      ...(state === 'cannot-publish' ? [`Can’t be published: ${forScreen(goLive.reason)}`] : []),
       ...(release.conflicts.length > 0 || state === 'conflict' ? release.says : []),
     ],
   }
@@ -322,5 +329,12 @@ export function plansTogether(plans) {
   return { pages: [...pages.values()], pending: plans.flatMap((plan) => plan?.pending ?? []) }
 }
 
-/** What publishing these workspaces together still asks to be accepted. Pure. */
-export const leftToAccept = (plans) => plans.flatMap((plan) => plan?.toAccept ?? [])
+/** What publishing these workspaces together still asks to be accepted, each once. Pure. */
+export const leftToAccept = (plans) => [
+  ...new Map(
+    plans
+      .flatMap((plan) => plan?.toAccept ?? [])
+      .filter((loss) => !loss.accepted)
+      .map((loss) => [loss.accept ?? loss.id, loss]),
+  ).values(),
+]

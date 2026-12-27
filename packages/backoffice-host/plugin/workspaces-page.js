@@ -520,6 +520,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
         ...this._merge,
         says: [error.message, ...(error.body?.blockers ?? error.body?.refusals ?? [])].join(' '),
       }
+      await this.#plan(view)
     }
   }
 

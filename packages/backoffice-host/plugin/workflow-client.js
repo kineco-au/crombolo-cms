@@ -21,7 +21,7 @@ const told = async (answer) => {
 }
 /** Story 666: a workspace's request, each workflow's items grouped, with the marks at your stage. */
 export const workspaceRequestInFull = (key) => call(`workspace/${encodeURIComponent(key)}`)
-/** Story 666: one item of it marked, `{ item, mark: 'accepted' | 'rejected' | null, note, workflow }`. */
+/** Story 666: one item of it marked, `{ item, mark: 'accepted' | 'rejected' | null, note, workflow, accept }`, `accept` as it was shown. */
 export const markWorkspaceItem = (key, body) =>
   post(`workspace/${encodeURIComponent(key)}/mark`, body)
 /** Story 842: the pages one thing to accept takes something from; a refusal is thrown. */

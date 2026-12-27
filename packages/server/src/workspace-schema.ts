@@ -120,7 +120,7 @@ import {
   withMainOnly,
 } from './definition-tree.ts'
 import { importedBySite } from './extension-process.ts'
-import { FileMergeRefused } from './file-merge-refused.ts'
+import { FileMergeRefused, type TypeInUse, TypeInUseRefused } from './file-merge-refused.ts'
 import type { LanguageGone } from './language-refusals.ts'
 import { domainsWithout, type LanguageEdit } from './languages-in-files.ts'
 import { logger } from './logging.ts'
@@ -186,6 +186,8 @@ export interface FileMergePlan {
   workspace?: string
   /** Why Main's definitions would refuse the merged ones, each problem named. */
   refusals: string[]
+  /** Types it takes away that are still in use, which refuse it as well: `typeKeptTold` says each. */
+  inUse?: TypeInUse[]
   /** The greatest class of the workspace's changes to definitions, which the version moves by. */
   change: ChangeClass
   /** Each item of the change against Main now, with how many it takes something from (stories 382, 832). */
@@ -770,12 +772,12 @@ export function createWorkspaceSchema(
     }
   }
 
-  /** The names of the pages, media or members of a Main type, wherever they are. */
+  /** The pages, media or members of a Main type, wherever they are. */
   async function itemsOfType(
     handle: Db,
     alias: string,
     leaving: ReadonlySet<string>,
-  ): Promise<string[]> {
+  ): Promise<TypeInUse['items']> {
     const types = await handle.q
       .selectFrom('content_type as ct')
       .innerJoin('node as n', 'n.id', 'ct.node_id')
@@ -784,11 +786,10 @@ export function createWorkspaceSchema(
       .where('ct.workspace_id', 'is', null)
       .execute()
     const repo = new ContentTypeRepository(handle)
-    const names: string[] = []
+    const items: TypeInUse['items'] = []
     for (const type of types)
-      for (const { name } of await repo.itemsStaying(String(type.unique_id), leaving))
-        names.push(name)
-    return names
+      items.push(...(await repo.itemsStaying(String(type.unique_id), leaving)))
+    return items
   }
 
   /** Story 604: the pages the workspace's merge deletes, which do not keep a type it removes. */
@@ -1336,10 +1337,11 @@ export function createWorkspaceSchema(
           `The definition ${shown(key)} is being changed in another workspace, so it cannot be removed until that work is published or discarded.`,
         )
     const leaving = await leavingWith(handle, workspaceId)
+    const inUse: TypeInUse[] = []
     for (const found of costed)
       if (found.kind === 'type-retired' && found.type) {
-        const names = await itemsOfType(handle, found.type, leaving)
-        if (names.length > 0) refusals.push(typeKept(found.type, names))
+        const items = await itemsOfType(handle, found.type, leaving)
+        if (items.length > 0) inUse.push({ type: found.type, items })
       }
     if (definitions.length > 0 && conflicts.length === 0 && !languagesOut?.refusals.length)
       refusals.push(
@@ -1359,6 +1361,7 @@ export function createWorkspaceSchema(
       routes: components.routes,
       ...(await mergedMiddleware(handle, workspaceId, writes, components.middleware)),
       refusals,
+      ...(inUse.length > 0 ? { inUse } : {}),
       change,
       items: costed,
       befores,
@@ -1477,8 +1480,8 @@ export function createWorkspaceSchema(
     const leaving = new Set(plan.leaving ?? [])
     for (const { kind, type } of [...described.values()].flat()) {
       if (kind !== 'type-retired' || !type) continue
-      const names = await itemsOfType(tx, type, leaving)
-      if (names.length > 0) throw new FileMergeRefused(typeKept(type, names))
+      const inUse = await itemsOfType(tx, type, leaving)
+      if (inUse.length > 0) throw new TypeInUseRefused({ type, items: inUse })
     }
     const definitions = definitionWrites(plan.writes)
     // Story 900: the languages it adds, which undoing it takes out again.
@@ -2223,19 +2226,9 @@ export class EditRefused extends Error {
 
 export { FileMergeRefused }
 
-const typeKept = (type: string, names: readonly string[]) =>
-  `The type "${type}" is removed, but ${names.length} item(s) are made of it: ${shownNames(names)}. Change or delete them first, or keep the type.`
-
 /** The definitions among a merge's writes: `schema/`, and the types' files in `components/`. */
 const definitionWrites = (writes: Record<string, string | null>) =>
   Object.entries(writes).filter(([key]) => isDefinitionKey(key))
-
-/** Names quoted, the first few, and how many more. */
-const shownNames = (names: readonly string[], most = 5) =>
-  `${names
-    .slice(0, most)
-    .map((n) => `"${n}"`)
-    .join(', ')}${names.length > most ? ` and ${names.length - most} more` : ''}`
 
 /** Each reason a sync refused, a problem a line: where it is and what it is. */
 function refusalWords(report: Pick<SyncReport, 'problems'> & Partial<SyncReport>): string[] {

@@ -347,6 +347,7 @@ export const approvalsRoutes = routeTable<Call>([
         mark,
         ...(text(b.note) !== undefined ? { note: text(b.note) } : {}),
         ...(text(b.workflow) ? { workflow: text(b.workflow) } : {}),
+        ...(text(b.accept) ? { accept: text(b.accept) } : {}),
       })),
     })
   }),

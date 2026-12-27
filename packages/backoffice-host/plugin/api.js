@@ -2,6 +2,7 @@
  * How the back office's screens reach the server: its address, a route's address, and one way
  * to call either. A refused call is thrown, with its `status` and `body` (docs/development.md).
  */
+import { forScreen } from './screen-words.js'
 import { currentSide } from './sides.js'
 import { CHOSEN_KEY, readStored } from './workspace-contract.js'
 
@@ -50,8 +51,13 @@ const WORDS = ['detail', 'message', 'title', 'error']
 export const wordsOf = (body, fields = WORDS) =>
   fields.map((field) => body?.[field]).find((said) => typeof said === 'string' && said !== '')
 
-/** What the server says, for a screen. Pure. */
-export const forScreen = (said) => said
+/** The same of every text in a refusal's body. Pure. */
+export const refusalForScreen = (body) =>
+  Array.isArray(body)
+    ? body.map(refusalForScreen)
+    : body && typeof body === 'object'
+      ? Object.fromEntries(Object.entries(body).map(([key, held]) => [key, refusalForScreen(held)]))
+      : forScreen(body)
 
 /**
  * @typedef {object} CallerOptions
@@ -104,13 +110,14 @@ export const callerAt =
     if (response.ok && options.strict) return response.json()
     const answer = response.status === 204 ? {} : await response.json().catch(() => ({}))
     if (response.ok) return answer
+    const refusal = refusalForScreen(answer)
     const fallback =
       typeof otherwise === 'function'
         ? otherwise(response.status)
         : (otherwise ?? `The server answered ${response.status}.`)
-    throw Object.assign(new Error(wordsOf(answer, reads) ?? fallback), {
+    throw Object.assign(new Error(wordsOf(refusal, reads) ?? fallback), {
       status: response.status,
-      body: answer,
+      body: refusal,
     })
   }
 

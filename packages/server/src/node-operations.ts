@@ -71,10 +71,12 @@ import {
 import { installedExtensions, upgradedSince, waitingIn } from './extension-versions.ts'
 import { createFileIntake, TemporaryFileMissingError } from './file-intake.ts'
 import { createFileItemCheck, type FileWinners } from './file-items.ts'
+import { FileMergeRefused, TypeInUseRefused } from './file-merge-refused.ts'
 import { kindGate } from './kinds-in-main.ts'
 import { letGo } from './let-go.ts'
 import { logger } from './logging.ts'
 import type { MediaFileStore } from './media-files.ts'
+import { typeKeptTold } from './openable.ts'
 import { createPageComments, type PageComments } from './page-comments.ts'
 import { createRedirectTracker, NO_REDIRECT_TRACKING, type RedirectTracker } from './redirects.ts'
 import { filesInTheWay, watchScheduled } from './scheduled-in-main.ts'
@@ -179,6 +181,8 @@ export interface WorkspaceMerging {
       answers?: ReadonlyMap<number, readonly ScheduledAnswer[]>
       /** Story 790: the release these are published as. */
       release?: { id: number; name: string }
+      /** Story 920: who is told why it is refused, `principal` by default; null where more than one reads it. */
+      told?: Principal | null
     },
   ): Promise<WorkspaceMergeOutcome>
   /** Story 788: what follows a merge's commit, for one whose server stopped before it. */
@@ -487,61 +491,74 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     : undefined
   // Story 789: every write to Main is held to what is scheduled.
   watchScheduled(db, { repository, ...(workspaceSchema ? { schema: workspaceSchema } : {}) })
-  const files: WorkspaceFileMerging | undefined = workspaceSchema && {
-    async plan(workspaceId, tx, before = []) {
-      const planned = await workspaceSchema.plan(workspaceId, tx, before as FileMergePlan[])
-      return {
-        conflicts: [
-          ...planned.conflicts.map((c) =>
-            c.otherType
-              ? `The definition ${c.path} is a type Main also made, under the same alias. Update the workspace from Main to join them, then publish.`
-              : `The ${c.definition ? 'definition' : 'file'} ${c.path} was changed in both the workspace and Main.`,
-          ),
-          // Story 377: a component that would not work with Main's, saying where.
-          ...planned.problems.map((p) => `A component would break: ${p}`),
-          ...planned.refusals.map((r) => `Main's definitions would not take the workspace's: ${r}`),
-        ],
-        // Story 382: what loses data, removes or renames, each accepted by name or kind.
-        findings: planned.items
-          .filter((i) => i.accept)
-          .map((i) => ({
-            id: i.id,
-            kind: i.kind,
-            says: `${i.says} Accept "${i.id}" or "${i.kind}" to go ahead.`,
-            ...(countsOf(i) ? { counts: countsOf(i) as LossCounts } : {}),
+  // Story 920: its refusals are said to `told`, whoever publishes it.
+  const filesFor = (told: Principal | null): WorkspaceFileMerging | undefined =>
+    workspaceSchema && {
+      async plan(workspaceId, tx, before = []) {
+        const planned = await workspaceSchema.plan(workspaceId, tx, before as FileMergePlan[])
+        const kept = await Promise.all(
+          (planned.inUse ?? []).map((one) => typeKeptTold(tx, told, one, workspaceId)),
+        )
+        return {
+          conflicts: [
+            ...planned.conflicts.map((c) =>
+              c.otherType
+                ? `The definition ${c.path} is a type Main also made, under the same alias. Update the workspace from Main to join them, then publish.`
+                : `The ${c.definition ? 'definition' : 'file'} ${c.path} was changed in both the workspace and Main.`,
+            ),
+            // Story 377: a component that would not work with Main's, saying where.
+            ...planned.problems.map((p) => `A component would break: ${p}`),
+            ...[...planned.refusals, ...kept].map(
+              (r) => `Main's definitions would not take the workspace's: ${r}`,
+            ),
+          ],
+          // Story 382: what loses data, removes or renames, each accepted by name or kind.
+          findings: planned.items
+            .filter((i) => i.accept)
+            .map((i) => ({
+              id: i.id,
+              kind: i.kind,
+              says: `${i.says} Accept "${i.id}" or "${i.kind}" to go ahead.`,
+              ...(countsOf(i) ? { counts: countsOf(i) as LossCounts } : {}),
+            })),
+          ready: planned,
+        }
+      },
+      async apply(tx, ready, undo) {
+        const { writes, befores } = ready as FileMergePlan
+        await filesInTheWay(
+          tx,
+          Object.entries(writes).map(([path, after]) => ({
+            path,
+            before: befores[path] ?? null,
+            after,
           })),
-        ready: planned,
-      }
-    },
-    async apply(tx, ready, undo) {
-      const { writes, befores } = ready as FileMergePlan
-      await filesInTheWay(
-        tx,
-        Object.entries(writes).map(([path, after]) => ({
-          path,
-          before: befores[path] ?? null,
-          after,
-        })),
-      )
-      const applied = await workspaceSchema.apply(tx, ready as FileMergePlan, undo)
-      const written = Object.keys((ready as FileMergePlan).writes)
-      return {
-        ...applied,
-        // Story 400: once Main's files are in place, the workspaces still open hear of them.
-        async after() {
-          await applied.after()
-          for (const path of written) await conflicts.fileWritten(db, path)
-          for (const src of applied.left)
-            await options.mediaFiles.remove(src).catch((error: unknown) =>
-              logger('languages').error('Could not remove the file {src}: {error}', {
-                src,
-                error: String(error),
-              }),
-            )
-        },
-      }
-    },
-  }
+        )
+        const applied = await workspaceSchema
+          .apply(tx, ready as FileMergePlan, undo)
+          .catch(async (error: unknown) => {
+            throw error instanceof TypeInUseRefused
+              ? new FileMergeRefused(await typeKeptTold(tx, told, error.inUse))
+              : error
+          })
+        const written = Object.keys((ready as FileMergePlan).writes)
+        return {
+          ...applied,
+          // Story 400: once Main's files are in place, the workspaces still open hear of them.
+          async after() {
+            await applied.after()
+            for (const path of written) await conflicts.fileWritten(db, path)
+            for (const src of applied.left)
+              await options.mediaFiles.remove(src).catch((error: unknown) =>
+                logger('languages').error('Could not remove the file {src}: {error}', {
+                  src,
+                  error: String(error),
+                }),
+              )
+          },
+        }
+      },
+    }
   /** Story 462: a workspace's merge plan, with what an extension upgraded since says of it. */
   const planned = async (workspace: Workspace) => {
     const plan = await previewWorkspaceMerge(db, repository, workspace)
@@ -718,6 +735,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         }
       // Story 493: a save made on disk while the site ran is a change of its own, not this merge's.
       await workspaceSchema?.reconcile()
+      const files = filesFor(run.told === undefined ? principal : run.told)
       const outcome = await runWorkspaceMerge(list, {
         ...(findings.size > 0 ? { findings } : {}),
         db,

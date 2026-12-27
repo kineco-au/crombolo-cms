@@ -105,6 +105,7 @@ import type { ChangeTransfer, StageOutcome } from './change-transfer.ts'
 import { imagesAmong } from './changes-api.ts'
 import { resolveNamed, resolveWithin } from './content-commands/reach.ts'
 import { DefinitionsRefused, isWorkflowKey } from './definition-tree.ts'
+import { typeKept } from './file-merge-refused.ts'
 import { workflowsCovering } from './kinds-in-main.ts'
 import { languageRefusals } from './language-refusals.ts'
 import {
@@ -117,7 +118,14 @@ import { lockedWrite } from './locked-writes.ts'
 import { GROUPS_DEFINED_OUTSIDE } from './managed-users.ts'
 import { groupLackingAt, groupsNotLookedUp, openPageSaid } from './members-remote.ts'
 import type { WorkspaceMerging } from './node-operations.ts'
-import { HIDDEN_ITEM, namesJoined, namesTold, openable, problemsTold } from './openable.ts'
+import {
+  HIDDEN_ITEM,
+  namesJoined,
+  namesTold,
+  openable,
+  problemsTold,
+  typeKeptTold,
+} from './openable.ts'
 import type { PageComments } from './page-comments.ts'
 import type { PersonalDetailsGuard } from './personal-details.ts'
 import { createPublishing } from './publishing.ts'
@@ -1797,6 +1805,16 @@ export function createWorkspacesApi(
     return name.length > 0 && name.length <= 255 ? name : undefined
   }
 
+  /** Why Main would not take a workspace's files, in words for this person. */
+  const refusalsTold = async (
+    { refusals, inUse = [] }: Pick<FileMergePlan, 'refusals' | 'inUse'>,
+    reader: Principal,
+    workspace: number,
+  ): Promise<string[]> => [
+    ...refusals,
+    ...(await Promise.all(inUse.map((one) => typeKeptTold(db, reader, one, workspace)))),
+  ]
+
   /** What of a workspace no workflow covers this person may not change. */
   const ownRefusals = async (
     merging: WorkspaceMerging,
@@ -1961,6 +1979,8 @@ export function createWorkspacesApi(
       scheduledFor?: Date
       /** Story 788: no workflow covers it, so none is asked past, and its own rights decide. */
       uncovered?: boolean
+      /** Story 920: who is told why it is refused; null where more than one reads it. */
+      told?: Principal | null
     },
   ): Promise<{
     refusals: string[]
@@ -1995,6 +2015,7 @@ export function createWorkspacesApi(
         ...(run.still ? { still: run.still } : {}),
         ...(run.closing ? { closing: run.closing } : {}),
         ...(run.scheduledFor ? { scheduledFor: run.scheduledFor } : {}),
+        ...(run.told === undefined ? {} : { told: run.told }),
       })
       .catch((error: unknown) => {
         if (!(error instanceof FileMergeRefused)) throw error
@@ -2042,10 +2063,11 @@ export function createWorkspacesApi(
     losing: async (one, id) => options.merge?.().pagesOf?.(one, id),
     losses: async (one) => (await options.merge?.().losses?.(one)) ?? [],
     clashesAt: (one, at, principal) => goLive.inTheWayAt(one, at, principal),
-    rehearse: (one, principal, accepted, skipped, approvedBy) =>
+    rehearse: (one, principal, accepted, skipped, approvedBy, told) =>
       checkedMerge(one, principal, {
         accepted,
         rehearse: true,
+        ...(told === undefined ? {} : { told }),
         ...(skipped ? { skipped } : {}),
         ...(approvedBy ? { approvedBy } : {}),
       }),
@@ -2145,6 +2167,7 @@ export function createWorkspacesApi(
         ...(lockedMerge([one]) ? [GO_LIVE_REASONS.locked] : []),
         ...(files?.problems ?? []),
         ...(files?.refusals ?? []),
+        ...(files?.inUse ?? []).map((one) => typeKept(one)),
         ...mergeBlockers(await merging.preview(one), accepted),
         ...lossesOf({ pages: [], pending: [], conflicts: [], findings: [] }, files?.items ?? [])
           .filter((loss) => !acceptedWith(loss, accepted))
@@ -2154,11 +2177,12 @@ export function createWorkspacesApi(
     },
     named: async (one, accepted) => agreed(one, accepted),
     // Story 789: only tried out here: what it is in the way of is looked at by its time.
-    rehearse: (one, principal, accepted, approval) =>
+    rehearse: (one, principal, accepted, approval, told) =>
       goingAhead(() =>
         checkedMerge(one, principal, {
           accepted,
           rehearse: true,
+          ...(told === undefined ? {} : { told }),
           ...(approval
             ? { skipped: approval.skipped, approvedBy: approval.approvedBy }
             : { uncovered: true }),
@@ -2186,6 +2210,7 @@ export function createWorkspacesApi(
     merge: async (one, principal, { scheduled, ...run }) => {
       const done = await checkedMerge(one, principal, {
         ...run,
+        told: null,
         rehearse: false,
         uncovered: true,
         scheduledFor: scheduled.at,
@@ -4530,7 +4555,7 @@ export function createWorkspacesApi(
             ...(behind.has(c.path) ? { changedInMain: true } : {}),
           })),
           conflicts: planned.conflicts.filter((c) => theirs(c.path)),
-          problems: [...planned.problems, ...planned.refusals],
+          problems: [...planned.problems, ...(await refusalsTold(planned, principal, found.id))],
         })
       }),
     ),
@@ -4925,6 +4950,8 @@ export function createWorkspacesApi(
             ? await options.changes?.()?.lastChanges(found)
             : undefined
           const view = planView(plan)
+          const agreedTo =
+            (await requests.approvalOf(found))?.accepted ?? found.goLive?.accepted ?? []
           const notes: Array<{ key: string; name: string; group?: string; says: string }> = [
             ...(await groupNotes(plan, options.memberGroups, options.membersHeldAt?.())),
             ...(found.stagedChanges ?? []).flatMap((change) =>
@@ -4961,7 +4988,10 @@ export function createWorkspacesApi(
                         lastChange: last.files.get(c.path) ?? null,
                       }))
                     : files.conflicts,
-                  problems: [...files.problems, ...files.refusals],
+                  problems: [
+                    ...files.problems,
+                    ...(await refusalsTold(files, principal, found.id)),
+                  ],
                   class: files.change,
                   // Story 382: each item, its class, and whether it must be accepted.
                   items: files.items,
@@ -4972,7 +5002,11 @@ export function createWorkspacesApi(
               plan,
               files?.items ?? [],
               await schedulesChanged(db, { nodeState: options.nodeState }, found.id),
-            ).map(shownLoss),
+            ).map((loss) => ({
+              ...shownLoss(loss),
+              // Story 920: agreed to already, on its approval or as its time was set.
+              ...(acceptedWith(loss, agreedTo) ? { accepted: true } : {}),
+            })),
             mayPublish:
               (mayMerge(found, principal, mayApply) && !covered) ||
               mayMergeApproved(found, principal, mayApply),

@@ -26,7 +26,7 @@ import { releasesChanged, showReleases } from './releases-state.js'
 import { lostContent } from './route-changes.js'
 import { lostRoutes } from './routes-model.js'
 import { inRelease, workspacesApi } from './workspace-client.js'
-import { askPublish, askTime, inWords, timeInputs } from './workspace-go-live.js'
+import { askPublish, askTime, inWords, planOf, timeInputs, toTick } from './workspace-go-live.js'
 import { inputsOf } from './workspace-go-live-model.js'
 import { workspacesChanged } from './workspaces-state.js'
 
@@ -314,13 +314,15 @@ export function settleRelease(release) {
 async function together(release) {
   const keys = release.workspaces.flatMap((member) => (member.key ? [member.key] : []))
   const [plans, diffs] = await Promise.all([
-    Promise.all(keys.map((key) => workspacesApi.plan(key).catch(() => ({})))),
+    Promise.all(keys.map(planOf)),
     Promise.all(keys.map((key) => workspacesApi.diff(key).catch(() => ({})))),
   ])
+  const routes = diffs.flatMap((diff) => diff.routes ?? [])
   return {
     plan: plansTogether(plans),
     files: diffs.flatMap((diff) => diff.files ?? []),
-    routes: diffs.flatMap((diff) => diff.routes ?? []),
+    routes,
+    asks: toTick(plans, routes),
   }
 }
 
@@ -334,9 +336,9 @@ const worded = async (write) => {
 }
 
 export async function publishRelease(release) {
-  const { plan, files, routes } = await together(release)
+  const { plan, files, routes, asks } = await together(release)
   const holds = counted(release.workspaces.length, 'workspace')
-  const chosen = await askPublish(release.name, plan, files, routes, holds)
+  const chosen = await askPublish(release.name, plan, files, routes, { holds, asks })
   if (!chosen) return
   await worded(
     chosen.at
@@ -349,22 +351,21 @@ export async function publishRelease(release) {
 export async function scheduleRelease(release) {
   const again = release.state !== 'ready'
   const timed = ['scheduled', 'cannot-publish'].includes(release.state)
-  const { routes } = timed ? { routes: [] } : await together(release)
-  const lost = lostRoutes(routes)
+  const { routes, asks } = await together(release)
+  const lost = timed ? [] : lostRoutes(routes)
   const chosen = await askTime(
     again ? WORDS.change : `${WORDS.schedule} ${release.name}?`,
     again && release.goLive ? inputsOf(release.goLive.at) : { date: '', time: '' },
     (picked, change) =>
-      html`${again ? nothing : html`<p>${releaseHolds(release)}</p>`}${lostContent(lost)}${timeInputs(picked, change)}`,
-    () => ({ label: again ? 'Save' : WORDS.schedule, timed: true }),
+      html`${again ? nothing : html`<p>${releaseHolds(release)}</p>`}${lostContent(lost)}${asks.content(change)}${timeInputs(picked, change)}`,
+    () => ({ label: again ? 'Save' : WORDS.schedule, timed: true, waits: asks.waits() }),
   )
   if (!chosen?.at) return
   await worded(
-    releasesApi.schedule(
-      release.key,
-      chosen.at,
-      lost.map((route) => route.accept),
-    ),
+    releasesApi.schedule(release.key, chosen.at, [
+      ...lost.map((route) => route.accept),
+      ...asks.accept(),
+    ]),
   )
 }
 

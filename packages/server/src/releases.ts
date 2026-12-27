@@ -261,6 +261,8 @@ export interface ReleasesOptions {
       closing?(tx: Db, change: { id: string; key: string }): Promise<void>
       scheduledFor?: Date
       goesAhead?: boolean
+      /** Story 920: who is told why it is refused; null where it is kept for more than one. */
+      told: Principal | null
     },
   ): Promise<Outcome>
   /** What follows a publish's commit, for each. */
@@ -1066,6 +1068,7 @@ export function createReleases(options: ReleasesOptions) {
       const accepted = acceptedOf(ready, [])
       const answers = await answersOf(members)
       const met = await options.publish(members, setter, {
+        told: null,
         release,
         accepted,
         rehearse: true,
@@ -1201,6 +1204,7 @@ export function createReleases(options: ReleasesOptions) {
       const holds = new Map(members.map((w) => [w.id, w.goLive?.holds ?? '']))
       const closing = await closingOf(release, ready, setter, true)
       const met = await options.publish(members, setter, {
+        told: null,
         release,
         accepted: acceptedOf(ready, []),
         rehearse: false,
@@ -1369,6 +1373,7 @@ export function createReleases(options: ReleasesOptions) {
   ): Promise<WorkspaceMergeOutcome | undefined> => {
     const members = ready.map((r) => r.workspace)
     const met = await options.publish(members, setter, {
+      told: reader,
       release,
       accepted,
       rehearse: true,
@@ -1755,6 +1760,7 @@ export function createReleases(options: ReleasesOptions) {
       const ready = await readied(members, [principal])
       const closing = await closingOf(release, ready, principal, false)
       const met = await options.publish(members, principal, {
+        told: principal,
         release,
         accepted: acceptedOf(ready, asks.accept ?? []),
         rehearse: asks.rehearse === true,

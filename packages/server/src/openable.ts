@@ -11,6 +11,7 @@ import {
 } from '@crombolo/data'
 import { reachOf } from './content-commands/reach.ts'
 import type { DefinitionProblem, DefinitionsRefused } from './definition-tree.ts'
+import { type TypeInUse, typeKept } from './file-merge-refused.ts'
 
 export type ItemKind = 'page' | 'media' | 'library' | 'member' | 'other'
 
@@ -123,4 +124,24 @@ export async function problemsTold(
     ...problem,
     message: problem.message.replace(inUse.named, () => ` (${told})`),
   }))
+}
+
+/**
+ * Why a type taken away is kept, naming the first few of what is made of it that this person may
+ * open; for `null`, where more than one may read it, only how many there are (story 920).
+ */
+export async function typeKeptTold(
+  db: Db,
+  person: Principal | null,
+  inUse: TypeInUse,
+  workspace?: number,
+): Promise<string> {
+  if (!person) return typeKept(inUse)
+  const theirs = await openable(db, person, inUse.items, workspace)
+  const hidden = inUse.items.length - theirs.length
+  const few = theirs.slice(0, 5).map((item) => `"${item.name}"`)
+  const more = theirs.length - few.length
+  if (hidden > 0)
+    return typeKept(inUse, namesJoined([...few, ...(more > 0 ? [`${more} more`] : [])], hidden))
+  return typeKept(inUse, `${few.join(', ')}${more > 0 ? ` and ${more} more` : ''}`)
 }

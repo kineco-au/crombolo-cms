@@ -277,7 +277,7 @@ const ITSELF: Record<string, { fetch: number; base: number; why: string }> = {
   'publishing-contract.js': {
     fetch: 1,
     base: 1,
-    why: "bundled into a site's own code, so it imports only workspace-contract.js",
+    why: "bundled into a site's own code, so it imports only what is pure",
   },
   'scheduled-prompt.js': {
     fetch: 3,

@@ -912,7 +912,7 @@ A site offering `workspace-marks` (story 666) also answers:
 | | |
 | --- | --- |
 | `GET <api>/environments/{id}/approvals/workspaces/{workspace}` | the waiting request with `groups` (each covering workflow's `items`, `mine` where the reader decides it), `uncovered` and `rejected` |
-| `POST <api>/environments/{id}/approvals/workspaces/{workspace}/mark` `{ item, mark, note?, workflow? }` | marks one item, by its key or name, `accepted`, `rejected` or `null` (taken away), at each stage of its workflow the reader decides; answers the request as above. `note` is the first comment of the rejection's thread (story 849) |
+| `POST <api>/environments/{id}/approvals/workspaces/{workspace}/mark` `{ item, mark, note?, workflow?, accept? }` | marks one item, by its key or name, `accepted`, `rejected` or `null` (taken away), at each stage of its workflow the reader decides; answers the request as above. `note` is the first comment of the rejection's thread (story 849). `accept` is that of something to accept, as it was shown: `409` where more goes with it now (story 920) |
 
 `choices`, which a site of 0.110.0 or before may send with a publish, a send or an import, is ignored
 (story 786). Such a site also offers `merge-choices`.

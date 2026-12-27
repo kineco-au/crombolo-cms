@@ -212,6 +212,8 @@ from `managementUrl`. The page's `<base>` is read there alone, by `base()`.
 - A refused call is thrown, an `Error` with `status` and `body`. Its words are the refusal's `detail`, `message`,
   `title` or `error`, the first it has, else the caller's `otherwise`. A screen that shows a refusal in place
   asks through `settled` or `answered`. A call that got no answer throws what `fetch` threw, with no `status`.
+- A refusal is thrown without *Accept "…" to go ahead*, which is for the command line. A reason the server keeps comes in an answer
+  that is no refusal: say it through `forScreen` (`screen-words.js`).
 - The tab's workspace is sent only by a caller made with `{ workspace: true }`; without it a call is Main's.
 - A write a workflow may cover goes through `coveredFetch`, given as `send`.
 

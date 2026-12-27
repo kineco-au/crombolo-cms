@@ -237,7 +237,7 @@ describe("the back office's half (story 785)", () => {
     )
   })
 
-  test('the module reaches the contract by its subpath, which imports only the pure workspace contract', async () => {
+  test('the module reaches the contract by its subpath, which imports only what is pure', async () => {
     const root = join(import.meta.dir, '..')
     const source = (...path: string[]) => readFileSync(join(root, ...path), 'utf8')
     const importsOf = (code: string) =>
@@ -247,7 +247,10 @@ describe("the back office's half (story 785)", () => {
     ])
     expect(
       importsOf(source('packages', 'backoffice-host', 'plugin', 'publishing-contract.js')),
-    ).toEqual(['./workspace-contract.js'])
+    ).toEqual(['./screen-words.js', './workspace-contract.js'])
+    expect(importsOf(source('packages', 'backoffice-host', 'plugin', 'screen-words.js'))).toEqual(
+      [],
+    )
     const built = await Bun.build({
       entrypoints: [join(root, 'packages', 'crombolo', 'src', 'publishing.ts')],
       target: 'browser',

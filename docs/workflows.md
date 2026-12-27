@@ -702,6 +702,9 @@ sender sends the workspace without accepting it; a conflict or a refusal still s
 - **Worked out again** at each approval and before the publish. An acceptance keeps the numbers it was given for
   (pages, media items, members and Library items). It stands while none has grown; once one has, it is asked again,
   showing what it was ("Was 12 pages"). Something new is asked too.
+- **Accepted as it was shown** (story `920`). A mark may carry the item's `accept`, as the request showed it. Where more goes with
+  it by then, the mark is not kept and the answer is `409` with the new count. The back office always sends it. Without it,
+  the mark accepts the item as it is at that moment.
 - **Rejected,** it works as an item rejected: the stage that rejected it can't approve, and the workspace goes back only by
   *Send back*. Saying why is optional, in [its thread](comments.md#a-rejections-thread-story-849). The rejection goes once a number has fallen. The same stage's acceptance replaces it.
 - **Sent back,** the sender sees each with who accepted or rejected it and when. *Undo change* on a rejected one undoes every
@@ -957,7 +960,7 @@ typed reason, always recorded, and the approvers passed over are told.
     667 shows them in its list, trees and pages.
   - Routes: `<backoffice>/crombolo/api/approvals/workspace/{request}` (GET, the request with
     `groups`, `uncovered`, `rejected`, `toAccept` and `stillToAccept`), `…/losing`, and `…/mark`
-    `{ item, mark, note?, workflow? }`, `…/approve` `{ note?, workflow?, accept? }` and
+    `{ item, mark, note?, workflow?, accept? }`, `…/approve` `{ note?, workflow?, accept? }` and
     `…/send-back` `{ note?, workflow? }`. Read by whoever decides or decided
     it, sent it, works in it, or an administrator.
 - **Who sees it** — whoever has *Site*, may read form entries, or has a request that involves them, and no group is given

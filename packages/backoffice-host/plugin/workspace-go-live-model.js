@@ -3,6 +3,8 @@
  * what is in its way, and what may be done about it. Pure.
  */
 
+import { forScreen } from './screen-words.js'
+
 export const GO_LIVE_WORDS = {
   legend: 'Go live',
   now: 'Now',
@@ -87,8 +89,10 @@ export function goLiveModel(goLive, changes = 0, timeZone = undefined) {
   const at = longMoment(goLive.at, timeZone)
   return {
     line: goLive.state === 'not-published' ? '' : `Goes live ${at}`,
-    warning: goLive.state === 'cannot-publish' ? `Can’t be published: ${goLive.reason}` : '',
-    failed: goLive.state === 'not-published' ? `Not published ${at}: ${goLive.reason}` : '',
+    warning:
+      goLive.state === 'cannot-publish' ? `Can’t be published: ${forScreen(goLive.reason)}` : '',
+    failed:
+      goLive.state === 'not-published' ? `Not published ${at}: ${forScreen(goLive.reason)}` : '',
     by: goLive.by,
     changes: counted(changes),
   }
@@ -136,10 +140,10 @@ const WEEK_MS = 6 * 86_400_000
 /** What follows its name where its scheduler is told of it, in the Inbox. */
 export function toldWords({ kind, goLiveAt, reason, at }, timeZone) {
   if (kind === 'not-published')
-    return `was not published at ${clock(goLiveAt, timeZone)}: ${reason}`
+    return `was not published at ${clock(goLiveAt, timeZone)}: ${forScreen(reason)}`
   const soon = new Date(goLiveAt).getTime() - new Date(at).getTime() < WEEK_MS
   const day = soon
     ? `${parts(goLiveAt, timeZone, { weekday: 'long' })} ${clock(goLiveAt, timeZone)}`
     : longMoment(goLiveAt, timeZone)
-  return `can’t be published ${day}: ${reason}`
+  return `can’t be published ${day}: ${forScreen(reason)}`
 }

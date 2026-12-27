@@ -6,6 +6,7 @@ import { css, html, LitElement, nothing, render } from '@umbraco-cms/backoffice/
 import { actionElement } from './dialog-actions.js'
 import { pageDialog } from './dialog-styles.js'
 import { personOf } from './person.js'
+import { leftToAccept } from './releases-model.js'
 import { lostContent } from './route-changes.js'
 import { lostRoutes } from './routes-model.js'
 import { publishLine } from './workspace-bar-model.js'
@@ -19,6 +20,8 @@ import {
   GO_LIVE_WORDS as WORDS,
   zoneWords,
 } from './workspace-go-live-model.js'
+import { LOSS_WORDS, lossRows } from './workspace-losses-model.js'
+import './workspace-losing-pages.js'
 import { readMarks } from './workspace-marks.js'
 import { refusalOf } from './workspace-request-model.js'
 import { workspacesChanged } from './workspaces-state.js'
@@ -44,7 +47,8 @@ export const timeInputs = (picked, change) => html`<div class="when">
 
 /**
  * A dialog that asks for a time: `body(picked, change)` draws it, and `action(picked)` says its
- * button's words and whether it takes a time. Answers what was picked, or undefined.
+ * button's words, whether it takes a time and whether it `waits`. Answers what was picked, or
+ * undefined.
  */
 export function askTime(title, picked, body, action) {
   return new Promise((resolve) => {
@@ -62,9 +66,9 @@ export function askTime(title, picked, body, action) {
     })
     const draw = (more) => {
       Object.assign(picked, { says: '' }, more)
-      const { label, timed } = action(picked)
+      const { label, timed, waits = false } = action(picked)
       go.setAttribute('label', label)
-      go.toggleAttribute('disabled', timed && !pickedTime(picked))
+      go.toggleAttribute('disabled', waits || (timed && !pickedTime(picked)))
       render(
         html`${body(picked, draw)}${picked.says ? html`<p role="alert">${picked.says}</p>` : nothing}`,
         content,
@@ -76,18 +80,71 @@ export function askTime(title, picked, body, action) {
   })
 }
 
+/** Story 920: what a plan still asks to be accepted, each to tick; the addresses that go aside. */
+export function toTick(plans, routes = []) {
+  const gone = new Set(lostRoutes(routes).map((route) => route.accept))
+  const losses = leftToAccept(plans).filter((loss) => !gone.has(loss.id))
+  const ticked = new Set()
+  return {
+    waits: () => ticked.size < losses.length,
+    accept: () => [...ticked],
+    content: (change) =>
+      losses.length === 0
+        ? nothing
+        : html`<fieldset class="to-accept">
+            <legend>${LOSS_WORDS.toAccept}</legend>
+            ${lossRows(losses).map(
+              (row, at) => html`<label>
+                  <input
+                    type="checkbox"
+                    .checked=${ticked.has(row.accept)}
+                    @change=${(event) => {
+                      if (event.currentTarget.checked) ticked.add(row.accept)
+                      else ticked.delete(row.accept)
+                      change({})
+                    }}
+                  />
+                  <strong>${row.title}</strong>
+                </label>
+                <crombolo-losing-pages .loss=${row} .read=${workspacesApi.losing(losses[at].workspace)}></crombolo-losing-pages>`,
+            )}
+          </fieldset>`,
+  }
+}
+
+/** A workspace's plan, what it asks to be accepted knowing whose it is. */
+export const planOf = async (key) => {
+  const plan = await workspacesApi.plan(key).catch(() => ({}))
+  return {
+    ...plan,
+    ...(plan.toAccept
+      ? { toAccept: plan.toAccept.map((loss) => ({ ...loss, workspace: key })) }
+      : {}),
+  }
+}
+
 /**
  * "Publish <workspace>?": what it does, and whether it goes live now or at a time. Answers
- * `{ at, accept }`, `accept` being the addresses that go; undefined where they did not go on.
- * `holds` is said before what it does, for a release (story 790).
+ * `{ at, accept }`, `accept` being the addresses that go and what was ticked; undefined where they
+ * did not go on. `holds` is said before what it does, for a release (story 790); `asks`, from
+ * `toTick`, is what must be ticked first.
  */
-export async function askPublish(name, plan, files = [], routes = [], holds = '') {
+export async function askPublish(
+  name,
+  plan,
+  files = [],
+  routes = [],
+  { holds = '', asks = toTick([]) } = {},
+) {
   const lost = lostRoutes(routes)
   const line = [holds, publishLine(plan, files)].filter(Boolean).join(' · ')
   const chosen = await askTime(
     `Publish ${name}?`,
     { when: 'now', date: '', time: '' },
-    (picked, change) => html`${line ? html`<p>${line}</p>` : nothing}${lostContent(lost)}
+    (
+      picked,
+      change,
+    ) => html`${line ? html`<p>${line}</p>` : nothing}${lostContent(lost)}${asks.content(change)}
       <fieldset>
         <legend>${WORDS.legend}</legend>
         <label>
@@ -102,20 +159,30 @@ export async function askPublish(name, plan, files = [], routes = [], holds = ''
       </fieldset>`,
     (picked) =>
       picked.when === 'time'
-        ? { label: WORDS.schedule, timed: true }
-        : { label: WORDS.publish, timed: false },
+        ? { label: WORDS.schedule, timed: true, waits: asks.waits() }
+        : { label: WORDS.publish, timed: false, waits: asks.waits() },
   )
-  return chosen && { ...chosen, accept: lost.map((route) => route.accept) }
+  return chosen && { ...chosen, accept: [...lost.map((route) => route.accept), ...asks.accept()] }
+}
+
+/** What to tick to publish one; nothing for an approved one, whose approval is what accepts it. */
+const asksOf = async (workspace, routes, plan) => {
+  const { approvedAt } =
+    'approvedAt' in workspace ? workspace : await workspacesApi.view(workspace.key)
+  return toTick(approvedAt ? [] : [plan ?? (await planOf(workspace.key))], routes)
 }
 
 /** Gives it another time; answers whether it was given one. */
 export async function changeTime(workspace) {
-  const chosen = await askTime(WORDS.change, inputsOf(workspace.goLive.at), timeInputs, () => ({
-    label: WORDS.save,
-    timed: true,
-  }))
+  const asks = await asksOf(workspace)
+  const chosen = await askTime(
+    WORDS.change,
+    inputsOf(workspace.goLive.at),
+    (picked, change) => html`${asks.content(change)}${timeInputs(picked, change)}`,
+    () => ({ label: WORDS.save, timed: true, waits: asks.waits() }),
+  )
   if (!chosen?.at) return false
-  await workspacesApi.schedule(workspace.key, chosen.at).catch((error) => {
+  await workspacesApi.schedule(workspace.key, chosen.at, asks.accept()).catch((error) => {
     throw inWords(error)
   })
   changed()
@@ -136,9 +203,10 @@ export async function unschedule(workspace) {
 export async function publishReady(workspace) {
   const [diff, plan] = await Promise.all([
     workspacesApi.diff(workspace.key).catch(() => ({})),
-    workspacesApi.plan(workspace.key).catch(() => ({})),
+    planOf(workspace.key),
   ])
-  const chosen = await askPublish(workspace.name, plan, diff.files, diff.routes)
+  const asks = await asksOf(workspace, diff.routes, plan)
+  const chosen = await askPublish(workspace.name, plan, diff.files, diff.routes, { asks })
   if (!chosen) return false
   try {
     if (chosen.at) await workspacesApi.schedule(workspace.key, chosen.at, chosen.accept)

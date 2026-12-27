@@ -49,10 +49,12 @@ import {
   unscheduleDrafts,
 } from './change-undo.ts'
 import { isWorkflowKey } from './definition-tree.ts'
+import { TypeInUseRefused } from './file-merge-refused.ts'
 import { type LanguageGone, languageRefusals } from './language-refusals.ts'
 import { logger } from './logging.ts'
 import type { MediaFileStore } from './media-files.ts'
 import { openPageSaid } from './members-remote.ts'
+import { typeKeptTold } from './openable.ts'
 import type { PersonalDetailsGuard } from './personal-details.ts'
 import { type Gate, read, routeTable, write } from './route-table.ts'
 import { filesInTheWay } from './scheduled-in-main.ts'
@@ -618,6 +620,8 @@ export function createChangesApi(
         return refused(error.message, 403, { refusals: error.refusals })
       if (error instanceof RevertRefused)
         return refused(error.message, 409, { findings: error.findings })
+      if (error instanceof TypeInUseRefused)
+        return refused(await typeKeptTold(db, principal, error.inUse), 409)
       if (error instanceof FileMergeRefused || error instanceof LanguageNotAccepted)
         return refused(error.message, 409)
       throw error

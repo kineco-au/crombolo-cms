@@ -4,12 +4,13 @@
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { WorkspaceFileRepository, WorkspaceRepository } from '@crombolo/data'
-import { callerAt, forScreen } from '../packages/backoffice-host/plugin/api.js'
+import { callerAt } from '../packages/backoffice-host/plugin/api.js'
 import {
   comingAbout,
   leftToAccept,
   releaseLines,
 } from '../packages/backoffice-host/plugin/releases-model.js'
+import { forScreen } from '../packages/backoffice-host/plugin/screen-words.js'
 import { workspacesApi } from '../packages/backoffice-host/plugin/workspace-client.js'
 import {
   goLiveModel,
@@ -75,7 +76,7 @@ describe(`a type still in use (${dialectUnderTest}, story 920)`, () => {
         'Crombolo.Section.Pages',
         'Umb.Section.Media',
         'Umb.Section.Library',
-        'Umb.Section.Settings',
+        'Crombolo.Section.Code',
       ],
     })
     const said = async (as: Harness, method: string, path: string, body?: unknown) =>
@@ -306,7 +307,7 @@ describe(`on the server (${dialectUnderTest}, story 920)`, () => {
     const publish = (accept: string[]) =>
       releaseCall(s, s.people.editor, 'POST', `${release.key}/publish`, { accept })
     expect((await publish([])).status).toBe(409)
-    await s.ok(await publish(leftToAccept([plan]).map((loss) => loss.accept)))
+    await s.ok(await publish(leftToAccept([plan]).map((loss: { accept: string }) => loss.accept)))
   })
 })
 

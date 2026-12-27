@@ -3,8 +3,9 @@
  * calls, each one request to `<plugin>/api/publishing/{action}`, and the two events the back
  * office answers them with. A site's code bundles this as a copy, so what is sent and said here
  * is a contract between releases (docs/backoffice-hosting.md, "Publishing"). It imports nothing
- * but `workspace-contract.js`.
+ * but `workspace-contract.js` and `screen-words.js`.
  */
+import { forScreen, publishingForScreen } from './screen-words.js'
 import { currentWorkspace } from './workspace-contract.js'
 
 /**
@@ -77,10 +78,12 @@ async function ask(action, page, body) {
   const said = await response.json().catch(() => undefined)
   if (!said) throw new Error(PUBLISHING_WORDS.noAnswer)
   const answer = response.ok
-    ? said
+    ? publishingForScreen(said)
     : {
         outcome: 'refused',
-        reasons: [String(said.message ?? said.detail ?? said.title ?? '')].filter(Boolean),
+        reasons: [forScreen(String(said.message ?? said.detail ?? said.title ?? ''))].filter(
+          Boolean,
+        ),
         keptIn: null,
       }
   if ((answer.outcome !== 'refused' || answer.keptIn) && !answer.dryRun)
