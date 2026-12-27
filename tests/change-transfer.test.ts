@@ -1363,6 +1363,49 @@ describe(`changes staged one by one into one workspace (${dialectUnderTest}, sto
     await target.merge(workspace, ['page-deleted'])
     expect((await target.read(OFFERS)).isTrashed).toBe(true)
   }, 60_000)
+
+  test('story 931: a deletion names the item at the top alone, and undone there after the bin is emptied, all below it is back', async () => {
+    const [below, deep] = [crypto.randomUUID(), crypto.randomUUID()]
+    const deletes = async (s: Awaited<ReturnType<typeof site>>, w: string) => {
+      const deleted = await s.send('DELETE', `${V1}/document/${OFFERS}`, undefined, {
+        'crombolo-workspace': w,
+      })
+      expect(deleted.status).toBe(200)
+    }
+    const branch = async (s: Awaited<ReturnType<typeof site>>) => {
+      await s.page('Offers', { title: 'Offers', intro: '' }, { key: OFFERS })
+      await s.page('Below', { title: 'Below', intro: '' }, { key: below, parent: OFFERS })
+      await s.page('Deep', { title: 'Deep', intro: '' }, { key: deep, parent: below })
+    }
+    const source = await site()
+    await branch(source)
+    const w = await source.opened('Deleted')
+    await deletes(source, w.key)
+    await source.merge(w.key, ['page-deleted'])
+    const made = (await source.changes())[0] as { id: string; key: string }
+    const bundle = await source.take(`changes/${made.id}/bundle`)
+    await source.close()
+    const sent = untar(bundle.bytes as Uint8Array<ArrayBuffer>).get('change.json')
+    expect(JSON.parse(new TextDecoder().decode(sent)).pages).toMatchObject([
+      { key: OFFERS, action: 'delete' },
+    ])
+    expect(new TextDecoder().decode(sent)).not.toContain(below)
+
+    const target = await site()
+    await branch(target)
+    const applied = await target.put(bundle, '?accept=page-deleted')
+    expect(applied.status, await applied.clone().text()).toBe(200)
+    const [change] = await target.changes()
+    expect((await target.send('DELETE', `${V1}/recycle-bin/document`)).status).toBe(200)
+    expect((await target.send('GET', `${V1}/document/${deep}`)).status).toBe(404)
+    const undone = await target.send(
+      'POST',
+      `${BACKOFFICE}/crombolo/api/changes/${change?.id}/revert`,
+      {},
+    )
+    expect(undone.status, await undone.clone().text()).toBe(200)
+    for (const key of [OFFERS, below, deep]) expect((await target.read(key)).isTrashed).toBe(false)
+  }, 60_000)
 })
 
 describe('story 434: workspaces that make the same page, and a type staged elsewhere', () => {
