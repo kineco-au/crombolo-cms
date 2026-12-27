@@ -818,6 +818,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `928` | A field moved to another type, keeping its key, is moved (0.116.0) | must | S | done | 922 |
 | `924` | A saved file's text is never thrown away (0.116.0) | must | S | done | — |
 | `926` | Drafts in Main and workspaces, every combination tried (0.116.0) | must | M | done | — |
+| `927` | A publish goes by Main's version, never the workspace's (0.116.0) | must | S | done | — |
 
 
 ### Epic T — Types and templates
