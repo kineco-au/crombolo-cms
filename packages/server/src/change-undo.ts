@@ -17,6 +17,7 @@ import {
   currentSchemaState,
   type Db,
   DocumentRepository,
+  hasNewerDraft,
   InvalidParentError,
   LANGUAGE_ADDED_PREFIX,
   LanguageRepository,
@@ -28,6 +29,7 @@ import {
   type PageAccess,
   type PagePlace,
   PLACE_PREFIX,
+  type RemovedItem,
   SCHEDULE_PREFIX,
   type ServedLanguage,
   sameIso,
@@ -79,7 +81,9 @@ interface UndoPage {
   /** Made by the change, and left as a draft for someone who may not delete it (story 840). */
   staysDraft: boolean
   /** Deleted for good, and made again as the change kept it. */
-  remake?: DocumentAggregate
+  remake?: RemovedItem
+  /** Deleted by a release that kept its newer draft alone, not what was live: a draft again (story 926). */
+  onlyDraft: boolean
   /** What each language served before the change, and serves now. */
   before: ServedLanguage[]
   now: ServedLanguage[]
@@ -209,7 +213,7 @@ export async function readUndo(db: Db, change: Change, principal: Principal): Pr
     const repo = documents.ofKind(kind)
     const node = await nodes.byKey(key)
     const doc = node ? await repo.byKey(key) : undefined
-    const was = parsed<DocumentAggregate>(kept.get(key)?.before ?? null) ?? undefined
+    const was = parsed<RemovedItem>(kept.get(key)?.before ?? null) ?? undefined
     const placeItem = places.get(key)
     const place = parsed<PagePlace>(placeItem?.before ?? null)
     const placed = parsed<PagePlace>(placeItem?.after ?? null)
@@ -240,6 +244,8 @@ export async function readUndo(db: Db, change: Change, principal: Principal): Pr
       staysDraft: false,
       // One kept as it was in the bin, before 0.113.0, does not say where it stood.
       ...(row.action === 'recycle' && !node && was && !was.isTrashed ? { remake: was } : {}),
+      onlyDraft:
+        row.action === 'recycle' && !node && was !== undefined && !was.live && hasNewerDraft(was),
       before:
         row.action === 'create'
           ? []
@@ -305,13 +311,14 @@ export function undoItems(undo: ChangeUndo): UndoItem[] {
           kind,
           key,
           name,
-          becomes: page.staysDraft
-            ? 'unpublished'
-            : goes
-              ? kind === 'blueprint'
-                ? 'removed'
-                : 'bin'
-              : 'back',
+          becomes:
+            page.staysDraft || page.onlyDraft
+              ? 'unpublished'
+              : goes
+                ? kind === 'blueprint'
+                  ? 'removed'
+                  : 'bin'
+                : 'back',
         },
       ]
     }),
@@ -740,10 +747,12 @@ export function placesBack(tx: Db, undo: ChangeUndo) {
         }
         if (page.row.action !== 'recycle' || !page.backTo) continue
         if (page.remake) {
-          await repo.make(saveOf(page.remake))
-          const live = liveOf(page.before)
+          const live = page.onlyDraft ? [] : liveOf(page.before)
+          const newer = live.length > 0 ? page.remake.live : undefined
+          await repo.make(saveOf(newer ?? page.remake))
           if (live.length > 0)
             await repo.publish(page.key, culturesOf(live), { beneathUnpublished: true })
+          if (newer) await repo.update(saveOf(page.remake), { answer: false })
           await runs.record({
             runId,
             nodeKey: page.key,
@@ -823,7 +832,9 @@ export async function languagesEmptied(
 
 /** The pages it leaves as drafts. */
 export const draftsLeft = (undo: ChangeUndo): Array<{ key: string; name: string }> =>
-  undo.pages.flatMap(({ staysDraft, key, name }) => (staysDraft ? [{ key, name }] : []))
+  undo.pages.flatMap(({ staysDraft, onlyDraft, key, name }) =>
+    staysDraft || onlyDraft ? [{ key, name }] : [],
+  )
 
 /** Whether what the change wrote to a page is not what stood before it. */
 const isChanged = (page: UndoPage): boolean =>
@@ -837,7 +848,8 @@ const goesAway = (page: UndoPage): boolean => page.row.action === 'create' || pa
  */
 async function losesDraft(documents: DocumentRepository, page: UndoPage): Promise<boolean> {
   const draft = page.row.beforeEventId
-  if (goesAway(page) || page.remake || draft === null || !isChanged(page)) return false
+  if (page.remake) return page.remake.live !== undefined && liveOf(page.before).length > 0
+  if (goesAway(page) || draft === null || !isChanged(page)) return false
   if (liveOf(page.before).length === 0) return false
   const [whole, ...parts] = versionsBefore(page)
   if (!whole || whole.eventId === draft) return false
@@ -959,9 +971,9 @@ export async function undoInWorkspace(
 /** One page as it was, in the workspace: live, a draft on top of that is not held. */
 async function pageBack(own: DocumentRepository, page: UndoPage): Promise<void> {
   const { key, backTo, remake } = page
-  const live = liveOf(page.before)
+  const live = page.onlyDraft ? [] : liveOf(page.before)
   if (remake) {
-    await own.make(saveOf(remake))
+    await own.make(saveOf((live.length > 0 ? remake.live : undefined) ?? remake))
     const down = page.before.flatMap((s) => (s.eventId === null && s.culture ? [s.culture] : []))
     if (live.length === 0) await own.arrivesDown(key)
     else if (down.length > 0) await own.arrivesDown(key, down)

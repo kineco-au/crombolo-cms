@@ -651,6 +651,68 @@ describe(`a workspace linked to its copy on another site (${dialectUnderTest}, s
     expect(await counts(here, mine)).toEqual(EVEN)
   }, 120_000)
 
+  test('a draft in Main stays a draft at both ends; linked it is not sent, exported it goes as its publish here would take it (story 926)', async () => {
+    const here = await site('dev.example')
+    const there = await beside(() => site('staging.example'))
+    for (const linked of [true, false]) {
+      const page = crypto.randomUUID()
+      for (const s of [here, there])
+        await s.make(page, linked ? 'Linked' : 'Exported', { title: 'Began', intro: 'Began' })
+      const drafted = async (s: Site, intro: string) => {
+        const doc = await s.read(undefined, page)
+        const values = doc?.values.map((v) => (v.alias === 'intro' ? { ...v, value: intro } : v))
+        await s.ok(await s.send('PUT', `${V1}/document/${page}`, { ...doc, values }))
+      }
+      const standing = async (s: Site) => {
+        const docs = new DocumentRepository(s.db, { nodeState: s.h.server.schema.nodeState })
+        const live = (await docs.byKeyLive(page))?.values
+        return ['title', 'intro'].map((alias) => live?.find((v) => v.alias === alias)?.value)
+      }
+      const both = async (s: Site) => [
+        await standing(s),
+        [await s.field('title', undefined, page), await s.field('intro', undefined, page)],
+      ]
+      await drafted(here, 'Drafted here')
+      if (linked) await drafted(there, 'Drafted there')
+      const mine = await here.openWorkspace('Spring')
+      await here.edit({ title: 'There' }, mine, page)
+      const was = [await both(here), await both(there)]
+      let theirs: string
+      if (linked) {
+        const pushed = await exchange(here, mine, there)
+        expect(pushed.conflicts).toEqual([])
+        theirs = pushed.workspace as string
+      } else {
+        const taken = await here.ok(await here.remote(`workspaces/${mine}/change`))
+        const answered = await there.remote('changes?stage=true', {
+          method: 'PUT',
+          body: new Uint8Array(await taken.arrayBuffer()) as Uint8Array<ArrayBuffer>,
+          headers: {
+            'crombolo-sha256': taken.headers.get('crombolo-sha256') as string,
+            'content-type': 'application/gzip',
+          },
+        })
+        theirs = ((await (await there.ok(answered)).json()) as Answer).workspace as string
+      }
+      expect([await both(here), await both(there)]).toEqual(was)
+      expect(await there.field('title', theirs, page)).toBe('There')
+      if (!linked) {
+        expect(await there.field('intro', theirs, page)).toBe('Drafted here')
+        continue
+      }
+      const publish = (accept: string[]) =>
+        there.send('POST', `${WORKSPACES}/${theirs}/publish`, { accept })
+      const refused = await publish([])
+      expect(refused.status).toBe(409)
+      expect(await refused.text()).toContain('were not published')
+      expect(await both(there)).toEqual(was[1] as never)
+      await there.ok(await publish(['publishes-shared-draft']))
+      const now = ['There', 'Drafted there']
+      expect(await both(there)).toEqual([now, now])
+      expect(await both(here)).toEqual(was[0] as never)
+    }
+  }, 120_000)
+
   test('pages made, moved, deleted and undone travel, and a page one end deleted and the other changed is asked', async () => {
     const { here, there, mine, theirs } = await linkedPair()
     const [about, team] = [crypto.randomUUID(), crypto.randomUUID()]

@@ -230,8 +230,9 @@ describe(`a field that starts or stops varying around a draft (${dialectUnderTes
     await s.vary(true)
     await s.goes(home, here, true)
     const now = { [`title@${EN}`]: 'There', footer: 'Drafted' }
-    expect(await s.live(home)).toEqual(now)
-    expect(await s.draft(home)).toEqual(now)
+    expect(await s.live(home)).toMatchObject(now)
+    expect(await s.draft(home)).toMatchObject(now)
+    expect(Object.keys(await s.languages(home))).toEqual([EN])
   })
 
   test('stopped with a draft in the default language: asked about, then live', async () => {

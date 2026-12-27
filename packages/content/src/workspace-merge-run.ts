@@ -27,6 +27,7 @@ import {
   type Named,
   type NameTaken,
   nameTakenWords,
+  newerDrafts,
   type PageAccess,
   PagesInHand,
   PublicAccessRepository,
@@ -496,6 +497,7 @@ async function planFor(
     planWorkspaceMerge(pages, pending, where, {
       ...(workspace.asPublished ? { asPublished: true } : {}),
       goesWith: new Map([...below].map(([id, items]) => [id, items.length])),
+      draftsLost: await draftsLost(db, pending, below),
     }),
     settled,
     where,
@@ -507,6 +509,22 @@ async function planFor(
   const linked = await linkedConflicts(shared, db, workspace, plan)
   if (linked.length > 0) plan.linked = linked
   return plan
+}
+
+/** Story 926: the newer drafts that go for good with each item deleted, as one mark of them all. */
+async function draftsLost(
+  db: Db,
+  pending: readonly WorkspacePending[],
+  below: ReadonlyMap<number, readonly number[]>,
+): Promise<Map<number, string>> {
+  const out = new Map<number, string>()
+  for (const { kind, nodeId } of pending) {
+    if (kind !== 'delete') continue
+    const drafts = await newerDrafts(db, [nodeId, ...(below.get(nodeId) ?? [])])
+    if (drafts.length > 0)
+      out.set(nodeId, new Bun.CryptoHasher('sha1').update(drafts.join()).digest('hex').slice(0, 12))
+  }
+  return out
 }
 
 /** Story 789: the move that takes a page out of the bin, to the parent it was beneath. */
@@ -1686,7 +1704,7 @@ async function apply(
     // A delete takes the page's history with it: its change keeps the page as it stood (story 383).
     // Story 411: so does one moved to the bin, which the bin may empty before the change is taken.
     if (pending.kind === 'delete' || pending.kind === 'trash') {
-      const doc = await shared.byKey(key)
+      const doc = await shared.asRemoved(key)
       if (doc)
         out.removed.push({
           path: `${REMOVED_PAGE_PREFIX}${key}`,

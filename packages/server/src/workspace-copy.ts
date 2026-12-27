@@ -5,12 +5,20 @@
  */
 import { posix } from 'node:path'
 import type { ChangeKind } from '@crombolo/api-management/domain'
-import { normaliseUuid, ObjectTypes } from '@crombolo/core'
+import {
+  type DocumentAggregate,
+  type DocumentValue,
+  normaliseUuid,
+  ObjectTypes,
+  sameValue,
+  threeWay,
+} from '@crombolo/core'
 import {
   type Db,
   type DocumentRepository,
   hasSide,
   keptText,
+  type MergeField,
   NodeRepository,
   namingTexts,
   textIfKept,
@@ -104,6 +112,38 @@ const seenIn = <T extends { workspaceId?: number | null }>(
   (node.workspaceId === null || node.workspaceId === undefined || node.workspaceId === workspace)
     ? node
     : undefined
+
+/** Whether a field is Main's: changed there since the workspace began, and not by the workspace. */
+const isMains = (f: MergeField) => sameValue(f.mine, f.base) && !sameValue(f.theirs, f.mine)
+
+const fieldOf = (v: DocumentValue) =>
+  `${v.alias}|${v.culture ?? ''}|${v.segment ?? ''}${v.environment ? `|${v.environment}` : ''}`
+
+/**
+ * Story 926: a page of Main's as a workspace changed it, over Main's as it is now: what only Main
+ * has changed since is Main's, so a copy does not put it back. Pure.
+ */
+function withMains(
+  found: Pick<DocumentAggregate, 'values' | 'variants'>,
+  fields: readonly MergeField[],
+) {
+  const mains = new Map(fields.filter(isMains).map((f) => [f.field, f]))
+  const nameOf = (culture: string | null) =>
+    mains.get(culture === null ? '@name' : `@name:${culture}`)?.theirs
+  return {
+    values: [
+      ...found.values.filter((v) => !mains.has(fieldOf(v))),
+      ...[...mains.values()].flatMap(({ value, theirs }) =>
+        value && theirs !== null && theirs !== undefined ? [{ ...value, value: theirs }] : [],
+      ),
+    ] as DocumentValue[],
+    variants: found.variants.map((v) => ({
+      culture: v.culture,
+      segment: v.segment,
+      name: String(nameOf(v.culture) || v.name),
+    })),
+  }
+}
 
 export function createWorkspaceCopy(
   db: Db,
@@ -272,17 +312,23 @@ export function createWorkspaceCopy(
         await theirs.dropSchedule(to.id, there.id)
       }
       if (found) {
+        const fields =
+          there && there.workspaceId !== to.id && node.workspaceId !== from.id
+            ? ((await source.workspaceMergePages([node.id]))[0]?.fields ?? [])
+            : []
         const input = {
           key: page.page,
           contentTypeKey: found.contentTypeKey,
           parentKey: found.parentKey,
-          values: found.values,
-          variants: found.variants.map((v) => ({
-            culture: v.culture,
-            segment: v.segment,
-            name: v.name,
-          })),
+          ...withMains(found, fields),
         }
+        const lacks = await repo.unknownProperties(
+          { typeKey: found.contentTypeKey },
+          input.values.map((v) => v.alias),
+        )
+        // One of Main's own that the type here has not: only what was changed there has to fit.
+        const mains = new Set(fields.flatMap((f) => (isMains(f) && f.value ? [f.value.alias] : [])))
+        input.values = input.values.filter((v) => !(lacks.has(v.alias) && mains.has(v.alias)))
         if (there) await repo.update(input, { answer: false })
         else await repo.make(input)
         // Story 793: taken down, brought back or arrived not live there as it is here.
@@ -302,6 +348,12 @@ export function createWorkspaceCopy(
             await repo.bringBack(page.page, whole ? null : back, { beneathUnpublished: true })
         }
         if (access !== undefined) await repo.setWorkspaceAccess(page.page, access)
+        await repo.compareWith(
+          page.page,
+          fields.filter(
+            (f) => f.field !== '@access' && threeWay(f.theirs, f.mine, { value: f.base }) === 'ask',
+          ),
+        )
       }
       for (const p of pending)
         if (p.kind === 'move')

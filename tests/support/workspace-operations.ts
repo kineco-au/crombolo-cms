@@ -72,7 +72,6 @@ const IN_MAIN: Record<InMain, string> = {
 }
 /** The kinds that are published, so have a draft of their own. */
 const PUBLISHED_KINDS = ['document', 'element'] as const
-type PublishedKind = (typeof PUBLISHED_KINDS)[number]
 
 export type ContentKind = 'document' | 'media' | 'element' | 'document-blueprint'
 

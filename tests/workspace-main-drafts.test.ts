@@ -315,15 +315,17 @@ for (const kind of ['document', 'element'] as const) {
       expect(await read(kind, key)).toEqual(draft)
     })
 
-    test('undoing one deleted straight in Main brings back what was live, and the draft', async () => {
-      const key = await live(kind, BEGAN)
-      const draft = { ...BEGAN, intro: 'Drafted' }
-      await save(kind, key, draft)
-      await s.ok('DELETE', `/${kind}/${key}`)
-      await s.ok('POST', `${CHANGES}/${await lastChange()}/revert`, {})
-      expect(await served(kind, key)).toEqual(BEGAN)
-      expect(await read(kind, key)).toEqual(draft)
-    })
+    // A Library item deleted straight in Main is not in the list of changes to undo.
+    if (kind === 'document')
+      test('undoing one deleted straight in Main brings back what was live, and the draft', async () => {
+        const key = await live(kind, BEGAN)
+        const draft = { ...BEGAN, intro: 'Drafted' }
+        await save(kind, key, draft)
+        await s.ok('DELETE', `/${kind}/${key}`)
+        await s.ok('POST', `${CHANGES}/${await lastChange()}/revert`, {})
+        expect(await served(kind, key)).toEqual(BEGAN)
+        expect(await read(kind, key)).toEqual(draft)
+      })
 
     test('undone in a workspace, one deleted is live there as it was, its draft said not to be back', async () => {
       const key = await live(kind, BEGAN)

@@ -1711,7 +1711,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         if (covered) return covered
       }
       // Story 411: one deleted from outside the bin, as it stood, for its change to carry.
-      const was = node.trashed ? undefined : await repo.byKey(key)
+      const was = node.trashed ? undefined : await repo.asRemoved(key)
       const removed = await heldByAccess(actor, () =>
         commit(
           actor,

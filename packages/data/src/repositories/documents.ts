@@ -443,6 +443,31 @@ export interface MergeField {
   property?: MergeProperty
 }
 
+/** A page as it stood when it was deleted: `live` is what visitors had, where its draft was newer. */
+export type RemovedItem = DocumentAggregate & { live?: DocumentAggregate }
+
+/** Whether what is live is older than the draft, in any language. */
+export const hasNewerDraft = (doc: Pick<DocumentAggregate, 'variants'>): boolean =>
+  doc.variants.some((v) => v.state === 'PublishedPendingChanges')
+
+/** Story 926: the drafts in Main newer than what is live, among these, each as `node.version`. */
+export async function newerDrafts(db: Db, nodeIds: readonly number[]): Promise<string[]> {
+  const yes = db.dialect.boolValue(true) as boolean
+  const out: string[] = []
+  for (const some of inChunks(nodeIds))
+    for (const row of await db.q
+      .selectFrom('document as d')
+      .innerJoin('content_version as v', 'v.node_id', 'd.node_id')
+      .select(['d.node_id', 'v.id'])
+      .where('d.node_id', 'in', some)
+      .where('d.published', '=', yes)
+      .where('d.edited', '=', yes)
+      .where('v.current', '=', yes)
+      .execute())
+      out.push(`${row.node_id}.${row.id}`)
+  return out.sort()
+}
+
 export interface MergeProperty {
   id: number
   name: string
@@ -2486,6 +2511,34 @@ export class DocumentRepository {
       .where('node_id', '=', node.id)
       .execute()
     return true
+  }
+
+  /**
+   * Story 926: what fields of a page this workspace has are compared with at the publish, in place
+   * of the version it began from: for one copied here from a workspace that began before.
+   */
+  async compareWith(key: string, fields: readonly MergeField[]): Promise<void> {
+    const node = await this.#nodes.byKey(key)
+    if (this.#workspace === undefined || !node || fields.length === 0) return
+    const types = new Map(
+      (await this.#propertyTypes((await this.#contentTypeNodeId(node.id)) as number)).map((p) => [
+        p.alias,
+        p.id,
+      ]),
+    )
+    const kept: KeptBases = Object.fromEntries(
+      fields.map(({ field, base, value }) => [
+        field,
+        { base: base ?? null, property: value && types.get(value.alias) },
+      ]),
+    )
+    this.#written(node.id, 'workspace-row')
+    await this.#db.q
+      .updateTable('workspace_document')
+      .set({ kept_bases: JSON.stringify(kept) })
+      .where('workspace_id', '=', this.#workspace)
+      .where('node_id', '=', node.id)
+      .execute()
   }
 
   /** Main's latest event for a page, which a pending change is checked against (story 380). */
@@ -7440,6 +7493,17 @@ export class DocumentRepository {
     return undefined
   }
 
+  /** Which of these a type has no property for. */
+  async unknownProperties(
+    of: { key: string } | { typeKey: string },
+    aliases: Iterable<string>,
+  ): Promise<Set<string>> {
+    const typeNodeId = await this.#typeNodeIdOf(of)
+    if (!typeNodeId) return new Set()
+    const known = new Set((await this.#propertyTypes(typeNodeId)).map((p) => p.alias))
+    return new Set([...aliases].filter((alias) => !known.has(alias)))
+  }
+
   /** The refusal for an alias a type lacks: in a workspace, saying so where Main's version has it. */
   async #unknownProperty(contentTypeNodeId: number, alias: string): Promise<UnknownPropertyError> {
     if (
@@ -8598,6 +8662,14 @@ export class DocumentRepository {
         ...draft.values.filter((v) => v.culture && !cultures.has(v.culture.toLowerCase())),
       ],
     }
+  }
+
+  /** Story 926: a page as a change keeps it once it is gone: its draft, and what was live where that differs. */
+  async asRemoved(key: string): Promise<RemovedItem | undefined> {
+    const doc = await this.byKey(key)
+    if (!doc || !hasNewerDraft(doc)) return doc
+    const live = await this.byKeyLive(key)
+    return live ? { ...doc, live } : doc
   }
 
   /**

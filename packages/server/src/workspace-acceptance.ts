@@ -94,12 +94,14 @@ const OF_ITEM: Partial<Record<string, (name: string) => string>> = {
   [IN_RECYCLE_BIN]: (name) => `${name} is in the recycle bin`,
 }
 
-/** Story 913: "12 pages go with it"; nothing where none do. */
+/** Story 913: "12 pages go with it"; nothing where none do. Story 926: so do newer drafts. */
 function goingWords(counts: LossCounts): { loses?: string } {
   const said = countWords(counts)
-  if (said === '') return {}
+  if (said === '') return counts.seen ? { loses: 'Changes not published go with it' } : {}
   const one = counts.pages + counts.media + counts.libraryItems === 1
-  return { loses: `${said} ${one ? 'goes' : 'go'} with it` }
+  return {
+    loses: `${said} ${one ? 'goes' : 'go'} with it${counts.seen ? ', and changes not published' : ''}`,
+  }
 }
 
 const withoutAccept = (says: string) => says.replace(/ Accept "[^"]*"(?: or "[^"]*")? to .*$/s, '')

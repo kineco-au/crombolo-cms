@@ -3,97 +3,15 @@
  * Main's and on Main's changed there, in a site's folder and on a hosted site with `--profile`.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { commandBeside } from './support/command.ts'
-import { ADMIN, BACKOFFICE } from './support/harness.ts'
-import { cli, keepSignIn, localSite, sessionFor } from './support/local-site.ts'
+import { BACKOFFICE } from './support/harness.ts'
 import { pictureOf } from './support/workspace-content-tries.ts'
 import { makeData, makeType, PAGE, property } from './support/workspace-definition-tries.ts'
-import {
-  type ContentKind,
-  type OperationsSite,
-  ORIGINS,
-  operationsSite,
-  type Seen,
-  WORKSPACES,
-} from './support/workspace-operations.ts'
+import { type ContentKind, ORIGINS, type Seen, WORKSPACES } from './support/workspace-operations.ts'
+import { folder, hosted, WAYS, type Way } from './support/workspace-ways.ts'
 
 const MAIN_ONLY = 'Main takes changes only from a workspace'
-
-interface Way {
-  s: OperationsSite
-  run(args: readonly string[]): Promise<{ code: number | null; out: string; err: string }>
-  /** Main takes changes only from a workspace from here on. */
-  workspaceOnly(): void
-  close(): Promise<void>
-}
-
-async function folder(): Promise<Way> {
-  const here = localSite('workspace-operations-cli')
-  const s = await operationsSite({ folder: here })
-  await keepSignIn(here, await sessionFor(here, ADMIN.username))
-  const env: Record<string, string> = { CROMBOLO_WORKSPACES: 'true' }
-  return {
-    s,
-    run: async (args) => cli(here, [...args], env),
-    workspaceOnly: () => {
-      env.CROMBOLO_MAIN_WORKSPACE_ONLY = 'true'
-    },
-    close: () => s.close(),
-  }
-}
-
-async function hosted(): Promise<Way> {
-  const s = await operationsSite({
-    config: {
-      cliTokens: true,
-      remote: {
-        enabled: true,
-        access: 'content',
-        environment: 'production',
-        protected: false,
-        approvals: false,
-        maxUploadBytes: 1024 ** 2,
-      },
-    } as never,
-  })
-  const listening = Bun.serve({
-    port: 0,
-    idleTimeout: 60,
-    fetch: (request) => s.h.server.fetch(request),
-  })
-  const dir = mkdtempSync(join(process.cwd(), 'output', 'workspace-operations-hosted-'))
-  const profiles = join(dir, 'profiles')
-  writeFileSync(profiles, `[prod]\nurl = "http://localhost:${listening.port}"\n`)
-  const made = await s.ok('POST', `${BACKOFFICE}/crombolo/api/cli-tokens`, { name: 'tries' })
-  const { token } = (await made.json()) as { token: string }
-  return {
-    s,
-    run: (args) =>
-      commandBeside([...args, '--profile', 'prod'], {
-        cwd: dir,
-        env: {
-          ...(process.env as Record<string, string>),
-          CROMBOLO_PROFILES_FILE: profiles,
-          CROMBOLO_TOKEN: token,
-        },
-      }),
-    workspaceOnly: () => {
-      s.h.server.config.mainWorkspaceOnly = true
-    },
-    async close() {
-      await listening.stop(true)
-      await s.close()
-      rmSync(dir, { recursive: true, force: true })
-    },
-  }
-}
-
-const WAYS = [
-  ['in a site’s folder', folder],
-  ['on a hosted site, with --profile', hosted],
-] as const
 
 for (const [where, start] of WAYS)
   describe(`--workspace ${where}`, () => {

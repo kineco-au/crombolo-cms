@@ -81,6 +81,8 @@ export interface MergePlanOptions {
   now?: Date
   /** Story 913: how many items go with each it deletes, by its node. */
   goesWith?: ReadonlyMap<number, number>
+  /** Story 926: a mark of the newer drafts in Main that go for good with each it deletes, by its node. */
+  draftsLost?: ReadonlyMap<number, string>
 }
 
 /** What waits for the merge, and whether it can go. */
@@ -319,6 +321,7 @@ const BELOW = {
 function deletedWith(
   { name, kind, objectKind }: WorkspacePending,
   below: number,
+  drafts?: string,
 ): Pick<MergeFinding, 'says' | 'counts'> {
   const [counts, one, many] = BELOW[objectKind as keyof typeof BELOW] ?? BELOW.document
   const does = kind === 'trash' ? 'moved to the recycle bin' : 'deleted'
@@ -329,8 +332,15 @@ function deletedWith(
         ? `, with the ${one} below it`
         : `, with the ${below} ${many} below it`
   return {
-    says: `"${name}" is ${does}${along}. Accept "page-deleted" to go ahead.`,
-    counts: { pages: 0, media: 0, members: 0, libraryItems: 0, [counts]: below },
+    says: `"${name}" is ${does}${along}.${drafts ? ' Changes made in Main that were not published go with it.' : ''} Accept "page-deleted" to go ahead.`,
+    counts: {
+      pages: 0,
+      media: 0,
+      members: 0,
+      libraryItems: 0,
+      [counts]: below,
+      ...(drafts ? { seen: drafts } : {}),
+    },
   }
 }
 
@@ -415,7 +425,11 @@ export function planWorkspaceMerge(
         id: `page-deleted:${p.pending.key ?? p.pending.nodeId}`,
         key: p.pending.key,
         name: p.pending.name,
-        ...deletedWith(p.pending, options.goesWith?.get(p.pending.nodeId) ?? 0),
+        ...deletedWith(
+          p.pending,
+          options.goesWith?.get(p.pending.nodeId) ?? 0,
+          options.draftsLost?.get(p.pending.nodeId),
+        ),
       })
   for (const p of pendingPlans)
     if (p.pending.kind === 'gone')
