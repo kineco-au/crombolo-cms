@@ -10,7 +10,6 @@ import {
   migrate,
   STATE_DEVELOPER_REPORTS,
   sessionSignedInWithMigration,
-  userHandlesMigration,
 } from '@crombolo/data'
 import {
   hasUnsaved,
@@ -70,7 +69,6 @@ describe(`migration 170 (${dialectUnderTest})`, () => {
       await db.exec(statement)
     await db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       STATE_DEVELOPER_REPORTS,
-      userHandlesMigration.to,
       keptBasesMigration.to,
     ])
     await migrate(db, cromboloPlan, { by: 'test' })

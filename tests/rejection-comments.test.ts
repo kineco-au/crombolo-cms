@@ -12,7 +12,6 @@ import {
   rejectionThreadsMigration,
   UserGroupRepository,
   UserRepository,
-  userHandlesMigration,
 } from '@crombolo/data'
 import { dialectUnderTest, PERSON_PICTURES_REWIND, REJECTION_THREADS_REWIND } from './support/db.ts'
 import { type Harness, signInAsGroup, V1 } from './support/harness.ts'
@@ -474,7 +473,6 @@ describe(`a rejection's thread (${dialectUnderTest}, story 849)`, () => {
       await s.db.exec(statement)
     await s.db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       rejectionThreadsMigration.from,
-      userHandlesMigration.to,
       keptBasesMigration.to,
     ])
     const at = '2026-12-01T09:00:00.000Z'

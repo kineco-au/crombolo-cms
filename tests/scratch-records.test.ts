@@ -28,7 +28,6 @@ import {
   sweepScratchRecords,
   touchScratchVisit,
   trimScratchRecords,
-  userHandlesMigration,
 } from '@crombolo/data'
 import {
   dialectUnderTest,
@@ -73,7 +72,6 @@ describe(`migration 155, before and after (${dialectUnderTest})`, () => {
     await undoScratchRecords(db)
     await db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       jobPlacesMigration.to,
-      userHandlesMigration.to,
       keptBasesMigration.to,
     ])
     await expect(db.query('SELECT * FROM scratch_record')).rejects.toThrow()
@@ -174,7 +172,6 @@ describe('migration 156 (story 734)', () => {
     await undoScratchRecordPeople(db)
     await db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       scratchRecordsMigration.to,
-      userHandlesMigration.to,
       keptBasesMigration.to,
     ])
     await db.exec(

@@ -11,7 +11,6 @@ import {
   DbDate,
   keptBasesMigration,
   migrate,
-  userHandlesMigration,
   WorkspaceRepository,
   WorkspaceRequestRepository,
   workspaceHoldsMigration,
@@ -435,7 +434,6 @@ describe(`migration 163 (${dialectUnderTest}, story 787)`, () => {
     await undoWorkspaceHolds(s.db)
     await s.db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       workspaceHoldsMigration.from,
-      userHandlesMigration.to,
       keptBasesMigration.to,
     ])
     expect((await migrate(s.db, cromboloPlan, { by: 'test' })).applied).toEqual([

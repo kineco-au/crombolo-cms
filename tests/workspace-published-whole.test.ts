@@ -12,7 +12,6 @@ import {
   DocumentRepository,
   keptBasesMigration,
   migrate,
-  userHandlesMigration,
   workspaceNowLiveMigration,
   workspacesNowLive,
 } from '@crombolo/data'
@@ -644,7 +643,6 @@ describe(`migration 164 (${dialectUnderTest}, story 793)`, () => {
     await undoWorkspaceNowLive(s.db)
     await s.db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       workspaceNowLiveMigration.from,
-      userHandlesMigration.to,
       keptBasesMigration.to,
     ])
     // Counted before the upgrade, and the same after it.

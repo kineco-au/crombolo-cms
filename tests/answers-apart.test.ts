@@ -267,6 +267,7 @@ describe(`answering one conflict (${dialectUnderTest})`, () => {
     expect(Object.fromEntries(began ?? [])).toEqual({
       [TITLE_EN]: `Theirs ${TITLE_EN}`,
       [TITLE_DA]: 'Hej',
+      'footer||': 'Footer',
     })
     expect(page?.before?.names).toEqual({ [EN]: 'Home', [DA]: 'Hjem' })
   })
@@ -294,9 +295,9 @@ describe(`answering one conflict (${dialectUnderTest})`, () => {
     const blockers = async () =>
       (
         (await (await s.ok(await s.send('GET', `${WORKSPACES}/${spring}/publish`))).json()) as {
-          blockers: string[]
+          pending: Array<{ conflict?: string }>
         }
-      ).blockers.filter((b) => b.includes('was moved in Main since'))
+      ).pending.filter((p) => p.conflict?.includes('was moved in Main since'))
     expect(await blockers()).toHaveLength(1)
     await s.answer(spring, home, { [TITLE_EN]: 'mine' })
     expect(await blockers()).toHaveLength(1)

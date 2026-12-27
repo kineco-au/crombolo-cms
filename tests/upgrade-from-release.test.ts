@@ -248,7 +248,7 @@ describe('upgrading from the previous release', () => {
     ])
     expect(await readState(db)).toBe(STATE_KEPT_BASES)
     const summary = summariseUpgrades(await readLedger(db), VERSION)
-    expect(summary.lastUpgrade).toMatchObject({ release: '0.116.0', steps: 127 })
+    expect(summary.lastUpgrade).toMatchObject({ release: '0.116.0', steps: 128 })
   })
 
   test('the Changes dashboard reports the version, the install and the last upgrade', async () => {
