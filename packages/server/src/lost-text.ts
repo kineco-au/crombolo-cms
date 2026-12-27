@@ -1,6 +1,6 @@
 /** A file whose text is lost, answered with which it is and what to do (story 924). */
 import { problemDetails, problemResponse } from '@crombolo/core'
-import { LostTextError } from '@crombolo/data'
+import { LostTextError } from '@crombolo/data/store'
 
 /** The response for a lost text; undefined for any other error. */
 export function lostTextResponse(error: unknown): Response | undefined {
