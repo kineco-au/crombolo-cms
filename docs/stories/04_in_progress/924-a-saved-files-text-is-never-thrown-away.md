@@ -58,6 +58,6 @@ back) and by the two upgrades. `tests/kept-texts.test.ts` fails when another fil
 - **Seen failing first** on SQLite and Postgres (`tests/kept-texts.test.ts`: each naming place, the text new and already there); `tests/lost-texts.test.ts`,
   `tests/lost-texts-cli.test.ts` and `tests/browser/lost-text.browser.ts` cover a lost text.
 - **Beside others** (`tests/lost-texts-beside.test.ts`): lists, the Inbox, reviews, releases, the job that publishes, another workspace, and Main's publish, undo,
-  renamed member group, import and start go on past a lost text; `docs/changes.md` says how. In the workspace that lost one, its pages, and its lists of actions,
-  routes and middleware, which read every component, are refused by the file's name. The review and `approvals show` give `lost`, each in words.
+  renamed member group, import and start go on past a lost text; `docs/changes.md` says how. In the workspace that lost one, its check
+  and each of its pages say which file, and its lists of actions, routes and middleware, which read every component, are refused by its name. The review and `approvals show` give `lost`, each in words.
 - **Two scheduled that change one file:** one whose text is lost is not compared, as it can't be published; the other goes at its time.

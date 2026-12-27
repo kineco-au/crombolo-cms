@@ -68,6 +68,7 @@ import {
 import { refuseHeadersAfter } from './after.ts'
 import { type ActionPost, type PostAsks, postAsks, runPosted } from './form-posts.ts'
 import { configureLinesAlone } from './logging.ts'
+import { errorSaid } from './lost-text.ts'
 import { requestCookies } from './middleware.ts'
 import { revivedNode } from './scratch-pages.ts'
 import { formSigningSecret } from './signing.ts'
@@ -543,7 +544,7 @@ async function render(message: ChildRender) {
       }
     send(answer)
   } catch (error) {
-    send({ type: 'rendered', id: message.id, status: 'error', error: String(error) })
+    send({ type: 'rendered', id: message.id, status: 'error', error: errorSaid(error) })
   }
 }
 
@@ -564,7 +565,7 @@ async function bringViews(message: ChildViews) {
         : own
     send({ ...answer, status: 'ok', siteForms, ...(modules ? { modules } : {}) })
   } catch (error) {
-    send({ ...answer, status: 'error', error: String(error) })
+    send({ ...answer, status: 'error', error: errorSaid(error) })
   }
 }
 
@@ -588,7 +589,7 @@ async function tryModules({ id, changes }: ChildTryModules) {
       id,
       routes: { routes: [], problems: [] },
       middleware: { middleware: [], problems: [] },
-      error: String(error),
+      error: errorSaid(error),
     })
   }
 }

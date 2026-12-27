@@ -15,3 +15,7 @@ export function lostTextResponse(error: unknown): Response | undefined {
     }),
   )
 }
+
+/** An error as a page's check tells it: a lost text in its own words. */
+export const errorSaid = (error: unknown): string =>
+  error instanceof LostTextError ? error.message : String(error)

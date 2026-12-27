@@ -185,9 +185,12 @@ describe(`beside a workspace whose file lost its text (${dialectUnderTest})`, ()
       const calm = ['/pages', '/publish', '/diff', '/diff?against=base', '/files', '/marks']
       for (const path of [...OF_ONE.filter((p) => !calm.includes(p)), ...calm]) {
         const got = await get(s, s.admin, `${WORKSPACES}/${lost}${path}`)
-        // Its pages are drawn with the file itself.
-        if (path === '/pages' && side === 'now') refusedByName(got, side)
-        else expect(got.status, `${path}: ${got.text}`).toBe(200)
+        expect(got.status, `${path}: ${got.text}`).toBe(200)
+        // Its pages are drawn with the file itself: each says which it is.
+        if (path === '/pages' && side === 'now') {
+          expect(got.text).toContain(`"error":"The text of ${LOST}`)
+          expect(got.text).not.toContain('"ok":true')
+        }
       }
       // The back office as it starts in the lost one, and its trees.
       for (const path of [
@@ -208,6 +211,9 @@ describe(`beside a workspace whose file lost its text (${dialectUnderTest})`, ()
         if (reads && side === 'now') refusedByName(got, side)
         else expect([200, 204], `${path}: ${got.text}`).toContain(got.status)
       }
+      const checked = await answer(await s.call(s.admin, 'POST', `${WORKSPACES}/${lost}/check`, {}))
+      expect(checked.status, checked.text).toBe(200)
+      expect(checked.text).toContain(said(side))
       const marks = await get(s, s.admin, `${WORKSPACES}/${lost}/marks`)
       expect(marks.text).toContain(VIEW)
     }, 60_000)

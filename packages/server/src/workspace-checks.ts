@@ -10,6 +10,7 @@ import {
   ChangeRepository,
   type Db,
   keptText,
+  LostTextError,
   lostTextWords,
   textIfKept,
   UserRepository,
@@ -22,6 +23,7 @@ import { CONTENT_TYPES_DIR } from '@crombolo/schema'
 import { changedActions } from './action-modules.ts'
 import { isWorkflowKey } from './definition-tree.ts'
 import { logger } from './logging.ts'
+import { errorSaid } from './lost-text.ts'
 import type { WorkspaceMerging } from './node-operations.ts'
 import type { WorkspaceSchema } from './workspace-schema.ts'
 
@@ -226,7 +228,7 @@ export function createWorkspaceChecks(options: WorkspaceCheckOptions) {
     try {
       result = await options.render(workspace, path)
     } catch (error) {
-      result = { status: 'error', error: String(error) }
+      result = { status: 'error', error: errorSaid(error) }
     }
     const ms = Math.round(performance.now() - started)
     const verdict = pageVerdict(result)
@@ -259,7 +261,16 @@ export function createWorkspaceChecks(options: WorkspaceCheckOptions) {
   async function pages(workspace: Workspace, all = false): Promise<PageResult[]> {
     const results: PageResult[] = []
     for (const page of await affected(workspace, all)) {
-      const url = (await options.urlOf(workspace, page.key)) ?? null
+      let url: string | null
+      try {
+        url = (await options.urlOf(workspace, page.key)) ?? null
+      } catch (error) {
+        // The workspace's site can't be built without the file: each page says which.
+        if (!(error instanceof LostTextError)) throw error
+        const says = error.message
+        results.push({ ...page, url: null, status: 'error', ok: false, ms: 0, error: says })
+        continue
+      }
       if (!url) {
         results.push({
           ...page,
@@ -321,7 +332,11 @@ export function createWorkspaceChecks(options: WorkspaceCheckOptions) {
     async check(workspace: Workspace, all = false) {
       const rendered = await pages(workspace, all)
       const plan = await options.schema()?.plan(workspace.id)
-      const problems = (plan?.problems ?? []).map((says) => ({ kind: 'file', says }))
+      const lost = await new WorkspaceFileRepository(db).lostIn(workspace.id)
+      const problems = [...(plan?.problems ?? []), ...lost.map((e) => e.message)].map((says) => ({
+        kind: 'file',
+        says,
+      }))
       const failures = [
         ...rendered
           .filter((p) => !p.ok)
