@@ -81,6 +81,9 @@ dialog.crombolo-new-form-dialog input[type='checkbox'] { width: 18px; height: 18
 dialog.crombolo-new-form-dialog .problem { margin: 0; color: var(--uui-color-danger-standalone, #d42054); }
 dialog.crombolo-go-live-dialog { width: min(30rem, calc(100vw - 2rem)); }
 dialog.crombolo-go-live-dialog fieldset { margin: 0; padding: 0; border: 0; }
+dialog.crombolo-go-live-dialog .to-accept { margin-bottom: var(--uui-size-space-5, 20px); }
+dialog.crombolo-go-live-dialog .to-accept input { width: 20px; height: 20px; margin: 0; accent-color: var(--uui-color-positive, #0b8152); }
+dialog.crombolo-go-live-dialog .to-accept crombolo-losing-pages { display: block; padding-left: 26px; }
 dialog.crombolo-go-live-dialog legend { padding: 0; font-weight: 700; }
 dialog.crombolo-go-live-dialog label { min-height: 44px; margin: 0; cursor: pointer; }
 dialog.crombolo-go-live-dialog input[type='radio'] { min-width: 0; width: 20px; height: 20px; margin: 0; accent-color: var(--uui-color-positive, #0b8152); }
