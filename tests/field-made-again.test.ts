@@ -330,6 +330,8 @@ describe(`a field made again by its name (${dialectUnderTest})`, () => {
 describe(`a site whose field and file had two keys (${dialectUnderTest})`, () => {
   /** Main's field under a key its file has not, as before 0.116.0. */
   const apart = async (at: At) => {
+    // The site watches its files, and would put the two in step before the test does.
+    await Bun.sleep(400)
     const { properties } = await typeAt(at.of, at.type)
     const file = properties.find((p) => p.alias === 'extra')?.id as string
     const own = crypto.randomUUID()

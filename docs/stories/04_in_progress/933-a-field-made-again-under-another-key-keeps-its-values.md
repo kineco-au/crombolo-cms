@@ -43,6 +43,10 @@ nothing was asked, also where only another field was changed.
 **Why the file's key, and not Main's.** Sites that share files each take the key the files have, so they agree. Writing Main's key to the files would give each site
 its own, and a production site doesn't write its files.
 
+**Left as it is:** a page already open in a workspace's editor while its field was unseen, and saved after the site is put right, is saved without that field, as
+any save that leaves a value out clears it there.
+
 **In 0.115.0:** the same code is there (the sync's key, the kept row, the copy's origin and the values' join), read and not run.
 
 Tests: `tests/field-made-again.test.ts`, on SQLite and Postgres, and `tests/types-gone.test.ts`.
+Their `publish` helper took an item's first value as its title, which Postgres answers in no set order; it takes the first by name now.

@@ -135,6 +135,17 @@ const operationOf = (method: string, path: string): string | undefined => {
   return (found.find((o) => o.literal) ?? found[0])?.id
 }
 
+interface Named {
+  alias: string
+  culture?: string | null
+  value: unknown
+}
+/** An item's first value by name: a database answers them in no order of its own. */
+const titleOf = (values: readonly Named[]) => {
+  const by = (v: Named) => `${v.alias}|${v.culture ?? ''}`
+  return [...values].sort((a, b) => (by(a) < by(b) ? -1 : 1))[0]?.value ?? null
+}
+
 export interface OperationsOptions {
   config?: Partial<CromboloConfig>
   /** A site in a folder of its own, which the command line is run in. */
@@ -283,10 +294,10 @@ export async function operationsSite(options: OperationsOptions = {}) {
         if (!isFolder) {
           const one = await read<{
             variants: Array<{ name: string }>
-            values: Array<{ value: unknown }>
+            values: Named[]
           }>(`/${kind}/${id}`, workspace)
           const name = one.variants[0]?.name as string
-          out.push({ key: id, name, parent, title: one.values[0]?.value ?? null })
+          out.push({ key: id, name, parent, title: titleOf(one.values) })
         }
         if (hasChildren) await walk(id)
       }
@@ -309,7 +320,6 @@ export async function operationsSite(options: OperationsOptions = {}) {
           .execute()
       ).map((row) => [String(row.unique_id).toLowerCase(), Boolean(row.edited)]),
     )
-    const title = (values: ReadonlyArray<{ value: unknown }>) => values[0]?.value ?? null
     for (const kind of PUBLISHED_KINDS) {
       const repo = new DocumentRepository(h.server.db, {
         kind,
@@ -320,9 +330,9 @@ export async function operationsSite(options: OperationsOptions = {}) {
         const served = live.get(key)
         out[key] = {
           name,
-          title: title(values),
+          title: titleOf(values),
           edited: edited.get(key) ?? false,
-          served: served ? { name: served.name, title: title(served.values) } : null,
+          served: served ? { name: served.name, title: titleOf(served.values) } : null,
         }
       }
     }
