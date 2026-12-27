@@ -18,13 +18,19 @@ A change kept only the item at the top. A Library item deleted straight in Main 
 - [x] Tests first. A page, and a media folder, with items two levels below, deleted for good: by a workspace's publish; straight in Main from outside the
       bin, from the bin, and by emptying it, as far as each is a change today; by an import or `site apply` that deletes. The undo, in Main and in a
       workspace, brings every item back under its own key, in its place and order, live or a draft as each was, in each language, with a newer draft beside,
-      and with as much of its access rules, domains, schedule, template and file as the one at the top has back today.
+      and with its template and file.
 - [x] What was in the bin by itself, or has since been made again elsewhere under its key, is left and said.
 - [x] Someone who may not open or restore one of them is refused the undo, as for one item today, naming only what they may see.
 - [x] A change from before this release kept the top item alone: its undo does as before, and says that what was below doesn't come back.
 - [x] The change says how many it holds. 2,000 pages are tried, and the publish and the size of the change measured. An item whose file is gone isn't made
       without it, and the undo says so.
 - [x] A change sent to, or received from, a site of 0.115.0 still works.
+- [x] Nothing comes back open to more people than before: each item's own access rule is kept, and set in the transaction that brings it back, in Main and in a
+      workspace. Where the rule can't be as it was, or stood on a page above that isn't there or lets more in, the page is a draft, and that is said.
+- [x] A change from before this release can't say whether there was a rule: the page comes back as a draft, and that is said.
+- [x] The same of the undo of a move to the bin, a restore by hand, a deletion undone on a site that received it, and `crombolo site revert`. Kept rules are in
+      no answer and no bundle.
+- [x] Hostnames come back where no other page has them since; one taken is said. A schedule doesn't, and is said.
 - [x] `crombolo revert` does and says the same. No new command. SQLite and Postgres, docs, and release notes with an upgrading note.
 
 ## Implementation
@@ -48,4 +54,10 @@ sent to another site.
 - Of several workspaces published together, an item one edits and another deletes with what is above it comes back as the first left it.
 - Someone who may not open one of them is refused with *It holds something you may not open.*
 
-**What the item at the top doesn't have back, so none below has:** its hostnames, its access rules and its schedule.
+- A rule naming a group or member deleted since is put back naming it, so it lets nobody else in, as `914` has it. The page is live.
+- A rule that has become narrower above the page doesn't hold it back.
+- A file has no draft: it takes the rule that covered it as its own, or is closed to visitors where the change doesn't say.
+- Undone in a workspace, hostnames don't come back, as a workspace holds none; it says which.
+- A move to the bin recorded before this release, undone while the page is still in it, brings the page out live as before: the rule on it is still there.
+
+[Who may see what comes back](../../changes.md#who-may-see-what-comes-back) is how it works; `tests/undo-keeps-who-may-see.test.ts` tries it.

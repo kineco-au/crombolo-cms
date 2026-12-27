@@ -1939,6 +1939,7 @@ export function createRemote(options: RemoteOptions): Remote {
       reverted: runId,
       restored: result.restored,
       recycled: result.recycled,
+      asDrafts: result.asDrafts,
       files,
     })
   }

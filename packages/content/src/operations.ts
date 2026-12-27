@@ -27,6 +27,7 @@ import {
   DomainRepository,
   InvalidParentError,
   keptBelow,
+  keptLimits,
   type NameTaken,
   NodeRepository,
   type NodeRow,
@@ -1029,9 +1030,10 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     const gone: Array<{ key: string; name: string | null }> = []
     const keys = going.map((node) => node.key)
     await tx.assertAccess('delete', keys)
+    await tx.keepDeleted(keys)
     await tx.dropAccess(keys)
     for (const node of going)
-      if (await tx.delete(node.key, { accessChecked: true }))
+      if (await tx.delete(node.key, { accessChecked: true, kept: true }))
         gone.push({ key: node.key, name: node.text ?? null })
     return gone
   }
@@ -1717,9 +1719,12 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         commit(
           actor,
           async (tx, txDb) => {
-            const was = node.trashed ? undefined : await removedWith(tx, key)
-            const below =
-              was && workspace === undefined ? await keptBelow(txDb, tx, node) : undefined
+            const inMain = workspace === undefined
+            const limits = inMain ? await keptLimits(txDb, [node]) : undefined
+            const was = node.trashed
+              ? undefined
+              : await removedWith(tx, key, limits?.get(normaliseUuid(key)))
+            const below = was && inMain ? await keptBelow(txDb, tx, node) : undefined
             const kept = { ...(was ? { was } : {}), ...(below ? { below } : {}) }
             return { done: await tx.delete(key), kept }
           },

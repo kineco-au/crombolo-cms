@@ -21,13 +21,17 @@ import {
   type Arrival,
   appendCacheInstruction,
   ChangeRepository,
+  type ComingBack,
   ContentAppliedRepository,
   currentSchemaState,
   type Db,
   DocumentRepository,
   type Finding,
   FolderRepository,
+  keptBinned,
+  type LimitsBack,
   Locks,
+  limitsBack,
   type Named,
   NodeRepository,
   type NodeRow,
@@ -38,6 +42,8 @@ import {
   type PageMarkers,
   PublicAccessRepository,
   PublishBlockedError,
+  putLimits,
+  type RemovedTop,
   type ServedLanguage,
   type TransferChange,
   type TransferRun,
@@ -92,6 +98,8 @@ export interface RevertOptions {
   binsAgain?: boolean
   /** Story 840: pages it made that are taken down and stay as drafts, not put in the recycle bin. */
   drafts?: ReadonlySet<string>
+  /** Story 931: who may see what comes out of the bin; read from what the run kept where it is not given. */
+  limits?: ReadonlyMap<string, LimitsBack>
 }
 
 export interface RevertPlan {
@@ -120,6 +128,8 @@ export interface RevertResult {
   check: RevertCheck
   restored: string[]
   recycled: string[]
+  /** What came back as a draft, as who could see it can't be put back: by name where that may be told (story 931). */
+  asDrafts: string[]
   /** Members, users and groups the run had created, now removed. */
   removed: string[]
 }
@@ -380,6 +390,39 @@ async function* rulesPutBack(
   }
 }
 
+/** Story 931: who may see what the run moved to the bin and its revert brings out of it. */
+async function limitsOfRun(
+  db: Db,
+  runId: string,
+  todo: readonly TransferChange[],
+  documents: DocumentRepository,
+): Promise<ReadonlyMap<string, LimitsBack>> {
+  const binned = new Map(
+    todo.filter((c) => c.action === 'recycle').map((c) => [normaliseUuid(c.nodeKey), c]),
+  )
+  if (binned.size === 0) return new Map()
+  const coming: ComingBack[] = []
+  for (const item of await new ChangeRepository(db).itemsOf(runId, { pages: true })) {
+    const key = normaliseUuid(item.path.slice(item.path.indexOf('/') + 1))
+    const row = binned.get(key)
+    if (row && item.path === `pages/${key}` && item.before)
+      coming.push({
+        key,
+        kind: row.kind,
+        parentKey: (await documents.originalParent(key)) ?? null,
+        limits: (JSON.parse(item.before) as RemovedTop).limits,
+        madeAgain: false,
+      })
+  }
+  const going = new Set(
+    todo.filter((c) => c.action === 'create').map((c) => normaliseUuid(c.nodeKey)),
+  )
+  const rules = new Map<string, PageAccess | null>()
+  for await (const { key, before } of rulesPutBack(db, runId, (key) => !going.has(key)))
+    rules.set(key, JSON.parse(before ?? 'null') as PageAccess | null)
+  return limitsBack(db, coming, { going, rules })
+}
+
 /** Story 816: why it would leave a page without its sign-in or no-access page, if it would. */
 async function accessLeft(
   db: Db,
@@ -511,7 +554,7 @@ export async function revertRun(
     db.transaction(async (tx) => {
       const check = await checkRevert(tx, runId, options)
       if (check.outstanding.length > 0)
-        return { runId: undefined, check, restored: [], recycled: [], removed: [] }
+        return { runId: undefined, check, restored: [], recycled: [], asDrafts: [], removed: [] }
 
       const runs = new TransferRunRepository(tx)
       const original = (await runs.byId(runId)) as TransferRun
@@ -614,6 +657,10 @@ export async function revertRun(
         backFolders.push({ key: change.nodeKey, kind: change.kind })
       }
 
+      const limits = options.limits ?? (await limitsOfRun(tx, runId, todo, repo('document')))
+      const held = (change: TransferChange) =>
+        limits.get(normaliseUuid(change.nodeKey))?.held !== undefined
+
       // What the previous run recycled comes back out of the bin first, so the
       // rollback and publish below have a node in the tree to work on.
       for (const change of inTreeOrder(todo)) {
@@ -641,6 +688,8 @@ export async function revertRun(
         if (change.action === 'create' || change.action === 'unrecycle' || change.kind === 'media')
           continue
         const documents = repo(change.kind)
+        // Out of the bin it is a draft already.
+        if (held(change)) continue
         if (servesAgain(change)) {
           await restoreServed(documents, change)
           if (!restored.includes(change.nodeKey)) restored.push(change.nodeKey)
@@ -682,6 +731,14 @@ export async function revertRun(
         })
       }
 
+      await putLimits(
+        tx,
+        todo.flatMap(({ nodeKey }) => {
+          const back = limits.get(normaliseUuid(nodeKey))
+          return back ? [{ key: normaliseUuid(nodeKey), back }] : []
+        }),
+      )
+
       // Finally what the run created or took out of the bin, shallowest first: the
       // recycle bin takes a whole branch, so a deeper node is already gone by then.
       for (const change of inTreeOrder(todo)) {
@@ -694,7 +751,11 @@ export async function revertRun(
         }
         // A blueprint has no bin: it goes for good (story 616).
         if (change.kind === 'blueprint') await repo(change.kind).delete(change.nodeKey)
-        else await repo(change.kind).moveToRecycleBin(change.nodeKey, { accessChecked: true })
+        else {
+          const kept = await keptBinned(tx, repo(change.kind), change.nodeKey)
+          if (kept) await changesOf.item(newRunId, kept)
+          await repo(change.kind).moveToRecycleBin(change.nodeKey, { accessChecked: true })
+        }
         recycled.push(change.nodeKey)
       }
 
@@ -784,7 +845,13 @@ export async function revertRun(
         by: options.nodeId,
       })
 
-      return { runId: newRunId, check, restored, recycled, removed }
+      const asDrafts: string[] = []
+      for (const { nodeKey } of todo.filter(held)) {
+        const { mayOpen } = options
+        const named = mayOpen === 'everyone' || (await mayOpen?.(nodeKey)) === true
+        asDrafts.push((named ? byKey.get(nodeKey)?.text : undefined) ?? nodeKey)
+      }
+      return { runId: newRunId, check, restored, recycled, asDrafts, removed }
     }),
   )
 }

@@ -51,6 +51,12 @@ export default class SiteRevert extends BaseCommand {
       { name: 'reverted', type: 'string', nullable: true },
       { name: 'restored', type: 'array', items: { type: 'string' } },
       { name: 'recycled', type: 'array', items: { type: 'string' } },
+      {
+        name: 'asDrafts',
+        type: 'array',
+        items: { type: 'string' },
+        description: 'the pages back as drafts, as who could see them can’t be put back',
+      },
       { name: 'files', type: 'object' },
       { name: 'backup', type: 'string', nullable: true },
     ],
@@ -86,12 +92,15 @@ export default class SiteRevert extends BaseCommand {
         reverted: string
         restored: string[]
         recycled: string[]
+        /** Absent on a site from before 0.116.0. */
+        asDrafts?: string[]
         files: Record<string, unknown>
       }>(`environments/${env}/runs/${runId}/revert`, { force: flags.force })
       for (const key of result.restored) this.say(`  restored ${key}`)
       for (const key of result.recycled) this.say(`  recycled ${key}  (created by that run)`)
+      this.#drafts(result.asDrafts)
       this.say(`\nReverted ${runId} on ${site.name} as run ${result.runId}.`)
-      return { ...result, backup: null }
+      return { ...result, asDrafts: result.asDrafts ?? [], backup: null }
     }
     const resolutions: Record<string, RevertResolution> = {}
     for (const pair of flags.resolve) {
@@ -175,6 +184,7 @@ export default class SiteRevert extends BaseCommand {
       for (const key of result.recycled) this.say(`  recycled ${key}  (created by that run)`)
       for (const entry of result.check.plan.filter((p) => p.action === 'skip'))
         this.say(`  left     ${entry.name}`)
+      this.#drafts(result.asDrafts)
       await recordInLedger(db, {
         name: `site revert ${runId}`,
         kind: 'revert',
@@ -191,6 +201,7 @@ export default class SiteRevert extends BaseCommand {
         reverted: runId,
         restored: result.restored,
         recycled: result.recycled,
+        asDrafts: result.asDrafts,
         files: {
           restored: files.restored.map(here),
           removed: files.removed.map(here),
@@ -204,8 +215,21 @@ export default class SiteRevert extends BaseCommand {
     }
   }
 
+  #drafts(names: readonly string[] = []) {
+    for (const name of names)
+      this.say(`  "${name}": back as a draft, as who could see it can’t be put back`)
+  }
+
   private nothingToRevert() {
     this.say('Nothing to revert.')
-    return { runId: null, reverted: null, restored: [], recycled: [], files: {}, backup: null }
+    return {
+      runId: null,
+      reverted: null,
+      restored: [],
+      recycled: [],
+      asDrafts: [],
+      files: {},
+      backup: null,
+    }
   }
 }

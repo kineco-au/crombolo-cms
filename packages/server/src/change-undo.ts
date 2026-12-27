@@ -24,11 +24,16 @@ import {
   currentSchemaState,
   type Db,
   DocumentRepository,
+  DomainRepository,
   hasNewerDraft,
   InvalidParentError,
+  type KeptLimits,
   LANGUAGE_ADDED_PREFIX,
   LanguageRepository,
   LEVELLED,
+  type LimitsBack,
+  limitsBack,
+  MediaAccessRepository,
   NodeRepository,
   type NodeRow,
   type NodeSchemaState,
@@ -37,6 +42,8 @@ import {
   type PagePlace,
   PagesInHand,
   PLACE_PREFIX,
+  putLimits,
+  putMediaLimits,
   ReadAhead,
   type RemovedItem,
   type RemovedTop,
@@ -120,7 +127,14 @@ interface UndoPage {
   before: ServedLanguage[]
   now: ServedLanguage[]
   access?: { before: PageAccess | null; after: PageAccess | null }
+  /** Who might see what the change removed, as it kept that, and as it comes back (story 931). */
+  limits?: KeptLimits
+  back?: LimitsBack
 }
+
+/** Whether a page is a draft once it is back, whatever it was. */
+const backAsDraft = (page: UndoPage): boolean =>
+  page.onlyDraft || (page.kind === 'document' && page.back?.held !== undefined)
 
 export interface ChangeUndo {
   change: Change
@@ -244,7 +258,47 @@ const wentWith = (
   onlyDraft: false,
   before: was.served,
   now: [],
+  ...(was.limits ? { limits: was.limits } : {}),
 })
+
+const HOST_WHY = { taken: 'host', language: 'hostLanguage', free: 'hostHeld' } as const
+
+/** Who may see each thing it brings back, and what is said of those less open than they were. */
+async function sayLimits(db: Db, pages: UndoPage[], left: Left[]): Promise<void> {
+  const coming = pages.filter((p) => p.row.action === 'recycle' && p.backTo)
+  if (coming.length === 0) return
+  const moved = pages.filter((p) => p.row.action === 'update' && p.backTo)
+  const limits = await limitsBack(
+    db,
+    coming.map(({ key, kind, backTo, remake, limits }) => ({
+      key,
+      kind,
+      contentTypeKey: remake?.contentTypeKey,
+      parentKey: backTo?.parentKey ?? null,
+      limits,
+      madeAgain: remake !== undefined,
+    })),
+    {
+      going: new Set(pages.filter((p) => goesAway(p) && !p.staysDraft).map((p) => p.key)),
+      rules: new Map(pages.flatMap((p) => (p.access ? [[p.key, p.access.before]] : []))),
+      moved: new Map(moved.map((p) => [p.key, p.backTo?.parentKey ?? null])),
+    },
+  )
+  for (const page of coming) {
+    page.back = limits.get(page.key)
+    const { key, name, kind, back } = page
+    if (back?.held === 'rule') left.push({ key, name, why: 'rule' })
+    if (back?.held === 'unsure')
+      left.push({ key, name, why: kind === 'media' ? 'unsureFile' : 'unsure' })
+  }
+  const hosts = coming.flatMap(({ key, remake, limits }) =>
+    remake ? (limits?.domains ?? []).map((domain) => ({ key, domain })) : [],
+  )
+  const cannot = await new DomainRepository(db).cannotHave(hosts.map(({ domain }) => domain))
+  for (const { key, domain } of hosts)
+    if (domain.name !== null)
+      left.push({ key, name: domain.name, why: HOST_WHY[cannot.get(domain) ?? 'free'] })
+}
 
 /** Reads a recorded change as what undoing it does, for the person who would. */
 export async function readUndo(
@@ -330,6 +384,7 @@ export async function readUndo(
       ...(rule && rule.before !== rule.after
         ? { access: { before: parsed(rule.before), after: parsed(rule.after) } }
         : {}),
+      ...(row.action === 'recycle' && was?.limits ? { limits: was.limits } : {}),
     })
   }
   const removed = belowIn(all)
@@ -361,6 +416,7 @@ export async function readUndo(
     return at
   }
   await markDrafts(db, { pages, files }, principal)
+  await sayLimits(db, pages, left)
   return {
     change,
     nodeState,
@@ -415,7 +471,7 @@ export function undoItems(undo: ChangeUndo): UndoItem[] {
           name,
           ...(below ? { below } : {}),
           becomes:
-            page.staysDraft || page.onlyDraft
+            page.staysDraft || backAsDraft(page)
               ? 'unpublished'
               : goes
                 ? kind === 'blueprint'
@@ -909,7 +965,7 @@ export function placesBack(tx: Db, undo: ChangeUndo) {
         }
         if (page.row.action !== 'recycle' || !page.backTo) continue
         if (page.remake) {
-          const live = page.onlyDraft ? [] : liveOf(page.before)
+          const live = backAsDraft(page) ? [] : liveOf(page.before)
           const newer = live.length > 0 ? page.remake.live : undefined
           await repo.make(saveOf(newer ?? page.remake))
           if (live.length > 0)
@@ -928,6 +984,20 @@ export function placesBack(tx: Db, undo: ChangeUndo) {
         record(item)
       }
       await documents.finishPages()
+      // Once every page a rule may name is there.
+      await putLimits(
+        tx,
+        again.map(({ key, back = {}, limits }) => ({ key, back, limits })),
+      )
+      for (const { key, back } of again)
+        if (back?.access)
+          items.push({
+            path: `${ACCESS_PREFIX}${key}`,
+            kind: 'page',
+            class: 'none',
+            before: JSON.stringify(null),
+            after: JSON.stringify(back.access),
+          })
       const pages = new ReadAhead()
       pages.expect(
         'key',
@@ -970,7 +1040,7 @@ export async function notBackOf(
   inWorkspace: boolean,
 ): Promise<NotBack[]> {
   const out: NotBack[] = undo.pages.flatMap((p) =>
-    undo.scheduled.has(p.key) && p.row.action !== 'create'
+    (undo.scheduled.has(p.key) && p.row.action !== 'create') || (p.remake && p.limits?.scheduled)
       ? [{ name: p.name, what: 'schedule' }]
       : [],
   )
@@ -1020,7 +1090,8 @@ const goesAway = (page: UndoPage): boolean => page.row.action === 'create' || pa
  */
 async function losesDraft(documents: DocumentRepository, page: UndoPage): Promise<boolean> {
   const draft = page.row.beforeEventId
-  if (page.remake) return page.remake.live !== undefined && liveOf(page.before).length > 0
+  if (page.remake)
+    return page.remake.live !== undefined && liveOf(page.before).length > 0 && !backAsDraft(page)
   if (goesAway(page) || draft === null || !isChanged(page)) return false
   if (liveOf(page.before).length === 0) return false
   const [whole, ...parts] = versionsBefore(page)
@@ -1107,7 +1178,13 @@ export async function undoInWorkspace(
         db,
         going.map((p) => p.key),
       )
-    for (const page of undo.pages) if (!goesAway(page)) await pageBack(own.ofKind(page.kind), page)
+    const media = new MediaAccessRepository(db, { workspace: opened.id })
+    for (const page of undo.pages) {
+      if (goesAway(page)) continue
+      await pageBack(own.ofKind(page.kind), page)
+      if (page.back?.access) await own.setWorkspaceAccess(page.key, page.back.access)
+      if (page.back?.media) await putMediaLimits(media, page.key, page.back.media)
+    }
     for (const page of undo.pages) {
       if (!page.staysDraft) continue
       const repo = own.ofKind(page.kind)
@@ -1143,7 +1220,7 @@ export async function undoInWorkspace(
 /** One page as it was, in the workspace: live, a draft on top of that is not held. */
 async function pageBack(own: DocumentRepository, page: UndoPage): Promise<void> {
   const { key, backTo, remake } = page
-  const live = page.onlyDraft ? [] : liveOf(page.before)
+  const live = backAsDraft(page) ? [] : liveOf(page.before)
   if (remake) {
     await own.make(saveOf((live.length > 0 ? remake.live : undefined) ?? remake))
     const down = page.before.flatMap((s) => (s.eventId === null && s.culture ? [s.culture] : []))

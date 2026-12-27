@@ -363,6 +363,31 @@ describe(`who may see what an undo brings back (${dialectUnderTest}, story 931)`
     expect(await shown(top)).toBe(false)
   })
 
+  test('a rule the same publish changed is back as it was before the publish', async () => {
+    const [some, others] = [await group(), await group()]
+    const login = await page('Sign in')
+    const top = await page('Top')
+    const below = await page('Below', top.key)
+    for (const { key } of [top, below]) await closeTo(key, [some.name], login.key)
+    const here = await s.opened()
+    for (const { key } of [top, below])
+      await s.ok(
+        'PUT',
+        `/document/${key}/public-access`,
+        rule([some.name, others.name], login.key),
+        here,
+      )
+    await s.ok('DELETE', `/document/${top.key}`, undefined, here)
+    await s.publishing(here)
+    expect((await undo(await lastChange())).left).toEqual([])
+    for (const one of [top, below]) {
+      expect(await new PublicAccessRepository(s.db).ruleOf(one.key)).toMatchObject({
+        memberGroups: [some.name],
+      })
+      expect(await shown(one)).toBe(false)
+    }
+  })
+
   test('restored by hand it is a draft, with the rule it has', async () => {
     const some = await group()
     const login = await page('Sign in')
@@ -393,7 +418,7 @@ describe(`who may see what an undo brings back (${dialectUnderTest}, story 931)`
     const top = await page('Top')
     const below = await page('Below', top.key)
     const hosts = [1, 2, 3].map(() => `${s.fresh('site').replace(' ', '')}.example.com`)
-    const host = (domainName?: string) => ({ domainName, isoCode: EN })
+    const host = (domainName?: string) => ({ domainName: domainName as string, isoCode: EN })
     const put = (key: string, names: Array<string | undefined>, defaultIsoCode: string | null) =>
       s.ok('PUT', `/document/${key}/domains`, { defaultIsoCode, domains: names.map(host) })
     await put(top.key, [hosts[0], hosts[1]], EN)
@@ -415,7 +440,7 @@ describe(`who may see what an undo brings back (${dialectUnderTest}, story 931)`
     ])
     const done = await undo(change)
     expect(done).toMatchObject({ left: [taken], notBack: said.notBack })
-    expect(await s.read(`/document/${top.key}/domains`)).toEqual({
+    expect(await s.read<unknown>(`/document/${top.key}/domains`)).toEqual({
       defaultIsoCode: EN,
       domains: [host(hosts[0])],
     })

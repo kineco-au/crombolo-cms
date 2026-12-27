@@ -12,11 +12,14 @@ import { basename, join, sep } from 'node:path'
 import { discoverBundles } from '@crombolo/backoffice-host/registry'
 import { normaliseUuid } from '@crombolo/core'
 import {
+  type ChangeItemInput,
+  ChangeRepository,
   currentSchemaState,
   type Db,
   DocumentRepository,
   inChunks,
   inTheWay,
+  keptBinned,
   NodeRepository,
   type NodeRow,
   ObjectTypes,
@@ -72,6 +75,8 @@ export interface PrunedNode {
   head: number | undefined
   published: number | undefined
   served?: ServedLanguage[]
+  /** It as it was, with who might see it (story 931). */
+  kept?: ChangeItemInput
 }
 
 /**
@@ -132,6 +137,7 @@ export async function pruneSite(
         continue
       }
       const markers = await repo.eventMarkers(key)
+      const kept = await keptBinned(tx, repo, key)
       await repo.moveToRecycleBin(key, { accessChecked: true })
       pruned.push({
         key,
@@ -139,6 +145,7 @@ export async function pruneSite(
         head: markers?.head,
         published: markers?.published,
         served: markers?.served,
+        ...(kept ? { kept } : {}),
       })
     }
   }
@@ -172,6 +179,10 @@ export async function recordPruned(tx: Db, runId: string, pruned: PrunedNode[]):
       servedBefore: node.served,
       eventId: null,
     })
+  await new ChangeRepository(tx).items(
+    runId,
+    pruned.flatMap(({ kept }) => kept ?? []),
+  )
 }
 
 /** Why a replace from a file with no schema is refused (story 424). */

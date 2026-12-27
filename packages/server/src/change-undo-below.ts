@@ -21,8 +21,22 @@ import {
 } from '@crombolo/data'
 import { mayOpenAmong } from './workspaces.ts'
 
-/** Why something the change deleted does not come back. */
-export type Why = 'again' | 'bin' | 'file' | 'under' | 'unknown'
+/**
+ * Why something the change deleted does not come back, or not as open as it was. `hostHeld` is a
+ * hostname that does come back in Main, and that a workspace holds none of.
+ */
+export type Why =
+  | 'again'
+  | 'bin'
+  | 'file'
+  | 'under'
+  | 'unknown'
+  | 'rule'
+  | 'unsure'
+  | 'unsureFile'
+  | 'host'
+  | 'hostLanguage'
+  | 'hostHeld'
 
 export interface Left {
   key: string
@@ -184,11 +198,36 @@ const LEFT_SAID: ReadonlyArray<[Why, (names: string) => string]> = [
     (names) =>
       `Anything that was below ${names} doesn’t come back: this was deleted before changes kept that.`,
   ],
+  ['rule', (names) => `Back as a draft, as who could see it can’t be put back: ${names}.`],
+  [
+    'unsure',
+    (names) =>
+      `Back as a draft, as this was deleted before changes kept who may see a page: ${names}.`,
+  ],
+  [
+    'unsureFile',
+    (names) =>
+      `Back, but closed to visitors, as this was deleted before changes kept who may see a file: ${names}.`,
+  ],
+]
+const HOSTS_SAID: typeof LEFT_SAID = [
+  ['host', (names) => `Hostnames another page has now, so not put back: ${names}.`],
+  ['hostLanguage', (names) => `Hostnames whose language is gone, so not put back: ${names}.`],
 ]
 
-/** What an undo leaves, and why, in a sentence each. Pure. */
-export const leftSaid = (left: readonly Left[]): string[] =>
-  LEFT_SAID.flatMap(([why, says]) => {
-    const names = left.flatMap((one) => (one.why === why ? [one.name] : []))
+/** What an undo in Main, or in a workspace, leaves, and why, in a sentence each. Pure. */
+export function leftSaid(left: readonly Left[], inWorkspace: boolean): string[] {
+  const named = (...whys: Why[]) =>
+    left.flatMap(({ why, name }) => (whys.includes(why) ? [name] : []))
+  const said = [...LEFT_SAID, ...(inWorkspace ? [] : HOSTS_SAID)].flatMap(([why, says]) => {
+    const names = named(why)
     return names.length > 0 ? [says(listed(names))] : []
   })
+  if (inWorkspace) {
+    const hosts = named('host', 'hostLanguage', 'hostHeld')
+    return hosts.length === 0
+      ? said
+      : [...said, `A workspace holds no hostnames, so these are not put back: ${listed(hosts)}.`]
+  }
+  return said
+}

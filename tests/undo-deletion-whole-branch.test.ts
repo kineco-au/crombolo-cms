@@ -243,7 +243,7 @@ describe(`undoing a deletion for good (${dialectUnderTest}, story 931)`, () => {
       expect((await s.read<{ isTrashed: boolean }>(`/document/${key}`)).isTrashed).toBe(true)
   })
 
-  test('a page below is given back what the one at the top is, and no more', async () => {
+  test('a page below has its rule and hostname back as the one at the top has, and no schedule', async () => {
     const top = await s.make('document', s.fresh('Top'))
     await live(top)
     const below = await s.make('document', s.fresh('Below'), top)
@@ -279,10 +279,11 @@ describe(`undoing a deletion for good (${dialectUnderTest}, story 931)`, () => {
     })
     expect(await has(below)).toEqual({ domains: 1, rule: 200, times: 1 })
     const change = await WAYS['by a workspace’s publish']?.go('document', top)
-    await undo(change as string, 'in Main')
+    const { notBack } = await undo(change as string, 'in Main')
     const now = await has(top)
-    expect(now).toEqual({ domains: 0, rule: 404, times: 0 })
+    expect(now).toEqual({ domains: 1, rule: 200, times: 0 })
     expect(await has(below)).toEqual(now)
+    expect(notBack.map(({ what }) => what)).toEqual(['schedule', 'schedule'])
   })
 
   test('edited in the workspace that deletes the one above it, it comes back as it was before', async () => {

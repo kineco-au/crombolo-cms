@@ -511,10 +511,24 @@ point at `docs/stories/`.
   - Pages deleted from the recycle bin come back when the change that moved them there is undone, those below the top one as drafts.
   - Where the same workspace, or an edit in Main not yet published, had also changed or moved something below, the undo was refused. It is done,
     and what a workspace changed comes back as it was before.
+  - Hostnames come back in Main, but for one another page has now, which is said. A workspace holds none, so an undo put in one says which to set again. A schedule
+    doesn't come back, and that is said too.
   - *Upgrading:* a change recorded before 0.116.0 kept the item at the top alone. Undoing it does as before, and says that what was below doesn't come back.
-    Nothing has to be done.
+    Who might see it wasn't kept either: see *Security*, below.
 
 ### Security
+
+- **Undoing a deletion for good no longer opens a members-only page to everybody (931).** From 0.113.0, a page deleted for good came back live when the change
+  was undone, without its public access rule, so what only members could read was open to every visitor. So did a protected media file or folder.
+  - Its rule is now back with it, in Main and in a workspace, and so is that of each page, folder and file below it. A member group renamed since is followed.
+  - Where the rule can't be as it was, because its sign-in or no-access page is gone, or the page above that held it is gone or lets more people in, the page
+    comes back as a draft, and the undo says so. A file has the rule set on itself instead.
+  - Undoing a move to the recycle bin asks the same, and so does `crombolo site revert` of a replaced site: a rule taken off while the page was in the bin is put back.
+  - No migration. `docs/changes.md`, "Who may see what comes back".
+
+  *Upgrading:* a change recorded before 0.116.0 doesn't say whether there was a rule. Undoing it brings a page back as a draft, and a file closed to
+  visitors, and says so: check who may see it before you publish it. **If this site has undone a deletion since 0.113.0, look at it now:** in *Changes*, or with
+  `crombolo changes`, find each *Revert of …*, and each workspace named *Undo …*, open the pages and media that came back, and set who may see those only members should.
 
 - **Someone limited to some languages is held to them when they name none (887).** Their groups' languages were checked only
   where a request named one, and one that names none is for every language. So someone who may publish could publish, schedule, take

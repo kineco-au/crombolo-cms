@@ -278,6 +278,8 @@ export interface SaveDocumentInput {
 export interface RemovalOptions {
   /** Story 816: `assertAccess` was asked of all that goes or comes back with it. */
   accessChecked?: boolean
+  /** Story 931: `keepDeleted` was asked of it, before its rule was dropped. */
+  kept?: boolean
 }
 
 /** How a page moved or restored is named where it goes (story 739). */
@@ -5360,6 +5362,18 @@ export class DocumentRepository {
     if (pages.length > 0) throw new AccessPageError(act === 'restore' ? act : 'remove', pages)
   }
 
+  /** Story 931: what is below each of these in the recycle bin goes in the change that moved it there. */
+  async keepDeleted(keys: readonly string[]): Promise<void> {
+    if (this.#workspace !== undefined) return
+    for (const some of inChunks(new Set(keys.map(normaliseUuid))))
+      for (const node of await this.#nodes.byKeys(some)) await this.#keepDeleted(node)
+  }
+
+  async #keepDeleted(node: NodeRow): Promise<void> {
+    if (node.trashed && node.parentId === this.#recycleBin)
+      await keepBelowInBin(this.#db, this, node)
+  }
+
   /**
    * Story 816: the rules of the pages in these branches, taken away before they are deleted one
    * by one, as a page's sign-in page may go before it does. Those beneath `staying` keep theirs.
@@ -5524,8 +5538,7 @@ export class DocumentRepository {
       const node = await new NodeRepository(tx).byKey(key)
       if (!node || this.#madeElsewhere(node)) return false
       if (!options.accessChecked) await this.#child(tx).#assertAccess('delete', [node])
-      if (node.trashed && node.parentId === this.#recycleBin)
-        await keepBelowInBin(tx, this.#child(tx), node)
+      if (!options.kept) await this.#child(tx).#keepDeleted(node)
       const { rules } = await deleteNodeRows(tx, { branch: node })
       if (rules) await this.#publicAccessChanged(tx)
       // A page deleted from the bin was never served, but an item deleted

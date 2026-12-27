@@ -21194,6 +21194,14 @@
           }
         },
         {
+          "name": "asDrafts",
+          "type": "array",
+          "description": "the pages back as drafts, as who could see them can’t be put back",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
           "name": "files",
           "type": "object"
         },

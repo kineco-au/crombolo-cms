@@ -543,15 +543,22 @@ const entries = (db: Db) =>
 export class MediaAccessRepository {
   #db: Db
   #nodes: NodeRepository
+  #workspace: number | undefined
 
-  constructor(db: Db) {
+  /** With a workspace, an item made there is set too, and has it still once it is published. */
+  constructor(db: Db, { workspace }: { workspace?: number } = {}) {
     this.#db = db
-    this.#nodes = new NodeRepository(db)
+    this.#workspace = workspace
+    this.#nodes = new NodeRepository(db, { workspace })
   }
 
   async #media(key: string): Promise<NodeRow | undefined> {
     const node = await this.#nodes.byKey(key)
-    return node && node.objectType === ObjectTypes.Media ? node : undefined
+    const made =
+      this.#workspace !== undefined &&
+      node?.objectType === ObjectTypes.WorkspaceMedia &&
+      node.workspaceId === this.#workspace
+    return node && (made || node.objectType === ObjectTypes.Media) ? node : undefined
   }
 
   async #hydrate(rows: readonly EntryRow[]): Promise<MediaAccessEntry[]> {
@@ -644,6 +651,29 @@ export class MediaAccessRepository {
   async allRules(): Promise<MediaRule[]> {
     const rows = await entries(this.#db).execute()
     return (await this.#hydrate(rows)).map(ruleOf)
+  }
+
+  /** Story 931: the rules set on these nodes themselves; one with none is absent. */
+  async ofNodes(nodeIds: readonly number[]): Promise<MediaAccessEntry[]> {
+    if (nodeIds.length === 0) return []
+    return this.#hydrate(
+      await entries(this.#db)
+        .where('a.node_id', 'in', [...nodeIds])
+        .execute(),
+    )
+  }
+
+  /** Story 931: the own settings of these items, by node. */
+  async itemsAccess(nodeIds: readonly number[]): Promise<Map<number, MediaItemAccess>> {
+    const out = new Map<number, MediaItemAccess>()
+    for (const ids of inChunks(new Set(nodeIds)))
+      for (const row of await this.#db.q
+        .selectFrom('content')
+        .select(['node_id', 'read_policy', 'write_policy', 'creator_member_key'])
+        .where('node_id', 'in', ids)
+        .execute())
+        out.set(Number(row.node_id), itemAccessOf(row))
+    return out
   }
 
   /** The rule set on this folder or item itself, if any. */

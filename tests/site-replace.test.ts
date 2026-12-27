@@ -30,6 +30,7 @@ import {
   MemberRepository,
   NodeRepository,
   ObjectTypes,
+  PublicAccessRepository,
   updateSchemaStateHash,
 } from '@crombolo/data'
 import { loadSchemaDirectory } from '@crombolo/schema'
@@ -256,6 +257,34 @@ describe(`replacing a site (${dialectUnderTest})`, () => {
     expect((await new DictionaryRepository(db).all()).map((item) => item.name)).toEqual([
       'Farewell',
     ])
+  }, 10_000)
+
+  test('a page it recycled comes back with its rule, though that was taken off in the bin (story 931)', async () => {
+    const a = await site({ types: ['contentPage'], css: 'site.css', pages: ['Home'] })
+    const file = await exportAndClose(a.h)
+    const b = await site({
+      types: ['article'],
+      css: 'other.css',
+      pages: ['Old news', 'Sign in'],
+    })
+    const [news, login] = b.keys as [string, string]
+    const access = new PublicAccessRepository(b.h.server.db)
+    const rule = {
+      loginNode: login,
+      errorNode: login,
+      memberGroups: ['Readers'],
+      memberUserNames: [],
+    }
+    expect(await access.put(news, rule)).toBe(true)
+    const { runId } = await contentImport(b.config, {
+      bundle: file,
+      replace: 'replace',
+      backupTaken: true,
+    })
+    await access.remove(news)
+    const reverted = await revertRun(b.h.server.db, runId as string, { nodeId: 'test' })
+    expect(reverted).toMatchObject({ runId: expect.any(String), asDrafts: [] })
+    expect(await access.ruleOf(news)).toEqual(rule)
   }, 10_000)
 
   test('a file without a sensitive member field here is refused to someone outside Sensitive data (story 854)', async () => {

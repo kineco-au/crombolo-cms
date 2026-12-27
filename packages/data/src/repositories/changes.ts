@@ -13,8 +13,15 @@ import { DbDate } from '../dialect.ts'
 import { readKeyValue } from '../migrations.ts'
 import { grouped, inChunks } from '../read-ahead.ts'
 import { currentSchemaState } from '../schema-state.ts'
+import type { KeptLimits } from './kept-limits.ts'
 import { fileHash, LostTextError, namingTexts, textsOf, withTexts } from './kept-texts.ts'
-import { belowItems, type KeptBelow, keptAbove, REMOVED_BELOW } from './removed-below.ts'
+import {
+  belowItems,
+  type KeptBelow,
+  keptAbove,
+  REMOVED_BELOW,
+  type RemovedTop,
+} from './removed-below.ts'
 import { keepServed, type PageMarkers } from './served-before.ts'
 import { isListedSiteFile, isSettingsFile, SiteFileRepository } from './site-files.ts'
 
@@ -1068,6 +1075,13 @@ export class ChangeRepository {
     })
   }
 
+  /** Story 931: who might see an item the change deleted, where it says. */
+  async limitsKept(changeId: string, key: string): Promise<KeptLimits | undefined> {
+    const path = `pages/${normaliseUuid(key)}`
+    const text = (await this.#items({ runId: changeId, path }))[0]?.before
+    return text ? (JSON.parse(text) as RemovedTop).limits : undefined
+  }
+
   /**
    * Story 413: a person's newest change that holds a page, made by their own edits or by
    * the merge of a workspace, closed if it was still open.
@@ -1186,11 +1200,20 @@ export class ChangeRepository {
    * makes of it: what a change is undone to, and carries, follows a name that has since changed.
    */
   async reword(prefix: string, to: (text: string) => string): Promise<void> {
-    const rows = await this.#db.q
+    const all = await this.#db.q
       .selectFrom('change_item')
       .select(['id', 'before_hash', 'after_hash'])
       .where('path', 'like', `${prefix}%`)
+      .orderBy('id')
       .execute()
+    // Some at a time: a change may keep thousands of pages.
+    for (const rows of inChunks(all)) await this.#reword(rows, to)
+  }
+
+  async #reword(
+    rows: ReadonlyArray<{ id: number; before_hash: string | null; after_hash: string | null }>,
+    to: (text: string) => string,
+  ): Promise<void> {
     const next = new Map<string, string>()
     for (const [hash, text] of await textsOf(
       this.#db,

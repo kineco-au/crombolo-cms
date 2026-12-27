@@ -432,7 +432,7 @@ export function createChangesApi(
     const cannot = held ? cannotHold(undo) : undefined
     if (cannot && mustHold) says.push(cannot)
     if (inMain) says.push(...(plan?.refusals ?? []))
-    if (nothingBack(undo)) says.push(...leftSaid(undo.left))
+    if (nothingBack(undo)) says.push(...leftSaid(undo.left, mustHold || inWorkspace))
     const emptied = await emptiedBy(undo)
     return json({
       id,
@@ -453,7 +453,7 @@ export function createChangesApi(
       says,
       notBack: await notBackOf(db, undo, mustHold || inWorkspace),
       emptied: namesOf(emptied),
-      left: leftSaid(undo.left),
+      left: leftSaid(undo.left, mustHold || inWorkspace),
     })
   }
 
@@ -475,7 +475,7 @@ export function createChangesApi(
       notBack,
       emptied,
       drafts: draftsLeft(undo),
-      left: leftSaid(undo.left),
+      left: leftSaid(undo.left, true),
     })
   }
 
@@ -510,7 +510,7 @@ export function createChangesApi(
     if (refusals.length > 0) return refused(NOT_ALLOWED, 403, { refusals })
     const locked = lockedCode(reading, principal)
     if (locked) return locked
-    if (nothingBack(reading)) return refused(leftSaid(reading.left).join(' '), 409)
+    if (nothingBack(reading)) return refused(leftSaid(reading.left, false).join(' '), 409)
     if (asked.toWorkspace && (mustHold || asked.inWorkspace))
       return refused(
         'This is undone in a workspace, so its work is not reopened: undo it without reopening it.',
@@ -572,6 +572,9 @@ export function createChangesApi(
             mayOpen: mayOpenPage(tx, userActor(principal)),
             binsAgain: true,
             drafts: new Set(drafts.map((page) => page.key)),
+            limits: new Map(
+              undoing.pages.flatMap((p) => (p.back && !p.remake ? [[p.key, p.back]] : [])),
+            ),
           })
           if (!result.runId) throw new RevertRefused(result.check.outstanding.map((f) => f.message))
           reverting = result.runId
@@ -685,7 +688,7 @@ export function createChangesApi(
       notBack,
       emptied,
       drafts,
-      left: leftSaid(reading.left),
+      left: leftSaid(reading.left, false),
     })
   }
 

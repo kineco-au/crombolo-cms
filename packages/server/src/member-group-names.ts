@@ -1,7 +1,7 @@
 /** Everything kept that names a member group follows its new name (story 850). docs/data-model.md, "Public access". */
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { MemberGroupStatus } from '@crombolo/api-management/domain'
-import { previewWorkspaceMerge, valueHash } from '@crombolo/content'
+import { previewWorkspaceMerge, REMOVED_PAGE_PREFIX, valueHash } from '@crombolo/content'
 import { normaliseUuid, ObjectTypes } from '@crombolo/core'
 import {
   ACCESS_PREFIX,
@@ -13,12 +13,14 @@ import {
   type Db,
   groupsRenamed,
   Locks,
+  limitsRenamed,
   type MediaAccessGroup,
   MediaAccessRepository,
   mediaGroupsRenamed,
   NodeRepository,
   type PageAccess,
   PublicAccessRepository,
+  type RemovedTop,
   readKeyValue,
   SETTINGS_MEDIA_ACCESS_FILE,
   SiteFileRepository,
@@ -75,6 +77,15 @@ const parsedAccess = (text: string, now: Renamer): string => {
   const rule = JSON.parse(text) as PageAccess | null
   const after = rule && accessRenamed(rule, now)
   return after === rule ? text : JSON.stringify(after)
+}
+
+/** Who might see an item a change deleted, as it kept that (story 931). */
+const removedRenamed = (text: string, now: Renamer): string => {
+  if (!text.includes('"limits":')) return text
+  const was = JSON.parse(text) as RemovedTop | null
+  if (!was?.limits) return text
+  const after = JSON.stringify({ ...was, limits: limitsRenamed(was.limits, now) })
+  return after === JSON.stringify(was) ? text : after
 }
 
 /** What an approval, a time or a rejection remembers of a workspace, as it stands. */
@@ -297,6 +308,7 @@ export async function followGroupRenames(
 
   const changes = new ChangeRepository(tx)
   await changes.reword(ACCESS_PREFIX, (rule) => parsedAccess(rule, now))
+  await changes.reword(REMOVED_PAGE_PREFIX, (item) => removedRenamed(item, now))
   await changes.reword(SETTINGS_MEDIA_ACCESS_FILE, media)
   await renameForSignIn(tx, now)
   await renameForTesters(tx, now)

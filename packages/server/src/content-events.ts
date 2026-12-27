@@ -37,6 +37,7 @@ import {
   currentAuditContext,
   type Db,
   DocumentRepository,
+  limitsBeforeBin,
   type NewContentEvent,
   NOTHING_BEFORE,
   NodeRepository,
@@ -243,10 +244,12 @@ async function placeInChange(
       // Story 833: kept as it stood before the bin, so an undo knows where it goes back to.
       const parentKey = (await docs.originalParent(event.key)) ?? null
       const { sortOrder: _inTheBin, ...rest } = doc
+      const node = await docs.nodes.byKey(event.key)
+      const limits = node && (await limitsBeforeBin(tx, node, parentKey))
       await changes.removedBy(
         userKey,
         page(event.key),
-        { ...rest, parentKey, isTrashed: false },
+        { ...rest, parentKey, isTrashed: false, ...(limits ? { limits } : {}) },
         { stood },
       )
       const name = (doc.variants.find((v) => v.culture === null) ?? doc.variants[0])?.name ?? null

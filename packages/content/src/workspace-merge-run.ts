@@ -20,15 +20,19 @@ import {
   type DocumentRepositoryOptions,
   FolderRepository,
   goesWith,
+  inChunks,
+  type KeptLimits,
   type KeptValue,
   keepMergedComments,
   keptAbove,
   keptBelow,
+  keptLimits,
   LinkedWorkspaceRepository,
   Locks,
   lookAtCheckpoint,
   type Named,
   type NameTaken,
+  type NodeRow,
   nameTakenWords,
   newerDrafts,
   type PageAccess,
@@ -1341,12 +1345,26 @@ async function beforeDeleted(
   tx: Db,
   workspace: number,
   plan: MergePlan,
-): Promise<Map<string, RemovedWith>> {
-  const out = new Map<string, RemovedWith>()
-  const deleted = plan.pending.flatMap(({ pending }) =>
-    pending.kind === 'delete' ? [pending] : [],
+): Promise<{ items: Map<string, RemovedWith>; limits: Map<string, KeptLimits> }> {
+  const items = new Map<string, RemovedWith>()
+  const removed = plan.pending.flatMap(({ pending }) =>
+    pending.kind === 'delete' || pending.kind === 'trash' ? [pending] : [],
   )
-  if (deleted.length === 0) return out
+  if (removed.length === 0) return { items, limits: new Map() }
+  // Who may see them, before the publish changes a rule or drops one of a page it deletes.
+  const tops = new Map<number, NodeRow>()
+  for (const some of inChunks(new Set(removed.map(({ nodeId }) => nodeId))))
+    for (const node of await shared.nodes.byIds(some)) tops.set(node.id, node)
+  const branches = [...tops.values()]
+  const deleted = removed.filter(({ kind }) => kind === 'delete')
+  for (const { nodeId } of deleted) {
+    const top = tops.get(nodeId)
+    if (top) branches.push(...(await shared.nodes.below(top, [top.objectType as string])))
+  }
+  const limits = new Map<string, KeptLimits>()
+  for (const some of inChunks(branches))
+    for (const [key, kept] of await keptLimits(tx, some)) limits.set(key, kept)
+  if (deleted.length === 0) return { items, limits }
   const below = await goesWith(
     tx,
     workspace,
@@ -1362,11 +1380,13 @@ async function beforeDeleted(
     ),
   ]
   for (const { key, nodeId, kind } of touched) {
-    if (!going.has(nodeId) || out.has(normaliseUuid(key))) continue
-    const was = await removedWith(shared.ofKind(kind), key)
-    if (was) out.set(normaliseUuid(key), was)
+    if (!going.has(nodeId) || items.has(normaliseUuid(key))) continue
+    const node = await shared.nodes.byId(nodeId)
+    const kept = node && (await keptLimits(tx, [node])).get(normaliseUuid(key))
+    const was = await removedWith(shared.ofKind(kind), key, kept)
+    if (was) items.set(normaliseUuid(key), was)
   }
-  return out
+  return { items, limits }
 }
 
 /** One workspace's plan, written into Main through its own save, publish, move and delete. */
@@ -1452,7 +1472,7 @@ async function apply(
       before: Awaited<ReturnType<DocumentRepository['eventMarkers']>>
     }
   >()
-  const asItWas = await beforeDeleted(sharedAll, tx, out.workspace, plan)
+  const { items: asItWas, limits } = await beforeDeleted(sharedAll, tx, out.workspace, plan)
   for (const { pending } of plan.pending) {
     if (pending.kind !== 'move' || pending.key === null) continue
     const shared = sharedAll.ofKind(pending.objectKind ?? 'document')
@@ -1754,13 +1774,19 @@ async function apply(
     if (pending.kind === 'delete' || pending.kind === 'trash') {
       const doc = await shared.asRemoved(key)
       const node = doc && pending.kind === 'delete' ? await shared.nodes.byKey(key) : undefined
-      const below = node && !node.trashed ? await keptBelow(tx, shared, node) : undefined
+      const below =
+        node && !node.trashed ? await keptBelow(tx, shared, node, async () => limits) : undefined
+      const kept = limits.get(normaliseUuid(key))
       if (doc)
         out.removed.push({
           path: `${REMOVED_PAGE_PREFIX}${key}`,
           kind: 'page',
           class: 'none',
-          before: JSON.stringify({ ...doc, ...(below ? keptAbove(below) : {}) }),
+          before: JSON.stringify({
+            ...doc,
+            ...(kept ? { limits: kept } : {}),
+            ...(below ? keptAbove(below) : {}),
+          }),
           after: null,
         })
       if (below) {

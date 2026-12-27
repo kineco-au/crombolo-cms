@@ -451,8 +451,38 @@ and `left` in the preview and the answer says, in sentences ready to show, what 
 - **what is below one of these** that isn't back;
 - **everything below, in a change of an earlier release,** which kept the top one alone. How many there were is not known.
 
-The rights are asked of each, where it goes back to. One the person may not open is not named. As for the top one, domains, access rules and
-schedules don't come back.
+The rights are asked of each, where it goes back to. One the person may not open is not named.
+
+#### Who may see what comes back
+
+What an undo brings back is open to nobody it was closed to before. Each item a change removes, the top one and those below, is kept with its
+`limits` (`keptLimits` in `@crombolo/data`): a page's own access rule and the nearest one above it, a media item's or folder's the same with its own
+read and write policies, a page's hostnames, and whether it had a schedule. They are read before a publish changes or drops any rule. A renamed
+member group is renamed in them (story [`850`](data-model.md)). `limitsBack` decides how each comes back, and `putLimits` sets it in the transaction
+that makes the item:
+
+| What it had | It comes back |
+| --- | --- |
+| a rule of its own | with that rule, naming its groups and members as it did. One deleted since is still named, so it lets nobody in |
+| a rule whose sign-in or no-access page is neither there nor coming back | a draft, with no rule, and so is what the rule covered below it. Said |
+| a rule on a page above | live where the rule over it now lets in nobody that one didn't. Else a draft, and said |
+| a file whose rule stood on a folder above, and that rule is gone or lets more in | with that rule set on itself, as media has no draft |
+| nothing said of it: a change recorded before 0.116.0 | a page is a draft; a file is closed to visitors (its read policy is `none`). Said |
+
+The same holds for the other ways back:
+
+- **The undo of a move to the recycle bin** keeps the rule a page has. Taken off or widened while the page was in the bin, it is put back as it was; where the
+  rule above it now lets more in, the page is a draft. A move recorded before 0.116.0 says nothing of rules, so the page comes out as it did: live, with the
+  rule it has.
+- **`crombolo site revert`** of a replace asks the same of what the replace moved to the bin, and answers `asDrafts`, those left as drafts.
+- **A restore by hand** leaves a page a draft with the rule it has (story `919`). A media item is under the rules of where it is put, as one moved there is.
+- **A deletion from another site** is kept by the change it makes here, with this site's rules. A bundle names no rule of what it deletes.
+
+In a workspace a rule is held with the page and goes live with it, so publishing it asks for the right to set who may see a page, as any rule does.
+An undo straight in Main does not ask it.
+
+Hostnames come back in Main where no other page has them since and their language is there; the rest are said. A workspace holds no hostnames, so an undo
+put in one says which are to be set again. A schedule does not come back, and is in `notBack`.
 
 Tried with 2,000 pages of 500 letters each: the publish takes about 0.1 s more on SQLite and 0.2 s on Postgres, and the change keeps 2.5 MB (1.2 KB a page). Its undo
 in Main takes 3 s and 8 s, and in a workspace 3 s and 9 s.

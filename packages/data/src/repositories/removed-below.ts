@@ -7,6 +7,7 @@ import type { Db } from '../database.ts'
 import { inChunks, ReadAhead } from '../read-ahead.ts'
 import type { ChangeItemInput } from './changes.ts'
 import type { ContentKind, DocumentRepository, RemovedItem } from './documents.ts'
+import { type KeptLimits, keptLimits } from './kept-limits.ts'
 import type { NodeRow } from './nodes.ts'
 import type { ServedLanguage } from './served-before.ts'
 
@@ -17,6 +18,7 @@ export const REMOVED_BELOW = 'below'
 export interface RemovedWith extends RemovedItem {
   kind: ContentKind
   served: ServedLanguage[]
+  limits?: KeptLimits
 }
 
 /** The item at the top of what was deleted. */
@@ -27,6 +29,8 @@ export type RemovedTop = RemovedItem & {
   inBin?: string[]
   /** Kept where its change has no row of what it served. */
   served?: ServedLanguage[]
+  /** Who may see it, its hostnames and whether it had a schedule. A change of an earlier release does not say. */
+  limits?: KeptLimits
 }
 
 export interface KeptBelow {
@@ -38,6 +42,7 @@ export interface KeptBelow {
 export async function removedWith(
   repo: DocumentRepository,
   key: string,
+  limits: KeptLimits | undefined,
 ): Promise<RemovedWith | undefined> {
   const was = await repo.asRemoved(key)
   return (
@@ -46,15 +51,21 @@ export async function removedWith(
       isTrashed: false,
       kind: repo.kind,
       served: (await repo.eventMarkers(key))?.served ?? [],
+      ...(limits ? { limits } : {}),
     }
   )
 }
 
-/** Everything of Main's below an item, parents first, and what is in the bin from there. */
+/**
+ * Everything of Main's below an item, parents first, and what is in the bin from there. `limits`
+ * answers who may see some of them, read before anything was taken from them.
+ */
 export async function keptBelow(
   db: Db,
   repo: DocumentRepository,
   node: NodeRow,
+  limits: (rows: readonly NodeRow[]) => Promise<ReadonlyMap<string, KeptLimits>> = (some) =>
+    keptLimits(db, some),
 ): Promise<KeptBelow> {
   const rows = await repo.nodes.below(node, [node.objectType as string])
   const items: KeptBelow['items'] = []
@@ -69,9 +80,10 @@ export async function keptBelow(
       some.map((row) => normaliseUuid(row.key)),
     )
     const reader = repo.reading({ pages })
+    const limited = await limits(some)
     for (const row of some) {
       const key = normaliseUuid(row.key)
-      const was = await removedWith(reader, key)
+      const was = await removedWith(reader, key, limited.get(key))
       if (was) items.push({ key, was })
     }
   }
@@ -108,3 +120,22 @@ export const keptAbove = ({
   below: true,
   ...(inBin.length > 0 ? { inBin } : {}),
 })
+
+/** What a change keeps of an item it is about to move to the recycle bin. */
+export async function keptBinned(
+  db: Db,
+  repo: DocumentRepository,
+  key: string,
+): Promise<ChangeItemInput | undefined> {
+  const node = await repo.nodes.byKey(key)
+  const was = node && (await repo.asRemoved(key))
+  if (!node || !was) return undefined
+  const limits = (await keptLimits(db, [node])).get(normaliseUuid(key))
+  return {
+    path: `pages/${normaliseUuid(key)}`,
+    kind: 'page',
+    class: 'none',
+    before: JSON.stringify({ ...was, ...(limits ? { limits } : {}) }),
+    after: null,
+  }
+}

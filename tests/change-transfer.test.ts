@@ -1376,6 +1376,14 @@ describe(`changes staged one by one into one workspace (${dialectUnderTest}, sto
       await s.page('Offers', { title: 'Offers', intro: '' }, { key: OFFERS })
       await s.page('Below', { title: 'Below', intro: '' }, { key: below, parent: OFFERS })
       await s.page('Deep', { title: 'Deep', intro: '' }, { key: deep, parent: below })
+      expect((await s.send('POST', `${V1}/member-group`, { name: 'Trade only' })).status).toBe(201)
+      const closed = await s.send('POST', `${V1}/document/${OFFERS}/public-access`, {
+        memberUserNames: [],
+        memberGroupNames: ['Trade only'],
+        loginDocument: { id: HOME },
+        errorDocument: { id: HOME },
+      })
+      expect(closed.status, await closed.clone().text()).toBeLessThan(300)
     }
     const source = await site()
     await branch(source)
@@ -1390,6 +1398,7 @@ describe(`changes staged one by one into one workspace (${dialectUnderTest}, sto
       { key: OFFERS, action: 'delete' },
     ])
     expect(new TextDecoder().decode(sent)).not.toContain(below)
+    expect(new TextDecoder().decode(sent)).not.toContain('Trade only')
 
     const target = await site()
     await branch(target)
@@ -1405,6 +1414,8 @@ describe(`changes staged one by one into one workspace (${dialectUnderTest}, sto
     )
     expect(undone.status, await undone.clone().text()).toBe(200)
     for (const key of [OFFERS, below, deep]) expect((await target.read(key)).isTrashed).toBe(false)
+    const rule = await target.send('GET', `${V1}/document/${OFFERS}/public-access`)
+    expect(await rule.json()).toMatchObject({ groups: [{ name: 'Trade only' }] })
   }, 60_000)
 })
 
