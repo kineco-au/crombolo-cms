@@ -509,8 +509,8 @@ point at `docs/stories/`.
   - What has been made again since, or is in the recycle bin by itself, is left and said. So is a picture whose file is gone: emptying the
     bin deletes files.
   - Pages deleted from the recycle bin come back when the change that moved them there is undone, those below the top one as drafts.
-  - A page moved out of a branch in the workspace that then deletes it goes back into it.
-  - A page deleted straight in Main comes back live, if it was, when that is undone.
+  - Where the same workspace, or an edit in Main not yet published, had also changed or moved something below, the undo was refused. It is done,
+    and what a workspace changed comes back as it was before.
   - *Upgrading:* a change recorded before 0.116.0 kept the item at the top alone. Undoing it does as before, and says that what was below doesn't come back.
     Nothing has to be done.
 

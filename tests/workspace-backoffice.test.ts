@@ -866,6 +866,9 @@ describe('who sees a workspace (story 451)', () => {
     ])
     expect(sections[2]?.rows[0]?.made).toBe(true)
     expect(mergeSections({}, new Map())).toEqual([])
+    // Story 931: how many went with what it deleted for good.
+    const gone = { pageChanges: [{ key: 'x', name: 'Offers', action: 'recycle', below: 12 }] }
+    expect(mergeSections(gone, new Map())[0]?.rows[0]).toMatchObject({ name: 'Offers', below: 12 })
     // Story 840: undone, a page it made that stayed as a draft, until it is live again.
     const undone = { ...change, undone: { drafts: ['b', 'a'] } }
     expect(

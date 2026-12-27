@@ -18898,6 +18898,14 @@
           }
         },
         {
+          "name": "left",
+          "type": "array",
+          "description": "what the change deleted that does not come back, and why",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
           "name": "drafts",
           "type": "array",
           "description": "the pages the change made that were unpublished and stay as drafts",

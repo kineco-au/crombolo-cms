@@ -627,7 +627,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
           ? at(`section/library/workspace/element/edit/${row.key}`)
           : edit(row.key)
     return html`<li>
-      <span class="what">${row.name}${row.made ? html` <span class="hint">new</span>` : nothing}</span>
+      <span class="what">${row.name}${row.made ? html` <span class="hint">new</span>` : nothing}${row.below ? html` <span class="hint">with ${row.below} below it</span>` : nothing}</span>
       ${
         section.kind === 'deleted'
           ? html`<a href=${at('section/content/recycle-bin')}>Recycle bin</a>`

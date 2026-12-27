@@ -67,6 +67,14 @@ describe('the undo dialog', () => {
     ])
   })
 
+  test('how many come back below what was deleted, and what is left (story 931)', () => {
+    const left = ['Left in the recycle bin: "Old".']
+    const items = [{ name: 'Offers', becomes: 'back', below: 12 }]
+    const model = undoDialog('Tidy up', { ...preview, items, left })
+    expect(model.rows).toEqual([{ name: 'Offers', says: 'Goes back, with 12 below it' }])
+    expect(model.lines).toEqual(left)
+  })
+
   test('a language that goes: what is in it is said, and what was said is accepted', () => {
     const goes = [{ says: 'Dutch is used by 1 page.', accept: 'language-values-dropped:nl@1' }]
     const items = [{ name: 'Dutch', becomes: 'removed' }]

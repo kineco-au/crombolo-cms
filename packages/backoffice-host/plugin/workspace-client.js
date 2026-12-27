@@ -568,6 +568,7 @@ export function mergeSections(change, items, forApproval = []) {
       key,
       name: item?.name ?? page.name ?? 'A page',
       made: page.action === 'create',
+      ...(page.below ? { below: page.below } : {}),
       ...(page.kind && page.kind !== 'document' ? { of: page.kind } : {}),
     }
     if (page.action === 'recycle' || item?.trashed || page.trashed) into('deleted', row)

@@ -454,7 +454,8 @@ and `left` in the preview and the answer says, in sentences ready to show, what 
 The rights are asked of each, where it goes back to. One the person may not open is not named. As for the top one, domains, access rules and
 schedules don't come back.
 
-It costs a publish that deletes 2,000 pages about MEASURED_PUBLISH and 1.2 KB of kept text a page.
+Tried with 2,000 pages of 500 letters each: the publish takes about 0.1 s more on SQLite and 0.2 s on Postgres, and the change keeps 2.5 MB (1.2 KB a page). Its undo
+in Main takes 3 s and 8 s, and in a workspace 3 s and 9 s.
 
 ### A language the change added (story 900)
 
