@@ -166,6 +166,10 @@ async function mediaTexts(tx: Db): Promise<Array<string | null>> {
     (w) => w.state === 'open',
   )) {
     const [own] = await files.changes(id, SETTINGS_MEDIA_ACCESS_FILE)
+    if (own?.lost) {
+      out.push(null, null)
+      continue
+    }
     out.push(
       own?.now ?? null,
       own

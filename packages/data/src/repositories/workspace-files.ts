@@ -57,9 +57,11 @@ const lostBase = (path: string) =>
     `The text ${path} had when the workspace opened is lost. Undo its changes to have Main's, then save the file again.`,
   )
 
+const lostError = ({ path, lost }: WorkspaceFileChange) =>
+  lost?.includes('now') ? lostNow(path) : lostBase(path)
+
 /** What is said of a file whose text is lost. */
-export const lostTextWords = (change: WorkspaceFileChange): string =>
-  (change.lost?.includes('now') ? lostNow(change.path) : lostBase(change.path)).message
+export const lostTextWords = (change: WorkspaceFileChange): string => lostError(change).message
 
 /** The text a changed file is named and placed by: as it is now, or as it was. */
 export const keptText = (
@@ -294,6 +296,19 @@ export class WorkspaceFileRepository {
     const named = [row?.hash, row?.base_hash].filter((hash) => typeof hash === 'string')
     const texts = await textsOf(this.#db, named)
     return named.some((hash) => !texts.has(hash))
+  }
+
+  /** Each file the workspace changed whose text is lost, as it is said. */
+  async lostIn(workspaceId: number): Promise<LostTextError[]> {
+    return (await this.changes(workspaceId)).flatMap((change) =>
+      change.lost ? [lostError(change)] : [],
+    )
+  }
+
+  /** Refuses, naming the first, where a file the workspace changed has lost its text. */
+  async assertKept(workspaceId: number): Promise<void> {
+    const [lost] = await this.lostIn(workspaceId)
+    if (lost) throw lost
   }
 
   /** Whether any of the files `which` picks has lost its text. */

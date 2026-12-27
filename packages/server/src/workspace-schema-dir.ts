@@ -80,7 +80,7 @@ export async function inSchemaPlace(
   // Story 505: beside the workspace's types, so a definition in TypeScript finds what it imports.
   const store = new WorkspaceFileRepository(db)
   const own = withMainOnly(
-    new Map([...(await store.files(workspace.id))].filter(([key]) => isDefinitionKey(key))),
+    await store.files(workspace.id, isDefinitionKey),
     shared.schemaDir,
     shared.componentsDir,
   )

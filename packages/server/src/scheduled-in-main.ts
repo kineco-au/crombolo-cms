@@ -421,7 +421,10 @@ export async function betweenScheduled(
     await files.changes(first.workspace.id),
     await files.changes(later.workspace.id),
   ]
-  const both = mine.filter((c) => theirs.some((t) => t.path === c.path && t.now !== c.now))
+  // A file whose text is lost on either side keeps that one from being published, by its name.
+  const both = mine.filter(
+    (c) => !c.lost && theirs.some((t) => t.path === c.path && !t.lost && t.now !== c.now),
+  )
   const schema = both.length > 0 ? await schemaOf(db) : undefined
   if (schema)
     for (const c of await schema.betweenFiles(first.workspace.id, both, db))
@@ -1035,7 +1038,10 @@ async function wroteOver(
   const items = await new ChangeRepository(db).itemsOf(run)
   return writes.flatMap((w) => {
     const theirs = items.find((i) => i.path === w.path)
-    return theirs && schema.overlaps(w.path, theirs.before, theirs.after, w.after) ? [w.path] : []
+    // Where a text of theirs is lost, nobody can tell: the writer is asked.
+    return theirs && (theirs.lost || schema.overlaps(w.path, theirs.before, theirs.after, w.after))
+      ? [w.path]
+      : []
   })
 }
 

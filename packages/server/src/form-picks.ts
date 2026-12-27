@@ -27,11 +27,12 @@ export async function formsToPick(
   }
   const isForm = (key: string) =>
     key.startsWith(`${COMPONENTS_PREFIX}${FORMS_DIR}/`) && key.endsWith('.tsx')
-  const own = [...(await new WorkspaceFileRepository(db).files(workspace.id))].filter(
-    ([key]) => isDefinitionKey(key) || isForm(key),
+  const own = await new WorkspaceFileRepository(db).files(
+    workspace.id,
+    (key) => isDefinitionKey(key) || isForm(key),
   )
   return withDefinitionTree(
-    withMainOnly(new Map(own), layout.schemaDir, layout.componentsDir),
+    withMainOnly(own, layout.schemaDir, layout.componentsDir),
     layout,
     (tree) => siteFormsIn(tree.dirs.componentsDir, tree.loaded.set).forms,
   )

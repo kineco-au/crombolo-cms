@@ -137,6 +137,11 @@ empty file or a removed one. A list still names the file, with `lost`. In a work
 again or undoing its changes puts it right, and its publish is refused until then. Main's own files
 are on the disk, so its list takes the text back from there. `crombolo health` names each.
 
+**It is nobody else's trouble.** What only lists or counts files asks `textIfKept`, `hasSide` or `sideSaid`, never a side itself: spreading or stringifying a
+change with a lost side throws. A lost side keeps what was done to the file (made, changed or deleted), so the same workflows cover it. The workspace
+that lost it can't be sent, approved, scheduled or published, each refused by the file's name (`assertKept`, `lostIn`); its review opens and it can be
+sent back. At its time a scheduled publish fails with that reason. Another workspace changing the same file, and Main, go on as if it weren't there.
+
 ## Settings in a change (story 544)
 
 The settings that are content travel as files the site writes from its rows, as the

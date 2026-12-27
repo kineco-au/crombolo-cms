@@ -203,7 +203,7 @@ export function createWorkspaceMiddleware(options: {
   }
 
   const holdsMiddleware = async (workspace: WorkspaceScope) =>
-    (await new WorkspaceFileRepository(db).files(workspace.id, `components/${MIDDLEWARE_DIR}/`))
+    (await new WorkspaceFileRepository(db).paths(workspace.id, `components/${MIDDLEWARE_DIR}/`))
       .size > 0
 
   return {

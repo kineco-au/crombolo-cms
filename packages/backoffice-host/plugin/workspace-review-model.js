@@ -112,6 +112,7 @@ export function reviewModel(full, now = new Date(), timeZone = undefined) {
   })
   const rejected = full.rejected ?? 0
   const left = full.stillToAccept ?? 0
+  const lost = full.lost ?? []
   const mine = [...parts.values()].filter((p) => groups.find((g) => g.key === p.key)?.mine)
   const mayApprove = mine.some((p) => (p.can?.approve ?? []).length > 0)
   const maySendBack = mine.some((p) => (p.can?.sendBack ?? []).length > 0)
@@ -131,8 +132,8 @@ export function reviewModel(full, now = new Date(), timeZone = undefined) {
       .filter((g) => g.mine)
       .flatMap((g) => g.items.flatMap((row) => row.goes?.accept ?? [])),
     rejects: rejected > 0,
-    blocked: rejected > 0 || left > 0,
-    blockedSays: rejected > 0 ? blockedWords(rejected) : stillToAccept(left),
+    blocked: rejected > 0 || left > 0 || lost.length > 0,
+    blockedSays: rejected > 0 ? blockedWords(rejected) : (lost[0] ?? stillToAccept(left)),
     // Story 787: asked for once, a hold stays.
     held:
       full.state === 'waiting' && full.heldBy ? `Held once approved, by ${full.heldBy.name}` : '',

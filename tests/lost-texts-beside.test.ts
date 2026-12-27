@@ -11,6 +11,10 @@ import {
   WorkspaceRepository,
 } from '@crombolo/data'
 import { exportSite, extractTarball, installBundleContent } from '@crombolo/server'
+import {
+  requestInFullLines,
+  type ShownRequestInFull,
+} from '../packages/cli/src/support/workspace-requests.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, V1 } from './support/harness.ts'
 import { make, RELEASES, releaseCall, show } from './support/releases.ts'
@@ -116,7 +120,9 @@ const FOR_ALL = [
   `${API}/inbox`,
   RELEASES,
   `${API}/changes`,
-  `${API}/configuration`,
+  `${API}/live-site`,
+  `${V1}/server/configuration`,
+  `${V1}/user/current`,
 ]
 const OF_ONE = [
   '',
@@ -170,12 +176,37 @@ describe(`beside a workspace whose file lost its text (${dialectUnderTest})`, ()
       const before = await seen()
       await lose(s, lost, side)
       const now = await seen()
-      for (const [what, had] of before) expect(now.get(what), what).toBe(had)
+      for (const [what, had] of before) {
+        if (!what.endsWith(' row') && !what.includes('/changes') && !what.startsWith('editor'))
+          expect(had, what).toStartWith('20')
+        expect(now.get(what), what).toBe(had)
+      }
 
       const calm = ['/pages', '/publish', '/diff', '/diff?against=base', '/files', '/marks']
       for (const path of [...OF_ONE.filter((p) => !calm.includes(p)), ...calm]) {
         const got = await get(s, s.admin, `${WORKSPACES}/${lost}${path}`)
-        expect(got.status, `${path}: ${got.text}`).toBe(200)
+        // Its pages are drawn with the file itself.
+        if (path === '/pages' && side === 'now') refusedByName(got, side)
+        else expect(got.status, `${path}: ${got.text}`).toBe(200)
+      }
+      // The back office as it starts in the lost one, and its trees.
+      for (const path of [
+        `${API}/live-site`,
+        `${V1}/server/configuration`,
+        `${API}/actions`,
+        `${API}/routes`,
+        `${API}/middleware`,
+        `${V1}/language?skip=0&take=100`,
+        `${V1}/tree/document/root?skip=0&take=100`,
+        `${V1}/tree/document-type/root?skip=0&take=100`,
+        `${V1}/tree/partial-view/root?skip=0&take=100`,
+        `${V1}/tree/partial-view/children?parentPath=%2Fcontent-types&skip=0&take=100`,
+      ]) {
+        const got = await answer(await s.call(s.admin, 'GET', path, undefined, lost))
+        // Read from every component, the lost one too.
+        const reads = ['actions', 'routes', 'middleware'].some((l) => path === `${API}/${l}`)
+        if (reads && side === 'now') refusedByName(got, side)
+        else expect([200, 204], `${path}: ${got.text}`).toContain(got.status)
       }
       const marks = await get(s, s.admin, `${WORKSPACES}/${lost}/marks`)
       expect(marks.text).toContain(VIEW)
@@ -185,7 +216,14 @@ describe(`beside a workspace whose file lost its text (${dialectUnderTest})`, ()
       const { s, news, lost, well } = await two({ same: true })
       Object.assign(s.admin.server.config, { links: { maxDays: 30 } })
       await lose(s, lost, side)
-      await s.ok(await s.edit(news, 'News in Main', undefined, s.admin))
+      await s.ok(
+        await s.call(
+          s.admin,
+          'PUT',
+          `${V1}/partial-view/${encodeURIComponent('/content-types/notice.tsx')}`,
+          { content: view('Main') },
+        ),
+      )
       await s.ok(await s.call(s.admin, 'POST', `${WORKSPACES}/${well}/update`, {}))
       await s.ok(await s.call(s.admin, 'GET', `${WORKSPACES}/${well}/links`))
       await s.ok(
@@ -195,6 +233,7 @@ describe(`beside a workspace whose file lost its text (${dialectUnderTest})`, ()
       await s.ok(await send(s, well), 201)
       await s.approve(s.people.brand, well)
       expect((await new WorkspaceRepository(s.db).byKey(well))?.state).toBe('merged')
+      expect((await s.inMain(news)).body).toBe('Well new')
     }, 60_000)
 
     test(`the job publishes the well one at its time and says why the other wasn't: ${side}`, async () => {
@@ -210,7 +249,7 @@ describe(`beside a workspace whose file lost its text (${dialectUnderTest})`, ()
       expect(run.published).toEqual([well])
       expect((await s.inMain(news)).body).toBe('Well new')
       expect((await s.viewOf(lost, s.admin)).goLive).toMatchObject({
-        state: 'failed',
+        state: 'not-published',
         reason: expect.stringContaining(said(side)),
       })
     }, 60_000)
@@ -300,7 +339,8 @@ describe(`beside a workspace whose file lost its text (${dialectUnderTest})`, ()
         await s.remote(s.people.brand, 'GET', `approvals/workspaces/${lost}`),
       )
       expect(shown.status, shown.text).toBe(200)
-      expect(shown.text).toContain(said(side))
+      const lines = requestInFullLines(JSON.parse(shown.text) as ShownRequestInFull)
+      expect(lines.join('\n')).toContain(said(side))
       for (const body of [{}, { hold: true }])
         refusedByName(
           await answer(
@@ -317,6 +357,23 @@ describe(`beside a workspace whose file lost its text (${dialectUnderTest})`, ()
       expect((await s.viewOf(lost, s.admin)).sent).toBe(false)
     }, 60_000)
   }
+
+  for (const side of SIDES)
+    test(`lost once approved, its publish and its time are refused naming the file: ${side}`, async () => {
+      const { s, lost } = await two()
+      await s.ok(await send(s, lost), 201)
+      await s.approve(s.people.brand, lost, { hold: true })
+      const at = inHours(2)
+      await s.ok(await schedule(s, lost, at))
+      await lose(s, lost, side)
+      expect((await s.admin.server.runScheduledWorkspaces(after(at))).published).toEqual([])
+      expect((await s.viewOf(lost, s.admin)).goLive?.reason).toContain(said(side))
+      await s.ok(await s.call(s.admin, 'POST', `${WORKSPACES}/${lost}/unschedule`, {}))
+      for (const body of [{}, { at: inHours(3).toISOString() }])
+        refusedByName(await answer(await s.merge(s.admin, lost, body)), side)
+      await s.ok(await s.call(s.admin, 'POST', `${WORKSPACES}/${lost}/reopen`, {}))
+      await s.ok(await s.call(s.admin, 'DELETE', `${WORKSPACES}/${lost}/changes`, { path: VIEW }))
+    }, 60_000)
 
   test('a file made or deleted there is covered as it was', async () => {
     const { s, lost } = await two()

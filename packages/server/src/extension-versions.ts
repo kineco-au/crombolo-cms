@@ -219,6 +219,7 @@ export async function upgradedSince(
       ...(await files.changes(workspace.id, 'schema/')),
       ...(await files.changes(workspace.id, 'components/')),
     ]) {
+      if (file.lost) continue
       const type = typeOfSchemaFile(file.path, file.base)
       if (type && file.base !== (await textNow(file.path)))
         moved.set(type.key, { name: type.alias, said: `The type "${type.alias}"`, file: true })

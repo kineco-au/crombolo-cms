@@ -16,6 +16,7 @@ import {
   type Db,
   fileHash,
   isPlainKey,
+  textIfKept,
   WorkspaceFileRepository,
   type WorkspaceScope,
 } from '@crombolo/data/store'
@@ -260,7 +261,7 @@ export function createWorkspaceViews(options: {
         new Map(
           (await store.changes(workspace.id, PREFIX)).map((one) => [
             one.path.slice(PREFIX.length),
-            one.base,
+            textIfKept(one, 'base') ?? null,
           ]),
         ),
       )

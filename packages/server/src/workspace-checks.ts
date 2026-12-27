@@ -9,6 +9,7 @@ import { normaliseUuid } from '@crombolo/core'
 import {
   ChangeRepository,
   type Db,
+  keptText,
   lostTextWords,
   textIfKept,
   UserRepository,
@@ -249,7 +250,7 @@ export function createWorkspaceChecks(options: WorkspaceCheckOptions) {
       .map((change) => ({ key: change.key, name: change.name }))
     const files = (await new WorkspaceFileRepository(db).changes(workspace.id)).map((f) => ({
       path: f.path,
-      text: f.now ?? f.base ?? '',
+      text: keptText(f) ?? '',
     }))
     return pagesAffectedBy(db, changed, files, all ? EVERY_PAGE : PAGES_SAMPLED)
   }

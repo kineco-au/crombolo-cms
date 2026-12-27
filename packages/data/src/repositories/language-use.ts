@@ -421,7 +421,8 @@ export async function languageHeldBy(
   const files = new WorkspaceFileRepository(db)
   for (const id of ids.filter((id) => !held.has(id))) {
     const [changed] = await files.changes(id, WORKSPACE_DICTIONARY)
-    if (changed) {
+    // One whose words are lost is never published as it is, so it holds nothing.
+    if (changed && !changed.lost) {
       const [was, now] = [changed.base, changed.now].map((t) => wordsIn(t, language.isoCode))
       if (JSON.stringify([...(was ?? [])].sort()) !== JSON.stringify([...(now ?? [])].sort()))
         held.add(id)

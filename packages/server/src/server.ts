@@ -5230,10 +5230,8 @@ export async function createServer(
           : undefined
       if (area) {
         const key = `${area.prefix}${decodeURIComponent(path.slice(area.at.length))}`
-        const text = (await new WorkspaceFileRepository(db).files(workspace.id, area.prefix)).get(
-          key,
-        )
-        if (text !== undefined)
+        const text = (await new WorkspaceFileRepository(db).held(workspace.id, key))?.text
+        if (typeof text === 'string')
           return new Response(text, { headers: { 'content-type': area.type } })
       }
       return next()

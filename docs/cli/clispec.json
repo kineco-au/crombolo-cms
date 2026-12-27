@@ -1724,6 +1724,14 @@
           }
         },
         {
+          "name": "lost",
+          "type": "array",
+          "description": "each file whose text is lost, which refuses an approval; absent for none",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
           "name": "note",
           "type": "string",
           "nullable": true
@@ -2007,6 +2015,14 @@
           "type": "array",
           "items": {
             "type": "object"
+          }
+        },
+        {
+          "name": "lost",
+          "type": "array",
+          "description": "each file whose text is lost, which refuses an approval; absent for none",
+          "items": {
+            "type": "string"
           }
         },
         {

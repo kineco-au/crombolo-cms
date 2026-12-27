@@ -37,6 +37,7 @@ import {
   ChangeRepository,
   type Db,
   goingAhead,
+  hasSide,
   isWorkspaceMember,
   keptText,
   mainWriter,
@@ -44,6 +45,7 @@ import {
   readWorkflows,
   requestOpen,
   type StoredWorkflow,
+  sideSaid,
   type ThreadItem,
   UserRepository,
   WORKSPACE_SCHEDULED,
@@ -256,7 +258,12 @@ export async function coverageOf(
   held: {
     workspace?: number
     scheduled?: ReadonlyArray<{ key: string; name: string; nodeId: number }>
-    files: ReadonlyArray<{ path: string; base: string | null; now: string | null }>
+    files: ReadonlyArray<{
+      path: string
+      base: string | null
+      now: string | null
+      lost?: ReadonlyArray<'base' | 'now'>
+    }>
     workflows?: readonly StoredWorkflow[] | undefined
     /** Where a node counts as standing, as one in the bin does where it came from. */
     chains?: ReadonlyMap<number, string[]>
@@ -344,10 +351,10 @@ export async function coverageOf(
     const kind = workflowKindOfFile(change.path)
     if (!kind || isWorkflowKey(change.path)) continue
     const key = shownPath(change.path)
-    fact(key, change.now)
+    fact(key, sideSaid(change, 'now'))
     note(
       { kind, key, name: fileName(keptText(change), change.path) },
-      change.base === null ? 'make' : change.now === null ? 'delete' : 'change',
+      !hasSide(change, 'base') ? 'make' : !hasSide(change, 'now') ? 'delete' : 'change',
     )
   }
 
@@ -841,6 +848,8 @@ export interface WorkspaceRequestInFull extends WorkspaceRequestView {
   rejected: number
   /** The workspace may be looked round and compared by whoever reads this. */
   mayLook: boolean
+  /** Story 924: each file whose text is lost, in words: any refuses an approval. */
+  lost?: string[]
 }
 
 /**
@@ -1821,6 +1830,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       ...coverage.uncovered,
       ...every.filter((i) => onlyOthers.has(i.key) && !coveredHere.has(i.key)),
     ].filter((item, at, all) => all.findIndex((o) => o.key === item.key) === at)
+    const lost = await new WorkspaceFileRepository(db).lostIn(workspace.id)
     const toAccept = await statesOf(request, listed, marks, (m) =>
       parts.some((p) => p.workflow.alias === m.workflow && decidable(p).includes(m.stage)),
     )
@@ -1832,6 +1842,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       stillToAccept: toAccept.filter((l) => !l.accepted).length,
       rejected: rejected + toAccept.filter((l) => l.mine === 'rejected').length,
       mayLook: true,
+      ...(lost.length > 0 ? { lost: lost.map((error) => error.message) } : {}),
     }
   }
 
@@ -2292,6 +2303,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
     if (at && workspace.release) throw new ApprovalRefused(inReleaseWords(workspace.release), 409)
     if (at && (Number.isNaN(at.getTime()) || at.getTime() <= Date.now()))
       throw new ApprovalRefused(SAID.past, 400)
+    await new WorkspaceFileRepository(db).assertKept(workspace.id)
     const coverage = await workspaceCoverage(db, workspace, await options.preview(workspace))
     if (coverage.workflows.length === 0) throw new ApprovalRefused(SAID.notCovered, 409)
     const skips = await workspaceSkips(db, workspace, coverage, principal)
@@ -3284,6 +3296,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       const part = named[0]
       if (!part || !may(part)) throw new ApprovalRefused(SAID.noStage, 403)
       if (verb === 'approve') {
+        await new WorkspaceFileRepository(db).assertKept(workspace.id)
         await refuseUndecided(principal, request, workspace, parts, [[part, asked.stage]], {
           accept: asked.accept,
           shown: asked.shown ?? asked.accept,

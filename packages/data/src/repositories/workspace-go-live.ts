@@ -9,6 +9,7 @@ import { releasesChanged } from '../cluster.ts'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
 import { rowLock } from '../query.ts'
+import { sideSaid } from './kept-texts.ts'
 import { WorkspaceFileRepository } from './workspace-files.ts'
 
 /** `failed` is one not published at its time, which waits for a person. */
@@ -193,7 +194,10 @@ export async function workspaceHolds(db: Db, id: number): Promise<string> {
   )
   // By what each file says now: a definition it has not changed follows Main's (story 558).
   take(
-    (await new WorkspaceFileRepository(db).changes(id)).map((change) => [change.path, change.now]),
+    (await new WorkspaceFileRepository(db).changes(id)).map((change) => [
+      change.path,
+      sideSaid(change, 'now'),
+    ]),
   )
   const row = await db.q
     .selectFrom('workspace')

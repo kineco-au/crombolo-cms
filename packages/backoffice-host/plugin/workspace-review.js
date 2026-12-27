@@ -532,6 +532,8 @@ export class CromboloWorkspaceReview extends LitElement {
         margin-top: 11px;
       }
       .blocked {
+        min-width: 0;
+        overflow-wrap: anywhere;
         font-weight: 700;
       }
       .rejects {

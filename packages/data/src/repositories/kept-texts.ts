@@ -247,6 +247,21 @@ export const textIfKept = <Side extends string>(
   side: Side,
 ): string | null | undefined => (row.lost?.includes(side) ? undefined : row[side])
 
+/** Whether the row has a file on that side: one whose text is lost is still there. */
+export const hasSide = <Side extends string>(
+  row: Readonly<Record<Side, string | null>> & { lost?: readonly Side[] },
+  side: Side,
+): boolean => textIfKept(row, side) !== null
+
+/** What a fingerprint takes of a side: its text, null for none, or that it is lost. */
+export const sideSaid = <Side extends string>(
+  row: Readonly<Record<Side, string | null>> & { lost?: readonly Side[] },
+  side: Side,
+): string | null | { lost: true } => {
+  const text = textIfKept(row, side)
+  return text === undefined ? { lost: true } : text
+}
+
 /** A file whose text is lost: in an open workspace, in Main's own list, or in a recorded change. */
 export interface LostText {
   in: 'workspace' | 'main' | 'change'

@@ -494,6 +494,8 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
     if (come) return { reason: come }
     const changed = await options.changedInMain(workspace)
     if (changed.length > 0) return { reason: GO_LIVE_REASONS.main(changed) }
+    const [lost] = await new WorkspaceFileRepository(db).lostIn(workspace.id)
+    if (lost) return { reason: asReason(lost.message) }
     const holds = await workspaceHolds(db, workspace.id)
     if (approval?.holds && approval.holds !== holds)
       return { reason: GO_LIVE_REASONS.changedApproved }
@@ -903,6 +905,13 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
       const setter = principal.ci ? undefined : await requests.senderOf(principal.id)
       if (!setter) throw new ApprovalRefused(GO_LIVE_SAID.signedIn, 403)
       const approval = await requests.approvalOf(workspace)
+      const lost = await new WorkspaceFileRepository(db).lostIn(workspace.id)
+      if (lost.length > 0)
+        throw new RequestRefused(
+          GO_LIVE_SAID.cannot,
+          409,
+          lost.map((error) => error.message),
+        )
       const holds = await workspaceHolds(db, workspace.id)
       if (approval?.holds && approval.holds !== holds)
         throw new RequestRefused(GO_LIVE_SAID.cannot, 409, [

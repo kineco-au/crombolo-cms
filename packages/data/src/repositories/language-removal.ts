@@ -187,7 +187,7 @@ async function dropFromWorkspaces(tx: Db, language: Gone): Promise<void> {
     // One sent changes none of its words, and stays as it was approved: its merge drops them.
     if (sent.has(id)) continue
     const [dictionary] = await files.changes(id, WORKSPACE_DICTIONARY)
-    if (!dictionary?.now) continue
+    if (!dictionary || dictionary.lost || !dictionary.now) continue
     const kept = dictionaryWithout(dictionary.now, iso)
     if (kept !== dictionary.now) await files.write(id, WORKSPACE_DICTIONARY, kept, dictionary.class)
   }

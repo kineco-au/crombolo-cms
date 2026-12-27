@@ -47,6 +47,7 @@ import {
   SETTINGS_SYNONYMS_FILE,
   SiteFileRepository,
   sameIso,
+  type WorkspaceFileChange,
   WorkspaceFileRepository,
   WorkspaceGoLiveRepository,
   WorkspaceRepository,
@@ -1820,8 +1821,9 @@ export function createWorkspaceSchema(
       handle: Db = db,
     ): Promise<string[]> {
       const by = new Map(writes.map((w) => [w.path, w]))
-      const held = (await new WorkspaceFileRepository(handle).changes(workspaceId)).filter((c) =>
-        by.has(c.path),
+      // One whose text is lost is not published, so nothing written to Main is in its way.
+      const held = (await new WorkspaceFileRepository(handle).changes(workspaceId)).filter(
+        (c) => by.has(c.path) && !c.lost,
       )
       if (held.length === 0) return []
       const answers = (await new WorkspaceGoLiveRepository(handle).answers(workspaceId)).filter(
@@ -1866,7 +1868,7 @@ export function createWorkspaceSchema(
     /** Story 789: of `both`, the files two workspaces change apart, the first's as it publishes it. */
     async betweenFiles(
       firstId: number,
-      both: ReadonlyArray<{ path: string; base: string | null; now: string | null }>,
+      both: readonly WorkspaceFileChange[],
       handle: Db = db,
     ): Promise<Array<{ path: string; name: string; mine: string | null; theirs: string | null }>> {
       const first = await this.plan(firstId, handle)

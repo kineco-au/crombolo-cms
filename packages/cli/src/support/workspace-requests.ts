@@ -231,10 +231,18 @@ export interface ShownRequestInFull extends ShownWorkspaceRequest {
   /** Story 842: absent from a site of before it. */
   toAccept?: Array<ShownLoss & { losing?: LosingPages }>
   stillToAccept?: number
+  /** Story 924: each file whose text is lost, in words. */
+  lost?: string[]
 }
 
 export const requestInFullFields = [
   ...workspaceRequestFields,
+  {
+    name: 'lost',
+    type: 'array',
+    items: { type: 'string' },
+    description: 'each file whose text is lost, which refuses an approval; absent for none',
+  },
   { name: 'note', type: 'string', nullable: true },
   {
     name: 'groups',
@@ -319,6 +327,7 @@ export function requestInFullLines(request: ShownRequestInFull): string[] {
     ...(request.note ? [`    ${request.note}`] : []),
     ...(request.publishAt ? [`    goes live at ${minute(request.publishAt)}`] : []),
     ...heldLines(request),
+    ...(request.lost ?? []).map((says) => `    lost  ${says}`),
     ...toAcceptLines(request),
     ...request.groups.flatMap((group) => {
       const part = parts.get(group.key)

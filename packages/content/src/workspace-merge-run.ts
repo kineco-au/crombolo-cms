@@ -581,15 +581,15 @@ async function linkedConflicts(
   const { site, items } = await new LinkedWorkspaceRepository(db).conflictsOf(workspace.id)
   const out: LinkedMergeConflict[] = []
   if (items.length === 0) return out
-  const files = items.some((c) => c.kind === 'file')
-    ? await new WorkspaceFileRepository(db).files(workspace.id)
-    : new Map<string, string>()
+  const store = new WorkspaceFileRepository(db)
   const placeName = async (key: unknown) =>
     typeof key === 'string' ? ((await shared.nodes.byKey(key))?.text ?? key) : 'The top level'
   for (const c of items) {
     const shown = { site, kind: c.kind, key: c.key, name: c.name, base: c.base ?? c.was ?? null }
     if (c.kind === 'file') {
-      const mine = files.get(c.key) ?? null
+      // One whose text is lost is refused by name at the publish, with nothing here to compare.
+      if (await store.isLost(workspace.id, c.key)) continue
+      const mine = (await store.held(workspace.id, c.key))?.text ?? null
       const theirs = 'theirs' in c ? (c.theirs ?? null) : (c.was ?? null)
       if (mine !== theirs) out.push({ ...shown, mine, theirs })
       continue
@@ -699,7 +699,9 @@ async function sharedNoLongerFits(
       if (!value || !property || property.inMain || asked.has(value.alias)) continue
       const typeKey = normaliseUuid(page.contentTypeKey)
       if (!aliases.has(typeKey)) aliases.set(typeKey, (await types.byKey(typeKey))?.alias ?? '')
-      changes ??= await new WorkspaceFileRepository(db).changes(workspace.id)
+      changes ??= (await new WorkspaceFileRepository(db).changes(workspace.id)).filter(
+        (change) => !change.lost,
+      )
       const own = itsOwnDoing(changes, aliases.get(typeKey) as string, property.type, value.alias)
       // One it gave back is its type's at the publish; one of that name made anew is another.
       if (own === 'took' || (own === 'gave' && property.live)) continue

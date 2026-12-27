@@ -185,6 +185,13 @@ describe('story 666: a workspace’s request in the Inbox', () => {
       blocked: false,
       blockedSays: '',
     })
+    // Story 924: a file whose text is lost refuses it too.
+    const says = 'The text of components/shared/card.tsx is lost.'
+    expect(reviewModel({ groups: [], workflows: [], lost: [says] })).toMatchObject({
+      blocked: true,
+      rejects: false,
+      blockedSays: says,
+    })
   })
 
   test('the pages of one are tagged, and a long list starts short (story 842)', () => {

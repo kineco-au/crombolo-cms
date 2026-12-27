@@ -293,8 +293,7 @@ export async function workspaceDefinitions(
   workspace: { id: number },
   layout: DefinitionLayout,
 ): Promise<SchemaSet> {
-  const held = [...(await new WorkspaceFileRepository(db).files(workspace.id))]
-  const own = new Map(held.filter(([key]) => isDefinitionKey(key)))
+  const own = await new WorkspaceFileRepository(db).files(workspace.id, isDefinitionKey)
   return withDefinitionTree(
     withMainOnly(own, layout.schemaDir, layout.componentsDir),
     layout,

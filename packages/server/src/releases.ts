@@ -825,6 +825,9 @@ export function createReleases(options: ReleasesOptions) {
         if (refused.length > 0)
           throw new RequestRefused(GO_LIVE_SAID.notEvery, 403, await told(refused))
       }
+      const lost = await new WorkspaceFileRepository(db).lostIn(workspace.id)
+      if (lost.length > 0)
+        throw new RequestRefused(RELEASE_SAID.cannot, 409, await told(lost.map((e) => e.message)))
       const holds = await workspaceHolds(db, workspace.id)
       if (approval?.holds && approval.holds !== holds)
         throw new RequestRefused(

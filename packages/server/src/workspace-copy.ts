@@ -9,6 +9,8 @@ import { normaliseUuid, ObjectTypes } from '@crombolo/core'
 import {
   type Db,
   type DocumentRepository,
+  hasSide,
+  keptText,
   NodeRepository,
   namingTexts,
   textIfKept,
@@ -151,7 +153,7 @@ export function createWorkspaceCopy(
     const seen = new Set<string>()
     const lacks = async (key: string) => ((await store.held(to.id, key))?.text ?? null) === null
     const madeHere = (change: WorkspaceFileChange | undefined) =>
-      change !== undefined && change.base === null && change.now !== null
+      change !== undefined && !hasSide(change, 'base') && hasSide(change, 'now')
 
     const addFile = async (key: string, top: boolean) => {
       if (seen.has(`file:${key}`)) return
@@ -187,7 +189,7 @@ export function createWorkspaceCopy(
       if (!lacking) return
       if (toFiles.has(file.path))
         throw new CopyRefused(
-          `${fileName(file.now, file.path)} is changed in both workspaces, so ${item.name} can't be copied.`,
+          `${fileName(keptText(file), file.path)} is changed in both workspaces, so ${item.name} can't be copied.`,
         )
       await addFile(file.path, false)
     }
