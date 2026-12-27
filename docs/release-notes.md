@@ -55,10 +55,11 @@ point at `docs/stories/`.
   empty one: it is refused by name, everywhere it is used. No migration. `docs/changes.md`, "Storing and collecting texts".
 
   *Upgrading:* run `crombolo health` after the upgrade: under Content, *Workspaces* names each file already lost this way, and `crombolo workspace
-  diff <name>` names a workspace's. Save the file there again, or undo its changes (`crombolo workspace undo <name> <path>`) to have Main's; the
-  workspace can't be published until then. A file emptied and published by it before the upgrade is as it was published: look for one
-  that is empty in Main, and take its earlier text from its history. While an older server runs beside a new one, a save made on the older
-  one can still be lost, so upgrade every server.
+  diff <name>` names a workspace's. Undo the file's changes, in the workspace's Changes or with `crombolo workspace undo <name> <path>`,
+  to have Main's, and make them again; an editor still open on it can save it as it was. The workspace can't be published until then. A
+  file a workspace published as empty before the upgrade is not found this way: look for one that is empty in Main, and take its
+  earlier text from its history. While an older server runs beside a new one, a save made on the older one can still be lost, so upgrade
+  every server.
 
 - **Answering one conflict settles no other (907).** Where a workspace and Main both changed several fields of a page, Library item, blueprint or
   media item, answering one settled the rest as the workspace had them, and Main's changes to those were lost at the publish with nobody

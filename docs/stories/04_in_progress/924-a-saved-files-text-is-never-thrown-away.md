@@ -16,14 +16,14 @@ store-then-name is in the site's own list, in recorded changes, and in two of th
 
 ## Acceptance criteria
 
-- [ ] Tests show it first, made certain by running a collect between storing and naming; on Postgres with two connections too, a text already there included.
-- [ ] No text a save, publish, change, sync, import, deploy or undo has stored is deleted before it is named, whoever else collects, in one server or several, and beside a server
+- [x] Tests show it first, made certain by running a collect between storing and naming; on Postgres with two connections too, a text already there included.
+- [x] No text a save, publish, change, sync, import, deploy or undo has stored is deleted before it is named, whoever else collects, in one server or several, and beside a server
       of an earlier release as far as can be; what is left there is said. Every place that stores or collects is listed here, and a test holds a new one to the same way.
-- [ ] A save never waits long, and two saves of the same new text at once both succeed.
-- [ ] A hash with no text is an error that names the file, never an empty file or a removed one: when read, compared, published, exported or copied. It can't be saved over unseen
+- [x] A save never waits long, and two saves of the same new text at once both succeed.
+- [x] A hash with no text is an error that names the file, never an empty file or a removed one: when read, compared, published, exported or copied. It can't be saved over unseen
       or published as empty. The person can still save the file anew or put back Main's, and `crombolo` says the same.
-- [ ] The release notes say how to find files already lost this way, with an existing command.
-- [ ] No new command. SQLite and Postgres, docs.
+- [x] The release notes say how to find files already lost this way, with an existing command.
+- [x] No new command. SQLite and Postgres, docs.
 
 ## Implementation
 
@@ -51,4 +51,9 @@ back) and by the two upgrades. `tests/kept-texts.test.ts` fails when another fil
   whatever reads its text stops. `files()` stops on one among those asked for. A publish refuses it in words, beside its other refusals.
 - **Two types lost at once:** the first put back leaves the workspace's types unbuilt until the last is.
 - **Main's list** names a file whose text is lost: at the next look at the disk the same text is kept again; another is recorded as changed, never as added.
-- **Left:** `served-changes.ts` skips a lost text in an old list of files, which only tells what a type was called before 0.94.
+- **Left:** `served-changes.ts` skips a lost text in an old list of files, which only tells what a type was called before 0.94. A type's history says a lost
+  definition was a content type, by its alias, though it may have been an element.
+- **In the editor,** a lost file isn't opened: a notification names it and says what to do, beside the editor's own "not found". So there it is put right by
+  undoing its changes and making them again, or by saving from an editor still open on it.
+- **Seen failing first** on SQLite and Postgres (`tests/kept-texts.test.ts`: each naming place, the text new and already there); `tests/lost-texts.test.ts`,
+  `tests/lost-texts-cli.test.ts` and `tests/browser/lost-text.browser.ts` cover a lost text.
