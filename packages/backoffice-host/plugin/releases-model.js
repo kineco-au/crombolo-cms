@@ -321,3 +321,6 @@ export function plansTogether(plans) {
   }
   return { pages: [...pages.values()], pending: plans.flatMap((plan) => plan?.pending ?? []) }
 }
+
+/** What publishing these workspaces together still asks to be accepted. Pure. */
+export const leftToAccept = (plans) => plans.flatMap((plan) => plan?.toAccept ?? [])

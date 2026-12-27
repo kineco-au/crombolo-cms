@@ -50,6 +50,9 @@ const WORDS = ['detail', 'message', 'title', 'error']
 export const wordsOf = (body, fields = WORDS) =>
   fields.map((field) => body?.[field]).find((said) => typeof said === 'string' && said !== '')
 
+/** What the server says, for a screen. Pure. */
+export const forScreen = (said) => said
+
 /**
  * @typedef {object} CallerOptions
  * @property {boolean} [workspace] sends the tab's workspace; without it a call is Main's
