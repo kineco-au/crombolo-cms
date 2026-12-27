@@ -3316,6 +3316,7 @@ export function createWorkspacesApi(
     if (merge)
       for (const p of await new ContentTypeRepository(db, {
         workspace: { id: found.id, key: found.key },
+        kind: item.kind === 'media' ? 'media' : 'document',
       })
         .resolveProperties(merge.contentTypeKey)
         .catch(() => []))

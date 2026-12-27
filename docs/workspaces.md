@@ -1363,7 +1363,11 @@ tree's lock:
   kept on the retired property, and comes back if the property is restored. It is asked whatever the
   workspace did in between, for a property of a composition too, or one that went as the composition was taken off, and
   *Changes* and `crombolo workspace diff` show the value until then (story `909`). A property the workspace itself removed
-  or added is not asked about. A workspace
+  or added is not asked about. **A field Main moved** between a type and its composition is another field of that
+  name, and Main's own values stay with the one removed: so do the workspace's, asked about the same (story `922`), also
+  where the workspaces published with it move it. **A field the workspace adds of the name of one Main removed**, stored alike, is that
+  field again, as it is in Main: what was typed before is in it at once. Stored otherwise, the earlier value is asked about, and
+  kept as an earlier version where the new field has one. A workspace
   that changed that property's own definition meets a conflict on the type's file
   instead. A page the workspace removes that Main came to use as a sign-in or no-access page
   since, and a rule of its own naming a page Main has since removed, are findings that cannot be

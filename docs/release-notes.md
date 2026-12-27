@@ -14,6 +14,18 @@ point at `docs/stories/`.
   language, and then published workspaces, look at those pages for one that is now empty: `crombolo content history <page>` lists the
   versions, and `crombolo content rollback` brings its text back.
 
+- **What was written in a field is not lost when the field is moved or made again (922).** A field moved between a type and its
+  composition is a new field of the same name, and what pages had in it stays with the old one. What a workspace had written in it was
+  passed over without a word, or put in the new one, depending on what else was saved. It is now asked about when
+  the workspace is published, as for a field Main removed, and kept with the old field as Main's own values are. A field that Main
+  removed and a workspace adds again, stored the same way, has what was written in it before; it started empty, and publishing emptied it in
+  Main too. Of a data type stored another way, the earlier value is asked about and kept. Workspaces published together are asked the same.
+- **Publishing a page no longer empties a field Main added (922).** Where a workspace had changed a type, and Main then added a field and filled
+  it in on a page the workspace had also changed, publishing emptied that field.
+- **Changes names a media item's fields (922)**, as it does a page's. No migration for any of these. `docs/workspaces.md`, "Publishing".
+
+  *Upgrading:* a script that publishes a workspace may have to accept `value-on-removed-property` where Main moved a field.
+
 - **Answering one conflict settles no other (907).** Where a workspace and Main both changed several fields of a page, Library item, blueprint or
   media item, answering one settled the rest as the workspace had them, and Main's changes to those were lost at the publish with nobody
   asked. The back office and `crombolo workspace resolve` answer one at a time, so this was the usual way. Now the others are still

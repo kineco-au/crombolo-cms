@@ -492,10 +492,11 @@ export class ContentTypeRepository {
         .set({ origin_key: normaliseUuid(aggregate.key) })
         .where('node_id', '=', node.id)
         .execute()
+      const again = await this.#madeAgain(tx, aggregate)
       for (const p of aggregate.properties)
         await tx.q
           .updateTable('property_type')
-          .set({ origin_key: normaliseUuid(p.key) })
+          .set({ origin_key: again.get(p.alias) ?? normaliseUuid(p.key) })
           .where('unique_id', '=', this.#stored(p.key))
           .execute()
       for (const c of aggregate.containers)
@@ -508,6 +509,36 @@ export class ContentTypeRepository {
         .#within(tx)
         .byKey(aggregate.key)) as ContentTypeAggregate
     })
+  }
+
+  /**
+   * Story 922: the properties just added to a copy that Main's type had and removed, by alias, with
+   * Main's key for each: stored alike, it is that property coming back, as it is in Main.
+   */
+  async #madeAgain(tx: Db, aggregate: ContentTypeAggregate): Promise<Map<string, string>> {
+    const out = new Map<string, string>()
+    const shared = await new NodeRepository(tx).byKey(aggregate.key)
+    if (!shared) return out
+    const removed = await tx.q
+      .selectFrom('property_type as p')
+      .innerJoin('data_type as d', 'd.node_id', 'p.data_type_id')
+      .select(['p.alias', 'p.unique_id', 'd.db_type'])
+      .where('p.content_type_id', '=', shared.id)
+      .where('p.retired_at', 'is not', null)
+      .execute()
+    for (const { alias, unique_id, db_type } of removed) {
+      const added = aggregate.properties.find((p) => p.alias === alias)
+      if (!added) continue
+      const stored = await tx.q
+        .selectFrom('property_type as p')
+        .innerJoin('data_type as d', 'd.node_id', 'p.data_type_id')
+        .select(['p.origin_key', 'd.db_type'])
+        .where('p.unique_id', '=', this.#stored(added.key))
+        .executeTakeFirst()
+      if (stored && stored.origin_key === null && stored.db_type === db_type)
+        out.set(added.alias, normaliseUuid(String(unique_id)))
+    }
+    return out
   }
 
   /**

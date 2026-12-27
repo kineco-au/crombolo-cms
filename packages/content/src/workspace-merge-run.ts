@@ -19,6 +19,7 @@ import {
   type DocumentRepositoryOptions,
   FolderRepository,
   goesWith,
+  type KeptValue,
   keepMergedComments,
   LinkedWorkspaceRepository,
   Locks,
@@ -364,8 +365,11 @@ function oncePerPage(pages: readonly PageChange[]): PageChange[] {
   return [...out.values()]
 }
 
+/** Accepting that a value is kept with its property, which its type in Main no longer has. */
+const VALUE_ON_REMOVED = 'value-on-removed-property'
+
 /** Asked of a workspace again once those published before it are in Main. */
-const ASKED_AGAIN: ReadonlySet<string> = new Set([IN_RECYCLE_BIN, 'page-deleted'])
+const ASKED_AGAIN: ReadonlySet<string> = new Set([IN_RECYCLE_BIN, 'page-deleted', VALUE_ON_REMOVED])
 
 class Rehearsed extends Error {}
 
@@ -642,22 +646,25 @@ async function linkedConflicts(
 }
 
 /**
- * Story 909: whether the workspace itself gave a type a property Main's has not, or took it away:
- * its definitions begin or cease to name the property, or the type it is composed from. Pure.
+ * Story 909: whether the workspace itself gave a type a property, or took it away: its
+ * definitions begin or cease to name the property, or the type it is composed from. Pure.
  */
 function itsOwnDoing(
   changes: readonly WorkspaceFileChange[],
   type: string,
   owner: string,
   property: string,
-): boolean {
-  const turned = (file: string, name: string) =>
-    changes.some(({ path, base, now }) => {
-      if (path.split('/').at(-1) !== `${file}.type.ts`) return false
-      const names = new RegExp(`\\b${name}\\b`)
-      return names.test(base ?? '') !== names.test(now ?? '')
-    })
-  return turned(owner, property) || (owner !== type && turned(type, owner))
+): 'gave' | 'took' | undefined {
+  const turned = (file: string, name: string) => {
+    const names = new RegExp(`\\b${name}\\b`)
+    for (const { path, base, now } of changes) {
+      if (path.split('/').at(-1) !== `${file}.type.ts`) continue
+      const has = names.test(now ?? '')
+      if (names.test(base ?? '') !== has) return has ? 'gave' : 'took'
+    }
+    return undefined
+  }
+  return turned(owner, property) ?? (owner === type ? undefined : turned(type, owner))
 }
 
 /**
@@ -690,16 +697,18 @@ async function sharedNoLongerFits(
     const asked = new Set<string>()
     for (const { value, property } of take) {
       if (!value || !property || property.inMain || asked.has(value.alias)) continue
-      asked.add(value.alias)
       const typeKey = normaliseUuid(page.contentTypeKey)
       if (!aliases.has(typeKey)) aliases.set(typeKey, (await types.byKey(typeKey))?.alias ?? '')
       changes ??= await new WorkspaceFileRepository(db).changes(workspace.id)
-      if (itsOwnDoing(changes, aliases.get(typeKey) as string, property.type, value.alias)) continue
+      const own = itsOwnDoing(changes, aliases.get(typeKey) as string, property.type, value.alias)
+      // One it gave back is its type's at the publish; one of that name made anew is another.
+      if (own === 'took' || (own === 'gave' && property.live)) continue
+      asked.add(value.alias)
       out.push({
-        id: `value-on-removed-property:${page.key}|${value.alias}`,
+        id: `${VALUE_ON_REMOVED}:${page.key}|${value.alias}`,
         key: page.key,
         name,
-        says: `"${name}": ${value.alias} was removed from its type in Main. The workspace's value is kept with the removed property, and comes back if the property is restored. Accept "value-on-removed-property" to go ahead.`,
+        says: `"${name}": ${value.alias} was removed from its type in Main. The workspace's value is kept with the removed property, and comes back if the property is restored. Accept "${VALUE_ON_REMOVED}" to go ahead.`,
       })
     }
   }
@@ -718,7 +727,15 @@ function saveOf(plan: PageMergePlan, userId: number | undefined) {
   // A save sends every value: one it leaves out is cleared. One on a property Main
   // retired was accepted by name before the merge went ahead, and is kept on it.
   const values: DocumentValue[] = page.fields.flatMap((f) =>
-    f.value ? [{ ...f.value, value: (taken.has(f.field) ? f.mine : f.theirs) ?? null }] : [],
+    f.value && !f.property?.beside
+      ? [{ ...f.value, value: (taken.has(f.field) ? f.mine : f.theirs) ?? null }]
+      : [],
+  )
+  // Story 922: one on a property whose name is another's now is kept there, and not in that one.
+  const kept: KeptValue[] = page.fields.flatMap(({ field, value, mine, property }) =>
+    value && property?.beside && taken.has(field)
+      ? [{ ...value, value: mine ?? null, property: property.id, storage: property.beside }]
+      : [],
   )
   const name = String(pick('@name') ?? plan.name)
   const variants =
@@ -739,6 +756,7 @@ function saveOf(plan: PageMergePlan, userId: number | undefined) {
     variants,
     keepRetired: true,
     keptOn: page.fields.flatMap((f) => (f.property ? [f.property.id] : [])),
+    kept,
     ...(userId === undefined ? {} : { userId }),
   }
 }
