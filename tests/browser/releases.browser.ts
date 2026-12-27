@@ -1,7 +1,8 @@
 /**
  * Story 790: a release is made from the Releases tab with a conflict settled, waits, takes a
  * workspace out, and is published; a workspace is added to one from its own page. Story 791: what
- * is scheduled is listed there, changed from the list, and then under Published.
+ * is scheduled is listed there, changed from the list, and then under Published. Story 920: a
+ * release that deletes a page is published once that is ticked, and asked again where more goes.
  */
 import type { Page } from '@playwright/test'
 import { expect, publishDialog, settle, signIn, test } from './fixtures.ts'
@@ -155,4 +156,67 @@ test('what is scheduled is listed, and changed from the list', async ({ page, di
   await expect(list.getByText(NAME)).toHaveCount(0, { timeout: 30_000 })
   await list.getByRole('link', { name: 'Published' }).click()
   await expect(list.getByRole('link', { name: NAME })).toBeVisible({ timeout: 30_000 })
+})
+
+test('what a release takes away is ticked, and again where more goes', async ({
+  page,
+  diagnostics,
+}) => {
+  diagnostics.allowed.push(
+    'Tree context is not set',
+    'repository is missing',
+    '409 POST /crombolo/crombolo/api/releases/',
+    'status of 409 (Conflict)',
+  )
+  const word = Math.random().toString(36).slice(2, 7)
+  const NAME = `Tidy ${word}`
+  await signIn(page)
+  const above = await homePage(page, `Old ${word}`)
+  const below = async (name: string) => {
+    const types = (await (
+      await page.request.get(`${API}/document-type/allowed-at-root?skip=0&take=10`)
+    ).json()) as { items: Array<{ id: string; name: string }> }
+    const made = await page.request.post(`${API}/document`, {
+      data: {
+        documentType: { id: types.items.find((t) => t.name === 'Home Page')?.id },
+        template: null,
+        parent: { id: above },
+        values: [{ alias: 'title', culture: null, segment: null, value: name }],
+        variants: [{ culture: null, segment: null, name }],
+      },
+    })
+    expect(made.status(), await made.text()).toBe(201)
+  }
+  await below(`First ${word}`)
+  const opened = await page.request.post(WORKSPACES, { data: { name: `Clear ${word}` } })
+  const workspace = ((await opened.json()) as { key: string }).key
+  const deleted = await page.request.put(`${API}/document/${above}/move-to-recycle-bin`, {
+    headers: { 'crombolo-workspace': workspace },
+    data: {},
+  })
+  expect(deleted.ok(), await deleted.text()).toBe(true)
+  const made = await page.request.post('/crombolo/crombolo/api/releases', {
+    data: { name: NAME, workspaces: [workspace] },
+  })
+  expect(made.status(), await made.text()).toBe(201)
+
+  await page.goto('/crombolo/section/releases')
+  await settle(page)
+  const list = page.locator('crombolo-releases-section')
+  const ask = list.getByRole('button', { name: `Publish ${NAME}` })
+  const dialog = publishDialog(page)
+  const publish = dialog.getByRole('button', { name: 'Publish', exact: true })
+  await ask.click()
+  await expect(dialog).toContainText('1 page goes with it')
+  await expect(publish).toBeDisabled()
+  await below(`Second ${word}`)
+  await dialog.getByRole('checkbox').check()
+  await publish.click()
+  await expect(list).toContainText('with the 2 pages below it', { timeout: 30_000 })
+
+  await ask.click()
+  await expect(dialog).toContainText('2 pages go with it')
+  await dialog.getByRole('checkbox').check()
+  await publish.click()
+  await expect(list.getByText(NAME)).toHaveCount(0, { timeout: 30_000 })
 })

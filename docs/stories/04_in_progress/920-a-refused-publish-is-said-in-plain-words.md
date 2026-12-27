@@ -40,4 +40,6 @@ Three faults found while building `913`, 2026-12-27.
 - An approved workspace published alone takes no new acceptance, so its dialog has nothing to tick: where more would go, it is opened to change and
   sent again, as before.
 - A page deleted under a workflow is decided by that workflow's approval, not listed to accept, so no count is shown or sent for it.
-- Tests: `tests/refusals-on-screen.test.ts`.
+- Looked at on a site of its own, 2026-12-27: a release published and scheduled, a time changed, one published now, and the review screen's reload. The
+  boxes to tick were smaller than the rest of the dialog and close to the date, which `dialog-styles.js` puts right.
+- Tests: `tests/refusals-on-screen.test.ts`, and "what a release takes away is ticked" in `tests/browser/releases.browser.ts`.
