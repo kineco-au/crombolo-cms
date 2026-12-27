@@ -199,6 +199,24 @@ describe('an import staged again, from the command line (story 877)', () => {
     expect(await held(id, CARD)).toBe(by('two', CARD))
   }, 60_000)
 
+  test('what a hosted site is not sent is refused before it is asked anything', async () => {
+    writeFileSync(join(here.dir, 'no-profiles'), '[gone]\nurl = "http://localhost:9"\n')
+    const file = await packed('one', {})
+    for (const flag of [
+      ['--under', '/Home'],
+      ['--no-schema'],
+      ['--no-files'],
+      ['--allow-missing-blobs'],
+    ]) {
+      const done = await commandBeside(['site', 'apply', file, ...flag, '--profile', 'gone'], {
+        cwd: join(here.dir, 'elsewhere'),
+        env: { ...away(), CROMBOLO_PROFILES_FILE: join(here.dir, 'no-profiles') },
+      })
+      expect(done.code, done.err).toBe(usage.exitCode)
+      expect(done.err).toContain(`${flag[0]} can't be used with gone, so nothing was sent.`)
+    }
+  }, 60_000)
+
   test('a site too old for it is told apart, and sent nothing', async () => {
     const asked: string[] = []
     const old: ReturnType<typeof Bun.serve> = Bun.serve({

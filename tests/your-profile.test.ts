@@ -25,6 +25,7 @@ import {
   menuItems,
   movedTo,
   newLanguage,
+  placeOfMenu,
   services,
 } from '../packages/backoffice-host/plugin/profile-model.js'
 import {
@@ -146,6 +147,13 @@ describe('what it holds', () => {
 })
 
 describe('the menu', () => {
+  test('is under the picture, and whole in a window as narrow as a phone', () => {
+    expect(placeOfMenu(1280, 1135)).toBe(145)
+    expect(placeOfMenu(390, 240)).toBe(100)
+    expect(placeOfMenu(390, 389)).toBe(8)
+    expect(placeOfMenu(280, 200)).toBe(8)
+  })
+
   const labels = (person?: { isAdmin?: boolean }) => menuItems(person).map((item) => item.label)
 
   test('View as is for an administrator', () => {

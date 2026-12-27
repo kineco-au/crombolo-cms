@@ -110,6 +110,9 @@ function entriesOf(dir: string): TarEntry[] {
   return out
 }
 
+/** What `site apply` takes and does not send to a hosted site: ignored, it would do otherwise than asked. */
+const NOT_SENT = ['under', 'no-schema', 'no-files', 'allow-missing-blobs'] as const
+
 const isSiteDirectory = (dir: string) =>
   existsSync(join(dir, 'schema')) || existsSync(join(dir, 'content'))
 
@@ -144,6 +147,12 @@ export async function applyToRemote(
   flags: ApplyFlags,
   bytes?: Uint8Array,
 ) {
+  const notSent = NOT_SENT.filter((name) => flags[name]).map((name) => `--${name}`)
+  if (notSent.length > 0)
+    throw new CliError(
+      'usage',
+      `${notSent.join(', ')} can't be used with ${remote.name}, so nothing was sent.`,
+    )
   const { site, client, discovery, environment } = await connectSite(remote)
   const env = needEnvironment(environment, discovery)
   if (flags['to-main'] && !discovery.capabilities.includes(SAYS_PUBLISH))

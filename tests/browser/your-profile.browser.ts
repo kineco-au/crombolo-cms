@@ -56,7 +56,7 @@ test("an extension's box and action are on the page as they are", async ({ page 
       class extends HTMLElement {
         constructor() {
           super()
-          this.attachShadow({ mode: 'open' }).textContent = 'Three badges'
+          this.attachShadow({ mode: 'open' }).innerHTML = '<p>Three badges</p>'
         }
       },
     )

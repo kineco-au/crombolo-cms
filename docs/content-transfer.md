@@ -331,6 +331,8 @@ destination must satisfy is checked element by element instead.
 
 ## Naming a node
 
+To a hosted site (`--profile`), `site apply` refuses `--under`, `--no-schema`, `--no-files` and `--allow-missing-blobs`: they aren't sent there.
+
 `site export --subtree` and `site apply --under` both take **either** a uuid
 or a path by name, through one resolver, so the two cannot drift. A page in several
 languages is found by its name in the default one, or, where no page there has that

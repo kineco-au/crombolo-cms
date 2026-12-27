@@ -42,6 +42,8 @@ Tried beside 0.115.0.
   *Upgrading:* an item moved out of a deleted branch in a workspace before the upgrade is still refused: move it again there. A restore made before it, of a page
   with others below, is still undone only by hand. A script that publishes may be asked to accept `gone` for an item its workspace moved.
 
+- **`crombolo site apply --profile` refuses what it doesn't send.** `--under`, `--no-schema`, `--no-files` and `--allow-missing-blobs` were left out unsaid, so an import went
+  somewhere else than asked, or brought more. A script that gives one of them with `--profile` stops now: leave it out. Where to place it can be said in the package's `resolutions.json` instead.
 - **An import into something in the recycle bin is refused (937).** `crombolo site apply --under` a Library folder in the recycle bin made the new folders in it, and no
   list showed them. With a new item in one it stopped partway, *The parent is in the recycle bin*, after a check that said nothing was in the way. The
   check now says *What it is imported into is in the recycle bin. Restore it, or choose another place*, for pages, media and the Library, by key and by the path it had,

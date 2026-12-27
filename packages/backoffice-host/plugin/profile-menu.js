@@ -10,7 +10,7 @@ import { UMB_MANAGEMENT_API_SERVER_EVENT_CONTEXT } from '@umbraco-cms/backoffice
 import { umbOpenModal } from '@umbraco-cms/backoffice/modal'
 import { pictures } from './people-pictures.js'
 import { personIcon } from './person.js'
-import { menuItems, movedTo } from './profile-model.js'
+import { MENU_WIDTH, menuItems, movedTo, placeOfMenu } from './profile-model.js'
 import { VIEW_AS_MODAL } from './view-as.js'
 
 export default class CromboloProfileMenuElement extends UmbLitElement {
@@ -70,7 +70,7 @@ export default class CromboloProfileMenuElement extends UmbLitElement {
 
   async #show(last = false) {
     const { right, bottom } = this.#button().getBoundingClientRect()
-    this._at = { right: Math.max(8, window.innerWidth - right), top: bottom + 8 }
+    this._at = { right: placeOfMenu(window.innerWidth, right), top: bottom + 8 }
     this._open = true
     await this.updateComplete
     this.#items()
@@ -153,7 +153,7 @@ export default class CromboloProfileMenuElement extends UmbLitElement {
       </button>
       ${
         this._open
-          ? html`<div class="panel" style=${`right:${this._at.right}px;top:${this._at.top}px`}>
+          ? html`<div class="panel" style=${`right:${this._at.right}px;top:${this._at.top}px;width:${MENU_WIDTH}px`}>
               <div class="who">${this.#avatar(44)}<strong>${name}</strong></div>
               <div role="menu" aria-labelledby="picture" @keydown=${this.#onMenuKey}>
                 ${menuItems(this._person).map((item) => this.#item(item))}
@@ -189,7 +189,6 @@ export default class CromboloProfileMenuElement extends UmbLitElement {
       position: fixed;
       z-index: 1000;
       box-sizing: border-box;
-      width: 282px;
       max-width: calc(100vw - 16px);
       overflow: hidden;
       border: 1px solid var(--uui-color-border);

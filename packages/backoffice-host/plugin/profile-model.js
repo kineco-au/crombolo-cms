@@ -41,6 +41,17 @@ export const menuItems = (person) => [
   { id: 'sign-out', label: 'Sign out', apart: true },
 ]
 
+export const MENU_WIDTH = 282
+
+/**
+ * How far the menu's right edge is from the window's: under the picture, and whole in the window.
+ *
+ * @param {number} width the window's
+ * @param {number} right where the picture ends
+ */
+export const placeOfMenu = (width, right) =>
+  Math.max(8, Math.min(width - right, width - MENU_WIDTH - 8))
+
 /**
  * The item a key moves to, or undefined for a key that moves nowhere.
  *
