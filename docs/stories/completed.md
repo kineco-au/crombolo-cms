@@ -811,6 +811,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `907` | Answering one conflict settles no other (0.116.0) | must | S | done | 902 |
 | `909` | A value for a field Main removed is asked about in every order (0.116.0) | must | S | done | 892 |
 | `920` | A refused publish is said in plain words, and names only what you may open (0.116.0) | must | S | done | 905, 913 |
+| `929` | A workspace keeps every language of a field that started to vary (0.116.0) | must | S | done | 907 |
 
 
 ### Epic T — Types and templates
