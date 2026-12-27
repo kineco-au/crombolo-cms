@@ -27,13 +27,10 @@ export default defineConfig({
   // on CI only, so a flake locally is still a flake to investigate.
   retries: process.env.CI ? 2 : 0,
   /**
-   * Stop once it is clear the run is lost. When the backoffice cannot link its
-   * module graph, every remaining test fails for the same reason: one such run
-   * took 30 minutes, retried 12 times, wrote a 104 MB trace artifact and filled
-   * the runner's disk — which then produced a second, misleading set of errors on
-   * top of the first. Five is enough to see the pattern.
+   * Enough for every fault of a sound run to be seen in one go. A back office that cannot
+   * start fails every test alike, and such a run once filled the runner's disk: this ends it.
    */
-  maxFailures: process.env.CI ? 5 : 0,
+  maxFailures: process.env.CI ? 25 : 0,
   // A stray `test.only` would otherwise turn a green build into one test.
   forbidOnly: Boolean(process.env.CI),
   outputDir: '../../output/browser-results',
@@ -42,7 +39,7 @@ export default defineConfig({
     baseURL: BASE_URL,
     channel: CHANNEL || undefined,
     headless: true,
-    trace: 'retain-on-failure',
+    trace: 'retain-on-first-failure',
     // Video needs Playwright's ffmpeg download; the trace already carries screenshots per step.
     video: 'off',
     screenshot: 'only-on-failure',

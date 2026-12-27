@@ -21,7 +21,15 @@ thought of them, and several of 0.116.0's faults needed that:
 | `935` | A page moved out of a binned branch in a workspace, then published: refused |
 | `937` | A Library folder binned, then an import into it: the folders it made were in no list |
 
-**Decided** (2026-12-27): for 0.117.0; every pair first, longer sequences made at random second.
+**Decided** (2026-12-27):
+
+- For 0.117.0; every pair first, longer sequences made at random second.
+- The pairs run on SQLite on every push, and on Postgres on release builds only.
+- Every fault found is fixed in 0.117.0. One too large for this story has a story of its own in the same release.
+- A sequence that fails stops a release, from the first. They run for ten minutes on release builds, in a job of their own.
+
+**How many:** 12 operations in pairs, on the item, its parent or its child, for pages, media and the Library, in Main and in a workspace, is about 2,600. At
+the speed of like tests in CI, about 0.5 s each on SQLite and 2.2 s on Postgres, that is about 22 and 95 minutes of work before it is split across jobs.
 
 **What a sequence is judged by.** Nobody writes the answer for each, so rules that hold after any of them are checked:
 
@@ -35,6 +43,7 @@ thought of them, and several of 0.116.0's faults needed that:
 **Pairs.** One operation, then another on the same item, on what is above it or on what is below it. The operations: make, change, publish, unpublish,
 move, copy, sort, bin, restore, delete for good, undo and import into, and for types a field removed, added again, renamed or moved; for pages, media
 and the Library's items and folders. A pair that makes no sense is on a list with why, as `WORKSPACE_OPERATIONS` holds what isn't tried.
+Two steps on the same item are also tried across places: the first in a workspace and the second in Main, and the other way round, then a publish.
 
 **Longer sequences.** Five to ten operations, chosen by a seed, across Main and two workspaces. A failure prints its seed and its steps, and the steps
 are cut down to the fewest that still fail.
@@ -42,14 +51,28 @@ are cut down to the fewest that still fail.
 **Not covered:** the back office's own screens, which the browser tests try. "Publish with descendants" failing
 from the back office alone, found by CI on 2026-12-27, is one of those.
 
+## Plan
+
+1. **The rules,** on `892`'s helper, each proved by a fault put there on purpose. New in it: undo, who may open what, lost text, and nothing half done.
+2. **The operations,** one list saying how each is done, what it needs first and what it is meant to change; pairs and sequences both read it. Pairs in Main
+   first, committed failing, then what fails is grouped by cause and fixed.
+3. **Pairs in a workspace and across places,** then types: a field removed, added again, renamed or moved, and a type deleted and made again.
+4. **The four sequences in the table,** shown to fail with their fixes taken out.
+5. **The sequences,** the script that runs a seed again, and `docs/testing.md`.
+
+A rule too strict fails on what was decided on purpose, such as an undo that brings a page back as a draft: those are listed with their story's number.
+The size of 0.117.0 isn't known until step 3 is done, so the maintainer is told the count then.
+
 ## Acceptance criteria
 
 - [ ] The rules above are one helper, used by both kinds of test. A test of each rule shows it failing on a fault put there on purpose.
 - [ ] Every pair is tried in Main, and in a workspace that is then published, or is on the list with why not. An operation added without its pairs
       fails the suite.
+- [ ] Pairs on the same item are tried across a workspace and Main, in both orders, then published.
 - [ ] The four sequences in the table are among them, and each fails with its story's fix taken out.
-- [ ] The tests are committed failing before any fix. Each fault found is fixed here where it is small, or written up as a story of its own.
+- [ ] The tests are committed failing before any fix. Every fault found is fixed in 0.117.0, here or in a story of its own.
 - [ ] Sequences run from a seed, so the same seed does the same steps. A failure prints the seed and the fewest steps, and is kept as a test by name.
-- [ ] The pairs run on every push, on SQLite and Postgres, with how long they add to it measured and written here. The sequences run on release
-      builds only, for a set time, with a new seed each time.
+- [ ] The pairs run on SQLite on every push and on Postgres on release builds, with how long they add measured and written here.
+- [ ] The sequences run on release builds only, for ten minutes, with a new seed each time. One that fails stops the release, and `release:verify-ci` refuses
+      a tag without them unless the commit says `--skip-sequences`, used only when the maintainer asks.
 - [ ] No new `crombolo` command: nothing a site does changes. A script here runs a seed again, and `docs/testing.md` says how.

@@ -971,6 +971,9 @@ npm registry, so `serve.ts` installs it before the session as the CLI does, from
 packed file. Another, ten ports on, installs through a host (story 824, `host-site.ts`), from a
 registry stub of its own; a journey posts what that host does next to its switch, one port further.
 
+In CI a failing test is tried three times, and the run goes on until 25 tests have failed, so one run
+shows every fault but a back office that can't start. The trace kept is the first try's.
+
 | Spec                          | What it drives                                                                                                                                                                                                                                                                                                                                          |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `content.browser.ts`          | the create dialog; create, save and publish; rich text kept across a reload; the Info tab; and the create dialog under a page offering that type's allowed children rather than the root set                                                                                                                                                            |

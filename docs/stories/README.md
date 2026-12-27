@@ -92,6 +92,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `619` | What is left from before 1.0 is removed | must | M | ready | 650, 663, 669, 675, 692 |
 | `620` | Later releases read what 1.0 wrote | must | M | backlog | 277, 618, 619 |
 | `624` | Release 1.0 | must | M | backlog | 275, 277, 581, 596, 600, 602, 613, 617, 618, 619, 620, 621, 622, 623, 625, 626, 636, 642, 643, 644, 645, 646, 650, 663, 664, 665, 666, 667, 668, 669, 670, 671, 672, 673, 674, 675, 676, 677, 682, 684 |
+| `941` | A release is tried by others before it is out (0.117.0) | must | M | ready | — |
 
 ### Epic C — The backoffice, end to end
 
@@ -146,7 +147,7 @@ requests, only server-side and build-time front ends can call it.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `073` | Import a WordPress site | should | L | on hold | 141, 142 |
-| `836` | A replace takes down what its file has unpublished | must | S | ready | — |
+| `836` | A replace takes down what its file has unpublished (0.117.0) | must | S | ready | — |
 
 ### Epic I — Hardening
 
@@ -161,6 +162,7 @@ requests, only server-side and build-time front ends can call it.
 | `331` | An extension intercepts the paths it names | could | L | ready | 311, 327 |
 | `622` | Security tested before 1.0 | must | L | ready | 277, 581, 596, 600, 602, 621, 625, 626, 643 |
 | `779` | Servers sharing a components cache leave each other's copies alone | should | S | backlog | — |
+| `942` | The riskiest code is read through (0.117.0) | must | L | ready | — |
 
 ### Epic J — Forms
 
@@ -188,7 +190,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `121` | Reads from a Postgres replica | could | M | ready | 174 |
 | `185` | Several API nodes behind one load balancer | should | L | ready | 187 |
 | `820` | A small site stops workspace processes sooner | should | S | ready | 818 |
-| `884` | A site says when something goes wrong (0.118.0) | should | L | ready | — |
+| `884` | A site says when something goes wrong (0.117.0) | should | L | ready | — |
 
 ### Epic N — The assistant (closed with 179)
 
@@ -226,6 +228,7 @@ cannot, what is left out and why, and how the rest splits into stories.
 | `154` | Redirects as data | could | S | ready | — |
 | `155` | Members out and in | could | M | abandoned | superseded by 477, 478 |
 | `889` | A block is changed and published to Main in one command | could | M | ready | 862 |
+| `944` | Emptying the recycle bin reaches the Library (0.117.0) | should | S | ready | — |
 
 ### Epic Q — A site from the command line
 
@@ -271,6 +274,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `648` | Server actions run in a worker, swapped when they change | could | L | backlog | 644, 647, 649 |
 | `649` | An action in a worker reaches the site through the server | could | L | backlog | 644 |
 | `776` | The command line's tests share a start | should | M | in progress | — |
+| `940` | A site’s content is checked for damage (0.117.0) | must | L | ready | — |
 
 ### Epic S — Workspaces and changes
 
@@ -314,6 +318,8 @@ it.
 | `898` | Pages are written in a language before it is published | should | L | backlog | 888, 896, 897 |
 | `918` | A dictionary file is imported into a workspace | should | M | ready | 895 |
 | `938` | Operations are tried one after another (0.117.0) | must | L | ready | 892, 926, 930, 931, 934, 935 |
+| `939` | Operations are tried on sites set up as real ones are (0.117.0) | must | M | backlog | 938 |
+| `943` | Media deleted by hand can be undone (0.117.0) | should | M | ready | — |
 
 ### Epic T — Types and templates
 

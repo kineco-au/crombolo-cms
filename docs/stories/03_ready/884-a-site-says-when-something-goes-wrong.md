@@ -1,6 +1,6 @@
 # 884 — A site says when something goes wrong
 
-**Epic:** M — Running at scale · **Priority:** should · **Size:** L · **Release:** 0.118.0
+**Epic:** M — Running at scale · **Priority:** should · **Size:** L · **Release:** 0.117.0
 **Depends on:** —
 
 ## Story

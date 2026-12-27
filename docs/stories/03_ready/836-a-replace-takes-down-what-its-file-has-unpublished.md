@@ -1,6 +1,6 @@
 # 836 — A replace takes down what its file has unpublished
 
-**Epic:** H — Importing a site · **Priority:** must · **Size:** S · **Release:** to be decided
+**Epic:** H — Importing a site · **Priority:** must · **Size:** S · **Release:** 0.117.0
 **Depends on:** —
 
 ## Story
