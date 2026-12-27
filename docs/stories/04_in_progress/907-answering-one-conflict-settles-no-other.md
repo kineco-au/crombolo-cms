@@ -14,12 +14,12 @@ Found by reading while building `902`, 2026-12-26; not reproduced yet. Answering
 
 ## Acceptance criteria
 
-- [ ] A test shows it first, over the API and from the command line: a page with two conflicting fields, one answered, or the story says why it isn't a fault.
-- [ ] A field not answered is still a conflict: it is still shown, and still stops the publish.
-- [ ] The same for a name, a place, access and a field in one language, for media, Library items and blueprints, and between two workspaces and with a copy on another site.
-- [ ] Settling asks only for the right to change what is answered (`902`).
-- [ ] An answer given before the upgrade stands for what it named.
-- [ ] No new command. The docs say so, with tests on SQLite and Postgres and release notes.
+- [x] A test shows it first, over the API and from the command line: a page with two conflicting fields, one answered, or the story says why it isn't a fault.
+- [x] A field not answered is still a conflict: it is still shown, and still stops the publish.
+- [x] The same for a name, a place, access and a field in one language, for media, Library items and blueprints, and between two workspaces and with a copy on another site.
+- [x] Settling asks only for the right to change what is answered (`902`).
+- [x] An answer given before the upgrade stands for what it named.
+- [x] No new command. The docs say so, with tests on SQLite and Postgres and release notes.
 
 ## Implementation
 
@@ -41,3 +41,5 @@ base to Main's latest version, so a field not answered was then compared with Ma
   answers were given on the new one, it settles the rest as the workspace has them, as every server did before; the release notes say to publish from the new one.
 - **Found with it:** once a page's base had moved, a type that changed how a property varies by language wrote Main's value over the workspace's when read. The workspace's
   own now wins (`#workspaceView`).
+- **Tests:** `tests/answers-apart.test.ts` (over the API), `tests/answers-apart-cli.test.ts` (`workspace resolve`, in a site's folder and hosted), and
+  `tests/workspace-kept-to.test.ts` for rights and blueprints. The shared blocks above are from reading; no test holds them.
