@@ -12,7 +12,7 @@ import type { RemoteContext } from './remote-context.ts'
 import { any, type Gate, routeTable } from './route-table.ts'
 import type { WorkflowsSwitchApi } from './workflows-switch.ts'
 import { losingAsked } from './workspace-loss-pages.ts'
-import { RequestRefused, type WorkspaceRequests } from './workspace-requests.ts'
+import { asRequestRefused, RequestRefused, type WorkspaceRequests } from './workspace-requests.ts'
 
 interface Problem {
   code: string
@@ -80,7 +80,8 @@ export function createApprovalRoutes(options: ApprovalRouteOptions) {
       title: `No workspace called "${ref}" is waiting for approval.`,
     })
 
-  const refused = (error: unknown): Response => {
+  const refused = (thrown: unknown): Response => {
+    const error = asRequestRefused(thrown)
     if (!(error instanceof ApprovalRefused)) throw error
     return problem(error.status, {
       code: CODES[error.status] ?? 'refused',

@@ -9,6 +9,7 @@ import { ApprovalRefused } from './approvals.ts'
 import { type ReleasesService, TimesInTheWay } from './releases.ts'
 import { type Gate, type Params, read, routeTable, write } from './route-table.ts'
 import { ACCEPT_SCHEDULED } from './scheduled-in-main.ts'
+import { asRequestRefused } from './workspace-requests.ts'
 
 interface Call {
   request: Request
@@ -61,7 +62,8 @@ export function createReleaseRoutes(options: ReleaseRoutesOptions) {
         return refused('There is no such release.', 404)
       try {
         return await handle(call, params)
-      } catch (error) {
+      } catch (thrown) {
+        const error = asRequestRefused(thrown)
         if (error instanceof TimesInTheWay)
           return json({ message: error.message, times: error.times }, error.status)
         if (error instanceof ApprovalRefused) return options.requestRefused(error)

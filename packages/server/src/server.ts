@@ -114,7 +114,9 @@ import {
   byActor,
   ContentTypeRepository,
   classifyContention,
+  compareStates,
   currentAuditContext,
+  currentSchemaState,
   type Db,
   DomainRepository,
   dropUnlistedScratch,
@@ -3582,10 +3584,15 @@ export async function createServer(
   // Story 788: on every node with a back office, a worker having neither its files nor its
   // workspaces; each scheduled one is claimed, so one node publishes it.
   let goingLive: Promise<unknown> = Promise.resolve()
+  /** Story 927: left to the newer server where this one is behind it, even before its poll says so. */
+  const goLive = async (now?: Date): Promise<GoLiveRun> =>
+    compareStates(schema.nodeState, await currentSchemaState(db)) < 0
+      ? { published: [], failed: [], checked: [] }
+      : workspacesApi.goLive.run(now)
   const publishScheduled = tracedJob('scheduled-workspaces', async () => {
     if (!workspacesOn(config) || schema.compatibilityMode) return
     if (poller.behind || poller.holding || poller.paused) return
-    await workspacesApi.goLive.run()
+    await goLive()
   })
   const goLiveTimer =
     (config.role === 'all' || config.role === 'api') && !serverOptions.besideSite
@@ -10985,7 +10992,7 @@ export async function createServer(
     health,
     events,
     jobs,
-    runScheduledWorkspaces: (now) => workspacesApi.goLive.run(now),
+    runScheduledWorkspaces: goLive,
     reloadBundles: async () =>
       servesBackOffice
         ? bundleReloader.reload()

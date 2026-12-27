@@ -34,6 +34,7 @@ import {
   oldLayoutFolder,
   SITE_SETTINGS_FILE,
   sameButVersion,
+  versionSaid,
 } from '@crombolo/core'
 import {
   appendCacheInstruction,
@@ -918,13 +919,16 @@ export function createWorkspaceSchema(
     change: ChangeClass,
   ): Promise<{ files: Map<string, string>; next: string; settings: string }> {
     const files = await sharedDefinitions(handle)
-    const main = files.get(SITE_SETTINGS_FILE)
+    const main = files.get(SITE_SETTINGS_FILE) ?? null
     for (const [key, text] of definitions) {
       if (text === null) files.delete(key)
-      else files.set(key, atVersionOf(key, text, main ?? null))
+      else files.set(key, atVersionOf(key, text, main))
     }
     const set = await inTree(files, (tree) => tree.loaded.set)
-    const next = nextSchemaVersion(set.version, change === 'none' ? 'additive' : change)
+    const next = nextSchemaVersion(
+      versionSaid(main) ?? set.version,
+      change === 'none' ? 'additive' : change,
+    )
     const settings = { version: next, urls: set.urls, environments: set.environments }
     files.set(
       SITE_SETTINGS_FILE,

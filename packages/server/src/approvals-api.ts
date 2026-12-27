@@ -42,7 +42,12 @@ import { any, type Gate, type Params, read, routeTable, write } from './route-ta
 import { createWorkflowsSwitch, type TurnOff } from './workflows-switch.ts'
 import { losingAsked } from './workspace-loss-pages.ts'
 import { withLosses } from './workspace-losses.ts'
-import { type InProgress, RequestRefused, type WorkspaceRequests } from './workspace-requests.ts'
+import {
+  asRequestRefused,
+  type InProgress,
+  RequestRefused,
+  type WorkspaceRequests,
+} from './workspace-requests.ts'
 
 export interface ApprovalsApiContext {
   db: Db
@@ -424,7 +429,8 @@ export async function handleApprovalsApi(
 ): Promise<Response | undefined> {
   try {
     return await approvalsRoutes.handle(request, path, { request, ctx }, ctx.gate)
-  } catch (error) {
+  } catch (thrown) {
+    const error = asRequestRefused(thrown)
     if (error instanceof ApprovalRefused)
       return json(
         {

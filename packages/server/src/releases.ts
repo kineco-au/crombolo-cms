@@ -59,7 +59,6 @@ import {
   touchesIn,
   waysWords,
 } from './scheduled-in-main.ts'
-import { SERVER_BEHIND } from './staging-unavailable.ts'
 import { giveValue } from './workspace-give.ts'
 import {
   type AskedConflict,
@@ -1230,7 +1229,7 @@ export function createReleases(options: ReleasesOptions) {
       })
       const refusal = met.refusals[0]
       const blocker = met.blockers[0]
-      if (blocker === AGAIN || blocker === SERVER_BEHIND) {
+      if (blocker === AGAIN) {
         await releases().release(id, claim)
         return undefined
       }

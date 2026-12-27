@@ -177,6 +177,7 @@ import { nowLivePages } from './workspace-now-live.ts'
 import {
   type ApprovedActs,
   approvedActs,
+  asRequestRefused,
   coveredInMain,
   createWorkspaceRequests,
   RequestRefused,
@@ -1901,9 +1902,10 @@ export function createWorkspacesApi(
           ? { changeKey: staged[0]?.key }
           : {}),
       }),
-    ).catch(async (error: unknown) => {
+    ).catch(async (thrown: unknown) => {
+      const error = asRequestRefused(thrown)
       // Main's definitions refused the merged ones as it ran: nothing was written.
-      if (!(error instanceof FileMergeRefused)) throw error
+      if (!(error instanceof FileMergeRefused || error instanceof RequestRefused)) throw error
       const plan = await merging.preview(chosen[0] as Workspace, principal)
       return { ok: false as const, blockers: [error.message], plan }
     })
@@ -2579,7 +2581,8 @@ export function createWorkspacesApi(
       : refused(`You may not see "${item.name}".`, 403)
 
   /** Story 664: a refusal of a workspace's request, with what stands in the way. */
-  const requestRefused = (error: unknown): Response => {
+  const requestRefused = (thrown: unknown): Response => {
+    const error = asRequestRefused(thrown)
     if (!(error instanceof ApprovalRefused)) throw error
     return json(
       {

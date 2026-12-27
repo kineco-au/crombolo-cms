@@ -193,6 +193,17 @@ describe(`a workspace (${dialectUnderTest}, story 927)`, () => {
     expect(await s.version()).toBe('1.3.0')
   })
 
+  test('that removed its settings is published at Main’s next version', async () => {
+    const s = await opened()
+    const key = await s.open('Sale')
+    await s.files.write((await s.workspaces.byKey(key))?.id as number, SETTINGS, null, 'none')
+    await s.raised()
+    await s.ok(
+      await s.merge(s.admin, key, { accept: [`file-removed:${SETTINGS}`, 'file-removed'] }),
+    )
+    expect(await s.version()).toBe('1.3.0')
+  })
+
   test('open while another is published, takes Main’s version by Update from Main', async () => {
     const s = await opened()
     const key = await s.open('Sale')
@@ -266,10 +277,8 @@ describe(`undoing a publish (${dialectUnderTest}, story 927)`, () => {
 })
 
 describe(`a server behind its database (${dialectUnderTest}, story 927)`, () => {
-  test('is told what to do, and not of versions', async () => {
-    const s = await opened()
-    const { workspace } = await s.push('CI', settings('1.0.0'), { [NOTICE]: type('notice', 'New') })
-    await s.db.q
+  const behind = async (s: Awaited<ReturnType<typeof opened>>) =>
+    s.db.q
       .insertInto('schema_state')
       .values({
         version: '5.0.0',
@@ -279,12 +288,34 @@ describe(`a server behind its database (${dialectUnderTest}, story 927)`, () => 
         synced_at: new Date().toISOString(),
       } as never)
       .execute()
+  const SAID = 'This site is being updated, so nothing was changed. Try again shortly.'
+
+  test('is told what to do, and not of versions', async () => {
+    const s = await opened()
+    const { workspace } = await s.push('CI', settings('1.0.0'), { [NOTICE]: type('notice', 'New') })
+    const memo = await s.page('note', 'Memo')
+    const pages = await s.workspace('Pages', [[memo, 'Memo new']])
+    await behind(s)
     const refused = await s.merge(s.admin, workspace, { accept: [] })
-    const said = await refused.text()
-    expect(refused.status, said).toBe(409)
-    expect(JSON.parse(said).blockers).toEqual([
-      'This site is being updated, so nothing was changed. Try again shortly.',
-    ])
+    expect(refused.status).toBe(409)
+    expect(((await refused.json()) as Plan).blockers).toEqual([SAID])
+    const alone = await s.merge(s.admin, pages, { accept: [] })
+    const said = await alone.text()
+    expect(alone.status, said).toBe(409)
+    expect(said).toContain(SAID)
+    expect(said).not.toContain('5.0.0')
+  })
+
+  test('publishes nothing at its time, and leaves it scheduled', async () => {
+    const s = await opened()
+    const key = await s.open('CI')
+    await s.write(key, NOTICE, type('notice', 'Bulletin'))
+    const at = new Date(Date.now() + 3 * 3600_000)
+    await s.ok(await s.merge(s.admin, key, { accept: [], at: at.toISOString() }))
+    await behind(s)
+    const run = await s.admin.server.runScheduledWorkspaces(new Date(at.getTime() + 1000))
+    expect([run.published, run.failed]).toEqual([[], []])
+    expect((await s.viewOf(key, s.admin)).goLive).toMatchObject({ state: 'scheduled' })
   })
 })
 

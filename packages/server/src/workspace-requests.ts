@@ -79,6 +79,7 @@ import { isWorkflowKey } from './definition-tree.ts'
 import { CommentRefused, type PageComments } from './page-comments.ts'
 import { principalOf } from './principal.ts'
 import { anythingScheduled, mainThen, touchesIn } from './scheduled-in-main.ts'
+import { asStagingUnavailable, StagingUnavailable } from './staging-unavailable.ts'
 import { type Told, withoutApprovalRefused } from './without-approval.ts'
 import {
   acceptedWith,
@@ -1044,6 +1045,12 @@ export class RequestRefused extends ApprovalRefused {
   ) {
     super(message, status)
   }
+}
+
+/** Story 927: a write refused where this server is behind its database, or editing is paused. */
+export function asRequestRefused(error: unknown): unknown {
+  const refused = asStagingUnavailable(error)
+  return refused instanceof StagingUnavailable ? new RequestRefused(refused.message, 409) : error
 }
 
 /** Story 920: more goes with something accepted than whoever accepted it was shown. */
