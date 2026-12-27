@@ -225,6 +225,100 @@ describe(`a workspace as its pages start varying (${dialectUnderTest}, story 628
   })
 })
 
+describe(`a workspace opened on a page that started varying (${dialectUnderTest}, story 907)`, () => {
+  /** Live in English and Danish, its title once shared, and opened in a workspace. */
+  async function translated() {
+    const s = await site()
+    const home = await s.create('Home', 'Welcome')
+    await s.publish(home)
+    await s.hosts(home)
+    await s.vary(true)
+    const names = { [EN]: 'Home', [DA]: 'Hjem' }
+    await s.save(home, names, { [EN]: 'Welcome', [DA]: 'Velkommen' })
+    await s.publish(home, [EN, DA])
+    const spring = await s.workspace()
+    const titles = async () =>
+      Object.fromEntries(
+        ((await spring.docs.byKey(home))?.values ?? [])
+          .filter((v) => v.alias === 'title')
+          .map((v) => [v.culture, v.value]),
+      )
+    /** The footer alone changed there. */
+    const below = async () => {
+      const input = s.input(home, names, { [EN]: 'Welcome', [DA]: 'Velkommen' })
+      await spring.docs.update({
+        ...input,
+        values: input.values.map((v) => (v.alias === 'footer' ? { ...v, value: 'Below' } : v)),
+      })
+    }
+    return { s, home, names, spring, titles, below }
+  }
+
+  test('one language changed there keeps the other', async () => {
+    const { s, home, names, spring, titles } = await translated()
+    await spring.docs.update(s.input(home, names, { [EN]: 'Welcome', [DA]: 'Goddag' }))
+    expect(await titles()).toEqual({ [EN]: 'Welcome', [DA]: 'Goddag' })
+    expect(await s.merge(spring)).toMatchObject({ ok: true })
+    expect(await s.visit(EN)).toEqual(['Home', 'Welcome', 'Footer'])
+    expect(await s.visit(DA)).toEqual(['Hjem', 'Goddag', 'Footer'])
+  })
+
+  test('another field changed there keeps both', async () => {
+    const { s, spring, titles, below } = await translated()
+    await below()
+    expect(await titles()).toEqual({ [EN]: 'Welcome', [DA]: 'Velkommen' })
+    expect(await s.merge(spring)).toMatchObject({ ok: true })
+    expect(await s.visit(EN)).toEqual(['Home', 'Welcome', 'Below'])
+    expect(await s.visit(DA)).toEqual(['Hjem', 'Velkommen', 'Below'])
+  })
+
+  test('one language emptied there empties that one alone', async () => {
+    const { s, home, names, spring, titles } = await translated()
+    await spring.docs.update(s.input(home, names, { [EN]: 'Welcome' }))
+    expect((await titles())[EN]).toBe('Welcome')
+    expect((await titles())[DA] ?? null).toBeNull()
+    expect(await s.merge(spring)).toMatchObject({ ok: true })
+    expect(await s.visit(EN)).toEqual(['Home', 'Welcome', 'Footer'])
+    expect(await s.visit(DA)).toEqual(['Hjem', '', 'Footer'])
+  })
+
+  test('one an earlier release wrote, its old shared title marked emptied, keeps both', async () => {
+    const { s, spring, titles, below } = await translated()
+    await below()
+    const main = await s.db.q
+      .selectFrom('property_value')
+      .selectAll()
+      .where('varchar_value', '=', 'Welcome')
+      .where('language_id', 'is', null)
+      .executeTakeFirstOrThrow()
+    const { event_id } = await s.db.q
+      .selectFrom('property_value')
+      .select('event_id')
+      .where('varchar_value', '=', 'Below')
+      .executeTakeFirstOrThrow()
+    const own = await s.db.q
+      .selectFrom('property_value')
+      .select('id')
+      .where('property_type_id', '=', main.property_type_id)
+      .where('workspace_id', 'is not', null)
+      .execute()
+    if (own.length === 0) {
+      const { id: _, ...row } = main
+      await s.db.q
+        .insertInto('property_value')
+        .values({
+          ...row,
+          event_id,
+          varchar_value: null,
+          sortable_value: null,
+          workspace_id: spring.id,
+        })
+        .execute()
+    }
+    expect(await titles()).toEqual({ [EN]: 'Welcome', [DA]: 'Velkommen' })
+  })
+})
+
 test(`a type varying only in a workspace, and Danish added there: English is still live once merged (${dialectUnderTest})`, async () => {
   const s = await languageSite({ varies: false, workspaces: true })
   open.push(s)
