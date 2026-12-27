@@ -204,7 +204,7 @@ describe(`a workspace's file whose text is lost (${dialectUnderTest})`, () => {
 describe(`Main's lost texts (${dialectUnderTest})`, () => {
   test("a change that kept one can't be shown or undone, and says which file", async () => {
     const s = await site()
-    const id = await new ChangeRepository(s.db).recordEdit('someone', {
+    const id = await new ChangeRepository(s.db).recordEdit(crypto.randomUUID(), {
       path: VIEW,
       kind: 'file-changed',
       class: 'none',
