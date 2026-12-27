@@ -809,6 +809,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `910` | Synonyms are written for a language the workspace adds (0.116.0) | should | S | done | 892 |
 | `921` | A rollback in a workspace restores every language's name (0.116.0) | must | S | done | 917 |
 | `907` | Answering one conflict settles no other (0.116.0) | must | S | done | 902 |
+| `909` | A value for a field Main removed is asked about in every order (0.116.0) | must | S | done | 892 |
 
 
 ### Epic T — Types and templates
