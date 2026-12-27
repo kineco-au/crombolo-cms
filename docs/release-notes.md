@@ -18,6 +18,16 @@ point at `docs/stories/`.
   Library's recycle bin left the folders in it, unseen, with what was in them: they show now, and the next emptying deletes them for good, so look
   there first. A script that reads `recycle-bin list` gets rows with `kind` `library`: add `--content` or `--media` to leave them out.
 
+- **What you take out of something in the recycle bin, in a workspace, publishes (935).** An item inside a deleted branch, moved out in a workspace,
+  was refused when it was published: *"Winter" is no longer in Main*. It now publishes with what is below it, and the rest of the branch stays in the bin.
+  If the branch was restored in Main meanwhile it is refused by name, and if the bin was emptied you are asked about it by name, now also for
+  anything else a workspace moved that Main has since deleted for good: that was dropped unsaid. Undoing such a publish, or a restore made by hand,
+  was refused where the item had pages below it, saying it had been changed since; it puts them all back in the bin. A publish's summary links each
+  deleted item to its own recycle bin, not always to Content's. No migration. `docs/workspaces.md`, "An item moved out of the bin".
+
+  *Upgrading:* an item moved out of a deleted branch in a workspace before the upgrade is still refused: move it again there. A restore made before it, of a page
+  with others below, is still undone only by hand. A script that publishes may be asked to accept `gone` for an item its workspace moved.
+
 - **A checkout behind the site can be published (927).** Every publish of a definition raises the version in Main's `schema.ts`. A checkout or a workspace taken
   before that was then refused when it was published: *files are at 1.1.0+0, database at 1.2.0+0; running in compatibility mode*. A publish now
   goes by Main's version, whatever the workspace's `schema.ts` says. One that differs in its version alone is no longer listed as changed, in conflict or kept in the history; its URLs
@@ -541,6 +551,12 @@ point at `docs/stories/`.
   *Upgrading:* a change recorded before 0.116.0 doesn't say whether there was a rule. Undoing it brings a page back as a draft, and a file closed to
   visitors, and says so: check who may see it before you publish it. **If this site has undone a deletion since 0.113.0, look at it now:** in *Changes*, or with
   `crombolo changes`, find each *Revert of …*, and each workspace named *Undo …*, open the pages and media that came back, and set who may see those only members should.
+
+- **The recycle bin is kept from someone limited to part of the site (935).** Its lists are empty for them, but the Management API's
+  `recycle-bin/document/siblings` and `recycle-bin/media/siblings`, given the key of one item in the bin, answered with the names of those beside it. They are now empty too, as
+  the Library's was. No migration.
+
+  *Upgrading:* nothing to do.
 
 - **Someone limited to some languages is held to them when they name none (887).** Their groups' languages were checked only
   where a request named one, and one that names none is for every language. So someone who may publish could publish, schedule, take

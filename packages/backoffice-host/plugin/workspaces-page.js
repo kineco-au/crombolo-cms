@@ -29,6 +29,7 @@ import { changeApproved } from './workspace-approved.js'
 import { switchWorkspace } from './workspace-choosing.js'
 import {
   agreedOf,
+  binLink,
   colourOf,
   controlsFor,
   fileLink,
@@ -208,6 +209,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     _palette: { state: true },
     _hidden: { state: true },
     _opensReleases: { state: true },
+    _person: { state: true },
   }
 
   #mine = { enabled: false }
@@ -226,6 +228,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     this._opensReleases = false
     this.consumeContext(UMB_CURRENT_USER_CONTEXT, (user) => {
       this.observe(user?.currentUser, (person) => {
+        this._person = person
         this._opensReleases = person?.allowedSections?.includes(RELEASES_SECTION) ?? false
       })
     })
@@ -626,11 +629,14 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
         : row.of === 'element'
           ? at(`section/library/workspace/element/edit/${row.key}`)
           : edit(row.key)
+    const bin = binLink(row, this._person)
     return html`<li>
       <span class="what">${row.name}${row.made ? html` <span class="hint">new</span>` : nothing}${row.below ? html` <span class="hint">with ${row.below} below it</span>` : nothing}</span>
       ${
         section.kind === 'deleted'
-          ? html`<a href=${at('section/content/recycle-bin')}>Recycle bin</a>`
+          ? bin
+            ? html`<a href=${at(bin)}>Recycle bin</a>`
+            : nothing
           : html`<a href=${open}>Open</a>
               ${
                 section.kind === 'published' && urls.get(row.key)

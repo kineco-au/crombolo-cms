@@ -592,6 +592,7 @@ export function registerDocumentHandlers(
     const target = ctx.url.searchParams.get('target')
     if (!target)
       return problemResponse(problemDetails({ title: 'target is required', status: 400 }))
+    if (!documentStart(ctx).root) return Response.json({ totalBefore: 0, totalAfter: 0, items: [] })
     const window = await port.recycleBinSiblings(
       target,
       Number(ctx.url.searchParams.get('before') ?? 0),

@@ -872,7 +872,9 @@ export async function undoInTheWay(
         return false
       if (page.wasInBin) {
         const below = await nodes.descendants(node, [node.objectType as string])
-        if (below.some((d) => !own.has(normaliseUuid(d.key)))) return false
+        const along = new Set(parsed<PagePlace>(item?.before ?? null)?.along)
+        const its = (key: string) => own.has(key) || along.has(key)
+        if (below.some((d) => !its(normaliseUuid(d.key)))) return false
       }
     }
     if (row.action === 'recycle' && node && !node.trashed) return false

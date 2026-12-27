@@ -2805,7 +2805,8 @@ export class DocumentRepository {
         sort_order: change.sortOrder ?? null,
         user_id: change.userId ?? null,
         recorded_at: DbDate.toDb(new Date()),
-        base_parent_id: node.parentId,
+        // Story 935: one in the bin, however deep, stood in the bin.
+        base_parent_id: node.trashed ? binOf(node) : node.parentId,
         base_sort_order: node.sortOrder,
         // Main has no version of a page made here to have moved on from.
         base_event_id:
@@ -4584,6 +4585,13 @@ export class DocumentRepository {
       published,
       served: await this.#servedLanguages(node.id, published),
     }
+  }
+
+  /** Everything below an item that is not in the recycle bin, by key. */
+  async keysBelow(key: string): Promise<string[]> {
+    const node = await this.#nodes.byKey(key)
+    if (!node) return []
+    return (await this.#nodes.descendants(node, [this.objectType])).map((d) => normaliseUuid(d.key))
   }
 
   /** What each language of a page serves now (story 594). */
@@ -9774,6 +9782,9 @@ async function keepWorkspacePages(tx: Db, branch: Pick<NodeRow, 'id' | 'path'>):
   }
 }
 
+/** The recycle bin a binned item is in, at whatever depth: the second step of its path. */
+const binOf = (node: Pick<NodeRow, 'path'>): number => Number(node.path.split(',')[1])
+
 async function dropRules(tx: Db, ids: readonly number[]): Promise<void> {
   for (const some of inChunks(ids)) {
     await tx.q.deleteFrom('public_access_rule').where('public_access_id', 'in', some).execute()
@@ -9815,6 +9826,29 @@ export async function deleteNodeRows(
     .where('n.id', 'in', nodes())
     .where('n.workspace_id', 'is', null)
     .execute()
+  // Story 935: so does one it only moved, unless it was deleting it too.
+  const moved = await tx.q
+    .selectFrom('workspace_pending as p')
+    .innerJoin('node as n', 'n.id', 'p.node_id')
+    .select(['p.workspace_id', 'n.id', 'n.text'])
+    .where('p.kind', '=', 'move')
+    .where('n.id', 'in', nodes())
+    .where('n.workspace_id', 'is', null)
+    .where((eb) =>
+      eb.not(
+        eb.exists(
+          eb
+            .selectFrom('workspace_pending as d')
+            .select('d.id')
+            .whereRef('d.workspace_id', '=', 'p.workspace_id')
+            .whereRef('d.node_id', '=', 'p.node_id')
+            .where('d.kind', 'in', ['trash', 'delete']),
+        ),
+      ),
+    )
+    .execute()
+  for (const row of moved)
+    if (!gone.some((g) => g.workspace_id === row.workspace_id && g.id === row.id)) gone.push(row)
   for (const table of [
     'workspace_pending',
     'workspace_document_culture',

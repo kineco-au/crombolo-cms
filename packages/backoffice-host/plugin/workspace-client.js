@@ -569,6 +569,7 @@ export function mergeSections(change, items, forApproval = []) {
       name: item?.name ?? page.name ?? 'A page',
       made: page.action === 'create',
       ...(page.below ? { below: page.below } : {}),
+      ...(item?.trashed || page.trashed ? { inBin: true } : {}),
       ...(page.kind && page.kind !== 'document' ? { of: page.kind } : {}),
     }
     if (page.action === 'recycle' || item?.trashed || page.trashed) into('deleted', row)
@@ -585,6 +586,27 @@ export function mergeSections(change, items, forApproval = []) {
       ? [{ kind: 'files', title: 'Also', rows: [...media, ...files] }]
       : []),
   ]
+}
+
+const BINS = {
+  document: [
+    'Crombolo.Section.Pages',
+    'hasDocumentRootAccess',
+    'section/content/workspace/document',
+  ],
+  media: ['Umb.Section.Media', 'hasMediaRootAccess', 'section/content/media/workspace/media'],
+  element: [
+    'Umb.Section.Library',
+    'hasElementRootAccess',
+    'section/content/library/workspace/element',
+  ],
+}
+
+/** The recycle bin a deleted row of a summary is in; undefined where it is in none, or `user` may not open it. Pure. */
+export function binLink(row, user) {
+  const [section, root, path] = BINS[row.of ?? 'document'] ?? []
+  const opens = row.inBin && user?.allowedSections?.includes(section) && user[root]
+  return opens ? `${path}-recycle-bin-root` : undefined
 }
 
 /** Where a changed file is opened: a component in Code's editor, the rest at their place. Pure. */

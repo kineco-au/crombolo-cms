@@ -1388,6 +1388,10 @@ tree's lock:
 - **What is in Main's recycle bin is asked about** (story `913`): a page, media item or Library item the workspace changed that Main has
   since moved to its bin, by itself or with what is above it, is a finding by name (`in-recycle-bin`). Accepted, the change is kept with
   the item in the bin, and is there if it is restored. Nothing is asked where the workspace moves it out of the bin, or deletes it too.
+- **An item moved out of the bin in a workspace publishes from any depth** (story `935`), with what is below it, whatever it was in staying
+  in the bin. Its move holds that it stood in the bin (`workspace_pending.base_parent_id` is the bin itself). Main restoring it since is a conflict,
+  *was moved in Main since*, by itself or with what is above it; Main deleting it for good is asked about by name (`gone`). An item the
+  workspace moved before Main put it in the bin is still refused: *is no longer in Main*.
 - **A deletion says how many items go with it** (story `913`), and so does a move to the recycle bin: all that is below at every level,
   less what the workspace moves out and with what it moves in or makes there (`goesWith` in `@crombolo/data`). What Main has
   added there since counts. `toAccept` has the numbers, `loses` (*12 pages go with it*) and `accept`, which accepts it as it is now

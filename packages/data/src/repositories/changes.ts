@@ -104,6 +104,8 @@ export interface PagePlace {
   trashed?: boolean
   /** Story 833: where it stood among the pages beside it, before 0.113.0 not kept. */
   sortOrder?: number
+  /** Story 935: what came out of the recycle bin with it, below it, by key. */
+  along?: string[]
 }
 
 /** Story 425: where a change keeps the order a page it made or moved stood in: `siblings/<parent>` or `siblings/root`. */

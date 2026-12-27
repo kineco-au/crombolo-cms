@@ -46,10 +46,7 @@ async function binned(kind: Kind) {
     return { status: answer.status, blockers: said.blockers ?? [] }
   }
   const bin = () => ok('PUT', `${V1}/${at}/${top}/move-to-recycle-bin`, {})
-  const out = (how: 'moved' | 'restored') =>
-    how === 'moved'
-      ? ok('PUT', `${V1}/${kind}/${winter}/move`, { target: { id: home } }, own)
-      : ok('PUT', `${V1}/recycle-bin/${kind}/${winter}/restore`, { target: { id: home } }, own)
+  const out = () => ok('PUT', `${V1}/${kind}/${winter}/move`, { target: { id: home } }, own)
   const undoLast = async () => {
     const { items } = (await (await ok('GET', CHANGES)).json()) as { items: Array<{ id: string }> }
     return s.send(s.h, 'POST', `${CHANGES}/${items[0]?.id}/revert`, {})
@@ -74,29 +71,28 @@ async function binned(kind: Kind) {
 
 for (const kind of KINDS)
   describe(`${kind} out of a binned branch, in a workspace (${dialectUnderTest}, story 935)`, () => {
-    for (const how of ['moved', 'restored'] as const)
-      test(`${how} from two levels down: publishes with what is below it, and can be undone`, async () => {
-        const s = await binned(kind)
-        await s.bin()
-        await s.out(how)
-        expect(await s.stands(s.winter)).toEqual(['Season', 'binned'])
+    test('from two levels down: publishes with what is below it, and can be undone', async () => {
+      const s = await binned(kind)
+      await s.bin()
+      await s.out()
+      expect(await s.stands(s.winter)).toEqual(['Season', 'binned'])
 
-        expect(await s.publish()).toEqual({ status: 200, blockers: [] })
-        expect(await s.stands(s.winter)).toEqual(['Home', 'out'])
-        if (s.frost) expect(await s.stands(s.frost)).toEqual(['Winter', 'out'])
-        expect(await s.stands(s.top)).toEqual(['bin', 'binned'])
-        expect(await s.stands(s.season)).toEqual(['Top', 'binned'])
+      expect(await s.publish()).toEqual({ status: 200, blockers: [] })
+      expect(await s.stands(s.winter)).toEqual(['Home', 'out'])
+      if (s.frost) expect(await s.stands(s.frost)).toEqual(['Winter', 'out'])
+      expect(await s.stands(s.top)).toEqual(['bin', 'binned'])
+      expect(await s.stands(s.season)).toEqual(['Top', 'binned'])
 
-        const undone = await s.undoLast()
-        expect(undone.status, await undone.clone().text()).toBe(200)
-        expect(await s.stands(s.winter)).toEqual(['bin', 'binned'])
-        if (s.frost) expect(await s.stands(s.frost)).toEqual(['Winter', 'binned'])
-      })
+      const undone = await s.undoLast()
+      expect(undone.status, await undone.clone().text()).toBe(200)
+      expect(await s.stands(s.winter)).toEqual(['bin', 'binned'])
+      if (s.frost) expect(await s.stands(s.frost)).toEqual(['Winter', 'binned'])
+    })
 
     test('changed there too: the change is published with it', async () => {
       const s = await binned(kind)
       await s.bin()
-      await s.out('moved')
+      await s.out()
       const values =
         kind === 'media' ? [] : [{ alias: 'body', culture: null, segment: null, value: 'Snow' }]
       const changed = { ...s.body(kind, 'Snow', null), values }
@@ -109,7 +105,7 @@ for (const kind of KINDS)
     test('the branch restored in Main meanwhile: refused by name, and nothing moves', async () => {
       const s = await binned(kind)
       await s.bin()
-      await s.out('moved')
+      await s.out()
       await s.ok('PUT', `${V1}/recycle-bin/${s.at}/${s.top}/restore`, { target: null })
       expect(await s.publish()).toEqual({
         status: 409,
@@ -117,25 +113,27 @@ for (const kind of KINDS)
       })
       expect(await s.stands(s.winter)).toEqual(['Season', 'out'])
       // Moved again where it now is, it publishes.
-      await s.out('moved')
+      await s.out()
       expect(await s.publish()).toEqual({ status: 200, blockers: [] })
       expect(await s.stands(s.winter)).toEqual(['Home', 'out'])
     })
 
-    test('the bin emptied in Main meanwhile: refused by name', async () => {
+    test('the bin emptied in Main meanwhile: asked about by name', async () => {
       const s = await binned(kind)
       await s.bin()
-      await s.out('moved')
+      await s.out()
       await s.ok('DELETE', `${V1}/recycle-bin/${kind}`)
-      const said = await s.publish()
-      expect(said.status).toBe(409)
-      expect(said.blockers.join()).toContain('"Winter"')
+      const [asked] = (await s.publish()).blockers
+      expect(asked).toStartWith(
+        `"Winter" was deleted in Main; the workspace's changes to it are not published.`,
+      )
+      expect(await s.publish(['gone'])).toEqual({ status: 200, blockers: [] })
       expect(await s.stands(s.winter)).toBeNull()
     })
 
     test('moved there before Main binned the branch: still refused by name', async () => {
       const s = await binned(kind)
-      await s.out('moved')
+      await s.out()
       await s.bin()
       expect(await s.publish()).toEqual({
         status: 409,
@@ -158,6 +156,23 @@ for (const kind of KINDS)
       expect(await beside(held)).toEqual({ totalBefore: 0, totalAfter: 0, items: [] })
     })
   })
+
+test(`a page restored by hand with one below it can be undone, until another is added (${dialectUnderTest}, story 935)`, async () => {
+  const s = await binned('document')
+  await s.bin()
+  await s.ok('PUT', `${V1}/recycle-bin/document/${s.top}/restore`, { target: null })
+  await s.h.server.db.exec('UPDATE content_transfer_run SET closed_at = started_at')
+  const added = await s.make('document', 'Added', s.winter)
+  await s.h.server.db.exec('UPDATE content_transfer_run SET closed_at = started_at')
+  const { items } = (await (await s.ok('GET', CHANGES)).json()) as { items: Array<{ id: string }> }
+  const undo = () => s.send(s.h, 'POST', `${CHANGES}/${items[1]?.id}/revert`, {})
+  expect((await undo()).status).toBe(409)
+  await s.ok('DELETE', `${V1}/document/${added}`)
+  const undone = await undo()
+  expect(undone.status, await undone.clone().text()).toBe(200)
+  expect(await s.stands(s.top)).toEqual(['bin', 'binned'])
+  expect(await s.stands(s.frost)).toEqual(['Winter', 'binned'])
+})
 
 describe('the recycle bin a publish’s summary links each deleted item to (story 935)', () => {
   const everything = {

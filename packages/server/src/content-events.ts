@@ -232,7 +232,7 @@ async function placeInChange(
       const before = {
         parentKey: from.parentKey,
         published: doc.published,
-        ...(from.trashed ? { trashed: true } : {}),
+        ...(from.trashed ? { trashed: true, along: await docs.keysBelow(event.key) } : {}),
         ...('sortOrder' in from ? { sortOrder: from.sortOrder } : {}),
       }
       const after = { parentKey: doc.parentKey, published: doc.published }

@@ -36,6 +36,7 @@ import {
   nameTakenWords,
   newerDrafts,
   type PageAccess,
+  type PagePlace,
   PagesInHand,
   PublicAccessRepository,
   PublishBlockedError,
@@ -493,11 +494,11 @@ async function planFor(
     if (!node) continue
     const kind = KIND_OF[node.objectType ?? ''] ?? 'document'
     p.objectKind = kind
-    // Story 430: a move recorded while the page stood in the bin takes it out.
+    // Stories 430 and 935: a move recorded while the page stood in the bin, at any depth, takes it out.
     const leaves = p.kind === 'move' && p.baseParentId !== null && BINS.includes(p.baseParentId)
     if (!node.trashed || leaves || p.kind === 'trash')
       where.set(p.nodeId, {
-        parentId: node.parentId,
+        parentId: leaves && node.trashed ? (p.baseParentId as number) : node.parentId,
         head: await reader.ofKind(kind).sharedHeadEvent(node.id),
       })
   }
@@ -1469,6 +1470,7 @@ async function apply(
     number,
     {
       from: { parentKey: string | null; trashed: boolean }
+      along: string[]
       before: Awaited<ReturnType<DocumentRepository['eventMarkers']>>
     }
   >()
@@ -1483,7 +1485,8 @@ async function apply(
     if (!(await moveTo(pending, { accessChecked: true }))) continue
     await nameWhere(pending.key)
     await record({ type: 'moved', key: pending.key, from })
-    outOfBin.set(pending.nodeId, { from, before })
+    const along = await shared.keysBelow(pending.key)
+    outOfBin.set(pending.nodeId, { from, along, before })
   }
   const keys = plan.pages.map(({ page }) => normaliseUuid(page.key))
   /** The pages as they stand, for reading only: taken again once they are written. */
@@ -1825,6 +1828,7 @@ async function apply(
             ...from,
             published: from.trashed ? false : published,
             ...(from.trashed ? { trashed: true } : {}),
+            ...(left ? { along: left.along } : {}),
           },
           { parentKey: to, published },
         ),
@@ -1919,7 +1923,7 @@ async function apply(
 /** Story 411: a page's place before and after, as its change keeps it. */
 const placeItem = (
   key: string,
-  before: { parentKey: string | null; published: boolean; trashed?: boolean; sortOrder?: number },
+  before: PagePlace,
   after: { parentKey: string | null; published: boolean },
 ): ChangeItemInput => ({
   path: `places/${normaliseUuid(key)}`,

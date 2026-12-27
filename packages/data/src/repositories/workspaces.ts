@@ -165,6 +165,7 @@ export interface WorkspacePending {
   kind: 'move' | 'sort' | 'trash' | 'delete' | 'orphaned' | 'gone'
   targetParentId: number | null
   sortOrder: number | null
+  /** What it was in when this was asked for: the recycle bin itself for one anywhere in it. */
   baseParentId: number | null
   baseSortOrder: number | null
   baseEventId: number | null
