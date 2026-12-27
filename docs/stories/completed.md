@@ -813,6 +813,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `920` | A refused publish is said in plain words, and names only what you may open (0.116.0) | must | S | done | 905, 913 |
 | `922` | A value follows a field that is moved or made again (0.116.0) | must | S | done | 909 |
 | `929` | A workspace keeps every language of a field that started to vary (0.116.0) | must | S | done | 907 |
+| `919` | A page out of the recycle bin is published in no language (0.116.0) | must | S | done | — |
 
 
 ### Epic T — Types and templates
