@@ -54,3 +54,83 @@ test('a file whose text is lost opens as an error naming it, not as an empty fil
     await page.request.delete(`${FILES}/folder/${encodeURIComponent(`/shared/${folder}`)}`)
   }
 })
+
+test('a review with a lost file says so beside Approve, which waits', async ({
+  page,
+  diagnostics,
+}) => {
+  diagnostics.allowed.push(
+    'Tree context is not set',
+    'repository is missing',
+    'provideAt is not a function',
+  )
+  const API = '/crombolo/crombolo/api'
+  const id = Math.random().toString(36).slice(2, 7)
+  await signIn(page)
+  const flow = `${API}/approvals/workflows/lost${id}`
+  const saved = await page.request.put(flow, {
+    data: {
+      workflow: {
+        alias: `lost${id}`,
+        name: 'Code review',
+        appliesTo: { kinds: ['types'], branches: [], contentTypes: [] },
+        publishersMaySkip: false,
+        selfApproval: 'allowed',
+        comments: 'optional',
+        onChange: 'keep',
+        stages: [
+          {
+            alias: 'editor',
+            name: 'Editor',
+            approvers: ['admin'],
+            required: 'one',
+            next: [],
+            sendBack: 'editor',
+            position: { x: 0, y: 0 },
+          },
+        ],
+      },
+    },
+  })
+  expect(saved.status(), await saved.text()).toBe(200)
+  let key: string | undefined
+  try {
+    const made = await page.request.post(`${API}/workspaces`, { data: { name: `Lost ${id}` } })
+    expect(made.status(), await made.text()).toBe(201)
+    key = ((await made.json()) as { key: string }).key
+    const file = await page.request.post(FILES, {
+      headers: { 'crombolo-workspace': key },
+      data: { name: `lost${id}.tsx`, parent: null, content: 'export default () => <main />\n' },
+    })
+    expect(file.status(), await file.text()).toBe(201)
+    const sent = await page.request.post(`${API}/workspaces/${key}/send`, { data: { accept: [] } })
+    expect(sent.status(), await sent.text()).toBe(201)
+    const says = `The text of components/shared/lost${id}.tsx is lost. Save the file again, or undo its changes to have Main's.`
+    await page.route(
+      (url) => new RegExp(`^${API}/approvals/workspace/[^/]+$`).test(url.pathname),
+      async (route) => {
+        if (route.request().method() !== 'GET') return route.fallback()
+        const answer = await route.fetch()
+        await route.fulfill({ response: answer, json: { ...(await answer.json()), lost: [says] } })
+      },
+    )
+    await page.goto('/crombolo/section/inbox/view/items?kind=approval')
+    await settle(page)
+    await page
+      .locator('crombolo-inbox .row')
+      .filter({ hasText: `Lost ${id}` })
+      .click()
+    const review = page.locator('crombolo-workspace-review')
+    await expect(review.getByRole('status').filter({ hasText: says })).toBeVisible({
+      timeout: 30_000,
+    })
+    await expect(review.getByRole('button', { name: 'Approve' })).toBeDisabled()
+    await expect(review.getByRole('button', { name: 'Send back' })).toBeEnabled()
+  } finally {
+    if (key) {
+      await page.request.post(`${API}/workspaces/${key}/withdraw`, { data: {} })
+      await page.request.delete(`${API}/workspaces/${key}`)
+    }
+    await page.request.delete(flow, { data: {} })
+  }
+})
