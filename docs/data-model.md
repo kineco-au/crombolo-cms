@@ -1058,7 +1058,7 @@ stored. What pages hold did not change.
   rewrites `public_access_rule` and `media_access_rule`; the access each open workspace
   holds and the access it began from; a workspace's and the site's `settings/media-access.jsonl`;
   what an approval, a schedule, a mark or an answer was given for, so none lapses or is asked
-  again; the changes recorded here; the groups a sign-in service was given in the back office;
+  again; the changes recorded here, with the rules kept of what they deleted; the groups a sign-in service was given in the back office;
   and the groups of a tester's own copy of a member. It asks and tells no scheduled workspace, and
   every server drops its pages. A name is matched in any case, except where another group has
   that name in another case. Rights of two entries that become one group are joined.

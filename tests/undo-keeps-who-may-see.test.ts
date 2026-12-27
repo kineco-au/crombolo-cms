@@ -414,6 +414,29 @@ describe(`who may see what an undo brings back (${dialectUnderTest}, story 931)`
     expect(await shown(top)).toBe(false)
   })
 
+  test('a hostname whose language is gone is not back, and is said', async () => {
+    const isoCode = 'is-IS'
+    await s.ok('POST', '/language', {
+      name: 'Icelandic',
+      isoCode,
+      isDefault: false,
+      isMandatory: false,
+      fallbackIsoCode: null,
+    })
+    const top = await page('Top')
+    const domainName = `${s.fresh('site').replace(' ', '')}.example.com`
+    await s.ok('PUT', `/document/${top.key}/domains`, {
+      defaultIsoCode: null,
+      domains: [{ domainName, isoCode }],
+    })
+    const change = await deleted(top.key)
+    await s.ok('DELETE', `/language/${isoCode}`)
+    const gone = `Hostnames whose language is gone, so not put back: "${domainName}".`
+    expect((await preview(change)).left).toEqual([gone])
+    expect((await undo(change)).left).toEqual([gone])
+    expect(await s.read<unknown>(`/document/${top.key}/domains`)).toMatchObject({ domains: [] })
+  })
+
   test('hostnames are back, but for one another page has now; a schedule is not, and is said', async () => {
     const top = await page('Top')
     const below = await page('Below', top.key)

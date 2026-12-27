@@ -529,7 +529,8 @@ is a 400 `bad-keep-edits` ([content transfer](content-transfer.md#an-import-into
 `GET <api>/environments/{id}/runs?limit=&offset=` lists the applies, newest
 first. `POST <api>/environments/{id}/runs/{run}/revert` with `{ "force": true }`
 undoes one; a run that replaced files needs what a structural apply needs, and
-one that installed code needs `InstallCode` as well. A change made on the site itself is refused here to
+one that installed code needs `InstallCode` as well. The answer's `asDrafts` lists the pages back as drafts, as who could see
+them can't be put back ([changes](changes.md#who-may-see-what-comes-back)); a site before 0.116.0 doesn't send it. A change made on the site itself is refused here to
 anyone but an administrator, 409 `change-run`: it is undone with `changes/{id}/revert`
 ([changes](changes.md#who-may-revert-story-833)).
 
