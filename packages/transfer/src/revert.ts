@@ -14,7 +14,7 @@
  * edited a page after the import, and discarding that without asking would be
  * the worst thing this command could do.
  */
-import { normaliseUuid, SystemNodes } from '@crombolo/core'
+import { normaliseUuid, ObjectTypes, SystemNodes } from '@crombolo/core'
 import {
   ACCESS_PREFIX,
   AccessPageError,
@@ -71,6 +71,11 @@ export function revertResolutionsFor(code: string): readonly string[] {
       return [
         '--resolve <key>=discard to recycle it with the children added since',
         '--resolve <key>=skip to leave the whole branch alone',
+      ]
+    case 'parent-in-bin':
+      return [
+        'take what it goes back into out of the recycle bin first',
+        '--resolve <key>=skip to leave it in the recycle bin',
       ]
     case 'later-run':
       return ['revert the later run first', '--force to revert this one regardless']
@@ -137,6 +142,18 @@ export interface RevertResult {
 const link = (backOfficePath: string | undefined, key: string): string | null =>
   backOfficePath ? `${backOfficePath}/section/content/workspace/document/edit/${key}` : null
 
+/** Where a folder a run put in the bin goes back to: its own place, or the one the run noted. */
+async function folderPlace(
+  db: Db,
+  folders: FolderRepository,
+  node: NodeRow,
+): Promise<string | null> {
+  if ((await folders.binned([node.id])).has(node.id))
+    return (await folders.originalParent(node.key)) ?? null
+  const noted = (await new ContentAppliedRepository(db).byKeys([node.key])).get(node.key)?.parent
+  return noted && (await new NodeRepository(db).byKey(noted)) ? noted : null
+}
+
 export async function checkRevert(
   db: Db,
   runId: string,
@@ -192,6 +209,37 @@ export async function checkRevert(
 
   const changes = await runs.changes(runId)
   const ownKeys = new Set(changes.map((c) => c.nodeKey))
+  const backIds = new Set(
+    (
+      await docs.nodes.byKeys(
+        changes.flatMap((c) =>
+          c.action === 'recycle' && (resolutions[c.nodeKey] ?? options.resolveAll) !== 'skip'
+            ? [c.nodeKey]
+            : [],
+        ),
+      )
+    ).map((node) => String(node.id)),
+  )
+  /** Story 930: an item that goes back into something in the bin, unless this brings that back too. */
+  const heldInBin = async (node: NodeRow, name: string, to: string | null) => {
+    const parent = node.trashed && to ? await docs.nodes.byKey(to) : undefined
+    if (!parent?.trashed || parent.path.split(',').some((id) => backIds.has(id))) return
+    const { mayOpen } = options
+    const shown = mayOpen === 'everyone' || (await mayOpen?.(parent.key)) === true
+    const folder = node.objectType !== ObjectTypes.Document
+    const into = shown ? `"${parent.text ?? parent.key}"` : `a ${folder ? 'folder' : 'page'}`
+    findings.push({
+      kind: 'person',
+      code: 'parent-in-bin',
+      subjectType: 'document',
+      subjectKey: node.key,
+      subjectName: name,
+      propertyAlias: null,
+      culture: null,
+      message: `"${name}" goes back ${folder ? 'into' : 'under'} ${into}, which is in the recycle bin`,
+      link: null,
+    })
+  }
 
   for (const change of changes) {
     if (change.action === 'skip') continue
@@ -249,6 +297,8 @@ export async function checkRevert(
     if (isBundleFolder(change.kind)) {
       const { objectType, itemType } = BUNDLE_FOLDERS[change.kind]
       if (change.action === 'recycle') {
+        const folders = new FolderRepository(db, objectType, itemType)
+        await heldInBin(node, name, await folderPlace(db, folders, node))
         plan.push({ key: change.nodeKey, name, action: 'unrecycle', resolution })
         continue
       }
@@ -284,6 +334,8 @@ export async function checkRevert(
     // A replace took it out of the recycle bin (story 476): reverting puts it back.
     const unrecycled = change.action === 'unrecycle'
     const repo = repoFor(db, nodeState, change.kind)
+    if (change.action === 'recycle')
+      await heldInBin(node, name, (await repo.originalParent(change.nodeKey)) ?? null)
 
     // One earlier version of a media item can be deleted for good (story 846).
     const before =
@@ -545,6 +597,12 @@ async function restoreServed(
   if (change.beforeEventId !== null) await bring(change.beforeEventId)
 }
 
+/** `checkRevert` refuses it first: nothing is left in the bin unsaid. */
+const stillInBin = (change: TransferChange) =>
+  new Error(
+    `"${change.nodeKey}" could not be taken out of the recycle bin: what it goes back into is in it.`,
+  )
+
 export async function revertRun(
   db: Db,
   runId: string,
@@ -644,22 +702,13 @@ export async function revertRun(
       // Folders the previous revert recycled come back first, so what was in them
       // has somewhere to return to. It recorded them deepest first, so this is
       // parents first, and it kept where each one was.
-      const folderPlaces = await applied.byKeys(folderChanges.map((c) => c.nodeKey))
       const backFolders: Array<{ key: string; kind: BundleFolderKind }> = []
       for (const change of [...folderChanges].reverse()) {
         if (change.action !== 'recycle') continue
         const folders = foldersOf(change.kind)
         const node = byKey.get(change.nodeKey)
-        const own = node && (await folders.binned([node.id])).has(node.id)
-        // One an earlier release binned kept no place of its own: the run noted it.
-        const parent =
-          (own
-            ? await folders.originalParent(change.nodeKey)
-            : folderPlaces.get(change.nodeKey)?.parent) ?? null
-        await folders.restore(
-          change.nodeKey,
-          parent && (await repo(change.kind).nodes.byKey(parent)) ? parent : null,
-        )
+        const to = node ? await folderPlace(tx, folders, node) : null
+        if ((await folders.restore(change.nodeKey, to)) === 'invalid') throw stillInBin(change)
         restored.push(change.nodeKey)
         backFolders.push({ key: change.nodeKey, kind: change.kind })
       }
@@ -672,10 +721,11 @@ export async function revertRun(
       // rollback and publish below have a node in the tree to work on.
       for (const change of inTreeOrder(todo)) {
         if (change.action !== 'recycle') continue
-        await repo(change.kind).restore(change.nodeKey, undefined, {
+        const back = await repo(change.kind).restore(change.nodeKey, undefined, {
           keepNames: true,
           accessChecked: true,
         })
+        if (back === 'invalid') throw stillInBin(change)
         restored.push(change.nodeKey)
       }
 

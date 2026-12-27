@@ -339,8 +339,12 @@ async function applyBundle(
             (node.parent && (await repoFor(node.kind).nodes.byKey(node.parent))?.trashed === false
               ? node.parent
               : null))
-      if (await folders.byKey(node.key)) await folders.restore(node.key, parentKey)
-      else
+      if (await folders.byKey(node.key)) {
+        if ((await folders.restore(node.key, parentKey)) === 'invalid')
+          throw new Error(
+            `"${node.key}" could not be taken out of the recycle bin: its parent is in it.`,
+          )
+      } else
         await folders.create({
           key: node.key,
           name: node.variants[0]?.name ?? '',
@@ -512,7 +516,9 @@ async function applyBundle(
     for (const node of ordered) {
       const moveTo = planByKey.get(node.key)?.moveTo
       if (moveTo === undefined) continue
-      await repoFor(node.kind).move(node.key, moveTo, { keepNames: true })
+      const placed = await repoFor(node.kind).move(node.key, moveTo, { keepNames: true })
+      if (placed === 'invalid')
+        throw new Error(`"${node.key}" could not be moved: its parent is in the recycle bin.`)
     }
 
     // Nodes the bundle reordered, and the site did not, take the bundle's order

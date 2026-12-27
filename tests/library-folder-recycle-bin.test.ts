@@ -1,6 +1,7 @@
 /** Story 930: a Library folder comes out of the recycle bin with what is in it. */
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import {
+  ChangeRepository,
   ContentTypeRepository,
   cromboloPlan,
   DocumentRepository,
@@ -410,35 +411,36 @@ describe(`a Library deletion made in Main can be undone (${dialectUnderTest}, st
     ['to the bin', 'PUT', '/move-to-recycle-bin'],
     ['for good', 'DELETE', ''],
   ] as const)
-    test(`an item live with a newer draft, deleted ${how}, has both as a page does`, async () => {
+    test(`an item live with a newer draft, deleted ${how}, is undone as a page is`, async () => {
       const s = await library()
       const has = async (kind: 'document' | 'element') => {
         const key = await s.make(kind, 'Winter')
         const read = await s.read<{ values: object[] }>(`${V1}/${kind}/${key}`)
         const values = read.values.map((v) => ({ ...v, value: 'Newer' }))
         await s.call('PUT', `${V1}/${kind}/${key}`, { ...read, template: null, values })
+        // A page's save is in the person's open change, which would then be undone with the delete.
+        await s.db.exec('UPDATE content_transfer_run SET closed_at = started_at')
         const held = async () => {
-          const repo = new DocumentRepository(s.db, { kind })
-          const [draft, live] = [await repo.byKey(key), await repo.byKeyLive(key)]
-          return [draft?.values[0]?.value, live?.values[0]?.value, ...(await s.stands(key, kind))]
+          const draft = await s.read<{ values: Array<{ value: string }> }>(`${V1}/${kind}/${key}`)
+          const live = await new DocumentRepository(s.db, { kind }).byKeyLive(key)
+          return [draft.values[0]?.value, live?.values[0]?.value, ...(await s.stands(key, kind))]
         }
         expect(await held()).toEqual(['Newer', 'Winter', 'out', 'PublishedPendingChanges'])
         await s.call(method, `${V1}/${kind}/${key}${path}`, method === 'PUT' ? {} : undefined)
         const [made] = await s.changes()
-        const { items } = await s.db.q
-          .selectFrom('change_item')
-          .select('before')
-          .where('run_id', '=', made?.id as string)
-          .where('path', '=', `pages/${key}`)
-          .execute()
-          .then((rows) => ({ items: rows.map((r) => JSON.parse(String(r.before))) }))
+        const items = (
+          await new ChangeRepository(s.db).itemsOf(made?.id as string, { pages: true })
+        )
+          .filter((i) => i.path === `pages/${key}`)
+          .map((i) => JSON.parse(i.before as string))
         await s.ok(await s.undo(made?.id))
         return { kept: items.map((i) => i.live?.values[0]?.value), after: await held() }
       }
       const item = await has('element')
-      expect(item).toEqual(await has('document'))
-      if (method === 'DELETE') expect(item.kept).toEqual(['Winter'])
-      else expect(item.after).toEqual(['Newer', 'Winter', 'out', 'PublishedPendingChanges'])
+      expect(item.after).toEqual((await has('document')).after)
+      expect(item.kept).toEqual(['Winter'])
+      if (method === 'PUT')
+        expect(item.after).toEqual(['Newer', 'Winter', 'out', 'PublishedPendingChanges'])
     })
 
   test('a folder comes back where it was, with what was live in it live', async () => {

@@ -725,6 +725,7 @@ outstanding:
 | `later-run` | blocking | a later run touched the same content; revert that first, or `--force` |
 | `edited-since` | person | somebody saved after the import; reverting discards it. `discard` / `skip` |
 | `children-added` | person | nodes were added under one the revert will recycle, and go with it |
+| `parent-in-bin` | person | it goes back under a page or folder that is in the recycle bin now. Take that out first, or `skip` |
 | `node-gone` | auto | the node has since been deleted outright; nothing to put back |
 
 `children-added` counts only what *somebody else* put there. The run's own

@@ -548,7 +548,7 @@ export function createElementPort(
       const row = async (at: NodeRow) => {
         const folder = await folders.byKey(at.key)
         if (folder) return { folder }
-        const [was, stood] = [await repo.byKey(at.key), await repo.eventMarkers(at.key)]
+        const [was, stood] = [await repo.asRemoved(at.key), await repo.eventMarkers(at.key)]
         return was && stood ? { was, stood } : undefined
       }
       const branch = [node, ...(await nodes.below(node, LIBRARY))]

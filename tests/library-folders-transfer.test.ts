@@ -371,7 +371,8 @@ describe('reverting', () => {
     const under = (await here.row(shelf)) as NodeRow
     const { runId } = await importBundle(here.db, set, { under })
     const { runId: undone } = await revertRun(here.db, runId as string, {})
-    const again = (options = {}) => revertRun(here.db, undone as string, options)
+    const again = (options = {}) =>
+      revertRun(here.db, undone as string, { mayOpen: 'everyone', ...options })
 
     await here.h.put(`${V1}/element/folder/${shelf}/move-to-recycle-bin`, {})
     for (const refused of [await again(), await again({ resolveAll: 'discard' })]) {

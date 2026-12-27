@@ -310,10 +310,14 @@ describe(`reverting an import (${dialectUnderTest})`, () => {
     const undone = (await revertRun(db, imported.runId as string)).runId as string
     await target.h.put(`${V1}/document/${home}/move-to-recycle-bin`, {})
 
-    const refused = await revertRun(db, undone)
+    const refused = await revertRun(db, undone, { mayOpen: 'everyone' })
     expect(refused.runId).toBeUndefined()
     expect(refused.check.outstanding.map((f) => [f.code, f.message])).toEqual([
       ['parent-in-bin', '"Campaigns" goes back under "Home", which is in the recycle bin'],
+    ])
+    const unnamed = await revertRun(db, undone)
+    expect(unnamed.check.outstanding.map((f) => f.message)).toEqual([
+      '"Campaigns" goes back under a page, which is in the recycle bin',
     ])
     // Left where it is, when asked.
     expect((await revertRun(db, undone, { resolveAll: 'skip' })).runId).toBeDefined()
