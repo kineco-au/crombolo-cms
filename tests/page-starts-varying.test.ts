@@ -330,7 +330,7 @@ describe(`a workspace opened on a page that started varying (${dialectUnderTest}
           varchar_value: null,
           sortable_value: null,
           workspace_id: spring.id,
-        })
+        } as never)
         .execute()
     }
     expect(await titles()).toEqual({ [EN]: 'Welcome', [DA]: 'Velkommen' })
