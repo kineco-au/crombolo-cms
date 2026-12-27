@@ -208,15 +208,16 @@ describe(`undoing a move to the recycle bin (${dialectUnderTest}, story 934)`, (
     expect(await standing(top)).toEqual(before)
   })
 
-  test('undone, that undone, and undone again: served as it was', async () => {
-    const { top } = await pages()
-    const before = await standing(top)
-    await undo(await binned(top))
-    await undo(await lastChange())
-    expect(await s.read(`/document/${top}`)).toMatchObject({ isTrashed: true })
-    await undo(await lastChange())
-    expect(await standing(top)).toEqual(before)
-  })
+  for (const where of WHERE)
+    test(`undone, that undone, and undone again: served as it was, ${where}`, async () => {
+      const { top } = await pages()
+      const before = await standing(top)
+      await undo(await binned(top), where)
+      await undo(await lastChange(), where)
+      expect(await s.read(`/document/${top}`)).toMatchObject({ isTrashed: true })
+      await undo(await lastChange(), where)
+      expect(await standing(top)).toEqual(as(where, before))
+    })
 
   test('undone as a run, as the command line’s site revert does, it is the same', async () => {
     const { top } = await pages()

@@ -554,7 +554,7 @@ point at `docs/stories/`.
   - The same once the recycle bin is emptied. A page deleted for good from inside something in the recycle bin was lost: it now comes back too.
   - What the same workspace had edited or moved below it comes back as it was before.
   - A page moved to the recycle bin in Main, then deleted for good there, came back without its fields on some sites. They are kept.
-  - The undo in Main can itself be undone.
+  - The undo can itself be undone.
   - The change says how many went with the item, and counts them among its pages. `crombolo revert` and `crombolo site revert` do the same.
   - No migration. `docs/changes.md`, "Below what went to the recycle bin".
 

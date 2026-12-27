@@ -44,9 +44,10 @@ from inside a branch still in the bin was kept by no change, so it was lost, uns
 - What the open change had also saved below is not undone with the move: it comes back as it was when it was moved.
 - A workspace holds no draft on top of what is live, so publishing the undo asks about the drafts in Main, and `notBack` names them, as before.
 
-## Found, and left
+## Found on the way
 
-- The undo of a published undo is refused where an item below was a draft all along: the publish records only what it changed, so that item reads as added since. As before this story.
+- A page moved to the bin by hand and deleted for good there came back without its fields: its change read it on the definitions a site starts with, not those it has now. Fixed.
+- In a workspace, a page made beneath one that the workspace takes out of the bin was refused. It is made there, and published with it.
 
 ## Measured
 
