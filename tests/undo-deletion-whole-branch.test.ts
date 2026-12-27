@@ -330,6 +330,15 @@ describe(`undoing a deletion for good (${dialectUnderTest}, story 931)`, () => {
       expect(after).toEqual(before.map(drafted))
     })
 
+  for (const how of ['by a workspace’s publish', 'straight in Main'])
+    test(`${how}: the item at the top goes back between those beside it, live`, async () => {
+      const { top, draft } = await pages()
+      await live(draft)
+      const before = await standing('document', top)
+      await undo((await WAYS[how]?.go('document', draft)) as string, 'in Main')
+      expect(await standing('document', top)).toEqual(before)
+    })
+
   test('a draft saved below in the same change as the deletion comes back with it', async () => {
     const { top, last } = await pages()
     await s.change('document', last, s.fresh('Just saved'))

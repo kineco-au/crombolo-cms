@@ -245,11 +245,11 @@ At `<backoffice>/crombolo/api/changes`, for people with Content:
 | | |
 | --- | --- |
 | `GET /` `?skip&take` | the changes, newest first: kind (`publish`, `edit`, `bundle`, `replace`, `revert`, `outside`), name, who, when, how many files and pages |
-| `GET /{id}` | one: each file with its text before and after, each page and what it did, and a direct edit's page saves counted; reverted, `undone` `{ id, by, at, drafts }`, `drafts` the keys of the pages it made that stayed as drafts. `?undo=true` adds `mayUndo`, for the person asking |
+| `GET /{id}` | one: each file with its text before and after, each page and what it did, `below` how many went with one it deleted for good, and a direct edit's page saves counted; reverted, `undone` `{ id, by, at, drafts }`, `drafts` the keys of the pages it made that stayed as drafts. `?undo=true` adds `mayUndo`, for the person asking |
 | `GET /versions?path=` | a file's versions: each change that touched it |
 | `GET /{id}/compare?path=` | that change's version of the file against the file now |
-| `GET /{id}/revert` | what undoing it would do, for the person asking, changing nothing: `items` (each with what it `becomes`: `back`, `bin`, `removed`, `unpublished` or, for a language, `empty`), `goes`, `emptied`, `covered`, `inWorkspace`, `mayChoose`, `inTheWay`, `says`, `notBack` ([below](#who-may-revert-story-833)). `?inWorkspace=true` asks it of the revert put in a workspace |
-| `POST /{id}/revert` `{ toWorkspace?, name?, inWorkspace?, accept? }` | puts it back, as a change of its own, or in a workspace: `{ revertId, workspace?, notBack, emptied, drafts }`, or `{ revertId: null, undoWorkspace: { key, name }, notBack, emptied, drafts }` |
+| `GET /{id}/revert` | what undoing it would do, for the person asking, changing nothing: `items` (each with what it `becomes`: `back`, `bin`, `removed`, `unpublished` or, for a language, `empty`, and `below`, how many come back below it), `goes`, `emptied`, `left` ([below](#what-was-below-it-story-931)), `covered`, `inWorkspace`, `mayChoose`, `inTheWay`, `says`, `notBack` ([below](#who-may-revert-story-833)). `?inWorkspace=true` asks it of the revert put in a workspace |
+| `POST /{id}/revert` `{ toWorkspace?, name?, inWorkspace?, accept? }` | puts it back, as a change of its own, or in a workspace: `{ revertId, workspace?, notBack, emptied, drafts, left }`, or `{ revertId: null, undoWorkspace: { key, name }, notBack, emptied, drafts, left }` |
 | `POST /check` `{ since?, all? }` | checks what the site shares as a whole (below) |
 
 ### Main checked since a change (story 406)
@@ -420,13 +420,41 @@ publishes or unpublishes every language, with the content the change found.
 It also puts back where a page was, the order of the pages beside it, and a page the change moved
 to the recycle bin that has since been deleted for good, made again under its own key (story 833).
 A page it moved or deleted goes back to its own place among those beside it; one changed
-before 0.113.0, or deleted straight in Main, goes last, as its place was not kept.
+before 0.113.0 goes last, as its place was not kept.
 It is refused, 409, where one of its pages was moved, deleted or restored since, the page it goes
 back under is gone, or the pages beside it were sorted since.
 
 A language the change deleted comes back with nothing in it (story `888`): its values, words, hostnames and schedules are gone for
 good. The preview and the answer list it in `emptied`, and the preview's `items` say it becomes `empty`: a command line older
 than 0.116.0 prints that word as it is, and has none for a language in `notBack` (story `900`).
+
+### What was below it (story 931)
+
+Deleting something for good takes all that is below it. The change keeps each of those as it stood, as it keeps the one at the top: an item
+at `pages/<key>` with the class `below`, holding its draft, what was live beside a newer draft, its place and what each language served
+(`keptBelow` in `@crombolo/data`). It has no `content_transfer_change` row, so a server of an earlier release beside this one passes it by, and
+a bundle to another site names the top one alone, as before. The top one's own item says `below: true`. How many there are is counted in the change's pages.
+
+| Deleted | Kept |
+| --- | --- |
+| by a workspace's publish | as it was before the publish. What the workspace edited or moved below comes back as Main had it |
+| straight in Main, from outside the bin | as it was |
+| from the recycle bin, or by emptying it | in the change that moved it there, as it was in the bin (`keepBelowInBin`): the bin unpublishes a whole branch, so all below the top one come back as drafts, as they do when it is undone before the bin is emptied |
+| media, by hand in Main | nothing: no change is made of it |
+
+The undo makes each again under its own key, parents first, and publishes what was live. `whatComesBack` in `change-undo-below.ts` decides,
+and `left` in the preview and the answer says, in sentences ready to show, what does not come back:
+
+- **made again since under its key:** it is left as it is, wherever it is, and what was below it comes back beneath it there;
+- **in the recycle bin by itself,** though it came from there: it is left in it;
+- **a media item whose file is gone.** Emptying the bin deletes files, and nothing is made without its own. A publish that deletes media leaves the files. Where nothing else would come back, the undo is refused with that sentence;
+- **what is below one of these** that isn't back;
+- **everything below, in a change of an earlier release,** which kept the top one alone. How many there were is not known.
+
+The rights are asked of each, where it goes back to. One the person may not open is not named. As for the top one, domains, access rules and
+schedules don't come back.
+
+It costs a publish that deletes 2,000 pages about MEASURED_PUBLISH and 1.2 KB of kept text a page.
 
 ### A language the change added (story 900)
 

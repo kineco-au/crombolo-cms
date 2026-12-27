@@ -502,6 +502,18 @@ point at `docs/stories/`.
   *Upgrading:* the undo of such a deletion made before the upgrade brings the page back as a draft, not live, and says so: what was live
   wasn't kept. A copy made before the upgrade is as it was: compare the page with Main before you publish it.
 
+- **Undoing a deletion for good brings back all that was below it (931).** A page or media folder deleted for good by a workspace's publish, or a page deleted
+  in Main, came back alone when the deletion was undone, and nothing said that what was below it was lost. Each item now comes back in its place,
+  live or a draft as it was, with a newer draft beside it, in Main and in a workspace.
+  - The change says how many it holds, and the undo how many come back.
+  - What has been made again since, or is in the recycle bin by itself, is left and said. So is a picture whose file is gone: emptying the
+    bin deletes files.
+  - Pages deleted from the recycle bin come back when the change that moved them there is undone, those below the top one as drafts.
+  - A page moved out of a branch in the workspace that then deletes it goes back into it.
+  - A page deleted straight in Main comes back live, if it was, when that is undone.
+  - *Upgrading:* a change recorded before 0.116.0 kept the item at the top alone. Undoing it does as before, and says that what was below doesn't come back.
+    Nothing has to be done.
+
 ### Security
 
 - **Someone limited to some languages is held to them when they name none (887).** Their groups' languages were checked only

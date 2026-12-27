@@ -35,7 +35,9 @@ import {
   ORDER_PREFIX,
   type PageAccess,
   type PagePlace,
+  PagesInHand,
   PLACE_PREFIX,
+  ReadAhead,
   type RemovedItem,
   type RemovedTop,
   type RemovedWith,
@@ -816,11 +818,21 @@ const culturesOf = (served: readonly ServedLanguage[]): string[] | null => {
   return cultures.length > 0 ? cultures : null
 }
 
-/** Puts a page back at its own place among those beside it, where that is known. */
-async function placeBack(repo: DocumentRepository, page: UndoPage): Promise<void> {
-  const { parentKey, sortOrder } = page.backTo ?? { parentKey: null }
-  if (sortOrder === undefined) return
-  await repo.sort(parentKey, [{ key: page.key, sortOrder }])
+/** Puts pages back at their own places among those beside them, where that is known. */
+async function placeBack(documents: DocumentRepository, pages: readonly UndoPage[]): Promise<void> {
+  const beneath = Map.groupBy(
+    pages.filter((p) => p.backTo && p.backTo.sortOrder !== undefined),
+    (p) => `${p.kind}:${p.backTo?.parentKey ?? ''}`,
+  )
+  for (const beside of beneath.values()) {
+    const { kind, backTo } = beside[0] as UndoPage
+    const repo = documents.ofKind(kind)
+    const parentKey = backTo?.parentKey ?? null
+    const places = beside.map((p) => ({ key: p.key, sortOrder: p.backTo?.sortOrder as number }))
+    // One that is not there keeps none of the others from its place.
+    if ((await repo.sort(parentKey, places)) === 'notFound')
+      for (const place of places) await repo.sort(parentKey, [place])
+  }
 }
 
 /** Puts a parent's children in the order they had, those still beneath it. */
@@ -877,9 +889,13 @@ export function placesBack(tx: Db, undo: ChangeUndo) {
       }
     },
     async rest(runId: string): Promise<ChangeItemInput[]> {
-      const documents = await pagesNow()
-      const runs = new TransferRunRepository(tx)
+      // What each page made again would do for itself is done once for them all (story 931).
+      const documents = (await pagesNow()).reading({
+        settled: new ReadAhead(),
+        transaction: new PagesInHand(),
+      })
       const nodes = new NodeRepository(tx)
+      const again: UndoPage[] = []
       for (const page of undo.pages) {
         const repo = documents.ofKind(page.kind)
         if (page.wasInBin && page.row.action === 'update') {
@@ -899,27 +915,37 @@ export function placesBack(tx: Db, undo: ChangeUndo) {
           if (live.length > 0)
             await repo.publish(page.key, culturesOf(live), { beneathUnpublished: true })
           if (newer) await repo.update(saveOf(page.remake), { answer: false })
-          await runs.record({
-            runId,
-            nodeKey: page.key,
-            kind: page.kind,
-            action: 'create',
-            beforeEventId: null,
-            beforePublishedEventId: null,
-            eventId: (await repo.eventMarkers(page.key))?.head ?? null,
-          })
+          again.push(page)
           continue
         }
         const node = await nodes.byKey(page.key)
         if (node && (node.trashed || (await parentKeyOf(nodes, node)) !== page.backTo.parentKey))
           await move(documents, page)
       }
-      for (const page of undo.pages)
-        if (page.backTo) await placeBack(documents.ofKind(page.kind), page)
+      await placeBack(documents, undo.pages)
       for (const { item, parentKey, before } of undo.orders) {
         await sortBack(documents, parentKey, before)
         record(item)
       }
+      await documents.finishPages()
+      const pages = new ReadAhead()
+      pages.expect(
+        'key',
+        again.map((page) => page.key),
+      )
+      const written = (await pagesNow()).reading({ pages })
+      const made: Array<Omit<TransferChange, 'id'>> = []
+      for (const { key, kind } of again)
+        made.push({
+          runId,
+          nodeKey: key,
+          kind,
+          action: 'create',
+          beforeEventId: null,
+          beforePublishedEventId: null,
+          eventId: (await written.ofKind(kind).eventMarkers(key))?.head ?? null,
+        })
+      await new TransferRunRepository(tx).recordAll(made)
       return items
     },
   }

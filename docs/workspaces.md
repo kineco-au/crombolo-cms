@@ -1399,6 +1399,7 @@ tree's lock:
   published since is asked about again. The recycle bin keeps a draft, so a move there says nothing of it. Undoing the deletion in Main brings the
   item back live as it was, with its draft: the change keeps both (`asRemoved`). Undone in a workspace, it is live as it was and the draft
   is listed as not back. A change recorded before 0.116.0 kept the draft alone, so its undo brings the item back as a draft, not live, and says so.
+  All that was below it comes back too ([What was below it](changes.md#what-was-below-it-story-931)).
 - **A type still in use is refused by the names the reader may open** (story `920`), the rest counted: *"News", "Offers" and 2 you may
   not open* (`typeKeptTold`). Whoever publishes is the reader, at the check and at the publish. Words that are kept for more than one
   person, a sent-back request's or why a scheduled publish can't go ahead, give the number alone.
