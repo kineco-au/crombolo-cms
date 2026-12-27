@@ -313,6 +313,7 @@ it.
 | `896` | Two workspaces can each add a language | should | M | ready | 888 |
 | `898` | Pages are written in a language before it is published | should | L | backlog | 888, 896, 897 |
 | `918` | A dictionary file is imported into a workspace | should | M | ready | 895 |
+| `924` | A saved file's text is never thrown away (0.116.0) | must | S | in progress | — |
 
 ### Epic T — Types and templates
 
