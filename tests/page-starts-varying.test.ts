@@ -225,13 +225,12 @@ describe(`a workspace as its pages start varying (${dialectUnderTest}, story 628
   })
 })
 
-describe(`a workspace opened on a page that started varying (${dialectUnderTest}, story 907)`, () => {
+describe(`a workspace opened on a page that started varying (${dialectUnderTest}, story 929)`, () => {
   /** Live in English and Danish, its title once shared, and opened in a workspace. */
   async function translated() {
     const s = await site()
     const home = await s.create('Home', 'Welcome')
     await s.publish(home)
-    await s.hosts(home)
     await s.vary(true)
     const names = { [EN]: 'Home', [DA]: 'Hjem' }
     await s.save(home, names, { [EN]: 'Welcome', [DA]: 'Velkommen' })
@@ -259,17 +258,23 @@ describe(`a workspace opened on a page that started varying (${dialectUnderTest}
     await spring.docs.update(s.input(home, names, { [EN]: 'Welcome', [DA]: 'Goddag' }))
     expect(await titles()).toEqual({ [EN]: 'Welcome', [DA]: 'Goddag' })
     expect(await s.merge(spring)).toMatchObject({ ok: true })
-    expect(await s.visit(EN)).toEqual(['Home', 'Welcome', 'Footer'])
-    expect(await s.visit(DA)).toEqual(['Hjem', 'Goddag', 'Footer'])
+    expect(await s.live(home)).toEqual({
+      [`title@${EN}`]: 'Welcome',
+      [`title@${DA}`]: 'Goddag',
+      footer: 'Footer',
+    })
   })
 
   test('another field changed there keeps both', async () => {
-    const { s, spring, titles, below } = await translated()
+    const { s, home, spring, titles, below } = await translated()
     await below()
     expect(await titles()).toEqual({ [EN]: 'Welcome', [DA]: 'Velkommen' })
     expect(await s.merge(spring)).toMatchObject({ ok: true })
-    expect(await s.visit(EN)).toEqual(['Home', 'Welcome', 'Below'])
-    expect(await s.visit(DA)).toEqual(['Hjem', 'Velkommen', 'Below'])
+    expect(await s.live(home)).toEqual({
+      [`title@${EN}`]: 'Welcome',
+      [`title@${DA}`]: 'Velkommen',
+      footer: 'Below',
+    })
   })
 
   test('one language emptied there empties that one alone', async () => {
@@ -278,8 +283,7 @@ describe(`a workspace opened on a page that started varying (${dialectUnderTest}
     expect((await titles())[EN]).toBe('Welcome')
     expect((await titles())[DA] ?? null).toBeNull()
     expect(await s.merge(spring)).toMatchObject({ ok: true })
-    expect(await s.visit(EN)).toEqual(['Home', 'Welcome', 'Footer'])
-    expect(await s.visit(DA)).toEqual(['Hjem', '', 'Footer'])
+    expect(await s.live(home)).toEqual({ [`title@${EN}`]: 'Welcome', footer: 'Footer' })
   })
 
   test('one an earlier release wrote, its old shared title marked emptied, keeps both', async () => {

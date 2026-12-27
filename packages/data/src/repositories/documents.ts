@@ -654,6 +654,9 @@ const keyOf = (
   environment: string | null = null,
 ) => `${propertyTypeId}|${languageId ?? ''}|${segment ?? ''}|${environment ?? ''}`
 
+/** A value's property, whichever language it is in. */
+const propertyOf = (row: ValueRow) => keyOf(row.propertyTypeId, null, row.segment, row.environment)
+
 /**
  * The value rows a published node shows, from its history in id order:
  * invariant values as of its latest publish, each culture's as of its own.
@@ -1409,18 +1412,41 @@ export class DocumentRepository {
       )) ?? []
     const shared = new Map<string, ValueRow>()
     const mine = new Map<string, ValueRow>()
-    /** By property, whether its own latest value is every language's: Main's written otherwise wait. */
-    const whole = new Map<string, boolean>()
-    const property = (v: ValueRow) => keyOf(v.propertyTypeId, null, v.segment, v.environment)
+    const setting = (v: ValueRow) => `${propertyOf(v)}|${v.languageId === null}`
+    /** Each property the workspace wrote a value in, as every language's or as one's. */
+    const wroteIn = new Set<string>()
     for (const row of rows) {
       const value = this.#toValueRow(row)
       if (upTo !== undefined && row.workspace_id !== null && value.eventId > upTo) continue
-      if (row.workspace_id !== null) whole.set(property(value), value.languageId === null)
+      if (row.workspace_id !== null && holdsValue(value)) wroteIn.add(setting(value))
       const key = keyOf(value.propertyTypeId, value.languageId, value.segment, value.environment)
       ;(row.workspace_id === null ? shared : mine).set(key, value)
     }
+    /** By property, whether the latest of these is every language's. */
+    const wholeIn = (values: Iterable<ValueRow>) => {
+      const latest = new Map<string, ValueRow>()
+      for (const value of values)
+        if (value.id > (latest.get(propertyOf(value))?.id ?? 0))
+          latest.set(propertyOf(value), value)
+      return new Map([...latest].map(([of, value]) => [of, value.languageId === null]))
+    }
+    // Before 0.116.0 a save also emptied what Main keeps from when the property varied otherwise:
+    // no value of the workspace's was there, so it says nothing of the property.
+    const inMain = wholeIn(shared.values())
+    for (const [key, value] of mine)
+      if (
+        !holdsValue(value) &&
+        !wroteIn.has(setting(value)) &&
+        (inMain.get(propertyOf(value)) ?? value.languageId === null) !== (value.languageId === null)
+      )
+        mine.delete(key)
+    // Main's written otherwise than the workspace's own latest wait.
+    const whole = wholeIn(mine.values())
     for (const [key, value] of shared)
-      if ((whole.get(property(value)) ?? value.languageId === null) !== (value.languageId === null))
+      if (
+        (whole.get(propertyOf(value)) ?? value.languageId === null) !==
+        (value.languageId === null)
+      )
         shared.delete(key)
     return [...new Map([...shared, ...mine]).values()]
   }
@@ -7970,8 +7996,14 @@ export class DocumentRepository {
     // editor sends only the shared value (story 387).
     const sendsEnvironment = new Set(values.filter((v) => v.environment).map((v) => v.alias))
     const kept = new Set((keeps?.cultures ?? []).map((iso) => idByIso.get(iso.toLowerCase())))
+    const asItVaries = (row: ValueRow) =>
+      byId.get(row.propertyTypeId)?.variesByCulture === (row.languageId !== null)
+    const readAsWritten = new Set([...current.values()].filter(asItVaries).map(propertyOf))
     for (const [key, row] of current) {
       if (seen.has(key)) continue
+      // Main's from when the property varied otherwise, which nobody sees.
+      if (this.#workspace !== undefined && !asItVaries(row) && readAsWritten.has(propertyOf(row)))
+        continue
       if (row.languageId === null ? keeps?.shared : kept.has(row.languageId)) continue
       const propertyType = byId.get(row.propertyTypeId)
       if (!propertyType) continue
