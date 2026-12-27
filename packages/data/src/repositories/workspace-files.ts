@@ -85,7 +85,7 @@ export class WorkspaceFileRepository {
    * Story 927: `schema.ts` at the version it began from, as one kept before 0.116.0 may not be;
    * `texts` holds what that makes of it. A version alone is then no change.
    */
-  async #atItsVersion<T extends { path: unknown; base_hash: unknown; hash: unknown }>(
+  async #atItsVersion<T extends { path: string; base_hash: string | null; hash: string | null }>(
     rows: T[],
     texts = new Map<string, string>(),
   ): Promise<T[]> {
