@@ -314,7 +314,7 @@ it.
 | `898` | Pages are written in a language before it is published | should | L | backlog | 888, 896, 897 |
 | `918` | A dictionary file is imported into a workspace | should | M | ready | 895 |
 | `919` | A page out of the recycle bin is published in no language (0.116.0) | must | S | ready | — |
-| `920` | A refused publish is said in plain words, and names only what you may open (0.116.0) | must | S | ready | 905, 913 |
+| `920` | A refused publish is said in plain words, and names only what you may open (0.116.0) | must | S | in progress | 905, 913 |
 
 ### Epic T — Types and templates
 
