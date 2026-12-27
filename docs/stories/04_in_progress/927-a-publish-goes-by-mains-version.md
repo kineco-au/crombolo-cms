@@ -31,7 +31,7 @@ An upload in Settings and `schema-edit` (`packages/server/src/schema-transfer.ts
 
 ## Implementation
 
-`tests/publish-by-mains-version.test.ts` and one test in `tests/linked-workspaces.test.ts` failed, each of them, before the change.
+The 11 tests first written in `tests/publish-by-mains-version.test.ts`, and one in `tests/linked-workspaces.test.ts`, failed before the change. The rest came with it.
 
 - **The version.** `mergedDefinitions` raises the version in Main's `schema.ts`, read before the workspace's files are laid over Main's. `settingsAt` (`packages/server/src/mains-version.ts`) writes the raise for a publish, an upload and
   a type saved in Main.
