@@ -43,9 +43,10 @@ Found while building `919`, and confirmed in the code, 2026-12-27.
 - **An import undone.** `crombolo site revert` left in the bin, unsaid, a page or folder it could not put back because what that was in is in the bin now. It is refused by name (`parent-in-bin`, a `person`
   finding), or left there with `skip`. A folder whose place is gone for good goes to the top level, as before. An import refuses rather than ignores the same answer.
 
+A Library item deleted for good in Main comes back from an undo live, with its newer draft beside it, as a page does since 931.
+
 **Left as it was.**
 
-- A Library item deleted for good in Main comes back from an undo as a draft, as a page deleted so does. What was live is kept with the change (926's `asRemoved`), for the day it is used.
 - `recycle-bin empty` deletes pages and media only.
 - Media deleted by hand in Main is not recorded as a change.
 - An item in a binned folder that a workspace moves out can't be published (*is no longer in Main*), as a page below a binned page can't.

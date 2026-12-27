@@ -403,7 +403,7 @@ describe(`a Library deletion made in Main can be undone (${dialectUnderTest}, st
       await s.ok(await s.undo((await s.changes())[0]?.id))
       await s.ok(await s.undo(made?.id))
       expect(await s.stands(winter)).toEqual(await s.stands(page, 'document'))
-      if (method === 'PUT') expect(await s.stands(winter)).toEqual(['out', 'Published'])
+      expect(await s.stands(winter)).toEqual(['out', 'Published'])
       expect(await s.inFolder(inner)).toEqual([winter])
     })
 
@@ -439,8 +439,7 @@ describe(`a Library deletion made in Main can be undone (${dialectUnderTest}, st
       const item = await has('element')
       expect(item.after).toEqual((await has('document')).after)
       expect(item.kept).toEqual(['Winter'])
-      if (method === 'PUT')
-        expect(item.after).toEqual(['Newer', 'Winter', 'out', 'PublishedPendingChanges'])
+      expect(item.after).toEqual(['Newer', 'Winter', 'out', 'PublishedPendingChanges'])
     })
 
   test('a folder comes back where it was, with what was live in it live', async () => {
