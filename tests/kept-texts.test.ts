@@ -20,6 +20,7 @@ afterEach(async () => {
   for (const db of open.splice(0).reverse()) await db.close()
 })
 
+const BINNED = '0f6b5a52-7a0e-4c38-9d0e-3f2b8a4c9311'
 const VIEW = 'components/content-types/contentPage.tsx'
 const TEXT = 'export default () => <main>Sale</main>\n'
 const NEXT = 'export default () => <main>Summer sale</main>\n'
@@ -174,6 +175,26 @@ const PLACES: Array<{
         before: TEXT,
         after: NEXT,
       }),
+  },
+  {
+    name: 'what was below an item deleted from the recycle bin',
+    texts: ['{"name":"Top","below":true}'],
+    before: async (db) => {
+      const changes = new ChangeRepository(db)
+      const id = await changes.begin({ kind: 'merge', name: 'Sale', madeBy: null })
+      await changes.item(id, {
+        path: `pages/${BINNED}`,
+        kind: 'page',
+        class: 'none',
+        before: '{"name":"Top"}',
+        after: null,
+      })
+    },
+    act: async (db) => {
+      const changes = new ChangeRepository(db)
+      const { items } = await changes.list()
+      await changes.keptWith(items[0]?.id as string, BINNED, { items: [], inBin: [] })
+    },
   },
   {
     name: "a recorded change's file reworded",
@@ -370,7 +391,7 @@ describe('one way to store and collect', () => {
     expect(await matching(names)).toEqual({
       'packages/cli/src/support/upgrade-layout.ts': 1,
       'packages/cli/src/support/upgrade-workspaces.ts': 1,
-      'packages/data/src/repositories/changes.ts': 4,
+      'packages/data/src/repositories/changes.ts': 5,
       'packages/data/src/repositories/site-files.ts': 3,
       'packages/data/src/repositories/workspace-files.ts': 5,
       'packages/server/src/workspace-copy.ts': 1,

@@ -4,6 +4,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { existsSync } from 'node:fs'
+import { createMediaOperations, systemActor } from '@crombolo/content'
 import { DocumentPermissions } from '@crombolo/core'
 import { ChangeRepository, DocumentRepository, UserGroupRepository } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
@@ -435,6 +436,38 @@ describe(`undoing a deletion for good (${dialectUnderTest}, story 931)`, () => {
     const done = await who.post(`${CHANGES}/${change}/revert`, {})
     expect(done.status, await done.clone().text()).toBe(200)
     expect(await standing('document', top)).toEqual(before)
+  })
+
+  test('still in the bin, all of it comes out, live at the top and drafts below, as it does once emptied', async () => {
+    const { top } = await pages()
+    const before = await standing('document', top)
+    await s.ok('PUT', `/document/${top}/move-to-recycle-bin`)
+    await undo(await lastChange(), 'in Main')
+    expect(await standing('document', top)).toEqual(
+      before.map((page) => ({ ...page, served: page.key === top ? page.served : null })),
+    )
+  })
+
+  test('a large bin, emptied a part at a time by a background job, is kept as well', async () => {
+    const { top } = await folders()
+    const before = await standing('media', top)
+    const here = await s.opened()
+    await s.ok('PUT', `/media/${top}/move-to-recycle-bin`, undefined, here)
+    await s.publishing(here)
+    const change = await lastChange()
+    const media = createMediaOperations({
+      db: s.db,
+      repository: { nodeState: s.h.server.schema.nodeState },
+      events: { record: async () => {} },
+    })
+    expect(await media.emptyBin(systemActor('test'), { progress: async () => {} })).toMatchObject({
+      ok: true,
+    })
+    expect(await standing('media', top)).toEqual([])
+    // Its files are still there, as this job was given nowhere to delete them from.
+    expect(await preview(change)).toMatchObject({ items: [{ below: 4 }], left: [] })
+    await undo(change, 'in Main')
+    expect(await standing('media', top)).toEqual(before)
   })
 
   test('a picture whose file is gone does not come back without it', async () => {
