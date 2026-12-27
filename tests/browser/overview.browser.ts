@@ -19,7 +19,7 @@ test('signing in opens Home, with no section marked', async ({ page }) => {
   await expect(overview.getByRole('heading', { name: 'Home' })).toBeVisible()
   await expect(overview.getByText('Recent content')).toBeVisible()
   await expect(overview.getByText('Quick stats')).toBeVisible()
-  await expect(overview.getByText('Activity', { exact: true })).toBeVisible()
+  await expect(overview.getByText('Recent activity', { exact: true })).toBeVisible()
   // Nothing about how Crombolo is built: that was the Welcome dashboard's.
   await expect(overview).not.toContainText('TSX')
 

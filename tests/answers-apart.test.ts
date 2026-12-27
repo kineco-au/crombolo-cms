@@ -226,7 +226,7 @@ describe(`answering one conflict (${dialectUnderTest})`, () => {
     expect(await s.asked(spring)).toEqual([])
   })
 
-  test('and then copying it to another workspace asks nothing there, and the same here', async () => {
+  test('and then copying it to another workspace asks the rest there, and the same here', async () => {
     const s = await site()
     const { home, spring } = await s.clashing()
     await s.answer(spring, home, { [TITLE_EN]: 'mine' })
@@ -238,7 +238,7 @@ describe(`answering one conflict (${dialectUnderTest})`, () => {
         confirm: true,
       }),
     )
-    expect(await s.asked(autumn)).toEqual([])
+    expect(await s.asked(autumn)).toEqual(without(TITLE_EN))
     expect(await s.asked(spring)).toEqual(without(TITLE_EN))
   })
 

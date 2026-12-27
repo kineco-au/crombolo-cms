@@ -70,7 +70,9 @@ for (const [where, open] of Object.entries({
 
       ok(await run('admin', ...content('publish', PAGE, '--at', SOON)))
       refused(await run('german', ...content('unschedule', PAGE)), 'unschedule')
-      expect(ok(await run('admin', ...content('unschedule', PAGE, '--dry-run')))).toContain('2099')
+      expect(ok(await run('admin', ...content('unschedule', PAGE, '--dry-run')))).toContain(
+        new Date(SOON).toISOString(),
+      )
 
       const there = ['--workspace', 'Spring']
       refused(await run('german', ...content('unpublish', PAGE, ...there)), 'there')

@@ -590,6 +590,9 @@ export class UnknownPropertyError extends Error {
   }
 }
 
+/** What the back office names in place of a language, publishing a page that has none. */
+const NO_LANGUAGE = 'invariant'
+
 /**
  * A save is written in a language that Main lacks (story 897): refused, never dropped.
  * `added`: the workspace it is saved in has added it.
@@ -7480,7 +7483,7 @@ export class DocumentRepository {
   async cultureLacking(
     cultures: ReadonlyArray<string | null>,
   ): Promise<UnknownLanguageError | undefined> {
-    const named = cultures.flatMap((culture) => culture || [])
+    const named = cultures.flatMap((culture) => culture || []).filter((c) => c !== NO_LANGUAGE)
     if (named.length === 0) return undefined
     const here = new Set((await this.#languages()).map((l) => l.isoCode.toLowerCase()))
     const lacking = named.find((culture) => !here.has(culture.toLowerCase()))

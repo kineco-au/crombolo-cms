@@ -150,6 +150,8 @@ test('Save on a covered member type asks for a reason alone, and saves it in Mai
   }
   try {
     await save(`Member ${suffix}`)
+    // A reason holds for the rest of its own save (`settle`, covered-prompt.js).
+    await page.waitForTimeout(1_500)
     await save(type.name)
   } finally {
     await uncover(page, alias)

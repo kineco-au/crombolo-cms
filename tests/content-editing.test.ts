@@ -321,6 +321,18 @@ describe('story 024 publishing a branch and past versions', () => {
     ).toBe(404)
   })
 
+  test('publish with descendants takes a page with no languages as the back office names it', async () => {
+    const { h, create, children } = await site()
+    const home = await create('Home')
+    await create('A', home)
+    const all = await h.put(`${V1}/document/${home}/publish-with-descendants`, {
+      includeUnpublishedDescendants: true,
+      cultures: ['invariant'],
+    })
+    expect(all.status, await all.clone().text()).toBe(200)
+    expect((await children(home)).map((c) => c.variants[0]?.state)).toEqual(['Published'])
+  })
+
   test('a past version reads as it stood; item ancestors list the path', async () => {
     const { h, create } = await site()
     const home = await create('Home')
