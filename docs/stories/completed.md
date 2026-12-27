@@ -116,6 +116,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `868` | A person's picture is shown where they are named | should | L | done | 870 |
 | `869` | People are mentioned by a handle | should | M | done | 870 |
 | `911` | Clearing a schedule publishes nothing (0.116.0) | must | S | done | 874 |
+| `915` | Children are sorted by their name in the language asked for (0.116.0) | should | S | done | 911 |
 
 ### Epic D — Members and identity
 
