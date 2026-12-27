@@ -12,6 +12,7 @@ import { hasSection, type Principal } from '@crombolo/api-management/domain'
 import { MergeUndo, mayOpenPage, userActor } from '@crombolo/content'
 import { normaliseUuid, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import {
+  type ChangeItem,
   ChangeRepository,
   type ChangeSource,
   type Db,
@@ -48,6 +49,7 @@ import {
   undoItems,
   unscheduleDrafts,
 } from './change-undo.ts'
+import { belowIn, countsOf, type HoldsFile, leftSaid, topOfEach } from './change-undo-below.ts'
 import { isWorkflowKey } from './definition-tree.ts'
 import { TypeInUseRefused } from './file-merge-refused.ts'
 import { type LanguageGone, languageRefusals } from './language-refusals.ts'
@@ -120,7 +122,7 @@ export async function imagesAmong(db: Db, keys: readonly string[]): Promise<Set<
 }
 
 /** Story 793: what a change's summary says of each page: what it is, and whether it is live. */
-async function pagesSaid(db: Db, pages: readonly TransferChange[]) {
+async function pagesSaid(db: Db, pages: readonly TransferChange[], items: readonly ChangeItem[]) {
   const keys = [...new Set(pages.map((p) => normaliseUuid(p.nodeKey)))]
   const nodes = new Map(
     (await new NodeRepository(db).byKeys(keys)).map((n) => [normaliseUuid(n.key), n]),
@@ -143,9 +145,12 @@ async function pagesSaid(db: Db, pages: readonly TransferChange[]) {
     db,
     pages.filter((p) => p.kind === 'media').map((p) => normaliseUuid(p.nodeKey)),
   )
+  // Story 931: how many went with each it deleted.
+  const below = countsOf(topOfEach(belowIn(items), new Set(keys)).values())
   return pages.map((p) => {
     const key = normaliseUuid(p.nodeKey)
     const node = nodes.get(key)
+    const count = below.get(key)
     return {
       key: p.nodeKey,
       action: p.action,
@@ -157,6 +162,7 @@ async function pagesSaid(db: Db, pages: readonly TransferChange[]) {
         : p.beforePublishedEventId !== null,
       ...(node?.trashed ? { trashed: true } : {}),
       ...(images.has(key) ? { image: true } : {}),
+      ...(count ? { below: count } : {}),
     }
   })
 }
@@ -202,6 +208,10 @@ const notAccepted = (languages: readonly LanguageGone[], accepted: readonly stri
 
 const NOT_ALLOWED = 'You may not make every change it holds.'
 
+/** Whether all it would put back is left. Pure. */
+const nothingBack = ({ left, pages, files, orders }: ChangeUndo): boolean =>
+  left.length > 0 && pages.length + files.length + orders.length === 0
+
 /** Where a person asks for the undo: in Main or a workspace, and its work reopened or not. */
 interface UndoAsked {
   toWorkspace: boolean
@@ -239,10 +249,20 @@ export function createChangesApi(
     /** Story 855: hides the personal details in a table's rows from whoever may not see them. */
     personal?: PersonalDetailsGuard
     /** Where the files that go with a language are. */
-    media?: Pick<MediaFileStore, 'remove'>
+    media?: Pick<MediaFileStore, 'remove' | 'holds'>
   },
 ) {
   const changes = new ChangeRepository(db)
+
+  /** Whether the site has a file still: each is asked of its store once for an undo. */
+  const holdsFile = (): HoldsFile => {
+    const asked = new Map<string, Promise<boolean>>()
+    return (src) => {
+      const found = asked.get(src) ?? options.media?.holds(src) ?? Promise.resolve(true)
+      asked.set(src, found)
+      return found
+    }
+  }
 
   const personOf = async (key: string) => {
     const found = await new UserRepository(db).byKey(key)
@@ -277,7 +297,8 @@ export function createChangesApi(
   async function detail(id: string) {
     const change = await changes.byId(id)
     if (!change) return undefined
-    const items = await changes.itemsOf(id)
+    const all = await changes.itemsOf(id, { pages: true })
+    const items = all.filter((i) => i.kind !== 'page')
     const pages = await new TransferRunRepository(db).changes(id)
     const open = await openPagesOf(db, change)
     return {
@@ -302,9 +323,9 @@ export function createChangesApi(
       })),
       // Story 645: its action modules apart, each action an endpoint anyone can post to.
       actions: changedActions(items),
-      pageChanges: await pagesSaid(db, pages),
+      pageChanges: await pagesSaid(db, pages, all),
       // Story 492: what an applied site file wrote that this change does not carry.
-      leftOut: (await changes.itemsOf(id, { pages: true }))
+      leftOut: all
         .filter((i) => i.path.startsWith(LEFT_OUT_PREFIX))
         .map((i) => i.path.slice(LEFT_OUT_PREFIX.length))
         .sort(),
@@ -334,6 +355,7 @@ export function createChangesApi(
   async function undoable(
     id: string,
     principal: Principal,
+    holds = holdsFile(),
   ): Promise<{ undo: ChangeUndo } | { no: Response }> {
     if (!hasSection(principal, 'site'))
       return { no: refused('Changes are for people who look after content.', 403) }
@@ -345,7 +367,7 @@ export function createChangesApi(
       }
     if (change.status !== 'applied')
       return { no: refused('This change was reverted already.', 409) }
-    const undo = await readUndo(db, change, principal)
+    const undo = await readUndo(db, change, principal, holds)
     if (undo.administratorsOnly && !principal.isAdmin)
       return { no: refused('Only an administrator reverts this change.', 403) }
     return { undo }
@@ -410,6 +432,7 @@ export function createChangesApi(
     const cannot = held ? cannotHold(undo) : undefined
     if (cannot && mustHold) says.push(cannot)
     if (inMain) says.push(...(plan?.refusals ?? []))
+    if (nothingBack(undo)) says.push(...leftSaid(undo.left))
     const emptied = await emptiedBy(undo)
     return json({
       id,
@@ -430,6 +453,7 @@ export function createChangesApi(
       says,
       notBack: await notBackOf(db, undo, mustHold || inWorkspace),
       emptied: namesOf(emptied),
+      left: leftSaid(undo.left),
     })
   }
 
@@ -445,7 +469,14 @@ export function createChangesApi(
     }
     await audited(undo, principal, client, `, in the workspace "${held.name}"`)
     const { notBack, ...undoWorkspace } = held
-    return json({ revertId: null, undoWorkspace, notBack, emptied, drafts: draftsLeft(undo) })
+    return json({
+      revertId: null,
+      undoWorkspace,
+      notBack,
+      emptied,
+      drafts: draftsLeft(undo),
+      left: leftSaid(undo.left),
+    })
   }
 
   const audited = (undo: ChangeUndo, principal: Principal, client: Client, also = '') =>
@@ -470,7 +501,8 @@ export function createChangesApi(
    * or that is asked, it is held in a workspace instead (story 833).
    */
   async function revert(id: string, principal: Principal, asked: UndoAsked, client: Client) {
-    const found = await undoable(id, principal)
+    const holds = holdsFile()
+    const found = await undoable(id, principal, holds)
     if ('no' in found) return found.no
     const reading = found.undo
     const { change } = reading
@@ -478,6 +510,7 @@ export function createChangesApi(
     if (refusals.length > 0) return refused(NOT_ALLOWED, 403, { refusals })
     const locked = lockedCode(reading, principal)
     if (locked) return locked
+    if (nothingBack(reading)) return refused(leftSaid(reading.left).join(' '), 409)
     if (asked.toWorkspace && (mustHold || asked.inWorkspace))
       return refused(
         'This is undone in a workspace, so its work is not reopened: undo it without reopening it.',
@@ -518,7 +551,7 @@ export function createChangesApi(
         const standing = await written.byId(id)
         if (standing?.status !== 'applied')
           throw new RevertRefused([], 'This change was reverted already.')
-        const undoing = await readUndo(tx, standing, principal)
+        const undoing = await readUndo(tx, standing, principal, holds)
         const now = await placed(undoing, principal, false, tx)
         if (now.refusals.length > 0) throw new UndoNotAllowed(now.refusals)
         const since = await undoInTheWay(tx, undoing, options.schema())
@@ -652,6 +685,7 @@ export function createChangesApi(
       notBack,
       emptied,
       drafts,
+      left: leftSaid(reading.left),
     })
   }
 

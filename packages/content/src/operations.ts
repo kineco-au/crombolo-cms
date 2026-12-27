@@ -26,6 +26,7 @@ import {
   type DocumentRepositoryOptions,
   DomainRepository,
   InvalidParentError,
+  keptBelow,
   type NameTaken,
   NodeRepository,
   type NodeRow,
@@ -37,6 +38,7 @@ import {
   PublishBlockedError,
   pageAccess,
   type RollbackScope,
+  removedWith,
   type SetDomainsResult,
   StaleRevisionError,
   sql,
@@ -1710,20 +1712,23 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         const covered = await coveredRefusal(actor, { key, does: 'delete' })
         if (covered) return covered
       }
-      // Story 411: one deleted from outside the bin, as it stood, for its change to carry.
-      const was = node.trashed ? undefined : await repo.asRemoved(key)
+      // Stories 411, 931: deleted from outside the bin, its change carries it and all below it.
       const removed = await heldByAccess(actor, () =>
         commit(
           actor,
-          (tx) => tx.delete(key),
-          (done): DocumentEvent[] =>
-            done
-              ? [{ type: 'deleted', key, name: node.text ?? null, ...(was ? { was } : {}) }]
-              : [],
+          async (tx, txDb) => {
+            const was = node.trashed ? undefined : await removedWith(tx, key)
+            const below =
+              was && workspace === undefined ? await keptBelow(txDb, tx, node) : undefined
+            const kept = { ...(was ? { was } : {}), ...(below ? { below } : {}) }
+            return { done: await tx.delete(key), kept }
+          },
+          ({ done, kept }): DocumentEvent[] =>
+            done ? [{ type: 'deleted', key, name: node.text ?? null, ...kept }] : [],
         ),
       )
       if (isRefusal(removed)) return removed
-      if (!removed) return refuse('notFound', 404, NOT_FOUND)
+      if (!removed.done) return refuse('notFound', 404, NOT_FOUND)
       changed()
       return { ok: true }
     },

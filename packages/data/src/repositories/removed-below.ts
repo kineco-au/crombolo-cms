@@ -1,0 +1,110 @@
+/**
+ * What was below an item deleted for good (story 931), kept by the change that deleted it, each as
+ * an item of its own beside the one at the top. docs/changes.md, "What was below it".
+ */
+import { normaliseUuid } from '@crombolo/core'
+import type { Db } from '../database.ts'
+import { inChunks, ReadAhead } from '../read-ahead.ts'
+import type { ChangeItemInput } from './changes.ts'
+import type { ContentKind, DocumentRepository, RemovedItem } from './documents.ts'
+import type { NodeRow } from './nodes.ts'
+import type { ServedLanguage } from './served-before.ts'
+
+/** The `class` of a change's item that was below what the change deleted. */
+export const REMOVED_BELOW = 'below'
+
+/** An item deleted for good, with what it served. */
+export interface RemovedWith extends RemovedItem {
+  kind: ContentKind
+  served: ServedLanguage[]
+}
+
+/** The item at the top of what was deleted. */
+export type RemovedTop = RemovedItem & {
+  /** What was below it is kept too. A change of an earlier release does not say so. */
+  below?: true
+  /** What was in the recycle bin already, and came from this item or from below it, by key. */
+  inBin?: string[]
+  /** Kept where its change has no row of what it served. */
+  served?: ServedLanguage[]
+}
+
+export interface KeptBelow {
+  items: Array<{ key: string; was: RemovedWith }>
+  inBin: string[]
+}
+
+/** An item as it is, to be put back once it is deleted. */
+export async function removedWith(
+  repo: DocumentRepository,
+  key: string,
+): Promise<RemovedWith | undefined> {
+  const was = await repo.asRemoved(key)
+  return (
+    was && {
+      ...was,
+      isTrashed: false,
+      kind: repo.kind,
+      served: (await repo.eventMarkers(key))?.served ?? [],
+    }
+  )
+}
+
+/** Everything of Main's below an item, parents first, and what is in the bin from there. */
+export async function keptBelow(
+  db: Db,
+  repo: DocumentRepository,
+  node: NodeRow,
+): Promise<KeptBelow> {
+  const rows = await repo.nodes.below(node, [node.objectType as string])
+  const items: KeptBelow['items'] = []
+  for (const some of inChunks(rows)) {
+    const pages = new ReadAhead()
+    pages.expect(
+      'id',
+      some.map((row) => row.id),
+    )
+    pages.expect(
+      'key',
+      some.map((row) => normaliseUuid(row.key)),
+    )
+    const reader = repo.reading({ pages })
+    for (const row of some) {
+      const key = normaliseUuid(row.key)
+      const was = await removedWith(reader, key)
+      if (was) items.push({ key, was })
+    }
+  }
+  const binned = await db.q
+    .selectFrom('document as d')
+    .innerJoin('node as n', 'n.id', 'd.node_id')
+    .innerJoin('node as from', 'from.id', 'd.original_parent_id')
+    .select('n.unique_id')
+    .where('n.trashed', '=', db.dialect.boolValue(true) as boolean)
+    .where('n.workspace_id', 'is', null)
+    .where('n.node_object_type', '=', node.objectType)
+    .where('n.path', 'not like', `${node.path},%`)
+    .where((eb) => eb.or([eb('from.id', '=', node.id), eb('from.path', 'like', `${node.path},%`)]))
+    .where('n.id', '<>', node.id)
+    .orderBy('n.id')
+    .execute()
+  return { items, inBin: binned.map((row) => normaliseUuid(String(row.unique_id))) }
+}
+
+/** A change's items for them. */
+export const belowItems = ({ items }: Pick<KeptBelow, 'items'>): ChangeItemInput[] =>
+  items.map(({ key, was }) => ({
+    path: `pages/${key}`,
+    kind: 'page',
+    class: REMOVED_BELOW,
+    before: JSON.stringify(was),
+    after: null,
+  }))
+
+/** What the item at the top says of them. */
+export const keptAbove = ({
+  inBin,
+}: Pick<KeptBelow, 'inBin'>): Pick<RemovedTop, 'below' | 'inBin'> => ({
+  below: true,
+  ...(inBin.length > 0 ? { inBin } : {}),
+})

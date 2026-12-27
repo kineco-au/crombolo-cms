@@ -41,7 +41,7 @@ const joined = (names) =>
  * undo made in a workspace, read where the person chooses.
  */
 export function undoDialog(name, preview, inWorkspace) {
-  const { items, covered, mayChoose, inTheWay, says, goes = [] } = preview
+  const { items, covered, mayChoose, inTheWay, says, goes = [], left = [] } = preview
   if (inTheWay.length > 0 || says.length > 0)
     return {
       title: `${name} can't be undone`,
@@ -59,10 +59,14 @@ export function undoDialog(name, preview, inWorkspace) {
     lines: [
       ...covered.map((by) => `${by.workflow} covers ${joined(by.items)}.`),
       ...goes.map((one) => one.says),
+      ...left,
     ],
     rows: items
       .filter((item) => item.becomes !== 'empty')
-      .map((item) => ({ name: item.name, says: BECOMES[item.becomes] })),
+      .map((item) => ({
+        name: item.name,
+        says: `${BECOMES[item.becomes]}${item.below ? `, with ${item.below} below it` : ''}`,
+      })),
     close: UNDO_WORDS.cancel,
     notBack: notBackRows(preview, inWorkspace),
     actions: preview.inWorkspace

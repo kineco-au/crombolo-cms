@@ -983,7 +983,7 @@ async function standsIn(
 }
 
 /** Whether someone may open an item where it stands. */
-const mayOpenAt = (
+export const mayOpenAt = (
   principal: Principal,
   { kind, chain, trashed }: NodePlace & { kind: ChangeKind },
 ) =>
@@ -1029,6 +1029,17 @@ export async function closedIn(
   ]
 }
 
+/** Those of these items that someone may open where they stand in Main. */
+export async function mayOpenAmong(
+  db: Db,
+  principal: Principal,
+  keys: readonly string[],
+): Promise<Set<string>> {
+  if (principal.isAdmin || keys.length === 0) return new Set(keys)
+  const stands = await standsIn(db, keys, [undefined])
+  return new Set(keys.filter((key) => stands.get(key)?.every((at) => mayOpenAt(principal, at))))
+}
+
 /** Story 908: those of these items that someone may not open where they stand in Main, by name. */
 export async function closedAmong(
   db: Db,
@@ -1070,7 +1081,9 @@ export async function closedInChange(
   const parsed = <T>(text: string | null) => (text ? (JSON.parse(text) as T) : undefined)
   const gone = new Map(
     under(REMOVED_PAGE_PREFIX).flatMap(({ key, item }) => {
-      const page = parsed<Pick<DocumentAggregate, 'parentKey' | 'variants'>>(item.before)
+      const page = parsed<
+        Pick<DocumentAggregate, 'parentKey' | 'variants'> & { kind?: ChangeKind }
+      >(item.before)
       return page ? [[normaliseUuid(key), page] as const] : []
     }),
   )
@@ -1112,7 +1125,7 @@ export async function closedInChange(
     [...places].some(
       (parent) =>
         !mayOpenAt(principal, {
-          kind: kinds.get(key) ?? 'document',
+          kind: kinds.get(key) ?? gone.get(key)?.kind ?? 'document',
           chain: [...chainOf(parent), key],
           trashed: false,
         }),
@@ -1324,7 +1337,7 @@ interface UpdatedPage {
 type UpdatedItem = UpdatedPage | { path: string; name: string }
 const isUpdatedPage = (item: UpdatedItem): item is UpdatedPage => 'page' in item
 
-const asKind = (kind: string | undefined): ChangeKind | undefined =>
+export const asKind = (kind: string | undefined): ChangeKind | undefined =>
   kind === 'document' || kind === 'media' || kind === 'element' || kind === 'blueprint'
     ? kind
     : undefined

@@ -14,6 +14,7 @@ import { readKeyValue } from '../migrations.ts'
 import { grouped, inChunks } from '../read-ahead.ts'
 import { currentSchemaState } from '../schema-state.ts'
 import { fileHash, LostTextError, namingTexts, textsOf, withTexts } from './kept-texts.ts'
+import { belowItems, type KeptBelow, keptAbove, REMOVED_BELOW } from './removed-below.ts'
 import { keepServed, type PageMarkers } from './served-before.ts'
 import { isListedSiteFile, isSettingsFile, SiteFileRepository } from './site-files.ts'
 
@@ -945,13 +946,14 @@ export class ChangeRepository {
 
   /**
    * A page a person deleted straight in Main, to the recycle bin or for good (story
-   * 411): in their open change as a removal, keeping the page as it stood.
+   * 411): in their open change as a removal, keeping the page as it stood, and what was below
+   * one deleted for good.
    */
   async removedBy(
     madeBy: string,
     page: { key: string; kind: string },
     was: object,
-    stood?: PageMarkers,
+    { stood, below }: { stood?: PageMarkers; below?: KeptBelow } = {},
     now = new Date(),
   ): Promise<void> {
     const id = await this.#openEdit(madeBy, now)
@@ -997,7 +999,73 @@ export class ChangeRepository {
         before: JSON.stringify(was),
         after: null,
       })
+    if (below) await this.keptWith(id, nodeKey, below)
     await this.#touch(id, now)
+  }
+
+  /** Story 931: the change that moved an item to the recycle bin, last, keeping it as it stood. */
+  async binnedBy(key: string): Promise<string | undefined> {
+    const nodeKey = normaliseUuid(key)
+    const row = await this.#db.q
+      .selectFrom('content_transfer_change as c')
+      .innerJoin('content_transfer_run as r', 'r.id', 'c.run_id')
+      .innerJoin('change_item as i', (join) =>
+        join.onRef('i.run_id', '=', 'r.id').on('i.path', '=', `pages/${nodeKey}`),
+      )
+      .select('r.id')
+      .where('c.node_key', '=', nodeKey)
+      .where('c.action', '=', 'recycle')
+      .where('r.status', '=', 'applied')
+      .orderBy('r.started_at', 'desc')
+      .orderBy('c.id', 'desc')
+      .limit(1)
+      .executeTakeFirst()
+    return row && String(row.id)
+  }
+
+  /**
+   * Story 931: what was below an item the change deleted, kept with it. What the change did to one
+   * of them itself is kept no longer: its versions are gone.
+   */
+  async keptWith(changeId: string, top: string, below: KeptBelow): Promise<void> {
+    for (const some of inChunks(below.items)) {
+      const rows = await this.#db.q
+        .selectFrom('content_transfer_change')
+        .select('id')
+        .where('run_id', '=', changeId)
+        .where(
+          'node_key',
+          'in',
+          some.map(({ key }) => key),
+        )
+        .execute()
+      if (rows.length > 0) {
+        const ids = rows.map((row) => Number(row.id))
+        await this.#db.q
+          .deleteFrom('change_published_before')
+          .where('change_id', 'in', ids)
+          .execute()
+        await this.#db.q.deleteFrom('content_transfer_change').where('id', 'in', ids).execute()
+      }
+      const paths = some.map(({ key }) => `pages/${key}`)
+      await this.#db.q
+        .deleteFrom('change_item')
+        .where('run_id', '=', changeId)
+        .where('path', 'in', paths)
+        .execute()
+    }
+    await this.items(changeId, belowItems(below))
+    const path = `pages/${normaliseUuid(top)}`
+    const item = (await this.#items({ runId: changeId, path }))[0]
+    if (!item?.before) return
+    const before = JSON.stringify({ ...JSON.parse(item.before), ...keptAbove(below) })
+    await namingTexts(this.#db, { texts: [before] }, async (tx) => {
+      await tx.q
+        .updateTable('change_item')
+        .set({ before_hash: fileHash(before) })
+        .where('id', '=', item.id)
+        .execute()
+    })
   }
 
   /**
@@ -1354,6 +1422,7 @@ export class ChangeRepository {
       .where('run_id', 'in', ids)
       // Story 425: where a page stood among its siblings is not something a change lists.
       .where('path', 'not like', `${SIBLINGS_PREFIX}%`)
+      .where('class', '<>', REMOVED_BELOW)
       .groupBy('run_id')
       .execute())
       items.set(String(row.run_id), Number(row.n))
@@ -1364,6 +1433,14 @@ export class ChangeRepository {
       .groupBy('run_id')
       .execute())
       pages.set(String(row.run_id), Number(row.n))
+    for (const row of await this.#db.q
+      .selectFrom('change_item')
+      .select(['run_id', (eb) => eb.fn.countAll<number>().as('n')])
+      .where('run_id', 'in', ids)
+      .where('class', '=', REMOVED_BELOW)
+      .groupBy('run_id')
+      .execute())
+      pages.set(String(row.run_id), (pages.get(String(row.run_id)) ?? 0) + Number(row.n))
     return { items, pages }
   }
 

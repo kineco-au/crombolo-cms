@@ -37,6 +37,8 @@ import {
   type PagePlace,
   PLACE_PREFIX,
   type RemovedItem,
+  type RemovedTop,
+  type RemovedWith,
   SCHEDULE_PREFIX,
   type ServedLanguage,
   sameIso,
@@ -49,6 +51,15 @@ import { describeFileChange, type SchemaLanguage, saidOfText } from '@crombolo/s
 import { checkRevert } from '@crombolo/transfer'
 import { languagesIn, WORKSPACE_LANGUAGES } from './adapters/workspace-languages-read.ts'
 import { areaOfFile } from './change-areas.ts'
+import {
+  belowIn,
+  countsOf,
+  type HoldsFile,
+  type Left,
+  nameOfDocument,
+  topOfEach,
+  whatComesBack,
+} from './change-undo-below.ts'
 import { DefinitionsRefused, isDefinitionKey } from './definition-tree.ts'
 import { versionAlone } from './mains-version.ts'
 import { problemsTold } from './openable.ts'
@@ -56,7 +67,14 @@ import { languagesPutBack } from './workspace-language-removal.ts'
 import { shownPath } from './workspace-marks.ts'
 import { coverageOf, type WorkspaceCoverage } from './workspace-requests.ts'
 import { changeFileProblem, type WorkspaceSchema } from './workspace-schema.ts'
-import { CODE_FILE_AREAS, chainsOf, fileRefusals, mergeRefusals } from './workspaces.ts'
+import {
+  asKind,
+  CODE_FILE_AREAS,
+  chainsOf,
+  fileRefusals,
+  mayOpenAt,
+  mergeRefusals,
+} from './workspaces.ts'
 
 /** What becomes of a thing the change touched. */
 export type Becomes = 'back' | 'bin' | 'removed' | 'unpublished' | 'empty'
@@ -66,6 +84,8 @@ export interface UndoItem {
   key: string
   name: string
   becomes: Becomes
+  /** How many come back below it (story 931). */
+  below?: number
 }
 
 /** Something changed again since, and the change that did it; `by` is null where it has no name. */
@@ -90,6 +110,8 @@ interface UndoPage {
   staysDraft: boolean
   /** Deleted for good, and made again as the change kept it. */
   remake?: RemovedItem
+  /** It went with what was above it (story 931): the item the change deleted, where it comes back. */
+  wentWith?: { top: string | null }
   /** Deleted by a release that kept its newer draft alone, not what was live: a draft again (story 926). */
   onlyDraft: boolean
   /** What each language served before the change, and serves now. */
@@ -112,6 +134,10 @@ export interface ChangeUndo {
   scheduled: Map<string, string[]>
   /** It holds what only an administrator undoes: people, or a whole site brought over. */
   administratorsOnly: boolean
+  /** What it deleted that does not come back (story 931). */
+  left: Left[]
+  /** What was below what it deleted, by key. */
+  removed: Map<string, RemovedWith>
 }
 
 const KINDS: ReadonlySet<string> = new Set(['document', 'media', 'element', 'blueprint'])
@@ -119,9 +145,6 @@ const KINDS: ReadonlySet<string> = new Set(['document', 'media', 'element', 'blu
 const parsed = <T>(text: string | null): T | null => JSON.parse(text ?? 'null') as T | null
 
 const liveOf = (served: readonly ServedLanguage[]) => served.filter((s) => s.eventId !== null)
-
-const nameOfDocument = (doc: DocumentAggregate): string =>
-  (doc.variants.find((v) => v.culture === null) ?? doc.variants[0])?.name ?? doc.key
 
 /** A page's parent's key; null at the top level. */
 async function parentKeyOf(nodes: NodeRepository, node: NodeRow): Promise<string | null> {
@@ -186,8 +209,48 @@ async function markDrafts(
   }
 }
 
+/** Something deleted with what was above it, as the undo of a change makes it again. */
+const wentWith = (
+  changeId: string,
+  key: string,
+  was: RemovedWith,
+  top: string | null,
+): UndoPage => ({
+  row: {
+    id: 0,
+    runId: changeId,
+    nodeKey: key,
+    kind: was.kind,
+    action: 'recycle',
+    beforeEventId: null,
+    beforePublishedEventId: null,
+    eventId: null,
+  },
+  key,
+  kind: was.kind,
+  name: nameOfDocument(was),
+  node: undefined,
+  doc: undefined,
+  backTo: {
+    parentKey: was.parentKey ? normaliseUuid(was.parentKey) : null,
+    sortOrder: was.sortOrder,
+  },
+  wasInBin: false,
+  staysDraft: false,
+  remake: was,
+  wentWith: { top },
+  onlyDraft: false,
+  before: was.served,
+  now: [],
+})
+
 /** Reads a recorded change as what undoing it does, for the person who would. */
-export async function readUndo(db: Db, change: Change, principal: Principal): Promise<ChangeUndo> {
+export async function readUndo(
+  db: Db,
+  change: Change,
+  principal: Principal,
+  holds: HoldsFile,
+): Promise<ChangeUndo> {
   const all = await new ChangeRepository(db).itemsOf(change.id, { pages: true })
   // Story 544: a settings file carried whole to level another site is no edit to undo.
   const files = all.filter((i) => i.kind !== 'page' && i.kind !== LEVELLED && !versionAlone(i))
@@ -213,7 +276,7 @@ export async function readUndo(db: Db, change: Change, principal: Principal): Pr
   const nodeState = { version, revision }
   const nodes = new NodeRepository(db)
   const documents = new DocumentRepository(db, { nodeState })
-  const pages: UndoPage[] = []
+  let pages: UndoPage[] = []
   for (const row of rows) {
     if (!KINDS.has(row.kind) || row.action === 'skip') continue
     const kind = row.kind as ContentKind
@@ -221,7 +284,7 @@ export async function readUndo(db: Db, change: Change, principal: Principal): Pr
     const repo = documents.ofKind(kind)
     const node = await nodes.byKey(key)
     const doc = node ? await repo.byKey(key) : undefined
-    const was = parsed<RemovedItem>(kept.get(key)?.before ?? null) ?? undefined
+    const was = parsed<RemovedTop>(kept.get(key)?.before ?? null) ?? undefined
     const placeItem = places.get(key)
     const place = parsed<PagePlace>(placeItem?.before ?? null)
     const placed = parsed<PagePlace>(placeItem?.after ?? null)
@@ -259,7 +322,7 @@ export async function readUndo(db: Db, change: Change, principal: Principal): Pr
           ? []
           : (row.servedBefore ??
             (row.beforePublishedEventId === null
-              ? []
+              ? (was?.served ?? [])
               : [{ languageId: null, culture: null, eventId: row.beforePublishedEventId }])),
       now: node && !node.trashed ? ((await repo.eventMarkers(key))?.served ?? []) : [],
       ...(rule && rule.before !== rule.after
@@ -267,10 +330,33 @@ export async function readUndo(db: Db, change: Change, principal: Principal): Pr
         : {}),
     })
   }
+  const removed = belowIn(all)
+  const tops = pages.flatMap(({ key, kind, remake }) =>
+    remake ? [{ key, kind, was: remake as RemovedTop }] : [],
+  )
+  const { back, left } = await whatComesBack(
+    db,
+    principal,
+    tops,
+    removed,
+    new Set(pages.map((p) => p.key)),
+    holds,
+  )
+  const without = new Set(left.flatMap(({ key, why }) => (why === 'file' ? [key] : [])))
+  pages = pages.filter((p) => !(p.remake && without.has(p.key)))
+  const topOf = topOfEach(removed, new Set(tops.map(({ key }) => key)))
+  pages.push(...back.map(({ key, was }) => wentWith(change.id, key, was, topOf.get(key) ?? null)))
+  const byKey = new Map(pages.map((page) => [page.key, page]))
+  const levels = new Map<string, number>()
+  // One that goes back beneath what is made again comes after it, wherever it stands now.
   const level = (page: UndoPage): number => {
-    if (page.node) return page.node.level
-    const above = pages.find((p) => p.key === page.backTo?.parentKey)
-    return above ? level(above) + 1 : 1
+    const known = levels.get(page.key)
+    if (known !== undefined) return known
+    levels.set(page.key, page.node?.level ?? 1)
+    const above = byKey.get(page.backTo?.parentKey ?? '')
+    const at = above && (!page.node || above.remake) ? level(above) + 1 : (page.node?.level ?? 1)
+    levels.set(page.key, at)
+    return at
   }
   await markDrafts(db, { pages, files }, principal)
   return {
@@ -303,22 +389,29 @@ export async function readUndo(db: Db, change: Change, principal: Principal): Pr
     ),
     administratorsOnly:
       change.kind === 'replace' || rows.some((r) => r.action !== 'skip' && !KINDS.has(r.kind)),
+    left,
+    removed,
   }
 }
 
 /** What becomes of each thing in it, pages first. */
 export function undoItems(undo: ChangeUndo): UndoItem[] {
+  const counts = countsOf(undo.pages.flatMap((page) => page.wentWith?.top ?? []))
   return [
     ...undo.pages.flatMap((page): UndoItem[] => {
       const { key, kind, name, node, row, remake } = page
       if (!node && !remake) return []
       const goes = row.action === 'create' || page.wasInBin
       if (goes && node?.trashed) return []
+      // Story 931: counted with the item it was below.
+      if (page.wentWith?.top) return []
+      const below = counts.get(key)
       return [
         {
           kind,
           key,
           name,
+          ...(below ? { below } : {}),
           becomes:
             page.staysDraft || page.onlyDraft
               ? 'unpublished'
@@ -386,11 +479,17 @@ function servedApart(
 async function askedOf(
   db: Db,
   undo: ChangeUndo,
-): Promise<{ plan: MergePlan; chains: Map<number, string[]> }> {
+  principal: Principal,
+): Promise<{ plan: MergePlan; chains: Map<number, string[]>; closed: boolean }> {
   const nodes = new NodeRepository(db)
   const documents = new DocumentRepository(db, { nodeState: undo.nodeState })
   const plan: MergePlan = { pages: [], pending: [], conflicts: [], findings: [] }
   const chains = new Map<number, string[]>()
+  let closed = false
+  const opens = (what: ContentKind, chain: string[]) => {
+    const kind = asKind(what)
+    return principal.isAdmin || !kind || mayOpenAt(principal, { kind, chain, trashed: false })
+  }
   // A page deleted for good has no node: each is known here by an id no node has.
   const ids = new Map(
     undo.pages.map((page, at) => [page.key, page.node?.id ?? SystemNodes.Root - 1_000_000 - at]),
@@ -399,17 +498,24 @@ async function askedOf(
     key === null
       ? SystemNodes.Root
       : (ids.get(key) ?? (await nodes.byKey(key))?.id ?? SystemNodes.Root)
+  const byKey = new Map(undo.pages.map((page) => [page.key, page]))
+  const known = new Map<string, Promise<string[]>>()
   /** The keys from the top level to a page, one in the bin where it goes back to. */
-  const chainTo = async (key: string | null): Promise<string[]> => {
-    if (key === null) return []
-    const page = undo.pages.find((p) => p.key === key)
+  const chainTo = (key: string | null): Promise<string[]> => {
+    if (key === null) return Promise.resolve([])
+    const chain = known.get(key) ?? chainRead(key)
+    known.set(key, chain)
+    return chain
+  }
+  const chainRead = async (key: string): Promise<string[]> => {
+    const page = byKey.get(key)
     const node = page?.node ?? (await nodes.byKey(key))
     const above =
       page?.backTo && (!node || node.trashed)
         ? page.backTo.parentKey
         : node
           ? await parentKeyOf(nodes, node)
-          : null
+          : (undo.removed.get(key)?.parentKey ?? null)
     return [...(await chainTo(above)), key]
   }
 
@@ -420,6 +526,10 @@ async function askedOf(
     const nodeId = ids.get(key) as number
     const backId = page.backTo ? await idOf(page.backTo.parentKey) : undefined
     if (!node || node.trashed) chains.set(nodeId, await chainTo(key))
+    if (page.remake && !opens(kind, chains.get(nodeId) ?? [])) {
+      closed = true
+      continue
+    }
     const made = row.action === 'create' || page.remake !== undefined
     const cultures = new Set<string | null>()
     if (made) {
@@ -538,7 +648,13 @@ async function askedOf(
         },
       })
     }
-  return { plan, chains }
+  for (const { key, why } of undo.left) {
+    const was = undo.removed.get(key)
+    // What stands is said only to who may open it there.
+    if (was && why !== 'again' && why !== 'bin' && !opens(was.kind, await chainTo(key)))
+      closed = true
+  }
+  return { plan, chains, closed }
 }
 
 /** What the person lacks of what publishing the change, and undoing it, ask; and what covers it. */
@@ -547,10 +663,11 @@ export async function undoAsks(
   undo: ChangeUndo,
   principal: Principal,
 ): Promise<{ refusals: string[]; coverage: WorkspaceCoverage }> {
-  const { plan, chains } = await askedOf(db, undo)
+  const { plan, chains, closed } = await askedOf(db, undo, principal)
   const refusals = principal.isAdmin
     ? []
     : [
+        ...(closed ? ['It holds something you may not open.'] : []),
         ...(await mergeRefusals(db, principal, plan, undefined, { chains })),
         ...fileRefusals(principal, Object.fromEntries(undo.files.map((f) => [f.path, true]))),
       ]
@@ -663,7 +780,8 @@ export async function undoInTheWay(
     return true
   }
   for (const page of undo.pages)
-    if (!(await stands(page))) moved.push({ key: page.key, name: page.name, by: null })
+    if (!page.wentWith && !(await stands(page)))
+      moved.push({ key: page.key, name: page.name, by: null })
   for (const { parentKey, after } of undo.orders) {
     const now = (await documents.children(parentKey, 0, 10_000)).items.map((n) =>
       normaliseUuid(n.key),
@@ -744,11 +862,16 @@ export function placesBack(tx: Db, undo: ChangeUndo) {
       keepNames: true,
       accessChecked: true,
     })
+  // What the page goes back beneath is itself made again first (story 931).
+  const made = new Set(undo.pages.flatMap((p) => (p.remake ? [p.key] : [])))
+  const waits = new Set(
+    undo.pages.filter((p) => p.row.action === 'update' && made.has(p.backTo?.parentKey ?? '')),
+  )
   return {
     async out(): Promise<void> {
       const documents = await pagesNow()
       for (const page of undo.pages) {
-        if (page.row.action !== 'update' || !page.backTo) continue
+        if (page.row.action !== 'update' || !page.backTo || waits.has(page)) continue
         await move(documents, page)
         recordPlace(page.key)
       }
@@ -762,6 +885,11 @@ export function placesBack(tx: Db, undo: ChangeUndo) {
         if (page.wasInBin && page.row.action === 'update') {
           await repo.moveToRecycleBin(page.key, { accessChecked: true })
           recordPlace(page.key)
+        }
+        if (waits.has(page)) {
+          await move(documents, page)
+          recordPlace(page.key)
+          continue
         }
         if (page.row.action !== 'recycle' || !page.backTo) continue
         if (page.remake) {

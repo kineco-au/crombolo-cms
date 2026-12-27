@@ -5,7 +5,7 @@
  * notifications — and the server adds live backoffice refresh. The mappings here
  * are pure, so every transport turns one event into the same entries.
  */
-import type { Db, PageAccess, PageMarkers } from '@crombolo/data'
+import type { Db, KeptBelow, PageAccess, PageMarkers } from '@crombolo/data'
 import { type Actor, actorName, actorNote, actorUserKey } from './actor.ts'
 import { SCHEDULE_SAID, type ScheduleDid } from './schedule.ts'
 
@@ -29,10 +29,18 @@ type DocumentWrite =
   | { type: 'trashed'; key: string }
   /**
    * `name` is read before it went, since it cannot be read after. `was`: the page as it
-   * stood, when it was deleted from outside the recycle bin (story 411).
+   * stood, when it was deleted from outside the recycle bin (story 411), and `below` what was
+   * below it (story 931).
    */
   /** `fromBin`: deleted by emptying the bin, which says so once for all of them (story 440). */
-  | { type: 'deleted'; key: string; name: string | null; was?: object; fromBin?: boolean }
+  | {
+      type: 'deleted'
+      key: string
+      name: string | null
+      was?: object
+      below?: KeptBelow
+      fromBin?: boolean
+    }
   | { type: 'restored'; key: string }
   /** Story 440: every item the emptying deleted, by key. */
   | { type: 'binEmptied'; keys: string[] }

@@ -307,6 +307,29 @@ describe(`undoing a deletion for good (${dialectUnderTest}, story 931)`, () => {
     expect(new Set(await standing('document', top))).toEqual(new Set(before))
   })
 
+  for (const where of WHERE)
+    test(`moved out of it, or into it, in the workspace that deletes it, each goes back where it was, ${where}`, async () => {
+      const { top, under } = await pages()
+      const other = await s.make('document', s.fresh('Other'))
+      await live(other)
+      const from = await s.make('document', s.fresh('From elsewhere'), other)
+      await live(from)
+      const before = [await standing('document', top), await standing('document', other)]
+      const here = await s.opened()
+      await s.ok('PUT', `/document/${under}/move`, { target: null }, here)
+      await s.ok('PUT', `/document/${from}/move`, { target: { id: top } }, here)
+      await s.ok('DELETE', `/document/${top}`, undefined, here)
+      await s.publishing(here)
+      expect(await s.status(`/document/${from}`)).toBe(404)
+      expect(await standing('document', under)).toHaveLength(1)
+      await undo(await lastChange(), where)
+      const after = [await standing('document', top), await standing('document', other)]
+      // A workspace holds no draft on top of what is live.
+      const drafted = (list: Stands[]) =>
+        where === 'in Main' ? list : list.map((p) => (p.served ? { ...p, name: p.served } : p))
+      expect(after).toEqual(before.map(drafted))
+    })
+
   test('a draft saved below in the same change as the deletion comes back with it', async () => {
     const { top, last } = await pages()
     await s.change('document', last, s.fresh('Just saved'))
@@ -414,7 +437,7 @@ describe(`undoing a deletion for good (${dialectUnderTest}, story 931)`, () => {
     )) as string
     const says = `Not back, as its file was deleted for good: "${name}".`
     expect((await preview(change)).says).toEqual([says])
-    await s.refused(says, 'POST', `${CHANGES}/${change}/revert`, {})
+    await s.refused(JSON.stringify(says).slice(1, -1), 'POST', `${CHANGES}/${change}/revert`, {})
     expect(await s.status(`/media/${picture.key}`)).toBe(404)
   })
 })

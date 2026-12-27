@@ -247,7 +247,7 @@ async function placeInChange(
         userKey,
         page(event.key),
         { ...rest, parentKey, isTrashed: false },
-        stood,
+        { stood },
       )
       const name = (doc.variants.find((v) => v.culture === null) ?? doc.variants[0])?.name ?? null
       return { key: event.key, says: { kind: 'delete', page: { key: event.key, name } } }
@@ -255,7 +255,12 @@ async function placeInChange(
     case 'deleted': {
       // From the bin, it went when it was moved there: emptying it says nothing more.
       if (!event.was) return undefined
-      await changes.removedBy(userKey, page(event.key), event.was)
+      await changes.removedBy(
+        userKey,
+        page(event.key),
+        event.was,
+        event.below ? { below: event.below } : {},
+      )
       return {
         key: event.key,
         says: { kind: 'delete', page: { key: event.key, name: event.name } },

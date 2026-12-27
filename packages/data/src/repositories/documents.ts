@@ -89,6 +89,7 @@ import type { CoreTables } from '../tables.gen.ts'
 import { TREE_GROUP_FOLDER, TREE_GROUP_ITEM } from '../tree-groups.ts'
 import { AccessPageError, inTheWay } from './access-pages.ts'
 import { propertyAliasOf } from './content-types.ts'
+import { keepBelowInBin } from './deleted-from-bin.ts'
 import { languagesDown } from './languages-down.ts'
 import { fileOwners, recordFiles, recordNodeFiles } from './media-access.ts'
 import { NodeRepository, type NodeRow } from './nodes.ts'
@@ -5523,6 +5524,8 @@ export class DocumentRepository {
       const node = await new NodeRepository(tx).byKey(key)
       if (!node || this.#madeElsewhere(node)) return false
       if (!options.accessChecked) await this.#child(tx).#assertAccess('delete', [node])
+      if (node.trashed && node.parentId === this.#recycleBin)
+        await keepBelowInBin(tx, this.#child(tx), node)
       const { rules } = await deleteNodeRows(tx, { branch: node })
       if (rules) await this.#publicAccessChanged(tx)
       // A page deleted from the bin was never served, but an item deleted

@@ -10,6 +10,7 @@ import {
   ACCESS_PREFIX,
   type Arrival,
   appendCacheInstruction,
+  belowItems,
   type ChangeItemInput,
   ChangeRepository,
   type ContentKind,
@@ -21,6 +22,8 @@ import {
   goesWith,
   type KeptValue,
   keepMergedComments,
+  keptAbove,
+  keptBelow,
   LinkedWorkspaceRepository,
   Locks,
   lookAtCheckpoint,
@@ -33,6 +36,8 @@ import {
   PublicAccessRepository,
   PublishBlockedError,
   ReadAhead,
+  type RemovedWith,
+  removedWith,
   type SaveDocumentInput,
   type ScheduledAnswer,
   type ScheduleEntryAt,
@@ -1097,6 +1102,7 @@ export async function runWorkspaceMerge(
             named,
             together: broughtTogether(workspace),
             asPublished: workspace.asPublished === true,
+            workspace: workspace.id,
             pages,
             removed: items,
             refuse: (says) =>
@@ -1326,6 +1332,43 @@ async function namesAtMerge(
   return shared.namesArriving(arrivals, { without: going, together })
 }
 
+/**
+ * Story 931: each of Main's items a publish writes or moves, and that goes with something it
+ * deletes, as it stood before: undoing the publish brings that back.
+ */
+async function beforeDeleted(
+  shared: DocumentRepository,
+  tx: Db,
+  workspace: number,
+  plan: MergePlan,
+): Promise<Map<string, RemovedWith>> {
+  const out = new Map<string, RemovedWith>()
+  const deleted = plan.pending.flatMap(({ pending }) =>
+    pending.kind === 'delete' ? [pending] : [],
+  )
+  if (deleted.length === 0) return out
+  const below = await goesWith(
+    tx,
+    workspace,
+    plan.pending.map(({ pending }) => pending),
+  )
+  const going = new Set(deleted.flatMap(({ nodeId }) => below.get(nodeId) ?? []))
+  const touched = [
+    ...plan.pages.flatMap(({ page }) => (page.made ? [] : [page])),
+    ...plan.pending.flatMap(({ pending: p }) =>
+      p.key !== null && (p.kind === 'move' || p.kind === 'sort')
+        ? [{ key: p.key, nodeId: p.nodeId, kind: p.objectKind ?? 'document' }]
+        : [],
+    ),
+  ]
+  for (const { key, nodeId, kind } of touched) {
+    if (!going.has(nodeId) || out.has(normaliseUuid(key))) continue
+    const was = await removedWith(shared.ofKind(kind), key)
+    if (was) out.set(normaliseUuid(key), was)
+  }
+  return out
+}
+
 /** One workspace's plan, written into Main through its own save, publish, move and delete. */
 async function apply(
   sharedAll: DocumentRepository,
@@ -1341,6 +1384,8 @@ async function apply(
     together: ReadonlySet<string>
     /** Story 793: the publishing request's own workspace, held to what a publish in Main is. */
     asPublished: boolean
+    /** The workspace being published. */
+    workspace: number
     pages: PageChange[]
     removed: ChangeItemInput[]
     /** Records an event with those of the other pages written. */
@@ -1407,6 +1452,7 @@ async function apply(
       before: Awaited<ReturnType<DocumentRepository['eventMarkers']>>
     }
   >()
+  const asItWas = await beforeDeleted(sharedAll, tx, out.workspace, plan)
   for (const { pending } of plan.pending) {
     if (pending.kind !== 'move' || pending.key === null) continue
     const shared = sharedAll.ofKind(pending.objectKind ?? 'document')
@@ -1687,6 +1733,8 @@ async function apply(
     await out.written()
   }
   let rulesDropped = false
+  const keptWithAbove = new Set<string>()
+  const madeThere = new Set(made.map(({ page }) => normaliseUuid(page.key)))
   for (let n = 0; n < plan.pending.length; n++) {
     const sorts = []
     for (; plan.pending[n]?.pending.kind === 'sort'; n++) {
@@ -1705,14 +1753,27 @@ async function apply(
     // Story 411: so does one moved to the bin, which the bin may empty before the change is taken.
     if (pending.kind === 'delete' || pending.kind === 'trash') {
       const doc = await shared.asRemoved(key)
+      const node = doc && pending.kind === 'delete' ? await shared.nodes.byKey(key) : undefined
+      const below = node && !node.trashed ? await keptBelow(tx, shared, node) : undefined
       if (doc)
         out.removed.push({
           path: `${REMOVED_PAGE_PREFIX}${key}`,
           kind: 'page',
           class: 'none',
-          before: JSON.stringify(doc),
+          before: JSON.stringify({ ...doc, ...(below ? keptAbove(below) : {}) }),
           after: null,
         })
+      if (below) {
+        const items = below.items.flatMap(({ key, was }) =>
+          madeThere.has(key) ? [] : [{ key, was: asItWas.get(key) ?? was }],
+        )
+        out.removed.push(...belowItems({ items }))
+        // What the publish did to one of these itself goes with its versions.
+        const gone = new Set(items.map((item) => item.key))
+        const own = out.pages.filter((p) => !gone.has(normaliseUuid(p.key)))
+        out.pages.splice(0, out.pages.length, ...own)
+        for (const { key } of items) keptWithAbove.add(key)
+      }
     }
     if (pending.kind === 'move') {
       const node = await shared.nodes.byId(pending.nodeId)
@@ -1778,6 +1839,8 @@ async function apply(
       })
     // Story 383: what it moved or deleted is in its change too, once per page.
     const gone = pending.kind === 'trash' || pending.kind === 'delete'
+    // Story 931: one that went with what was above it is kept with that already.
+    if (pending.kind === 'delete' && keptWithAbove.has(normaliseUuid(key))) continue
     const after = gone ? undefined : await shared.eventMarkers(key)
     const recorded = out.pages.find((p) => p.key === key)
     if (recorded?.action === 'create' && gone) {

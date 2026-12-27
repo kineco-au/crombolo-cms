@@ -43,7 +43,12 @@ for (const [where, start] of WAYS)
       const done = await way.run(['revert', change, '--yes', '-o', 'json'])
       expect(done.code, done.err).toBe(0)
       expect(JSON.parse(done.out)).toMatchObject({ reverted: true, left: [left] })
-      expect(await s.read(`/document/${deep}`)).toMatchObject({ id: deep, isTrashed: false })
-      expect(await s.read(`/document/${below}`)).toMatchObject({ parent: { id: top } })
+      for (const [parent, child] of [
+        [top, below],
+        [below, deep],
+      ])
+        expect(
+          await s.read(`/tree/document/children?parentId=${parent}&skip=0&take=10`),
+        ).toMatchObject({ items: [{ id: child }] })
     })
   })

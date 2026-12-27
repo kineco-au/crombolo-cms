@@ -34,6 +34,7 @@ import {
   forgetFiles,
   InvalidParentError,
   isOfType,
+  keepBelowInBin,
   MediaAccessRepository,
   NodeRepository,
   type NodeRow,
@@ -710,6 +711,7 @@ export function createMediaOperations(options: MediaOperationsOptions) {
     let done = 0
     let deleted = 0
     for (const root of roots) {
+      await repo.atomically((tx, txDb) => keepBelowInBin(txDb, tx, root))
       for (;;) {
         const chunk = await db.q
           .selectFrom('node as n')

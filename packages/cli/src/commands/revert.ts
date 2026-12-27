@@ -9,7 +9,13 @@ interface NotBack {
   what: 'draft' | 'schedule' | 'language'
 }
 interface Preview {
-  items: Array<{ kind: string; key: string; name: string; becomes: keyof typeof BECOMES | 'empty' }>
+  items: Array<{
+    kind: string
+    key: string
+    name: string
+    becomes: keyof typeof BECOMES | 'empty'
+    below?: number
+  }>
   covered: Array<{ workflow: string; items: string[] }>
   inWorkspace: boolean
   mayChoose: boolean
@@ -20,6 +26,8 @@ interface Preview {
   emptied?: Array<{ name: string }>
   /** What goes with it that has to be accepted. */
   goes?: Array<{ id: string; says: string }>
+  /** What it deleted that does not come back, and why. A site of 0.115.0 does not say. */
+  left?: string[]
 }
 
 /** What is not put back, with what was in each language that comes back empty. */
@@ -47,6 +55,7 @@ export default class Revert extends BaseCommand {
   static override description = [
     'Whoever may publish everything in the change may undo it. A page it made goes to the recycle bin, or is unpublished and stays as a draft for someone who may not delete it.',
     'What is not put back is named: a schedule the change replaced and, where the undo is put in a workspace, a draft a page had on top of its live version.',
+    'What was deleted for good comes back with all that was below it. What is left, and why, is said.',
     'A language the change added is deleted again. Where something is in it, what goes is named, and --accept <item> goes ahead.',
     'Where a workflow covers something in it, or Main takes changes only from a workspace, the undo is put in a workspace, ready to send or publish. An administrator undoes it at once, or chooses the workspace with --in-workspace.',
   ].join('\n\n')
@@ -101,6 +110,12 @@ export default class Revert extends BaseCommand {
           'what is not put back: each name, and whether its schedule, its draft or what was in a language',
       },
       {
+        name: 'left',
+        type: 'array',
+        items: { type: 'string' },
+        description: 'what the change deleted that does not come back, and why',
+      },
+      {
         name: 'drafts',
         type: 'array',
         items: { type: 'object' },
@@ -131,6 +146,7 @@ export default class Revert extends BaseCommand {
           undoWorkspace: null,
           items: preview?.items ?? [],
           notBack: preview ? lost(preview) : [],
+          left: preview?.left ?? [],
           drafts: [],
         }
       }
@@ -140,6 +156,7 @@ export default class Revert extends BaseCommand {
         notBack?: NotBack[]
         emptied?: Array<{ name: string }>
         drafts?: Array<{ key: string; name: string }>
+        left?: string[]
       }>('POST', path, {
         ...(flags['to-workspace'] ? { toWorkspace: true, name: flags['to-workspace'] } : {}),
         ...(flags['in-workspace'] ? { inWorkspace: true } : {}),
@@ -150,27 +167,35 @@ export default class Revert extends BaseCommand {
       else
         this.say(flags['to-workspace'] ? `  reopened as "${flags['to-workspace']}"` : '  reverted')
       for (const page of done.drafts ?? []) this.say(`  "${page.name}": ${BECOMES.unpublished}`)
-      this.#left(lost(done))
+      this.#left(lost(done), done.left)
       return {
         reverted: !done.undoWorkspace,
         workspace: done.workspace ?? null,
         undoWorkspace: done.undoWorkspace?.key ?? null,
         items: [],
         notBack: lost(done),
+        left: done.left ?? [],
         drafts: done.drafts ?? [],
       }
     })
   }
 
-  #left(notBack: NotBack[]) {
+  #left(notBack: NotBack[], says: readonly string[] = []) {
     for (const left of notBack) this.say(`  "${left.name}": ${LEFT[left.what] ?? 'not put back'}`)
+    for (const left of says) this.say(`  ${left}`)
   }
 
   #would(preview: Preview, inWorkspace: boolean) {
     for (const item of preview.items)
       if (item.becomes !== 'empty')
-        this.say(`  ${item.name}  ${BECOMES[item.becomes] ?? item.becomes}`)
-    this.#left(lost(preview))
+        this.say(
+          `  ${item.name}  ${BECOMES[item.becomes] ?? item.becomes}${item.below ? `, with ${item.below} below it` : ''}`,
+        )
+    // One that can't be undone says so once.
+    this.#left(
+      lost(preview),
+      preview.left?.filter((left) => !preview.says.includes(left)),
+    )
     for (const { id, says } of preview.goes ?? [])
       this.say(`  ${says} Add --accept ${id} to go ahead.`)
     for (const by of preview.covered) this.say(`  ${by.workflow} covers ${by.items.join(', ')}.`)
