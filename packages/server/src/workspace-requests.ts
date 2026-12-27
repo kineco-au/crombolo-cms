@@ -1048,7 +1048,7 @@ export class RequestRefused extends ApprovalRefused {
 
 /** Story 920: more goes with something accepted than whoever accepted it was shown. */
 const notAsShownWords = ({ title, loses }: WeighedLoss, how = 'Accept') =>
-  `"${title}" has changed since you looked.${loses ? ` Now ${loses}.` : ''} ${how} it again to go on.`
+  `"${title}" has changed since you looked.${loses ? ` Now ${loses[0]?.toLowerCase()}${loses.slice(1)}.` : ''} ${how} it again to go on.`
 
 const SAID = {
   notCovered: 'No workflow covers this workspace: publish it instead.',

@@ -470,6 +470,20 @@ point at `docs/stories/`.
   that asked, open it to change and send it again. One approved in part is held to what goes when its last approval is given. A program
   that approves may send `accept` as it was shown; without it, it approves what goes at that moment.
 
+- **A draft in Main is not published, lost or put back by a workspace unsaid (926).** Every operation is now tried where Main's page or Library
+  item has a draft, and three faults were found:
+  - undoing the deletion of a page or Library item that was live with a newer draft made the draft live. It brings back what was live,
+    with the draft beside it.
+  - publishing a workspace that deletes something for good didn't say that changes in Main not published go too, its own or those of what is below it.
+    It says so, and asks again when one is saved after you looked.
+  - copying a change to another workspace put back everything else on the page as it was when the first workspace began, over what Main had since,
+    and a conflict with Main was lost. Only what was changed is copied, and the conflict is still asked about.
+
+  No migration. `docs/workspaces.md`, "Every operation is tried".
+
+  *Upgrading:* the undo of such a deletion made before the upgrade brings the page back as a draft, not live, and says so: what was live
+  wasn't kept. A copy made before the upgrade is as it was: compare the page with Main before you publish it.
+
 ### Security
 
 - **Someone limited to some languages is held to them when they name none (887).** Their groups' languages were checked only

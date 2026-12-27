@@ -675,6 +675,12 @@ one of Main's and on one of Main's changed there, for each type. Each is judged 
 and another workspace unchanged, and Main the same once published. An operation added to the list needs a try in
 `tests/support/workspace-*-tries.ts`, or the suite fails.
 
+Each is tried again on a page or Library item of Main's that was never published, has a newer draft of its name and value, or
+was taken down with a draft (story `926`, `tests/workspace-operations-drafts*.test.ts`). `publish()` in
+`tests/support/workspace-operations.ts` holds every publish of theirs to *What goes live* below: a draft it would take is asked about,
+with Main untouched until it is accepted, and no other is. When the draft was saved, languages, approvals, undo, copies and what is
+below are tried by hand in `tests/workspace-main-drafts*.test.ts`.
+
 A publish goes ahead whole or not at all: a move, order, removal or schedule Main refuses stops it, with the reason,
 and the workspace is kept.
 
@@ -1003,7 +1009,9 @@ workspace, or needed in two, is not made again by hand.
   workspace, neither wanted here, and the two workspaces share the site's own rows.
   - **A page** is written as the first workspace has it: a page that workspace made is made
     in the second under the same key, so it publishes once whichever publishes first (story 436);
-    one of Main's takes the first workspace's values and names. It is published there only
+    one of Main's takes the names and values the first workspace changed, over Main's as it is now, so what Main
+    changed since is not put back. A field both changed stays a conflict there: its `kept_bases` hold what the
+    first compared it with (story `926`). It is published there only
     where the first workspace published it as it stands; one edited since arrives as a draft;
     one it unpublished is unpublished. Who may see it comes too, and a pending move, removal
     or delete is recorded again there. A new order alone is not copied, nor a schedule.
@@ -1384,6 +1392,11 @@ tree's lock:
   (`page-deleted:<id>@p12.m0.u0.l0`) and is asked again once more goes. The back office sends that, an approval and a publish set for a time
   keep it, and an id or a kind alone accepts it whatever goes. `…/losing?item=page-deleted:<id>` lists the pages, those the reader
   may not open counted without a name. Of several workspaces published together, each is asked again with the ones before it in Main.
+- **A deletion for good says when it takes changes in Main that were not published** (story `926`): the newer drafts of the item and of all
+  below it (`draftsLost`). `loses` adds *and changes not published*, and `accept` names those drafts (`….s<mark>`), so one saved or
+  published since is asked about again. The recycle bin keeps a draft, so a move there says nothing of it. Undoing the deletion in Main brings the
+  item back live as it was, with its draft: the change keeps both (`asRemoved`). Undone in a workspace, it is live as it was and the draft
+  is listed as not back. A change recorded before 0.116.0 kept the draft alone, so its undo brings the item back as a draft, not live, and says so.
 - **A type still in use is refused by the names the reader may open** (story `920`), the rest counted: *"News", "Offers" and 2 you may
   not open* (`typeKeptTold`). Whoever publishes is the reader, at the check and at the publish. Words that are kept for more than one
   person, a sent-back request's or why a scheduled publish can't go ahead, give the number alone.

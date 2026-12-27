@@ -3,16 +3,17 @@
  * approved. A scheduled publish is story 817's, in scheduled-drafts.test.ts.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
+import type { ShownRequestInFull } from '../packages/cli/src/support/workspace-requests.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { V1 } from './support/harness.ts'
-import { closeSites, site, WORKSPACES } from './support/waiting-workspaces.ts'
+import { closeSites, site, type, WORKSPACES } from './support/waiting-workspaces.ts'
 
 const DRAFT = 'publishes-shared-draft'
 afterEach(closeSites)
 
 describe(`a draft saved in Main once a workspace is with its approvers (${dialectUnderTest}, story 926)`, () => {
   /** Terms, live, with its body changed in a workspace, and drafts of Main's saved by its owner. */
-  const sent = async (body: object) => {
+  const sent = async (body: Record<string, unknown>) => {
     const s = await site()
     const page = await s.page('policy', 'Terms')
     const key = await s.workspace('Spring', [[page, 'Terms there']])
@@ -76,6 +77,45 @@ describe(`a draft saved in Main once a workspace is with its approvers (${dialec
     await save({ ...draft, more: 'Newer' })
     expect((await s.merge(s.people.editor, key)).status).toBe(409)
     expect(await s.inMain(page)).toEqual(asDraft)
+  })
+
+  test('deleted for good there: the approver is told the drafts below go too, and asked again when one is edited', async () => {
+    const s = await site({
+      files: {
+        'components/content-types/policy.type.ts': type('policy', 'Policy').replace(
+          'allowAtRoot: true,',
+          'allowAtRoot: true,\n  get allowChildren() {\n    return [policy]\n  },',
+        ),
+      },
+    })
+    const page = await s.page('policy', 'Terms')
+    const below = await s.page('policy', 'Below')
+    const main = (path: string, body: object) =>
+      s.call(s.admin, 'PUT', `${V1}/document/${path}`, body)
+    await s.ok(await main(`${below}/move`, { target: { id: page } }))
+    const drafted = async (text: string) => s.ok(await s.edit(below, text, undefined, s.admin))
+    await drafted('Below drafted')
+    const key = await s.workspace('Tidy', [])
+    await s.ok(await s.call(s.people.editor, 'DELETE', `${V1}/document/${page}`, undefined, key))
+    await s.send(key)
+    const shown = async () => {
+      const full = await s.ok(await s.remote(s.people.legal, 'GET', `approvals/workspaces/${key}`))
+      return ((await full.json()) as ShownRequestInFull).groups[0]?.items[0]?.goes
+    }
+    const first = await shown()
+    expect(first?.loses).toBe('1 page goes with it, and changes not published')
+    await drafted('Below newer')
+    const refused = await s.remote(s.people.legal, 'POST', `approvals/workspaces/${key}/approve`, {
+      accept: [first?.accept],
+    })
+    expect(refused.status).toBe(409)
+    expect(await refused.text()).toContain(
+      'has changed since you looked. Now 1 page goes with it, and changes not published.',
+    )
+    expect((await s.inMain(below)).state).toBe('PublishedPendingChanges')
+    await s.approve(s.people.legal, key, { accept: [(await shown())?.accept] })
+    for (const each of [page, below])
+      expect((await s.admin.call(`${V1}/document/${each}`)).status).toBe(404)
   })
 
   test('of the field changed there, saved after the approval: a conflict, and the draft stays', async () => {

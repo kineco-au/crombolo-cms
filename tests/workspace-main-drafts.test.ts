@@ -4,7 +4,7 @@
  * a discard make of it. The draft is never published unasked, and never lost unsaid.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { DocumentRepository } from '@crombolo/data'
+import { ChangeRepository, DocumentRepository } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE } from './support/harness.ts'
 import { makeType, PAGE, property } from './support/workspace-definition-tries.ts'
@@ -326,6 +326,28 @@ for (const kind of ['document', 'element'] as const) {
         expect(await served(kind, key)).toEqual(BEGAN)
         expect(await read(kind, key)).toEqual(draft)
       })
+
+    test('undoing one recorded before what was live was kept brings it back as a draft, and says so', async () => {
+      const key = await live(kind, BEGAN)
+      const draft = { ...BEGAN, intro: 'Drafted' }
+      await save(kind, key, draft)
+      const here = await s.opened()
+      await s.ok('DELETE', `/${kind}/${key}`, undefined, here)
+      await s.publishing(here)
+      const id = await lastChange()
+      let kept = 0
+      await new ChangeRepository(s.db).reword('pages/', (text) => {
+        const { live, ...before } = JSON.parse(text)
+        if (!live || live.key !== key) return text
+        kept += 1
+        return JSON.stringify(before)
+      })
+      expect(kept).toBe(1)
+      const undone = await (await s.ok('POST', `${CHANGES}/${id}/revert`, {})).json()
+      expect(JSON.stringify(undone)).toContain(key)
+      expect(await served(kind, key)).toBeNull()
+      expect(await read(kind, key)).toEqual(draft)
+    })
 
     test('undone in a workspace, one deleted is live there as it was, its draft said not to be back', async () => {
       const key = await live(kind, BEGAN)
