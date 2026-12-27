@@ -20,8 +20,8 @@ import {
   planUpgrade,
   readLedger,
   readState,
+  STATE_COMPOSITION_ORDER,
   STATE_ENTRY_WORK,
-  STATE_FOLDERS_IN_BIN,
   STATE_SITE_FILES,
   UpgradeRefusedError,
 } from '@crombolo/data'
@@ -262,8 +262,9 @@ describe(`migration 162 (${dialectUnderTest}, story 765)`, () => {
       'AddKeptBases',
       'RestoredAsDrafts',
       'AddFoldersInBin',
+      'AddCompositionOrder',
     ])
-    expect(await readState(db)).toBe(STATE_FOLDERS_IN_BIN)
+    expect(await readState(db)).toBe(STATE_COMPOSITION_ORDER)
     expect((await readLedger(db)).find((step) => step.name === 'DropOldForms')).toMatchObject({
       kind: 'contract',
     })

@@ -4,13 +4,13 @@
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import {
+  compositionOrderMigration,
   cromboloPlan,
   type Db,
   EXTENSION_JOB_KEPT_MS,
   ExtensionJobRepository,
   type ExtensionJobStart,
   extensionJobsMigration,
-  foldersInBinMigration,
   migrate,
   sessionSignedInWithMigration,
 } from '@crombolo/data'
@@ -64,7 +64,7 @@ describe(`migration 171 (${dialectUnderTest})`, () => {
       await db.exec(statement)
     await db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       sessionSignedInWithMigration.to,
-      foldersInBinMigration.to,
+      compositionOrderMigration.to,
     ])
     await migrate(db, cromboloPlan, { by: 'test' })
     expect(await new ExtensionJobRepository(db).all()).toEqual([])

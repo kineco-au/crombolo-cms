@@ -242,6 +242,13 @@ one language publishes that one alone.
   (`AddFoldersInBin`) adds the two columns and clears the marks of Library items and folders that aren't under the bin.
 - In a workspace the Library's folders and its bin are Main's, so a folder is taken out in Main only.
 
+## What a type is composed of, in order
+
+Story 936. `content_type_composition.sort_order` is the order a type's compositions were saved in, which is the order its file names them and a form asks their
+fields. Rows with the same number are read by the composition's id. Migration 180 (`AddCompositionOrder`) adds the column. SQLite had kept the order in its rows, so
+the migration keeps it; Postgres had not, so there each row starts at 0 until the type is saved or its files are synced, a start with nothing else to
+apply included. A server from before the upgrade, running beside a new one, also leaves 0, put right the same way.
+
 ## A media item's history
 
 Story 846. Media keeps its versions as a page does, each with its file, and an earlier one can be

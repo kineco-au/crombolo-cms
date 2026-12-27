@@ -715,6 +715,54 @@ export class ContentTypeRepository {
   }
 
   /**
+   * Story 936: gives Main's types the order of compositions their definition files have, and a
+   * workspace's copies that have none yet the same. How many took one.
+   */
+  async takeFileOrder(
+    types: ReadonlyArray<{ alias: string; compositions: readonly string[] }>,
+  ): Promise<number> {
+    const wanted = new Map(
+      types.flatMap((t) => (t.compositions.length > 1 ? [[t.alias, t.compositions]] : [])),
+    )
+    if (wanted.size === 0) return 0
+    const rows = await this.#db.q
+      .selectFrom('content_type_composition as c')
+      .innerJoin('content_type as ct', 'ct.node_id', 'c.child_content_type_id')
+      .innerJoin('node as n', 'n.id', 'ct.node_id')
+      .innerJoin('content_type as parent', 'parent.node_id', 'c.parent_content_type_id')
+      .select(['c.child_content_type_id as child', 'c.parent_content_type_id as parent'])
+      .select(['c.sort_order', 'ct.alias', 'ct.workspace_id', 'parent.alias as parent_alias'])
+      .where('ct.retired_at', 'is', null)
+      .where('n.node_object_type', 'in', [
+        CONTENT_TYPE_OBJECT_TYPES[this.#kind].item,
+        WORKSPACE_TYPE_OBJECT_TYPES[this.#kind],
+      ])
+      .orderBy('c.sort_order')
+      .orderBy('c.parent_content_type_id')
+      .execute()
+    let taken = 0
+    for (const has of grouped(rows, (row) => Number(row.child)).values()) {
+      const order = wanted.get(String(has[0]?.alias))
+      if (!order || order.length !== has.length) continue
+      if (has[0]?.workspace_id !== null && has.some((row) => Number(row.sort_order) !== 0)) continue
+      const places = has.map((row) => order.indexOf(String(row.parent_alias)))
+      if (places.includes(-1) || places.every((at, i) => at === Number(has[i]?.sort_order)))
+        continue
+      for (const [i, row] of has.entries())
+        await this.#db.q
+          .updateTable('content_type_composition')
+          .set({ sort_order: places[i] as number })
+          .where('child_content_type_id', '=', Number(row.child))
+          .where('parent_content_type_id', '=', Number(row.parent))
+          .execute()
+      taken += 1
+    }
+    if (taken > 0)
+      await appendCacheInstruction(this.#db, { kind: 'content', payload: { types: true } })
+    return taken
+  }
+
+  /**
    * A type the workspace made, whose alias its definitions now give Main's type of
    * another key (the same type made in two workspaces, the other merged first): its
    * pages take Main's, with the values of each property Main's has too, and it goes.
@@ -1123,6 +1171,7 @@ export class ContentTypeRepository {
       .select('child.unique_id')
       .where('ac.content_type_id', '=', node.id)
       .orderBy('ac.sort_order')
+      .orderBy('child.id')
       .execute()
     const items: ContentTypeAggregate[] = []
     for (const row of rows.slice(skip, skip + take)) {
@@ -1523,12 +1572,16 @@ export class ContentTypeRepository {
         .deleteFrom('content_type_composition')
         .where('child_content_type_id', '=', nodeId)
         .execute()
-      for (const composition of aggregate.compositions) {
+      for (const [order, composition] of aggregate.compositions.entries()) {
         const parent = await repo.nodes.byKey(composition.contentTypeKey)
         if (parent)
           await tx.q
             .insertInto('content_type_composition')
-            .values({ parent_content_type_id: parent.id, child_content_type_id: nodeId })
+            .values({
+              parent_content_type_id: parent.id,
+              child_content_type_id: nodeId,
+              sort_order: order,
+            })
             .execute()
       }
       await tx.q
@@ -1756,6 +1809,7 @@ export class ContentTypeRepository {
       .where('ct.retired_at', 'is', null)
       .where('n.node_object_type', '=', this.#objectType)
       .orderBy('n.text')
+      .orderBy('n.id')
       .execute()
     return this.byKeys(rows.map((r) => String(r.unique_id)))
   }
@@ -2369,6 +2423,9 @@ export class ContentTypeRepository {
       .innerJoin('node as parent', 'parent.id', 'c.parent_content_type_id')
       .select('parent.unique_id')
       .where('c.child_content_type_id', '=', nodeId)
+      // An older server beside this one gives them no order, so their ids settle it.
+      .orderBy('c.sort_order')
+      .orderBy('parent.id')
       .execute()
     const allowedRows = await this.#db.q
       .selectFrom('content_type_allowed_child as ac')
@@ -2376,6 +2433,7 @@ export class ContentTypeRepository {
       .select(['child.unique_id', 'ac.sort_order'])
       .where('ac.content_type_id', '=', nodeId)
       .orderBy('ac.sort_order')
+      .orderBy('child.id')
       .execute()
     const parentNode = parentId > 0 ? await this.#nodes.byId(parentId) : undefined
     const flags = Number(type.variations ?? ContentVariation.Nothing)

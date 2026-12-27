@@ -170,7 +170,8 @@ function typeItems(
     before.name !== after.name ||
     (before.description ?? '') !== (after.description ?? '') ||
     before.icon !== after.icon ||
-    JSON.stringify(before.formType) !== JSON.stringify(after.formType)
+    JSON.stringify(before.formType) !== JSON.stringify(after.formType) ||
+    JSON.stringify(before.compositions) !== JSON.stringify(after.compositions)
   )
     out.push(
       item('type-described', type, `The type "${after.name}" is described differently.`, { type }),

@@ -7,11 +7,11 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import {
+  compositionOrderMigration,
   cromboloPlan,
   type Db,
   entryAnswersMarkedMigration,
   entryWorkMigration,
-  foldersInBinMigration,
   formsTablesDroppedMigration,
   formTypesMigration,
   handlerRunsEmptiedMigration,
@@ -70,7 +70,7 @@ async function before151(db: Db): Promise<void> {
       rejectionThreadsMigration.to,
       personPicturesMigration.to,
       userHandlesMigration.to,
-      foldersInBinMigration.to,
+      compositionOrderMigration.to,
     ],
   )
 }

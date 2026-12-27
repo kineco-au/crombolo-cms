@@ -6,11 +6,11 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { ObjectTypes, type SchemaWorkflow, SystemNodes } from '@crombolo/core'
 import {
   ApprovalRepository,
+  compositionOrderMigration,
   cromboloPlan,
   type Db,
   entryAnswersMarkedMigration,
   entryWorkMigration,
-  foldersInBinMigration,
   formsTablesDroppedMigration,
   formTypesMigration,
   handlerRunsEmptiedMigration,
@@ -158,7 +158,7 @@ describe(`migration 152, before and after (${dialectUnderTest})`, () => {
         rejectionThreadsMigration.to,
         personPicturesMigration.to,
         userHandlesMigration.to,
-        foldersInBinMigration.to,
+        compositionOrderMigration.to,
       ],
     )
     return { db, requests, page, part, step }

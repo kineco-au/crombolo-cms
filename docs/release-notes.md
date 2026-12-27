@@ -6,6 +6,16 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A type is composed in the order you gave it, on Postgres too (936).** On Postgres a type saved as composed of *Contact*, then *Address*, could be read back as
+  *Address*, *Contact*, its file written so, and a form ask its fields so. SQLite kept the order. Both keep it now, in Main and in workspaces, exports and imports.
+  Changing the order alone, or what a type is composed of, now raises the definitions' version and says the type is described differently; in a workspace it
+  is no longer lost when Main changed the type too, and is a conflict where both changed the order. Migration 180 (`AddCompositionOrder`) only adds
+  `sort_order` on `content_type_composition`. `docs/data-model.md`, "What a type is composed of, in order".
+
+  *Upgrading:* nothing to do on SQLite. On Postgres, types take the order their files have when the site starts, or at its next `crombolo types sync`. A file an earlier
+  release wrote in the wrong order is left as it is: put its `compositions` in the order you want and sync, or publish it, as any other change.
+  A Postgres site without definition files has its compositions in the order they were made; save a type again with the order you want.
+
 - **A Library folder comes out of the recycle bin with what is in it (930).** Restoring one answered *The element is not in the recycle bin*, and moving
   one out left it, and all in it, in no list. Both now bring it back with everything below it as drafts, where it was, or at the top level if that is
   gone. The restore dialog names where a folder, or an item from a folder, goes back to; it never got that far. The Library's recycle bin shows

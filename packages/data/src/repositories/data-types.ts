@@ -86,6 +86,7 @@ export class DataTypeRepository {
       .innerJoin('node as n', 'n.id', 'd.node_id')
       .select(['d.origin_key', 'd.retired_at', 'n.text'])
       .where('d.workspace_id', '=', workspace.id)
+      .orderBy('n.id')
       .execute()
     const copied = new Set(copies.map((row) => normaliseUuid(String(row.origin_key))))
     const shared = await this.#db.q
@@ -94,6 +95,7 @@ export class DataTypeRepository {
       .select(['n.unique_id', 'n.text'])
       .where('d.workspace_id', 'is', null)
       .where('d.retired_at', 'is', null)
+      .orderBy('n.id')
       .execute()
     return [
       ...copies
@@ -260,6 +262,7 @@ export class DataTypeRepository {
       .where('d.workspace_id', 'is', null)
       .where('d.retired_at', 'is', null)
       .orderBy('n.text')
+      .orderBy('n.id')
       .execute()
     return this.byKeys(rows.map((r) => String(r.unique_id)))
   }

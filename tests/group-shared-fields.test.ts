@@ -8,10 +8,10 @@ import { join } from 'node:path'
 import { deniedSharedWrite, sharedPart } from '@crombolo/content/rules'
 import {
   ContentTypeRepository,
+  compositionOrderMigration,
   cromboloPlan,
   entryAnswersMarkedMigration,
   entryWorkMigration,
-  foldersInBinMigration,
   formsTablesDroppedMigration,
   formTypesMigration,
   handlerRunsEmptiedMigration,
@@ -451,7 +451,7 @@ test('an upgrade keeps what each group could do', async () => {
         rejectionThreadsMigration.to,
         personPicturesMigration.to,
         userHandlesMigration.to,
-        foldersInBinMigration.to,
+        compositionOrderMigration.to,
       ],
     )
     await migrate(db, cromboloPlan, { by: 'test' })

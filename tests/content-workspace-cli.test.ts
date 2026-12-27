@@ -9,13 +9,13 @@ import { join } from 'node:path'
 import {
   analyticsFiguresMigration,
   approvalNoticesMigration,
+  compositionOrderMigration,
   connect,
   cromboloPlan,
   type Db,
   DbDate,
   entryAnswersMarkedMigration,
   entryWorkMigration,
-  foldersInBinMigration,
   formsTablesDroppedMigration,
   formTypesMigration,
   handlerRunsEmptiedMigration,
@@ -391,7 +391,7 @@ describe('content commands in a named workspace', () => {
           rejectionThreadsMigration.to,
           personPicturesMigration.to,
           userHandlesMigration.to,
-          foldersInBinMigration.to,
+          compositionOrderMigration.to,
         ],
       )
       await migrate(db, cromboloPlan, { by: 'test' })

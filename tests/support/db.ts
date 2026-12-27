@@ -449,8 +449,15 @@ export const REJECTION_THREADS_REWIND: readonly string[] = [
   "DELETE FROM migration_history WHERE name = 'AddRejectionThreads'",
 ]
 
-/** The statements that undo 179 on SQLite and Postgres (story 930). */
+/** The statements that undo 180 on SQLite and Postgres (story 936). */
+export const COMPOSITION_ORDER_REWIND: readonly string[] = [
+  'ALTER TABLE content_type_composition DROP COLUMN sort_order',
+  "DELETE FROM migration_history WHERE name = 'AddCompositionOrder'",
+]
+
+/** The statements that undo 179, and 180 after it, on SQLite and Postgres (story 930). */
 export const FOLDERS_IN_BIN_REWIND: readonly string[] = [
+  ...COMPOSITION_ORDER_REWIND,
   'ALTER TABLE node DROP COLUMN original_parent_id',
   'ALTER TABLE node DROP COLUMN trashed_date',
   "DELETE FROM migration_history WHERE name = 'AddFoldersInBin'",

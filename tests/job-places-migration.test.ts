@@ -4,11 +4,11 @@
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import {
+  compositionOrderMigration,
   cromboloPlan,
   type Db,
   entryAnswersMarkedMigration,
   entryWorkMigration,
-  foldersInBinMigration,
   formsTablesDroppedMigration,
   formTypesMigration,
   handlerRunsEmptiedMigration,
@@ -70,7 +70,7 @@ describe(`migration 154, before and after (${dialectUnderTest})`, () => {
         rejectionThreadsMigration.to,
         personPicturesMigration.to,
         userHandlesMigration.to,
-        foldersInBinMigration.to,
+        compositionOrderMigration.to,
       ],
     )
     const now = new Date().toISOString()

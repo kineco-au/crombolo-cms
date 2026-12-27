@@ -9,12 +9,12 @@ import { ObjectTypes, SystemNodes } from '@crombolo/core'
 import {
   analyticsFiguresMigration,
   approvalNoticesMigration,
+  compositionOrderMigration,
   cromboloPlan,
   type Db,
   DbDate,
   entryAnswersMarkedMigration,
   entryWorkMigration,
-  foldersInBinMigration,
   formsTablesDroppedMigration,
   formTypesMigration,
   handlerRunsEmptiedMigration,
@@ -148,7 +148,7 @@ describe(`migration 147, before and after (${dialectUnderTest})`, () => {
         rejectionThreadsMigration.to,
         personPicturesMigration.to,
         userHandlesMigration.to,
-        foldersInBinMigration.to,
+        compositionOrderMigration.to,
       ],
     )
     await db.q

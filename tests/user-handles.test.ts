@@ -4,9 +4,9 @@
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import {
+  compositionOrderMigration,
   cromboloPlan,
   type Db,
-  foldersInBinMigration,
   giveHandles,
   handlesIn,
   isHandle,
@@ -121,15 +121,16 @@ describe(`everyone's handle (${dialectUnderTest})`, () => {
     for (const statement of USER_HANDLES_REWIND) await db.exec(statement)
     await db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       userHandlesMigration.from,
-      foldersInBinMigration.to,
+      compositionOrderMigration.to,
     ])
     expect((await migrate(db, cromboloPlan, { by: 'test' })).applied).toEqual([
       'AddUserHandles',
       'AddKeptBases',
       'RestoredAsDrafts',
       'AddFoldersInBin',
+      'AddCompositionOrder',
     ])
-    expect(await readState(db)).toBe(foldersInBinMigration.to)
+    expect(await readState(db)).toBe(compositionOrderMigration.to)
     const given = {
       'ada@example.com': 'adalovelace',
       'ada.two@example.com': 'adalovelaceb',

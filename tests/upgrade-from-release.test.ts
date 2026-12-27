@@ -13,8 +13,8 @@ import {
   migrate,
   readLedger,
   readState,
+  STATE_COMPOSITION_ORDER,
   STATE_CONTENT_APPLIED,
-  STATE_FOLDERS_IN_BIN,
   seedIdentity,
 } from '@crombolo/data'
 import { summariseUpgrades, VERSION } from '@crombolo/server'
@@ -247,10 +247,11 @@ describe('upgrading from the previous release', () => {
       'AddKeptBases',
       'RestoredAsDrafts',
       'AddFoldersInBin',
+      'AddCompositionOrder',
     ])
-    expect(await readState(db)).toBe(STATE_FOLDERS_IN_BIN)
+    expect(await readState(db)).toBe(STATE_COMPOSITION_ORDER)
     const summary = summariseUpgrades(await readLedger(db), VERSION)
-    expect(summary.lastUpgrade).toMatchObject({ release: '0.116.0', steps: 130 })
+    expect(summary.lastUpgrade).toMatchObject({ release: '0.116.0', steps: 131 })
   })
 
   test('the Changes dashboard reports the version, the install and the last upgrade', async () => {

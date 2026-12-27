@@ -258,6 +258,7 @@ export async function exportSchemaSet(
         .select('n.unique_id')
         .where('d.workspace_id', 'is', null)
         .orderBy('n.text')
+        .orderBy('n.id')
         .execute()
   const dataTypeAliasByKey = new Map<string, string>()
   const exportedDataTypes: SchemaDataType[] = []

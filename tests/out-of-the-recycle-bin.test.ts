@@ -251,6 +251,7 @@ for (const kind of ['document', 'element'] as const)
       expect((await migrate(s.db, cromboloPlan, { by: 'test' })).applied).toEqual([
         'RestoredAsDrafts',
         'AddFoldersInBin',
+        'AddCompositionOrder',
       ])
       expect(await s.states(restored)).toEqual(DRAFT)
       expect(await s.states(restored, workspace)).toEqual(DRAFT)

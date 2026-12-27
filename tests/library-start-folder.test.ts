@@ -10,10 +10,10 @@ import { createElementOperations, ELEMENT_VERBS, operatorActor, userActor } from
 import { ROOT_ACCESS } from '@crombolo/core'
 import {
   ContentTypeRepository,
+  compositionOrderMigration,
   cromboloPlan,
   entryAnswersMarkedMigration,
   entryWorkMigration,
-  foldersInBinMigration,
   formsTablesDroppedMigration,
   formTypesMigration,
   handlerRunsEmptiedMigration,
@@ -366,7 +366,7 @@ describe('groups with the Library and no folder', () => {
           rejectionThreadsMigration.to,
           personPicturesMigration.to,
           userHandlesMigration.to,
-          foldersInBinMigration.to,
+          compositionOrderMigration.to,
         ],
       )
       await migrate(db, cromboloPlan, { by: 'test' })

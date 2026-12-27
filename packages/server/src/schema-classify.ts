@@ -19,7 +19,7 @@
  * Removing a property is none of these: the schema system retires properties
  * rather than deleting them, and their values come back if the property does.
  */
-import type { ContentTypeAggregate, PropertyTypeModel } from '@crombolo/core'
+import { type ContentTypeAggregate, normaliseUuid, type PropertyTypeModel } from '@crombolo/core'
 import { type Db, DocumentRepository } from '@crombolo/data'
 import { type ChangeClass, typeNodeIdsCarrying } from '@crombolo/schema'
 
@@ -37,6 +37,13 @@ const byKeyOrAlias = (
 ): PropertyTypeModel | undefined =>
   properties.find((candidate) => candidate.key === property.key) ??
   properties.find((candidate) => candidate.alias === property.alias)
+
+/** Composed of the same types, in the same order: a form asks its fields in it (story 936). */
+const sameCompositions = (before: ContentTypeAggregate, after: ContentTypeAggregate) => {
+  const keys = (type: ContentTypeAggregate) =>
+    type.compositions.map((c) => normaliseUuid(c.contentTypeKey)).join()
+  return keys(before) === keys(after)
+}
 
 /**
  * How `after` differs from `before`, in terms of what it costs the content.
@@ -68,6 +75,7 @@ export async function classifyTypeChange(
   const same =
     before.alias === after.alias &&
     before.name === after.name &&
+    sameCompositions(before, after) &&
     before.properties.length === after.properties.length &&
     after.properties.every((property) => {
       const previous = byKeyOrAlias(before.properties, property)

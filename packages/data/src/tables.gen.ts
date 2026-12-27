@@ -393,6 +393,7 @@ export interface CoreTables {
   content_type_composition: {
     child_content_type_id: number
     parent_content_type_id: Generated<number>
+    sort_order: Generated<number>
   }
   content_version: {
     current: Bool

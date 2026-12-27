@@ -9,12 +9,12 @@ import {
   analyticsFiguresMigration,
   approvalNoticesMigration,
   areaNamesMigration,
+  compositionOrderMigration,
   cromboloPlan,
   type Db,
   DbDate,
   entryAnswersMarkedMigration,
   entryWorkMigration,
-  foldersInBinMigration,
   formsTablesDroppedMigration,
   formTypesMigration,
   handlerRunsEmptiedMigration,
@@ -204,7 +204,7 @@ describe(`migration 137 (${dialectUnderTest})`, () => {
         rejectionThreadsMigration.to,
         personPicturesMigration.to,
         userHandlesMigration.to,
-        foldersInBinMigration.to,
+        compositionOrderMigration.to,
       ],
     )
     await migrate(db, cromboloPlan, { by: 'test' })

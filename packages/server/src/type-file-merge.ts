@@ -101,6 +101,24 @@ function remove(t: SchemaContentType, alias: string): void {
   }
 }
 
+/**
+ * Whose order a list has, of what all three hold: the side's that changed it, Main's where neither
+ * or both alike did; undefined where each did otherwise (story 936).
+ */
+function orderOf(was: string[], mine: string[], theirs: string[]): string[] | undefined {
+  const all = (list: string[]) =>
+    list.filter((item) => [was, mine, theirs].every((side) => side.includes(item)))
+  const [w, m, t] = [all(was), all(mine), all(theirs)]
+  if (same(m, w) || same(m, t)) return theirs
+  return same(t, w) ? mine : undefined
+}
+
+/** `items` with those `order` names in its order, the others where they are. */
+function inOrderOf(items: string[], order: string[]): string[] {
+  const named = order.filter((item) => items.includes(item))
+  return items.map((item) => (order.includes(item) ? (named.shift() as string) : item))
+}
+
 /** A property both changed: each setting `theirs` left as it was, as `mine` has it. */
 function settingsOver(was: SchemaProperty, mine: SchemaProperty, theirs: SchemaProperty) {
   const loose = (p: SchemaProperty) => ({ ...p }) as Record<string, unknown>
@@ -146,7 +164,9 @@ export function mergeTypeModels(
     const before = new Set(was?.[field] ?? [])
     const kept = t[field].filter((item) => !(before.has(item) && !m[field].includes(item)))
     for (const item of m[field]) if (!before.has(item) && !kept.includes(item)) kept.push(item)
-    out[field] = kept
+    const order = was ? orderOf(was[field], m[field], t[field]) : t[field]
+    if (!order && !prefer) return { conflict: 'contradiction' }
+    out[field] = order ? inOrderOf(kept, order) : kept
   }
 
   const ours = propertiesOf(m)

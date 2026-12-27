@@ -53,6 +53,28 @@ const merged = (
   return result.model
 }
 
+describe('the order of what a type is composed of (story 936)', () => {
+  const of = (...compositions: string[]) => ({ ...typeFile([prop('title')]), compositions })
+  const order = (b: string[], m: string[], t: string[]) =>
+    merged(of(...b), of(...m), of(...t)).compositions
+
+  test('is the side’s that changed it, with what each added', () => {
+    expect(order(['a', 'b'], ['b', 'a'], ['a', 'b'])).toEqual(['b', 'a'])
+    expect(order(['a', 'b'], ['a', 'b'], ['b', 'a'])).toEqual(['b', 'a'])
+    expect(order(['a', 'b'], ['b', 'a'], ['b', 'a'])).toEqual(['b', 'a'])
+    expect(order(['a', 'b'], ['b', 'a'], ['a', 'b', 'c'])).toEqual(['b', 'a', 'c'])
+    expect(order(['a', 'b', 'c'], ['c', 'b', 'a'], ['a', 'c'])).toEqual(['c', 'a'])
+    expect(order(['a', 'b'], ['a', 'b', 'c'], ['b', 'a'])).toEqual(['b', 'a', 'c'])
+  })
+
+  test('changed otherwise on each side is a contradiction, or Main’s where it is preferred', () => {
+    const [b, m, t] = [of('a', 'b', 'c'), of('c', 'a', 'b'), of('b', 'a', 'c')]
+    expect(mergeTypeModels(b, m, t, { otherType: false })).toEqual({ conflict: 'contradiction' })
+    const preferred = mergeTypeModels(b, m, t, { otherType: false, prefer: 'theirs' })
+    expect('model' in preferred && preferred.model.compositions).toEqual(['b', 'a', 'c'])
+  })
+})
+
 describe('a type file merged as a type (story 474)', () => {
   test('a property each side added is in the merged type, Main’s first', () => {
     const base = typeFile([prop('title')])
