@@ -25,7 +25,7 @@ Found while testing 930, 2026-12-27.
 
 ## Implementation
 
-`tests/import-into-the-bin.test.ts` and `tests/import-into-the-bin-cli.test.ts` failed 16 of 18 before the change.
+`tests/import-into-the-bin.test.ts` and `tests/import-into-the-bin-cli.test.ts` failed 15 of 18 before the change.
 
 1. **The check** (`packages/transfer/src/check.ts`) adds `place-in-bin`, blocking, where `under` or an extension's root is in the recycle bin, read again as it runs. It is the bundle's finding, so no
    answer to an item reaches it.
