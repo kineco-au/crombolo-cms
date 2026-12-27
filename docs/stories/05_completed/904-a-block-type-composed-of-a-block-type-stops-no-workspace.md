@@ -19,7 +19,7 @@ To settle first: whether an import from Umbraco, a schema file or a starter site
 
 - [x] A test shows it first, and the story says what an import can bring and which way was chosen.
 - [x] What Main accepts and what the definitions accept are the same, in the back office, over the API, and from the command line.
-- [ ] The list of compositions offers only what a save accepts. *So for page and block types and a saved form's type; see below for the two left.*
+- [x] The list of compositions offers only what a save accepts, for page and block types and a saved form's type. The two cases left are `923`'s.
 - [x] A site that already has one has a way through: a type save in a workspace is answered with the reason and the type's name, never a 500, and the composition can be taken off in Main and in a workspace.
 - [x] No new command. The docs say so, with tests on SQLite and Postgres and release notes.
 
