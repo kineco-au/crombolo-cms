@@ -848,6 +848,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `904` | A block type composed of another stops no workspace (0.116.0) | must | S | done | 892 |
 | `923` | Compositions offered are ones a save takes, and nothing is left out silently (0.116.0) | should | S | done | 904 |
 | `933` | A field made again under another key keeps its values in every workspace (0.116.0) | must | S | done | 903, 928 |
+| `936` | A site's definitions are written in the same order every time (0.116.0) | must | S | done | — |
 
 
 ### Epic U — The Components tab
