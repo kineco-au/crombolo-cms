@@ -817,6 +817,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `925` | Approving a deletion covers only what was shown (0.116.0) | must | S | done | 913, 920 |
 | `928` | A field moved to another type, keeping its key, is moved (0.116.0) | must | S | done | 922 |
 | `924` | A saved file's text is never thrown away (0.116.0) | must | S | done | — |
+| `926` | Drafts in Main and workspaces, every combination tried (0.116.0) | must | M | done | — |
 
 
 ### Epic T — Types and templates
