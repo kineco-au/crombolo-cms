@@ -90,10 +90,12 @@ async function hosted(): Promise<Way> {
   }
 }
 
-for (const [where, start] of [
+const WAYS = [
   ['in a site’s folder', folder],
   ['on a hosted site, with --profile', hosted],
-] as const)
+] as const
+
+for (const [where, start] of WAYS)
   describe(`--workspace ${where}`, () => {
     let way: Way
     beforeAll(async () => {
@@ -123,33 +125,6 @@ for (const [where, start] of [
         ).items.flatMap((i) => (i.key === key ? [i.kind] : []))
       return { s, here, look, command, one, waiting }
     }
-
-    test('a value for a field Main removed since is shown, and asked about at the publish', async () => {
-      const { s } = way
-      const type = await makeType(s, PAGE, undefined, {
-        properties: [property('extra', 'Extra')],
-      })
-      const whole = await s.read<Record<string, unknown>>(`/document-type/${type}`)
-      const here = await s.opened()
-      const values = [{ alias: 'extra', culture: null, segment: null, value: 'Typed there' }]
-      await s.ok(
-        'POST',
-        '/document',
-        { ...s.body('document', s.fresh('Page')), documentType: { id: type }, values },
-        here,
-      )
-      await s.ok('PUT', `/document-type/${type}`, { ...whole, properties: [] })
-      await makeData(s, here)
-      const diff = await way.run(['workspace', 'diff', here, '-o', 'json'])
-      expect(diff.code, diff.err).toBe(0)
-      expect(diff.out).toContain('Typed there')
-      const publish = ['workspace', 'publish', here, '--yes']
-      const asked = await way.run(publish)
-      expect(asked.code).not.toBe(0)
-      expect(asked.err + asked.out).toContain('extra was removed from its type in Main')
-      const done = await way.run([...publish, '--accept-lossy', 'value-on-removed-property'])
-      expect(done.code, done.err + done.out).toBe(0)
-    }, 60_000)
 
     for (const origin of ORIGINS) {
       for (const kind of ['document', 'media'] as const) {
@@ -407,4 +382,37 @@ describe('--workspace on the commands that write the site’s files', () => {
     )
     expect(changes).toEqual([])
   }, 60_000)
+})
+
+describe('a value for a field Main removed since', () => {
+  for (const [where, start] of WAYS)
+    test(`${where}, it is shown, and asked about at the publish`, async () => {
+      // A site of its own: a publish from the command line leaves the served one behind.
+      const way = await start()
+      const { s } = way
+      const type = await makeType(s, PAGE, undefined, {
+        properties: [property('extra', 'Extra')],
+      })
+      const whole = await s.read<Record<string, unknown>>(`/document-type/${type}`)
+      const here = await s.opened()
+      const values = [{ alias: 'extra', culture: null, segment: null, value: 'Typed there' }]
+      await s.ok(
+        'POST',
+        '/document',
+        { ...s.body('document', s.fresh('Page')), documentType: { id: type }, values },
+        here,
+      )
+      await s.ok('PUT', `/document-type/${type}`, { ...whole, properties: [] })
+      await makeData(s, here)
+      const diff = await way.run(['workspace', 'diff', here, '-o', 'json'])
+      expect(diff.code, diff.err).toBe(0)
+      expect(diff.out).toContain('Typed there')
+      const publish = ['workspace', 'publish', here, '--yes']
+      const asked = await way.run(publish)
+      expect(asked.code).not.toBe(0)
+      expect(asked.err + asked.out).toContain('extra was removed from its type in Main')
+      const done = await way.run([...publish, '--accept-lossy', 'value-on-removed-property'])
+      expect(done.code, done.err + done.out).toBe(0)
+      await way.close()
+    }, 60_000)
 })
