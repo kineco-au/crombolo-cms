@@ -892,8 +892,8 @@ new type leaves nothing out. What a type is already composed of stays listed. A 
 **A type imported from a `.udt` file** (story 923) is refused where a composition it names isn't on the site, saying which: import
 that first. Umbraco makes the type without it and says nothing. A type allowed beneath it that isn't on the site is left out, as
 Umbraco leaves it, since two types may each allow the other, and a notification says so. Compositions are read from `Info`, where
-Umbraco writes them, from `Master`, and from beside `Info`, where releases before 0.116.0 wrote them; an export writes both. Only the back
-office and the API import one: the command line has no command for it.
+Umbraco writes them, from `Master`, and from beside `Info`, where releases before 0.116.0 wrote them; an export writes both. The
+API imports one, and Umbraco's own dialog, which no row of Components opens today; the command line has no command for it.
 
 A type's folder in the settings tree is the folder its file is in,
 `components/data-types/Pages/Blog/` for `Pages/Blog` (story 527). It is organisation, not

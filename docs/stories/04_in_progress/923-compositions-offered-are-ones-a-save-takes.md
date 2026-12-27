@@ -29,7 +29,7 @@ Found while building `904`, and left by it:
   `refusedCompositions` (`schema-files.ts`) reads the definitions and leaves out what the save would refuse. Unsaid, a saved type goes by how
   it was saved, and nothing is left out for a new one. What is already chosen stays, to be taken off.
 - **The back office** knows both as the type is edited, saved or not: `type-compositions.js` extends Umbraco's two composition repositories
-  and reads the open type. It has a unit test of what it asks, and has not been seen in a browser.
+  and reads the open type. It has a unit test of what it asks.
 - **The refusal** names the field: *"intro" has a field that varies by language, "Opening words", so this type must vary by language too*.
 - **`--workspace`.** `TypesCommand` (`workspace-types.ts`) lays the workspace's changes, merged with Main's, over a temporary copy of the
   site's definitions, and every `types` command that takes a type's name reads that, as does `components new`. A change says which text it was made from, so it
@@ -41,3 +41,7 @@ Found while building `904`, and left by it:
 - A type allowed beneath it is still left out, as Umbraco does, since two types may each allow the other; a notification names it.
 - No command imports a `.udt` type, so there was nothing to change on the command line.
 - Tests: `types-in-workspace-cli`, `composed-types`, `content-type-transfer`, `contract`, `new-forms-backoffice`.
+- **Seen on a site of its own:** the picker on a page type that doesn't vary, one that does, each changed and not saved, a new form's type, and
+  types with a composition chosen; and both imports. The import dialog was opened by script: Components lists types in a tree of its own,
+  which has *Export…* on an open type and no *Import*, so nobody reaches it on screen.
+- `tests/browser/type-tabs.browser.ts` has a test of the first and of a new form. They have not been run, and wait for CI.

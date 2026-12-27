@@ -388,7 +388,7 @@ point at `docs/stories/`.
   `--workspace` find a type, a field or a data type made only in that workspace, where they said the site had none; `types show` and
   `types list` take `--workspace` too. A type imported from a `.udt` file whose composition isn't on the site is refused, naming it,
   where it was made without it. Compositions in a file exported from Umbraco were not read at all: now they are, and a file exported here
-  has them where Umbraco looks. A type allowed beneath an imported one that isn't on the site is still left out, and the back office now
+  has them where Umbraco looks. A type allowed beneath an imported one that isn't on the site is still left out, and the answer now
   says which. No migration. `docs/schema-as-code.md`, "What a type may be composed of".
 
   *Upgrading:* import a type's compositions before the type itself. A script reading the refusal *has fields that vary by culture* finds

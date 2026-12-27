@@ -216,7 +216,9 @@ export function readContentTypeUdt(source: string): UdtContentType | undefined {
         [
           // The type it inherits from; a media or member type's only composition.
           child(info, 'Master'),
-          ...[info, root].flatMap((at) => childrenNamed(child(at, 'Compositions'), 'Composition')),
+          ...[info, root]
+            .flatMap((at) => childrenNamed(at, 'Compositions'))
+            .flatMap((list) => childrenNamed(list, 'Composition')),
         ].flatMap((c) => c?.text.trim() || []),
       ),
     ],
