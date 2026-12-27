@@ -441,7 +441,7 @@ a bundle to another site names the top one alone, as before. The top one's own i
 | --- | --- |
 | by a workspace's publish | as it was before the publish. What the workspace edited or moved below comes back as Main had it |
 | straight in Main, from outside the bin | as it was |
-| from the recycle bin, or by emptying it | in the change that moved it there, as it was in the bin (`keepBelowInBin`): the bin unpublishes a whole branch, so all below the top one come back as drafts, as they do when it is undone before the bin is emptied |
+| from the recycle bin, by itself or by emptying it | in the change that moved it there, or moved there what it is below (`keepBelowInBin`), as it was before the move |
 | media, by hand in Main | nothing: no change is made of it |
 
 The undo makes each again under its own key, parents first, and publishes what was live. `whatComesBack` in `change-undo-below.ts` decides,
@@ -454,6 +454,22 @@ and `left` in the preview and the answer says, in sentences ready to show, what 
 - **everything below, in a change of an earlier release,** which kept the top one alone. How many there were is not known.
 
 The rights are asked of each, where it goes back to. One the person may not open is not named.
+
+#### Below what went to the recycle bin (story 934)
+
+The bin takes a whole branch down and leaves its versions. So a change that moves an item there names each item below it, before the move:
+an item at `pages/<key>` with the class `binned`, holding its latest version, what each language served, its place and its `limits` (`binnedBelow` in
+`@crombolo/data`). One the same publish had also edited or moved is kept whole too, as Main had it. None has a `content_transfer_change` row, and a
+bundle to another site leaves them out, as above.
+
+The undo takes the branch out and serves each again by the versions it was served by, with a newer draft beside it (`serveAgain`). Where a version is no longer
+the latest or the live one, it is brought back as a rollback brings it. One that has been moved elsewhere since is left there. Such an undo in Main keeps a row
+for each page that comes back, `unrecycle` or `create`, so that it can be undone in its turn. In a workspace, a page made beneath one that the workspace
+takes out of the bin goes there with it.
+
+Restored by hand, a branch is all drafts (story `919`).
+
+A change recorded before 0.116.0 names none of those below. They come out as drafts, and `left` says so.
 
 #### Who may see what comes back
 
@@ -474,8 +490,10 @@ that makes the item:
 The same holds for the other ways back:
 
 - **The undo of a move to the recycle bin** keeps the rule a page has. Taken off or widened while the page was in the bin, it is put back as it was; where the
-  rule above it now lets more in, the page is a draft. A move recorded before 0.116.0 says nothing of rules, so the page comes out as it did: live, with the
-  rule it has.
+  rule above it now lets more in, the page is a draft. A move recorded before 0.116.0 says nothing of rules (`limitsSince` in `@crombolo/data`).
+  The page comes out live, with the rule it has, unless something says that who may see it has changed since the move: a rule set or taken off, in the audit log or a
+  later change, on the page or on any page above where it goes back to; or a page above moved since, where the rule over it now lets more in. It is then a draft, and said.
+  A file is closed to visitors instead. Where the audit log no longer goes back to the move (`CROMBOLO_AUDIT_RETENTION_DAYS`), nothing can tell, so it is a draft.
 - **`crombolo site revert`** of a replace asks the same of what the replace moved to the bin, and answers `asDrafts`, those left as drafts.
 - **A restore by hand** leaves a page a draft with the rule it has (story `919`). A media item is under the rules of where it is put, as one moved there is.
 - **A deletion from another site** is kept by the change it makes here, with this site's rules. A bundle names no rule of what it deletes.

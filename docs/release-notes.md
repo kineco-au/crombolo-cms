@@ -540,13 +540,26 @@ point at `docs/stories/`.
   - The change says how many it holds, and the undo how many come back.
   - What has been made again since, or is in the recycle bin by itself, is left and said. So is a picture whose file is gone: emptying the
     bin deletes files.
-  - Pages deleted from the recycle bin come back when the change that moved them there is undone, those below the top one as drafts.
+  - Pages deleted from the recycle bin come back when the change that moved them there is undone.
   - Where the same workspace, or an edit in Main not yet published, had also changed or moved something below, the undo was refused. It is done,
     and what a workspace changed comes back as it was before.
   - Hostnames come back in Main, but for one another page has now, which is said. A workspace holds none, so an undo put in one says which to set again. A schedule
     doesn't come back, and that is said too.
   - *Upgrading:* a change recorded before 0.116.0 kept the item at the top alone. Undoing it does as before, and says that what was below doesn't come back.
     Who might see it wasn't kept either: see *Security*, below.
+
+- **Undoing a move to the recycle bin puts live again all that it took down (934).** Only the item at the top was live again. The pages below it
+  came back as drafts, and nothing said so. Each page is now live or a draft as it was, in each language, with a newer draft beside it, in Main and in a workspace.
+  Restoring from the recycle bin by hand still brings drafts back.
+  - The same once the recycle bin is emptied. A page deleted for good from inside something in the recycle bin was lost: it now comes back too.
+  - What the same workspace had edited or moved below it comes back as it was before.
+  - A page moved to the recycle bin in Main, then deleted for good there, came back without its fields on some sites. They are kept.
+  - The undo in Main can itself be undone.
+  - The change says how many went with the item, and counts them among its pages. `crombolo revert` and `crombolo site revert` do the same.
+  - No migration. `docs/changes.md`, "Below what went to the recycle bin".
+
+  *Upgrading:* a move to the recycle bin made before the upgrade brings those below back as drafts, and now says so: publish the ones that should be live. The item at
+  the top comes back live, unless who may see it may have changed since: see *Security*, below.
 
 ### Security
 
@@ -556,6 +569,8 @@ point at `docs/stories/`.
   - Where the rule can't be as it was, because its sign-in or no-access page is gone, or the page above that held it is gone or lets more people in, the page
     comes back as a draft, and the undo says so. A file has the rule set on itself instead.
   - Undoing a move to the recycle bin asks the same, and so does `crombolo site revert` of a replaced site: a rule taken off while the page was in the bin is put back.
+  - For a move to the bin made before the upgrade there is no rule to put back. Where a rule on the page, or on one above where it goes back to, was changed or
+    taken off after the move, the page comes back as a draft, and the undo says so (934). The same where the audit log no longer goes back to the move.
   - No migration. `docs/changes.md`, "Who may see what comes back".
 
   *Upgrading:* a change recorded before 0.116.0 doesn't say whether there was a rule. Undoing it brings a page back as a draft, and a file closed to
