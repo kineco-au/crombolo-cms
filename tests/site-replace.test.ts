@@ -291,6 +291,27 @@ describe(`replacing a site (${dialectUnderTest})`, () => {
     expect(await access.ruleOf(news)).toEqual(rule)
   }, 10_000)
 
+  test('what was live below a page it recycled is live again (story 934)', async () => {
+    const a = await site({ types: ['contentPage'], css: 'site.css', pages: ['Home'] })
+    const file = await exportAndClose(a.h)
+    const b = await site({ types: ['article'], css: 'other.css', pages: ['Old news', 'Older'] })
+    const [news, older] = b.keys as [string, string]
+    const db = b.h.server.db
+    const pages = () => new DocumentRepository(db, { nodeState: b.h.server.schema.nodeState })
+    expect(await pages().move(older, news)).toBe('moved')
+    const served = async () => (await pages().loadPublished()).map(({ key }) => key).toSorted()
+    const before = await served()
+    expect(before).toContain(older)
+    const { runId } = await contentImport(b.config, {
+      bundle: file,
+      replace: 'replace',
+      backupTaken: true,
+    })
+    const reverted = await revertRun(db, runId as string, { nodeId: 'test' })
+    expect(reverted).toMatchObject({ runId: expect.any(String), asDrafts: [] })
+    expect((await served()).filter((key) => before.includes(key))).toEqual(before)
+  }, 10_000)
+
   test('a page it recycled whose rule cannot be as it was comes back a draft, and is named (story 931)', async () => {
     const a = await site({ types: ['contentPage'], css: 'site.css', pages: ['Home'] })
     const file = await exportAndClose(a.h)

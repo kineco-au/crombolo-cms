@@ -120,7 +120,7 @@ export interface BinnedWith {
   served: ServedLanguage[]
   limits?: KeptLimits
   /** It whole, where the change did more to it than move it there. */
-  was?: RemovedWith
+  was?: Omit<RemovedWith, 'limits'>
 }
 
 /** Items of Main's as they are, about to go to the recycle bin with what is above them. */

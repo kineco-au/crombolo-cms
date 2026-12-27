@@ -245,6 +245,30 @@ describe(`undoing a move to the recycle bin (${dialectUnderTest}, story 934)`, (
     expect(new Set(await standing(top))).toEqual(new Set(before))
   })
 
+  for (const where of WHERE)
+    test(`Library items moved to the bin by a publish are live again, a newer draft beside, ${where}`, async () => {
+      const library = () =>
+        new DocumentRepository(s.db, { kind: 'element', nodeState: s.h.server.schema.nodeState })
+      const [one, two] = [
+        await s.make('element', s.fresh('One')),
+        await s.make('element', s.fresh('Two')),
+      ]
+      for (const key of [one, two]) await library().publish(key, null)
+      await s.change('element', two, s.fresh('Newer'))
+      const stands = async () => {
+        const served = new Map((await library().loadPublished()).map((p) => [p.key, p.name]))
+        return [one, two].map((key) => served.get(key) ?? null)
+      }
+      const before = await stands()
+      const here = await s.opened()
+      for (const key of [one, two])
+        await s.ok('PUT', `/element/${key}/move-to-recycle-bin`, undefined, here)
+      await s.publishing(here)
+      expect(await stands()).toEqual([null, null])
+      expect((await undo(await lastChange(), where)).left).toEqual([])
+      expect(await stands()).toEqual(before)
+    })
+
   test('restored from the bin by hand, all of it is a draft', async () => {
     const { top } = await pages()
     const before = await standing(top)
@@ -262,8 +286,11 @@ describe(`undoing a move to the recycle bin (${dialectUnderTest}, story 934)`, (
     expect((await standing(first)).every(({ served }) => served === null)).toBe(true)
   })
 
-  for (const where of WHERE)
-    test(`edited, moved in and moved out by the publish that moved it, each is as before, ${where}`, async () => {
+  for (const [where, emptied] of [
+    ...WHERE.map((w) => [w, false] as const),
+    ['in Main', true],
+  ] as Array<[Where, boolean]>)
+    test(`edited, moved in and moved out by the publish that moved it, each is as before, ${where}${emptied ? ', the bin emptied' : ''}`, async () => {
       const { top, first, under } = await pages()
       const other = await livePage('Other')
       const from = await livePage('From elsewhere', other)
@@ -274,7 +301,9 @@ describe(`undoing a move to the recycle bin (${dialectUnderTest}, story 934)`, (
       await s.ok('PUT', `/document/${from}/move`, { target: { id: top } }, here)
       await s.ok('PUT', `/document/${top}/move-to-recycle-bin`, undefined, here)
       await s.publishing(here)
-      await undo(await lastChange(), where)
+      const change = await lastChange()
+      if (emptied) await s.ok('DELETE', '/recycle-bin/document')
+      await undo(change, where)
       expect([await standing(top), await standing(other)]).toEqual(
         before.map((list) => as(where, list)),
       )
@@ -301,6 +330,33 @@ describe(`undoing a move to the recycle bin (${dialectUnderTest}, story 934)`, (
     expect(await s.read(`/document/${top}`)).toMatchObject({ isTrashed: true })
     const may = await signInAsGroup(s.h, 'editor')
     expect((await may.post(`${CHANGES}/${change}/revert`, {})).status).toBe(200)
+  })
+
+  test('someone who may not open where one of them goes back to is refused', async () => {
+    const mine = await livePage('Mine')
+    const top = await livePage('Top', mine)
+    const from = await livePage('From elsewhere', await livePage('Not mine'))
+    const here = await s.opened()
+    await s.ok('PUT', `/document/${from}/move`, { target: { id: top } }, here)
+    await s.ok('PUT', `/document/${top}/move-to-recycle-bin`, undefined, here)
+    await s.publishing(here)
+    const change = await lastChange()
+    const alone = await binned(await livePage('Alone', mine))
+    const groups = new UserGroupRepository(s.db)
+    const editor = (await groups.byAlias('editor')) as NonNullable<
+      Awaited<ReturnType<typeof groups.byAlias>>
+    >
+    await groups.save({
+      ...editor,
+      key: crypto.randomUUID(),
+      alias: 'startsthere',
+      name: 'startsthere',
+      startNodes: { ...editor.startNodes, document: { root: false, key: mine } },
+    } as never)
+    const who = await signInAsGroup(s.h, 'startsthere')
+    expect((await who.post(`${CHANGES}/${change}/revert`, {})).status).toBe(403)
+    const may = await who.post(`${CHANGES}/${alone}/revert`, {})
+    expect(may.status, await may.clone().text()).toBe(200)
   })
 
   for (const where of WHERE) {

@@ -1410,8 +1410,10 @@ async function beforeDeleted(
     const was = await removedWith(repo, key, node && (await keptLimits(tx, [node])).get(own))
     if (!was) continue
     items.set(own, was)
+    const { limits: _, ...whole } = was
     if (node && toBin.has(nodeId))
-      for (const item of await binnedWith(tx, repo, [node])) binned.set(own, { ...item, was })
+      for (const item of await binnedWith(tx, repo, [node]))
+        binned.set(own, { ...item, was: whole })
   }
   return { items, binned, limits }
 }

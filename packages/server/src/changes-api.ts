@@ -12,6 +12,7 @@ import { hasSection, type Principal } from '@crombolo/api-management/domain'
 import { MergeUndo, mayOpenPage, userActor } from '@crombolo/content'
 import { normaliseUuid, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import {
+  binnedIn,
   type ChangeItem,
   ChangeRepository,
   type ChangeSource,
@@ -145,8 +146,13 @@ async function pagesSaid(db: Db, pages: readonly TransferChange[], items: readon
     db,
     pages.filter((p) => p.kind === 'media').map((p) => normaliseUuid(p.nodeKey)),
   )
-  // Story 931: how many went with each it deleted.
-  const below = countsOf(topOfEach(belowIn(items), new Set(keys)).values())
+  // Stories 931 and 934: how many went with each it deleted, or moved to the recycle bin.
+  const below = countsOf(
+    topOfEach(
+      new Map<string, { parentKey: string | null }>([...belowIn(items), ...binnedIn(items)]),
+      new Set(keys),
+    ).values(),
+  )
   return pages.map((p) => {
     const key = normaliseUuid(p.nodeKey)
     const node = nodes.get(key)

@@ -64,8 +64,12 @@ export async function keepBelowInBin(
       : await repo.asRemoved(own)
     return { below, was }
   })
-  const items = below.items.map(({ key, was }) => ({ key, was: binned.get(key)?.was ?? was }))
-  if (inside && was) items.unshift({ key: own, was: binned.get(own)?.was ?? (was as RemovedWith) })
+  const asKept = (key: string, now: RemovedWith) => {
+    const kept = binned.get(key)
+    return { key, was: kept?.was ? { ...kept.was, limits: kept.limits } : now }
+  }
+  const items = below.items.map(({ key, was }) => asKept(key, was))
+  if (inside && was) items.unshift(asKept(own, was as RemovedWith))
   await changes.keptWith(change, topKey, { ...below, items }, inside ? undefined : was?.live)
 }
 
