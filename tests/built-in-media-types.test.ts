@@ -19,6 +19,7 @@ import { MEDIA_CACHE_FIELDS_TYPE_KEY, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/c
 import {
   BUILT_IN_MEDIA_TYPES,
   ContentTypeRepository,
+  DataTypeRepository,
   type Db,
   ensureBuiltInDataTypes,
   ensureSystemMediaTypes,
@@ -280,6 +281,29 @@ describe('built-in media types', () => {
     expect(await ensureBuiltInDataTypes(db)).toEqual([])
     expect(await ensureSystemMediaTypes(db)).toEqual([])
     expect((await repo.byKey(SYSTEM.Image))?.properties).toHaveLength(6)
+  })
+
+  test('a start writes only to bring back a built-in data type that was deleted', async () => {
+    const { h } = await site()
+    const db = h.server.db
+    const written: string[] = []
+    const watched: Db = Object.create(db, {
+      exec: {
+        value: (sql: string, params?: unknown[]) => {
+          written.push(sql)
+          return db.exec(sql, params)
+        },
+      },
+    })
+    expect(await ensureBuiltInDataTypes(watched)).toEqual([])
+    expect(written).toEqual([])
+    const types = new DataTypeRepository(db)
+    const label = await types.byAlias('labelPixels')
+    await types.retire(label?.key as string)
+    expect(await types.byAlias('labelPixels')).toBeUndefined()
+    await ensureBuiltInDataTypes(watched)
+    expect(written).toHaveLength(1)
+    expect((await types.byAlias('labelPixels'))?.key).toBe(label?.key as string)
   })
 })
 
