@@ -541,8 +541,10 @@ export function createElementPort(
     folderHoldsItems: (key) => folders.holdsItems(key),
 
     async standing(key) {
+      const inMain = (at: NodeRow) =>
+        at.objectType === ObjectTypes.ElementContainer || repo.sees(at)
       const node = await nodes.byKey(key)
-      if (!node || node.trashed) return undefined
+      if (!node || node.trashed || !inMain(node)) return undefined
       const row = async (at: NodeRow) => {
         const folder = await folders.byKey(at.key)
         if (folder) return { folder }
@@ -552,7 +554,7 @@ export function createElementPort(
       const branch = [node, ...(await nodes.below(node, LIBRARY))]
       const out: LibraryStood[] = []
       for (const at of branch) {
-        const one = at.trashed ? undefined : await row(at)
+        const one = at.trashed || !inMain(at) ? undefined : await row(at)
         if (one) out.push(one)
       }
       return out
