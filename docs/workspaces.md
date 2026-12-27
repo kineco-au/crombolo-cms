@@ -1356,7 +1356,10 @@ tree's lock:
   `files.items` with its class and the pages a lossy one touches
   ([schema-as-code](schema-as-code.md)). A value the workspace gave a property Main has
   removed since is a finding too (`value-on-removed-property`): accepted, the value is
-  kept on the retired property, and comes back if the property is restored. A workspace
+  kept on the retired property, and comes back if the property is restored. It is asked whatever the
+  workspace did in between, for a property of a composition too, or one that went as the composition was taken off, and
+  *Changes* and `crombolo workspace diff` show the value until then (story `909`). A property the workspace itself removed
+  or added is not asked about. A workspace
   that changed that property's own definition meets a conflict on the type's file
   instead. A page the workspace removes that Main came to use as a sign-in or no-access page
   since, and a rule of its own naming a page Main has since removed, are findings that cannot be

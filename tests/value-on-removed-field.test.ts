@@ -326,12 +326,13 @@ describe(`a value for a field Main has not removed is not asked about (${dialect
 
   test('Main removed it, and the workspace gave it back', async () => {
     const at = await setting(PAGE, 'document')
+    const was = await typeAt(PAGE, at.type)
     const here = await s.opened()
     const key = await typed(at, here, false)
     await at.remove()
     await defined(here)
     const own = await typeAt(PAGE, at.type, here)
-    const properties = [...own.properties, FIELDS()[1] as Type['properties'][number]]
+    const properties = [...own.properties, ...was.properties.filter((p) => p.alias === 'extra')]
     await s.ok('PUT', `/document-type/${at.type}`, { ...own, properties }, here)
     expect(await accepting(here)).toMatch(/^200 /)
     expect(await extraOf(at, key)).toBe(TYPED)

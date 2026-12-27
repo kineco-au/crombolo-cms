@@ -18,6 +18,16 @@ point at `docs/stories/`.
   see what an open workspace would change in Main, compare it before publishing. A script that answers one field and then publishes is now
   refused (409) while others are in conflict: answer each. While an older server runs beside a new one, publish from the new one.
 
+- **A value for a field Main removed is always asked about (909).** Where a workspace had written in a field that Main removed since, its
+  publish asked first, but not if a type or data type had been saved in the workspace after the removal: it was published with
+  nothing said, and the value was not kept with the field. Nor was it asked where the field came from a composition. It is now asked in
+  every order, for pages, media and Library items, in the back office, through the API and by `crombolo workspace publish`. *Changes* and
+  `crombolo workspace diff` show the value until then, and once accepted it is kept, and comes back with the field. A workspace that took a
+  composition off a type, or removed a field it had added, can be published where something was written in that field: it
+  failed before. No migration. `docs/workspaces.md`, "Publishing".
+
+  *Upgrading:* a script that publishes a workspace may have to accept `value-on-removed-property` where it did not before.
+
 - **A publish says what is in the recycle bin, and how much a deletion takes with it (913).** A page, media item or Library item changed in
   a workspace, and moved to Main's recycle bin since, was published with nothing said: the change went into the bin with it. It is now asked
   about by name, and once accepted the change is kept there, for when the item is restored. A page or media folder a workspace deletes, or moves

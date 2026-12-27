@@ -40,6 +40,7 @@ import {
   siblingsPath,
   TransferRunRepository,
   type Workspace,
+  type WorkspaceFileChange,
   WorkspaceFileRepository,
   WorkspaceGoLiveRepository,
   type WorkspacePageMerge,
@@ -496,7 +497,7 @@ async function planFor(
     where,
   )
   plan.findings.push(...changedInBin(plan))
-  plan.findings.push(...(await sharedNoLongerFits(reader, db, plan)))
+  plan.findings.push(...(await sharedNoLongerFits(reader, db, workspace, plan)))
   plan.findings.push(...(await stillBeside(shared, workspace, plan)))
   plan.findings.push(...(await accessFindings(db, workspace.id, plan)))
   const linked = await linkedConflicts(shared, db, workspace, plan)
@@ -641,6 +642,25 @@ async function linkedConflicts(
 }
 
 /**
+ * Story 909: whether the workspace itself gave a type a property Main's has not, or took it away:
+ * its definitions begin or cease to name the property, or the type it is composed from. Pure.
+ */
+function itsOwnDoing(
+  changes: readonly WorkspaceFileChange[],
+  type: string,
+  owner: string,
+  property: string,
+): boolean {
+  const turned = (file: string, name: string) =>
+    changes.some(({ path, base, now }) => {
+      if (path.split('/').at(-1) !== `${file}.type.ts`) return false
+      const names = new RegExp(`\\b${name}\\b`)
+      return names.test(base ?? '') !== names.test(now ?? '')
+    })
+  return turned(owner, property) || (owner !== type && turned(type, owner))
+}
+
+/**
  * What Main changed under a workspace's pages since: a parent it sent to the recycle
  * bin, which blocks a page made beneath it, and a property it retired that the workspace
  * gave a value, which is accepted by name and kept on the retired property.
@@ -648,11 +668,13 @@ async function linkedConflicts(
 async function sharedNoLongerFits(
   shared: DocumentRepository,
   db: Db,
+  workspace: Workspace,
   plan: MergePlan,
 ): Promise<MergeFinding[]> {
   const out: MergeFinding[] = []
   const types = new ContentTypeRepository(db)
-  const retiredOf = new Map<string, Set<string>>()
+  const aliases = new Map<string, string>()
+  let changes: WorkspaceFileChange[] | undefined
   for (const { page, name, take } of plan.pages) {
     if (page.made && page.parentKey) {
       const parent = await shared.nodes.byKey(page.parentKey)
@@ -665,25 +687,21 @@ async function sharedNoLongerFits(
           says: `"${name}" is made under "${parent.text ?? page.parentKey}", which was moved to the recycle bin in Main: move it somewhere else in the workspace first.`,
         })
     }
-    const typeKey = normaliseUuid(page.contentTypeKey)
-    if (!retiredOf.has(typeKey)) {
-      const live = new Set((await types.byKey(typeKey))?.properties.map((p) => p.alias) ?? [])
-      retiredOf.set(
-        typeKey,
-        new Set(
-          (await types.retiredProperties(typeKey)).map((r) => r.alias).filter((a) => !live.has(a)),
-        ),
-      )
+    const asked = new Set<string>()
+    for (const { value, property } of take) {
+      if (!value || !property || property.inMain || asked.has(value.alias)) continue
+      asked.add(value.alias)
+      const typeKey = normaliseUuid(page.contentTypeKey)
+      if (!aliases.has(typeKey)) aliases.set(typeKey, (await types.byKey(typeKey))?.alias ?? '')
+      changes ??= await new WorkspaceFileRepository(db).changes(workspace.id)
+      if (itsOwnDoing(changes, aliases.get(typeKey) as string, property.type, value.alias)) continue
+      out.push({
+        id: `value-on-removed-property:${page.key}|${value.alias}`,
+        key: page.key,
+        name,
+        says: `"${name}": ${value.alias} was removed from its type in Main. The workspace's value is kept with the removed property, and comes back if the property is restored. Accept "value-on-removed-property" to go ahead.`,
+      })
     }
-    const retired = retiredOf.get(typeKey) as Set<string>
-    for (const alias of new Set(take.flatMap((f) => (f.value ? [f.value.alias] : []))))
-      if (retired.has(alias))
-        out.push({
-          id: `value-on-removed-property:${page.key}|${alias}`,
-          key: page.key,
-          name,
-          says: `"${name}": ${alias} was removed from its type in Main. The workspace's value is kept with the removed property, and comes back if the property is restored. Accept "value-on-removed-property" to go ahead.`,
-        })
   }
   return out
 }
@@ -720,6 +738,7 @@ function saveOf(plan: PageMergePlan, userId: number | undefined) {
     values,
     variants,
     keepRetired: true,
+    keptOn: page.fields.flatMap((f) => (f.property ? [f.property.id] : [])),
     ...(userId === undefined ? {} : { userId }),
   }
 }

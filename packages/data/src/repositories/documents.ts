@@ -260,6 +260,8 @@ export interface SaveDocumentInput {
   expectedRevision?: string
   /** A value for a property its type retired is kept on it, as a merge accepted; ignored otherwise. */
   keepRetired?: boolean
+  /** Story 909: and those sent for these properties, which its type no longer has at all. */
+  keptOn?: readonly number[]
   /** Its names as given, a sibling's or not: a change's, or a file's, or settled already (story 739). */
   keepNames?: boolean
   /** What a save leaves as it is: these languages' values, and the shared ones (story 581). */
@@ -432,6 +434,17 @@ export interface MergeField {
     segment: string | null
     environment?: string | null
   }
+  /** Story 909: the property it is on, where the workspace's type or Main's has it not. */
+  property?: MergeProperty
+}
+
+export interface MergeProperty {
+  id: number
+  name: string
+  /** The type it is a property of: the page's, or one that type is composed of. */
+  type: string
+  /** Whether the page's type has it in Main now. */
+  inMain: boolean
 }
 
 /** A page a workspace changed or made, as its merge reads it. */
@@ -2072,8 +2085,26 @@ export class DocumentRepository {
     const theirsId = twinId ?? node.id
     const contentTypeNodeId = (await this.#contentTypeNodeId(node.id)) as number
     // A value on a property its type has since retired is read too: the merge names it.
-    const propertyTypes = await this.#propertyTypes(contentTypeNodeId, { retired: true })
+    // Story 909: one Main removed may be gone from the workspace's types altogether.
+    const view = await this.#workspaceView(node.id)
+    const propertyTypes = await this.#andOf(
+      await this.#propertyTypes(contentTypeNodeId, { retired: true }),
+      view.map((row) => row.propertyTypeId),
+    )
     const live = new Set((await this.#propertyTypes(contentTypeNodeId)).map((p) => p.alias))
+    const inMain = await this.#aliasesInMain(contentTypeNodeId)
+    const apart = propertyTypes.filter((p) => !live.has(p.alias) || !inMain.has(p.alias))
+    const ofMain = new Map(
+      apart.length === 0
+        ? []
+        : (await this.#mainProperties(apart.map((p) => p.id))).map((p) => [p.id, p.type]),
+    )
+    const properties = new Map(
+      apart.flatMap(({ id, alias, name }): Array<[string, MergeProperty]> => {
+        const type = ofMain.get(id)
+        return type ? [[alias, { id, name, type, inMain: inMain.has(alias) }]] : []
+      }),
+    )
     const languages = await this.#languages()
     const isoById = new Map(languages.map((l) => [l.id, l.isoCode]))
     type Held = {
@@ -2103,19 +2134,21 @@ export class DocumentRepository {
       wd.baseEventId === null
         ? new Map<string, Held>()
         : asValues(await this.#valueRowsAsOf(node.id, { eventId: wd.baseEventId }))
-    const mine = asValues(await this.#workspaceView(node.id))
+    const mine = asValues(view)
     const theirs = fresh
       ? new Map<string, Held>()
       : asValues(await this.#currentValueRows(theirsId))
     const fields: MergeField[] = []
     for (const field of new Set([...base.keys(), ...mine.keys(), ...theirs.keys()])) {
       const known = mine.get(field) ?? theirs.get(field) ?? base.get(field)
-      // A retired property's value only where the workspace changed it.
+      const property = known && properties.get(known.alias)
+      // A retired property's value only where the workspace changed it, and Main has the property.
       if (
         known &&
         !live.has(known.alias) &&
-        JSON.stringify(mine.get(field)?.value ?? null) ===
-          JSON.stringify(base.get(field)?.value ?? null)
+        (!property ||
+          JSON.stringify(mine.get(field)?.value ?? null) ===
+            JSON.stringify(base.get(field)?.value ?? null))
       )
         continue
       fields.push({
@@ -2133,6 +2166,7 @@ export class DocumentRepository {
               },
             }
           : {}),
+        ...(property ? { property } : {}),
       })
     }
 
@@ -4168,6 +4202,7 @@ export class DocumentRepository {
 
       await repo.#appendValues(node.id, eventId, state, contentTypeNodeId, input.values, node.key, {
         keepRetired: input.keepRetired,
+        keptOn: input.keptOn,
         keeps: input.keeps,
       })
       await repo.#writeCultureVariations(node.id, eventId, variants)
@@ -7440,9 +7475,52 @@ export class DocumentRepository {
     )
   }
 
+  /** Story 909: these properties, with Main's of these ids whose alias none of them has. */
+  async #andOf(
+    known: readonly PropertyTypeRow[],
+    ids: readonly number[],
+  ): Promise<PropertyTypeRow[]> {
+    const held = new Set(known.map((p) => p.id))
+    const others = [...new Set(ids)].filter((id) => !held.has(id))
+    if (others.length === 0) return [...known]
+    const aliases = new Set(known.map((p) => p.alias))
+    const mains = new Set((await this.#mainProperties(others)).map((p) => p.id))
+    return [
+      ...known,
+      ...(await this.#readPropertyTypes(0, { retired: true, ids: others })).filter(
+        (p) => mains.has(p.id) && !aliases.has(p.alias),
+      ),
+    ]
+  }
+
+  /** Those of these that are Main's, with the alias of the type each is a property of. */
+  async #mainProperties(ids: readonly number[]): Promise<Array<{ id: number; type: string }>> {
+    const rows = await this.#db.q
+      .selectFrom('property_type as p')
+      .innerJoin('content_type as ct', 'ct.node_id', 'p.content_type_id')
+      .select(['p.id', 'ct.alias'])
+      .where('p.id', 'in', [...ids])
+      .where('ct.workspace_id', 'is', null)
+      .execute()
+    return rows.map((row) => ({ id: Number(row.id), type: String(row.alias) }))
+  }
+
+  /** The aliases a type has in Main, with those of the types it is composed of. */
+  #aliasesInMain(contentTypeNodeId: number): Promise<Set<string>> {
+    return this.#settled(`aliases-in-main:${contentTypeNodeId}`, async () => {
+      const rows = await this.#withAncestry(contentTypeNodeId)
+        .selectFrom('property_type as p')
+        .select('p.alias')
+        .where('p.content_type_id', 'in', (eb) => eb.selectFrom('ancestry').select('id'))
+        .where('p.retired_at', 'is', null)
+        .execute()
+      return new Set(rows.map((row) => String(row.alias)))
+    })
+  }
+
   async #readPropertyTypes(
     contentTypeNodeId: number,
-    options: { retired?: boolean },
+    options: { retired?: boolean; ids?: readonly number[] },
   ): Promise<PropertyTypeRow[]> {
     const query = this.#withAncestry(await this.#readTypeNodeId(contentTypeNodeId))
       .selectFrom('property_type as p')
@@ -7473,7 +7551,11 @@ export class DocumentRepository {
         'ss.revision as since_r',
         'p.retired_at',
       ])
-      .where('p.content_type_id', 'in', (eb) => eb.selectFrom('ancestry').select('id'))
+      .where((eb) =>
+        options.ids
+          ? eb('p.id', 'in', [...options.ids])
+          : eb('p.content_type_id', 'in', eb.selectFrom('ancestry').select('id')),
+      )
       .orderBy('p.sort_order')
       .orderBy('p.id')
     const all = await (options.retired ? query : query.where('p.retired_at', 'is', null)).execute()
@@ -7797,14 +7879,20 @@ export class DocumentRepository {
     /** `made`: the item was just made, so it has no values yet. */
     {
       keepRetired = false,
+      keptOn = [],
       made = false,
       keeps,
-    }: { keepRetired?: boolean; made?: boolean; keeps?: MediaSaved['keeps'] } = {},
+    }: {
+      keepRetired?: boolean
+      keptOn?: readonly number[]
+      made?: boolean
+      keeps?: MediaSaved['keeps']
+    } = {},
   ): Promise<void> {
     const propertyTypes = await this.#propertyTypes(contentTypeNodeId)
     // Written to, retired ones too when kept; a value not sent is cleared only on a live one.
     const writable = keepRetired
-      ? await this.#propertyTypes(contentTypeNodeId, { retired: true })
+      ? await this.#andOf(await this.#propertyTypes(contentTypeNodeId, { retired: true }), keptOn)
       : propertyTypes
     const byAlias = new Map(writable.map((p) => [p.alias, p]))
     const unknown = incoming.find((value) => !byAlias.has(value.alias))

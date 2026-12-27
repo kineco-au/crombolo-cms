@@ -3295,6 +3295,8 @@ export function createWorkspacesApi(
         .resolveProperties(merge.contentTypeKey)
         .catch(() => []))
         names.set(p.alias, p.name)
+    for (const { value, property } of merge?.fields ?? [])
+      if (value && property && !names.has(value.alias)) names.set(value.alias, property.name)
     const behind =
       merge !== undefined &&
       !merge.made &&
