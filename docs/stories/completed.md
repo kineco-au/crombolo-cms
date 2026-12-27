@@ -819,6 +819,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `924` | A saved file's text is never thrown away (0.116.0) | must | S | done | — |
 | `926` | Drafts in Main and workspaces, every combination tried (0.116.0) | must | M | done | — |
 | `927` | A publish goes by Main's version, never the workspace's (0.116.0) | must | S | done | — |
+| `931` | Undoing a deletion for good brings back all that went with it (0.116.0) | must | M | done | 895, 926 |
 
 
 ### Epic T — Types and templates
