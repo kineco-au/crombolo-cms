@@ -6,6 +6,10 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+## v0.116.0 — 2026-12-27
+
+Tried beside 0.115.0.
+
 - **A type is composed in the order you gave it, on Postgres too (936).** On Postgres a type saved as composed of *Contact*, then *Address*, could be read back as
   *Address*, *Contact*, its file written so, and a form ask its fields so. SQLite kept the order. Both keep it now, in Main and in workspaces, exports and imports.
   Changing the order alone, or what a type is composed of, now raises the definitions' version and says the type is described differently; in a workspace it
