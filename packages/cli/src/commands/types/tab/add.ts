@@ -1,10 +1,10 @@
 import { addTab } from '@crombolo/schema'
 import { Args, Flags } from '@oclif/core'
-import { BaseCommand } from '../../../base.ts'
 import { commitTypeEdit, editFlags, editSpec, findType } from '../../../support/type-edit.ts'
+import { TypesCommand } from '../../../support/workspace-types.ts'
 
 /** A tab added to a type (story 248). */
-export default class TypesTabAdd extends BaseCommand {
+export default class TypesTabAdd extends TypesCommand {
   static override summary = 'add a tab to a type'
   static override examples = ['<%= config.bin %> types tab add article SEO --after Content']
   static override args = {
@@ -26,7 +26,7 @@ export default class TypesTabAdd extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(TypesTabAdd)
-    const found = await findType(args.type, flags.kind)
+    const found = findType(await this.typesIn(flags.workspace), args.type, flags.kind)
     return commitTypeEdit(
       this,
       found,

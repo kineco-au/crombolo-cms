@@ -29,13 +29,15 @@ import {
   temporaryOrderScaffold,
 } from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
-import { BaseCommand } from '../../base.ts'
 import { here } from '../../support/describe.ts'
 import { type KindFlags, kindFlags, writeFileWhere } from '../../support/kinds.ts'
-import { siteConfig } from '../../support/site.ts'
 import { loadTypes } from '../../support/types.ts'
+import { inMain, TypesCommand, type TypesConfig } from '../../support/workspace-types.ts'
 
-export default class ComponentsNew extends BaseCommand {
+/** A file as it is told of: where it is in the site, not in a workspace's copy. */
+const shown = (config: TypesConfig, file: string) => here(inMain(config, file))
+
+export default class ComponentsNew extends TypesCommand {
   static override summary = 'components/<alias>.tsx; the alias may carry folders'
   static override examples = [
     '<%= config.bin %> components new pages/article',
@@ -84,7 +86,7 @@ export default class ComponentsNew extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(ComponentsNew)
-    const config = await siteConfig()
+    const config = await this.typesIn(flags.workspace)
     if (flags.stage !== undefined && !args.alias?.startsWith(`${MIDDLEWARE_DIR}/`))
       this.fail('usage', `--stage is for a middleware: ${MIDDLEWARE_DIR}/<name>.`)
     if (flags.block !== undefined) return this.#block(flags.block, args.alias, config, flags)
@@ -97,12 +99,15 @@ export default class ComponentsNew extends BaseCommand {
         ? `${CONTENT_TYPES_DIR}/${args.alias}`
         : args.alias
     if (!isSafeAlias(args.alias))
-      this.fail('usage', `"${args.alias}" is not a path inside ${here(config.componentsDir)}.`)
+      this.fail(
+        'usage',
+        `"${args.alias}" is not a path inside ${shown(config, config.componentsDir)}.`,
+      )
     if (alias.startsWith(`${ACTIONS_DIR}/`)) return this.#action(alias, config, flags)
     if (alias.startsWith(`${ROUTES_DIR}/`)) return this.#route(alias, config, flags)
     if (alias.startsWith(`${MIDDLEWARE_DIR}/`)) return this.#middleware(alias, config, flags)
     const existing = componentFileFor(config.componentsDir, alias)
-    if (existsSync(existing)) this.fail('conflict', `${here(existing)} already exists.`)
+    if (existsSync(existing)) this.fail('conflict', `${shown(config, existing)} already exists.`)
     if (order && alias.startsWith(`${CONTENT_TYPES_DIR}/`)) return this.#order(alias, config, flags)
     if (alias.startsWith('forms/')) return this.#form(alias, config, flags)
     // A page type's own name makes its template, in its place (story 498); so does
@@ -122,9 +127,12 @@ export default class ComponentsNew extends BaseCommand {
       this.fail('usage', "A page type's template is one file of its name, not a folder.")
     const present = type ? templatesIn(config.componentsDir, 'type').get(type.alias) : undefined
     if (present)
-      this.fail('conflict', `${here(join(config.componentsDir, `${present}.tsx`))} already exists.`)
+      this.fail(
+        'conflict',
+        `${shown(config, join(config.componentsDir, `${present}.tsx`))} already exists.`,
+      )
     const file = componentFileFor(config.componentsDir, placed, { folder: flags.folder })
-    if (existsSync(file)) this.fail('conflict', `${here(file)} already exists.`)
+    if (existsSync(file)) this.fail('conflict', `${shown(config, file)} already exists.`)
     const email = !type && args.alias.startsWith(EMAIL_FOLDER)
     if (!type && !email)
       this.say(
@@ -141,9 +149,9 @@ export default class ComponentsNew extends BaseCommand {
           : componentScaffold(args.alias),
       flags,
     )
-    this.say(`  created  ${here(file)}`)
+    this.say(`  created  ${shown(config, file)}`)
     return {
-      created: here(file),
+      created: shown(config, file),
       template: Boolean(type),
       email,
       block: false,
@@ -155,21 +163,20 @@ export default class ComponentsNew extends BaseCommand {
   }
 
   /** The template of the order a checkout off the live site makes (story 738). */
-  async #order(
-    alias: string,
-    config: Awaited<ReturnType<typeof siteConfig>>,
-    flags: KindFlags & { folder?: boolean },
-  ) {
+  async #order(alias: string, config: TypesConfig, flags: KindFlags & { folder?: boolean }) {
     if (flags.folder)
       this.fail('usage', "The temporary order's template is one file of its name, not a folder.")
     const present = templatesIn(config.componentsDir, 'type').get(TEMPORARY_ORDER_TEMPLATE_ALIAS)
     if (present)
-      this.fail('conflict', `${here(join(config.componentsDir, `${present}.tsx`))} already exists.`)
+      this.fail(
+        'conflict',
+        `${shown(config, join(config.componentsDir, `${present}.tsx`))} already exists.`,
+      )
     const file = componentFileFor(config.componentsDir, alias)
     await writeFileWhere(this, config, file, temporaryOrderScaffold(), flags)
-    this.say(`  created  ${here(file)}`)
+    this.say(`  created  ${shown(config, file)}`)
     return {
-      created: here(file),
+      created: shown(config, file),
       template: true,
       email: false,
       block: false,
@@ -181,11 +188,7 @@ export default class ComponentsNew extends BaseCommand {
   }
 
   /** A server action's module (story 713): `components/actions/<name>.ts`; story 722: or a workspace's. */
-  async #action(
-    alias: string,
-    config: Awaited<ReturnType<typeof siteConfig>>,
-    flags: KindFlags & { folder?: boolean },
-  ) {
+  async #action(alias: string, config: TypesConfig, flags: KindFlags & { folder?: boolean }) {
     if (flags.folder) this.fail('usage', 'An action is one file, not a folder.')
     const problem = actionPathProblem(
       config.componentsDir,
@@ -195,9 +198,9 @@ export default class ComponentsNew extends BaseCommand {
       this.fail(problem.status === 'AlreadyExists' ? 'conflict' : 'usage', problem.detail)
     const file = join(config.componentsDir, `${alias}.ts`)
     await writeFileWhere(this, config, file, actionScaffold(), flags)
-    this.say(`  created  ${here(file)}`)
+    this.say(`  created  ${shown(config, file)}`)
     return {
-      created: here(file),
+      created: shown(config, file),
       template: false,
       email: false,
       block: false,
@@ -209,11 +212,7 @@ export default class ComponentsNew extends BaseCommand {
   }
 
   /** A route's module (story 767): `components/routes/<name>.ts`, answering at `/api/<name>`. */
-  async #route(
-    alias: string,
-    config: Awaited<ReturnType<typeof siteConfig>>,
-    flags: KindFlags & { folder?: boolean },
-  ) {
+  async #route(alias: string, config: TypesConfig, flags: KindFlags & { folder?: boolean }) {
     if (flags.folder) this.fail('usage', 'A route module is one file, not a folder.')
     const name = alias.slice(ROUTES_DIR.length + 1)
     const problem = actionPathProblem(config.componentsDir, `${name}.ts`, undefined, ROUTES_DIR)
@@ -221,9 +220,9 @@ export default class ComponentsNew extends BaseCommand {
       this.fail(problem.status === 'AlreadyExists' ? 'conflict' : 'usage', problem.detail)
     const file = join(config.componentsDir, `${alias}.ts`)
     await writeFileWhere(this, config, file, routeScaffold(name), flags)
-    this.say(`  created  ${here(file)}`)
+    this.say(`  created  ${shown(config, file)}`)
     return {
-      created: here(file),
+      created: shown(config, file),
       template: false,
       email: false,
       block: false,
@@ -237,7 +236,7 @@ export default class ComponentsNew extends BaseCommand {
   /** A middleware's module (story 770): `components/middleware/<name>.ts`, in the stage given. */
   async #middleware(
     alias: string,
-    config: Awaited<ReturnType<typeof siteConfig>>,
+    config: TypesConfig,
     flags: KindFlags & { folder?: boolean; stage?: string },
   ) {
     if (flags.folder) this.fail('usage', 'A middleware module is one file, not a folder.')
@@ -248,13 +247,13 @@ export default class ComponentsNew extends BaseCommand {
     const file = join(config.componentsDir, `${alias}.ts`)
     const stage = (flags.stage ?? 'request') as MiddlewareStage
     await writeFileWhere(this, config, file, middlewareScaffold(name, stage), flags)
-    this.say(`  created  ${here(file)}`)
+    this.say(`  created  ${shown(config, file)}`)
     if (!listsComponents(config.middleware, stage))
       this.say(
         `  note     it is not run until crombolo.config.ts lists componentMiddleware() in middleware.${stage}`,
       )
     return {
-      created: here(file),
+      created: shown(config, file),
       template: false,
       email: false,
       block: false,
@@ -266,12 +265,7 @@ export default class ComponentsNew extends BaseCommand {
   }
 
   /** A block type's template, beside its definition, for an element type that exists (stories 184, 520). */
-  async #block(
-    alias: string,
-    extra: string | undefined,
-    config: Awaited<ReturnType<typeof siteConfig>>,
-    flags: KindFlags,
-  ) {
+  async #block(alias: string, extra: string | undefined, config: TypesConfig, flags: KindFlags) {
     if (extra) this.fail('usage', 'Give either a component alias or --block, not both.')
     const loaded = loadTypes(config)
     const type = loaded.set.contentTypes.find((candidate) => candidate.alias === alias)
@@ -279,9 +273,12 @@ export default class ComponentsNew extends BaseCommand {
     if (!type.isElement) this.fail('usage', `"${alias}" is a page type, not an element type.`)
     const present = templatesIn(config.componentsDir, 'type').get(alias)
     if (present)
-      this.fail('conflict', `${here(join(config.componentsDir, `${present}.tsx`))} already exists.`)
+      this.fail(
+        'conflict',
+        `${shown(config, join(config.componentsDir, `${present}.tsx`))} already exists.`,
+      )
     const file = componentFileFor(config.componentsDir, templateAliasFor(loaded, type))
-    if (existsSync(file)) this.fail('conflict', `${here(file)} already exists.`)
+    if (existsSync(file)) this.fail('conflict', `${shown(config, file)} already exists.`)
     await writeFileWhere(
       this,
       config,
@@ -289,9 +286,9 @@ export default class ComponentsNew extends BaseCommand {
       blockScaffold(type, { beside: definedBeside(loaded, type) }),
       flags,
     )
-    this.say(`  created  ${here(file)}`)
+    this.say(`  created  ${shown(config, file)}`)
     return {
-      created: here(file),
+      created: shown(config, file),
       template: false,
       email: false,
       block: true,
@@ -303,11 +300,14 @@ export default class ComponentsNew extends BaseCommand {
   }
 
   /** `forms/default.tsx`, the markup of every form without its own; a form itself is over a type. */
-  async #form(alias: string, config: Awaited<ReturnType<typeof siteConfig>>, flags: KindFlags) {
+  async #form(alias: string, config: TypesConfig, flags: KindFlags) {
     const name = alias.split('/').at(-1) as string
     const present = templatesIn(config.componentsDir, 'form').get(name)
     if (present)
-      this.fail('conflict', `${here(join(config.componentsDir, `${present}.tsx`))} already exists.`)
+      this.fail(
+        'conflict',
+        `${shown(config, join(config.componentsDir, `${present}.tsx`))} already exists.`,
+      )
     const file = componentFileFor(config.componentsDir, alias)
     if (name !== 'default')
       this.fail(
@@ -315,9 +315,9 @@ export default class ComponentsNew extends BaseCommand {
         `A form is over a type: \`crombolo forms new ${name} --type <type>\` makes one.`,
       )
     await writeFileWhere(this, config, file, sharedFormScaffold(), flags)
-    this.say(`  created  ${here(file)}`)
+    this.say(`  created  ${shown(config, file)}`)
     return {
-      created: here(file),
+      created: shown(config, file),
       template: false,
       email: false,
       block: false,

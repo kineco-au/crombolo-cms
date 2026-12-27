@@ -1,6 +1,5 @@
 import { renameDataType, renameType } from '@crombolo/schema'
 import { Args, Flags } from '@oclif/core'
-import { BaseCommand } from '../../base.ts'
 import { commitRename, renameFlags, renameSpec } from '../../support/rename.ts'
 import {
   editFlags,
@@ -9,10 +8,11 @@ import {
   KIND_NOUNS,
   TYPE_KINDS,
 } from '../../support/type-edit.ts'
+import { TypesCommand } from '../../support/workspace-types.ts'
 import { isDataType } from './update.ts'
 
 /** A type's or a data type's alias changed, its content kept (story 250). */
-export default class TypesRename extends BaseCommand {
+export default class TypesRename extends TypesCommand {
   static override summary = "rename a type's or a data type's alias, keeping its content"
   static override description = [
     'The type keeps everything made of it: only the alias it is known by changes.',
@@ -41,8 +41,9 @@ export default class TypesRename extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(TypesRename)
-    if (await isDataType(args.alias, flags.kind)) {
-      const found = await findDataType(args.alias)
+    const config = await this.typesIn(flags.workspace)
+    if (isDataType(config, args.alias, flags.kind)) {
+      const found = findDataType(config, args.alias)
       const from = found.dataType.alias
       return commitRename(
         this,
@@ -53,7 +54,7 @@ export default class TypesRename extends BaseCommand {
         flags,
       )
     }
-    const found = await findType(args.alias, flags.kind)
+    const found = findType(config, args.alias, flags.kind)
     const from = found.type.alias
     return commitRename(
       this,

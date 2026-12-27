@@ -2,6 +2,7 @@
  * Story 581: media that varies by language, in the back office. Umbraco's own media parts,
  * each registered again extended with the language chosen under Site: the tree, grid and table,
  * an item's workspace and its file, the media picker on a page, and a media type's settings.
+ * Story 923: and the compositions a type is offered, which go by its languages too.
  */
 const WORKSPACE = { alias: 'Umb.Condition.WorkspaceAlias', match: 'Umb.Workspace.Media' }
 
@@ -86,6 +87,16 @@ export const EXTENDED = [
     part: 'element',
     tag: 'crombolo-media-type-settings',
     extend: async () => (await import('./media-language-type.js')).languageTypeSettings,
+  },
+  {
+    alias: 'Umb.Repository.MediaType.Composition',
+    part: 'api',
+    extend: async () => (await import('./type-compositions.js')).mediaTypeCompositions,
+  },
+  {
+    alias: 'Umb.Repository.DocumentType.Composition',
+    part: 'api',
+    extend: async () => (await import('./type-compositions.js')).typeCompositions,
   },
 ]
 

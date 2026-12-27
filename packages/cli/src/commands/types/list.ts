@@ -1,11 +1,10 @@
 import { DESCRIBED_KINDS, type DescribedKind, listTypes } from '@crombolo/schema'
 import { Flags } from '@oclif/core'
-import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
 import { holdsType } from '../../support/acting.ts'
 import { appliedSchema, appliedStateOf, itemsOf } from '../../support/schema-view.ts'
-import { siteConfig } from '../../support/site.ts'
 import { loadTypes, needSchemaDir } from '../../support/types.ts'
+import { TypesCommand } from '../../support/workspace-types.ts'
 
 /** The heading each kind is listed under. */
 export const KIND_HEADINGS: Record<DescribedKind, string> = {
@@ -18,7 +17,7 @@ export const KIND_HEADINGS: Record<DescribedKind, string> = {
 }
 
 /** The site's content, element, forms', media, member and data types, as the site has them (story 247). */
-export default class TypesList extends BaseCommand {
+export default class TypesList extends TypesCommand {
   static override summary = "the site's content, element, forms', media, member and data types"
   static override description = [
     'Each with its name and its properties, or its editor; with how many items use it, and whether it is applied yet, when the site has a database.',
@@ -34,6 +33,11 @@ export default class TypesList extends BaseCommand {
     own: Flags.boolean({ summary: 'leave out the data types every site has built in' }),
     'from-database': Flags.boolean({
       summary: 'what the database has applied, not what the site defines',
+      exclusive: ['workspace'],
+    }),
+    workspace: Flags.string({
+      summary: 'as this workspace has them, by its name or key; main for the site',
+      helpValue: '<name>',
     }),
   }
   static override access = 'site' as const
@@ -67,10 +71,10 @@ export default class TypesList extends BaseCommand {
 
   async run() {
     const { flags } = await this.parse(TypesList)
-    const config = await siteConfig()
+    const config = await this.typesIn(flags.workspace, { reading: true })
     needSchemaDir(config)
     const files = loadTypes(config).set
-    const applied = await appliedSchema(config, files.version)
+    const applied = await appliedSchema(config.main ?? config, files.version)
     const live = 'unavailable' in applied ? undefined : applied
     const unavailable = 'unavailable' in applied ? applied.unavailable : null
     if (flags['from-database'] && !live)
@@ -85,7 +89,9 @@ export default class TypesList extends BaseCommand {
         ...row,
         items: live ? itemsOf(live, row.kind, row.alias) : null,
         applied:
-          live && !flags['from-database'] ? appliedStateOf(files, live, row.kind, row.alias) : null,
+          live && !flags['from-database'] && !config.main
+            ? appliedStateOf(files, live, row.kind, row.alias)
+            : null,
       }))
     let heading: DescribedKind | undefined
     for (const row of rows) {

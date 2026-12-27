@@ -266,7 +266,7 @@ export interface ContentTypePort extends TreePort {
     principal: Principal,
     targetKey?: string,
   ): Promise<
-    | { status: 'ok'; key: string }
+    | { status: 'ok'; key: string; leftOut?: string[] }
     | { status: 'not-found' | 'invalid' | 'mismatch' | 'refused'; reason?: string; code?: number }
   >
   /** The type's values as a JSON Schema, or undefined when it is not there. */
@@ -286,6 +286,9 @@ export interface ContentTypePort extends TreePort {
     isElement: boolean
     currentPropertyAliases: string[]
     currentCompositeKeys: string[]
+    /** What the type is as it is edited, where the request says; otherwise as it was saved. */
+    variesByCulture?: boolean
+    isForm?: boolean
   }): Promise<Array<{ type: ContentTypeAggregate; folderPath: string[]; isCompatible: boolean }>>
   move(key: string, parentKey: string | null): Promise<boolean>
   copy(

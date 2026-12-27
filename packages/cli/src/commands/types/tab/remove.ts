@@ -1,10 +1,10 @@
 import { removeTab } from '@crombolo/schema'
 import { Args, Flags } from '@oclif/core'
-import { BaseCommand } from '../../../base.ts'
 import { commitTypeEdit, editFlags, editSpec, findType } from '../../../support/type-edit.ts'
+import { TypesCommand } from '../../../support/workspace-types.ts'
 
 /** A tab removed, its properties moved to another or the command refused (story 248). */
-export default class TypesTabRemove extends BaseCommand {
+export default class TypesTabRemove extends TypesCommand {
   static override summary = "remove a type's tab, moving its properties to another"
   static override description =
     'Refused while the tab holds properties, unless --move-to names the tab they go to.'
@@ -23,7 +23,7 @@ export default class TypesTabRemove extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(TypesTabRemove)
-    const found = await findType(args.type, flags.kind)
+    const found = findType(await this.typesIn(flags.workspace), args.type, flags.kind)
     return commitTypeEdit(
       this,
       found,

@@ -9,13 +9,12 @@ import {
   type Use,
 } from '@crombolo/schema'
 import { Args, Flags } from '@oclif/core'
-import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
 import { needsType } from '../../support/acting.ts'
 import { typeUses } from '../../support/rename-references.ts'
 import { appliedSchema, appliedStateOf, itemsOf } from '../../support/schema-view.ts'
-import { siteConfig } from '../../support/site.ts'
 import { loadTypes, needSchemaDir } from '../../support/types.ts'
+import { TypesCommand } from '../../support/workspace-types.ts'
 
 const KIND_NAMES: Record<DescribedKind, string> = {
   content: 'Content type',
@@ -74,7 +73,7 @@ function fieldNotes(field: NonNullable<PropertyDetail['field']>): string[] {
 const shown = (value: unknown) => (typeof value === 'string' ? value : JSON.stringify(value))
 
 /** One content, element, form's, media, member or data type, in full (story 247). */
-export default class TypesShow extends BaseCommand {
+export default class TypesShow extends TypesCommand {
   static override summary =
     "one content, element, form's, media, member or data type, and what uses it"
   static override description = [
@@ -95,6 +94,11 @@ export default class TypesShow extends BaseCommand {
     }),
     'from-database': Flags.boolean({
       summary: 'what the database has applied, not what the site defines',
+      exclusive: ['workspace'],
+    }),
+    workspace: Flags.string({
+      summary: 'as this workspace has them, by its name or key; main for the site',
+      helpValue: '<name>',
     }),
   }
   static override access = 'site' as const
@@ -108,10 +112,10 @@ export default class TypesShow extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(TypesShow)
-    const config = await siteConfig()
+    const config = await this.typesIn(flags.workspace, { reading: true })
     needSchemaDir(config)
     const files = loadTypes(config).set
-    const applied = await appliedSchema(config, files.version)
+    const applied = await appliedSchema(config.main ?? config, files.version)
     const live = 'unavailable' in applied ? undefined : applied
     const unavailable = 'unavailable' in applied ? applied.unavailable : null
     if (flags['from-database'] && !live)
@@ -134,7 +138,9 @@ export default class TypesShow extends BaseCommand {
     needsType(found.kind === 'member')
     const items = live ? itemsOf(live, found.kind, found.alias) : null
     const state =
-      live && !flags['from-database'] ? appliedStateOf(files, live, found.kind, found.alias) : null
+      live && !flags['from-database'] && !config.main
+        ? appliedStateOf(files, live, found.kind, found.alias)
+        : null
     if (found.kind === 'data') this.#data(found)
     else this.#type(found)
     if (items !== null) this.say(`  items      ${items}`)

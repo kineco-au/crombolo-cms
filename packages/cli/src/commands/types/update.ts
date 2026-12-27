@@ -1,13 +1,11 @@
 import { describeType, type PresetOptions, updateDataType, updateType } from '@crombolo/schema'
 import { Args, Flags, type Interfaces } from '@oclif/core'
-import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
 import {
   DATA_TYPE_FLAG_NAMES,
   dataTypeFlags,
   presetOptions,
 } from '../../support/data-type-flags.ts'
-import { siteConfig } from '../../support/site.ts'
 import {
   commitDataTypeEdit,
   commitTypeEdit,
@@ -20,6 +18,7 @@ import {
   TYPE_KINDS,
 } from '../../support/type-edit.ts'
 import { loadTypes, parseSet } from '../../support/types.ts'
+import { TypesCommand, type TypesConfig } from '../../support/workspace-types.ts'
 
 const many = (summary: string, helpValue: string) =>
   Flags.string({ summary, helpValue, multiple: true })
@@ -58,7 +57,7 @@ const DATA_FLAGS = [
 ] as const
 
 /** A type's settings, children, compositions (story 248), or a data type's settings and blocks (249). */
-export default class TypesUpdate extends BaseCommand {
+export default class TypesUpdate extends TypesCommand {
   static override summary = "change a type's or a data type's settings"
   static override description = [
     "A type: its settings, allowed children and compositions. A data type: any setting, stored as given with --set (it takes effect when the editor uses that name), the named settings `types new data-type` takes, a block list's blocks, and a picker's allowed types and start node.",
@@ -143,7 +142,8 @@ export default class TypesUpdate extends BaseCommand {
     const { args, flags } = await this.parse(TypesUpdate)
     const given = (names: readonly string[]) =>
       names.filter((name) => (flags as Record<string, unknown>)[name] !== undefined)
-    const isData = await isDataType(args.alias, flags.kind)
+    const config = await this.typesIn(flags.workspace)
+    const isData = isDataType(config, args.alias, flags.kind)
     const wrong = isData
       ? given(TYPE_FLAGS.filter((f) => f !== 'name' && f !== 'description' && f !== 'icon'))
       : given(DATA_FLAGS)
@@ -152,11 +152,13 @@ export default class TypesUpdate extends BaseCommand {
         'usage',
         `${wrong.map((f) => `--${f}`).join(', ')} ${wrong.length === 1 ? 'is' : 'are'} for ${isData ? 'types' : 'data types'}, and "${args.alias}" is a ${isData ? 'data type' : 'type'}.`,
       )
-    return isData ? this.#dataType(args.alias, flags) : this.#type(args.alias, flags)
+    return isData
+      ? this.#dataType(config, args.alias, flags)
+      : this.#type(config, args.alias, flags)
   }
 
-  async #type(alias: string, flags: UpdateFlags) {
-    const found = await findType(alias, flags.kind)
+  async #type(config: TypesConfig, alias: string, flags: UpdateFlags) {
+    const found = findType(config, alias, flags.kind)
     const listView =
       flags['list-view'] === undefined
         ? undefined
@@ -232,8 +234,8 @@ export default class TypesUpdate extends BaseCommand {
     return commitTypeEdit(this, found, result, change, flags)
   }
 
-  async #dataType(alias: string, flags: UpdateFlags) {
-    const found = await findDataType(alias)
+  async #dataType(config: TypesConfig, alias: string, flags: UpdateFlags) {
+    const found = findDataType(config, alias)
     if (flags['block-label'] !== undefined && !flags['add-block'])
       throw new CliError('usage', '--block-label names the block --add-block adds.')
     const options: PresetOptions = presetOptions(flags, true)
@@ -284,9 +286,8 @@ export default class TypesUpdate extends BaseCommand {
 type UpdateFlags = Interfaces.InferredFlags<typeof TypesUpdate.flags>
 
 /** Whether an alias names a data type rather than a type; two kinds sharing it are refused. */
-export async function isDataType(alias: string, kind?: string): Promise<boolean> {
+export function isDataType(config: TypesConfig, alias: string, kind?: string): boolean {
   if (kind) return kind === 'data'
-  const config = await siteConfig()
   const found = describeType(loadTypes(config).set, alias)
   if (!found.ok && found.reason === 'ambiguous')
     throw new CliError('usage', `"${alias}" names more than one kind of definition.`, {

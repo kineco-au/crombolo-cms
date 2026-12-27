@@ -1,10 +1,10 @@
 import { renameTab } from '@crombolo/schema'
 import { Args } from '@oclif/core'
-import { BaseCommand } from '../../../base.ts'
 import { commitTypeEdit, editFlags, editSpec, findType } from '../../../support/type-edit.ts'
+import { TypesCommand } from '../../../support/workspace-types.ts'
 
 /** A tab renamed (story 248). */
-export default class TypesTabRename extends BaseCommand {
+export default class TypesTabRename extends TypesCommand {
   static override summary = "rename a type's tab"
   static override examples = ['<%= config.bin %> types tab rename article Content Story']
   static override args = {
@@ -19,7 +19,7 @@ export default class TypesTabRename extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(TypesTabRename)
-    const found = await findType(args.type, flags.kind)
+    const found = findType(await this.typesIn(flags.workspace), args.type, flags.kind)
     return commitTypeEdit(
       this,
       found,

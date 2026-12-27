@@ -48,14 +48,14 @@ import {
 import { heldIn } from './in-workspace.ts'
 import { type KindFlags, kindFlags, placeForFiles } from './kinds.ts'
 import type { Io } from './site.ts'
-import { siteConfig } from './site.ts'
 import { applySchema, loadTypes, needSchemaDir, refuseProblems } from './types.ts'
+import type { TypesConfig } from './workspace-types.ts'
 
 export const TYPE_KINDS = ['content', 'element', 'form', 'media', 'member'] as const
 
 /** A content, element, form's, media or member type found by its alias, with where it is kept. */
 export interface FoundType {
-  config: CromboloConfig
+  config: TypesConfig
   kind: SchemaTypeKind
   described: DescribedKind
   type: SchemaContentType
@@ -67,7 +67,7 @@ export interface FoundType {
  * and those that import it when it moves.
  */
 export function definitionFileEdits(
-  config: CromboloConfig,
+  config: TypesConfig,
   change: WrittenChange,
   moved?: ReadonlyMap<string, string>,
 ): FileEdit[] {
@@ -83,7 +83,7 @@ export function definitionFileEdits(
 /** A definition's change as files, changed in place. */
 function commitEdits(
   io: Io,
-  definition: { config: CromboloConfig; alias: string; file: string },
+  definition: { config: TypesConfig; alias: string; file: string },
   edits: FileEdit[],
   change: string[],
   flags: EditFlags & { retire?: boolean },
@@ -108,8 +108,7 @@ function commitEdits(
 }
 
 /** The type an alias names, among content, element, forms', media and member types; never a guess. */
-export async function findType(alias: string, kind?: string): Promise<FoundType> {
-  const config = await siteConfig()
+export function findType(config: TypesConfig, alias: string, kind?: string): FoundType {
   needSchemaDir(config)
   const loaded = loadTypes(config)
   refuseProblems(loaded.problems, config.schemaDir)
@@ -197,7 +196,7 @@ export interface EditOutcome {
 
 /** A definition's file as it is, and as a change would write it (null removes it). */
 export interface DefinitionChange {
-  config: CromboloConfig
+  config: TypesConfig
   alias: string
   file: string
   /** How it is written now. */
@@ -271,7 +270,7 @@ export interface FileEdit {
  */
 export async function commitFileEdits(
   io: Io,
-  { config, alias, edits }: { config: CromboloConfig; alias: string; edits: FileEdit[] },
+  { config, alias, edits }: { config: TypesConfig; alias: string; edits: FileEdit[] },
   change: string[],
   flags: EditFlags & { retire?: boolean },
 ): Promise<EditOutcome> {
@@ -373,15 +372,14 @@ export function commitTypeEdit(
 
 /** A data type the site defines, found by its alias, with where it is kept (story 249). */
 export interface FoundDataType {
-  config: CromboloConfig
+  config: TypesConfig
   dataType: SchemaDataType
   file: string
 }
 
 /** The site's own data type an alias names; a built-in one is refused, since every site shares it. */
-export async function findDataType(alias: string): Promise<FoundDataType> {
+export function findDataType(config: TypesConfig, alias: string): FoundDataType {
   needsType(false)
-  const config = await siteConfig()
   needSchemaDir(config)
   const loaded = loadTypes(config)
   refuseProblems(loaded.problems, config.schemaDir)
@@ -430,7 +428,7 @@ export function commitDataTypeEdit(
 
 /** What applying the change would do, from a copy of the definitions; refused when it cannot be applied. */
 async function checkAgainstCopy(
-  config: CromboloConfig,
+  config: TypesConfig,
   edits: readonly FileEdit[],
   retire: boolean,
 ): Promise<string[]> {
@@ -464,22 +462,28 @@ async function checkAgainstCopy(
       }
     }
     const overlay = { ...config, schemaDir: schemaCopy, componentsDir: componentsCopy }
-    const loaded = loadTypes(overlay)
-    const problems = [...loaded.problems, ...validateSchemaSet(loaded.set)]
+    // What the workspace had already changed is not this change's to answer for (story 923).
+    const already = new Set(config.main ? problemsIn(config).map(problemKey) : [])
+    const problems = problemsIn(overlay).filter((p) => !already.has(problemKey(p)))
     if (problems.length > 0)
       throw new CliError('refused', 'Nothing was changed: the site would not accept it.', {
         details: problemsOf(problems, overlay.schemaDir),
       })
-    const { db } = await bootstrapDatabase(config)
+    const { db } = await bootstrapDatabase(config.main ?? config)
     try {
-      const report = await checkSchemaDirectory(db, overlay, {
-        nodeId: config.nodeId,
-        revision: config.schemaRevision,
-      })
+      const reportOf = (of: CromboloConfig) =>
+        checkSchemaDirectory(db, of, {
+          nodeId: config.nodeId,
+          revision: config.schemaRevision,
+        })
+      const report = await reportOf(overlay)
+      const before = config.main ? await reportOf(config) : undefined
+      const said = new Set(before?.findings.map(findingKey))
       const outstanding = report.outstanding.filter(
-        (f) => !(retire && f.code === 'type-removed-with-content'),
+        (f) => !(retire && f.code === 'type-removed-with-content') && !said.has(findingKey(f)),
       )
-      if (outstanding.length > 0 || report.classification === 'breaking')
+      const breaking = report.classification === 'breaking' && before?.classification !== 'breaking'
+      if (outstanding.length > 0 || breaking)
         throw new CliError('refused', "Nothing was changed: it would change the site's content.", {
           hint: outstanding.some((f) => f.code === 'type-removed-with-content')
             ? '--retire retires the type and keeps its items.'
@@ -487,7 +491,7 @@ async function checkAgainstCopy(
           details: outstanding.map((f) => f.message),
         })
       return report.findings
-        .filter((f) => f.kind === 'auto' || f.kind === 'person')
+        .filter((f) => (f.kind === 'auto' || f.kind === 'person') && !said.has(findingKey(f)))
         .map((f) => f.message)
     } finally {
       await db.close()
@@ -496,6 +500,13 @@ async function checkAgainstCopy(
     rmSync(copy, { recursive: true, force: true })
   }
 }
+
+const problemsIn = (config: CromboloConfig) => {
+  const loaded = loadTypes(config)
+  return [...loaded.problems, ...validateSchemaSet(loaded.set)]
+}
+const problemKey = (p: { path: string; message: string }) => `${p.path}\n${p.message}`
+const findingKey = (f: { code: string; message: string }) => `${f.code}\n${f.message}`
 
 const withoutRaised = ({ raised: _, ...outcome }: HostedOutcome & { raised: boolean }) => outcome
 

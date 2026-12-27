@@ -24,6 +24,7 @@ import {
   allProperties,
   type SchemaContentType,
   type SchemaProblem,
+  type SchemaProperty,
   type SchemaSet,
   TYPE_KIND_FILES,
 } from './model.ts'
@@ -46,6 +47,10 @@ export const CONTENT_HELPERS: ReadonlySet<string> = new Set([
   'dictionary',
   'html',
 ])
+
+/** A field of a composition that varies by language, which a type that doesn't cannot take on. */
+export const varyingField = (type: SchemaContentType | undefined): SchemaProperty | undefined =>
+  type && declaredProperties(type).find((p) => p.variesByCulture)
 
 export function validateSchemaSet(set: SchemaSet, options: ValidateOptions = {}): SchemaProblem[] {
   const problems: SchemaProblem[] = []
@@ -201,16 +206,12 @@ export function validateSchemaSet(set: SchemaSet, options: ValidateOptions = {})
         if (!known(c)) add(file, `${header}.compositions`, `unknown type "${c}"`)
         // Values are stored by the property's own variance, so a culture-varying
         // field on a type that does not vary would split one page's value by language.
-        const composed = byAlias.get(c)
-        if (
-          composed &&
-          !t.variesByCulture &&
-          declaredProperties(composed).some((p) => p.variesByCulture)
-        )
+        const varying = t.variesByCulture ? undefined : varyingField(byAlias.get(c))
+        if (varying)
           add(
             file,
             `${header}.compositions`,
-            `"${c}" has fields that vary by culture, so this type must vary by culture too`,
+            `"${c}" has a field that varies by language, "${varying.name}", so this type must vary by language too`,
           )
       }
       for (const message of compositionClashes(set, t, header))

@@ -1,10 +1,10 @@
 import { moveTab } from '@crombolo/schema'
 import { Args, Flags } from '@oclif/core'
-import { BaseCommand } from '../../../base.ts'
 import { commitTypeEdit, editFlags, editSpec, findType } from '../../../support/type-edit.ts'
+import { TypesCommand } from '../../../support/workspace-types.ts'
 
 /** A tab moved before or after another (story 248). */
-export default class TypesTabMove extends BaseCommand {
+export default class TypesTabMove extends TypesCommand {
   static override summary = 'move a tab before or after another'
   static override examples = ['<%= config.bin %> types tab move article SEO --before Content']
   static override args = {
@@ -26,7 +26,7 @@ export default class TypesTabMove extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(TypesTabMove)
-    const found = await findType(args.type, flags.kind)
+    const found = findType(await this.typesIn(flags.workspace), args.type, flags.kind)
     const where = flags.before ? `before "${flags.before}"` : `after "${flags.after}"`
     return commitTypeEdit(
       this,

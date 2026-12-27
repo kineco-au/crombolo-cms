@@ -1,6 +1,5 @@
 import { usesOf } from '@crombolo/schema'
 import { Args, Flags } from '@oclif/core'
-import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
 import {
   commitDataTypeEdit,
@@ -13,10 +12,11 @@ import {
   TYPE_KINDS,
 } from '../../support/type-edit.ts'
 import { loadTypes } from '../../support/types.ts'
+import { TypesCommand } from '../../support/workspace-types.ts'
 import { isDataType } from './update.ts'
 
 /** A type or data type taken out of the site (stories 248, 249); refused while something uses it. */
-export default class TypesRemove extends BaseCommand {
+export default class TypesRemove extends TypesCommand {
   static override summary = 'remove a type or data type the site no longer needs'
   static override description = [
     'A type is refused while items of it exist, saying how many: --retire retires it anyway, nothing is deleted, its items keep their values, and the type can come back.',
@@ -46,10 +46,11 @@ export default class TypesRemove extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(TypesRemove)
-    if (await isDataType(args.alias, flags.kind)) {
+    const config = await this.typesIn(flags.workspace)
+    if (isDataType(config, args.alias, flags.kind)) {
       if (flags.retire)
         throw new CliError('usage', '--retire is for types; a data type has no items of its own.')
-      const found = await findDataType(args.alias)
+      const found = findDataType(config, args.alias)
       const using = usesOf(loadTypes(found.config).set, found.dataType.alias).filter(
         (u) => u.property,
       )
@@ -66,7 +67,7 @@ export default class TypesRemove extends BaseCommand {
         flags,
       )
     }
-    const found = await findType(args.alias, flags.kind)
+    const found = findType(config, args.alias, flags.kind)
     const noun = KIND_NOUNS[found.described]
     return commitTypeEdit(
       this,

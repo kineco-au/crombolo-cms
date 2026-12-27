@@ -1,12 +1,12 @@
 import { allProperties, renameProperty } from '@crombolo/schema'
 import { Args } from '@oclif/core'
-import { BaseCommand } from '../../../base.ts'
 import { CliError } from '../../../errors.ts'
 import { commitRename, renameFlags, renameSpec } from '../../../support/rename.ts'
 import { editFlags, findType } from '../../../support/type-edit.ts'
+import { TypesCommand } from '../../../support/workspace-types.ts'
 
 /** A property's alias changed, its values kept (story 250). */
-export default class TypesPropertyRename extends BaseCommand {
+export default class TypesPropertyRename extends TypesCommand {
   static override summary = "rename a property's alias, keeping its values"
   static override description = [
     'The property keeps its values: only the alias it is known by changes.',
@@ -28,7 +28,7 @@ export default class TypesPropertyRename extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(TypesPropertyRename)
-    const found = await findType(args.type, flags.kind)
+    const found = findType(await this.typesIn(flags.workspace), args.type, flags.kind)
     const property = allProperties(found.type).find(
       (p) => p.alias.toLowerCase() === args.property.toLowerCase(),
     )

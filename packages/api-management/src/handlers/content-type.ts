@@ -756,6 +756,12 @@ export function registerContentTypeHandlers(
         }),
       )
     ctx.notifications.push({ message: `${title} imported`, category: title, type: 'Success' })
+    for (const alias of result.leftOut ?? [])
+      ctx.notifications.push({
+        message: `Not allowed beneath it: "${alias}", which is not on this site.`,
+        category: title,
+        type: 'Warning',
+      })
     return result
   }
 
@@ -846,6 +852,10 @@ export function registerContentTypeHandlers(
       currentCompositeKeys: Array.isArray(body.currentCompositeIds)
         ? (body.currentCompositeIds as unknown[]).map(String)
         : [],
+      ...(typeof body.variesByCulture === 'boolean'
+        ? { variesByCulture: body.variesByCulture }
+        : {}),
+      ...(typeof body.isForm === 'boolean' ? { isForm: body.isForm } : {}),
     })
     return Response.json(
       available.map((a) => ({

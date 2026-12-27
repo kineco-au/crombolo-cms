@@ -2091,20 +2091,41 @@ export function createWorkspaceSchema(
     },
 
     /**
+     * Story 923: each definition and component the workspace changed, by key, as an edit starts
+     * from it: with Main's changes taken, or Main's own text where the two contradict each other.
+     */
+    async changedOverMain(workspaceId: number): Promise<Map<string, string | null>> {
+      const out = new Map<string, string | null>()
+      const shared = lazyTree(() => sharedDefinitions())
+      const files = await sharedFiles()
+      try {
+        for (const c of await new WorkspaceFileRepository(db).changes(workspaceId)) {
+          if (!c.path.startsWith(WORKSPACE_SCHEMA_PREFIX) && !c.path.startsWith('components/'))
+            continue
+          const main = sharedText(c.path, files)
+          const tree = definedKindOfKey(c.path) ? await shared.get() : undefined
+          const mine = mergeOf(c.path, c.base, c.now, main, 'update', tree)
+          out.set(c.path, mine ? mine.text : main)
+        }
+        return out
+      } finally {
+        shared.close()
+      }
+    },
+
+    /**
      * Story 876: files changed from Main's text (`main`) to `next`, written as the workspace's
      * own edits. One it has not changed starts from Main as it is now; one it has takes Main's
      * changes first, then this one over its own. Nothing is written where any of them is refused.
+     * `from` is the text `next` was made from, where that is the workspace's own (story 923).
      */
-    async edit(
-      workspace: WorkspaceScope,
-      files: ReadonlyArray<{ key: string; main: string | null; next: string | null }>,
-    ): Promise<void> {
+    async edit(workspace: WorkspaceScope, files: ReadonlyArray<WorkspaceEdit>): Promise<void> {
       const shared = lazyTree(() => sharedDefinitions())
       try {
         await rebuilt(workspace, async (tx) => {
           const store = new WorkspaceFileRepository(tx)
           const own = new Map((await store.changes(workspace.id)).map((c) => [c.path, c]))
-          for (const { key, main, next } of files) {
+          for (const { key, main, next, from = main } of files) {
             const cls = fileClass(key, main, next)
             const held = own.get(key)
             if (held && main === null && next === null) {
@@ -2116,13 +2137,13 @@ export function createWorkspaceSchema(
               await store.write(workspace.id, key, next, cls)
               continue
             }
-            if (main === null && held.now !== null && held.now !== next)
+            if (from === null && held.now !== null && held.now !== next)
               throw new EditRefused('made', key)
             const kind = definedKindOfKey(key)
             const tree = kind ? await shared.get() : undefined
             const mine = mergeOf(key, held.base, held.now, main, 'update', tree)
             if (!mine) throw new EditRefused('clash', key)
-            const text = editedOver(key, main, mine.text, next, tree)
+            const text = from === mine.text ? next : editedOver(key, from, mine.text, next, tree)
             if (text === undefined) throw new EditRefused('clash', key)
             await store.rebase(workspace.id, key, main, mine.text)
             const was = (held.class ?? 'none') as ChangeClass
@@ -2179,6 +2200,14 @@ export function createWorkspaceSchema(
 }
 
 export type WorkspaceSchema = ReturnType<typeof createWorkspaceSchema>
+
+/** A file's change made in a workspace: Main's text now, the text it was made from, and what it becomes. */
+export interface WorkspaceEdit {
+  key: string
+  main: string | null
+  next: string | null
+  from?: string | null
+}
 
 /** Story 876: an edit a workspace does not take: it made that file, or Main changed the same in it. */
 export class EditRefused extends Error {

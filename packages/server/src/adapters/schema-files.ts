@@ -10,6 +10,7 @@ import { dirname, join, relative, sep } from 'node:path'
 import type { NewTypePlace, PortFailure } from '@crombolo/api-management/domain'
 import type { ContentTypeAggregate, DataTypeModel } from '@crombolo/core'
 import {
+  type ContentTypeKind,
   currentSchemaState,
   type Db,
   updateSchemaStateHash,
@@ -40,6 +41,7 @@ import {
   setupPlacesOf,
   siteFiles,
   validateSchemaSet,
+  varyingField,
   writeSetup,
 } from '@crombolo/schema'
 import { type CromboloConfig, contentFilesLocked } from '../config.ts'
@@ -160,16 +162,45 @@ export async function contentTypeKinds(
   files: SchemaFiles,
   workspace?: WorkspaceScope,
 ): Promise<Map<string, DefinedKind>> {
+  return kindsIn(await loadedHere(db, files, workspace))
+}
+
+function kindsIn(loaded: LoadedSchema | undefined): Map<string, DefinedKind> {
   const kinds = builtInDefinitions()
-  const add = ({ set, files: at, definitions }: LoadedSchema) => {
-    for (const { alias } of set.contentTypes) {
-      const kind = definitions.get(at.get(alias) ?? '')?.kind
-      if (kind) kinds.set(alias, kind)
-    }
+  for (const { alias } of loaded?.set.contentTypes ?? []) {
+    const kind = loaded?.definitions.get(loaded.files.get(alias) ?? '')?.kind
+    if (kind) kinds.set(alias, kind)
   }
-  if (workspace) await workspaceTree(db, files, workspace, ({ loaded }) => add(loaded))
-  else if (existsSync(files.schemaDir)) add(loadSite(files))
   return kinds
+}
+
+/** The definitions of the site, or of a workspace; undefined where the site keeps none. */
+async function loadedHere(
+  db: Db,
+  files: SchemaFiles,
+  workspace?: WorkspaceScope,
+): Promise<LoadedSchema | undefined> {
+  if (workspace) return workspaceTree(db, files, workspace, ({ loaded }) => loaded)
+  return existsSync(files.schemaDir) ? loadSite(files) : undefined
+}
+
+/** Story 923: which compositions a save would refuse for a type that is, or isn't, these. */
+export async function refusedCompositions(
+  db: Db,
+  files: SchemaFiles | undefined,
+  workspace: WorkspaceScope | undefined,
+  kind: ContentTypeKind,
+  type: { isForm: boolean; varies: boolean },
+): Promise<(alias: string) => boolean> {
+  if (!files || (type.varies && !type.isForm)) return () => false
+  const loaded = await loadedHere(db, files, workspace)
+  const kinds = kindsIn(loaded)
+  const lists = { document: 'contentTypes', media: 'mediaTypes', member: 'memberTypes' } as const
+  const types = loaded?.set[lists[kind]] ?? []
+  const varying = new Set(types.filter((one) => varyingField(one)).map(({ alias }) => alias))
+  return (alias) =>
+    (!type.varies && varying.has(alias)) ||
+    (type.isForm && kinds.has(alias) && !mayName('form', 'composition', kinds.get(alias)))
 }
 
 /** Story 904: a form's type of a page or a block type, which its definition may not say. */

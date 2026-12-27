@@ -41,7 +41,7 @@ import {
   WorkspaceRepository,
   type WorkspaceScope,
 } from '@crombolo/data'
-import { aliasFromName, mayName } from '@crombolo/schema'
+import { aliasFromName } from '@crombolo/schema'
 import { readContentTypeUdt, writeContentTypeUdt } from '../content-type-udt.ts'
 import { folderPath } from '../definition-folders.ts'
 import { filesInTheWay } from '../scheduled-in-main.ts'
@@ -49,10 +49,10 @@ import { classifyTypeChange } from '../schema-classify.ts'
 import { contentTypeJsonSchema, schemaForStorage, valueTypeName } from '../value-schemas.ts'
 import { recordEdit } from './change-recording.ts'
 import {
-  contentTypeKinds,
   createSchemaFileWriter,
   createWorkspaceSchemaFileWriter,
   definitionsSaved,
+  refusedCompositions,
   type SchemaFiles,
   schemaProblems,
   workspaceSchemaProblems,
@@ -560,18 +560,15 @@ export function createContentTypePort(
       allowedParents: (key) => repo.allowedParents(key),
 
       async availableCompositions(request) {
-        const self = kind === 'document' && request.key ? await repo.byKey(request.key) : undefined
-        const kinds =
-          self?.formType && schemaFiles
-            ? await contentTypeKinds(db, schemaFiles, workspace)
-            : undefined
+        const self = request.key ? await repo.byKey(request.key) : undefined
+        const refused = await refusedCompositions(db, schemaFiles, workspace, kind, {
+          isForm: request.isForm ?? Boolean(self?.formType),
+          varies: request.variesByCulture ?? self?.variesByCulture ?? true,
+        })
         // Story 904: what it is already composed of stays listed, to be taken off.
         const chosen = new Set(request.currentCompositeKeys.map(normaliseUuid))
         const available = (await repo.availableCompositions(request)).filter(
-          ({ type }) =>
-            !kinds?.has(type.alias) ||
-            chosen.has(type.key) ||
-            mayName('form', 'composition', kinds.get(type.alias)),
+          ({ type }) => chosen.has(type.key) || !refused(type.alias),
         )
         const out: Array<{
           type: ContentTypeAggregate
@@ -723,15 +720,25 @@ export function createContentTypePort(
         const key = existing?.key ?? crypto.randomUUID()
         const keyFor = async (alias: string) => (await repo.byAlias(alias))?.key
         const compositions = []
+        const missing: string[] = []
         for (const alias of parsed.compositionAliases) {
           const found = await keyFor(alias)
           if (found)
             compositions.push({ contentTypeKey: found, compositionType: 'Composition' as const })
+          else missing.push(`"${alias}"`)
         }
+        if (missing.length > 0)
+          return {
+            status: 'invalid',
+            reason: `It is composed of ${missing.join(' and ')}, which ${missing.length > 1 ? 'are' : 'is'} not on this site.`,
+          }
         const allowed = []
+        // Left out, as Umbraco leaves one: two types may each allow the other beneath them.
+        const leftOut: string[] = []
         for (const [index, alias] of parsed.allowedAliases.entries()) {
           const found = alias === parsed.alias ? key : await keyFor(alias)
           if (found) allowed.push({ contentTypeKey: found, sortOrder: index })
+          else leftOut.push(alias)
         }
         const aggregate: ContentTypeAggregate = {
           ...(existing ?? {
@@ -768,7 +775,7 @@ export function createContentTypePort(
             reason: saved.reason,
             ...(saved.status ? { code: saved.status } : {}),
           }
-        return { status: 'ok', key: saved.key }
+        return { status: 'ok', key: saved.key, leftOut }
       },
 
       async jsonSchema(key) {

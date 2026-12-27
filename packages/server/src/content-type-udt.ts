@@ -68,10 +68,15 @@ export function writeContentTypeUdt(
     info += '    <AllowedTemplates>\n    </AllowedTemplates>\n'
     info += tag('DefaultTemplate', '', '    ')
   }
-
   const compositions = aggregate.compositions
     .map((composition) => context.aliasOf(composition.contentTypeKey))
     .filter((alias): alias is string => !!alias)
+    .map((alias) => tag('Composition', alias, '    '))
+    .join('')
+  // Umbraco reads them inside Info; releases before 0.116.0 read them beside it.
+  const composed = `  <Compositions>\n${compositions}  </Compositions>\n`
+  info += composed
+
   const structure = aggregate.allowedContentTypes
     .map((allowed) => context.aliasOf(allowed.contentTypeKey))
     .filter((alias): alias is string => !!alias)
@@ -118,9 +123,7 @@ export function writeContentTypeUdt(
 <${root}>
   <Info>
 ${info}  </Info>
-  <Compositions>
-${compositions.map((a) => tag('Composition', a, '    ')).join('')}  </Compositions>
-  <Structure>
+${composed}  <Structure>
 ${structure.map((a) => tag(root, a, '    ')).join('')}  </Structure>
   <GenericProperties>
 ${properties}  </GenericProperties>
@@ -208,9 +211,15 @@ export function readContentTypeUdt(source: string): UdtContentType | undefined {
     isElement: isTrue(childText(info, 'IsElement')),
     allowedInLibrary: isTrue(childText(info, 'AllowedInLibrary')),
     ...variation(info),
-    compositionAliases: childrenNamed(child(root, 'Compositions'), 'Composition')
-      .map((c) => c.text.trim())
-      .filter(Boolean),
+    compositionAliases: [
+      ...new Set(
+        [
+          // The type it inherits from; a media or member type's only composition.
+          child(info, 'Master'),
+          ...[info, root].flatMap((at) => childrenNamed(child(at, 'Compositions'), 'Composition')),
+        ].flatMap((c) => c?.text.trim() || []),
+      ),
+    ],
     allowedAliases: childrenNamed(child(root, 'Structure'), ROOT[kind])
       .map((c) => c.text.trim())
       .filter(Boolean),

@@ -1,10 +1,10 @@
 import { moveProperty } from '@crombolo/schema'
 import { Args, Flags } from '@oclif/core'
-import { BaseCommand } from '../../../base.ts'
 import { commitTypeEdit, editFlags, editSpec, findType } from '../../../support/type-edit.ts'
+import { TypesCommand } from '../../../support/workspace-types.ts'
 
 /** A property moved to another tab, or beside another property (story 248). */
-export default class TypesPropertyMove extends BaseCommand {
+export default class TypesPropertyMove extends TypesCommand {
   static override summary = 'move a property to another tab, or before or after another property'
   static override examples = [
     '<%= config.bin %> types property move article summary --tab Content --before body',
@@ -29,7 +29,7 @@ export default class TypesPropertyMove extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(TypesPropertyMove)
-    const found = await findType(args.type, flags.kind)
+    const found = findType(await this.typesIn(flags.workspace), args.type, flags.kind)
     const result = moveProperty(found.type, args.property, {
       tab: flags.tab,
       before: flags.before,

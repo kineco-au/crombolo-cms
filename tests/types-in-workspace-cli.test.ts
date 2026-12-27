@@ -52,7 +52,7 @@ describe(`types only a workspace has, from the command line (${dialectUnderTest}
 
   test('it is shown and listed there, and nowhere else', () => {
     const shown = JSON.parse(ok('types', 'show', 'teaser', '--workspace', 'Cards', '-o', 'json'))
-    expect(shown).toMatchObject({ alias: 'teaser', kind: 'element' })
+    expect(shown).toMatchObject({ alias: 'teaser', kind: 'element', applied: null })
     const listed = (...more: string[]) =>
       (
         JSON.parse(ok('types', 'list', ...more, '-o', 'json')) as {
@@ -150,6 +150,23 @@ describe(`types only a workspace has, from the command line (${dialectUnderTest}
     ok('workspace', 'publish', 'Renamed', '--yes')
     expect([inMain(file('saying')), inMain(template('saying'))]).toEqual([true, true])
     expect(ok('types', 'show', 'saying')).toContain('Element type')
+  }, 180_000)
+
+  test('a type of Main’s renamed there goes by its new name there alone', async () => {
+    ok('types', 'new', 'content-type', 'story', '--at-root')
+    ok('workspace', 'open', 'Moved')
+    const at = ['--workspace', 'Moved']
+    ok('types', 'rename', 'story', 'article', ...at)
+    expect(run('types', 'show', 'story', ...at).code).toBe(ERROR_KINDS.not_found.exitCode)
+    ok('types', 'update', 'article', '--name', 'News story', ...at)
+    ok('types', 'update', 'contentPage', '--allow-child', 'article', ...at)
+    // Main's own change since is kept, and the workspace's name for it.
+    ok('types', 'property', 'add', 'contentPage', 'since', '--type', 'textstring')
+    ok('types', 'property', 'add', 'contentPage', 'later', '--type', 'textstring', ...at)
+    const files = await own('Moved')
+    expect(files.get(file('article'))).toContain('News story')
+    for (const kept of ['article', 'since', 'later']) expect(files.get(PAGE)).toContain(kept)
+    expect([inMain(file('story')), inMain(file('article'))]).toEqual([true, false])
   }, 180_000)
 
   test('trying a change changes nothing', async () => {

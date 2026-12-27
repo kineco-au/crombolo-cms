@@ -400,6 +400,16 @@ export const fieldNotes = (property) =>
 export const isFormType = (type, pathname = '') =>
   Boolean(type?.cleanup?.form) || kindOfNewTypeHref(pathname) === 'formTypes'
 
+/** What an open type asks the compositions it is offered with: Umbraco's, and what it is as edited (story 923). */
+export const compositionsAsked = (args, type, pathname = '') => ({
+  id: args.unique,
+  isElement: args.isElement,
+  currentCompositeIds: args.currentCompositeUniques,
+  currentPropertyAliases: args.currentPropertyAliases,
+  variesByCulture: Boolean(type.variesByCulture),
+  isForm: isFormType(type, pathname),
+})
+
 /** What a new type is given as it is first saved, for the server to make it a form's. */
 export const asFormType = (type) => ({
   cleanup: { ...type.cleanup, form: { ...type.cleanup?.form } },

@@ -2,7 +2,11 @@
 import { currentSchemaState, type Db, type Workspace } from '@crombolo/data'
 import type { CromboloConfig } from './config.ts'
 import type { SiteFileSource } from './site-files.ts'
-import { createWorkspaceSchema, type WorkspaceSchema } from './workspace-schema.ts'
+import {
+  createWorkspaceSchema,
+  type WorkspaceEdit,
+  type WorkspaceSchema,
+} from './workspace-schema.ts'
 
 export const siteFileSourceFor = (db: Db, config: CromboloConfig): Promise<SiteFileSource> =>
   siteFileSchemaFor(db, config)
@@ -23,8 +27,17 @@ export async function editInWorkspace(
   db: Db,
   config: CromboloConfig,
   workspace: Workspace,
-  files: ReadonlyArray<{ key: string; main: string | null; next: string | null }>,
+  files: ReadonlyArray<WorkspaceEdit>,
 ): Promise<void> {
   const schema = await siteFileSchemaFor(db, config)
   await schema.edit({ id: workspace.id, key: workspace.key }, files)
+}
+
+/** Story 923: what a workspace changed of the definitions and components, as `editInWorkspace` starts from it. */
+export async function workspaceChangedOverMain(
+  db: Db,
+  config: CromboloConfig,
+  workspace: { id: number },
+): Promise<Map<string, string | null>> {
+  return (await siteFileSchemaFor(db, config)).changedOverMain(workspace.id)
 }

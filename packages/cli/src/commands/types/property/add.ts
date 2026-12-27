@@ -1,7 +1,6 @@
 import type { FormFieldSettings } from '@crombolo/core'
 import { addProperty, EXTENSION_FIELD_TYPE } from '@crombolo/schema'
 import { Args, Flags } from '@oclif/core'
-import { BaseCommand } from '../../../base.ts'
 import {
   extensionFieldOf,
   fieldChangesOf,
@@ -16,9 +15,10 @@ import {
   KIND_NOUNS,
 } from '../../../support/type-edit.ts'
 import { loadTypes } from '../../../support/types.ts'
+import { TypesCommand } from '../../../support/workspace-types.ts'
 
 /** A property added to a type, in a tab (story 248; `types add-property` before it). */
-export default class TypesPropertyAdd extends BaseCommand {
+export default class TypesPropertyAdd extends TypesCommand {
   static override summary = 'add a property to a type'
   static override description =
     'It goes at the end of the tab named, or of the first tab; a tab that does not exist yet is added. Checked against the site first, then applied, unless --no-apply.'
@@ -55,7 +55,7 @@ export default class TypesPropertyAdd extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(TypesPropertyAdd)
-    const found = await findType(args.type, flags.kind)
+    const found = findType(await this.typesIn(flags.workspace), args.type, flags.kind)
     const { set } = loadTypes(found.config)
     const extension = await extensionFieldOf(found.config, flags.type, flags.set)
     const type = extension ? EXTENSION_FIELD_TYPE : flags.type

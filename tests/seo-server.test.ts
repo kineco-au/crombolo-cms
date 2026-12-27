@@ -200,7 +200,7 @@ export const shared = composition({
     )
     const messages = validateSchemaSet(loadSchemaDirectory(schemaDir).set).map((p) => p.message)
     expect(messages).toContainEqual(
-      expect.stringContaining('"shared" has fields that vary by culture'),
+      expect.stringContaining('"shared" has a field that varies by language, "Tagline"'),
     )
   })
 

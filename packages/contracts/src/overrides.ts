@@ -36,6 +36,31 @@ export const CONTRACT_OVERRIDES: readonly ContractOverride[] = [
       }
     },
   },
+  {
+    schema: 'DocumentTypeCompositionRequestModel',
+    story: '923',
+    reason:
+      "A type being edited may vary by language, or be a form's, before it is saved, and a save refuses some compositions for each.",
+    apply(schema) {
+      schema.properties = {
+        ...(schema.properties as Record<string, unknown>),
+        variesByCulture: { type: ['null', 'boolean'] },
+        isForm: { type: ['null', 'boolean'] },
+      }
+    },
+  },
+  {
+    schema: 'MediaTypeCompositionRequestModel',
+    story: '923',
+    reason:
+      'A media type being edited may vary by language before it is saved, and a save refuses some compositions for one that does not.',
+    apply(schema) {
+      schema.properties = {
+        ...(schema.properties as Record<string, unknown>),
+        variesByCulture: { type: ['null', 'boolean'] },
+      }
+    },
+  },
 ]
 
 /** Operations crombolo adds to Umbraco's contract, each at a path the contract does not have. */

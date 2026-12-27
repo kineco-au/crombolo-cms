@@ -17,7 +17,6 @@ import {
   viewScaffold,
 } from '@crombolo/schema'
 import { Args, Flags } from '@oclif/core'
-import { BaseCommand } from '../../base.ts'
 import { needsType } from '../../support/acting.ts'
 import { dataTypeFlags, presetOptions } from '../../support/data-type-flags.ts'
 import { describeDefinition, describeSync, here } from '../../support/describe.ts'
@@ -31,7 +30,6 @@ import {
 import { heldIn } from '../../support/in-workspace.ts'
 import { type KindFlags, kindFlags, placeForFiles } from '../../support/kinds.ts'
 import type { Io } from '../../support/site.ts'
-import { siteConfig } from '../../support/site.ts'
 import {
   applySchema,
   loadTypes,
@@ -39,6 +37,7 @@ import {
   parseSet,
   refuseOwnProblems,
 } from '../../support/types.ts'
+import { inMain, TypesCommand, type TypesConfig } from '../../support/workspace-types.ts'
 
 const TYPE_KINDS: Record<string, SchemaTypeKind> = {
   'content-type': 'document',
@@ -84,7 +83,7 @@ const many = (summary: string, helpValue: string) =>
   Flags.string({ summary, helpValue, multiple: true })
 
 /** A type or data type file, the view a content type points at, then applied. */
-export default class TypesNew extends BaseCommand {
+export default class TypesNew extends TypesCommand {
   static override summary =
     'write a type or data type file, and the view it points at, then apply it'
   static override examples = [
@@ -168,7 +167,7 @@ export default class TypesNew extends BaseCommand {
     this.argv = withKindFirst(this.argv)
     const { args, flags } = await this.parse(TypesNew)
     needsType(TYPE_KINDS[args.kind] === 'member')
-    const config = await siteConfig()
+    const config = await this.typesIn(flags.workspace)
     needSchemaDir(config)
     const loaded = loadTypes(config)
     if (args.kind === 'data-type') return this.newDataType(args.alias, flags, config, loaded)
@@ -260,7 +259,8 @@ export default class TypesNew extends BaseCommand {
       ],
       flags,
     )
-    if ('workspace' in place) return heldNew(this, place.workspace, [file, view])
+    if ('workspace' in place)
+      return heldNew(this, place.workspace, [file, ...(view ? [view] : [])], config)
     const hosted = await toHosted(this, config, file, text, flags)
     await mkdir(join(file, '..'), { recursive: true })
     await writeFile(file, text)
@@ -306,7 +306,7 @@ export default class TypesNew extends BaseCommand {
   private async newDataType(
     alias: string,
     flags: Awaited<ReturnType<TypesNew['parse']>>['flags'],
-    config: Awaited<ReturnType<typeof siteConfig>>,
+    config: TypesConfig,
     loaded: LoadedSchema,
   ) {
     const { set } = loaded
@@ -342,7 +342,7 @@ export default class TypesNew extends BaseCommand {
       model: built.dataType,
     })
     const place = await placeForFiles(config, [{ file, next: text }], flags as KindFlags)
-    if ('workspace' in place) return heldNew(this, place.workspace, [file])
+    if ('workspace' in place) return heldNew(this, place.workspace, [file], config)
     const hosted = await toHosted(this, config, file, text, flags as ToFlags)
     await mkdir(join(file, '..'), { recursive: true })
     await writeFile(file, text)
@@ -364,8 +364,13 @@ export default class TypesNew extends BaseCommand {
 }
 
 /** Story 684: a new type written into a workspace, as `types new --workspace` answers it. */
-function heldNew(io: Io, workspace: { name: string }, files: ReadonlyArray<string | undefined>) {
-  const created = files.filter((file): file is string => file !== undefined).map(here)
+function heldNew(
+  io: Io,
+  workspace: { name: string },
+  files: readonly string[],
+  config: TypesConfig,
+) {
+  const created = files.map((file) => here(inMain(config, file)))
   for (const file of created) io.say(`  added    ${file}`)
   io.say(heldIn(workspace))
   return { created, schema: `in the workspace "${workspace.name}"`, hosted: null }
@@ -374,7 +379,7 @@ function heldNew(io: Io, workspace: { name: string }, files: ReadonlyArray<strin
 /** With --to, the new definition checked on that site before its file is written. */
 function toHosted(
   io: Io,
-  config: Awaited<ReturnType<typeof siteConfig>>,
+  config: TypesConfig,
   file: string,
   text: string,
   flags: ToFlags,
@@ -390,7 +395,7 @@ function toHosted(
 /** Applies it here, then on the --to site, taking that site's version when it is later. */
 async function applyBoth(
   io: Io,
-  config: Awaited<ReturnType<typeof siteConfig>>,
+  config: TypesConfig,
   hosted: HostedChange | undefined,
 ): Promise<{ schema: string; hosted: HostedOutcome | null }> {
   let schema = describeSync(await applySchema(io, config))

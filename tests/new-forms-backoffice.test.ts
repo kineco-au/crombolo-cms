@@ -7,6 +7,7 @@ import { INPUT_SETTINGS } from '@crombolo/core'
 import {
   asFormType,
   autocompleteFor,
+  compositionsAsked,
   draftOf,
   fieldNotes,
   INPUT_NAMES,
@@ -328,4 +329,26 @@ test('the list of forms reads its own address, and no page’s it is kept behind
   expect(at(list, '')).toEqual({})
   // The Inbox's `form` is a form's key, and its `file` none of a form's.
   expect(at('/crombolo/section/inbox/view/items', '?kind=entry&form=x&file=y')).toBeUndefined()
+})
+
+test('compositions are asked for as the open type is edited, saved or not (story 923)', () => {
+  const args = {
+    unique: null,
+    isElement: false,
+    currentCompositeUniques: ['one'],
+    currentPropertyAliases: ['title'],
+  }
+  const type = { variesByCulture: true, cleanup: {} }
+  expect(compositionsAsked(args, type, `/umbraco/${newTypeHref('form')}`)).toEqual({
+    id: null,
+    isElement: false,
+    currentCompositeIds: ['one'],
+    currentPropertyAliases: ['title'],
+    variesByCulture: true,
+    isForm: true,
+  })
+  expect(compositionsAsked(args, {}, `/umbraco/${newTypeHref('page')}`)).toMatchObject({
+    variesByCulture: false,
+    isForm: false,
+  })
 })

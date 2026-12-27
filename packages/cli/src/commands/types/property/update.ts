@@ -6,7 +6,6 @@ import {
   updateProperty,
 } from '@crombolo/schema'
 import { Args, Flags } from '@oclif/core'
-import { BaseCommand } from '../../../base.ts'
 import {
   extensionFieldOf,
   fieldChangesOf,
@@ -15,11 +14,12 @@ import {
 } from '../../../support/field-flags.ts'
 import { commitTypeEdit, editFlags, editSpec, findType } from '../../../support/type-edit.ts'
 import { loadTypes } from '../../../support/types.ts'
+import { TypesCommand } from '../../../support/workspace-types.ts'
 
 const yesNo = (summary: string) => Flags.boolean({ summary, allowNo: true })
 
 /** A property's name, description, validation, variance or data type (story 248). */
-export default class TypesPropertyUpdate extends BaseCommand {
+export default class TypesPropertyUpdate extends TypesCommand {
   static override summary =
     "change a property's name, description, validation, variance or data type, or a form's field's settings"
   static override description = [
@@ -77,7 +77,7 @@ export default class TypesPropertyUpdate extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(TypesPropertyUpdate)
-    const found = await findType(args.type, flags.kind)
+    const found = findType(await this.typesIn(flags.workspace), args.type, flags.kind)
     const blank = (value: string | undefined) => (value === undefined ? undefined : value || null)
     const { set } = loadTypes(found.config)
     const property = allProperties(found.type).find((p) => p.alias === args.property)

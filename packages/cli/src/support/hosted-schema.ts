@@ -26,6 +26,7 @@ import { here } from './describe.ts'
 import { confirm } from './prompt.ts'
 import { connectSite, needEnvironment } from './remote.ts'
 import type { Io } from './site.ts'
+import { inMain, type TypesConfig } from './workspace-types.ts'
 
 export interface HostedSchema {
   /** The profile that names it. */
@@ -162,7 +163,7 @@ export interface HostedOutcome {
  * only with a deploy.
  */
 export function schemaWritesOf(
-  config: CromboloConfig,
+  config: TypesConfig,
   edits: ReadonlyArray<{ file: string; next: string | null }>,
   site: string,
 ): SchemaWrites {
@@ -172,7 +173,7 @@ export function schemaWritesOf(
     const within = relative(config.schemaDir, file)
     // A type kept in `components/` is code, and reaches another site with a deploy.
     if (within.startsWith('..') || isAbsolute(within)) {
-      outside.push(here(file))
+      outside.push(here(inMain(config, file)))
       continue
     }
     const path = within.split(sep).join('/')

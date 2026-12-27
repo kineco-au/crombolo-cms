@@ -35,6 +35,7 @@ import {
   workspaceHere,
 } from './in-workspace.ts'
 import { asCliError } from './refusals.ts'
+import { inMain, type TypesConfig } from './workspace-types.ts'
 
 /** The flags a command changing types and code or settings takes (story 684). */
 export const kindFlags = {
@@ -129,7 +130,7 @@ export type KindPlace = { workspace: Workspace } | { main: true; after?: () => P
  * reason, recorded once the change is made (`after`).
  */
 export async function placeForFiles(
-  config: CromboloConfig,
+  config: TypesConfig,
   files: readonly Written[],
   flags: KindFlags,
 ): Promise<KindPlace> {
@@ -141,18 +142,22 @@ export async function placeForFiles(
     withoutApproval: flags['without-approval'],
     ...(flags.reason !== undefined ? { reason: flags.reason } : {}),
   })
-  const { db } = await bootstrapDatabase(config)
+  const { db } = await bootstrapDatabase(config.main ?? config)
   let open = true
   try {
     const workspace =
-      flags.workspace === undefined ? undefined : await workspaceHere(db, config, flags.workspace)
+      flags.workspace === undefined
+        ? undefined
+        : await workspaceHere(db, config.main ?? config, flags.workspace)
     if (workspace) {
+      const textOf = (file: string) => (existsSync(file) ? readFileSync(file, 'utf8') : null)
       const edits = files.map(({ file, next }) => ({
         key: siteKey(config, file),
-        main: existsSync(file) ? readFileSync(file, 'utf8') : null,
+        main: textOf(inMain(config, file)),
+        from: textOf(file),
         next,
       }))
-      await editInWorkspace(db, config, workspace, edits).catch((error: unknown) => {
+      await editInWorkspace(db, config.main ?? config, workspace, edits).catch((error: unknown) => {
         throw editRefused(error, workspace)
       })
       return { workspace }
@@ -189,7 +194,7 @@ export async function placeForFiles(
  */
 export async function writeFileWhere(
   io: { say(text: string): void },
-  config: CromboloConfig,
+  config: TypesConfig,
   file: string,
   text: string | null,
   flags: KindFlags,
