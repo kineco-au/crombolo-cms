@@ -92,6 +92,35 @@ test('a page type has Content and Template tabs, Source on Content, and no Templ
   await expect(page.getByRole('button', { name: 'Compositions' })).toBeVisible()
 })
 
+/** Story 923: the compositions the open type is offered, by name. */
+async function offered(page: Page, address: string) {
+  await page.goto(address)
+  await page.getByRole('button', { name: /^Compositions/ }).click()
+  const named = (name: string) =>
+    page.locator(`umb-composition-picker-modal uui-menu-item[label="${name}"]`)
+  await expect(named('Caching')).toBeVisible()
+  return named
+}
+
+test('a page type that does not vary by language is offered no composition that does', async ({
+  page,
+}) => {
+  await signIn(page)
+  const named = await offered(page, typeAt(await typeKey(page, 'everyEditor'), 'design'))
+  await expect(named('Block only')).toBeVisible()
+  await expect(named('Variant page')).toHaveCount(0)
+})
+
+test('a new form is offered compositions alone, before it is saved', async ({ page }) => {
+  await signIn(page)
+  const named = await offered(
+    page,
+    '/crombolo/section/content/structure/workspace/document-type/create/parent/document-type-root/null/form',
+  )
+  for (const name of ['Block only', 'Every editor', 'Variant page'])
+    await expect(named(name)).toHaveCount(0)
+})
+
 test('a media type has Content with Design and Source, and no Source tab', async ({ page }) => {
   await signIn(page)
   const types = (await (

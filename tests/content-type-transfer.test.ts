@@ -483,6 +483,15 @@ describe('the udt writer and reader', () => {
     expect(property?.variesByCulture).toBe(true)
   })
 
+  test('reads every list of compositions a file has (story 923)', () => {
+    const list = (alias: string) =>
+      `<Compositions>${alias && `<Composition>${alias}</Composition>`}</Compositions>`
+    const read = readContentTypeUdt(
+      `<DocumentType><Info><Name>A</Name><Alias>a</Alias>${list('')}${list('byline')}</Info>${list('credits')}</DocumentType>`,
+    )
+    expect(read?.compositionAliases).toEqual(['byline', 'credits'])
+  })
+
   test('refuse anything that is not a content type export', () => {
     expect(readContentTypeUdt('not xml at all')).toBeUndefined()
     expect(readContentTypeUdt('<?xml version="1.0"?><Nonsense/>')).toBeUndefined()
