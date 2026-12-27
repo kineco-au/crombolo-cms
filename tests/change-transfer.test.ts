@@ -485,6 +485,63 @@ describe(`a change moved between sites (${dialectUnderTest})`, () => {
     expect(((await again.json()) as { skipped: string[] }).skipped).toEqual([made.key])
   }, 30_000)
 
+  test('a change that moves a field to another type, keeping its key, moves it here (story 928)', async () => {
+    const partTs = `import { composition } from '@crombolo/crombolo/schema'
+
+export const part = composition({ name: 'Part', properties: {} })
+`
+    const files = {
+      'components/content-types/part.type.ts': partTs,
+      'components/content-types/contentPage.type.ts': PAGE_TS.replace(
+        "'../../components/data-types/tags.type.ts'",
+        "'../../components/data-types/tags.type.ts'\nimport { part } from './part.type.ts'",
+      ).replace('  allowAtRoot: true,', '  allowAtRoot: true,\n  compositions: [part],'),
+    }
+    const fieldsOf = async (s: Awaited<ReturnType<typeof site>>) => {
+      const types = new ContentTypeRepository(s.h.server.db)
+      const of = async (alias: string) =>
+        (await types.byAlias(alias))?.properties.map((p) => p.alias)
+      return { page: await of('contentPage'), part: await of('part') }
+    }
+    const source = await site({ files })
+    const types = new ContentTypeRepository(source.h.server.db)
+    const partKey = (await types.byAlias('part'))?.key as string
+    const { key: here } = await source.opened('Moves')
+    const at = { 'crombolo-workspace': here }
+    type Type = { properties: Array<{ alias: string }> }
+    const typeOf = async (key: string) =>
+      (await (await source.send('GET', `${V1}/document-type/${key}`, undefined, at)).json()) as Type
+    const [page, part] = [await typeOf(source.typeKey), await typeOf(partKey)]
+    const intro = page.properties.filter((p) => p.alias === 'intro')
+    for (const [key, type] of [
+      [source.typeKey, { ...page, properties: page.properties.filter((p) => p.alias !== 'intro') }],
+      [partKey, { ...part, properties: intro.map((p) => ({ ...p, container: null })) }],
+    ] as const) {
+      const saved = await source.send('PUT', `${V1}/document-type/${key}`, type, at)
+      expect(saved.status, await saved.clone().text()).toBe(200)
+    }
+    await source.merge(here, ['property-retired'])
+    const made = (await source.changes())[0] as { id: string; key: string }
+    const bundle = await source.take(`changes/${made.id}/bundle`)
+    await source.close()
+
+    const target = await site({ files })
+    const applied = await target.put(bundle)
+    expect(applied.status, await applied.clone().text()).toBe(200)
+    expect(await fieldsOf(target)).toEqual({ page: ['title', 'tags'], part: ['intro'] })
+    expect(await target.fieldValue(HOME, 'intro')).toBe('Hello')
+
+    const id = (await target.changes()).find((c) => c.key === made.key)?.id
+    const reverted = await target.send(
+      'POST',
+      `${BACKOFFICE}/crombolo/api/changes/${id}/revert`,
+      {},
+    )
+    expect(reverted.status, await reverted.clone().text()).toBe(200)
+    expect(await fieldsOf(target)).toEqual({ page: ['title', 'intro', 'tags'], part: [] })
+    expect(await target.fieldValue(HOME, 'intro')).toBe('Hello')
+  }, 30_000)
+
   test('a change made here and reverted is still held, so it does not come back', async () => {
     const source = await site()
     const workspace = await source.opened('Spring sale')
