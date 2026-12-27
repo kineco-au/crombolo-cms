@@ -6,7 +6,7 @@
  * and once either end is merged or discarded the link ends.
  */
 import { afterAll, afterEach, describe, expect, spyOn, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { DocumentPermissions, RemotePermissions, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import {
@@ -447,6 +447,28 @@ describe(`migration 157, linked workspaces (${dialectUnderTest})`, () => {
 })
 
 describe(`a workspace linked to its copy on another site (${dialectUnderTest}, story 730)`, () => {
+  test('a schema.ts pushed goes by its own site’s version, and one that differs in that alone is not sent (story 927)', async () => {
+    const { here, there, mine, theirs } = await linkedPair()
+    for (const name of ['Sheet', 'Leaf']) {
+      const other = await there.openWorkspace(name)
+      const path = 'components/content-types/contentPage.type.ts'
+      await there.write(other, path, PAGE_TS.replace("name: 'Page'", `name: '${name}'`))
+      await there.merge(other)
+    }
+    const settings = (version: string, more = '') =>
+      SCHEMA_TS.replace("version: '1.0.0',\n", `version: '${version}',\n${more}`)
+    const path = 'schema/schema.ts'
+    await here.write(mine, path, settings('4.0.0'))
+    expect((await exchange(here, mine, there)).files).toEqual([])
+    const urls = '  urls: {\n    hideTopLevel: false,\n  },\n'
+    await here.write(mine, path, settings('4.0.0', urls))
+    const pushed = await exchange(here, mine, there)
+    expect(pushed).toMatchObject({ status: 200, conflicts: [], files: [{ path }] })
+    expect(await counts(here, mine)).toEqual(EVEN)
+    await there.merge(theirs)
+    expect(readFileSync(join(there.root, path), 'utf8')).toBe(settings('1.3.0', urls))
+  }, 60_000)
+
   test('a first push links both ends; trips each way with edits on both sides update the one workspace', async () => {
     const { here, there, mine, theirs } = await linkedPair()
     expect((await here.link(mine)).link).toMatchObject({
