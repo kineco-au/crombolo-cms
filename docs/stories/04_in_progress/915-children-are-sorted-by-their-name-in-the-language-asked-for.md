@@ -17,10 +17,20 @@ Read in the code, and seen once for media.
 
 ## Acceptance criteria
 
-- [ ] A test shows it first, for pages and media, with items whose names order differently in two languages.
-- [ ] Sorting by name goes by the name in the language asked for, in that language's own order; an item without one goes by the name it is shown under. With no language, by the site's default.
-- [ ] Sorting by the day it was changed goes by that language's version, as the list shows it.
-- [ ] A language the site lacks is refused, as elsewhere (`897`).
-- [ ] The same in a workspace, by the names it has there.
-- [ ] `crombolo content sort` is tried for the same, or the story says it sorts by no name. No new command.
-- [ ] The docs say so, with tests on SQLite and Postgres and release notes.
+- [x] A test shows it first, for pages and media, with items whose names order differently in two languages.
+- [x] Sorting by name goes by the name in the language asked for, in that language's own order; an item without one goes by the name it is shown under. With no language, by the site's default.
+- [x] Sorting by the day it was changed goes by that language's version, as the list shows it.
+- [x] A language the site lacks is refused, as elsewhere (`897`).
+- [x] The same in a workspace, by the names it has there.
+- [x] `crombolo content sort` is tried for the same, or the story says it sorts by no name. No new command.
+- [x] The docs say so, with tests on SQLite and Postgres and release notes.
+
+## Implementation
+
+- `sortChildrenBy` (`documents.ts`) takes the language: an item's name there, else its one name for every language, else its default language's, else the first it has. Letters are ordered by `Intl.Collator` in that language, case aside.
+- Both operations refuse a language the site lacks with `cultureLacking`, whatever is sorted by.
+- **The day changed:** an item has one date for all its languages, which is what the list shows in each, so the order is the same in any. Nothing changed there; a test holds it.
+- **Media:** Umbraco's contract gives media no `culture`, so it is an override (`overrides.ts`). Umbraco's dialog for media asks for no language, so the back office sends the one chosen under Site (`languageSortRepository`, `media-language-list.js`). The page's dialog already sent the one picked in it.
+- **In a workspace** the names are the workspace's; the order shows in Main at the publish, as every reorder there does.
+- `crombolo content sort` takes the pages in the order they are given and sorts by no name, so nothing changed there. There is no command that sorts media.
+- Tests: `tests/sort-children-language.test.ts`, `tests/contract.test.ts`.

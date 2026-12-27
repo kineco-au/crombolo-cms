@@ -338,6 +338,13 @@ point at `docs/stories/`.
 
   *Upgrading:* someone limited to some languages is now refused such a rollback where it would rename another language. They can choose their own language alone.
 
+- **Children are sorted by their name in the language asked for (915).** *Sort children* by name went by each item's first name, whichever
+  language was picked, and put *Ö* after *Z*. Pages go by the names of the language picked there, and media by the one chosen under Site,
+  letters in that language's own order; an item without a name there goes by the one it is shown under. Over the API, no `culture` means
+  the site's default, and media takes one as pages do. No migration. `docs/api-contract.md`.
+
+  *Upgrading:* a `sort-children` request naming a language the site does not have is refused, where it was ignored.
+
 ### Security
 
 - **Someone limited to some languages is held to them when they name none (887).** Their groups' languages were checked only

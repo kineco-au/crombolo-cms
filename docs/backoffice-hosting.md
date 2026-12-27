@@ -687,7 +687,7 @@ disabled, the choice kept; a site with one language has none. Changing it with s
 asks first.
 
 **Media by language (story 581)** is Umbraco's own media parts, each extended and registered in
-its place by `media-languages.js`: the tree, grid and table (`media-language-list.js`), an item's
+its place by `media-languages.js`: the tree, grid, table and *Sort children* (`media-language-list.js`), an item's
 workspace, which sends only the languages edited (`media-language-workspace.js`), its *Languages*
 list (`media-language-split-view.js`), its file (`media-language-file.js`), the picker on a page
 (`media-language-picker.js`) and a media type's *Languages* settings (`media-language-type.js`).

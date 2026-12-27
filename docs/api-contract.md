@@ -12,9 +12,9 @@ them; Umbraco's own `/umbraco/management/api/openapi.json` answers too (the
 reflection-generated `/umbraco/openapi/management.json` is a dev-only Swagger
 concern we skip).
 
-The file is never edited. Where crombolo differs from it on purpose — today only
-`CreateMemberRequestModel`, whose `password` is optional (story `035`) — the
-difference is an entry in `packages/contracts/src/overrides.ts`, with its reason,
+The file is never edited. Where crombolo differs from it on purpose — `CreateMemberRequestModel`, whose `password` is optional (story
+`035`), and `SortMediaChildrenByFieldRequestModel`, which takes a `culture` as
+the pages' does (story `915`) — the difference is an entry in `packages/contracts/src/overrides.ts`, with its reason,
 applied by `loadSpec()` and by the served document. `loadUmbracoSpec()` reads the
 file untouched, and `tests/contract.test.ts` holds both: the file stays Umbraco's,
 and each override takes effect. The `@crombolo/contracts/OpenApi.json` export is
@@ -270,7 +270,7 @@ PATCH …/{id}/patch     { "operations": [...] }   // application/json-patch+jso
 | GET | `/document/{id}/publish-with-descendants/result/{taskId}` | poll |
 | PUT | `/document/{id}/move` · `/move-to-recycle-bin` | |
 | POST | `/document/{id}/copy` | **201** |
-| PUT | `/document/sort` · `/{id}/sort-children` · `/root/sort-children` | |
+| PUT | `/document/sort` · `/{id}/sort-children` · `/root/sort-children` | `sort-children` goes by the names in `culture`, or the site's default, letters in that language's order; one the site lacks is a **400**. Media's takes it too (story `915`) |
 | POST | `/document/validate` | create-shaped |
 | PUT | `/v1.1/document/{id}/validate` | update-shaped |
 | GET | `/document/{id}/published` · `/urls` · `/{id}/preview-url` | |
