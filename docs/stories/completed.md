@@ -814,6 +814,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `922` | A value follows a field that is moved or made again (0.116.0) | must | S | done | 909 |
 | `929` | A workspace keeps every language of a field that started to vary (0.116.0) | must | S | done | 907 |
 | `919` | A page out of the recycle bin is published in no language (0.116.0) | must | S | done | — |
+| `925` | Approving a deletion covers only what was shown (0.116.0) | must | S | done | 913, 920 |
 
 
 ### Epic T — Types and templates
