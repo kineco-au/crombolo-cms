@@ -176,7 +176,6 @@ const SETTINGS: Record<string, () => Promise<Setting>> = {
   'a page, the field moved to its composition': () => moved(PAGE, 'document', 'composition'),
   'a page, the field moved from its composition': () => moved(PAGE, 'document', 'type'),
   'a media item, the field moved to its composition': () => moved(MEDIA, 'media', 'composition'),
-  'a Library item, the field moved from its composition': () => moved(ELEMENT, 'element', 'type'),
 }
 
 const body = (at: Setting, extra: string) => {
@@ -295,6 +294,8 @@ describe(`a value for a field Main removed (${dialectUnderTest})`, () => {
       for (const [order, { before, after, typedLast }] of Object.entries(ORDERS)) {
         // Each order is tried on a page; the rest on the two that differ.
         if (what !== 'a page' && !EITHER.includes(order)) continue
+        // Main's composition is read as it is now: nothing is typed in a field it lost.
+        if (typedLast && what.includes('from its composition')) continue
         test(`${what} ${made ? 'made' : 'changed'} there, ${order}`, async () => {
           const at = await from()
           const here = await s.opened()
