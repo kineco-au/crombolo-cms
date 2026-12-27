@@ -219,6 +219,8 @@ export interface NodeOperationsOptions {
   notifier?: ContentNotifier
   /** Where document operations announce what they did; nothing hears them when absent. */
   contentEvents?: EventSink
+  /** Whether what a person deletes from the Library in Main is a change of theirs (story 930). */
+  changes?: boolean
   webhooks?: WebhookService
   nudgeEvents?: () => void
   backOfficeUrl?: string
@@ -415,7 +417,11 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         valueIntake: repository.valueIntake,
       }),
     events: watched(
-      createElementEventSink({ webhooks: options.webhooks, nudge: options.nudgeEvents }),
+      createElementEventSink({
+        webhooks: options.webhooks,
+        nudge: options.nudgeEvents,
+        changes: options.changes,
+      }),
     ),
     onChange: () => cache?.invalidate(),
     ...kindGated('library'),

@@ -16,6 +16,7 @@ import {
   actorUserKey,
   auditEntryFor,
   type DocumentEvent,
+  type ElementEvent,
   type ElementEventSink,
   type EventSink,
   elementAuditEntryFor,
@@ -48,6 +49,7 @@ import {
 } from '@crombolo/data'
 import { currentInterceptPlace } from '@crombolo/render'
 import type { ContentNotifier } from './content-notifications.ts'
+import { asRemovedFolder, LIBRARY_FOLDER } from './library-folder-change.ts'
 import { neededBy, servedView } from './served-schema.ts'
 import type { WebhookService } from './webhooks.ts'
 import type { Told } from './without-approval.ts'
@@ -274,10 +276,55 @@ async function placeInChange(
   }
 }
 
+/** A person's own write in the back office or the API, not a merge's nor the site's code. */
+const ownEdit = (actor: Actor) => actor.kind === 'user' && !actor.origin.via
+
+/** `Crombolo.ChangePublished` for a change made in Main, as an outbox event in its transaction. */
+function changeAnnouncer(options: { webhooks?: Pick<WebhookService, 'factsFor'> }) {
+  return async function announceChange(
+    tx: Db,
+    key: string | null,
+    closed: {
+      key: string
+      name: string | null
+      kind?: ChangeKind
+      page?: { key: string; name: string | null }
+      schedule?: ScheduleTimes
+      approvedBy?: { key: string; name: string }
+      workflow?: string
+    },
+    actor: Actor,
+    /** When it happened; the outbox sends events in this order. */
+    at = new Date(),
+    entityType: 'Document' | 'Element' = 'Document',
+  ) {
+    const change = {
+      ...closed,
+      ...(await madeBy()),
+      ...(key && closed.kind !== 'delete' ? await needsOf(tx, key) : {}),
+    }
+    const hook = { alias: CHANGE_PUBLISHED, key: key ?? '' }
+    await new ContentEventRepository(tx).record(
+      {
+        kind: 'change-published',
+        entityType,
+        entityKey: key,
+        facts: {
+          v: 1,
+          ...(options.webhooks
+            ? { webhook: { ...(await options.webhooks.factsFor(tx, hook)), change } }
+            : {}),
+        },
+        actor: outboxActor(actor),
+      },
+      at,
+    )
+  }
+}
+
 export function createContentEventSink(options: ContentEventSinkOptions): EventSink {
-  /** A person's own write in the back office or the API, not a merge's nor the site's code. */
-  const ownEdit = (actor: Actor) => actor.kind === 'user' && !actor.origin.via
   let publishedSoon = false
+  const announceChange = changeAnnouncer(options)
 
   /** Story 388: the page in its writer's change, and on a publish the change closed and announced. */
   async function recordInChange(tx: Db, event: DocumentEvent, actor: Actor) {
@@ -386,46 +433,6 @@ export function createContentEventSink(options: ContentEventSinkOptions): EventS
       reason,
       by: { key: userKey, name: actorName(actor) },
     })
-  }
-
-  /** `Crombolo.ChangePublished` for a page's change, as an outbox event in its transaction. */
-  async function announceChange(
-    tx: Db,
-    key: string | null,
-    closed: {
-      key: string
-      name: string | null
-      kind?: ChangeKind
-      page?: { key: string; name: string | null }
-      schedule?: ScheduleTimes
-      approvedBy?: { key: string; name: string }
-      workflow?: string
-    },
-    actor: Actor,
-    /** When it happened; the outbox sends events in this order. */
-    at = new Date(),
-  ) {
-    const change = {
-      ...closed,
-      ...(await madeBy()),
-      ...(key && closed.kind !== 'delete' ? await needsOf(tx, key) : {}),
-    }
-    const hook = { alias: CHANGE_PUBLISHED, key: key ?? '' }
-    await new ContentEventRepository(tx).record(
-      {
-        kind: 'change-published',
-        entityType: 'Document',
-        entityKey: key,
-        facts: {
-          v: 1,
-          ...(options.webhooks
-            ? { webhook: { ...(await options.webhooks.factsFor(tx, hook)), change } }
-            : {}),
-        },
-        actor: outboxActor(actor),
-      },
-      at,
-    )
   }
 
   /**
@@ -671,10 +678,58 @@ export const USED_BY_LIMIT = 1000
  * webhook its event raises (story 440), with the published pages that show it.
  */
 export function createElementEventSink(
-  options: { webhooks?: Pick<WebhookService, 'factsFor'>; nudge?(): void } = {},
+  options: {
+    webhooks?: Pick<WebhookService, 'factsFor'>
+    nudge?(): void
+    /** Story 930: what a person deletes in Main is a change of theirs, as a page they delete is. */
+    changes?: boolean
+  } = {},
 ): ElementEventSink {
+  const announceChange = changeAnnouncer(options)
+
+  async function recordInChange(tx: Db, event: ElementEvent, actor: Actor) {
+    const userKey = actorUserKey(actor)
+    const taken = 'was' in event ? (event.was ?? []) : []
+    const [top] = taken
+    if (!userKey || !ownEdit(actor) || !top) return
+    const changes = new ChangeRepository(tx)
+    // Deepest first, as a run records the folders it takes.
+    for (const one of [...taken].reverse()) {
+      if ('was' in one)
+        await changes.removedBy(
+          userKey,
+          { key: one.was.key, kind: 'element' },
+          { ...one.was, served: one.stood.served },
+          { stood: one.stood },
+        )
+      else
+        await changes.removedBy(
+          userKey,
+          { key: one.folder.key, kind: LIBRARY_FOLDER },
+          asRemovedFolder(one.folder),
+          { stood: NOTHING_BEFORE },
+        )
+    }
+    const closed = await changes.closeOpen(userKey)
+    // Another site has its own folders: one with nothing in it is no news there.
+    if (!closed || !taken.some((one) => 'was' in one)) return
+    const page =
+      'was' in top
+        ? { key: top.was.key, name: top.was.variants[0]?.name ?? null }
+        : { key: top.folder.key, name: top.folder.name }
+    await announceChange(
+      tx,
+      page.key,
+      { ...closed, kind: 'delete', page },
+      actor,
+      new Date(),
+      'Element',
+    )
+  }
+
   return {
     async record(tx: Db, event, actor) {
+      if (options.changes) await recordInChange(tx, event, actor as Actor)
       const entry = elementAuditEntryFor(event, actor)
       const audit = new AuditLog(tx)
       const subject = entry.entityKey

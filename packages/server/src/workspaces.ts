@@ -110,6 +110,7 @@ import { DefinitionsRefused, isWorkflowKey } from './definition-tree.ts'
 import { typeKept } from './file-merge-refused.ts'
 import { workflowsCovering } from './kinds-in-main.ts'
 import { languageRefusals } from './language-refusals.ts'
+import { LIBRARY_FOLDER } from './library-folder-change.ts'
 import {
   isLinkedState,
   type LinkedWorkspaces,
@@ -1114,7 +1115,12 @@ export async function closedInChange(
       ]
     )
   }
-  const kinds = new Map(rows.map((row) => [normaliseUuid(row.nodeKey), row.kind as ChangeKind]))
+  const kinds = new Map(
+    rows.map((row) => [
+      normaliseUuid(row.nodeKey),
+      (row.kind === LIBRARY_FOLDER ? 'element' : row.kind) as ChangeKind,
+    ]),
+  )
   const keys = [
     ...rows.map((row) => row.nodeKey),
     ...[SCHEDULE_PREFIX, ACCESS_PREFIX, ORDER_PREFIX].flatMap((prefix) =>

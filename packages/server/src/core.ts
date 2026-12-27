@@ -890,6 +890,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     email,
     notifier,
     contentEvents,
+    changes: true,
     webhooks,
     nudgeEvents: () => wake('events'),
     backOfficeUrl: backOfficeUrl(config),

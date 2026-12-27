@@ -29,7 +29,7 @@ import {
   UnknownPropertyError,
 } from '@crombolo/data'
 import { type Actor, actorUserKey } from './actor.ts'
-import type { ElementEvent, ElementEventSink } from './events.ts'
+import type { ElementEvent, ElementEventSink, LibraryStood } from './events.ts'
 import { guardedByKind, type KindGate, type KindWriteTable } from './kind-gate.ts'
 import {
   type DocumentInput,
@@ -119,6 +119,13 @@ export interface ElementStore extends LanguageReads {
   /** Story 440: deleted for good, from the bin. */
   remove(key: string): Promise<boolean>
   restore(key: string, targetKey: string | null | undefined): Promise<{ ok: true } | StoreFailure>
+  /** Story 930: a folder out of the bin, with what is in it. */
+  restoreFolder(
+    key: string,
+    targetKey: string | null | undefined,
+  ): Promise<{ ok: true } | StoreFailure>
+  /** Story 930: an item, or a folder with all below it, as it stands; none for one in the bin. */
+  standing(key: string): Promise<LibraryStood[] | undefined>
   /** Story 440: the bin emptied, answering every item it deleted by key. */
   emptyRecycleBin(): Promise<string[]>
   /** Story 440: an earlier version brought back, answering the element's key. */
@@ -371,6 +378,10 @@ export function createElementOperations(options: ElementOperationsOptions) {
     !maySharedFields(actor.principal.groups) &&
     ((await store.byKey(plan.key))?.variants.some((variant) => variant.culture) ?? false)
 
+  /** Story 930: what a deletion made here takes, for its change; a workspace's is the publish's. */
+  const taking = async (store: ElementStore, actor: Actor, key: string) =>
+    actor.kind === 'user' && !options.inWorkspace ? store.standing(key) : undefined
+
   /** A write the storage answers with true or false: false is not found. */
   const found = (done: boolean, reason: string): { ok: true } | StoreFailure =>
     done ? { ok: true } : { ok: false, reason, status: 404 }
@@ -527,9 +538,12 @@ export function createElementOperations(options: ElementOperationsOptions) {
       commit(
         actor,
         'trash',
-        async (store) =>
-          found(await store.moveToRecycleBin(key), 'The element could not be found.'),
-        () => ({ type: 'trashed', key }),
+        async (store) => {
+          const was = await taking(store, actor, key)
+          const gone = found(await store.moveToRecycleBin(key), 'The element could not be found.')
+          return gone.ok ? { ...gone, was } : gone
+        },
+        ({ was }) => ({ type: 'trashed', key, was }),
         [key],
       ),
 
@@ -540,10 +554,11 @@ export function createElementOperations(options: ElementOperationsOptions) {
         'delete',
         async (store) => {
           const name = (await new NodeRepository(db).byKey(key))?.text ?? null
+          const was = await taking(store, actor, key)
           const gone = found(await store.remove(key), 'The element could not be found.')
-          return gone.ok ? { ...gone, name } : gone
+          return gone.ok ? { ...gone, name, was } : gone
         },
-        ({ name }) => ({ type: 'deleted', key, name }),
+        ({ name, was }) => ({ type: 'deleted', key, name, was }),
         [key],
       ),
 
@@ -552,7 +567,10 @@ export function createElementOperations(options: ElementOperationsOptions) {
       commit(
         actor,
         'delete',
-        async (store) => found(await store.remove(key), 'The item could not be found.'),
+        async (store) =>
+          (await store.standing(key))
+            ? { ok: false as const, status: 400, reason: 'The item is not in the recycle bin' }
+            : found(await store.remove(key), 'The item could not be found.'),
         () => ({ type: 'deleted', key }),
         ['bin'],
       ),
@@ -563,6 +581,15 @@ export function createElementOperations(options: ElementOperationsOptions) {
         'restore',
         (store) => store.restore(key, targetKey),
         () => ({ type: 'restored', key }),
+        ['bin'],
+      ),
+
+    restoreFolder: (actor: Actor, key: string, targetKey: string | null | undefined) =>
+      commit(
+        actor,
+        'restore',
+        (store) => store.restoreFolder(key, targetKey),
+        () => ({ type: 'folderRestored', key }),
         ['bin'],
       ),
 
@@ -668,12 +695,15 @@ export function createElementOperations(options: ElementOperationsOptions) {
       return commit(
         actor,
         'trashFolder',
-        async (store) =>
+        async (store) => {
           // Story 906: a folder goes, and never as a way round what holds the items in it.
-          covered && (await store.folderHoldsItems(key))
-            ? { ok: false as const, status: 409, reason: FOLDER_HOLDS_ITEMS }
-            : found(await store.folderToRecycleBin(key), 'The folder could not be found.'),
-        () => ({ type: 'folderTrashed', key }),
+          if (covered && (await store.folderHoldsItems(key)))
+            return { ok: false as const, status: 409, reason: FOLDER_HOLDS_ITEMS }
+          const was = await taking(store, actor, key)
+          const gone = found(await store.folderToRecycleBin(key), 'The folder could not be found.')
+          return gone.ok ? { ...gone, was } : gone
+        },
+        ({ was }) => ({ type: 'folderTrashed', key, was }),
         [key],
       )
     },

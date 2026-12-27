@@ -1,7 +1,14 @@
 /** Story 930: a Library folder comes out of the recycle bin with what is in it. */
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { ContentTypeRepository } from '@crombolo/data'
-import { dialectUnderTest } from './support/db.ts'
+import {
+  ContentTypeRepository,
+  cromboloPlan,
+  foldersInBinMigration,
+  MIGRATION_STATE_KEY,
+  migrate,
+  NodeRepository,
+} from '@crombolo/data'
+import { dialectUnderTest, FOLDERS_IN_BIN_REWIND } from './support/db.ts'
 import { V1 } from './support/harness.ts'
 import { API, closeSites, site, WORKSPACES } from './support/waiting-workspaces.ts'
 
@@ -33,7 +40,6 @@ interface Listed {
   id: string
   isFolder?: boolean
   hasChildren: boolean
-  isTrashed: boolean
 }
 
 async function library() {
@@ -97,9 +103,11 @@ async function library() {
   const restoreFolder = (key: string, body: object = {}) =>
     call('PUT', `${BIN}/folder/${key}/restore`, body)
   const opened = async (name: string) =>
-    ((await (await s.ok(await s.call(s.admin, 'POST', WORKSPACES, { name }), 201)).json()) as {
-      key: string
-    }).key
+    (
+      (await (await s.ok(await s.call(s.admin, 'POST', WORKSPACES, { name }), 201)).json()) as {
+        key: string
+      }
+    ).key
   const changes = async () =>
     (await read<{ items: Array<{ id: string; name: string | null }> }>(`${API}/changes`)).items
   const undo = (id: string | undefined, who = s.admin) =>
@@ -146,7 +154,7 @@ describe(`a Library folder and the recycle bin (${dialectUnderTest}, story 930)`
     await s.binFolder(box)
     expect(await s.binnedKeys()).toEqual([box, old].sort())
     const [shown] = (await s.inBin()).filter((i) => i.id === box)
-    expect(shown).toMatchObject({ isFolder: true, hasChildren: true, isTrashed: true })
+    expect(shown).toMatchObject({ isFolder: true, hasChildren: true })
     expect(await s.binnedKeys(box)).toEqual([inner, autumn].sort())
     expect(await s.binnedKeys(inner)).toEqual([winter])
     expect(await s.read<unknown>(`${BIN}/folder/${box}/original-parent`)).toEqual({ id: shelf })
@@ -239,6 +247,10 @@ describe(`a Library folder and the recycle bin (${dialectUnderTest}, story 930)`
   test('emptying the bin takes it and all in it for good', async () => {
     const s = await library()
     const { shelf, box, inner, winter, autumn, old } = await s.stocked()
+    // Only what is in the bin goes by its address, as a page does.
+    expect(await s.answers('DELETE', `${BIN}/${winter}`)).toBe(400)
+    expect(await s.answers('DELETE', `${BIN}/folder/${box}`)).toBe(400)
+    expect(await s.stands(winter)).toEqual(['out', 'Published'])
     await s.binFolder(box)
     await s.call('DELETE', BIN)
     expect(await s.inBin()).toEqual([])
@@ -300,15 +312,15 @@ describe(`a Library folder and the recycle bin (${dialectUnderTest}, story 930)`
     await s.restoreFolder(box)
     await s.call('PUT', `${V1}/recycle-bin/document/${top}/restore`, {})
     expect(await s.inFolder(shelf)).toEqual([box])
-    const valueOf = async (kind: string, key: string, where?: string) =>
+    const valueHeld = async (kind: string, key: string, where?: string) =>
       (await s.read<{ values: Array<{ value: unknown }> }>(`${V1}/${kind}/${key}`, where)).values[0]
         ?.value
-    expect(await valueOf('element', winter, workspace)).toBe('Snow')
+    expect(await valueHeld('element', winter, workspace)).toBe('Snow')
     const { findings } = await s.read<{ findings: Array<{ id: string }> }>(
       `${WORKSPACES}/${workspace}/publish`,
     )
     await s.ok(await s.merge(s.admin, workspace, { accept: findings.map((f) => f.id) }))
-    expect(await valueOf('element', winter)).toBe('Snow')
+    expect(await valueHeld('element', winter)).toBe('Snow')
     expect(await s.stands(winter)).toEqual(await s.stands(below, 'document'))
   })
 
@@ -329,6 +341,34 @@ describe(`a Library folder and the recycle bin (${dialectUnderTest}, story 930)`
   })
 })
 
+test(`the upgrade puts right a folder an earlier release moved out (${dialectUnderTest}, story 930)`, async () => {
+  const s = await library()
+  const { shelf, box, inner, winter, autumn, old } = await s.stocked()
+  const kept = await s.folder('Kept', shelf)
+  const within = await s.item('Within', kept)
+  await s.binFolder(box)
+  await s.binFolder(kept)
+  // As an earlier release moved one out.
+  const nodes = new NodeRepository(s.db)
+  const idOf = async (key: string) => (await nodes.byKey(key))?.id as number
+  await nodes.move(await idOf(box), await idOf(shelf))
+  expect(await s.inFolder(shelf)).toEqual([])
+  for (const statement of FOLDERS_IN_BIN_REWIND) await s.db.exec(statement)
+  await s.db.exec('UPDATE key_value SET value = ? WHERE key = ?', [
+    foldersInBinMigration.from,
+    MIGRATION_STATE_KEY,
+  ])
+  expect((await migrate(s.db, cromboloPlan, { by: 'test' })).applied).toEqual(['AddFoldersInBin'])
+  expect(await s.inFolder(shelf)).toEqual([box])
+  expect((await s.inFolder(box)).sort()).toEqual([inner, autumn].sort())
+  expect(await s.stands(winter)).toEqual(['out', 'Draft'])
+  expect(await s.binnedKeys()).toEqual([kept, old].sort())
+  expect(await s.stands(within)).toEqual(['bin', 'Trashed'])
+  // Where it was is not known: the top level, as for a page binned before 0.3.0.
+  await s.restoreFolder(kept)
+  expect(await s.inFolder(null)).toEqual([kept, shelf])
+})
+
 describe(`a Library deletion made in Main can be undone (${dialectUnderTest}, story 930)`, () => {
   for (const [how, method, path] of [
     ['to the bin', 'PUT', '/move-to-recycle-bin'],
@@ -341,12 +381,22 @@ describe(`a Library deletion made in Main can be undone (${dialectUnderTest}, st
       await s.call(method, `${V1}/element/${winter}${path}`, method === 'PUT' ? {} : undefined)
       const [made, ...rest] = await s.changes()
       expect(rest).toHaveLength(before)
-      const { pageChanges } = await s.read<{ pageChanges: unknown[] }>(`${API}/changes/${made?.id}`)
-      expect(pageChanges).toEqual([
-        expect.objectContaining({ key: winter, action: 'recycle', kind: 'element', wasLive: true }),
-      ])
+      const said = async (id?: string) =>
+        (await s.read<{ pageChanges: object[] }>(`${API}/changes/${id}`)).pageChanges
+      const page = await s.make('document', 'Winter')
+      await s.call(method, `${V1}/document/${page}${path}`, method === 'PUT' ? {} : undefined)
+      // As a page deleted so is said to be.
+      expect(await said(made?.id)).toEqual(
+        (await said((await s.changes())[0]?.id)).map((one) => ({
+          ...one,
+          key: winter,
+          kind: 'element',
+        })),
+      )
+      await s.ok(await s.undo((await s.changes())[0]?.id))
       await s.ok(await s.undo(made?.id))
-      expect(await s.stands(winter)).toEqual(['out', 'Published'])
+      expect(await s.stands(winter)).toEqual(await s.stands(page, 'document'))
+      if (method === 'PUT') expect(await s.stands(winter)).toEqual(['out', 'Published'])
       expect(await s.inFolder(inner)).toEqual([winter])
     })
 

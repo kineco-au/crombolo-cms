@@ -526,15 +526,16 @@ export function registerElementHandlers(
   ])
     handle(operation, async (ctx) => {
       const body = await readBody(ctx)
+      const folder = operation === 'PutRecycleBinElementFolderByIdRestore'
       // Story 440: through the operations, which audit it and raise its event.
-      const result = await operations.restore(
+      const result = await operations[folder ? 'restoreFolder' : 'restore'](
         actorOf(ctx),
         ctx.params.id as string,
         'target' in body ? refId(body.target) : undefined,
       )
       return result.ok
-        ? done(ctx, 'Element restored')
-        : failed('Could not restore the element', result)
+        ? done(ctx, folder ? 'Folder restored' : 'Element restored')
+        : failed(folder ? 'Could not restore the folder' : 'Could not restore the element', result)
     })
 
   handle('DeleteRecycleBinElement', async (ctx) => {

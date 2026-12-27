@@ -227,6 +227,11 @@ describe(`a covered kind is changed in a workspace (${dialectUnderTest}, story 6
       PutElementFolderById: folders,
       PutElementFolderByIdMove: folders,
       PutElementFolderByIdMoveToRecycleBin: folders,
+      PutRecycleBinElementByIdRestore: bin,
+      PutRecycleBinElementFolderByIdRestore: bin,
+      DeleteRecycleBinElementById: bin,
+      DeleteRecycleBinElementFolderById: bin,
+      DeleteRecycleBinElement: bin,
     }
     expect(Object.keys(media).sort()).toEqual([...MEDIA_WRITE_OPERATIONS].sort())
     expect(Object.keys(library).sort()).toEqual([...ELEMENT_WRITE_OPERATIONS].sort())

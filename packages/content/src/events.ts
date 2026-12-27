@@ -5,6 +5,7 @@
  * notifications — and the server adds live backoffice refresh. The mappings here
  * are pure, so every transport turns one event into the same entries.
  */
+import type { DocumentAggregate } from '@crombolo/core'
 import type { Db, KeptBelow, PageAccess, PageMarkers } from '@crombolo/data'
 import { type Actor, actorName, actorNote, actorUserKey } from './actor.ts'
 import { SCHEDULE_SAID, type ScheduleDid } from './schedule.ts'
@@ -359,18 +360,29 @@ export type ElementEvent =
   | { type: 'unpublished'; key: string }
   /** Story 793: in a workspace: live again when it is published. */
   | { type: 'broughtBack'; key: string }
-  | { type: 'trashed'; key: string }
+  | { type: 'trashed'; key: string; was?: readonly LibraryStood[] | undefined }
   | { type: 'moved'; key: string }
   | { type: 'copied'; key: string; copyKey: string }
   /** Story 440: deleted for good, restored from the bin, the bin emptied, rolled back. */
-  | { type: 'deleted'; key: string; name?: string | null }
+  | {
+      type: 'deleted'
+      key: string
+      name?: string | null
+      was?: readonly LibraryStood[] | undefined
+    }
   | { type: 'restored'; key: string }
   | { type: 'binEmptied'; keys: string[] }
   | { type: 'rolledBack'; key: string }
   | { type: 'folderCreated'; key: string }
   | { type: 'folderRenamed'; key: string }
   | { type: 'folderMoved'; key: string }
-  | { type: 'folderTrashed'; key: string }
+  | { type: 'folderTrashed'; key: string; was?: readonly LibraryStood[] | undefined }
+  | { type: 'folderRestored'; key: string }
+
+/** Story 930: a Library folder, or an item with what it served, as it stood before it was deleted. */
+export type LibraryStood =
+  | { folder: { key: string; name: string; parentKey: string | null } }
+  | { was: DocumentAggregate; stood: PageMarkers }
 
 /** Where a Library operation records what it did, inside the change's transaction. */
 export interface ElementEventSink {
@@ -436,6 +448,8 @@ export function elementAuditFor(event: ElementEvent): {
       return folder('Move')
     case 'folderTrashed':
       return folder('Trash')
+    case 'folderRestored':
+      return folder('Restore')
   }
 }
 

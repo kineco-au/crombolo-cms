@@ -69,6 +69,11 @@ export const ELEMENT_WRITE_OPERATIONS: ReadonlySet<string> = new Set([
   'PutElementFolderById',
   'PutElementFolderByIdMove',
   'PutElementFolderByIdMoveToRecycleBin',
+  'PutRecycleBinElementByIdRestore',
+  'PutRecycleBinElementFolderByIdRestore',
+  'DeleteRecycleBinElementById',
+  'DeleteRecycleBinElementFolderById',
+  'DeleteRecycleBinElement',
 ])
 
 /**

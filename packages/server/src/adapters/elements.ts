@@ -13,7 +13,7 @@
  */
 
 import type { ElementAuthor, ElementPort } from '@crombolo/api-management/domain'
-import { branchKeys, type ElementStore, publishesNow } from '@crombolo/content'
+import { branchKeys, type ElementStore, type LibraryStood, publishesNow } from '@crombolo/content'
 import {
   type ElementTreeItem,
   MENU_ALIAS_PROPERTY,
@@ -40,6 +40,8 @@ import {
 } from '@crombolo/data'
 import { TemporaryFileMissingError } from '../file-intake.ts'
 import { createFolderPort, createSettingsTree } from './content.ts'
+
+const LIBRARY = [ObjectTypes.ElementContainer, ObjectTypes.Element]
 
 /** The menus, not in the bin, that answer to `alias`, by key. */
 async function menuKeysByAlias(db: Db, alias: string): Promise<string[]> {
@@ -94,6 +96,8 @@ export function createElementPort(
     | 'valuesAsKept'
     | 'valuesCompared'
     | 'folderHoldsItems'
+    | 'restoreFolder'
+    | 'standing'
   > {
   const repo = new DocumentRepository(db, { ...options, kind: 'element' })
   // Story 436: a key the workspace holds its own of answers its own.
@@ -129,6 +133,21 @@ export function createElementPort(
     reason,
     status: 404,
   })
+  const restoreRefused = {
+    ok: false as const,
+    reason: 'The restore target does not exist or is in the recycle bin.',
+    status: 400,
+  }
+  /** What is in the recycle bin, or in a folder there: folders first, as in the Library. */
+  const binned = async (
+    parentKey: string | null,
+    { skip, take }: { skip: number; take: number },
+  ) => {
+    const parentId = parentKey ? (await nodes.byKey(parentKey))?.id : SystemNodes.ElementRecycleBin
+    return parentId === undefined
+      ? { total: 0, items: [] }
+      : nodes.childrenOf(parentId, LIBRARY, skip, take, undefined, true)
+  }
   const failure = (error: unknown) => {
     if (error instanceof WriteRejectedError)
       return { ok: false as const, reason: error.message, status: 409 }
@@ -440,16 +459,20 @@ export function createElementPort(
       }
       return result === 'notFound'
         ? notFound('The element is not in the recycle bin.')
-        : {
-            ok: false as const,
-            reason: 'The restore target does not exist or is in the recycle bin.',
-            status: 400,
-          }
+        : restoreRefused
     },
 
-    /** Story 440: answers every item it deleted, read before they went. */
+    async restoreFolder(key, targetKey) {
+      const result = await folders.restore(key, targetKey)
+      if (result === 'not-found') return notFound('The folder is not in the recycle bin.')
+      if (result === 'invalid') return restoreRefused
+      await changed()
+      return { ok: true as const }
+    },
+
+    /** Story 440: answers every item it deleted, read before they went; folders too (story 930). */
     async emptyRecycleBin() {
-      const roots = await repo.trashedRoots()
+      const roots = (await binned(null, { skip: 0, take: Number.MAX_SAFE_INTEGER })).items
       const keys = await branchKeys(db, roots)
       let deleted = false
       for (const node of roots) {
@@ -461,15 +484,18 @@ export function createElementPort(
       return deleted ? keys : []
     },
 
-    originalParent: (key) => repo.originalParent(key),
+    async originalParent(key) {
+      const parent = await folders.originalParent(key)
+      return parent === undefined ? repo.originalParent(key) : parent
+    },
 
     async recycleBin(parentKey, paging) {
-      const page = await repo.trashed(parentKey, paging.skip, paging.take)
+      const page = await binned(parentKey, paging)
       return { total: page.total, items: await shape(page.items) }
     },
 
     async recycleBinSiblings(target, before, after) {
-      const window = await repo.siblings(target, before, after)
+      const window = await nodes.siblings(target, LIBRARY, before, after)
       if (!window) return undefined
       return { ...window, items: await shape(window.items) }
     },
@@ -501,6 +527,7 @@ export function createElementPort(
       const result = await folders.move(key, targetKey)
       if (result === 'not-found') return notFound('The folder could not be found.')
       if (result === 'target-not-found') return notFound('The target folder could not be found.')
+      if (result === 'target-in-bin') return restoreRefused
       if (result === 'below-itself')
         return {
           ok: false as const,
@@ -512,6 +539,24 @@ export function createElementPort(
     },
 
     folderHoldsItems: (key) => folders.holdsItems(key),
+
+    async standing(key) {
+      const node = await nodes.byKey(key)
+      if (!node || node.trashed) return undefined
+      const row = async (at: NodeRow) => {
+        const folder = await folders.byKey(at.key)
+        if (folder) return { folder }
+        const [was, stood] = [await repo.byKey(at.key), await repo.eventMarkers(at.key)]
+        return was && stood ? { was, stood } : undefined
+      }
+      const branch = [node, ...(await nodes.below(node, LIBRARY))]
+      const out: LibraryStood[] = []
+      for (const at of branch) {
+        const one = at.trashed ? undefined : await row(at)
+        if (one) out.push(one)
+      }
+      return out
+    },
 
     async folderToRecycleBin(key) {
       const node = await nodes.byKey(key)
@@ -569,6 +614,7 @@ export function createElementPort(
           0,
           1,
           inWorkspace,
+          row.trashed,
         )
         items.push({
           key: row.key,

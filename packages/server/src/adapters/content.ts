@@ -249,7 +249,7 @@ export function createFolderPort(
     async moveFolder(key, targetKey) {
       const result = await saving((own) => own.move(key, targetKey))
       if (result === 'moved') await afterChange()
-      return result
+      return result === 'target-in-bin' ? 'target-not-found' : result
     },
     siblings: tree.siblings,
     async search(query, kind, paging) {

@@ -70,6 +70,13 @@ import {
   whatComesBack,
 } from './change-undo-below.ts'
 import { DefinitionsRefused, isDefinitionKey } from './definition-tree.ts'
+import {
+  folderStands,
+  foldersRemade,
+  foldersTaken,
+  isFolderTaken,
+  type UndoFolder,
+} from './library-folder-change.ts'
 import { versionAlone } from './mains-version.ts'
 import { problemsTold } from './openable.ts'
 import { languagesPutBack } from './workspace-language-removal.ts'
@@ -144,6 +151,8 @@ export interface ChangeUndo {
   /** The languages it added to Main, by code (story 900). */
   added: string[]
   pages: UndoPage[]
+  /** The Library folders it deleted, or an undo brought back, outermost first (story 930). */
+  folders: UndoFolder[]
   places: ChangeItem[]
   orders: Array<{ item: ChangeItem; parentKey: string | null; before: string[]; after: string[] }>
   /** The pages it set a schedule for, with the languages of each. */
@@ -387,6 +396,10 @@ export async function readUndo(
       ...(row.action === 'recycle' && was?.limits ? { limits: was.limits } : {}),
     })
   }
+  const folders = await foldersTaken(db, rows, (key) => {
+    const was = parsed<DocumentAggregate>(kept.get(key)?.before ?? null)
+    return was ? { parentKey: was.parentKey, name: nameOfDocument(was) } : undefined
+  })
   const removed = belowIn(all)
   const tops = pages.flatMap(({ key, kind, remake }) =>
     remake ? [{ key, kind, was: remake as RemovedTop }] : [],
@@ -425,6 +438,7 @@ export async function readUndo(
       .filter((i) => i.path.startsWith(LANGUAGE_ADDED_PREFIX))
       .map((i) => i.path.slice(LANGUAGE_ADDED_PREFIX.length)),
     pages: pages.sort((a, b) => level(a) - level(b)),
+    folders,
     places: [...places.values()],
     orders: all
       .filter((i) => i.path.startsWith(ORDER_PREFIX) && i.before && i.after)
@@ -446,7 +460,8 @@ export async function readUndo(
       ]),
     ),
     administratorsOnly:
-      change.kind === 'replace' || rows.some((r) => r.action !== 'skip' && !KINDS.has(r.kind)),
+      change.kind === 'replace' ||
+      rows.some((r) => r.action !== 'skip' && !KINDS.has(r.kind) && !isFolderTaken(r)),
     left,
     removed,
   }
@@ -456,6 +471,14 @@ export async function readUndo(
 export function undoItems(undo: ChangeUndo): UndoItem[] {
   const counts = countsOf(undo.pages.flatMap((page) => page.wentWith?.top ?? []))
   return [
+    ...undo.folders.map(
+      ({ key, name, goes }): UndoItem => ({
+        kind: 'element',
+        key,
+        name,
+        becomes: goes ? 'bin' : 'back',
+      }),
+    ),
     ...undo.pages.flatMap((page): UndoItem[] => {
       const { key, kind, name, node, row, remake } = page
       if (!node && !remake) return []
@@ -567,7 +590,9 @@ async function askedOf(
   }
   const chainRead = async (key: string): Promise<string[]> => {
     const page = byKey.get(key)
+    const folder = undo.folders.find((f) => f.key === key)
     const node = page?.node ?? (await nodes.byKey(key))
+    if (folder && (!node || node.trashed)) return [...(await chainTo(folder.parentKey)), key]
     const above =
       page?.backTo && (!node || node.trashed)
         ? page.backTo.parentKey
@@ -688,6 +713,24 @@ async function askedOf(
     // It was moved to where it stands, which asked the same of there.
     if (node && !node.trashed && (page.wasInBin || page.backTo)) waits('move', node.parentId)
   }
+  for (const [at, { key, name, node }] of undo.folders.entries()) {
+    const nodeId = node?.id ?? SystemNodes.Root - 2_000_000 - at
+    chains.set(nodeId, await chainTo(key))
+    plan.pending.push({
+      pending: {
+        objectKind: 'element',
+        key,
+        nodeId,
+        name,
+        kind: 'trash',
+        targetParentId: null,
+        sortOrder: null,
+        baseParentId: null,
+        baseSortOrder: null,
+        baseEventId: null,
+      },
+    })
+  }
   for (const { before, after } of undo.orders)
     for (const node of await nodes.byKeys([...new Set([...before, ...after])])) {
       if (node.trashed) continue
@@ -798,7 +841,7 @@ export async function undoInTheWay(
   const later = await runs.laterRunsTouching(id)
   for (const changeId of later) {
     const touched = new Set((await runs.changes(changeId)).map((c) => normaliseUuid(c.nodeKey)))
-    for (const page of undo.pages)
+    for (const page of [...undo.folders, ...undo.pages])
       if (touched.has(page.key))
         rows.push({ key: page.key, name: page.name, by: await nameOf(changeId) })
   }
@@ -813,7 +856,10 @@ export async function undoInTheWay(
 
   const moved: InTheWay[] = [...unsaid]
   const own = new Set(undo.pages.map((p) => p.key))
-  const comingBack = new Set(undo.pages.filter((p) => p.row.action === 'recycle').map((p) => p.key))
+  const comingBack = new Set([
+    ...undo.pages.filter((p) => p.row.action === 'recycle').map((p) => p.key),
+    ...undo.folders.filter((f) => !f.goes).map((f) => f.key),
+  ])
   const stands = async (page: UndoPage): Promise<boolean> => {
     const { row, node, backTo } = page
     if (row.action === 'create' || row.action === 'unrecycle') return true
@@ -837,6 +883,9 @@ export async function undoInTheWay(
     }
     return true
   }
+  for (const folder of undo.folders)
+    if (!(await folderStands(db, folder, comingBack)))
+      moved.push({ key: folder.key, name: folder.name, by: null })
   for (const page of undo.pages)
     if (!page.wentWith && !(await stands(page)))
       moved.push({ key: page.key, name: page.name, by: null })
@@ -952,6 +1001,7 @@ export function placesBack(tx: Db, undo: ChangeUndo) {
       })
       const nodes = new NodeRepository(tx)
       const again: UndoPage[] = []
+      await foldersRemade(tx, undo.folders, runId)
       for (const page of undo.pages) {
         const repo = documents.ofKind(page.kind)
         if (page.wasInBin && page.row.action === 'update') {
@@ -1135,6 +1185,8 @@ export function cannotHold(undo: ChangeUndo): string | undefined {
     const why = changeFileProblem(path)
     if (why) return `${shownPath(path)} ${why}.`
   }
+  if (undo.folders.length > 0)
+    return 'The Library’s folders are the site’s, and are changed in Main.'
   return undefined
 }
 
