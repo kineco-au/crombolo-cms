@@ -19,8 +19,10 @@ import {
   currentSchemaState,
   type Db,
   type LiveNode,
+  type LostText,
   latestCheckpoint,
   liveNodes,
+  lostTexts,
   memoryStandings,
   type NodeSchemaState,
   type QueueCounts,
@@ -69,6 +71,14 @@ const CHECKS = {
   memory: { id: '6f1d4a8e-0047-4c1a-9e7d-00000000000e', name: 'Memory' },
   memberGroups: { id: '6f1d4a8e-0047-4c1a-9e7d-00000000000f', name: 'Member groups' },
 } as const
+
+/** What is said of a file whose text is lost, by where it was kept (story 924). */
+const lostTextSaid = ({ in: place, name, path }: LostText): string =>
+  place === 'workspace'
+    ? `The text of ${path} in the workspace "${name}" is lost. Save the file there again, or undo its changes to have Main's.`
+    : place === 'main'
+      ? `The text of ${path} kept for Main is lost. The file itself is used as it is.`
+      : `The text of ${path} kept with the change "${name ?? 'Unnamed'}" is lost, so that change can't be shown, undone or moved.`
 
 /** Waiting longer than this means nothing is sending: no server is running its jobs, or one is stuck. */
 export const BACKLOG_AFTER_MS = 10 * 60_000
@@ -131,7 +141,7 @@ const GROUPS: HealthCheckGroup[] = [
       {
         ...CHECKS.workspaces,
         description:
-          'Open workspaces made before 0.94, which cannot be opened or published until the site converts them.',
+          'Open workspaces made before 0.94, which cannot be opened or published until the site converts them, and files whose text is lost.',
       },
       {
         ...CHECKS.memberGroups,
@@ -510,14 +520,17 @@ export function createDiagnosticsPort(options: HealthCheckOptions): DiagnosticsP
     // Story 529: a workspace whose files this release no longer reads, until converted.
     [CHECKS.workspaces.id]: async () => {
       const left = await new WorkspaceFileRepository(options.db).leftBehind()
-      if (left.length === 0)
+      const lost = await lostTexts(options.db)
+      if (left.length === 0 && lost.length === 0)
         return [result('Success', 'Every open workspace can be opened and published.')]
-      return left.map((w) =>
+      const lostFiles = lost.map((file) => result('Error', lostTextSaid(file)))
+      const old = left.map((w) =>
         result(
           'Warning',
           `"${w.name}" was made before 0.94 and cannot be opened or published. Run \`crombolo upgrade definitions\` on the site to bring it up to date, or discard it.`,
         ),
       )
+      return [...lostFiles, ...old]
     },
     // Story 850: what a group's rename left before 0.115.0, or its removal.
     [CHECKS.memberGroups.id]: async () => {

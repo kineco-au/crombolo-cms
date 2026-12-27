@@ -2,7 +2,8 @@
 
 import { Database as BunSqlite } from 'bun:sqlite'
 import { existsSync } from 'node:fs'
-import { ambient, ambientFor, cutOffs, untilCutOff } from './ambient.ts'
+import { doAfter } from './after-commit.ts'
+import { type AmbientTransaction, ambient, ambientFor, cutOffs, untilCutOff } from './ambient.ts'
 import { ContentBusyError } from './busy.ts'
 import { type Dialect, type DialectName, dialectFor } from './dialect.ts'
 import { createLockManager, DEFAULT_LOCK_TIMEOUT_MS, type LockManager, locksHeld } from './locks.ts'
@@ -212,12 +213,13 @@ class SqliteDb implements Db {
       release = resolve
     })
     await previous
+    const store: AmbientTransaction<unknown> = { owner: this.#db, tx }
+    let value: T
     try {
       // IMMEDIATE takes the write lock at the start, waiting out busy_timeout for it. A deferred
       // BEGIN reads first and upgrades later, and an upgrade after another process (a running
       // site beside a command) has committed fails at once with SQLITE_BUSY, no wait.
       this.#db.exec(readOnlyHandles.has(this.#db) ? 'BEGIN' : 'BEGIN IMMEDIATE')
-      const store = { owner: this.#db, tx: tx as unknown }
       try {
         const done = await untilCutOff(
           () => ambient.run(store, () => throughCheckpoint(tx, locksHeld(), () => fn(tx))),
@@ -225,7 +227,7 @@ class SqliteDb implements Db {
         )
         this.#db.exec('COMMIT')
         done.committed()
-        return done.value
+        value = done.value
       } catch (error) {
         // SQLite ends the transaction itself on some failures, a full disk among them: what
         // failed is what is said, not that there was nothing left to roll back.
@@ -238,6 +240,8 @@ class SqliteDb implements Db {
     } finally {
       release()
     }
+    await doAfter(this, store.after)
+    return value
   }
 
   /**
@@ -409,6 +413,7 @@ class PostgresDb implements Db {
     const signal = cutOffs.getStore()
     if (signal?.aborted) throw signal.reason
     let committed = () => {}
+    let after: AmbientTransaction<unknown>['after']
     const value = await this.#connected((connection) =>
       connection.begin(async (sql) => {
         if (this.#readOnly) await sql.unsafe('SET TRANSACTION READ ONLY')
@@ -416,9 +421,9 @@ class PostgresDb implements Db {
         for (const statement of this.#prelude) await sql.unsafe(statement)
         const tx = new PostgresDb(sql, this.locks, true, undefined, this.#readOnly)
         // A confined one sees an owner's tables alone, and writes nothing of Main's.
-        const store = {
+        const store: AmbientTransaction<unknown> = {
           owner: this,
-          tx: tx as unknown,
+          tx,
           lockOnly: lockOnly || this.#prelude.length > 0,
         }
         try {
@@ -427,6 +432,7 @@ class PostgresDb implements Db {
             signal,
           )
           committed = done.committed
+          after = store.after
           return done.value
         } finally {
           store.tx = undefined
@@ -434,6 +440,7 @@ class PostgresDb implements Db {
       }),
     )
     committed()
+    await doAfter(this, after)
     return value
   }
 

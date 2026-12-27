@@ -63,7 +63,7 @@ export default class WorkspaceDiff extends BaseCommand {
       if (flags.against === 'main' || flags.against === 'base') {
         const diff = await site.json<{
           pages: Array<{ name: string; fields: Array<{ field: string }> }>
-          files: Array<{ path: string }>
+          files: Array<{ path: string; says?: string }>
           routes?: ChangedRoutes
           middleware?: ChangedMiddleware
           actions?: ChangedActions
@@ -73,7 +73,7 @@ export default class WorkspaceDiff extends BaseCommand {
         for (const p of diff.pages)
           for (const f of p.fields) this.say(`  page  ${p.name}  ${f.field.split('|')[0]}`)
         sayActions(this, diff.actions)
-        for (const f of diff.files) this.say(`  file  ${f.path}`)
+        for (const f of diff.files) this.say(f.says ? `  lost  ${f.says}` : `  file  ${f.path}`)
         return {
           against: flags.against,
           pages: diff.pages,

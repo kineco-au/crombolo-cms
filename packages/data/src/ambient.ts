@@ -7,6 +7,8 @@ export interface AmbientTransaction<T> {
   tx: T | undefined
   /** A lock's own transaction, or one confined to an owner's tables: nothing of Main's is written in it (story 789). */
   lockOnly?: boolean
+  /** What to do once it has committed, given the site's database. */
+  after?: Set<(db: unknown) => Promise<void>>
 }
 
 export const ambient = new AsyncLocalStorage<AmbientTransaction<unknown>>()

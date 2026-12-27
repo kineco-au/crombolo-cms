@@ -17,7 +17,14 @@ import {
 } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
 import { isOldLayoutKey, MEMBER_TYPES_NOW } from '@crombolo/core'
-import { type Db, fileHash, WorkspaceFileRepository, WorkspaceRepository } from '@crombolo/data'
+import {
+  type Db,
+  fileHash,
+  namingTexts,
+  textsOf,
+  WorkspaceFileRepository,
+  WorkspaceRepository,
+} from '@crombolo/data'
 import {
   applyConversion,
   ConversionError,
@@ -39,6 +46,8 @@ interface Row {
   base: string | null
   now: string | null
   class: string | null
+  /** Its text at open or now is gone: the workspace is refused, never converted without it. */
+  lost?: true
 }
 
 /** One open workspace's rows as the conversion leaves them. */
@@ -89,26 +98,21 @@ async function rowsOf(db: Db, ids: number[]): Promise<Map<number, Row[]>> {
       .where('workspace_id', 'in', ids)
       .execute()
   ).filter((row) => converted(String(row.path)))
-  const hashes = [
-    ...new Set(rows.flatMap((r) => [r.base_hash, r.hash]).filter((h): h is string => !!h)),
-  ]
-  const texts = new Map<string, string>()
-  for (let n = 0; n < hashes.length; n += 500)
-    for (const row of await db.q
-      .selectFrom('file_blob')
-      .select(['hash', 'text'])
-      .where('hash', 'in', hashes.slice(n, n + 500))
-      .execute())
-      texts.set(String(row.hash), String(row.text))
-  const textOf = (hash: string | null) => (hash ? (texts.get(hash) ?? null) : null)
+  const texts = await textsOf(
+    db,
+    rows.flatMap((r) => [r.base_hash, r.hash]),
+  )
+  const textOf = (hash: string | null) => (hash === null ? null : texts.get(hash))
   for (const row of rows) {
     const id = Number(row.workspace_id)
+    const [base, now] = [textOf(row.base_hash), textOf(row.hash)]
     out.set(id, [
       ...(out.get(id) ?? []),
       {
         path: String(row.path),
-        base: textOf(row.base_hash),
-        now: textOf(row.hash),
+        base: base ?? null,
+        now: now ?? null,
+        ...(base === undefined || now === undefined ? { lost: true as const } : {}),
         class: (row.class as string | null) ?? null,
       },
     ])
@@ -249,7 +253,10 @@ export async function planWorkspaces(
     for (const workspace of open) {
       const own = rows.get(workspace.id) ?? []
       const optional = options.which === 'left behind' && !own.some((r) => isOldLayoutKey(r.path))
-      const done = convertWorkspace(scratch, own, options.pages)
+      const lost = own.find((r) => r.lost)
+      const done = lost
+        ? { problem: `the text of ${lost.path} is lost` }
+        : convertWorkspace(scratch, own, options.pages)
       if (optional && ('problem' in done || sameTexts(own, done.rows))) continue
       if ('problem' in done) plan.refused.push({ ...workspace, problem: done.problem })
       else plan.conversions.push({ ...workspace, ...done })
@@ -269,42 +276,34 @@ export async function applyWorkspaces(
   plan: WorkspacesPlan,
   discard: ReadonlyArray<{ id: number }>,
 ): Promise<void> {
-  const put = async (text: string | null) => {
-    if (text === null) return null
-    const hash = fileHash(text)
-    const found = await db.q
-      .selectFrom('file_blob')
-      .select('hash')
-      .where('hash', '=', hash)
-      .execute()
-    if (found.length === 0)
-      await db.q
-        .insertInto('file_blob')
-        .values({ hash, text, size: Buffer.byteLength(text) })
-        .execute()
-    return hash
-  }
+  const hashOf = (text: string | null) => (text === null ? null : fileHash(text))
   const gone = new Set(discard.map((w) => w.id))
   for (const id of gone) await new WorkspaceRepository(db).discard(id, null)
   for (const workspace of plan.conversions) {
     if (gone.has(workspace.id)) continue
-    for (const prefix of CONVERTED)
-      await db.q
-        .deleteFrom('workspace_file')
-        .where('workspace_id', '=', workspace.id)
-        .where('path', 'like', `${prefix}%`)
-        .execute()
-    for (const row of workspace.rows)
-      await db.q
-        .insertInto('workspace_file')
-        .values({
-          workspace_id: workspace.id,
-          path: row.path,
-          base_hash: await put(row.base),
-          hash: await put(row.now),
-          class: row.class,
-        })
-        .execute()
+    await namingTexts(
+      db,
+      { texts: workspace.rows.flatMap((row) => [row.base, row.now]) },
+      async (tx) => {
+        for (const prefix of CONVERTED)
+          await tx.q
+            .deleteFrom('workspace_file')
+            .where('workspace_id', '=', workspace.id)
+            .where('path', 'like', `${prefix}%`)
+            .execute()
+        for (const row of workspace.rows)
+          await tx.q
+            .insertInto('workspace_file')
+            .values({
+              workspace_id: workspace.id,
+              path: row.path,
+              base_hash: hashOf(row.base),
+              hash: hashOf(row.now),
+              class: row.class,
+            })
+            .execute()
+      },
+    )
   }
   await new WorkspaceFileRepository(db).collect()
 }

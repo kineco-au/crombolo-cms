@@ -10,6 +10,9 @@ import {
   type Db,
   type DocumentRepository,
   NodeRepository,
+  namingTexts,
+  textIfKept,
+  textsOf,
   type Workspace,
   type WorkspaceFileChange,
   WorkspaceFileRepository,
@@ -163,9 +166,9 @@ export function createWorkspaceCopy(
     const typeFile = (key: string, alias: string) =>
       [...fromFiles.values()].find(
         (c) =>
-          c.now !== null &&
+          typeof textIfKept(c, 'now') === 'string' &&
           (c.path.endsWith(`/${alias}.type.ts`) ||
-            normaliseUuid(KEY_IN_FILE.exec(c.now)?.[1] ?? '') === key),
+            normaliseUuid(KEY_IN_FILE.exec(c.now ?? '')?.[1] ?? '') === key),
       )
 
     const addType = async (typeKey: string, page?: { kind: ChangeKind; aliases: string[] }) => {
@@ -321,6 +324,11 @@ export function createWorkspaceCopy(
       .where('workspace_id', '=', to.id)
       .where('path', 'in', files.length > 0 ? files.map((f) => f.path) : [''])
       .execute()
+    // Read while they are named, to be kept again if the copy is taken back.
+    const texts = await textsOf(
+      db,
+      before.flatMap((row) => [row.base_hash, row.hash]),
+    )
     await build(
       to,
       files.map((f) => ({
@@ -334,7 +342,7 @@ export function createWorkspaceCopy(
     } catch (error) {
       // The pages did not go in, so neither do the files that came for them.
       if (files.length > 0) {
-        await db.transaction(async (tx) => {
+        await namingTexts(db, { texts: texts.values() }, async (tx) => {
           await tx.q
             .deleteFrom('workspace_file')
             .where('workspace_id', '=', to.id)

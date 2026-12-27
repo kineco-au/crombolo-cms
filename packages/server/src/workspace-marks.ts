@@ -8,6 +8,8 @@ import { normaliseUuid, typeTemplateKey } from '@crombolo/core'
 import {
   ContentTypeRepository,
   type Db,
+  keptText,
+  textIfKept,
   WorkspaceFileRepository,
   WorkspaceRepository,
 } from '@crombolo/data'
@@ -154,7 +156,7 @@ export async function workspaceMarks(
   for (const file of await new WorkspaceFileRepository(db).changes(workspaceId)) {
     // Story 674: workflows are set in Main; a copy from before is not marked.
     if (isWorkflowKey(file.path)) continue
-    if (file.path === WORKSPACE_DICTIONARY) {
+    if (file.path === WORKSPACE_DICTIONARY && !file.lost) {
       const before = new Map(readDictionaryLines(file.base ?? '').map((i) => [i.key, i]))
       const after = new Map(readDictionaryLines(file.now ?? '').map((i) => [i.key, i]))
       for (const [key, item] of after)
@@ -164,8 +166,14 @@ export async function workspaceMarks(
       for (const key of before.keys()) if (!after.has(key)) mark(normaliseUuid(key), 'deleted')
       continue
     }
-    const as: WorkspaceMark = file.base === null ? 'new' : file.now === null ? 'deleted' : 'changed'
-    const target = { path: shownPath(file.path), name: fileName(file.now ?? file.base, file.path) }
+    const as: WorkspaceMark =
+      textIfKept(file, 'base') === null
+        ? 'new'
+        : textIfKept(file, 'now') === null
+          ? 'deleted'
+          : 'changed'
+    const text = keptText(file)
+    const target = { path: shownPath(file.path), name: fileName(text, file.path) }
     const behind = also.behindFiles?.has(file.path) === true
     const marked = (id: string) => {
       mark(id, as)
@@ -173,10 +181,10 @@ export async function workspaceMarks(
       if (behind) main.add(id)
     }
     marked(file.path)
-    const key = KEY_IN_FILE.exec(file.now ?? file.base ?? '')?.[1]
+    const key = KEY_IN_FILE.exec(text ?? '')?.[1]
     if (key) marked(normaliseUuid(key))
     const named = Object.entries(BY_ALIAS).find(([prefix]) => file.path.startsWith(prefix))
-    const alias = named ? ALIAS_IN_FILE.exec(file.now ?? file.base ?? '')?.[1] : undefined
+    const alias = named ? ALIAS_IN_FILE.exec(text ?? '')?.[1] : undefined
     if (named && alias) marked(`${named[1]}:${alias}`)
     const area = FILE_TREES.find((prefix) => file.path.startsWith(prefix))
     if (!area) continue

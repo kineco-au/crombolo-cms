@@ -21,7 +21,14 @@ import {
   MEMBER_TYPES_NOW,
   OLD_LAYOUT_FOLDERS,
 } from '@crombolo/core'
-import { connect, type Db, fileHash, WorkspaceFileRepository } from '@crombolo/data'
+import {
+  connect,
+  type Db,
+  fileHash,
+  namingTexts,
+  textsOf,
+  WorkspaceFileRepository,
+} from '@crombolo/data'
 import { type CromboloConfig, followMoves } from '@crombolo/server'
 import { ConversionError } from './upgrade-definitions.ts'
 
@@ -215,17 +222,10 @@ export async function moveWorkspaceFiles(
     .select(['workspace_id', 'path', 'base_hash', 'hash', 'class'])
     .execute()) as FileRow[]
   if (rows.length === 0) return []
-  const hashes = [
-    ...new Set(rows.flatMap((r) => [r.base_hash, r.hash]).filter((h): h is string => !!h)),
-  ]
-  const texts = new Map<string, string>()
-  for (let n = 0; n < hashes.length; n += 500)
-    for (const row of await db.q
-      .selectFrom('file_blob')
-      .select(['hash', 'text'])
-      .where('hash', 'in', hashes.slice(n, n + 500))
-      .execute())
-      texts.set(String(row.hash), String(row.text))
+  const texts = await textsOf(
+    db,
+    rows.flatMap((r) => [r.base_hash, r.hash]),
+  )
   const textOf = (hash: string | null) => (hash === null ? null : (texts.get(hash) ?? null))
 
   const byWorkspace = new Map<number, FileRow[]>()
@@ -235,21 +235,7 @@ export async function moveWorkspaceFiles(
       row,
     ])
 
-  const put = async (text: string | null) => {
-    if (text === null) return null
-    const hash = fileHash(text)
-    const found = await db.q
-      .selectFrom('file_blob')
-      .select('hash')
-      .where('hash', '=', hash)
-      .execute()
-    if (found.length === 0)
-      await db.q
-        .insertInto('file_blob')
-        .values({ hash, text, size: Buffer.byteLength(text) })
-        .execute()
-    return hash
-  }
+  const hashOf = (text: string | null) => (text === null ? null : fileHash(text))
 
   const changed: number[] = []
   // Story 540: a workspace holds no member type; one that changed any stops the move.
@@ -326,21 +312,23 @@ export async function moveWorkspaceFiles(
     for (const { row, path, base, now } of next) {
       if (path === row.path && base === textOf(row.base_hash) && now === textOf(row.hash)) continue
       any = true
-      await db.q
-        .deleteFrom('workspace_file')
-        .where('workspace_id', '=', workspaceId)
-        .where('path', '=', row.path)
-        .execute()
-      await db.q
-        .insertInto('workspace_file')
-        .values({
-          workspace_id: workspaceId,
-          path,
-          base_hash: await put(base),
-          hash: await put(now),
-          class: row.class,
-        })
-        .execute()
+      await namingTexts(db, { texts: [base, now] }, async (tx) => {
+        await tx.q
+          .deleteFrom('workspace_file')
+          .where('workspace_id', '=', workspaceId)
+          .where('path', '=', row.path)
+          .execute()
+        await tx.q
+          .insertInto('workspace_file')
+          .values({
+            workspace_id: workspaceId,
+            path,
+            base_hash: base === null ? row.base_hash : hashOf(base),
+            hash: now === null ? row.hash : hashOf(now),
+            class: row.class,
+          })
+          .execute()
+      })
     }
     if (any && !changed.includes(workspaceId)) changed.push(workspaceId)
   }

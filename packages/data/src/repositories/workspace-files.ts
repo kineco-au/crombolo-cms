@@ -4,16 +4,22 @@
  * (`workspace_file`). The list is taken when the workspace opens; the hash then
  * is each file's merge base, and the workspace changes only its own list.
  */
-import { createHash } from 'node:crypto'
 import { MEMBER_TYPES_BEFORE, OLD_DEFINITION_EXTENSION, OLD_LAYOUT_FOLDERS } from '@crombolo/core'
 import type { Db } from '../database.ts'
 import { rowLock } from '../query.ts'
+import { inChunks } from '../read-ahead.ts'
+import {
+  collectTexts,
+  fileHash,
+  LostTextError,
+  namingTexts,
+  textIfKept,
+  textsOf,
+  withTexts,
+} from './kept-texts.ts'
 
 /** Where a workspace keeps its dictionary among its files. */
 export const WORKSPACE_DICTIONARY = 'content/dictionary.jsonl'
-
-/** The hash a file is kept by: the SHA-256 of its text, in hex. */
-export const fileHash = (text: string): string => createHash('sha256').update(text).digest('hex')
 
 /** Whether a key names one place: `/`-joined parts, none empty, `.` or `..`, no backslash or NUL. */
 export const isPlainKey = (key: string): boolean =>
@@ -27,13 +33,38 @@ function heldToOnePlace(path: string): void {
     throw new Error(`${JSON.stringify(path)} is not written as one place, so it is not kept.`)
 }
 
-/** One file the workspace changed: what it was at open, and is now (null: not there). */
+/**
+ * One file the workspace changed: what it was at open, and is now (null: not there). A side named
+ * in `lost` is an error naming the file as it is read; `textIfKept` asks without one.
+ */
 export interface WorkspaceFileChange {
   path: string
   base: string | null
   now: string | null
   class: string | null
+  lost?: ReadonlyArray<'base' | 'now'>
 }
+
+const lostNow = (path: string) =>
+  new LostTextError(
+    path,
+    `The text of ${path} is lost. Save the file again, or undo its changes to have Main's.`,
+  )
+
+const lostBase = (path: string) =>
+  new LostTextError(
+    path,
+    `The text ${path} had when the workspace opened is lost. Undo its changes to have Main's, then save the file again.`,
+  )
+
+/** What is said of a file whose text is lost. */
+export const lostTextWords = (change: WorkspaceFileChange): string =>
+  (change.lost?.includes('now') ? lostNow(change.path) : lostBase(change.path)).message
+
+/** The text a changed file is named and placed by: as it is now, or as it was. */
+export const keptText = (
+  change: Pick<WorkspaceFileChange, 'base' | 'now' | 'lost'>,
+): string | null => textIfKept(change, 'now') ?? textIfKept(change, 'base') ?? null
 
 export class WorkspaceFileRepository {
   #db: Db
@@ -42,58 +73,41 @@ export class WorkspaceFileRepository {
     this.#db = db
   }
 
-  async #put(text: string): Promise<string> {
-    const hash = fileHash(text)
-    const found = await this.#db.q
-      .selectFrom('file_blob')
-      .select('hash')
-      .where('hash', '=', hash)
-      .execute()
-    if (found.length === 0)
-      await this.#db.q
-        .insertInto('file_blob')
-        .values({ hash, text, size: Buffer.byteLength(text) })
-        .execute()
-    return hash
-  }
-
-  async #texts(hashes: readonly string[]): Promise<Map<string, string>> {
-    const wanted = [...new Set(hashes)]
-    const out = new Map<string, string>()
-    for (let n = 0; n < wanted.length; n += 500)
-      for (const row of await this.#db.q
-        .selectFrom('file_blob')
-        .select(['hash', 'text'])
-        .where('hash', 'in', wanted.slice(n, n + 500))
-        .execute())
-        out.set(String(row.hash), String(row.text))
-    return out
-  }
-
   /** The workspace's list as Main's files are at open: each file's base and its own. */
   async snapshot(workspaceId: number, files: ReadonlyMap<string, string>): Promise<void> {
-    for (const [path, text] of files) {
-      const hash = await this.#put(text)
-      await this.#db.q
-        .insertInto('workspace_file')
-        .values({ workspace_id: workspaceId, path, base_hash: hash, hash, class: null })
-        .execute()
-    }
+    await namingTexts(this.#db, { texts: files.values() }, (tx) =>
+      this.#began(
+        tx,
+        workspaceId,
+        [...files].map(([path, text]) => [path, fileHash(text)] as const),
+      ),
+    )
   }
 
   /** Story 493: the workspace's list from the site's own, by hash: nothing is read or kept again. */
   async snapshotListed(workspaceId: number, listed: ReadonlyMap<string, string>): Promise<void> {
-    const rows = [...listed].map(([path, hash]) => ({
-      workspace_id: workspaceId,
-      path,
-      base_hash: hash,
-      hash,
-      class: null,
-    }))
-    for (let n = 0; n < rows.length; n += 200)
-      await this.#db.q
+    await namingTexts(this.#db, { hashes: listed.values() }, (tx) =>
+      this.#began(tx, workspaceId, [...listed]),
+    )
+  }
+
+  async #began(
+    tx: Db,
+    workspaceId: number,
+    files: ReadonlyArray<readonly [string, string]>,
+  ): Promise<void> {
+    for (const some of inChunks(files))
+      await tx.q
         .insertInto('workspace_file')
-        .values(rows.slice(n, n + 200))
+        .values(
+          some.map(([path, hash]) => ({
+            workspace_id: workspaceId,
+            path,
+            base_hash: hash,
+            hash,
+            class: null,
+          })),
+        )
         .execute()
   }
 
@@ -126,17 +140,16 @@ export class WorkspaceFileRepository {
     path: string,
     now: { hash: string } | { text: string } | null,
   ): Promise<void> {
-    const hash = now === null ? null : 'hash' in now ? now.hash : await this.#put(now.text)
-    await this.#db.q
-      .deleteFrom('workspace_file')
-      .where('workspace_id', '=', workspaceId)
-      .where('path', '=', path)
-      .execute()
-    if (hash !== null)
-      await this.#db.q
-        .insertInto('workspace_file')
-        .values({ workspace_id: workspaceId, path, base_hash: hash, hash, class: null })
+    const hash = now === null ? null : 'hash' in now ? now.hash : fileHash(now.text)
+    const held = now && 'text' in now ? { texts: [now.text] } : { hashes: [hash] }
+    await namingTexts(this.#db, held, async (tx) => {
+      await tx.q
+        .deleteFrom('workspace_file')
+        .where('workspace_id', '=', workspaceId)
+        .where('path', '=', path)
         .execute()
+      if (hash !== null) await this.#began(tx, workspaceId, [[path, hash]])
+    })
   }
 
   /** Story 834: holds the workspace's files as they are until the transaction ends. */
@@ -149,17 +162,48 @@ export class WorkspaceFileRepository {
       .execute()
   }
 
-  /** The workspace's files now, by path; `prefix` keeps one folder's. */
-  async files(workspaceId: number, prefix = ''): Promise<Map<string, string>> {
+  /** The paths of the workspace's files now; `prefix` keeps one folder's. No text is read. */
+  async paths(workspaceId: number, prefix = ''): Promise<Set<string>> {
+    return new Set((await this.#named(workspaceId, (p) => p.startsWith(prefix))).keys())
+  }
+
+  /**
+   * The workspace's files now, by path: those of one folder, or those `which` picks. A text among
+   * them that is lost is an error naming its file.
+   */
+  async files(
+    workspaceId: number,
+    which: string | ((path: string) => boolean) = '',
+  ): Promise<Map<string, string>> {
+    const named = await this.#named(
+      workspaceId,
+      typeof which === 'string' ? (path) => path.startsWith(which) : which,
+    )
+    const texts = await textsOf(this.#db, named.values())
+    return new Map(
+      [...named].map(([path, hash]) => {
+        const text = texts.get(hash)
+        if (text === undefined) throw lostNow(path)
+        return [path, text]
+      }),
+    )
+  }
+
+  async #named(
+    workspaceId: number,
+    which: (path: string) => boolean,
+  ): Promise<Map<string, string>> {
     const rows = await this.#db.q
       .selectFrom('workspace_file')
       .select(['path', 'hash'])
       .where('workspace_id', '=', workspaceId)
       .where('hash', 'is not', null)
       .execute()
-    const kept = rows.filter((row) => String(row.path).startsWith(prefix))
-    const texts = await this.#texts(kept.map((row) => String(row.hash)))
-    return new Map(kept.map((row) => [String(row.path), texts.get(String(row.hash)) ?? '']))
+    return new Map(
+      rows
+        .filter((row) => which(String(row.path)))
+        .map((row) => [String(row.path), String(row.hash)]),
+    )
   }
 
   /** Each file whose text is not what it was at open. */
@@ -175,15 +219,19 @@ export class WorkspaceFileRepository {
       (row) =>
         (row.base_hash ?? null) !== (row.hash ?? null) && String(row.path).startsWith(prefix),
     )
-    const texts = await this.#texts(
-      rows.flatMap((row) => [row.base_hash, row.hash].filter((h): h is string => Boolean(h))),
+    const texts = await textsOf(
+      this.#db,
+      rows.flatMap((row) => [row.base_hash, row.hash]),
     )
-    return rows.map((row) => ({
-      path: String(row.path),
-      base: row.base_hash ? (texts.get(String(row.base_hash)) ?? null) : null,
-      now: row.hash ? (texts.get(String(row.hash)) ?? null) : null,
-      class: (row.class as string | null) ?? null,
-    }))
+    return rows.map((row) => {
+      const path = String(row.path)
+      return withTexts(
+        { path, class: (row.class as string | null) ?? null },
+        { base: row.base_hash, now: row.hash },
+        texts,
+        (side) => (side === 'now' ? lostNow(path) : lostBase(path)),
+      )
+    })
   }
 
   /** Writes a file in the workspace, or removes it (null), with the class of the change. */
@@ -194,25 +242,27 @@ export class WorkspaceFileRepository {
     changeClass: string | null = null,
   ): Promise<void> {
     if (text !== null) heldToOnePlace(path)
-    const hash = text === null ? null : await this.#put(text)
-    const found = await this.#db.q
-      .selectFrom('workspace_file')
-      .select('path')
-      .where('workspace_id', '=', workspaceId)
-      .where('path', '=', path)
-      .execute()
-    if (found.length > 0)
-      await this.#db.q
-        .updateTable('workspace_file')
-        .set({ hash, class: changeClass })
+    const hash = text === null ? null : fileHash(text)
+    await namingTexts(this.#db, { texts: [text] }, async (tx) => {
+      const found = await tx.q
+        .selectFrom('workspace_file')
+        .select('path')
         .where('workspace_id', '=', workspaceId)
         .where('path', '=', path)
         .execute()
-    else if (hash !== null)
-      await this.#db.q
-        .insertInto('workspace_file')
-        .values({ workspace_id: workspaceId, path, base_hash: null, hash, class: changeClass })
-        .execute()
+      if (found.length > 0)
+        await tx.q
+          .updateTable('workspace_file')
+          .set({ hash, class: changeClass })
+          .where('workspace_id', '=', workspaceId)
+          .where('path', '=', path)
+          .execute()
+      else if (hash !== null)
+        await tx.q
+          .insertInto('workspace_file')
+          .values({ workspace_id: workspaceId, path, base_hash: null, hash, class: changeClass })
+          .execute()
+    })
   }
 
   /**
@@ -228,7 +278,29 @@ export class WorkspaceFileRepository {
       .executeTakeFirst()
     if (!row) return undefined
     if (row.hash === null) return { text: null }
-    return { text: (await this.#texts([String(row.hash)])).get(String(row.hash)) ?? null }
+    const text = (await textsOf(this.#db, [row.hash])).get(row.hash)
+    if (text === undefined) throw lostNow(path)
+    return { text }
+  }
+
+  /** Whether the workspace names a text for the file, now or at open, that is lost. */
+  async isLost(workspaceId: number, path: string): Promise<boolean> {
+    const row = await this.#db.q
+      .selectFrom('workspace_file')
+      .select(['hash', 'base_hash'])
+      .where('workspace_id', '=', workspaceId)
+      .where('path', '=', path)
+      .executeTakeFirst()
+    const named = [row?.hash, row?.base_hash].filter((hash) => typeof hash === 'string')
+    const texts = await textsOf(this.#db, named)
+    return named.some((hash) => !texts.has(hash))
+  }
+
+  /** Whether any of the files `which` picks has lost its text. */
+  async losing(workspaceId: number, which: (path: string) => boolean): Promise<boolean> {
+    const named = [...(await this.#named(workspaceId, which)).values()]
+    const texts = await textsOf(this.#db, named)
+    return named.some((hash) => !texts.has(hash))
   }
 
   /** A file brought up to Main's (story 380's "update from Main"): a new base, and its text. */
@@ -239,24 +311,26 @@ export class WorkspaceFileRepository {
     text: string | null,
   ): Promise<void> {
     if (text !== null || base !== null) heldToOnePlace(path)
-    const baseHash = base === null ? null : await this.#put(base)
-    const hash = text === null ? null : await this.#put(text)
-    await this.#db.q
-      .deleteFrom('workspace_file')
-      .where('workspace_id', '=', workspaceId)
-      .where('path', '=', path)
-      .execute()
-    if (baseHash !== null || hash !== null)
-      await this.#db.q
-        .insertInto('workspace_file')
-        .values({
-          workspace_id: workspaceId,
-          path,
-          base_hash: baseHash,
-          hash,
-          class: baseHash === hash ? null : 'none',
-        })
+    const baseHash = base === null ? null : fileHash(base)
+    const hash = text === null ? null : fileHash(text)
+    await namingTexts(this.#db, { texts: [base, text] }, async (tx) => {
+      await tx.q
+        .deleteFrom('workspace_file')
+        .where('workspace_id', '=', workspaceId)
+        .where('path', '=', path)
         .execute()
+      if (baseHash !== null || hash !== null)
+        await tx.q
+          .insertInto('workspace_file')
+          .values({
+            workspace_id: workspaceId,
+            path,
+            base_hash: baseHash,
+            hash,
+            class: baseHash === hash ? null : 'none',
+          })
+          .execute()
+    })
   }
 
   /**
@@ -269,20 +343,25 @@ export class WorkspaceFileRepository {
       .select(['workspace_id', 'base_hash', 'hash'])
       .where('path', '=', path)
       .execute()) {
-      const texts = await this.#texts([row.base_hash, row.hash].filter((h) => h !== null))
-      const next = async (hash: string | null) => {
+      const texts = await textsOf(this.#db, [row.base_hash, row.hash])
+      const next = (hash: string | null) => {
         const text = hash === null ? undefined : texts.get(hash)
         const after = text === undefined ? undefined : to(text)
-        return after === undefined || after === text ? hash : this.#put(after)
+        return after === undefined || after === text ? { hash } : { text: after }
       }
-      const [base_hash, hash] = [await next(row.base_hash), await next(row.hash)]
-      if (base_hash !== row.base_hash || hash !== row.hash)
-        await this.#db.q
+      const [base, now] = [next(row.base_hash), next(row.hash)]
+      if ('hash' in base && 'hash' in now) continue
+      const hashOf = (side: ReturnType<typeof next>) =>
+        'text' in side ? fileHash(side.text as string) : side.hash
+      const said = [base, now].flatMap((side) => ('text' in side ? [side.text as string] : []))
+      await namingTexts(this.#db, { texts: said }, (tx) =>
+        tx.q
           .updateTable('workspace_file')
-          .set({ base_hash, hash })
+          .set({ base_hash: hashOf(base), hash: hashOf(now) })
           .where('workspace_id', '=', Number(row.workspace_id))
           .where('path', '=', path)
-          .execute()
+          .execute(),
+      )
     }
   }
 
@@ -329,38 +408,8 @@ export class WorkspaceFileRepository {
     await this.collect()
   }
 
-  /** Removes every kept text no workspace's list, change, tree or the site's own list names. */
-  async collect(): Promise<void> {
-    await this.#db.q
-      .deleteFrom('file_blob')
-      .where((eb) =>
-        eb.and([
-          eb(
-            'hash',
-            'not in',
-            eb.selectFrom('workspace_file').select('hash').where('hash', 'is not', null),
-          ),
-          eb(
-            'hash',
-            'not in',
-            eb.selectFrom('workspace_file').select('base_hash').where('base_hash', 'is not', null),
-          ),
-          // A change's texts are its history (story 381).
-          eb(
-            'hash',
-            'not in',
-            eb.selectFrom('change_item').select('before_hash').where('before_hash', 'is not', null),
-          ),
-          eb(
-            'hash',
-            'not in',
-            eb.selectFrom('change_item').select('after_hash').where('after_hash', 'is not', null),
-          ),
-          // The site's own list, and every tree a change left (story 493).
-          eb('hash', 'not in', eb.selectFrom('site_file').select('hash')),
-          eb('hash', 'not in', eb.selectFrom('file_tree_entry').select('hash')),
-        ]),
-      )
-      .execute()
+  /** Removes every kept text nothing names, once the transaction this is in has committed. */
+  collect(): Promise<void> {
+    return collectTexts(this.#db)
   }
 }

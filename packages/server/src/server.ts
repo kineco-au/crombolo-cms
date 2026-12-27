@@ -421,6 +421,7 @@ import {
 } from './live-reload.ts'
 import { firstAnswers, liveSiteAnswersOf, liveSiteStatus, mayOpenLiveSide } from './live-site.ts'
 import { configureLogging, logger } from './logging.ts'
+import { lostTextResponse } from './lost-text.ts'
 import { type ContentOutcome, createMarketplace } from './marketplace.ts'
 import { createMcpEndpoint, type McpRunner } from './mcp-endpoint.ts'
 import { createMediaAccess } from './media-access.ts'
@@ -3151,7 +3152,12 @@ export async function createServer(
     onError: (error) => {
       const answered = busyResponse(error)
       if (answered) apiLog.warn('A write gave up waiting for another: {error}', { error })
-      return answered ?? inTheWayResponse(error) ?? membersSourceResponse(error)
+      return (
+        answered ??
+        inTheWayResponse(error) ??
+        lostTextResponse(error) ??
+        membersSourceResponse(error)
+      )
     },
     onNotImplemented: config.development
       ? (operation, request) => notImplemented.record(operation, request)
@@ -3969,7 +3975,8 @@ export async function createServer(
         const answered = await inRequest(`${method} ${route}`, () =>
           inWorkspaceSite(request, () => answer(request)),
         ).catch((error: unknown) => {
-          const inTheWay = inTheWayResponse(error) ?? definitionsRefusedResponse(error)
+          const inTheWay =
+            inTheWayResponse(error) ?? definitionsRefusedResponse(error) ?? lostTextResponse(error)
           if (inTheWay) return inTheWay
           if (error instanceof StagingUnavailable)
             return Response.json(
@@ -10954,7 +10961,7 @@ export async function createServer(
             new Response(null, { status: 404 }),
         )
       } catch (error) {
-        const refused = inTheWayResponse(error)
+        const refused = inTheWayResponse(error) ?? lostTextResponse(error)
         if (refused) return refused
         throw error
       }

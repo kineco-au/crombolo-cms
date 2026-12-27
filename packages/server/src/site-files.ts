@@ -10,6 +10,7 @@ import {
   ChangeRepository,
   type Db,
   deleteKeyValue,
+  fileHash,
   isListedSiteFile,
   isSettingsFile,
   isTableRowsFile,
@@ -35,6 +36,8 @@ export interface SiteFileDifference {
   path: string
   before: string | null
   after: string | null
+  /** The hash of what it was, where that text is lost (story 924): `before` is null then. */
+  beforeLost?: string
 }
 
 export interface Reconciled {
@@ -111,16 +114,25 @@ const TABLE_ROWS_TAKEN = 'Crombolo.SiteFiles.TableRowsTaken'
 
 const itemOf = (d: SiteFileDifference): ChangeItemInput => ({
   path: d.path,
-  kind: d.before === null ? 'file-added' : d.after === null ? 'file-removed' : 'file-changed',
-  class: fileClass(d.path, d.before, d.after),
+  kind:
+    d.before === null && !d.beforeLost
+      ? 'file-added'
+      : d.after === null
+        ? 'file-removed'
+        : 'file-changed',
+  // What it changes can't be told without what it was.
+  class: d.beforeLost ? 'breaking' : fileClass(d.path, d.before, d.after),
   before: d.before,
   after: d.after,
+  ...(d.beforeLost ? { beforeLost: d.beforeLost } : {}),
 })
 
 /** What differs between the list and these files; undefined while the list has not been taken. */
 async function differencesFrom(
   db: Db,
   now: ReadonlyMap<string, string>,
+  /** Given each file whose text is lost from the list, and is still on the disk as it was. */
+  found: (text: string) => void = () => {},
 ): Promise<SiteFileDifference[] | undefined> {
   const files = new SiteFileRepository(db)
   if ((await files.currentTree()) === undefined) return undefined
@@ -135,9 +147,12 @@ async function differencesFrom(
   const differences: SiteFileDifference[] = []
   for (const path of new Set([...now.keys(), ...listed.keys()])) {
     const hash = listed.get(path)
-    const before = hash === undefined ? null : (texts.get(hash) ?? null)
+    const before = hash === undefined ? null : texts.get(hash)
     const after = now.get(path) ?? null
-    if (before !== after) differences.push({ path, before, after })
+    if (before === undefined) {
+      if (after !== null && fileHash(after) === hash) found(after)
+      else differences.push({ path, before: null, after, beforeLost: hash as string })
+    } else if (before !== after) differences.push({ path, before, after })
   }
   return differences.sort((a, b) => (a.path < b.path ? -1 : 1))
 }
@@ -180,7 +195,9 @@ async function reconcileIn(
   // Story 541: a path an earlier release listed and this one does not (0.92's definitions) leaves the list unrecorded.
   const unlisted = [...(await files.list()).keys()].filter((path) => !isListedSiteFile(path, null))
   await files.set(unlisted.map((path) => [path, null] as const))
-  let differences = await differencesFrom(tx, now)
+  const lost: string[] = []
+  let differences = await differencesFrom(tx, now, (text) => lost.push(text))
+  if (lost.length > 0) await files.keepAgain(lost)
   if (differences === undefined) {
     await files.take(now)
     await writeKeyValue(tx, SETTINGS_TAKEN, '1')

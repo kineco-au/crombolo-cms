@@ -42,6 +42,7 @@ import {
   LanguageRepository,
   Locks,
   languageAdded,
+  lostTextWords,
   type NodeSchemaState,
   SETTINGS_SYNONYMS_FILE,
   SiteFileRepository,
@@ -810,9 +811,8 @@ export function createWorkspaceSchema(
     deleting: readonly string[] = [],
   ): Promise<void> {
     const leaving = new Set([...(await leavingWith(handle, workspace.id)), ...deleting])
-    const all = await new WorkspaceFileRepository(handle).files(workspace.id)
     const definitions = withMainOnly(
-      new Map([...all].filter(([key]) => isDefinitionKey(key))),
+      await new WorkspaceFileRepository(handle).files(workspace.id, isDefinitionKey),
       config.schemaDir,
       config.componentsDir,
     )
@@ -1155,7 +1155,7 @@ export function createWorkspaceSchema(
         rows.set(c.path, before === undefined ? await databaseFileText(handle, c.path) : before)
       }
     // Story 888: Main's languages, where it has no file of them, as the workspace began from them.
-    const languages = changes.find((c) => c.path === WORKSPACE_LANGUAGES)
+    const languages = changes.find((c) => c.path === WORKSPACE_LANGUAGES && !c.lost)
     const unfiled =
       languages && sharedText(WORKSPACE_LANGUAGES, schema) === null
         ? await mainLanguagesFile(handle)
@@ -1172,12 +1172,13 @@ export function createWorkspaceSchema(
     const overwritten: Array<{ path: string; count: number }> = []
     // Story 481: a key that names no one place inside the site is never read or written.
     const misplaced = changes.filter((c) => !isPlainFilePath(c.path)).map((c) => c.path)
+    const lost = changes.filter((c) => c.lost && !misplaced.includes(c.path))
     let change: ChangeClass = 'none'
     let published: Awaited<ReturnType<typeof languagesPublished>> | undefined
     const shared = lazyTree(() => sharedDefinitions(handle))
     try {
       for (const c of changes) {
-        if (misplaced.includes(c.path)) continue
+        if (misplaced.includes(c.path) || lost.includes(c)) continue
         const now = nowOf(c.path)
         const definition = isDefinitionKey(c.path)
         const tree = definedKindOfKey(c.path) ? await shared.get() : undefined
@@ -1322,6 +1323,7 @@ export function createWorkspaceSchema(
         `${JSON.stringify(path)} is not written as one place inside the site, so it is not published. Discard it from the workspace.`,
     )
     refusals.push(...(languagesOut?.refusals ?? []))
+    refusals.push(...lost.map(lostTextWords))
     // Story 549: rows for a table this site does not have yet wait for its code.
     for (const [key, text] of Object.entries(writes)) {
       const refused = text === null ? undefined : tableRowsRefusal(handle, key)
@@ -1980,7 +1982,7 @@ export function createWorkspaceSchema(
       if (changes.length === 0) return out
       const schema = await sharedFiles()
       for (const c of changes) {
-        if (c.path.startsWith('site/') || !isPlainFilePath(c.path)) continue
+        if (c.lost || c.path.startsWith('site/') || !isPlainFilePath(c.path)) continue
         const now = isDatabaseFile(c.path)
           ? await databaseFileText(db, c.path)
           : await mainFor(c, sharedText(c.path, schema))
@@ -2054,10 +2056,10 @@ export function createWorkspaceSchema(
      */
     async putBack(workspace: WorkspaceScope, path: string): Promise<boolean> {
       const key = keyFor(path)
-      const changed = (await new WorkspaceFileRepository(db).changes(workspace.id, key)).some(
-        (c) => c.path === key,
-      )
-      if (!changed) return false
+      const held = new WorkspaceFileRepository(db)
+      const changed = (await held.changes(workspace.id, key)).some((c) => c.path === key)
+      const lost = await held.isLost(workspace.id, key)
+      if (!changed && !lost) return false
       const copied =
         !isDatabaseFile(key) &&
         !isMainOnlyKey(key) &&
@@ -2070,6 +2072,9 @@ export function createWorkspaceSchema(
           key,
           now === null ? null : { text: now },
         )
+        // While another type's text is lost too, its rows wait: the last put back builds them.
+        if (lost && (await new WorkspaceFileRepository(tx).losing(workspace.id, isDefinitionKey)))
+          return false
         return isDefinitionKey(key) && (await new WorkspaceRepository(tx).schemaBuilt(workspace.id))
       })
       return true
@@ -2192,8 +2197,8 @@ export function createWorkspaceSchema(
               { path: key, base: held?.path === key ? held.base : null },
               sharedText(key, await sharedFiles()),
             )
-        const mine = (await store.files(workspace.id)).get(key) ?? null
-        const text = 'text' in answer ? answer.text : answer.side === 'mine' ? mine : theirs
+        const mine = async () => (await store.held(workspace.id, key))?.text ?? null
+        const text = 'text' in answer ? answer.text : answer.side === 'mine' ? await mine() : theirs
         await store.rebase(workspace.id, key, theirs, text)
         return isDefinitionKey(key) && (await new WorkspaceRepository(tx).schemaBuilt(workspace.id))
       })

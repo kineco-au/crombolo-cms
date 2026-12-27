@@ -8,6 +8,7 @@ import { normaliseUuid } from '@crombolo/core'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
 import { deleteKeyValue, writeKeyValue } from '../migrations.ts'
+import { textsOf } from './kept-texts.ts'
 
 /** One version of a file, as a change left it. */
 export interface FileVersion {
@@ -146,16 +147,9 @@ export class ServedChangeRepository {
     return rows.map((r) => ({ path: String(r.path), text: String(r.text) }))
   }
 
-  /** The texts of files by their hashes. */
-  async texts(hashes: readonly string[]): Promise<Map<string, string>> {
-    const wanted = [...new Set(hashes)]
-    if (wanted.length === 0) return new Map()
-    const rows = await this.#db.q
-      .selectFrom('file_blob')
-      .select(['hash', 'text'])
-      .where('hash', 'in', wanted)
-      .execute()
-    return new Map(rows.map((r) => [String(r.hash), String(r.text)]))
+  /** The texts of files by their hashes; one that is lost is left out. */
+  texts(hashes: readonly string[]): Promise<Map<string, string>> {
+    return textsOf(this.#db, hashes)
   }
 }
 

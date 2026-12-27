@@ -48,6 +48,18 @@ point at `docs/stories/`.
 
   *Upgrading:* a script that publishes a workspace may have to accept `value-on-removed-property` where Main moved a field.
 
+- **A saved file's text is never thrown away (924).** A code file saved in one workspace just as another was discarded or published could
+  read as empty for good, though the save had answered as saved. The text is now held from when it is saved, on SQLite and Postgres, with one
+  server or several; the same for files that a publish, an import, a sync, an undo or `crombolo upgrade definitions` keeps. Two people saving
+  the same new text at once no longer stops one of them. A file whose text was already lost is no longer shown, published or copied as an
+  empty one: it is refused by name, everywhere it is used. No migration. `docs/changes.md`, "Storing and collecting texts".
+
+  *Upgrading:* run `crombolo health` after the upgrade: under Content, *Workspaces* names each file already lost this way, and `crombolo workspace
+  diff <name>` names a workspace's. Save the file there again, or undo its changes (`crombolo workspace undo <name> <path>`) to have Main's; the
+  workspace can't be published until then. A file emptied and published by it before the upgrade is as it was published: look for one
+  that is empty in Main, and take its earlier text from its history. While an older server runs beside a new one, a save made on the older
+  one can still be lost, so upgrade every server.
+
 - **Answering one conflict settles no other (907).** Where a workspace and Main both changed several fields of a page, Library item, blueprint or
   media item, answering one settled the rest as the workspace had them, and Main's changes to those were lost at the publish with nobody
   asked. The back office and `crombolo workspace resolve` answer one at a time, so this was the usual way. Now the others are still

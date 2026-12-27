@@ -66,6 +66,7 @@ import {
   inChunks,
   isPlainKey,
   isWorkspaceMember,
+  keptText,
   type LinkEnd,
   LinkedWorkspaceRepository,
   MAIN_WORKSPACE_KEY,
@@ -82,6 +83,7 @@ import {
   type StoredWorkflow,
   scratchRecordsOf,
   TransferRunRepository,
+  textIfKept,
   UnknownLanguageError,
   UnknownPropertyError,
   UserGroupRepository,
@@ -1021,7 +1023,7 @@ export async function closedIn(
   return [
     ...new Set([
       ...closed.map(({ key, name }) => name || key),
-      ...files.map((f) => fileName(f.now ?? f.base, f.path)),
+      ...files.map((f) => fileName(keptText(f), f.path)),
     ]),
   ]
 }
@@ -3023,7 +3025,8 @@ export function createWorkspacesApi(
     const change = (await new WorkspaceFileRepository(db).changes(found.id, key)).find(
       (c) => c.path === key,
     )
-    if (!change) return refused('The workspace has not changed that file.', 404)
+    if (!change && !(await new WorkspaceFileRepository(db).isLost(found.id, key)))
+      return refused('The workspace has not changed that file.', 404)
     const own = fileRefusals(principal, { [key]: true }, !!found.stagedChanges)
     if (own.length > 0) return json({ message: own[0], refusals: own }, 403)
     if (schema.codeLocked() && CODE_FILE_AREAS.has(areaOfFile(key)))
@@ -3047,7 +3050,7 @@ export function createWorkspacesApi(
     }
     const still = (await schema.plan(found.id)).conflicts.map((c) => c.path)
     await workspaces.settled(found.id, { files: { keep: still } })
-    return { path: schema.shown(key), name: fileName(change.now ?? change.base, key) }
+    return { path: schema.shown(key), name: fileName(change ? keptText(change) : null, key) }
   }
 
   const copier = createWorkspaceCopy(
@@ -3098,7 +3101,7 @@ export function createWorkspacesApi(
       (c) => c.path === key,
     )
     if (!change) return refused('The workspace has not changed that file.', 404)
-    return { path: key, name: fileName(change.now ?? change.base, key) }
+    return { path: key, name: fileName(keptText(change), key) }
   }
 
   /** Story 678: whether the person may change each file and page a copy writes, or why not. */
@@ -3303,7 +3306,7 @@ export function createWorkspacesApi(
       (c) => c.path === key,
     )
     if (!change) return refused('The workspace has not changed that file.', 404)
-    return { path: key, name: fileName(change.now ?? change.base, key) }
+    return { path: key, name: fileName(keptText(change), key) }
   }
 
   /** Story 679: a page as the workspace's merge reads it, with its properties' names. */
@@ -4545,11 +4548,12 @@ export function createWorkspacesApi(
           changes: held.map((c) => ({
             path: schema.shown(c.path),
             // Story 677: as the Changes panel names it, and the tree it is in.
-            name: fileName(c.now ?? c.base, c.path),
+            name: fileName(keptText(c), c.path),
             where: filePlace(c.path),
             class: c.class ?? 'none',
-            added: c.base === null,
-            removed: c.now === null,
+            added: textIfKept(c, 'base') === null,
+            removed: textIfKept(c, 'now') === null,
+            ...(c.lost ? { lost: true } : {}),
             // Read only as the site starts (story 377): it takes effect when merged.
             ...(c.path.startsWith('site/') ? { takesEffect: 'at publish' } : {}),
             // Story 679: Main has changed it since the workspace's copy began.

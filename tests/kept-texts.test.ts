@@ -342,3 +342,38 @@ describe(`beside a server of an earlier release (${dialectUnderTest})`, () => {
       expect(await lost(db)).toEqual([])
     })
 })
+
+describe('one way to store and collect', () => {
+  const KEPT = 'packages/data/src/repositories/kept-texts.ts'
+  const sources = [...new Bun.Glob('packages/*/src/**/*.ts').scanSync('.')].filter(
+    (path) => !path.includes('/schema/') && path !== KEPT && !path.endsWith('.gen.ts'),
+  )
+  const matching = async (pattern: RegExp) => {
+    const found = new Map<string, number>()
+    for (const path of sources) {
+      const n = [...(await Bun.file(path).text()).matchAll(pattern)].length
+      if (n > 0) found.set(path, n)
+    }
+    return Object.fromEntries([...found].sort(([a], [b]) => (a < b ? -1 : 1)))
+  }
+
+  test('nothing but kept-texts.ts reads, stores or deletes a text', async () => {
+    expect(await matching(/file_blob['"\s]/g)).toEqual({
+      // Reads the old lists of the site's files, for what a type was called.
+      'packages/data/src/repositories/served-changes.ts': 1,
+    })
+  })
+
+  test('what names a text is known: a new place names it inside `namingTexts`', async () => {
+    const names =
+      /(?:insertInto|updateTable)\(\s*'(?:workspace_file|change_item|site_file|file_tree_entry)'|(?:INSERT INTO|UPDATE)\s+(?:workspace_file|change_item|site_file|file_tree_entry)\b/g
+    expect(await matching(names)).toEqual({
+      'packages/cli/src/support/upgrade-layout.ts': 1,
+      'packages/cli/src/support/upgrade-workspaces.ts': 1,
+      'packages/data/src/repositories/changes.ts': 4,
+      'packages/data/src/repositories/site-files.ts': 3,
+      'packages/data/src/repositories/workspace-files.ts': 5,
+      'packages/server/src/workspace-copy.ts': 1,
+    })
+  })
+})

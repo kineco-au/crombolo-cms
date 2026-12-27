@@ -6,7 +6,8 @@
 import { createHash } from 'node:crypto'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
-import { fileHash } from './workspace-files.ts'
+import { inChunks } from '../read-ahead.ts'
+import { fileHash, namingTexts, textsOf } from './kept-texts.ts'
 
 /** The largest file listed, as a workspace copies one. */
 export const SITE_FILE_LIMIT = 1024 * 1024
@@ -107,21 +108,6 @@ export class SiteFileRepository {
     this.#db = db
   }
 
-  async #put(text: string): Promise<string> {
-    const hash = fileHash(text)
-    const found = await this.#db.q
-      .selectFrom('file_blob')
-      .select('hash')
-      .where('hash', '=', hash)
-      .execute()
-    if (found.length === 0)
-      await this.#db.q
-        .insertInto('file_blob')
-        .values({ hash, text, size: Buffer.byteLength(text) })
-        .execute()
-    return hash
-  }
-
   /** The tree the list is now, or undefined while the list has not been taken. */
   async currentTree(): Promise<string | undefined> {
     const row = await this.#db.q
@@ -138,18 +124,9 @@ export class SiteFileRepository {
     return new Map(rows.map((row) => [String(row.path), String(row.hash)]))
   }
 
-  /** The texts kept under these hashes. */
-  async texts(hashes: readonly string[]): Promise<Map<string, string>> {
-    const wanted = [...new Set(hashes)]
-    const out = new Map<string, string>()
-    for (let n = 0; n < wanted.length; n += 500)
-      for (const row of await this.#db.q
-        .selectFrom('file_blob')
-        .select(['hash', 'text'])
-        .where('hash', 'in', wanted.slice(n, n + 500))
-        .execute())
-        out.set(String(row.hash), String(row.text))
-    return out
+  /** The texts kept under these hashes; one that is lost is left out. */
+  texts(hashes: readonly string[]): Promise<Map<string, string>> {
+    return textsOf(this.#db, hashes)
   }
 
   /** Keeps the list as a tree, once, and makes it the current one. */
@@ -186,14 +163,16 @@ export class SiteFileRepository {
 
   /** Takes the whole list for the first time, from the files as they are. */
   async take(files: ReadonlyMap<string, string>): Promise<string> {
-    await this.#db.q.deleteFrom('site_file').execute()
-    await this.#db.q.deleteFrom('site_file_state').execute()
-    for (const [path, text] of files)
-      await this.#db.q
-        .insertInto('site_file')
-        .values({ path, hash: await this.#put(text) })
-        .execute()
-    return this.#keepTree(true)
+    return namingTexts(this.#db, { texts: files.values() }, async (tx) => {
+      await tx.q.deleteFrom('site_file').execute()
+      await tx.q.deleteFrom('site_file_state').execute()
+      for (const some of inChunks(files))
+        await tx.q
+          .insertInto('site_file')
+          .values(some.map(([path, text]) => ({ path, hash: fileHash(text) })))
+          .execute()
+      return new SiteFileRepository(tx).#keepTree(true)
+    })
   }
 
   /**
@@ -203,15 +182,22 @@ export class SiteFileRepository {
   async set(files: ReadonlyArray<readonly [string, string | null]>): Promise<string | undefined> {
     const current = await this.currentTree()
     if (current === undefined || files.length === 0) return current
-    for (const [path, text] of files) {
-      await this.#db.q.deleteFrom('site_file').where('path', '=', path).execute()
-      if (text !== null)
-        await this.#db.q
-          .insertInto('site_file')
-          .values({ path, hash: await this.#put(text) })
-          .execute()
-    }
-    return this.#keepTree(false)
+    return namingTexts(this.#db, { texts: files.map(([, text]) => text) }, async (tx) => {
+      for (const [path, text] of files) {
+        await tx.q.deleteFrom('site_file').where('path', '=', path).execute()
+        if (text !== null)
+          await tx.q
+            .insertInto('site_file')
+            .values({ path, hash: fileHash(text) })
+            .execute()
+      }
+      return new SiteFileRepository(tx).#keepTree(false)
+    })
+  }
+
+  /** Keeps again texts the list names that were lost, as found where the site has its files. */
+  async keepAgain(texts: readonly string[]): Promise<void> {
+    await namingTexts(this.#db, { texts }, async () => {})
   }
 
   /** Names the current tree on a change, as the one it left. */

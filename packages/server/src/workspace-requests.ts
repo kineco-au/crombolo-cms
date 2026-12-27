@@ -38,6 +38,7 @@ import {
   type Db,
   goingAhead,
   isWorkspaceMember,
+  keptText,
   mainWriter,
   NodeRepository,
   readWorkflows,
@@ -345,7 +346,7 @@ export async function coverageOf(
     const key = shownPath(change.path)
     fact(key, change.now)
     note(
-      { kind, key, name: fileName(change.now ?? change.base, change.path) },
+      { kind, key, name: fileName(keptText(change), change.path) },
       change.base === null ? 'make' : change.now === null ? 'delete' : 'change',
     )
   }

@@ -13,9 +13,9 @@ import { DbDate } from '../dialect.ts'
 import { readKeyValue } from '../migrations.ts'
 import { grouped, inChunks } from '../read-ahead.ts'
 import { currentSchemaState } from '../schema-state.ts'
+import { fileHash, LostTextError, namingTexts, textsOf, withTexts } from './kept-texts.ts'
 import { keepServed, type PageMarkers } from './served-before.ts'
 import { isListedSiteFile, isSettingsFile, SiteFileRepository } from './site-files.ts'
-import { fileHash } from './workspace-files.ts'
 
 /** `replace`: a whole site applied over one that held pages (story 383). */
 export type ChangeSource =
@@ -168,6 +168,8 @@ export interface ChangeItem {
   class: string
   before: string | null
   after: string | null
+  /** The sides whose text is lost: each is an error naming the file as it is read. */
+  lost?: ReadonlyArray<'before' | 'after'>
 }
 
 /** One item as it is recorded. */
@@ -177,29 +179,21 @@ export interface ChangeItemInput {
   class: string
   before: string | null
   after: string | null
+  /** The hash of what it was, where that text is lost: in place of `before`. */
+  beforeLost?: string
 }
+
+const lostIn = (path: string) =>
+  new LostTextError(
+    path,
+    `The text of ${path} kept with this change is lost, so the change can't be shown, undone or moved.`,
+  )
 
 export class ChangeRepository {
   #db: Db
 
   constructor(db: Db) {
     this.#db = db
-  }
-
-  async #put(text: string | null): Promise<string | null> {
-    if (text === null) return null
-    const hash = fileHash(text)
-    const found = await this.#db.q
-      .selectFrom('file_blob')
-      .select('hash')
-      .where('hash', '=', hash)
-      .execute()
-    if (found.length === 0)
-      await this.#db.q
-        .insertInto('file_blob')
-        .values({ hash, text, size: Buffer.byteLength(text) })
-        .execute()
-    return hash
   }
 
   /**
@@ -261,22 +255,22 @@ export class ChangeRepository {
     await this.#db.q.deleteFrom('key_value').where('key', '=', SETTINGS_LEVELLING).execute()
     const files = new SiteFileRepository(this.#db)
     const listed = [...(await files.list())].filter(([path]) => isSettingsFile(path))
-    const texts = await files.texts(listed.map(([, hash]) => hash))
-    for (const [path, hash] of listed) {
-      const text = texts.get(hash)
-      if (text === undefined) continue
-      await this.#db.q
+    if (listed.length === 0) return
+    await namingTexts(this.#db, { hashes: listed.map(([, hash]) => hash) }, (tx) =>
+      tx.q
         .insertInto('change_item')
-        .values({
-          run_id: id,
-          path,
-          kind: LEVELLED,
-          class: 'none',
-          before_hash: null,
-          after_hash: await this.#put(text),
-        })
-        .execute()
-    }
+        .values(
+          listed.map(([path, hash]) => ({
+            run_id: id,
+            path,
+            kind: LEVELLED,
+            class: 'none',
+            before_hash: null,
+            after_hash: hash,
+          })),
+        )
+        .execute(),
+    )
   }
 
   /** Records a change brought from another site as applied here, in run `runId` (story 383). */
@@ -750,71 +744,60 @@ export class ChangeRepository {
   }
 
   /** Records one item of a change. */
-  async item(changeId: string, input: ChangeItemInput): Promise<void> {
-    await this.#closeOthersOn(changeId, [input])
-    await this.#db.q
-      .insertInto('change_item')
-      .values({
-        run_id: changeId,
-        path: input.path,
-        kind: input.kind,
-        class: input.class,
-        before_hash: await this.#put(input.before),
-        after_hash: await this.#put(input.after),
-      })
-      .execute()
-    await this.#listed(changeId, input)
+  item(changeId: string, input: ChangeItemInput): Promise<void> {
+    return this.items(changeId, [input])
   }
 
-  /** The same of several, in order: each text is looked for and kept with the rest. */
+  /** The same of several, in order: each text is kept with the item that names it. */
   async items(changeId: string, inputs: readonly ChangeItemInput[]): Promise<void> {
     await this.#closeOthersOn(changeId, inputs)
-    for (const some of inChunks(inputs)) {
-      const texts = new Map<string, string>()
-      const hashed = (text: string | null) => {
-        if (text === null) return null
-        const hash = fileHash(text)
-        texts.set(hash, text)
-        return hash
-      }
-      const rows = some.map((input) => ({
-        run_id: changeId,
-        path: input.path,
-        kind: input.kind,
-        class: input.class,
-        before_hash: hashed(input.before),
-        after_hash: hashed(input.after),
-      }))
-      for (const hashes of inChunks(texts.keys())) {
-        const found = await this.#db.q
-          .selectFrom('file_blob')
-          .select('hash')
-          .where('hash', 'in', hashes)
-          .execute()
-        const held = new Set(found.map((row) => String(row.hash)))
-        const fresh = hashes.filter((hash) => !held.has(hash))
-        if (fresh.length > 0)
-          await this.#db.q
-            .insertInto('file_blob')
+    const hashOf = (text: string | null) => (text === null ? null : fileHash(text))
+    for (const some of inChunks(inputs))
+      await namingTexts(
+        this.#db,
+        { texts: some.flatMap((input) => [input.before, input.after]) },
+        async (tx) => {
+          await tx.q
+            .insertInto('change_item')
             .values(
-              fresh.map((hash) => {
-                const text = texts.get(hash) as string
-                return { hash, text, size: Buffer.byteLength(text) }
-              }),
+              some.map((input) => ({
+                run_id: changeId,
+                path: input.path,
+                kind: input.kind,
+                class: input.class,
+                before_hash: input.beforeLost ?? hashOf(input.before),
+                after_hash: hashOf(input.after),
+              })),
             )
             .execute()
-      }
-      await this.#db.q.insertInto('change_item').values(rows).execute()
-      for (const input of some) await this.#listed(changeId, input)
-    }
+          for (const input of some) await this.#listed(tx, changeId, input)
+        },
+      )
   }
 
   /** Story 493: a file a change wrote is what the site's list holds, and the change names that list. */
-  async #listed(changeId: string, input: ChangeItemInput): Promise<void> {
+  async #listed(tx: Db, changeId: string, input: ChangeItemInput): Promise<void> {
     if (!isListedSiteFile(input.path, input.after)) return
-    const files = new SiteFileRepository(this.#db)
+    const files = new SiteFileRepository(tx)
     await files.set([[input.path, input.after]])
     await files.stamp(changeId)
+  }
+
+  /** An item already recorded, as it now is after; what it was before stays. */
+  #nowAfter(
+    itemId: unknown,
+    after: string | null,
+    more: { kind?: string; class?: string } = {},
+    also: (tx: Db) => Promise<void> = async () => {},
+  ): Promise<void> {
+    return namingTexts(this.#db, { texts: [after] }, async (tx) => {
+      await tx.q
+        .updateTable('change_item')
+        .set({ after_hash: after === null ? null : fileHash(after), ...more })
+        .where('id', '=', Number(itemId))
+        .execute()
+      await also(tx)
+    })
   }
 
   /**
@@ -831,17 +814,13 @@ export class ChangeRepository {
       .where('path', '=', input.path)
       .execute()
     if (found[0])
-      await this.#db.q
-        .updateTable('change_item')
-        .set({
-          after_hash: await this.#put(input.after),
-          ...(found[0].kind === LEVELLED ? {} : { kind: input.kind }),
-          class: input.class,
-        })
-        .where('id', '=', Number(found[0].id))
-        .execute()
+      await this.#nowAfter(
+        found[0].id,
+        input.after,
+        { ...(found[0].kind === LEVELLED ? {} : { kind: input.kind }), class: input.class },
+        (tx) => this.#listed(tx, id, input),
+      )
     else await this.item(id, input)
-    if (found[0]) await this.#listed(id, input)
     await this.#touch(id, now)
     return id
   }
@@ -893,12 +872,7 @@ export class ChangeRepository {
       .where('run_id', '=', id)
       .where('path', '=', path)
       .execute()
-    if (found[0])
-      await this.#db.q
-        .updateTable('change_item')
-        .set({ after_hash: await this.#put(after) })
-        .where('id', '=', Number(found[0].id))
-        .execute()
+    if (found[0]) await this.#nowAfter(found[0].id, after)
     else await this.item(id, { path, kind: 'page', class: 'none', before: null, after })
     await this.#touch(id, now)
   }
@@ -1150,24 +1124,27 @@ export class ChangeRepository {
       .where('path', 'like', `${prefix}%`)
       .execute()
     const next = new Map<string, string>()
-    const hashes = new Set(rows.flatMap((r) => [r.before_hash, r.after_hash].filter((h) => h)))
-    for (const some of inChunks([...hashes] as string[]))
-      for (const { hash, text } of await this.#db.q
-        .selectFrom('file_blob')
-        .select(['hash', 'text'])
-        .where('hash', 'in', some)
-        .execute()) {
-        const after = to(String(text))
-        if (after !== text) next.set(String(hash), String(await this.#put(after)))
-      }
-    const now = (hash: string | null) => (hash && next.get(hash)) ?? hash
-    for (const row of rows)
-      if (now(row.before_hash) !== row.before_hash || now(row.after_hash) !== row.after_hash)
-        await this.#db.q
-          .updateTable('change_item')
-          .set({ before_hash: now(row.before_hash), after_hash: now(row.after_hash) })
-          .where('id', '=', Number(row.id))
-          .execute()
+    for (const [hash, text] of await textsOf(
+      this.#db,
+      rows.flatMap((row) => [row.before_hash, row.after_hash]),
+    )) {
+      const after = to(text)
+      if (after !== text) next.set(hash, after)
+    }
+    if (next.size === 0) return
+    const now = (hash: string | null) => {
+      const text = hash === null ? undefined : next.get(hash)
+      return text === undefined ? hash : fileHash(text)
+    }
+    await namingTexts(this.#db, { texts: next.values() }, async (tx) => {
+      for (const row of rows)
+        if (now(row.before_hash) !== row.before_hash || now(row.after_hash) !== row.after_hash)
+          await tx.q
+            .updateTable('change_item')
+            .set({ before_hash: now(row.before_hash), after_hash: now(row.after_hash) })
+            .where('id', '=', Number(row.id))
+            .execute()
+    })
   }
 
   /** An item that keeps its first "before" and takes the latest "after". */
@@ -1178,12 +1155,7 @@ export class ChangeRepository {
       .where('run_id', '=', id)
       .where('path', '=', path)
       .execute()
-    if (found[0])
-      await this.#db.q
-        .updateTable('change_item')
-        .set({ after_hash: await this.#put(JSON.stringify(after)) })
-        .where('id', '=', Number(found[0].id))
-        .execute()
+    if (found[0]) await this.#nowAfter(found[0].id, JSON.stringify(after))
     else
       await this.item(id, {
         path,
@@ -1532,20 +1504,6 @@ export class ChangeRepository {
     )
   }
 
-  async #texts(hashes: readonly (string | null)[]): Promise<Map<string, string>> {
-    const wanted = [...new Set(hashes.filter((h): h is string => Boolean(h)))]
-    if (wanted.length === 0) return new Map()
-    return new Map(
-      (
-        await this.#db.q
-          .selectFrom('file_blob')
-          .select(['hash', 'text'])
-          .where('hash', 'in', wanted)
-          .execute()
-      ).map((r) => [String(r.hash), String(r.text)]),
-    )
-  }
-
   async #items(where: { runId?: string; path?: string }): Promise<ChangeItem[]> {
     let query = this.#db.q
       .selectFrom('change_item as i')
@@ -1556,16 +1514,24 @@ export class ChangeRepository {
     if (where.runId) query = query.where('i.run_id', '=', where.runId)
     if (where.path) query = query.where('i.path', '=', where.path)
     const rows = await query.execute()
-    const texts = await this.#texts(rows.flatMap((r) => [r.before_hash, r.after_hash]))
-    return rows.map((r) => ({
-      id: Number(r.id),
-      changeId: String(r.run_id),
-      path: String(r.path),
-      kind: String(r.kind),
-      class: String(r.class),
-      before: r.before_hash ? (texts.get(String(r.before_hash)) ?? null) : null,
-      after: r.after_hash ? (texts.get(String(r.after_hash)) ?? null) : null,
-    }))
+    const texts = await textsOf(
+      this.#db,
+      rows.flatMap((r) => [r.before_hash, r.after_hash]),
+    )
+    return rows.map((r) =>
+      withTexts(
+        {
+          id: Number(r.id),
+          changeId: String(r.run_id),
+          path: String(r.path),
+          kind: String(r.kind),
+          class: String(r.class),
+        },
+        { before: r.before_hash, after: r.after_hash },
+        texts,
+        () => lostIn(String(r.path)),
+      ),
+    )
   }
 
   /** The files a change touched, with each text before and after. */

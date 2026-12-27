@@ -24,3 +24,31 @@ store-then-name is in the site's own list, in recorded changes, and in two of th
       or published as empty. The person can still save the file anew or put back Main's, and `crombolo` says the same.
 - [ ] The release notes say how to find files already lost this way, with an existing command.
 - [ ] No new command. SQLite and Postgres, docs.
+
+## Implementation
+
+Both ways the story offered were weighed. Collecting only what has been unnamed for a while needs a time on each text (a migration), and still loses one found
+at the end of its wait. So a text is stored and named in one transaction, holding the text's row, and collecting passes by what is held. No migration.
+`docs/changes.md`, "Storing and collecting texts", says how, and what is left beside an earlier release.
+
+**What stores and names a text,** each through `namingTexts` (`packages/data/src/repositories/kept-texts.ts`):
+
+| Where | What |
+| --- | --- |
+| `workspace-files.ts` | `snapshot`, `snapshotListed` and `follow` (by hash too, held the same), `write`, `rebase`, `reword` |
+| `site-files.ts` | `take`, `set`, and the tree each keeps; `keepAgain`, for a text Main's list lost and the disk still has |
+| `changes.ts` | `item` and `items`, a second edit of one file or page, a page's schedule, `reword`, and the settings carried whole after an upgrade |
+| `upgrade-workspaces.ts`, `upgrade-layout.ts` (command line) | a workspace converted, or moved, by `crombolo upgrade definitions` |
+| `workspace-copy.ts` (server) | the files put back when a copy to another workspace fails: named by hash alone before, though nothing had named them meanwhile |
+| `schema/workspace-actions.ts` (migration, 0.108.0) | names what `site_file` names already, in one statement; left as it was |
+
+**What collects:** `collectTexts` alone, asked for by a workspace's discard (its own, a publish's, and those of a staging, an undo or an import that is taken
+back) and by the two upgrades. `tests/kept-texts.test.ts` fails when another file touches `file_blob`, or a new place names a text.
+
+- **Order of locks.** A text's row is taken after the schema's lock and the trees', and in one order among themselves; collecting takes its rows without waiting,
+  after the commit, holding no other row. Two saves that still wait for each other are tried again once, as under a named lock.
+- **Lost texts.** `changes()` and a change's items give each side as an error when read (`withTexts`), with `lost` saying which, so a list still names the file and
+  whatever reads its text stops. `files()` stops on one among those asked for. A publish refuses it in words, beside its other refusals.
+- **Two types lost at once:** the first put back leaves the workspace's types unbuilt until the last is.
+- **Main's list** names a file whose text is lost: at the next look at the disk the same text is kept again; another is recorded as changed, never as added.
+- **Left:** `served-changes.ts` skips a lost text in an old list of files, which only tells what a type was called before 0.94.

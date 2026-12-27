@@ -111,6 +111,32 @@ server restarts midway, records the old files and the new server records them ba
 A workspace opens from the list: each file's base is the hash the site lists, and no
 file is read or kept again.
 
+
+## Storing and collecting texts (story 924)
+
+A text in `file_blob` is named by a workspace's file, a change's item, the site's list or a tree, and
+one that nothing names is collected. Both go through `packages/data/src/repositories/kept-texts.ts`:
+
+- **`namingTexts`** stores texts and runs what names them in one transaction, and is the only way to
+  store one. On SQLite the transaction holds the file, so nobody collects within it. On Postgres each
+  text is held by a shared lock on its row (`FOR KEY SHARE`), so a collect passes it by, and other
+  saves of the same text hold it too without waiting. A text that is not there is inserted; where
+  another save just did, that one's is used.
+- **`collectTexts`** runs once the transaction that asked for it has committed (`afterCommit`), so a
+  publish holds no text while it runs, and collecting that fails undoes nothing. On Postgres it takes
+  the rows nothing names that nobody holds (`FOR UPDATE SKIP LOCKED`), asks again whether anything
+  names them, and deletes the rest. A save waits only for that one short transaction.
+- **Beside a server of a release before 0.116.0,** nothing is collected here: that server may have
+  stored a text it has not named yet. On Postgres a save here also writes anew a text already there
+  that no change or tree names, since the other's delete would take the row it saw. What is left: that
+  server's own saves are not safe from its own collecting. A command of an earlier release is
+  not seen as a server, so run commands from the new one.
+
+**A text that is lost all the same** is an error naming its file (`LostTextError`, answered 409), never an
+empty file or a removed one. A list still names the file, with `lost`. In a workspace, saving the file
+again or undoing its changes puts it right, and its publish is refused until then. Main's own files
+are on the disk, so its list takes the text back from there. `crombolo health` names each.
+
 ## Settings in a change (story 544)
 
 The settings that are content travel as files the site writes from its rows, as the

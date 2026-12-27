@@ -9,6 +9,8 @@ import { normaliseUuid } from '@crombolo/core'
 import {
   ChangeRepository,
   type Db,
+  lostTextWords,
+  textIfKept,
   UserRepository,
   type Workspace,
   WorkspaceErrorRepository,
@@ -396,9 +398,10 @@ export function createWorkspaceChecks(options: WorkspaceCheckOptions) {
       const merged = files.filter((f) => !isWorkflowKey(f.path))
       const filesOut = merged.map((f) => ({
         path: f.path,
-        base: f.base,
-        mine: f.now,
-        ...(against === 'main' ? { merged: shared[f.path] ?? null } : {}),
+        base: textIfKept(f, 'base') ?? null,
+        mine: textIfKept(f, 'now') ?? null,
+        ...(against === 'main' && !f.lost ? { merged: shared[f.path] ?? null } : {}),
+        ...(f.lost ? { lost: true, says: lostTextWords(f) } : {}),
       }))
       return {
         against,
@@ -414,7 +417,7 @@ export function createWorkspaceChecks(options: WorkspaceCheckOptions) {
         middleware: filePlan?.middleware ?? [],
         // Story 645: the actions it adds, changes or removes, shown apart from the rest.
         actions: changedActions(
-          merged.map((f) => ({ path: f.path, before: f.base, after: f.now })),
+          merged.flatMap((f) => (f.lost ? [] : [{ path: f.path, before: f.base, after: f.now }])),
         ),
       }
     },

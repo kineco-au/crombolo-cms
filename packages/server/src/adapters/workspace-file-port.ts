@@ -135,11 +135,14 @@ export function createWorkspaceFilePort(
     ([folder, detail]) => [`${options.prefix}${folder}`, detail] as const,
   )
   const mainOnlyAt = (key: string) => mainOnly.find(([folder]) => key.startsWith(folder))
+  /** A file's text; one that is lost is an error naming it. */
+  const textOf = async (key: string) =>
+    (await files()).has(key) ? ((await store.held(workspaceId, key))?.text ?? undefined) : undefined
   const files = async () => {
-    const all = await store.files(workspaceId, options.prefix)
-    return new Map(
+    const all = await store.paths(workspaceId, options.prefix)
+    return new Set(
       [...all].filter(
-        ([key]) => accepted.some((e) => key.toLowerCase().endsWith(e)) && !mainOnlyAt(key),
+        (key) => accepted.some((e) => key.toLowerCase().endsWith(e)) && !mainOnlyAt(key),
       ),
     )
   }
@@ -176,7 +179,7 @@ export function createWorkspaceFilePort(
   const entriesUnder = async (parentPath: string | null): Promise<FileEntry[]> => {
     const parent = folderPath(parentPath)
     const out = new Map<string, FileEntry>()
-    for (const key of (await files()).keys()) {
+    for (const key of await files()) {
       const path = toPath(key)
       if (parent && !path.startsWith(`${parent}/`)) continue
       const rest = path.slice(parent.length + 1).split('/')
@@ -207,7 +210,7 @@ export function createWorkspaceFilePort(
       return (await entriesUnder(parent)).find((e) => e.path === `/${path.replace(/^\/+/, '')}`)
     },
     async read(path) {
-      const content = (await files()).get(keyOf(path))
+      const content = await textOf(keyOf(path))
       if (content === undefined) return undefined
       const at = `/${path.replace(/^\/+/, '')}`
       return { path: at, name: at.split('/').pop() as string, parentPath: folderOf(at), content }
@@ -246,7 +249,7 @@ export function createWorkspaceFilePort(
         refusedMainOnly(`${folderOf(`/${path.replace(/^\/+/, '')}`) ?? ''}/${name}`)
       if (mainOnlyHere) return mainOnlyHere
       const all = await files()
-      const content = all.get(keyOf(path))
+      const content = await textOf(keyOf(path))
       if (content === undefined) return { ok: false, status: 'NotFound' }
       const stored = nameOf(name)
       if (stored === 'InvalidName' || stored === 'InvalidFileExtension')
