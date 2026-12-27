@@ -184,6 +184,18 @@ const COMPOSES: Record<Exclude<DefinedKind, 'data'>, DefinedKind> = {
   member: 'member',
 }
 
+/**
+ * Whether a definition made with `by` may name one of `kind` where it takes `takes`. A page or
+ * block type may be composed, as Umbraco allows (stories 507, 904), though not by a form's type.
+ */
+export const mayName = (
+  by: DefinedKind | undefined,
+  takes: DefinedKind,
+  kind: DefinedKind | undefined,
+): boolean =>
+  kind === takes ||
+  (takes === 'composition' && by !== 'form' && (kind === 'page' || kind === 'block'))
+
 export interface ReadDefinition {
   definition?: DefinitionFile
   problems: SchemaProblem[]
@@ -480,7 +492,7 @@ class Shaper extends TableShaper {
       return undefined
     }
     if (from === DEFINITIONS_MODULE) {
-      if (this.index.builtIns.get(node.name) === takes) return node.name
+      if (mayName(this.type.kind, takes, this.index.builtIns.get(node.name))) return node.name
       this.problem(node, shown, `\`${node.name}\` is not ${NOUN[takes].one}`)
       return undefined
     }
@@ -507,9 +519,7 @@ class Shaper extends TableShaper {
       this.problem(node, shown, `${from} exports \`${other.alias}\`, not \`${node.name}\``)
       return undefined
     }
-    // A page type may be composed, as Umbraco allows (story 507), though not by a form's type.
-    const composes = takes === 'composition' && this.type.kind !== 'form'
-    if (other.kind !== takes && !(composes && other.kind === 'page')) {
+    if (!mayName(this.type.kind, takes, other.kind)) {
       this.problem(
         node,
         shown,

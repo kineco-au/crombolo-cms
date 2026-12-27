@@ -17,7 +17,10 @@ import {
   type WorkspaceScope,
 } from '@crombolo/data'
 import {
+  builtInDefinitions,
   type ChangeClass,
+  compositionType,
+  type DefinedKind,
   type DefinitionChange,
   type DefinitionFileEdit,
   DefinitionWriteError,
@@ -25,7 +28,9 @@ import {
   definitionFileOf,
   exportSchemaSet,
   hashSchemaSet,
+  type LoadedSchema,
   loadSchemaDirectory,
+  mayName,
   newDefinitionEdit,
   nextSchemaVersion,
   type SchemaSet,
@@ -131,7 +136,11 @@ export interface SchemaFileWriter {
 export async function schemaProblems(db: Db, files: SchemaFiles): Promise<string[]> {
   if (!existsSync(files.schemaDir) || !files.writable) return []
   const set = await exportSchemaSet(db, loadSite(files).set.version)
-  return [...definitionProblems(set, files), ...definitionWriteProblems(files, set)]
+  return [
+    ...definitionProblems(set, files),
+    ...definitionWriteProblems(files, set),
+    ...(await formCompositionProblems(db, set, files)),
+  ]
 }
 
 const definitionProblems = (set: SchemaSet, files: SchemaFiles): string[] =>
@@ -144,6 +153,68 @@ const loadSite = (files: SchemaFiles) =>
   loadSchemaDirectory(files.schemaDir, {
     componentsDir: files.componentsDir,
   })
+
+/** Each content type's kind, as the files of the site, or of a workspace, define it (story 904). */
+export async function contentTypeKinds(
+  db: Db,
+  files: SchemaFiles,
+  workspace?: WorkspaceScope,
+): Promise<Map<string, DefinedKind>> {
+  const kinds = builtInDefinitions()
+  const add = ({ set, files: at, definitions }: LoadedSchema) => {
+    for (const { alias } of set.contentTypes) {
+      const kind = definitions.get(at.get(alias) ?? '')?.kind
+      if (kind) kinds.set(alias, kind)
+    }
+  }
+  if (workspace) await workspaceTree(db, files, workspace, ({ loaded }) => add(loaded))
+  else if (existsSync(files.schemaDir)) add(loadSite(files))
+  return kinds
+}
+
+/** Story 904: a form's type of a page or a block type, which its definition may not say. */
+async function formCompositionProblems(
+  db: Db,
+  set: SchemaSet,
+  files: SchemaFiles,
+  workspace?: WorkspaceScope,
+): Promise<string[]> {
+  const composed = set.contentTypes.filter((t) => t.formType && t.compositions.length > 0)
+  if (composed.length === 0) return []
+  const kinds = await contentTypeKinds(db, files, workspace)
+  return composed.flatMap((type) =>
+    type.compositions
+      .filter((alias) => kinds.has(alias) && !mayName('form', 'composition', kinds.get(alias)))
+      .map(
+        (alias) =>
+          `"${type.name}" is a form's type, so it can be made from a composition but not from "${compositionType(set, alias)?.name ?? alias}"`,
+      ),
+  )
+}
+
+/** The definitions a workspace has, laid out as the site's are, for `use`. */
+async function workspaceTree<T>(
+  db: Db,
+  files: SchemaFiles,
+  workspace: WorkspaceScope,
+  use: (tree: DefinitionTree) => T,
+): Promise<T> {
+  const componentsDir = componentsDirOf(files)
+  const own = await new WorkspaceFileRepository(db).files(workspace.id)
+  return withDefinitionTree(
+    withMainOnly(
+      new Map(
+        [...own].filter(
+          ([key]) => key.startsWith(WORKSPACE_SCHEMA_PREFIX) || key.startsWith(COMPONENTS_PREFIX),
+        ),
+      ),
+      files.schemaDir,
+      componentsDir,
+    ),
+    { siteDir: dirname(files.schemaDir), schemaDir: files.schemaDir, componentsDir },
+    use,
+  )
+}
 
 /** Every type and data type of a set, as the change that would write it. */
 function definitionChanges(set: SchemaSet): DefinitionChange[] {
@@ -443,7 +514,11 @@ export async function workspaceSchemaProblems(
   files: SchemaFiles,
   workspace: WorkspaceScope,
 ): Promise<string[]> {
-  return definitionProblems(await exportSchemaSet(db, '1.0.0', { workspace }), files)
+  const set = await exportSchemaSet(db, '1.0.0', { workspace })
+  return [
+    ...definitionProblems(set, files),
+    ...(await formCompositionProblems(db, set, files, workspace)),
+  ]
 }
 
 /**
@@ -462,11 +537,6 @@ export function createWorkspaceSchemaFileWriter(
   const store = new WorkspaceFileRepository(db)
   let changeClass: ChangeClass = 'none'
   const exported = () => exportSchemaSet(db, '1.0.0', { workspace })
-  const layout = {
-    siteDir: dirname(files.schemaDir),
-    schemaDir: files.schemaDir,
-    componentsDir: componentsDirOf(files),
-  }
   /**
    * Story 505: the workspace's definitions, laid out as the site has them, for `use` to
    * work out a change in TypeScript; what it returns is written into the workspace's files.
@@ -475,23 +545,11 @@ export function createWorkspaceSchemaFileWriter(
     use: (tree: DefinitionTree) => ReadonlyArray<{ file: string; next: string | null }> | undefined,
     changeClassOf: (next: string | null) => ChangeClass,
   ): Promise<boolean> => {
-    const own = await store.files(workspace.id)
-    const edits = withDefinitionTree(
-      withMainOnly(
-        new Map(
-          [...own].filter(
-            ([key]) => key.startsWith(WORKSPACE_SCHEMA_PREFIX) || key.startsWith(COMPONENTS_PREFIX),
-          ),
-        ),
-        files.schemaDir,
-        componentsDirOf(files),
-      ),
-      layout,
-      (tree) =>
-        use(tree)?.flatMap((edit) => {
-          const key = tree.keyOf(edit.file)
-          return key ? [{ key, next: edit.next }] : []
-        }),
+    const edits = await workspaceTree(db, files, workspace, (tree) =>
+      use(tree)?.flatMap((edit) => {
+        const key = tree.keyOf(edit.file)
+        return key ? [{ key, next: edit.next }] : []
+      }),
     )
     if (!edits) return false
     // Member types and workflows are Main's alone (stories 540, 674): nothing a workspace saves changes one.

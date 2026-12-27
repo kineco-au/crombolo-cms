@@ -41,7 +41,7 @@ import {
   WorkspaceRepository,
   type WorkspaceScope,
 } from '@crombolo/data'
-import { aliasFromName } from '@crombolo/schema'
+import { aliasFromName, mayName } from '@crombolo/schema'
 import { readContentTypeUdt, writeContentTypeUdt } from '../content-type-udt.ts'
 import { folderPath } from '../definition-folders.ts'
 import { filesInTheWay } from '../scheduled-in-main.ts'
@@ -49,6 +49,7 @@ import { classifyTypeChange } from '../schema-classify.ts'
 import { contentTypeJsonSchema, schemaForStorage, valueTypeName } from '../value-schemas.ts'
 import { recordEdit } from './change-recording.ts'
 import {
+  contentTypeKinds,
   createSchemaFileWriter,
   createWorkspaceSchemaFileWriter,
   definitionsSaved,
@@ -559,7 +560,19 @@ export function createContentTypePort(
       allowedParents: (key) => repo.allowedParents(key),
 
       async availableCompositions(request) {
-        const available = await repo.availableCompositions(request)
+        const self = kind === 'document' && request.key ? await repo.byKey(request.key) : undefined
+        const kinds =
+          self?.formType && schemaFiles
+            ? await contentTypeKinds(db, schemaFiles, workspace)
+            : undefined
+        // Story 904: what it is already composed of stays listed, to be taken off.
+        const chosen = new Set(request.currentCompositeKeys.map(normaliseUuid))
+        const available = (await repo.availableCompositions(request)).filter(
+          ({ type }) =>
+            !kinds?.has(type.alias) ||
+            chosen.has(type.key) ||
+            mayName('form', 'composition', kinds.get(type.alias)),
+        )
         const out: Array<{
           type: ContentTypeAggregate
           folderPath: string[]

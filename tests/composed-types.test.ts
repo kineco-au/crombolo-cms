@@ -5,6 +5,8 @@
 import { afterAll, afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
+import { RemotePermissions } from '@crombolo/core'
+import { UserGroupRepository } from '@crombolo/data'
 import { loadSchemaDirectory, siteFiles, validateSchemaSet } from '@crombolo/schema'
 import { bootstrapDatabase } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
@@ -134,6 +136,13 @@ async function site(files: Record<string, string> = FILES) {
     }
     return names.sort()
   }
+  /** A type saved as it is, made from these. */
+  const compose = async (key: string, of: string[], workspace?: string) => {
+    const read = await ok(await call('GET', `/document-type/${key}`, undefined, workspace))
+    const { compositions } = model('', of)
+    const body = { ...((await read.json()) as object), compositions }
+    return call('PUT', `/document-type/${key}`, body, workspace)
+  }
   const post = (alias: string, of: string[], more = {}, workspace?: string) => {
     const id = crypto.randomUUID()
     return call('POST', '/document-type', { id, ...model(alias, of, more) }, workspace)
@@ -164,6 +173,7 @@ async function site(files: Record<string, string> = FILES) {
     publish,
     keyOf,
     composedOf,
+    compose,
     post,
     type,
     offered,
@@ -212,8 +222,7 @@ for (const place of ['Main', 'a workspace'] as const) {
       const at = await inPlace(s)
       const [card, byline] = [await s.keyOf('card'), await s.keyOf('byline')]
       const promo = await s.type('promo', [], ELEMENT)
-      const put = async (of: string[]) =>
-        s.ok(await s.call('PUT', `/document-type/${promo}`, model('promo', of, ELEMENT), at))
+      const put = async (of: string[]) => s.ok(await s.compose(promo, of, at))
       await put([card, byline])
       expect(await s.composedOf(promo, at)).toEqual(['byline', 'card'])
       await put([byline])
@@ -253,8 +262,7 @@ for (const place of ['Main', 'a workspace'] as const) {
         'Search & sharing',
         'byline',
       ])
-      const put = async (of: string[]) =>
-        s.call('PUT', `/document-type/${asked}`, model('asked', of), at)
+      const put = (of: string[]) => s.compose(asked, of, at)
       for (const name of ['news', 'card', 'File', 'Menu']) {
         const refused = await put([await s.keyOf(name)])
         const said = await refused.text()
@@ -289,8 +297,7 @@ describe(`a site that has one (${dialectUnderTest}, story 904)`, () => {
     expect(await s.composedOf(promo)).toEqual(['card', 'news'])
     const at = await s.opened('Cards')
     const news = await s.keyOf('news')
-    const put = (of: string[], workspace?: string) =>
-      s.call('PUT', `/document-type/${promo}`, model('promo', of, ELEMENT), workspace)
+    const put = (of: string[], workspace?: string) => s.compose(promo, of, workspace)
     await s.ok(await put([news], at))
     expect(await s.composedOf(promo, at)).toEqual(['news'])
     expect(await s.composedOf(promo)).toEqual(['card', 'news'])
@@ -298,6 +305,30 @@ describe(`a site that has one (${dialectUnderTest}, story 904)`, () => {
     expect(s.inFile('promo')).toEqual(['news'])
     await s.ok(await put([]))
     expect(s.inFile('promo')).toEqual([])
+  })
+
+  test('one of a type that ships, left without a file, is given one when it is saved', async () => {
+    const s = await site()
+    const menu = await s.keyOf('Menu')
+    const leaflet = await s.type('leaflet', [menu], { allowedAsRoot: true })
+    const page = {
+      documentType: { id: leaflet },
+      parent: null,
+      values: [],
+      variants: [{ culture: null, segment: null, name: 'One' }],
+    }
+    await s.ok(await s.call('POST', '/document', page), 201)
+    // An earlier release wrote none.
+    rmSync(join(s.root, 'components/content-types/leaflet.type.ts'))
+    const at = await s.opened('Cards')
+    const refused = await s.post('elsewhere', [], {}, at)
+    expect(refused.status).toBe(409)
+    expect(await refused.text()).toContain('leaflet')
+    await s.ok(await s.compose(leaflet, [menu]))
+    expect(s.inFile('leaflet')).toEqual(['menu'])
+    await s.type('elsewhere', [], {}, at)
+    await s.publish(at)
+    expect(await s.composedOf(leaflet)).toEqual(['Menu'])
   })
 
   test("a form's type already of a page: a workspace says which type, and Main takes it off", async () => {
@@ -311,7 +342,7 @@ describe(`a site that has one (${dialectUnderTest}, story 904)`, () => {
     expect(refused.status, said).toBe(409)
     expect(said).toContain('asked')
     expect(said).toContain('news')
-    await s.ok(await s.call('PUT', `/document-type/${asked}`, model('asked', [])))
+    await s.ok(await s.compose(asked, []))
     expect(s.kept().problems).toEqual([])
     await s.type('elsewhere', [], {}, at)
   })
@@ -340,6 +371,13 @@ test('a change from another site brings a block type of another (story 904)', as
   await there.admin.db.close()
 
   const here = await site()
+  const groups = new UserGroupRepository(here.admin.server.db)
+  const group = await groups.byAlias('admin')
+  if (!group) throw new Error('no administrators')
+  await groups.save({
+    ...group,
+    permissions: [...group.permissions, RemotePermissions.InstallCode],
+  })
   const headers = { 'crombolo-sha256': sha, 'content-type': 'application/gzip' }
   await here.ok(await send(here, CHANGES, { method: 'PUT', body, headers }))
   expect(here.inFile('promo')).toEqual(['card'])
@@ -374,18 +412,21 @@ test('from the command line, here and in a workspace (story 904)', async () => {
   }
   const fileOf = (alias: string) =>
     join(here.config.componentsDir, 'content-types', `${alias}.type.ts`)
-  for (const [alias, where] of [
-    ['promo', []],
-    ['teaser', ['--workspace', 'Cards']],
-  ] as const) {
-    ok(...['types', 'new', 'content-type', alias, '--element', '--compose', 'card', ...where])
-    ok('types', 'update', alias, '--compose', 'menuItem', ...where)
-    ok('types', 'update', alias, '--decompose', 'card', ...where)
-    ok('types', 'update', alias, '--compose', 'card', ...where)
-    const refused = run('types', 'update', 'asked', '--compose', 'news', ...where)
-    expect(refused.code).not.toBe(0)
-    expect(`${refused.out}${refused.err}`).toContain('news')
+  const there = ['--workspace', 'Cards']
+  const refused = (...where: string[]) => {
+    const done = run('types', 'update', 'asked', '--compose', 'news', ...where)
+    expect(done.code).not.toBe(0)
+    expect(`${done.out}${done.err}`).toContain('news')
   }
+  const compose = (alias: string, ...more: string[]) => ok('types', 'update', alias, ...more)
+  ok('types', 'new', 'content-type', 'promo', '--element', '--compose', 'card')
+  compose('promo', '--compose', 'menuItem')
+  compose('promo', '--decompose', 'card')
+  compose('promo', '--compose', 'card')
+  refused()
+  ok('types', 'new', 'content-type', 'teaser', '--element', '--compose', 'card', ...there)
+  compose('promo', '--decompose', 'card', '--compose', 'news', ...there)
+  refused(...there)
   expect(readFileSync(fileOf('promo'), 'utf8')).toContain('compositions: [menuItem, card]')
   expect(readFileSync(fileOf('asked'), 'utf8')).not.toContain('news')
   expect(existsSync(fileOf('teaser'))).toBe(false)

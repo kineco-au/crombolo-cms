@@ -1,6 +1,8 @@
 /** A workspace's types that can't be used as they are, answered with why (story 901). */
+import { basename } from 'node:path'
 import { problemDetails, problemResponse } from '@crombolo/core'
-import { DefinitionsRefused, MainMovedOn } from './definition-tree.ts'
+import { DEFINITION_EXTENSION } from '@crombolo/schema/reading'
+import { type DefinitionProblem, DefinitionsRefused, MainMovedOn } from './definition-tree.ts'
 
 const conflict = (operationStatus: string, detail: string): Response =>
   problemResponse(
@@ -13,6 +15,12 @@ const conflict = (operationStatus: string, detail: string): Response =>
     }),
   )
 
+/** A problem with the type whose definition has it named first (story 904). */
+const named = ({ file, message }: DefinitionProblem): string =>
+  file.endsWith(DEFINITION_EXTENSION)
+    ? `"${basename(file, DEFINITION_EXTENSION)}": ${message}`
+    : message
+
 /** The response for definitions refused; undefined for any other error. */
 export function definitionsRefusedResponse(error: unknown): Response | undefined {
   if (error instanceof MainMovedOn) return conflict('MainChanged', error.message)
@@ -22,6 +30,6 @@ export function definitionsRefusedResponse(error: unknown): Response | undefined
     'InvalidDefinitions',
     error.inUse
       ? `${error.inUse.name} is still in use, so it can't be removed.`
-      : error.problems.map((p) => p.message).join(' '),
+      : error.problems.map(named).join(' '),
   )
 }

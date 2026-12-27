@@ -195,7 +195,10 @@ interface TypeDefinition<Composes, P = PropertyDefinition> {
   tabs?: readonly TabDefinition<P>[]
 }
 
-export interface PageTypeDefinition extends TypeDefinition<Composition | PageType> {
+/** What a page type, block type or composition may be composed of; a form's type, compositions alone. */
+type Composable = Composition | PageType | BlockType
+
+export interface PageTypeDefinition extends TypeDefinition<Composable> {
   allowAtRoot?: boolean
   /**
    * The page types allowed under this one, as a getter so that a type may
@@ -217,11 +220,11 @@ export interface PageTypeDefinition extends TypeDefinition<Composition | PageTyp
   seo?: { title?: string; description?: string; image?: string; canonical?: string }
 }
 
-export interface BlockTypeDefinition extends TypeDefinition<Composition | PageType> {
+export interface BlockTypeDefinition extends TypeDefinition<Composable> {
   allowInLibrary?: boolean
 }
 
-export type CompositionDefinition = TypeDefinition<Composition | PageType>
+export type CompositionDefinition = TypeDefinition<Composable>
 
 export interface MediaTypeDefinition extends Omit<TypeDefinition<MediaType>, 'variesBySegment'> {
   /** Media varies by language alone. */

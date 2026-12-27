@@ -11,6 +11,7 @@ import {
   DEFINITIONS_MODULE,
   type DefinedKind,
   type DefinitionFile,
+  mayName,
   readDefinition,
 } from './definition.ts'
 import type {
@@ -568,13 +569,13 @@ function references(d: Desired, into: Map<string, DefinedKind | 'helper'>): void
 /** Each name a definition uses, with the module or the file it comes from. */
 function sources(
   alias: string,
-  helper: string,
+  kind: DefinedKind,
   desired: Desired,
   places: DefinitionPlaces,
 ): Map<string, string> {
   const used = new Map<string, DefinedKind | 'helper'>()
   references(desired, used)
-  const out = new Map<string, string>([[helper, DEFINITIONS_MODULE]])
+  const out = new Map<string, string>([[DEFINITION_HELPERS[kind], DEFINITIONS_MODULE]])
   for (const [reference, takes] of used) {
     if (reference === alias) continue
     if (takes === 'helper') {
@@ -583,7 +584,8 @@ function sources(
     }
     const file = places.fileOf(takes, reference)
     if (file) out.set(reference, file)
-    else if (places.builtIns.get(reference) === takes) out.set(reference, DEFINITIONS_MODULE)
+    else if (mayName(kind, takes, places.builtIns.get(reference)))
+      out.set(reference, DEFINITIONS_MODULE)
     else
       throw new DefinitionWriteError(
         `"${alias}" cannot name "${reference}": it is not kept as a TypeScript file, and a definition names another by importing its file.`,
@@ -625,7 +627,7 @@ export function printDefinition(
 ): string {
   const desired = desiredFor(kind, model)
   const helper = DEFINITION_HELPERS[kind]
-  const imports = importLines(file, sources(model.alias, helper, desired, places))
+  const imports = importLines(file, sources(model.alias, kind, desired, places))
   return `${imports.join('\n')}\n\nexport const ${model.alias} = ${helper}(${print(desired, '', 0, true)})\n`
 }
 
@@ -1114,7 +1116,7 @@ export function patchDefinition(
       syntax.imports,
       def.file,
       to,
-      sources(model.alias, syntax.helper, desired, places),
+      sources(model.alias, def.kind, desired, places),
     ),
   )
   return applied(source, 0, source.length, edits)

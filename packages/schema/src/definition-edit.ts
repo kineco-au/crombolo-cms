@@ -7,7 +7,7 @@
 import { existsSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { followingContent } from './content-write.ts'
-import type { DefinedKind } from './definition.ts'
+import { type DefinedKind, mayName } from './definition.ts'
 import { DEFINITION_EXTENSION } from './definition-parse.ts'
 import {
   assertReadable,
@@ -186,7 +186,7 @@ export function newDefinitionEdit(
     ...references,
     fileOf: (of, alias) => {
       const file = references.fileOf(of, alias)
-      if (!file && references.builtIns.get(alias) !== of) throw new NotImportable()
+      if (!file && !mayName(kind, of, references.builtIns.get(alias))) throw new NotImportable()
       return file
     },
   }
