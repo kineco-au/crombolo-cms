@@ -175,7 +175,6 @@ requests, only server-side and build-time front ends can call it.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `100` | Clone an environment, anonymised | should | L | ready | 108 |
-| `937` | An import into something in the recycle bin is refused (0.116.0) | should | XS | in progress | `930` |
 | `495` | A template made through the API is a workspace's, where workspaces are required | should | S | abandoned | superseded by 498 |
 
 ### Epic L — Routing

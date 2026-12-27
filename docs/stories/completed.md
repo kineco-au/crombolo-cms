@@ -401,6 +401,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `634` | Content exported before data types took Umbraco 19's settings can still be imported | must | S | done | 630 |
 | `651` | A replace moves a page where the bundle's types allow it | must | S | done | 613 |
 | `837` | An import into a workspace deletes the files it names (0.114.0) | should | M | done | — |
+| `937` | An import into something in the recycle bin is refused (0.116.0) | should | XS | done | `930` |
 
 ### Epic L — Routing
 
