@@ -198,6 +198,19 @@ describe('a sensitive field of a member type', () => {
       ],
     }
     expect((await other.put(at(), back)).status).toBe(403)
+    // Nor on another type, with the key it had (story 928).
+    const iban = now.properties.find((p) => p.alias === 'iban')
+    const types = new ContentTypeRepository(h.server.db, { kind: 'member' })
+    const sole = (await types.byAlias('soleTrader'))?.key as string
+    const composed = await model(other, sole)
+    const moved = (isSensitive: boolean) =>
+      other.put(at(sole), {
+        ...composed,
+        properties: [{ ...iban, container: null, isSensitive }],
+      })
+    expect((await moved(false)).status).toBe(403)
+    expect((await moved(true)).status).toBe(200)
+    expect((await h.put(at(sole), composed)).status).toBe(200)
     expect(await held()).toEqual(expect.arrayContaining(AS_IT_WAS))
   }, 60_000)
 
@@ -240,6 +253,25 @@ describe('a sensitive field of a member type', () => {
       'schema/schema.ts': schemaTs('9.1.0'),
     })
     expect((await imported(h)).action).toBe('applied')
+    expect(await held()).toEqual(expect.arrayContaining(AS_IT_WAS))
+    // Cut to another type's file with its key, it is refused the same (story 928).
+    const tax = (await model(h)).properties.find((p) => p.alias === 'taxNumber')
+    writeFiles(site.dir, {
+      'schema/member-types/trader.type.ts': WITHOUT,
+      'schema/member-types/soleTrader.type.ts': SOLE.replace(
+        'import { memberType }',
+        'import { memberType, textstring }',
+      ).replace(
+        '[trader],',
+        `[trader],
+  properties: { taxNumber: { key: '${tax?.id}', type: textstring, name: 'Tax number', sensitive: true } },`,
+      ),
+      'schema/schema.ts': schemaTs('9.2.0'),
+    })
+    expect(await imported(other)).toMatchObject({
+      action: 'refused',
+      reason: expect.stringContaining(SAID),
+    })
     expect(await held()).toEqual(expect.arrayContaining(AS_IT_WAS))
   }, 60_000)
 })

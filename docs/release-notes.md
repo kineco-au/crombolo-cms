@@ -16,6 +16,18 @@ point at `docs/stories/`.
   told from one published in all of them, so it is left as it is. For each page you took out of the recycle bin, `crombolo content show <page>` says
   which languages are live, and `crombolo content unpublish <page> --culture <language>` takes one down.
 
+- **A field moved to another type, keeping its key, is moved (928).** A field taken off one type and put on another with the id it had went back
+  to the first, or ended on neither, though both saves answered 200; so did a property cut from one definition file to another with its `key`.
+  It is now on the type it was put on, with what was written in it. A page that has it through neither type keeps its value, unseen, and has it
+  again if the field comes back. A workspace that wrote in it is asked when it is published where that no longer shows. Pages,
+  block types, compositions, media types, member types and forms' types are the same. Two types that claim one key are refused by name.
+  No migration. `docs/schema-as-code.md`, "Removal is retirement".
+
+  *Upgrading:* a script that puts a field on its new type before taking it off the old one was answered 200, and is now refused with
+  400: take it off first. A field lost this way before is on the type it came from, removed, with its values: put it back with its key. Definition
+  files that give two types one key, or give a property the key another type's would have with no `key` line, are now refused at start-up and by
+  `crombolo types check`: give one of them a key of its own.
+
 - **A workspace keeps every language of a field that started to vary (929).** On a page whose field had begun to vary by language, or had stopped, changing
   any other field in a workspace emptied that one in every language, and publishing took its text off the site. A required field stopped the publish
   instead. What such a field had before is now left alone. No migration. `docs/data-model.md`, "When a type changes".

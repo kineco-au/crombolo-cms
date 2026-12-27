@@ -1242,6 +1242,21 @@ Removing a property from a file does **not** delete anything:
   writing its key back where it is not the derived one — so "I deleted it; put it back" simply works. If it
   returns with a different data type, `check` flags a data-requiring change,
   and the old values are still there, in the old storage column, to migrate.
+- **A property that keeps its `key` is moved (story `928`).** Cut from one definition
+  file and pasted in another with its `key`, or taken off one type over the Management
+  API and put on another with its id, it is the same property on another type, with its
+  values. Pages of a type composed of both, or of the one it is now on, have them still.
+  A page with it through neither type keeps its value, unseen, until the property comes
+  back. One with no `key` line has a key made from its type, which
+  the Management API gives as its id: pasted without it, it is a new property.
+  - **It is on one type at a time.** Two files that claim one key are refused by name.
+    So is a save over the API that puts a property on a type while another has it:
+    take it off the first, then put it on the second. Files say both at once, so in a
+    sync, a publish, an import or a change from another site the order doesn't matter.
+  - **A property of the same name already removed from the type it moves to** keeps its
+    values, and comes back by its own key, or by name once the name is free.
+  - An upgrade made ready (`upgrade check --fix`) leaves the property where it was until
+    the cut-over.
 - **Purge is separate, explicit and rare**: `crombolo types purge
   --older-than 90` deletes retired property types and their data, and types and data types nothing needs. It is a
   contract step — ledgered, shown by `upgrade --plan`, never automatic.

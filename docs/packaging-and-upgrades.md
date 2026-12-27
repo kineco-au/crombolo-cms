@@ -570,7 +570,7 @@ These refine Part 2 rather than change it; stories `012`–`015` are the slices.
 
 - **A prepared sync is additive only.** It creates types and properties and
   updates what is harmless, but an existing property keeps its editor, its
-  optionality and whether it varies by language, and nothing is retired — those wait for the cut-over. Old nodes
+  optionality, whether it varies by language and the type it is on, and nothing is retired — those wait for the cut-over. Old nodes
   therefore stay exactly as writable as before `check --fix` ran; the report
   lists what was deferred.
 - **Converted values are written into the target editor's storage column**
