@@ -3,6 +3,7 @@
  * line on a screen; and what an approver accepts is what they were shown.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
+import { DocumentPermissions } from '@crombolo/core'
 import { WorkspaceFileRepository, WorkspaceRepository } from '@crombolo/data'
 import { callerAt } from '../packages/backoffice-host/plugin/api.js'
 import {
@@ -17,7 +18,7 @@ import {
   toldWords,
 } from '../packages/backoffice-host/plugin/workspace-go-live-model.js'
 import { dialectUnderTest } from './support/db.ts'
-import { type Harness, V1 } from './support/harness.ts'
+import { type Harness, signInAsGroup, V1 } from './support/harness.ts'
 import { make, releaseCall } from './support/releases.ts'
 import { API, closeSites, type Site, site, type } from './support/waiting-workspaces.ts'
 import {
@@ -119,7 +120,7 @@ async function withoutNotes(s: Site) {
   const files = new WorkspaceFileRepository(s.db)
   await files.write(id, NOTE_TYPE, null)
   await files.write(id, 'components/content-types/note.tsx', null)
-  return key
+  return { key, terms }
 }
 
 const decide = (s: Site, who: Harness, key: string, verb: string, body: unknown = {}) =>
@@ -128,7 +129,7 @@ const decide = (s: Site, who: Harness, key: string, verb: string, body: unknown 
 describe(`a type in use as an approval publishes it (${dialectUnderTest}, story 920)`, () => {
   test('is counted where it is kept for more than one to read', async () => {
     const s = await site()
-    const key = await withoutNotes(s)
+    const { key } = await withoutNotes(s)
     await s.ok(await s.call(s.admin, 'POST', `${WORKSPACES}/${key}/send`, {}), 201)
     await s.page('note', 'Takeover')
     const accept = ['type-retired', 'file-removed']
@@ -137,6 +138,49 @@ describe(`a type in use as an approval publishes it (${dialectUnderTest}, story 
     expect(past[0]?.outcome).toContain('1 item(s) are made of it. Change or delete them first')
     const events = JSON.stringify(await s.events())
     expect(events).not.toContain('Takeover')
+  })
+
+  test('is said to whoever publishes an approved one by hand, not to who sent it', async () => {
+    const s = await site()
+    const { key, terms } = await withoutNotes(s)
+    const made = await s.admin.post(`${V1}/user-group`, {
+      name: 'newsroom',
+      alias: 'newsroom',
+      sections: ['Umb.Section.Content', 'Crombolo.Section.Pages', 'Crombolo.Section.Code'],
+      languages: [],
+      hasAccessToAllLanguages: true,
+      documentRootAccess: false,
+      documentStartNode: { id: terms },
+      mediaRootAccess: true,
+      mediaStartNode: null,
+      elementRootAccess: true,
+      elementStartNode: null,
+      documentBlueprintRootAccess: true,
+      documentBlueprintStartNode: null,
+      fallbackPermissions: Object.values(DocumentPermissions),
+      permissions: [],
+    })
+    expect(made.status, await made.clone().text()).toBe(201)
+    const who = await signInAsGroup(s.admin, 'newsroom')
+    try {
+      await s.ok(
+        await s.call(s.admin, 'POST', `${WORKSPACES}/${key}/members`, {
+          userKey: await s.keyOf(who),
+        }),
+      )
+      await s.ok(await s.call(s.admin, 'POST', `${WORKSPACES}/${key}/send`, { hold: true }), 201)
+      const accept = ['type-retired', 'file-removed']
+      await s.ok(await decide(s, s.people.legal, key, 'approve', { accept }))
+      await s.page('note', 'Takeover')
+      expect(await (await s.merge(s.admin, key)).text()).toContain('Takeover')
+      for (const body of [{}, { rehearse: true }]) {
+        const said = await (await s.merge(who, key, body)).text()
+        expect(said).toContain('1 item(s) are made of it: 1 item you may not open.')
+        expect(said).not.toContain('Takeover')
+      }
+    } finally {
+      await who.db.close().catch(() => {})
+    }
   })
 
   test('is counted in why one can’t go live at its time, and named to who publishes it', async () => {

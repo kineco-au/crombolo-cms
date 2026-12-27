@@ -18,11 +18,11 @@ Three faults found while building `913`, 2026-12-27.
 
 ## Acceptance criteria
 
-- [ ] A test shows each first.
-- [ ] That refusal names only what the person may open and counts the rest, in `905`'s words, at the publish, at the check before it, and when an approval publishes it.
-- [ ] No text in the back office tells anyone to accept something by a name in quotes; the item asked about is there to tick. The command line and API say what they said.
-- [ ] An approver's agreement is sent with what was shown. Where that has changed, it isn't kept, and they are asked again with the new count. A caller that sends no count is as before.
-- [ ] No new command. Tests on SQLite and Postgres, and release notes.
+- [x] A test shows each first.
+- [x] That refusal names only what the person may open and counts the rest, in `905`'s words, at the publish, at the check before it, and when an approval publishes it.
+- [x] No text in the back office tells anyone to accept something by a name in quotes; the item asked about is there to tick. The command line and API say what they said.
+- [x] An approver's agreement is sent with what was shown. Where that has changed, it isn't kept, and they are asked again with the new count. A caller that sends no count is as before.
+- [x] No new command. Tests on SQLite and Postgres, and release notes.
 
 ## Implementation
 
