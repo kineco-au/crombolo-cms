@@ -692,8 +692,9 @@ sender sends the workspace without accepting it; a conflict or a refusal still s
 `packages/server/src/workspace-acceptance.ts` weighs it.
 
 - **What is listed.** Each has an `id` (`property-retired:page.subtitle`), a `title` ("Subtitle removed from Article")
-  and what goes with it, `loses` ("12 pages lose their subtitle, 2 edited, 2 deleted", or "No pages"). A page the workspace
-  deletes is decided with its own row where a workflow asked covers it, and is listed here where none does. A type's
+  and what goes with it, `loses` ("12 pages lose their subtitle, 2 edited, 2 deleted", or "No pages"). A page or media item
+  the workspace deletes is decided with its own row where a workflow asked covers it ([below](#a-deletion-its-workflow-decides-story-925)),
+  and is listed here where none does. A type's
   template deleted, with nothing left to draw the type, says "12 pages lose their template, 9 live" (story `837`).
 - **Approve waits** until each is accepted: *N still to accept* (`409`), from the Inbox, the command line and the remote
   protocol. Any approver the request waits on may accept or reject any of them, whichever workflow covers it, or none.
@@ -722,6 +723,20 @@ sender sends the workspace without accepting it; a conflict or a refusal still s
 - **Where it is kept.** A mark is a `workspace_mark` of kind `loss`, its version the numbers it was given for. What the
   sender accepted is on the request, as `<id>@p12.m0.u0.l0`; a plain id or kind accepts whatever it comes to. A server of
   0.113 or before running beside does not know either, and so asks again rather than publishing.
+
+### A deletion its workflow decides (story 925)
+
+Its row says how many go with it, *12 pages go with it*, with the pages listed as above.
+
+- **An approval covers what was shown.** Approving sends each deletion's `accept`. Where more goes by then, the approval is refused (`409`, *"Terms
+  deleted" has changed since you looked. Now 2 pages go with it. Approve it again to go on.*) and the row shows the new count. A program that sends none
+  approves what goes at that moment.
+- **At several stages, or in several workflows covering it,** the largest count approved stands.
+- **What is added after** isn't taken. The last approval of another workflow sends the workspace back, as when Main has changed. One held, or at a time, isn't
+  published: open it to change and send it again. A release asks whoever publishes it. Fewer than were approved go ahead.
+- **What its sender accepted** doesn't stand for its approver.
+- **Where it is kept.** A `workspace_mark` of kind `loss` for the stage, with the request. One approved before 0.116.0 has none: it is taken at what
+  goes when the last approval is given, and where that was given already, whatever goes.
 
 ## Held once approved (story 787)
 
@@ -1038,7 +1053,8 @@ signed in (`crombolo login`):
   `workspace status` who holds it and what Main changed since.
 - `crombolo approvals approve <workspace> --accept <item>`, repeatable, accepts what the workspace takes away as it
   approves (story 842), by its id, or its kind for all of that kind. Without it, what is left is listed and nothing is
-  approved.
+  approved. It says how many go with each deletion it approves, and approves no more (story 925). To approve only what you saw before,
+  give the `goes.accept` that `approvals show -o json` answers.
 - `crombolo approvals approve|send-back <workspace> [--workflow] [--stage] [--note]` decides a
   workspace's request by its name or key, `--workflow` choosing where the reader may decide
   several, and `crombolo approvals withdraw <workspace>` takes it back, as `workspace

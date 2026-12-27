@@ -434,6 +434,17 @@ point at `docs/stories/`.
 
   *Upgrading:* nothing to do. A program that marks things for approval may send `accept` as it was shown; without it, nothing changes.
 
+- **Approving a deletion covers only what was shown (925).** Where a workflow decides the deletion of a page or media item, its
+  approver was not told what goes with it, and anything added below it in Main before the last approval was deleted unseen. The Inbox and
+  `crombolo approvals show` now say how many, *12 pages go with it*. If more has been added by the time you approve, that isn't kept and
+  you are shown the new count. If more is added after, it isn't taken: the workspace is sent back or isn't published, and a release asks whoever
+  publishes it. A deletion of fewer than was approved goes ahead. `crombolo approvals approve` says how many go with
+  each deletion it approves. No migration. `docs/workflows.md`, "A deletion its workflow decides".
+
+  *Upgrading:* a workspace approved in full before the upgrade, and still to be published, takes whatever goes with its deletions, as it did. To have
+  that asked, open it to change and send it again. One approved in part is held to what goes when its last approval is given. A program
+  that approves may send `accept` as it was shown; without it, it approves what goes at that moment.
+
 ### Security
 
 - **Someone limited to some languages is held to them when they name none (887).** Their groups' languages were checked only

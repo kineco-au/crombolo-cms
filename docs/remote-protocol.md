@@ -932,7 +932,8 @@ approver accept what a workspace takes away:
   `accepted` and `rejected` are `{ by, at, note }` or null, `was` what it came to when accepted, where it has grown.
 - `GET …/approvals/workspaces/{workspace}/losing?item=<id>&skip=&take=` answers the pages: `{ total, hidden, items }`, 100
   at a time unless `take` asks for up to 1,000. `GET …/workspaces/{key}/losing` answers the same for one not sent.
-- `POST …/approve` takes `accept`, ids or kinds. While any is left it is 409 `conflict`, *N still to accept*, each in `items`.
+- An item deleted under a workflow has `goes`: `{ id, title, loses?, accept, … }`, as in `toAccept` (story 925).
+- `POST …/approve` takes `accept`, ids or kinds, or an `accept` as it was shown: 409 where more goes with that now. While any is left it is 409 `conflict`, *N still to accept*, each in `items`.
   `mark` takes an `id` as its `item`.
 - `POST …/workspaces/{key}/send` no longer refuses what was not accepted, except where nobody else is asked. Its
   refusals, and the check, have `toAccept` and `asksSender`.
