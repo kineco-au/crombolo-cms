@@ -16,7 +16,6 @@ import {
   handlerRunsEmptiedMigration,
   isListedSiteFile,
   jobPlacesMigration,
-  keptBasesMigration,
   linkedWorkspacesMigration,
   mergeChoicesMigration,
   migrate,
@@ -24,6 +23,7 @@ import {
   personPicturesMigration,
   readKeyValue,
   rejectionThreadsMigration,
+  restoredAsDraftsMigration,
   scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
@@ -70,7 +70,7 @@ async function before151(db: Db): Promise<void> {
       rejectionThreadsMigration.to,
       personPicturesMigration.to,
       userHandlesMigration.to,
-      keptBasesMigration.to,
+      restoredAsDraftsMigration.to,
     ],
   )
 }

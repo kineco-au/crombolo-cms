@@ -18,7 +18,6 @@ import {
   formTypesMigration,
   handlerRunsEmptiedMigration,
   jobPlacesMigration,
-  keptBasesMigration,
   linkedWorkspacesMigration,
   mergeChoicesMigration,
   migrate,
@@ -28,6 +27,7 @@ import {
   pageRequestsRemovedMigration,
   personPicturesMigration,
   rejectionThreadsMigration,
+  restoredAsDraftsMigration,
   rolledBackToMigration,
   scheduledClashesMigration,
   scratchRecordPeopleMigration,
@@ -148,7 +148,7 @@ describe(`migration 147, before and after (${dialectUnderTest})`, () => {
         rejectionThreadsMigration.to,
         personPicturesMigration.to,
         userHandlesMigration.to,
-        keptBasesMigration.to,
+        restoredAsDraftsMigration.to,
       ],
     )
     await db.q

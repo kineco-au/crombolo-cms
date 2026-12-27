@@ -14,12 +14,12 @@ import {
   formTypesMigration,
   handlerRunsEmptiedMigration,
   jobPlacesMigration,
-  keptBasesMigration,
   linkedWorkspacesMigration,
   migrate,
   pageRequestsRemovedMigration,
   personPicturesMigration,
   rejectionThreadsMigration,
+  restoredAsDraftsMigration,
   scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
@@ -132,7 +132,7 @@ describe(`migration 153, before and after (${dialectUnderTest})`, () => {
         rejectionThreadsMigration.to,
         personPicturesMigration.to,
         userHandlesMigration.to,
-        keptBasesMigration.to,
+        restoredAsDraftsMigration.to,
       ],
     )
     await migrate(db, cromboloPlan, { by: 'test' })

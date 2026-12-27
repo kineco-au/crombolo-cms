@@ -13,11 +13,11 @@ import {
   handlerRunsEmptiedMigration,
   JobRepository,
   jobPlacesMigration,
-  keptBasesMigration,
   linkedWorkspacesMigration,
   migrate,
   personPicturesMigration,
   rejectionThreadsMigration,
+  restoredAsDraftsMigration,
   scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
@@ -70,7 +70,7 @@ describe(`migration 154, before and after (${dialectUnderTest})`, () => {
         rejectionThreadsMigration.to,
         personPicturesMigration.to,
         userHandlesMigration.to,
-        keptBasesMigration.to,
+        restoredAsDraftsMigration.to,
       ],
     )
     const now = new Date().toISOString()

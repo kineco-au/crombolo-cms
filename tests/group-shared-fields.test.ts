@@ -15,11 +15,11 @@ import {
   formTypesMigration,
   handlerRunsEmptiedMigration,
   jobPlacesMigration,
-  keptBasesMigration,
   linkedWorkspacesMigration,
   migrate,
   personPicturesMigration,
   rejectionThreadsMigration,
+  restoredAsDraftsMigration,
   scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
@@ -451,7 +451,7 @@ test('an upgrade keeps what each group could do', async () => {
         rejectionThreadsMigration.to,
         personPicturesMigration.to,
         userHandlesMigration.to,
-        keptBasesMigration.to,
+        restoredAsDraftsMigration.to,
       ],
     )
     await migrate(db, cromboloPlan, { by: 'test' })

@@ -17,11 +17,11 @@ import {
   formTypesMigration,
   handlerRunsEmptiedMigration,
   jobPlacesMigration,
-  keptBasesMigration,
   linkedWorkspacesMigration,
   migrate,
   personPicturesMigration,
   rejectionThreadsMigration,
+  restoredAsDraftsMigration,
   scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
@@ -353,7 +353,7 @@ describe('groups with the Library and no folder', () => {
           rejectionThreadsMigration.to,
           personPicturesMigration.to,
           userHandlesMigration.to,
-          keptBasesMigration.to,
+          restoredAsDraftsMigration.to,
         ],
       )
       await migrate(db, cromboloPlan, { by: 'test' })
