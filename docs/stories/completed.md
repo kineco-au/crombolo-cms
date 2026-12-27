@@ -822,6 +822,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `931` | Undoing a deletion for good brings back all that went with it (0.116.0) | must | M | done | 895, 926 |
 | `930` | A Library folder comes out of the recycle bin with what is in it (0.116.0) | must | S | done | `919` |
 | `935` | What left a binned branch in a workspace can be published (0.116.0) | must | S | done | `930` |
+| `934` | Undoing a move to the recycle bin puts live again all that it took down (0.116.0) | must | S | done | 919, 931 |
 
 
 ### Epic T — Types and templates
