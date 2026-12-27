@@ -24765,6 +24765,11 @@
           "name": "--from-database",
           "type": "boolean",
           "description": "what the database has applied, not what the site defines"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "as this workspace has them, by its name or key; main for the site"
         }
       ],
       "errors": ["usage", "internal", "not_found", "unavailable"]
@@ -26263,6 +26268,11 @@
           "name": "--from-database",
           "type": "boolean",
           "description": "what the database has applied, not what the site defines"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "as this workspace has them, by its name or key; main for the site"
         }
       ],
       "errors": ["usage", "internal", "not_found", "unavailable"]

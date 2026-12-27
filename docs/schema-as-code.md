@@ -883,6 +883,18 @@ be composed of compositions alone. A media type is composed of media types, and 
 office's list is shorter, as Umbraco's is: it offers a block type only block types, and nothing with compositions
 of its own. A save over the API, a file or `crombolo types … --compose` may name those too.
 
+**A composition with a field that varies by language is for a type that varies too.** The list leaves out what a save would
+refuse (story 923, `refusedCompositions` in `packages/server/src/adapters/schema-files.ts`): such a composition for a type
+that doesn't vary, and page and block types for a form's type. The back office sends `variesByCulture` and `isForm` with its
+request, as the type is being edited (`type-compositions.js`); a request without them goes by the type as it was saved, and for a
+new type leaves nothing out. What a type is already composed of stays listed. A refused save names the field.
+
+**A type imported from a `.udt` file** (story 923) is refused where a composition it names isn't on the site, saying which: import
+that first. Umbraco makes the type without it and says nothing. A type allowed beneath it that isn't on the site is left out, as
+Umbraco leaves it, since two types may each allow the other, and a notification says so. Compositions are read from `Info`, where
+Umbraco writes them, from `Master`, and from beside `Info`, where releases before 0.116.0 wrote them; an export writes both. Only the back
+office and the API import one: the command line has no command for it.
+
 A type's folder in the settings tree is the folder its file is in,
 `components/data-types/Pages/Blog/` for `Pages/Blog` (story 527). It is organisation, not
 meaning: the sync creates the path, and the backoffice's folder actions move the file.

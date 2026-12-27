@@ -601,7 +601,7 @@ crombolo types export --from production --env staging --yes
 The site's content, element, forms', media, member and data types. Changes nothing.
 
 ```
-crombolo types list [--kind <kind>] [--own] [--from-database]
+crombolo types list [--kind <kind>] [--own] [--from-database] [--workspace <workspace>]
 ```
 
 | Argument | Type | What it is |
@@ -609,6 +609,7 @@ crombolo types list [--kind <kind>] [--own] [--from-database]
 | `--kind` | string | Only this kind. One of `content`, `element`, `form`, `media`, `member`, `data`. |
 | `--own` | boolean | Leave out the data types every site has built in. |
 | `--from-database` | boolean | What the database has applied, not what the site defines. |
+| `--workspace` | string | As this workspace has them, by its name or key; main for the site. |
 
 For example:
 
@@ -1105,7 +1106,7 @@ crombolo types rename shortText headline --kind data
 One content, element, form's, media, member or data type, and what uses it. Changes nothing.
 
 ```
-crombolo types show <alias> [--kind <kind>] [--from-database]
+crombolo types show <alias> [--kind <kind>] [--from-database] [--workspace <workspace>]
 ```
 
 | Argument | Type | What it is |
@@ -1113,6 +1114,7 @@ crombolo types show <alias> [--kind <kind>] [--from-database]
 | `alias` | string | The type's or data type's alias. Required. |
 | `--kind` | string | The kind, when two share the alias. One of `content`, `element`, `form`, `media`, `member`, `data`. |
 | `--from-database` | boolean | What the database has applied, not what the site defines. |
+| `--workspace` | string | As this workspace has them, by its name or key; main for the site. |
 
 For example:
 

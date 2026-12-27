@@ -13,8 +13,10 @@ reflection-generated `/umbraco/openapi/management.json` is a dev-only Swagger
 concern we skip).
 
 The file is never edited. Where crombolo differs from it on purpose — `CreateMemberRequestModel`, whose `password` is optional (story
-`035`), and `SortMediaChildrenByFieldRequestModel`, which takes a `culture` as
-the pages' does (story `915`) — the difference is an entry in `packages/contracts/src/overrides.ts`, with its reason,
+`035`), `SortMediaChildrenByFieldRequestModel`, which takes a `culture` as
+the pages' does (story `915`), and `DocumentTypeCompositionRequestModel` and
+`MediaTypeCompositionRequestModel`, which may say `variesByCulture`, and the
+first `isForm` (story `923`) — the difference is an entry in `packages/contracts/src/overrides.ts`, with its reason,
 applied by `loadSpec()` and by the served document. `loadUmbracoSpec()` reads the
 file untouched, and `tests/contract.test.ts` holds both: the file stays Umbraco's,
 and each override takes effect. The `@crombolo/contracts/OpenApi.json` export is

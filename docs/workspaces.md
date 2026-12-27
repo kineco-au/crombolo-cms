@@ -204,8 +204,11 @@ wrote it.
   Main, then try again.* Any other definitions refused are a 409, `InvalidDefinitions`, with why
   (`definitions-refused.ts`), after the name of the type whose definition is refused (story 904); a type still in use is
   named, and its pages are not.
-- **A change from the command line starts from Main as it is now (story 876).** `types …`, `components new`
-  and `assets new` with `--workspace` work out a change from Main's files, and `edit` in `workspace-schema.ts` writes it:
+- **A change from the command line starts from Main as it is now (story 876).** `types …` and `components new`
+  with `--workspace` read Main's files with the workspace's own changes laid over them (story 923,
+  `packages/cli/src/support/workspace-types.ts`), so a type or a field made only there is found, changed and removed by
+  name; `types show` and `types list` read the same. A change is refused, and noted, for what it does itself, not for what the
+  workspace had changed before it. `assets new` works from Main's files. `edit` in `workspace-schema.ts` writes the change:
   a file the workspace has not changed is brought to Main's first, so removing a field Main gained after it opened is
   recorded; one it has changed takes Main's changes, then this one over its own, setting by setting for a property. Where
   Main and the workspace contradict each other the command is refused and nothing is written, until the

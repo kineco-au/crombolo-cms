@@ -382,6 +382,18 @@ point at `docs/stories/`.
   block type doesn't start, and says which file: take that out of its `compositions`. A site on an earlier release refuses a change
   that brings a type made from a block type.
 
+- **The compositions offered are ones a save takes, and nothing is left out silently (923).** A type that doesn't vary by language was
+  offered compositions with a field that does, and a form's type not saved yet was offered page and block types: the save refused both. They
+  are no longer offered, and where a save does refuse one it names the field. `crombolo types …` and `crombolo components new` with
+  `--workspace` find a type, a field or a data type made only in that workspace, where they said the site had none; `types show` and
+  `types list` take `--workspace` too. A type imported from a `.udt` file whose composition isn't on the site is refused, naming it,
+  where it was made without it. Compositions in a file exported from Umbraco were not read at all: now they are, and a file exported here
+  has them where Umbraco looks. A type allowed beneath an imported one that isn't on the site is still left out, and the back office now
+  says which. No migration. `docs/schema-as-code.md`, "What a type may be composed of".
+
+  *Upgrading:* import a type's compositions before the type itself. A script reading the refusal *has fields that vary by culture* finds
+  *has a field that varies by language* instead.
+
 ### Security
 
 - **Someone limited to some languages is held to them when they name none (887).** Their groups' languages were checked only

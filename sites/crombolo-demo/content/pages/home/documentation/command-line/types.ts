@@ -38,8 +38,8 @@ crombolo types export --from production
 crombolo types export --from production --env staging --yes</code></pre>
 <h2 id="types-list"><code>crombolo types list</code></h2>
 <p>The site's content, element, forms', media, member and data types. Changes nothing.</p>
-<pre><code>crombolo types list [--kind &lt;kind&gt;] [--own] [--from-database]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--kind</code></td><td>Only this kind. One of <code>content</code>, <code>element</code>, <code>form</code>, <code>media</code>, <code>member</code>, <code>data</code>.</td></tr><tr><td><code>--own</code></td><td>Leave out the data types every site has built in.</td></tr><tr><td><code>--from-database</code></td><td>What the database has applied, not what the site defines.</td></tr></tbody></table>
+<pre><code>crombolo types list [--kind &lt;kind&gt;] [--own] [--from-database] [--workspace &lt;workspace&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--kind</code></td><td>Only this kind. One of <code>content</code>, <code>element</code>, <code>form</code>, <code>media</code>, <code>member</code>, <code>data</code>.</td></tr><tr><td><code>--own</code></td><td>Leave out the data types every site has built in.</td></tr><tr><td><code>--from-database</code></td><td>What the database has applied, not what the site defines.</td></tr><tr><td><code>--workspace</code></td><td>As this workspace has them, by its name or key; main for the site.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo types list
 crombolo types list --kind data --own
@@ -115,8 +115,8 @@ crombolo types rename newsItem article --everywhere
 crombolo types rename shortText headline --kind data</code></pre>
 <h2 id="types-show"><code>crombolo types show</code></h2>
 <p>One content, element, form's, media, member or data type, and what uses it. Changes nothing.</p>
-<pre><code>crombolo types show &lt;alias&gt; [--kind &lt;kind&gt;] [--from-database]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>alias</code></td><td>The type's or data type's alias. Required.</td></tr><tr><td><code>--kind</code></td><td>The kind, when two share the alias. One of <code>content</code>, <code>element</code>, <code>form</code>, <code>media</code>, <code>member</code>, <code>data</code>.</td></tr><tr><td><code>--from-database</code></td><td>What the database has applied, not what the site defines.</td></tr></tbody></table>
+<pre><code>crombolo types show &lt;alias&gt; [--kind &lt;kind&gt;] [--from-database] [--workspace &lt;workspace&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>alias</code></td><td>The type's or data type's alias. Required.</td></tr><tr><td><code>--kind</code></td><td>The kind, when two share the alias. One of <code>content</code>, <code>element</code>, <code>form</code>, <code>media</code>, <code>member</code>, <code>data</code>.</td></tr><tr><td><code>--from-database</code></td><td>What the database has applied, not what the site defines.</td></tr><tr><td><code>--workspace</code></td><td>As this workspace has them, by its name or key; main for the site.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo types show article
 crombolo types show image --kind media</code></pre>
@@ -346,8 +346,8 @@ crombolo types export --from production
 crombolo types export --from production --env staging --yes</code></pre>
 <h2 id="types-list"><code>crombolo types list</code></h2>
 <p>The site's content, element, forms', media, member and data types. Changes nothing.</p>
-<pre><code>crombolo types list [--kind &lt;kind&gt;] [--own] [--from-database]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--kind</code></td><td>Only this kind. One of <code>content</code>, <code>element</code>, <code>form</code>, <code>media</code>, <code>member</code>, <code>data</code>.</td></tr><tr><td><code>--own</code></td><td>Leave out the data types every site has built in.</td></tr><tr><td><code>--from-database</code></td><td>What the database has applied, not what the site defines.</td></tr></tbody></table>
+<pre><code>crombolo types list [--kind &lt;kind&gt;] [--own] [--from-database] [--workspace &lt;workspace&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--kind</code></td><td>Only this kind. One of <code>content</code>, <code>element</code>, <code>form</code>, <code>media</code>, <code>member</code>, <code>data</code>.</td></tr><tr><td><code>--own</code></td><td>Leave out the data types every site has built in.</td></tr><tr><td><code>--from-database</code></td><td>What the database has applied, not what the site defines.</td></tr><tr><td><code>--workspace</code></td><td>As this workspace has them, by its name or key; main for the site.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo types list
 crombolo types list --kind data --own
@@ -423,8 +423,8 @@ crombolo types rename newsItem article --everywhere
 crombolo types rename shortText headline --kind data</code></pre>
 <h2 id="types-show"><code>crombolo types show</code></h2>
 <p>One content, element, form's, media, member or data type, and what uses it. Changes nothing.</p>
-<pre><code>crombolo types show &lt;alias&gt; [--kind &lt;kind&gt;] [--from-database]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>alias</code></td><td>The type's or data type's alias. Required.</td></tr><tr><td><code>--kind</code></td><td>The kind, when two share the alias. One of <code>content</code>, <code>element</code>, <code>form</code>, <code>media</code>, <code>member</code>, <code>data</code>.</td></tr><tr><td><code>--from-database</code></td><td>What the database has applied, not what the site defines.</td></tr></tbody></table>
+<pre><code>crombolo types show &lt;alias&gt; [--kind &lt;kind&gt;] [--from-database] [--workspace &lt;workspace&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>alias</code></td><td>The type's or data type's alias. Required.</td></tr><tr><td><code>--kind</code></td><td>The kind, when two share the alias. One of <code>content</code>, <code>element</code>, <code>form</code>, <code>media</code>, <code>member</code>, <code>data</code>.</td></tr><tr><td><code>--from-database</code></td><td>What the database has applied, not what the site defines.</td></tr><tr><td><code>--workspace</code></td><td>As this workspace has them, by its name or key; main for the site.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo types show article
 crombolo types show image --kind media</code></pre>
