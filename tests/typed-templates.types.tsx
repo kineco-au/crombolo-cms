@@ -14,6 +14,7 @@ import {
   composition,
   dataType,
   mediaPicker,
+  menuItem,
   pageType,
   richtext,
   seoFields,
@@ -45,6 +46,20 @@ const onePicture = dataType({
 })
 const stars = dataType<1 | 2 | 3>({ name: 'Stars', editor: 'Acme.Stars' })
 const mystery = dataType({ name: 'Mystery', editor: 'Acme.Mystery' })
+
+/** Story 904: a block type of another, and of one that ships, has their properties. */
+const quotedHero = blockType({
+  name: 'Quoted hero',
+  compositions: [hero, menuItem],
+  properties: { source: { type: textstring, name: 'Source' } },
+})
+export function Quoted({ content }: BlockProps<typeof quotedHero>) {
+  same<Parameters<typeof content.value>[0], 'heading' | 'link' | 'label' | 'children' | 'source'>(
+    true,
+  )
+  // @ts-expect-error none of them has it
+  content.value('title')
+}
 
 const byline = composition({
   name: 'Byline',
