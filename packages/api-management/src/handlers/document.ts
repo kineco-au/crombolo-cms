@@ -834,6 +834,7 @@ export function registerDocumentHandlers(
       parentKey,
       field as 'Name' | 'CreateDate' | 'UpdateDate',
       direction as 'Ascending' | 'Descending',
+      typeof body.culture === 'string' && body.culture ? body.culture : null,
     )
     return result.ok ? done(ctx, 'Sort order saved') : failed('Could not sort', result)
   }

@@ -3,8 +3,10 @@
  * from it under its default language's name in brackets. Umbraco's own parts, each extended:
  * `media-languages.js` registers them in place of the ones they are given.
  */
+import { MediaService } from '@umbraco-cms/backoffice/external/backend-api'
 import { css, html, keyed } from '@umbraco-cms/backoffice/external/lit'
 import { UMB_APP_LANGUAGE_CONTEXT } from '@umbraco-cms/backoffice/language'
+import { tryExecute } from '@umbraco-cms/backoffice/resources'
 import { callerAt, managementUrl } from './api.js'
 import { notIn, shownName } from './language-model.js'
 import { followLanguage } from './language-shown.js'
@@ -107,6 +109,23 @@ export const languageListRepository = (Base) =>
         // Umbraco's own request says why, as it does anywhere else.
         return super.requestCollection(filter)
       }
+    }
+  }
+
+/** Story 915: sorted by the names shown, those of the language chosen. */
+export const languageSortRepository = (Base) =>
+  class CromboloMediaSortRepository extends Base {
+    async sortChildrenOfByField(args) {
+      const context = await this.getContext(UMB_APP_LANGUAGE_CONTEXT).catch(() => undefined)
+      const culture = context?.getAppCulture()
+      if (!culture || args.unique === undefined) return super.sortChildrenOfByField(args)
+      const body = { field: args.field, direction: args.direction, culture }
+      return tryExecute(
+        this,
+        args.unique
+          ? MediaService.putMediaByIdSortChildren({ path: { id: args.unique }, body })
+          : MediaService.putMediaRootSortChildren({ body }),
+      )
     }
   }
 

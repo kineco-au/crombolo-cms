@@ -5596,27 +5596,41 @@ export class DocumentRepository {
     )
   }
 
-  /** Re-sorts every child of `parentKey` by name or date, as the "Sort children" dialog asks. */
+  /**
+   * Re-sorts every child of `parentKey` by name or date, as the "Sort children" dialog asks: by
+   * the version in `culture`, the site's default where none is named, letters in its order.
+   */
   async sortChildrenBy(
     parentKey: string | null,
     field: 'Name' | 'CreateDate' | 'UpdateDate',
     direction: 'Ascending' | 'Descending',
+    culture: string | null = null,
   ): Promise<'sorted' | 'notFound'> {
     const children = await this.children(parentKey, 0, Number.MAX_SAFE_INTEGER)
     if (parentKey && !(await this.#nodes.byKey(parentKey))) return 'notFound'
+    const main = (await this.#languages()).find((l) => l.isDefault)?.isoCode ?? null
     const loaded = await Promise.all(
-      children.items.map(async (node) => ({ node, aggregate: await this.#load(node) })),
+      children.items.map(async (node) => {
+        const variants = (await this.#load(node))?.variants ?? []
+        const inLanguage = (iso: string | null) =>
+          variants.find((v) => v.name.trim() && v.culture?.toLowerCase() === iso?.toLowerCase())
+        const shown =
+          inLanguage(culture ?? main) ??
+          inLanguage(null) ??
+          inLanguage(main) ??
+          variants.find((v) => v.name.trim())
+        const created = node.createDate ?? new Date(0)
+        return {
+          node,
+          name: shown?.name ?? node.text ?? '',
+          at: (field === 'UpdateDate' ? (shown?.updateDate ?? created) : created).getTime(),
+        }
+      }),
     )
-    const sortKey = (entry: (typeof loaded)[number]): string | number => {
-      const variant = entry.aggregate?.variants[0]
-      if (field === 'Name') return (variant?.name ?? entry.node.text ?? '').toLowerCase()
-      if (field === 'CreateDate') return (entry.node.createDate ?? new Date(0)).getTime()
-      return (variant?.updateDate ?? entry.node.createDate ?? new Date(0)).getTime()
-    }
+    const letters = lettersOf(culture ?? main)
     loaded.sort((a, b) => {
-      const x = sortKey(a)
-      const y = sortKey(b)
-      const order = x < y ? -1 : x > y ? 1 : a.node.id - b.node.id
+      const order =
+        (field === 'Name' ? letters.compare(a.name, b.name) : a.at - b.at) || a.node.id - b.node.id
       return direction === 'Ascending' ? order : -order
     })
     return this.sort(
@@ -9491,6 +9505,15 @@ export async function deleteNodeRows(
       )
       .execute()
   return { rules: rules.length > 0 }
+}
+
+/** The order of a language's letters, case aside; the usual one where the language has none known. */
+function lettersOf(culture: string | null): Intl.Collator {
+  try {
+    return new Intl.Collator(culture ?? undefined, { sensitivity: 'accent' })
+  } catch {
+    return new Intl.Collator(undefined, { sensitivity: 'accent' })
+  }
 }
 
 /** A page's schedule per language, as a change carries it (story 414). */

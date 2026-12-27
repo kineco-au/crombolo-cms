@@ -1293,12 +1293,15 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       parentKey: string | null,
       field: 'Name' | 'CreateDate' | 'UpdateDate',
       direction: 'Ascending' | 'Descending',
+      culture: string | null = null,
     ): Promise<Result> {
       if (!(await permits(actor, parentKey ?? 'root'))) return forbidden()
+      const lacking = await repo.cultureLacking([culture])
+      if (lacking) return refuse('invalid', 400, lacking.message)
       const keys = await childKeys(parentKey)
       const result = await commit(
         actor,
-        (tx) => tx.sortChildrenBy(parentKey, field, direction),
+        (tx) => tx.sortChildrenBy(parentKey, field, direction, culture),
         (done) => (done === 'sorted' ? [{ type: 'sorted', parentKey }] : []),
         () => ({ keys, moved: [] }),
       )

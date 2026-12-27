@@ -24,6 +24,18 @@ export const CONTRACT_OVERRIDES: readonly ContractOverride[] = [
       )
     },
   },
+  {
+    schema: 'SortMediaChildrenByFieldRequestModel',
+    story: '915',
+    reason:
+      'Media has a name in each language, as a page has, so its children are sorted by the names of the language asked for.',
+    apply(schema) {
+      schema.properties = {
+        culture: { type: ['null', 'string'] },
+        ...(schema.properties as Record<string, unknown>),
+      }
+    },
+  },
 ]
 
 /** Operations crombolo adds to Umbraco's contract, each at a path the contract does not have. */

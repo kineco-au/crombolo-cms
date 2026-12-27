@@ -43,6 +43,11 @@ export const EXTENDED = [
     extend: async () => (await list()).languageListRepository,
   },
   {
+    alias: 'Umb.Repository.Media.SortChildrenOf',
+    part: 'api',
+    extend: async () => (await list()).languageSortRepository,
+  },
+  {
     alias: 'Umb.Collection.Media',
     part: 'api',
     extend: async () => (await list()).languageList,

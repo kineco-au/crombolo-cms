@@ -88,4 +88,15 @@ describe('deliberate differences from the contract', () => {
     const served = JSON.parse(servedContract()) as ReturnType<typeof loadSpec>
     expect(required(served, 'CreateMemberRequestModel')).not.toContain('password')
   })
+
+  test('media is sorted in a language, as pages are (story 915)', () => {
+    const fields = (spec: ReturnType<typeof loadSpec>, schema: string) =>
+      Object.keys(
+        (spec.components.schemas[schema] as { properties: Record<string, unknown> }).properties,
+      ).sort()
+    const [media, pages] = ['SortMediaChildren', 'SortDocumentChildren'].map((name) =>
+      fields(loadSpec(), `${name}ByFieldRequestModel`),
+    )
+    expect(media).toEqual(pages as string[])
+  })
 })

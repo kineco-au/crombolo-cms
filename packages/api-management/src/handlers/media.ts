@@ -309,6 +309,7 @@ export function registerMediaHandlers(
       parentKey,
       field as 'Name' | 'CreateDate' | 'UpdateDate',
       direction as 'Ascending' | 'Descending',
+      typeof body.culture === 'string' && body.culture ? body.culture : null,
     )
     return result.ok ? done(ctx) : failed('Could not sort', result)
   }

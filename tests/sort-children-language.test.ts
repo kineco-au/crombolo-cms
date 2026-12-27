@@ -125,9 +125,13 @@ describe(`children sorted in a language (${dialectUnderTest}, story 915)`, () =>
       body: JSON.stringify(s.input(page, s.both('Apple', 'Abe'), s.both('Apple', 'Abe'))),
     })
     expect(saved.status, await saved.clone().text()).toBe(200)
-    expect(await s.sorted({ culture: DA }, work)).toEqual(['Apple', 'Date', 'cherry', 'Banana'])
-    expect(await s.order()).toEqual(before)
     expect((await s.sort({ culture: 'fr-FR' }, work)).status).toBe(400)
+    expect((await s.sort({ culture: DA }, work)).status).toBe(200)
+    // Its order waits for the publish, as every reorder there does.
+    expect(await s.order()).toEqual(before)
+    const published = await s.h.post(`${BACKOFFICE}/crombolo/api/workspaces/${work}/publish`, {})
+    expect(published.status, await published.clone().text()).toBe(200)
+    expect(await s.order()).toEqual(['Apple', 'Date', 'cherry', 'Banana'])
   })
 
   test('media goes by its names in the language too', async () => {

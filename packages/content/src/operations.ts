@@ -1941,8 +1941,11 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       parentKey: string | null,
       field: 'Name' | 'CreateDate' | 'UpdateDate',
       direction: 'Ascending' | 'Descending',
+      culture: string | null = null,
     ): Promise<Result> {
       if (!(await permits(actor, 'sort', parentKey ?? 'root'))) return forbidden()
+      const lacking = await repo.cultureLacking([culture])
+      if (lacking) return refuse('invalid', 400, lacking.message)
       const covered = await coveredRefusal(
         actor,
         ...(await childOrder(parentKey)).map((key) => ({ key, does: 'move' as const })),
@@ -1953,7 +1956,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         const order = await childOrder(parentKey)
         const result = await commit(
           actor,
-          (tx) => tx.sortChildrenBy(parentKey, field, direction),
+          (tx) => tx.sortChildrenBy(parentKey, field, direction, culture),
           (done) => (done === 'notFound' ? [] : [{ type: 'sorted', parentKey, before: order }]),
         )
         if (result === 'notFound') return refuse('notFound', 404, NOT_FOUND)
