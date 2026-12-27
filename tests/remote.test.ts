@@ -253,6 +253,8 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'search-indexes',
         'content-history',
         'recycle-bin',
+        // Story 930: the Library's recycle bin too.
+        'library-recycle-bin',
         // Story 240: page approvals, listed and decided.
         'approval-requests',
         // Story 664: a workspace sent for approval, where workspaces are on.

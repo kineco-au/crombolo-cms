@@ -1,7 +1,8 @@
 /** Story 930: the Library's recycle bin from the command line, here and on a hosted site. */
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { ObjectTypes } from '@crombolo/core'
-import { FolderRepository } from '@crombolo/data'
+import { FolderRepository, NodeRepository } from '@crombolo/data'
+import { namedPath } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import { type Cleanup, folderSite, hostedSite, type Place } from './support/one-language-sites.ts'
 
@@ -11,6 +12,13 @@ const cleanup: Cleanup = []
 afterEach(async () => {
   while (cleanup.length > 0) await cleanup.pop()?.()
 })
+
+/** The path of an item out of the bin. */
+const standing = (place: Place, key: string) =>
+  place.inDb(async (db) => {
+    const node = await new NodeRepository(db).byKey(key)
+    return node?.trashed ? undefined : `library:/${await namedPath(db, key, 'library')}`
+  })
 
 async function shelves(place: Place) {
   const ok = async (...args: string[]) => {
@@ -34,7 +42,9 @@ for (const [where, place] of [
 ] as const)
   describe(`the Library's recycle bin ${where} (${dialectUnderTest}, story 930)`, () => {
     test('a folder deleted is listed, restored and moved out with what is in it', async () => {
-      const { ok, shelf, box, winter, old } = await shelves(await place(cleanup, {}, false))
+      const at = await place(cleanup, {}, false)
+      const { ok, shelf, box, winter, old } = await shelves(at)
+      const stands = (key: string) => standing(at, key)
       const names = async (...flags: string[]) =>
         (await ok('recycle-bin', 'list', ...flags)).items.map(
           (i: { name: string; kind: string; from: { path: string } }) => [
@@ -54,7 +64,6 @@ for (const [where, place] of [
       expect(await names('--content')).toEqual([])
       const back = await ok('recycle-bin', 'restore', 'library:/Shelf/Box')
       expect(back).toMatchObject({ item: { key: box, kind: 'library' }, to: { key: shelf } })
-      const stands = async (key: string) => (await ok('content', 'show', key)).path
       expect(await stands(winter)).toBe('library:/Shelf/Box/Winter')
       expect(await names()).toEqual([['Old', 'library', 'library:/Shelf/Box']])
 
@@ -66,3 +75,34 @@ for (const [where, place] of [
       expect(await names('--library')).toEqual([])
     })
   })
+
+test('a hosted site from before this is told of, and lists pages and media as before', async () => {
+  const { run, site } = await hostedSite(cleanup, {}, false)
+  const asked: string[] = []
+  site.between.before = (request) => void asked.push(new URL(request.url).search)
+  site.between.after = (_request, answer) => {
+    if (!answer.headers.get('content-type')?.includes('json')) return answer
+    const headers = new Headers(answer.headers)
+    headers.delete('content-length')
+    return new Response(
+      answer.body
+        ?.pipeThrough(new TextDecoderStream())
+        .pipeThrough(
+          new TransformStream<string, string>({
+            transform: (text, to) => to.enqueue(text.replace('"library-recycle-bin",', '')),
+          }),
+        )
+        .pipeThrough(new TextEncoderStream()),
+      { status: answer.status, headers },
+    )
+  }
+  const refused = await run('admin', 'recycle-bin', 'list', '--library')
+  expect(refused.code).not.toBe(0)
+  expect(refused.err).toContain(
+    'This site needs a newer crombolo to show the Library’s recycle bin',
+  )
+  const listed = await run('admin', 'recycle-bin', 'list', '-o', 'json')
+  expect(listed.code, listed.err).toBe(0)
+  expect(JSON.parse(listed.out).items).toEqual([])
+  expect(asked.join()).not.toContain('kind=library')
+})

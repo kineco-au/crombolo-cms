@@ -17431,7 +17431,7 @@
               {
                 "name": "kind",
                 "type": "string",
-                "enum": ["content", "media"]
+                "enum": ["content", "media", "library"]
               },
               {
                 "name": "trashedAt",
@@ -17468,7 +17468,7 @@
                     "name": "path",
                     "type": "string",
                     "nullable": true,
-                    "description": "`/` for the top level"
+                    "description": "`/` for the top level, `library:/` in the Library"
                   },
                   {
                     "name": "gone",
@@ -17493,6 +17493,11 @@
           "description": "only media"
         },
         {
+          "name": "--library",
+          "type": "boolean",
+          "description": "only Library items and folders"
+        },
+        {
           "name": "--older-than",
           "type": "string",
           "description": "only what was trashed more than this many days ago"
@@ -17512,7 +17517,7 @@
     },
     {
       "name": "recycle-bin restore",
-      "description": "put a page or media item back where it came from, with what was below it",
+      "description": "put a page, media item, or Library item or folder back where it came from, with what was below it",
       "effects": "non_idempotent",
       "cardinality": "single",
       "output_fields": [
@@ -17531,7 +17536,7 @@
             {
               "name": "kind",
               "type": "string",
-              "enum": ["content", "media"]
+              "enum": ["content", "media", "library"]
             }
           ]
         },
@@ -17579,6 +17584,11 @@
           "name": "--media",
           "type": "boolean",
           "description": "only look among media"
+        },
+        {
+          "name": "--library",
+          "type": "boolean",
+          "description": "only look in the Library"
         },
         {
           "name": "--profile",

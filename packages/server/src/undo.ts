@@ -5,11 +5,18 @@
  * and media operations, as the back office's do.
  */
 import { hasSection, type Principal } from '@crombolo/api-management/domain'
-import { type DocumentAggregate, normaliseUuid, ObjectTypes } from '@crombolo/core'
+import {
+  type DocumentAggregate,
+  normaliseUuid,
+  ObjectTypes,
+  ROOT_ACCESS,
+  SystemNodes,
+} from '@crombolo/core'
 import {
   currentSchemaState,
   type Db,
   DocumentRepository,
+  FolderRepository,
   isOfType,
   NodeRepository,
   type NodeRow,
@@ -32,7 +39,14 @@ export async function namedPath(
 ): Promise<string | undefined> {
   const nodes = new NodeRepository(db, { workspace })
   const node = await nodes.byKey(normaliseUuid(key))
-  if (!node || !isOfType(node, OBJECT_TYPES[kind], workspace)) return undefined
+  if (
+    !node ||
+    !(
+      isOfType(node, OBJECT_TYPES[kind], workspace) ||
+      (kind === 'library' && node.objectType === ObjectTypes.ElementContainer)
+    )
+  )
+    return undefined
   const rows: NodeRow[] = []
   for (const id of node.path
     .split(',')
@@ -283,43 +297,63 @@ export async function pageShown(
   }
 }
 
-export type BinKind = 'content' | 'media'
+export type BinKind = 'content' | 'media' | 'library'
 
 export interface BinItem {
   key: string
   name: string
   kind: BinKind
+  /** A folder of the Library (story 930). */
+  folder?: true
   trashedAt: string | null
   by: Who
   /**
-   * Where it came from: the place's key and path, a null key and `/` for the
-   * top level. `gone` when that place has been deleted or is itself in the bin,
+   * Where it came from: the place's key and path, a null key and `/` (`library:/` for the
+   * Library) for the top level. `gone` when that place has been deleted or is itself in the bin,
    * when its path is null.
    */
   from: { key: string | null; path: string | null; gone: boolean }
 }
 
-const BIN_TYPES: Record<BinKind, { objectType: string; kind: 'document' | 'media' }> = {
-  content: { objectType: ObjectTypes.Document, kind: 'document' },
-  media: { objectType: ObjectTypes.Media, kind: 'media' },
-}
+/** What a hosted site says that lists and restores the Library's recycle bin. */
+export const LIBRARY_RECYCLE_BIN = 'library-recycle-bin'
 
-const BIN_SECTION = { content: 'site', media: 'media' } as const
+/** The kind each bin's items are kept as, in the repositories and as start folders are given. */
+export const BIN_ITEMS = { content: 'document', media: 'media', library: 'element' } as const
+
+/** The section that opens each bin. */
+export const BIN_SECTION = { content: 'site', media: 'media', library: 'library' } as const
+
+export const BIN_KINDS = ['content', 'media', 'library'] as const
 
 /** The recycle bins a person may see: theirs only who starts at the root. */
 export const binKindsOf = (person: Principal): BinKind[] =>
-  (['content', 'media'] as const).filter(
+  BIN_KINDS.filter(
     (kind) =>
       hasSection(person, BIN_SECTION[kind]) &&
-      person.startNodes[kind === 'media' ? 'media' : 'document'].root,
+      (person.startNodes[BIN_ITEMS[kind]] ?? ROOT_ACCESS).root,
   )
+
+/** The Library's folders put in the bin, with since when and the id of the folder each was in. */
+async function foldersInBin(db: Db) {
+  const folders = new FolderRepository(db, ObjectTypes.ElementContainer, ObjectTypes.Element)
+  const { items } = await new NodeRepository(db).childrenOf(
+    SystemNodes.ElementRecycleBin,
+    [ObjectTypes.ElementContainer],
+    0,
+    Number.MAX_SAFE_INTEGER,
+    undefined,
+    true,
+  )
+  return { items, binned: await folders.binned(items.map((node) => node.id)) }
+}
 
 /** What is in the recycle bin, newest first: what was trashed directly, not what went with it. */
 export async function binItems(
   db: Db,
   options: { kinds?: readonly BinKind[]; olderThanDays?: number; now?: number } = {},
 ): Promise<BinItem[]> {
-  const kinds = options.kinds ?? ['content', 'media']
+  const kinds = options.kinds ?? BIN_KINDS
   const cutoff =
     options.olderThanDays === undefined
       ? undefined
@@ -327,8 +361,10 @@ export async function binItems(
   const nodes = new NodeRepository(db)
   const items: BinItem[] = []
   for (const kind of kinds) {
-    const repo = await documents(db, BIN_TYPES[kind].kind)
-    const roots = await repo.trashedRoots()
+    const repo = await documents(db, BIN_ITEMS[kind])
+    const top = kind === 'library' ? 'library:/' : '/'
+    const folders = kind === 'library' ? await foldersInBin(db) : undefined
+    const roots = [...(folders?.items ?? []), ...(await repo.trashedRoots())]
     if (roots.length === 0) continue
     const ids = roots.map((node) => node.id)
     const dates = await repo.trashedDates(ids)
@@ -341,6 +377,10 @@ export async function binItems(
           .execute()
       ).map((row) => [Number(row.node_id), row.original_parent_id]),
     )
+    for (const [id, { at, from }] of folders?.binned ?? []) {
+      dates.set(id, at)
+      parents.set(id, from)
+    }
     const trashers = await trashedBy(
       db,
       roots.map((node) => node.key),
@@ -349,7 +389,7 @@ export async function binItems(
       const trashedAt = dates.get(node.id)
       if (cutoff !== undefined && (!trashedAt || trashedAt.getTime() > cutoff)) continue
       const parentId = parents.get(node.id)
-      let from: BinItem['from'] = { key: null, path: '/', gone: false }
+      let from: BinItem['from'] = { key: null, path: top, gone: false }
       if (parentId !== null && parentId !== undefined) {
         const parent = await nodes.byId(Number(parentId))
         from = parent
@@ -357,7 +397,7 @@ export async function binItems(
               key: parent.key,
               path: parent.trashed
                 ? null
-                : `/${(await namedPath(db, parent.key, kind === 'media' ? 'media' : 'content')) ?? ''}`,
+                : `${top}${(await namedPath(db, parent.key, kind)) ?? ''}`,
               gone: parent.trashed,
             }
           : { key: null, path: null, gone: true }
@@ -366,6 +406,7 @@ export async function binItems(
         key: node.key,
         name: node.text ?? node.key,
         kind,
+        ...(node.objectType === ObjectTypes.ElementContainer ? { folder: true } : {}),
         trashedAt: trashedAt?.toISOString() ?? null,
         by: trashers.get(node.key) ?? null,
         from,
@@ -403,8 +444,8 @@ export function binMatches(items: readonly BinItem[], ref: string): BinItem[] {
   const byKey = items.filter((item) => item.key === wanted.toLowerCase())
   if (byKey.length > 0) return byKey
   const fold = (text: string) => text.replace(/^\/+|\/+$/g, '').toLowerCase()
-  const at = (item: BinItem) =>
-    fold(item.from.path && item.from.path !== '/' ? `${item.from.path}/${item.name}` : item.name)
+  const at = ({ from: { path }, name }: BinItem) =>
+    fold(path ? `${path}${path.endsWith('/') ? '' : '/'}${name}` : name)
   const byPath = items.filter((item) => at(item) === fold(wanted))
   if (byPath.length > 0) return byPath
   return items.filter((item) => fold(item.name) === fold(wanted))

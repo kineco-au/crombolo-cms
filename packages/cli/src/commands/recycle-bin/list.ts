@@ -3,10 +3,12 @@ import { BaseCommand } from '../../base.ts'
 import { profileFlags } from '../../support/remote.ts'
 import { ago, withUndo } from '../../support/undo.ts'
 
+const KIND = { content: 'page', media: 'media', library: 'library' } as const
+
 const binItemFields = [
   { name: 'key', type: 'string' },
   { name: 'name', type: 'string' },
-  { name: 'kind', type: 'string', enum: ['content', 'media'] },
+  { name: 'kind', type: 'string', enum: ['content', 'media', 'library'] },
   { name: 'trashedAt', type: 'string', nullable: true },
   {
     name: 'by',
@@ -23,7 +25,12 @@ const binItemFields = [
     type: 'object',
     fields: [
       { name: 'key', type: 'string', nullable: true, description: 'null for the top level' },
-      { name: 'path', type: 'string', nullable: true, description: '`/` for the top level' },
+      {
+        name: 'path',
+        type: 'string',
+        nullable: true,
+        description: '`/` for the top level, `library:/` in the Library',
+      },
       {
         name: 'gone',
         type: 'boolean',
@@ -38,14 +45,18 @@ export default class RecycleBinList extends BaseCommand {
   static override summary =
     'list what is in the recycle bin: name, when, by whom, and where it came from'
   static override description =
-    'Pages and media both, unless --content or --media names one: what was put in the bin, not what went with it. `recycle-bin restore` puts one back.'
+    'Pages, media and the Library, unless --content, --media or --library names one: what was put in the bin, not what went with it. `recycle-bin restore` puts one back.'
   static override examples = [
     '<%= config.bin %> recycle-bin list',
     '<%= config.bin %> recycle-bin list --media --older-than 30 --profile production',
   ]
   static override flags = {
-    content: Flags.boolean({ summary: 'only pages', exclusive: ['media'] }),
-    media: Flags.boolean({ summary: 'only media', exclusive: ['content'] }),
+    content: Flags.boolean({ summary: 'only pages', exclusive: ['media', 'library'] }),
+    media: Flags.boolean({ summary: 'only media', exclusive: ['content', 'library'] }),
+    library: Flags.boolean({
+      summary: 'only Library items and folders',
+      exclusive: ['content', 'media'],
+    }),
     'older-than': Flags.integer({
       summary: 'only what was trashed more than this many days ago',
       min: 0,
@@ -53,7 +64,7 @@ export default class RecycleBinList extends BaseCommand {
     ...profileFlags,
   }
   static override access = 'site' as const
-  static override section = ['site', 'media'] as const
+  static override section = ['site', 'media', 'library'] as const
   static override spec = {
     effects: 'read_only',
     cardinality: 'bounded',
@@ -65,8 +76,8 @@ export default class RecycleBinList extends BaseCommand {
 
   async run() {
     const { flags } = await this.parse(RecycleBinList)
-    const kinds = (['content', 'media'] as const).filter(
-      (kind) => (!flags.content && !flags.media) || flags[kind],
+    const kinds = (['content', 'media', 'library'] as const).filter(
+      (kind) => (!flags.content && !flags.media && !flags.library) || flags[kind],
     )
     return withUndo(flags, 'recycle-bin', async (site) => {
       const items = await site.bin(kinds, flags['older-than'])
@@ -75,7 +86,7 @@ export default class RecycleBinList extends BaseCommand {
         const from = item.from.gone ? 'from a place that is gone' : `from ${item.from.path ?? '/'}`
         const by = item.by ? ` by ${item.by.name}` : ''
         this.say(
-          `  ${(item.kind === 'media' ? 'media' : 'page').padEnd(6)} ${item.name.padEnd(24)} ${from.padEnd(28)} trashed${by}, ${ago(item.trashedAt, now)}`,
+          `  ${KIND[item.kind].padEnd(7)} ${item.name.padEnd(24)} ${from.padEnd(28)} trashed${by}, ${ago(item.trashedAt, now)}`,
         )
       }
       if (items.length === 0) this.say('  The recycle bin is empty.')

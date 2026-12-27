@@ -28,7 +28,17 @@ import { compareVersions, historyKindOf, itemHistory, rollsBack } from './page-h
 import type { RemoteContext } from './remote-context.ts'
 import { any, type Gate, routeTable } from './route-table.ts'
 import { askBeforeServing } from './scheduled-in-main.ts'
-import { type BinItem, type BinKind, binItems, binKindsOf, pageVersion, placeGone } from './undo.ts'
+import {
+  BIN_ITEMS,
+  BIN_KINDS,
+  BIN_SECTION,
+  type BinItem,
+  type BinKind,
+  binItems,
+  binKindsOf,
+  pageVersion,
+  placeGone,
+} from './undo.ts'
 
 interface Problem {
   code: string
@@ -56,7 +66,7 @@ export interface UndoRouteOptions {
 
 const KEY = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
 const UUID = new RegExp(`^${KEY}$`)
-const SECTION: Record<BinKind, 'site' | 'media'> = { content: 'site', media: 'media' }
+const RESTORED = { content: 'pages', media: 'media', library: 'Library items' } as const
 
 const CODES: Partial<Record<Refusal['kind'], string>> = {
   notFound: 'not-found',
@@ -125,7 +135,7 @@ export function createUndoRoutes(options: UndoRouteOptions) {
 
   /** The recycle bin is its own place: theirs only who starts at the root, as a restore asks. */
   const startsAtRoot = (principal: Principal, kind: BinKind) =>
-    principal.startNodes[kind === 'media' ? 'media' : 'document'].root
+    (principal.startNodes[BIN_ITEMS[kind]] ?? ROOT_ACCESS).root
 
   async function rollback(request: Request, principal: Principal, id: string) {
     const level = options.levelRefusal()
@@ -282,10 +292,13 @@ export function createUndoRoutes(options: UndoRouteOptions) {
   }
 
   const kindsFor = (principal: Principal, asked: string | null): BinKind[] | Response => {
-    const held = binKindsOf(principal)
-    if (asked === 'content' || asked === 'media')
-      return held.includes(asked) ? [asked] : noSection(`see the ${asked} recycle bin`)
-    if (asked) return problem(400, { code: 'bad-query', title: 'kind is content or media' })
+    const every = binKindsOf(principal)
+    const one = BIN_KINDS.find((kind) => kind === asked)
+    if (one) return every.includes(one) ? [one] : noSection(`see the ${one} recycle bin`)
+    if (asked)
+      return problem(400, { code: 'bad-query', title: 'kind is content, media or library' })
+    // Asked for by name only: an older command line knows pages and media (story 930).
+    const held = every.filter((kind) => kind !== 'library')
     return held.length > 0 ? held : noSection('see the recycle bin')
   }
 
@@ -294,8 +307,9 @@ export function createUndoRoutes(options: UndoRouteOptions) {
     if (level) return level
     const item = (await binItems(db)).find((candidate) => candidate.key === key.toLowerCase())
     if (!item) return notHere('That is not in the recycle bin')
-    if (!hasSection(principal, SECTION[item.kind]))
-      return noSection(`restore ${item.kind === 'media' ? 'media' : 'pages'}`)
+    const library = operations.elements
+    if (!hasSection(principal, BIN_SECTION[item.kind]) || (item.kind === 'library' && !library))
+      return noSection(`restore ${RESTORED[item.kind]}`)
     if (!startsAtRoot(principal, item.kind)) return notHere('That is not in the recycle bin')
     const asked = await body(request)
     const target = asked.target
@@ -317,7 +331,9 @@ export function createUndoRoutes(options: UndoRouteOptions) {
     const done =
       item.kind === 'media'
         ? await operations.media.restore(actor, item.key, to)
-        : await operations.documents.restore(actor, item.key, to)
+        : item.kind === 'library' && library
+          ? await library[item.folder ? 'restoreFolder' : 'restore'](actor, item.key, to)
+          : await operations.documents.restore(actor, item.key, to)
     if (!done.ok) return refused(done)
     const queued = (done as { queued?: string }).queued
     if (queued) return Response.json({ item: described(item), queued }, { status: 202 })

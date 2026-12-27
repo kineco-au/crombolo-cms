@@ -205,6 +205,7 @@ import {
   TRANSLATION_NAMED,
   TRANSLATION_SERVICE,
 } from './translation-routes.ts'
+import { LIBRARY_RECYCLE_BIN } from './undo.ts'
 import type { UserPorts } from './user-admin.ts'
 import { workspaceHeaderOf } from './workspace-header.ts'
 import { lockedRefusal, mayUse, STAGED_WHOLE, sentReadOnly } from './workspaces.ts'
@@ -491,6 +492,7 @@ export function createRemote(options: RemoteOptions): Remote {
       ...(options.developerTools ? [CONTENT_INSPECT] : []),
       ...searchIndexRoutes.capabilities,
       ...(options.operations ? ['content-history', 'recycle-bin'] : []),
+      ...(options.operations?.elements ? [LIBRARY_RECYCLE_BIN] : []),
       ...(approvalRoutes?.capabilities ?? []),
       ...(formEntryRoutes?.capabilities ?? []),
       ...(entriesHeldRoutes ? [FORM_ENTRIES_HELD, FORM_ENTRIES_WORDED] : []),

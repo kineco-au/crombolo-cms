@@ -7503,13 +7503,14 @@ crombolo recycle-bin empty [--accept <accept>] [--content] [--media] [--older-th
 List what is in the recycle bin: name, when, by whom, and where it came from. Changes nothing.
 
 ```
-crombolo recycle-bin list [--content] [--media] [--older-than <older-than>] [--profile <profile>] [--env <env>]
+crombolo recycle-bin list [--content] [--media] [--library] [--older-than <older-than>] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `--content` | boolean | Only pages. |
 | `--media` | boolean | Only media. |
+| `--library` | boolean | Only Library items and folders. |
 | `--older-than` | string | Only what was trashed more than this many days ago. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
@@ -7540,10 +7541,10 @@ crombolo recycle-bin list --media --older-than 30 --profile production
 
 ### `crombolo recycle-bin restore`
 
-Put a page or media item back where it came from, with what was below it. Each run acts again.
+Put a page, media item, or Library item or folder back where it came from, with what was below it. Each run acts again.
 
 ```
-crombolo recycle-bin restore <item> [--accept <accept>] [--to <to>] [--content] [--media] [--profile <profile>] [--env <env>]
+crombolo recycle-bin restore <item> [--accept <accept>] [--to <to>] [--content] [--media] [--library] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -7553,6 +7554,7 @@ crombolo recycle-bin restore <item> [--accept <accept>] [--to <to>] [--content] 
 | `--to` | string | Restore it here instead: a path or uuid, or / for the top level; a uuid on a hosted site. |
 | `--content` | boolean | Only look among pages. |
 | `--media` | boolean | Only look among media. |
+| `--library` | boolean | Only look in the Library. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -7561,6 +7563,7 @@ For example:
 ```
 crombolo recycle-bin restore "/Home/Visit us"
 crombolo recycle-bin restore cover.png --to /Images
+crombolo recycle-bin restore library:/Offers
 ```
 
 **Output** (single, with `-o json`):

@@ -22,6 +22,7 @@ import {
   type HistoryVersion,
   type ItemHistory,
   itemHistory,
+  LIBRARY_RECYCLE_BIN,
   type PageVersion,
   pageVersion,
   placeGone,
@@ -34,7 +35,7 @@ import { type HostedSite, hostedOrHere, type ProfileFlagValues } from '../profil
 import { RemoteError } from '../remote/client.ts'
 import { approvalHint, commandActor, signedInPerson } from './acting.ts'
 import { refusalWords, workspaceForPages } from './in-workspace.ts'
-import { inLibrary, resolveLibrary } from './library.ts'
+import { inLibrary, isLibraryTop, resolveLibrary } from './library.ts'
 import { historyNow } from './names-before.ts'
 import { connectSite, needEnvironment } from './remote.ts'
 import type { Io } from './site.ts'
@@ -223,7 +224,12 @@ export async function withUndo<T>(
           ...(olderThanDays !== undefined ? { olderThanDays } : {}),
         }),
       async place(kind, ref) {
-        const node = await resolvePlace(db, kind, ref)
+        const node =
+          kind !== 'library'
+            ? await resolvePlace(db, kind, ref)
+            : ref.trim() === TOP
+              ? null
+              : await resolveLibrary(db, ref)
         return node ? { key: node.key, name: node.text ?? node.key } : null
       },
       async restore(_io, item, to) {
@@ -232,11 +238,15 @@ export async function withUndo<T>(
         const done =
           item.kind === 'media'
             ? await (await siteMediaOperations(db, config)).restore(actor, item.key, target)
-            : await (await siteDocumentOperations(db, config)).operations.restore(
-                actor,
-                item.key,
-                target,
-              )
+            : item.kind === 'library'
+              ? await (await siteElementOperations(db, config))[
+                  item.folder ? 'restoreFolder' : 'restore'
+                ](actor, item.key, target)
+              : await (await siteDocumentOperations(db, config)).operations.restore(
+                  actor,
+                  item.key,
+                  target,
+                )
         if (!done.ok) throw refusal(done)
         return renamed(done)
       },
@@ -317,14 +327,38 @@ async function hostedUndo(site: HostedSite, needs: keyof typeof CAPABILITIES): P
       await send(`content/versions/${id}/keep`, 'PUT', { keep })
     },
     async bin(kinds, olderThanDays) {
-      const query = new URLSearchParams()
-      if (kinds.length === 1) query.set('kind', kinds[0] as string)
-      if (olderThanDays !== undefined) query.set('olderThan', String(olderThanDays))
-      const asked = query.size > 0 ? `?${query}` : ''
-      return (await client.json<{ items: BinItem[] }>(`${env}/recycle-bin${asked}`)).items
+      const items = async (kind?: BinKind) => {
+        const query = new URLSearchParams()
+        if (kind) query.set('kind', kind)
+        if (olderThanDays !== undefined) query.set('olderThan', String(olderThanDays))
+        const asked = query.size > 0 ? `?${query}` : ''
+        return (await client.json<{ items: BinItem[] }>(`${env}/recycle-bin${asked}`)).items
+      }
+      const library = discovery.capabilities?.includes(LIBRARY_RECYCLE_BIN)
+      if (kinds.length === 1) {
+        if (kinds[0] === 'library' && !library)
+          throw new CliError(
+            'refused',
+            'This site needs a newer crombolo to show the Library’s recycle bin from the command line.',
+            { hint: `${discovery.name} has to be upgraded first.` },
+          )
+        return items(kinds[0])
+      }
+      if (!library) return items()
+      // Each asked apart: a person may see one and not the other.
+      const read = await Promise.allSettled([items(), items('library')])
+      const seen = read.flatMap((one) => (one.status === 'fulfilled' ? [one.value] : []))
+      const failed = read.find(
+        (one) =>
+          one.status === 'rejected' &&
+          !(one.reason instanceof RemoteError && one.reason.problem.status === 403),
+      )
+      if (failed?.status === 'rejected') throw failed.reason
+      if (seen.length === 0 && read[0]?.status === 'rejected') throw read[0].reason
+      return seen.flat()
     },
-    async place(_kind, ref) {
-      if (ref.trim() === TOP) return null
+    async place(kind, ref) {
+      if (ref.trim() === TOP || (kind === 'library' && isLibraryTop(ref))) return null
       const key = byKey(ref, 'the place')
       return { key, name: key }
     },
@@ -394,7 +428,7 @@ export function refuseGonePlace(item: BinItem): void {
   const gone = placeGone(item)
   if (gone)
     throw new CliError('refused', `${gone} Nothing was restored.`, {
-      hint: `Give it another place with --to: a ${item.kind === 'media' ? 'folder' : 'page'}, or ${TOP} for the top level.`,
+      hint: `Give it another place with --to: a ${item.kind === 'content' ? 'page' : 'folder'}, or ${TOP} for the top level.`,
     })
 }
 
