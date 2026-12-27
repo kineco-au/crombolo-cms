@@ -2,17 +2,16 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { DocumentRepository, WorkspaceRepository } from '@crombolo/data'
 import { compareVersions, rollsBack } from '../packages/server/src/page-history.ts'
 import { unpackChange } from '../packages/server/src/remote-changes.ts'
 import { pageVersion } from '../packages/server/src/undo.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { BACKOFFICE, ORIGIN, V1 } from './support/harness.ts'
-import { DA, EN, languageSite } from './support/language-site.ts'
+import { ORIGIN, V1 } from './support/harness.ts'
+import { DA, EN } from './support/language-site.ts'
+import { API, type Kind, type Names, versionNamesSite } from './support/version-names.ts'
 
 setDefaultTimeout(60_000)
 
-const API = `${BACKOFFICE}/crombolo/api`
 const open: Array<{ close(): Promise<void> }> = []
 const dirs: string[] = []
 afterEach(async () => {
@@ -20,98 +19,10 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-type Names = Record<string, string>
-type Kind = 'document' | 'element'
-
-async function site(kind: Kind, varies = true) {
-  const s = await languageSite({ varies: kind === 'document' && varies, workspaces: true })
+const site = async (kind: Kind, varies = true) => {
+  const s = await versionNamesSite(kind, varies)
   open.push(s)
-  const typeKey = kind === 'document' ? s.typeKey : s.elementKey
-  if (kind === 'element' && varies) await s.vary(true, true, typeKey)
-  const call = (method: string, path: string, body?: unknown, workspace?: string) =>
-    s.h.call(path, {
-      method,
-      headers: {
-        'content-type': 'application/json',
-        ...(workspace ? { 'crombolo-workspace': workspace } : {}),
-      },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    })
-  const ok = async (response: Response, status = 200) => {
-    expect(response.status, await response.clone().text()).toBe(status)
-    return response
-  }
-  const model = (names: Names | string) => {
-    const each = typeof names === 'string' ? [[null, names] as const] : Object.entries(names)
-    return {
-      values: each.map(([culture]) => ({ alias: 'title', culture, segment: null, value: 'Same' })),
-      variants: each.map(([culture, name]) => ({ culture, segment: null, name })),
-    }
-  }
-  const made = await ok(
-    await call('POST', `${V1}/${kind}`, {
-      documentType: { id: typeKey },
-      parent: null,
-      ...model(varies ? { [EN]: 'Home' } : 'Home'),
-    }),
-    201,
-  )
-  const key = made.headers.get('umb-generated-resource') as string
-  const save = async (names: Names | string, workspace?: string) =>
-    ok(await call('PUT', `${V1}/${kind}/${key}`, model(names), workspace))
-  const repo = () => new DocumentRepository(s.db, { kind, nodeState: s.h.server.schema.nodeState })
-  /** Its versions, oldest first: Main's, and a workspace's own. */
-  const versions = async (workspace?: string) => {
-    const opened = workspace && (await new WorkspaceRepository(s.db).byKey(workspace))
-    const here = opened ? repo().inWorkspace(opened.id) : repo()
-    return (await here.versionsHere(key))
-      .map(({ id }) => String(id))
-      .sort((a, b) => Number(a) - Number(b))
-  }
-  const namesIn = async (version: string, workspace?: string): Promise<Names> => {
-    const { variants } = (await (
-      await ok(await call('GET', `${V1}/${kind}-version/${version}`, undefined, workspace))
-    ).json()) as { variants: Array<{ culture: string | null; name: string }> }
-    return Object.fromEntries(variants.map((v) => [v.culture ?? 'all', v.name]))
-  }
-  const allNames = async (workspace?: string) => {
-    const said: Names[] = []
-    for (const version of await versions(workspace)) said.push(await namesIn(version, workspace))
-    return said
-  }
-  const now = async (workspace?: string) => {
-    const { variants } = (await (
-      await ok(await call('GET', `${V1}/${kind}/${key}`, undefined, workspace))
-    ).json()) as { variants: Array<{ culture: string; name: string }> }
-    return Object.fromEntries(variants.map((v) => [v.culture, v.name]))
-  }
-  const opened = async (name = 'Spring') =>
-    (
-      (await (await ok(await call('POST', `${API}/workspaces`, { name }), 201)).json()) as {
-        key: string
-      }
-    ).key
-  const publish = async (workspace: string) =>
-    (
-      (await (
-        await ok(await call('POST', `${API}/workspaces/${workspace}/publish`, {}))
-      ).json()) as { changeId: string }
-    ).changeId
-  return {
-    ...s,
-    kind,
-    key,
-    call,
-    ok,
-    save,
-    repo,
-    versions,
-    namesIn,
-    allNames,
-    now,
-    opened,
-    publish,
-  }
+  return s
 }
 
 describe.each(['document', 'element'] as const)(
