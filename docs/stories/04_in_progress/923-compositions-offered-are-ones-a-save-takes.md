@@ -17,8 +17,27 @@ Found while building `904`, and left by it:
 
 ## Acceptance criteria
 
-- [ ] Tests show each first.
-- [ ] The list of compositions leaves out what a save would refuse for a type that doesn't vary by language, and for a form's type not saved yet. The back office's request may say more than Umbraco's does, as an optional field.
-- [ ] `crombolo types update --workspace` finds a type made only in that workspace, and so do `show`, `remove` and whatever else takes a type's name.
-- [ ] An imported `.udt` whose composition the site doesn't have is refused, naming what is missing.
-- [ ] No migration, no new command. The docs say so, with tests on SQLite and Postgres and release notes.
+- [x] Tests show each first.
+- [x] The list of compositions leaves out what a save would refuse for a type that doesn't vary by language, and for a form's type not saved yet. The back office's request may say more than Umbraco's does, as an optional field.
+- [x] `crombolo types update --workspace` finds a type made only in that workspace, and so do `show`, `remove` and whatever else takes a type's name.
+- [x] An imported `.udt` whose composition the site doesn't have is refused, naming what is missing.
+- [x] No migration, no new command. The docs say so, with tests on SQLite and Postgres and release notes.
+
+## Implementation
+
+- **The list.** The request may say `variesByCulture` and `isForm` (media types the first alone), optional overrides of Umbraco's contract.
+  `refusedCompositions` (`schema-files.ts`) reads the definitions and leaves out what the save would refuse. Unsaid, a saved type goes by how
+  it was saved, and nothing is left out for a new one. What is already chosen stays, to be taken off.
+- **The back office** knows both as the type is edited, saved or not: `type-compositions.js` extends Umbraco's two composition repositories
+  and reads the open type. It has a unit test of what it asks, and has not been seen in a browser.
+- **The refusal** names the field: *"intro" has a field that varies by language, "Opening words", so this type must vary by language too*.
+- **`--workspace`.** `TypesCommand` (`workspace-types.ts`) lays the workspace's changes, merged with Main's, over a temporary copy of the
+  site's definitions, and every `types` command that takes a type's name reads that, as does `components new`. A change says which text it was made from, so it
+  is written as it is and `876`'s merging still holds. A check compares with the workspace as it was, so an earlier change there
+  refuses nothing. A field or data type made only there is found too. `types show` and `types list` gained the flag, and open no workspace.
+- **`.udt`.** Umbraco's import makes the type without the composition and says nothing, which is no reason to do the same: it is refused.
+  Umbraco writes `Compositions` inside `Info`, and `Master` for a type inherited from; neither was read, so every composition in Umbraco's own file was lost.
+  Both are now read, and an export writes them there, and beside it for earlier releases.
+- A type allowed beneath it is still left out, as Umbraco does, since two types may each allow the other; a notification names it.
+- No command imports a `.udt` type, so there was nothing to change on the command line.
+- Tests: `types-in-workspace-cli`, `composed-types`, `content-type-transfer`, `contract`, `new-forms-backoffice`.
