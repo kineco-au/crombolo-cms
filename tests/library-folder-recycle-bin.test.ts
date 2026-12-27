@@ -3,6 +3,7 @@ import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import {
   ContentTypeRepository,
   cromboloPlan,
+  DocumentRepository,
   foldersInBinMigration,
   MIGRATION_STATE_KEY,
   migrate,
@@ -403,6 +404,41 @@ describe(`a Library deletion made in Main can be undone (${dialectUnderTest}, st
       expect(await s.stands(winter)).toEqual(await s.stands(page, 'document'))
       if (method === 'PUT') expect(await s.stands(winter)).toEqual(['out', 'Published'])
       expect(await s.inFolder(inner)).toEqual([winter])
+    })
+
+  for (const [how, method, path] of [
+    ['to the bin', 'PUT', '/move-to-recycle-bin'],
+    ['for good', 'DELETE', ''],
+  ] as const)
+    test(`an item live with a newer draft, deleted ${how}, has both as a page does`, async () => {
+      const s = await library()
+      const has = async (kind: 'document' | 'element') => {
+        const key = await s.make(kind, 'Winter')
+        const read = await s.read<{ values: object[] }>(`${V1}/${kind}/${key}`)
+        const values = read.values.map((v) => ({ ...v, value: 'Newer' }))
+        await s.call('PUT', `${V1}/${kind}/${key}`, { ...read, template: null, values })
+        const held = async () => {
+          const repo = new DocumentRepository(s.db, { kind })
+          const [draft, live] = [await repo.byKey(key), await repo.byKeyLive(key)]
+          return [draft?.values[0]?.value, live?.values[0]?.value, ...(await s.stands(key, kind))]
+        }
+        expect(await held()).toEqual(['Newer', 'Winter', 'out', 'PublishedPendingChanges'])
+        await s.call(method, `${V1}/${kind}/${key}${path}`, method === 'PUT' ? {} : undefined)
+        const [made] = await s.changes()
+        const { items } = await s.db.q
+          .selectFrom('change_item')
+          .select('before')
+          .where('run_id', '=', made?.id as string)
+          .where('path', '=', `pages/${key}`)
+          .execute()
+          .then((rows) => ({ items: rows.map((r) => JSON.parse(String(r.before))) }))
+        await s.ok(await s.undo(made?.id))
+        return { kept: items.map((i) => i.live?.values[0]?.value), after: await held() }
+      }
+      const item = await has('element')
+      expect(item).toEqual(await has('document'))
+      if (method === 'DELETE') expect(item.kept).toEqual(['Winter'])
+      else expect(item.after).toEqual(['Newer', 'Winter', 'out', 'PublishedPendingChanges'])
     })
 
   test('a folder comes back where it was, with what was live in it live', async () => {

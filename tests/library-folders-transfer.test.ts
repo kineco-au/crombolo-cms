@@ -361,6 +361,49 @@ describe('reverting', () => {
     expect(await here.parentOf(quote)).toBe(inner)
   })
 
+  test('is refused by name where what a folder was in has gone to the recycle bin since', async () => {
+    const source = await site()
+    const outer = await source.folder('Outer')
+    const quote = await source.element('A quote', outer)
+    const set = await exported(source, [quote])
+    const here = await site()
+    const shelf = await here.folder('Shelf')
+    const under = (await here.row(shelf)) as NodeRow
+    const { runId } = await importBundle(here.db, set, { under })
+    const { runId: undone } = await revertRun(here.db, runId as string, {})
+    const again = (options = {}) => revertRun(here.db, undone as string, options)
+
+    await here.h.put(`${V1}/element/folder/${shelf}/move-to-recycle-bin`, {})
+    for (const refused of [await again(), await again({ resolveAll: 'discard' })]) {
+      expect(refused.runId).toBeUndefined()
+      expect(refused.check.outstanding.map((f) => [f.code, f.subjectKey, f.message])).toEqual([
+        ['parent-in-bin', outer, '"Outer" goes back into "Shelf", which is in the recycle bin'],
+      ])
+    }
+    for (const key of [outer, quote]) expect(await inBin(here, key)).toBe(true)
+
+    await here.h.put(`${V1}/recycle-bin/element/folder/${shelf}/restore`, {})
+    expect((await again()).check.outstanding).toEqual([])
+    expect(await here.parentOf(outer)).toBe(shelf)
+    expect(await here.parentOf(quote)).toBe(outer)
+  })
+
+  test('puts a folder at the top where what it was in has been deleted since', async () => {
+    const source = await site()
+    const outer = await source.folder('Outer')
+    const set = await exported(source, [await source.element('A quote', outer)])
+    const here = await site()
+    const shelf = await here.folder('Shelf')
+    const under = (await here.row(shelf)) as NodeRow
+    const { runId } = await importBundle(here.db, set, { under })
+    const { runId: undone } = await revertRun(here.db, runId as string, {})
+    await here.h.put(`${V1}/element/folder/${shelf}/move-to-recycle-bin`, {})
+    await here.h.del(`${V1}/recycle-bin/element/folder/${shelf}`)
+    expect((await revertRun(here.db, undone as string, {})).check.outstanding).toEqual([])
+    expect(await inBin(here, outer)).toBe(false)
+    expect(await here.parentOf(outer)).toBeNull()
+  })
+
   test('keeps a folder something else now sits in, and the folders above it', async () => {
     const { here, outer, inner, quote, runId } = await imported()
     const mine = await here.element('Mine', inner)

@@ -296,6 +296,30 @@ describe(`reverting an import (${dialectUnderTest})`, () => {
     expect((await nodeOf(target.h, root)).trashed).toBe(false)
   })
 
+  test('a page whose parent has gone to the recycle bin since is refused by name', async () => {
+    if (!(await canConnect())) throw new Error(`no ${dialectUnderTest} to test against`)
+    const source = await site()
+    const root = await make(source.h, source.typeKey, 'Campaigns', null, 'Campaigns')
+    const bundle = await exportFrom(source.h, [await nodeOf(source.h, root)], true)
+
+    const target = await site()
+    const { db } = target.h.server
+    const home = await make(target.h, target.typeKey, 'Home', null)
+    const under = await nodeOf(target.h, home)
+    const imported = await importBundle(db, bundle, { under })
+    const undone = (await revertRun(db, imported.runId as string)).runId as string
+    await target.h.put(`${V1}/document/${home}/move-to-recycle-bin`, {})
+
+    const refused = await revertRun(db, undone)
+    expect(refused.runId).toBeUndefined()
+    expect(refused.check.outstanding.map((f) => [f.code, f.message])).toEqual([
+      ['parent-in-bin', '"Campaigns" goes back under "Home", which is in the recycle bin'],
+    ])
+    // Left where it is, when asked.
+    expect((await revertRun(db, undone, { resolveAll: 'skip' })).runId).toBeDefined()
+    expect((await nodeOf(target.h, root)).trashed).toBe(true)
+  })
+
   test('a run id that does not exist is refused, not ignored', async () => {
     if (!(await canConnect())) throw new Error(`no ${dialectUnderTest} to test against`)
     const target = await site()
