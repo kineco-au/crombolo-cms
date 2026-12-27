@@ -43,7 +43,7 @@ for (const [where, place, IN] of [
         ['document', bulletin],
         ['element', motto],
       ] as const) {
-        const ref = kind === 'element' ? `library:${key}` : key
+        const ref = kind === 'element' && IN.length > 0 ? `library:${key}` : key
         const inPlace = <T>(work: (repo: DocumentRepository) => Promise<T>) =>
           inDb(async (db) => {
             const all = await new WorkspaceRepository(db).all()

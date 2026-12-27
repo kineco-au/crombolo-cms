@@ -533,22 +533,16 @@ export async function compareVersions(
     row[side] = alias === '@name' ? value : await shown(alias, value, culture)
     rows.set(id, row)
   }
-  const namesOf = async (side: { versionId: string; document: typeof a.document }) =>
-    kind !== 'media' || side.versionId === 'draft' || side.versionId === ''
-      ? Object.fromEntries(
-          side.document.variants.flatMap((v) => (v.culture ? [[v.culture, v.name]] : [])),
-        )
-      : await repo.namesAt(side.versionId)
   for (const [side, version] of [
     ['from', a],
     ['to', b],
   ] as const) {
     for (const v of version.document.values)
       if (v.segment === null && !v.environment) await put(v.alias, v.culture, side, v.value)
-    const names = await namesOf(version)
-    if (Object.keys(names).length === 0 && version.document.variants.length > 0)
-      await put('@name', null, side, version.document.variants[0]?.name ?? '')
-    for (const [culture, name] of Object.entries(names)) await put('@name', culture, side, name)
+    const { variants } = version.document
+    const named = variants.filter((v) => v.culture)
+    for (const v of named.length > 0 ? named : variants.slice(0, 1))
+      await put('@name', v.culture, side, v.name)
   }
   // Story 599: what the earlier version held of a property no longer on the type.
   for (const v of a.removed) {

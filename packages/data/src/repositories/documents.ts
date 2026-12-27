@@ -4784,9 +4784,7 @@ export class DocumentRepository {
         ? await this.#draftHead(nodeId)
         : { id: scope.against, name: await textAt(scope.against) }
     const namesAt = async (eventId: number | undefined) =>
-      eventId === undefined
-        ? new Map<number, string | null>()
-        : this.#namesAtVersion(nodeId, eventId)
+      eventId === undefined ? new Map<number, string | null>() : this.#namesAtVersion(eventId)
     const thenNames = await namesAt(targetId)
     const nowNames = await namesAt(head?.id)
     if (scope.against === undefined && this.kind !== 'media')
@@ -5850,45 +5848,30 @@ export class DocumentRepository {
         ...current,
         values,
         variants:
-          (await this.#mediaNamesAt(current, id)) ??
-          (await this.#pageNamesAt(current, id, name)) ??
+          (await this.#variantsAt(current, id, name)) ??
           current.variants.map((v) => (v.culture === null ? { ...v, name } : v)),
       },
     }
   }
 
-  /** Story 581: the languages media was in at a version, by its names there; none where it did not vary. */
-  async #mediaNamesAt(
-    current: Pick<DocumentAggregate, 'variants'>,
-    versionId: number,
-  ): Promise<DocumentVariant[] | undefined> {
-    const first = current.variants[0]
-    if (this.kind !== 'media' || !first?.culture) return undefined
-    const names = await this.#namesOfVersion(versionId)
-    const named = names.filter((row) => isNamed(row.name))
-    if (named.length === 0) return undefined
-    return named.map((row) => ({
-      ...first,
-      ...current.variants.find((v) => v.culture === row.iso_code),
-      culture: String(row.iso_code),
-      name: String(row.name),
-    }))
-  }
-
   /**
-   * Story 917: the languages a page had at a version, by its names there. One it does not say had
-   * the name of the version before it. The version's own name is the default language's.
+   * Story 917: the languages an item had at a version, by its names there. One a page's does not
+   * say had the name of the version before it; media names all it is in. A version's own name is
+   * the default language's.
    */
-  async #pageNamesAt(
+  async #variantsAt(
     current: Pick<DocumentAggregate, 'variants'>,
     versionId: number,
     own: string,
   ): Promise<DocumentVariant[] | undefined> {
     const first = current.variants[0]
-    if (this.kind === 'media' || !first?.culture) return undefined
+    if (!first?.culture) return undefined
     const said = await this.#namesOfVersion(versionId)
     const names = new Map(said.map((row) => [String(row.iso_code), row.name]))
-    if (current.variants.some((v) => v.culture !== null && !names.has(v.culture)))
+    if (
+      this.kind !== 'media' &&
+      current.variants.some((v) => v.culture !== null && !names.has(v.culture))
+    )
       for (const row of await this.#namesBeforeVersion(versionId))
         if (!names.has(String(row.iso_code))) names.set(String(row.iso_code), row.name)
     const main = (await this.#languages()).find((l) => l.isDefault)?.isoCode ?? first.culture
@@ -5901,7 +5884,10 @@ export class DocumentRepository {
       const now = current.variants.find((v) => v.culture === culture)
       return [
         {
-          ...(now ?? { ...first, state: 'Draft' as const, publishDate: null }),
+          ...(now ?? {
+            ...first,
+            ...(this.kind === 'media' ? {} : { state: 'Draft' as const, publishDate: null }),
+          }),
           culture,
           name: String(name),
         },
@@ -5971,7 +5957,7 @@ export class DocumentRepository {
                 .onRef('named.language_id', '=', 'before.language_id'),
             )
             .innerJoin('language as l', 'l.id', 'named.language_id')
-            .select(['before.id', 'l.iso_code', 'named.name'])
+            .select(['before.id', 'named.language_id', 'l.iso_code', 'named.name'])
             .orderBy('l.id')
             .execute(),
           (row) => Number(row.id),
@@ -8739,24 +8725,22 @@ export class DocumentRepository {
   }
 
   /**
-   * Each language's name at a version. One of Main's saved in some languages by an earlier
-   * release names those alone, and the others had the name they had before it (story 899).
+   * Each language's name at a version. One saved in some languages, in a workspace or by a
+   * release before 0.116, names those alone: the others had the name before it (stories 899, 921).
    */
-  async #namesAtVersion(nodeId: number, eventId: number): Promise<Map<number, string | null>> {
+  async #namesAtVersion(eventId: number): Promise<Map<number, string | null>> {
     const rows = await this.#db.q
-      .selectFrom('content_version_culture_variation as named')
-      .innerJoin('content_version as v', 'v.id', 'named.version_id')
-      .select(['named.language_id', 'named.name', 'v.workspace_id'])
-      .where('named.version_id', '=', eventId)
+      .selectFrom('content_version_culture_variation')
+      .select(['language_id', 'name'])
+      .where('version_id', '=', eventId)
       .execute()
     const names = new Map(rows.map((r) => [Number(r.language_id), r.name as string | null]))
     // Media is in a language by its name there, and a version naming none was the same in each.
-    if (this.kind === 'media' || rows.length === 0 || rows.some((r) => r.workspace_id !== null))
-      return names
-    const unnamed = (await this.#cultureRows(nodeId))
-      .map((row) => Number(row.language_id))
-      .filter((id) => !names.has(id))
-    for (const [id, name] of await this.#namesBefore(nodeId, eventId, unnamed)) names.set(id, name)
+    if (this.kind === 'media' || rows.length === 0) return names
+    for (const row of await this.#namesBeforeVersion(eventId)) {
+      const id = Number(row.language_id)
+      if (!names.has(id) && isNamed(row.name)) names.set(id, row.name)
+    }
     return names
   }
 

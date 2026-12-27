@@ -157,6 +157,8 @@ language's, or the only one. `DocumentRepository.atVersion` answers with these, 
   workspace, or in Main as the workspace began. With none it had no name then, and is left out.
 - **A version naming no language,** from before its type varied, says its one name in the default language.
 - **Media** names every language it is in at each version (story `581`), so nothing is looked for before it.
+- **Rolling back** to a version restores the names it says, in Main and in a workspace (stories `899`, `921`). One naming no language
+  leaves each language's name as it is, and the checks before media is restored read those (`restoring`, `media-operations.ts`).
 
 ## When a type changes
 

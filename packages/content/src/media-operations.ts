@@ -621,10 +621,15 @@ export function createMediaOperations(options: MediaOperationsOptions) {
     if (!version || version.document.key !== before.key)
       return refuse('notFound', 404, 'The version could not be found.')
     const { cultures } = asked
-    const then = new Map(
-      version.document.variants.map((v) => [v.culture?.toLowerCase() ?? null, v.name]),
-    )
     const type = await repo.mediaTypeLanguages({ key })
+    // Story 921: one from before the type varied leaves each language's name as it is.
+    const kept = !type || Object.keys(await repo.namesAt(versionId)).length > 0
+    const then = new Map(
+      (kept ? version.document : before).variants.map((v) => [
+        v.culture?.toLowerCase() ?? null,
+        v.name,
+      ]),
+    )
     const absent = cultures?.filter((iso) => !type || !isNamed(then.get(iso.toLowerCase())))
     if (absent?.length) return refuse('invalid', 400, `It was not in ${absent.join(', ')} then.`)
     if (type && !cultures && ![...then.keys()].includes(null)) {

@@ -331,6 +331,13 @@ point at `docs/stories/`.
 
   *Upgrading:* a publish or an apply run by a script that would leave some stops until it accepts `synonyms-without-language`.
 
+- **A rollback in a workspace restores every language's name (921).** Rolling back a page or a Library item there to a version saved in one
+  language restored that language's name alone, and left the others with their newer ones. Now each has the name it had then, and *What rolls
+  back* lists them. One language alone, or chosen fields, still restore only what they name. A media version from before its type varied by
+  language says the name it had, not today's; restoring one does what it did. No migration.
+
+  *Upgrading:* someone limited to some languages is now refused such a rollback where it would rename another language. They can choose their own language alone.
+
 ### Security
 
 - **Someone limited to some languages is held to them when they name none (887).** Their groups' languages were checked only
