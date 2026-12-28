@@ -10,7 +10,7 @@
 
 import { hasSection, type Principal } from '@crombolo/api-management/domain'
 import { MergeUndo, mayOpenPage, userActor } from '@crombolo/content'
-import { normaliseUuid, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
+import { normaliseUuid, reached, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import {
   binnedIn,
   type ChangeItem,
@@ -661,6 +661,7 @@ export function createChangesApi(
 
         await settleStanding(tx, reverting)
         await written.closeEditsHolding(reverting)
+        await reached('publish:all-written')
         return reverting
       })
     } catch (error) {

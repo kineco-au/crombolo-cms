@@ -5,7 +5,7 @@
  * reorder and delete is done; then the workspace is closed. Anything refused
  * undoes all of it. A rehearsal runs the same and undoes it on purpose.
  */
-import { type DocumentValue, normaliseUuid, ObjectTypes, sameValue } from '@crombolo/core'
+import { type DocumentValue, normaliseUuid, ObjectTypes, reached, sameValue } from '@crombolo/core'
 import {
   ACCESS_PREFIX,
   type Arrival,
@@ -1210,6 +1210,7 @@ export async function runWorkspaceMerge(
           if (!options.rehearse) await options.closing?.(tx, { id: changeId, key: made.key })
         }
         for (const each of written) await each.atEnd?.()
+        if (!options.rehearse) await reached('publish:all-written')
         outcome = {
           ok: true,
           merged,
@@ -1233,6 +1234,7 @@ export async function runWorkspaceMerge(
     if (!(error instanceof Rehearsed) && !(error instanceof Undone)) throw error
     return outcome as WorkspaceMergeOutcome
   }
+  await reached('publish:committed')
   for (const w of written) await w.after()
   undo.over()
   if (outcome?.ok) for (const event of events) options.events.afterCommit?.(event, options.actor)

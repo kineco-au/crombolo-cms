@@ -1,4 +1,5 @@
 /** A server stopped for good at a named point, with others on its database carrying on. */
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { atStopPoints, type StopPoint } from '@crombolo/core'
 
 /** Starts `work` and answers once it has reached `point` for the `nth` time, where it stays. */
@@ -37,10 +38,12 @@ export async function meanwhile<T>(
   work: () => Promise<T>,
 ): Promise<T> {
   let done = false
+  // As a request of its own, not one inside the transaction it interrupts.
+  const outside = AsyncLocalStorage.snapshot()
   const over = atStopPoints(async (at) => {
     if (at !== point || done) return
     done = true
-    await then()
+    await outside(then)
   })
   try {
     const answer = await work()
