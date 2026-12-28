@@ -1,0 +1,532 @@
+/**
+ * Story 938: what operations done one after another are judged by. A site is read as Main, a
+ * workspace and a visitor have it, and each rule says in words what breaks it.
+ */
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { ObjectTypes } from '@crombolo/core'
+import {
+  DocumentRepository,
+  NodeRepository,
+  PublicAccessRepository,
+  WorkspaceRepository,
+} from '@crombolo/data'
+import { ORIGIN } from './harness.ts'
+import type { OperationsSite } from './workspace-operations.ts'
+
+export type ItemKind = 'document' | 'media' | 'element' | 'folder'
+
+export interface Text {
+  name: string
+  title: unknown
+}
+
+/** An item where it stands: its latest text, what is live, and who may see it. */
+export interface Item extends Text {
+  key: string
+  kind: ItemKind
+  parent: string | null
+  /** Its place among those beside it; nothing in the Library, which is listed by name. */
+  at: number
+  binned: boolean
+  live: Text | null
+  /** Its own rule on who may see it. */
+  rule: string | null
+  /** A media item's file, and whether the store has it. */
+  file: string | null
+}
+
+export type State = ReadonlyMap<string, Item>
+
+export const RULES = [
+  'server error',
+  'refused',
+  'half done',
+  'meant',
+  'quiet',
+  'published',
+  'unasked',
+  'undone',
+  'opened',
+  'served',
+  'damage',
+] as const
+export type Rule = (typeof RULES)[number]
+export interface Fault {
+  rule: Rule
+  says: string
+}
+
+const KIND_OF: Record<string, ItemKind> = {
+  [ObjectTypes.Document]: 'document',
+  [ObjectTypes.WorkspaceDocument]: 'document',
+  [ObjectTypes.Media]: 'media',
+  [ObjectTypes.WorkspaceMedia]: 'media',
+  [ObjectTypes.Element]: 'element',
+  [ObjectTypes.WorkspaceElement]: 'element',
+  [ObjectTypes.ElementContainer]: 'folder',
+}
+export const PUBLISHED: ReadonlySet<ItemKind> = new Set(['document', 'element'])
+const ORDERED: ReadonlySet<ItemKind> = new Set(['document', 'media'])
+
+const titleOf = (values: ReadonlyArray<{ alias: string; value: unknown }>) =>
+  values.find((v) => v.alias === 'title')?.value ?? null
+
+/** Main as it is stored, or a workspace as it will be once published: its moves, orders and removals made. */
+export async function stateOf(s: OperationsSite, workspace?: string): Promise<State> {
+  const { db } = s
+  const nodeState = s.h.server.schema.nodeState
+  const id = workspace ? (await new WorkspaceRepository(db).byKey(workspace))?.id : undefined
+  if (workspace && id === undefined) throw new Error(`There is no workspace ${workspace}.`)
+  const nodes = new NodeRepository(db, { workspace: id })
+  const rows = await db.q
+    .selectFrom('node')
+    .select(['id', 'unique_id'])
+    .where('node_object_type', 'in', Object.keys(KIND_OF))
+    .where((eb) =>
+      eb.or([
+        eb('workspace_id', 'is', null),
+        ...(id === undefined ? [] : [eb('workspace_id', '=', id)]),
+      ]),
+    )
+    .execute()
+  const found = await nodes.byKeys(rows.map((row) => String(row.unique_id)))
+  const keys = new Map(found.map((node) => [node.id, node.key]))
+  const pending = id === undefined ? [] : await new WorkspaceRepository(db).pending(id)
+  const touched = new Set(
+    id === undefined
+      ? []
+      : (
+          await db.q
+            .selectFrom('workspace_document')
+            .select('node_id')
+            .where('workspace_id', '=', id)
+            .execute()
+        ).map((row) => Number(row.node_id)),
+  )
+  const main = new DocumentRepository(db, { nodeState })
+  const here = id === undefined ? main : main.inWorkspace(id)
+  const live = new Map<string, Text>()
+  for (const kind of ['document', 'element'] as const)
+    for (const { key, name, values } of await main.ofKind(kind).loadPublished())
+      live.set(key, { name, title: titleOf(values) })
+  const rules = new Map(
+    (await new PublicAccessRepository(db).allRules()).map((rule) => [
+      keys.get(rule.nodeId),
+      [...rule.memberGroupNames, ...rule.memberUserNames].sort().join(),
+    ]),
+  )
+  const state = new Map<string, Item>()
+  for (const node of found) {
+    const kind = KIND_OF[node.objectType ?? ''] as ItemKind
+    const repo = kind === 'folder' ? undefined : here.ofKind(kind)
+    const doc = await repo?.load(node)
+    if (repo && !doc) throw new Error(`${node.key} can’t be read.`)
+    const name = doc ? (doc.variants[0]?.name ?? '') : (node.text ?? '')
+    const text = { name, title: doc ? titleOf(doc.values) : null }
+    const src = (doc?.values.find((v) => v.alias === 'umbracoFile')?.value as { src?: string })?.src
+    let served = live.get(node.key) ?? null
+    let rule = rules.get(node.key) ?? null
+    if (id !== undefined && repo && touched.has(node.id)) {
+      if (PUBLISHED.has(kind)) served = (await repo.workspaceLiveness(node.key))?.live ? text : null
+      const set = await repo.workspaceAccess(node.key)
+      if (set !== undefined)
+        rule = set && [...set.memberGroups, ...set.memberUserNames].sort().join()
+    }
+    state.set(node.key, {
+      key: node.key,
+      kind,
+      ...text,
+      parent: keys.get(node.parentId) ?? null,
+      // Two in one place are in the order they were made.
+      at: ORDERED.has(kind) ? node.sortOrder + node.id / 1e9 : 0,
+      binned: node.trashed,
+      live: served,
+      rule,
+      file: src
+        ? `${src} ${existsSync(join(s.root, 'media', ...src.replace(/^\/media\//, '').split('/')))}`
+        : null,
+    })
+  }
+  // Its trees show none of these until it is published, which does them in this order.
+  for (const { nodeId, kind, targetParentId, sortOrder } of pending) {
+    const key = keys.get(nodeId)
+    const item = key === undefined ? undefined : state.get(key)
+    if (!item) continue
+    const branch = below(state, item.key)
+    if (kind === 'delete') for (const each of [item.key, ...branch]) state.delete(each)
+    else if (kind === 'trash') {
+      for (const each of branch)
+        state.set(each, { ...(state.get(each) as Item), binned: true, live: null })
+      state.set(item.key, { ...item, parent: null, binned: true, live: null })
+    } else if (kind === 'sort') state.set(item.key, { ...item, at: sortOrder ?? item.at })
+    else if (kind === 'move') {
+      const parent = keys.get(targetParentId ?? -1) ?? null
+      const last = Math.max(-1, ...children(state, parent).map((i) => i.at)) + 1
+      const at = ORDERED.has(item.kind) ? (sortOrder ?? last) : 0
+      if (item.binned)
+        for (const each of branch) state.set(each, { ...(state.get(each) as Item), binned: false })
+      state.set(item.key, { ...item, parent, at, binned: false })
+    }
+  }
+  return state
+}
+
+/** What is under an item, in its order; null for the top level. */
+export const children = (state: State, parent: string | null): Item[] =>
+  [...state.values()]
+    .filter((item) => item.parent === parent && (parent !== null || !item.binned))
+    // The media library lists folders before files (246).
+    .sort(
+      (a, b) =>
+        Number(a.file !== null) - Number(b.file !== null) ||
+        a.at - b.at ||
+        (a.key < b.key ? -1 : 1),
+    )
+
+/** The keys of all that is below an item. */
+export function below(state: State, key: string): string[] {
+  const out: string[] = []
+  const walk = (parent: string) => {
+    for (const item of state.values())
+      if (item.parent === parent && !out.includes(item.key)) {
+        out.push(item.key)
+        walk(item.key)
+      }
+  }
+  walk(key)
+  return out
+}
+
+/** An item and all it is in, nearest first. */
+export function chain(state: State, key: string): Item[] {
+  const out: Item[] = []
+  for (
+    let at = state.get(key);
+    at && !out.includes(at);
+    at = at.parent ? state.get(at.parent) : undefined
+  )
+    out.push(at)
+  return out
+}
+
+/** The pages a visitor who has not signed in should be served, with their text. */
+export function openIn(state: State): Map<string, Text> {
+  const out = new Map<string, Text>()
+  for (const item of state.values()) {
+    if (item.kind !== 'document' || !item.live) continue
+    if (chain(state, item.key).every((each) => each.live && !each.binned && each.rule === null))
+      out.set(item.key, item.live)
+  }
+  return out
+}
+
+/** The pages a visitor who has not signed in is served, of those the site has or had. */
+export async function servedBy(
+  s: OperationsSite,
+  keys: Iterable<string>,
+): Promise<Map<string, Text>> {
+  const out = new Map<string, Text>()
+  for (const key of keys) {
+    const answer = await s.h.server.fetch(
+      new Request(`${ORIGIN}/umbraco/delivery/api/v2/content/item/${key}`),
+    )
+    if (answer.ok) {
+      const { name, properties } = (await answer.json()) as {
+        name: string
+        properties: { title?: unknown }
+      }
+      out.set(key, { name, title: properties.title ?? null })
+    } else if (![401, 403, 404].includes(answer.status))
+      throw new Error(`The delivery API answered ${answer.status}.`)
+  }
+  return out
+}
+
+export type Labels = ReadonlyMap<string, string>
+const labelled = (labels: Labels, key: string | null) =>
+  key === null
+    ? 'the top'
+    : (labels.get(key) ?? (key.startsWith('a copy of') ? key : 'something else'))
+const words = (text: Text | null) => (text ? `“${text.name}: ${text.title}”` : 'nothing')
+
+/** How an item differs from how it should be, in words. */
+function itemDiffers(labels: Labels, was: Item, is: Item): string[] {
+  const out: string[] = []
+  if (was.name !== is.name || was.title !== is.title)
+    out.push(`has ${words(is)}, not ${words(was)}`)
+  if (was.binned !== is.binned) out.push(is.binned ? 'is in the bin' : 'is out of the bin')
+  if (was.parent !== is.parent)
+    out.push(`is in ${labelled(labels, is.parent)}, not ${labelled(labels, was.parent)}`)
+  if (JSON.stringify(was.live) !== JSON.stringify(is.live))
+    out.push(`serves ${words(is.live)}, not ${words(was.live)}`)
+  if (was.rule !== is.rule) out.push(`is for ${is.rule ?? 'anyone'}, not ${was.rule ?? 'anyone'}`)
+  if (was.file !== is.file) out.push(`has the file ${is.file}, not ${was.file}`)
+  return out
+}
+
+/** How a site differs from how it should be: each item, then the order of each place. */
+export function differs(labels: Labels, should: State, is: State): string[] {
+  const out: string[] = []
+  for (const key of new Set([...should.keys(), ...is.keys()])) {
+    const [was, now] = [should.get(key), is.get(key)]
+    const name = labelled(labels, key)
+    if (!was) out.push(`${name} is there${now?.binned ? ', in the bin' : ''}`)
+    else if (!now) out.push(`${name} is gone`)
+    else out.push(...itemDiffers(labels, was, now).map((says) => `${name} ${says}`))
+  }
+  const parents = new Set([...should.values()].flatMap((i) => (i.binned ? [] : [i.parent])))
+  for (const parent of parents) {
+    const order = (state: State, other: State) =>
+      children(state, parent)
+        .filter((i) => ORDERED.has(i.kind) && other.get(i.key)?.parent === parent)
+        .map((i) => labelled(labels, i.key))
+        .join(', ')
+    const [was, now] = [order(should, is), order(is, should)]
+    if (was !== now) out.push(`in ${labelled(labels, parent)} the order is ${now}, not ${was}`)
+  }
+  return out
+}
+
+export const breaks = (rule: Rule, says: readonly string[]): Fault[] =>
+  says.map((each) => ({ rule, says: each }))
+
+/** An operation works whole or is refused with its reason: never a server error, nothing half done. */
+export async function wholeOrRefused(
+  answer: Response,
+  labels: Labels,
+  before: State,
+  after: () => Promise<State>,
+): Promise<{ done: boolean; reason: string; faults: Fault[] }> {
+  if (answer.status < 300) return { done: true, reason: '', faults: [] }
+  const reason = await reasonOf(answer)
+  if (answer.status >= 500)
+    return { done: false, reason, faults: breaks('server error', [`${answer.status} ${reason}`]) }
+  const faults = reason ? [] : breaks('refused', [`${answer.status} with no reason`])
+  const left = differs(labels, before, await after())
+  faults.push(
+    ...breaks(
+      'half done',
+      left.map((says) => `refused, and ${says}`),
+    ),
+  )
+  return { done: false, reason, faults }
+}
+
+/** What a refusal says, whichever of our APIs it came from. */
+export async function reasonOf(answer: Response): Promise<string> {
+  const text = await answer.text()
+  try {
+    const { message, detail, title, blockers } = JSON.parse(text) as Record<string, unknown>
+    return [
+      Array.isArray(blockers) && blockers.length > 0 ? blockers.join(' ') : null,
+      detail ?? message ?? title,
+    ]
+      .filter(Boolean)
+      .join(' ')
+  } catch {
+    return text.trim()
+  }
+}
+
+/** Nothing changes in Main, or in another workspace, until a workspace is published. */
+export const quiet = (labels: Labels, where: string, before: State, after: State): Fault[] =>
+  breaks(
+    'quiet',
+    differs(labels, before, after).map((says) => `${where}: ${says}`),
+  )
+
+/** An item that came beside one of its name may take a free one: “Offers (1)”. */
+function renamedBeside(should: State, is: State): State {
+  const next = new Map(should)
+  for (const [key, was] of should) {
+    const now = is.get(key)
+    if (!now || now.name === was.name || now.name.replace(/ \(\d+\)$/, '') !== was.name) continue
+    const beside = [...is.values()].some(
+      (i) => i.key !== key && i.parent === now.parent && i.name === was.name,
+    )
+    const { name } = now
+    if (beside) next.set(key, { ...was, name, live: was.live && { ...was.live, name } })
+  }
+  return next
+}
+
+/** What the operation is meant to do, and nothing else: text, a file or an item goes only where it says. */
+export const asMeant = (labels: Labels, meant: State, after: State): Fault[] =>
+  breaks('meant', differs(labels, renamedBeside(meant, after), after))
+
+const textOf = (item: Item | undefined) => item && { name: item.name, title: item.title }
+const FIELDS = ['text', 'parent', 'binned', 'live', 'rule', 'file'] as const
+const side = (item: Item | undefined, field: (typeof FIELDS)[number]) =>
+  item === undefined
+    ? 'gone'
+    : field === 'text'
+      ? JSON.stringify([item.name, item.title])
+      : JSON.stringify(item[field])
+
+/**
+ * Once published, Main reads as the workspace did, but for what Main changed since and was asked
+ * about: `began` is Main as the workspace opened, `here` the workspace and `main` Main as it was
+ * published. What both changed differently may go either way, as long as it was asked about.
+ */
+export function asPublished(
+  labels: Labels,
+  { began, here, main }: { began: State; here: State; main: State },
+  after: State,
+  asked: boolean,
+): Fault[] {
+  const faults: Fault[] = []
+  const [mineNamed, mainNamed] = [renamedBeside(here, after), renamedBeside(main, after)]
+  for (const key of new Set([...began.keys(), ...here.keys(), ...main.keys(), ...after.keys()])) {
+    const [base, mine, theirs, now] = [began, mineNamed, mainNamed, after].map((state) =>
+      state.get(key),
+    )
+    const name = labelled(labels, key)
+    let both = false
+    for (const field of FIELDS) {
+      const [b, m, t, n] = [base, mine, theirs, now].map((item) => side(item, field))
+      // Where it is, a workspace says only of what it moved or took away.
+      const place = field === 'parent' || field === 'binned'
+      if (m === t ? n === m : m === b && !place ? n === t : t === b && n === m) continue
+      // What is in the bin, or went, serves nothing and is in nothing.
+      if ((field === 'live' || field === 'parent') && (!now || now.binned)) continue
+      // What goes with what the workspace took away was asked about with it.
+      if (
+        !mine &&
+        theirs &&
+        asked &&
+        chain(main, key).some((i) => !here.has(i.key) && began.has(i.key))
+      )
+        if (!now) continue
+      if (theirs && now?.binned && asked && chain(main, key).some((i) => here.get(i.key)?.binned))
+        continue
+      // Live in one and changed in the other, it is live as it was changed.
+      if (field === 'live' && (mine?.live || theirs?.live) && n === JSON.stringify(textOf(now)))
+        continue
+      if (m !== t && m !== b && t !== b) {
+        // One taken down in either stays down, and nothing is asked (793).
+        if (field !== 'live') both = true
+        if (n === m || n === t) continue
+      }
+      faults.push({ rule: 'published', says: `${name}: ${field} is ${n}, not ${m === b ? t : m}` })
+    }
+    if (both && !asked)
+      faults.push({ rule: 'unasked', says: `${name} was changed in both, and nothing was asked` })
+  }
+  const same = differs(labels, here, after).filter((says) => says.startsWith('in '))
+  const moved = differs(labels, began, main).length > 0
+  if (!moved) faults.push(...breaks('published', same))
+  return faults
+}
+
+/**
+ * An undo puts back what was there before, or names what it can't. What changed since stands;
+ * `before` and `after` are the site as the change found and left it.
+ */
+export function putBack(before: State, after: State, now: State): State {
+  const out = new Map<string, Item>()
+  const same = (a: Item, b: Item, fields: ReadonlyArray<keyof Item>) =>
+    fields.every((field) => JSON.stringify(a[field]) === JSON.stringify(b[field]))
+  const to = (is: Item, from: Item, fields: ReadonlyArray<keyof Item>): Item => ({
+    ...is,
+    ...Object.fromEntries(fields.map((field) => [field, from[field]])),
+  })
+  for (const key of new Set([...before.keys(), ...now.keys()])) {
+    const [was, left, is] = [before.get(key), after.get(key), now.get(key)]
+    if (!was && left && is) {
+      // What a change made goes to the bin, with what it made below it.
+      const top = !left.parent || before.has(left.parent)
+      out.set(key, { ...is, binned: true, live: null, parent: top ? null : is.parent })
+      continue
+    }
+    if (!was) {
+      if (is) out.set(key, is)
+      continue
+    }
+    // What was deleted for good from the bin comes back with what it was put there with (934).
+    if (!left || (!is && left.binned && !was.binned)) {
+      out.set(key, was)
+      continue
+    }
+    if (!is) continue
+    let next = is
+    for (const field of ['live', 'rule', 'file', 'at'] as const)
+      if (!same(was, left, [field])) next = to(next, was, [field])
+    if (!same(was, left, ['name', 'title'])) next = to(next, was, ['name', 'title'])
+    // Where it is goes back whole; one moved elsewhere since stays there.
+    if (
+      !same(was, left, ['parent', 'binned']) &&
+      (is.binned || same(left, is, ['parent', 'binned']))
+    )
+      next = to(next, was, ['parent', 'binned'])
+    // One taken out of a branch in the bin goes back to the bin by itself (935).
+    if (was.binned && !left.binned && was.parent !== left.parent) next = { ...next, parent: null }
+    out.set(key, next)
+  }
+  return out
+}
+
+/** An undo's own words on what it does not put back. */
+export interface UndoSaid {
+  notBack: ReadonlyArray<{ name: string }>
+  left: readonly string[]
+  drafts: ReadonlyArray<{ name?: string; key?: string }>
+}
+
+export function asUndone(labels: Labels, should: State, is: State, said: UndoSaid): Fault[] {
+  const named = (item: Item | undefined) =>
+    item !== undefined &&
+    [
+      ...said.notBack.map((n) => n.name),
+      ...said.left,
+      ...said.drafts.map((d) => d.name ?? d.key ?? ''),
+    ].some((says) => says.includes(item.name) || says.includes(item.key))
+  const found: string[] = []
+  const lenient = new Map(should)
+  for (const [key, was] of should) {
+    const now = is.get(key)
+    if (now && (named(was) || named(now))) lenient.set(key, now)
+    if (!now && named(was)) lenient.delete(key)
+  }
+  found.push(...differs(labels, lenient, is))
+  return breaks('undone', found)
+}
+
+/** Nobody can open what they could not before, unless an operation on who may see it gave it. */
+export function opened(
+  closed: ReadonlySet<string>,
+  served: ReadonlyMap<string, Text>,
+  labels: Labels,
+): Fault[] {
+  return breaks(
+    'opened',
+    [...served].flatMap(([key, text]) =>
+      closed.has(String(text.title))
+        ? [`${labelled(labels, key)} serves members’ ${words(text)} to anyone`]
+        : [],
+    ),
+  )
+}
+
+/** The titles only members may read. */
+export function closedText(state: State): Set<string> {
+  const out = new Set<string>()
+  for (const item of state.values())
+    if (item.kind === 'document' && chain(state, item.key).some((each) => each.rule !== null)) {
+      out.add(String(item.title))
+      if (item.live) out.add(String(item.live.title))
+    }
+  return out
+}
+
+/** A visitor is served what Main has live, and no more. */
+export function asServed(labels: Labels, state: State, served: ReadonlyMap<string, Text>): Fault[] {
+  const should = openIn(state)
+  const says: string[] = []
+  for (const key of new Set([...should.keys(), ...served.keys()])) {
+    const [was, now] = [should.get(key) ?? null, served.get(key) ?? null]
+    if (JSON.stringify(was) !== JSON.stringify(now))
+      says.push(`a visitor to ${labelled(labels, key)} gets ${words(now)}, not ${words(was)}`)
+  }
+  return breaks('served', says)
+}

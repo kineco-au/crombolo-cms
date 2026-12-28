@@ -1426,6 +1426,27 @@ from the start rather than porting later:
   boot see a node that was not there. Every test now closes the whole server
   (`server.close()`: jobs, poller, watcher, then the database).
 
+## Operations one after another
+
+Every pair of operations on pages, media, the Library and types is tried in Main, in a workspace then published, and across the two (story `938`,
+`tests/operation-pairs-*.test.ts`), and held to the rules in `tests/support/operation-rules.ts`.
+
+**A pair that waits for a story** is in `tests/support/operation-pairs-waiting.ts`, under the story's number with the fault it must show. One that no longer
+shows it fails, so the fix takes it off:
+
+1. Fix the fault, then run the story's own pairs. The name is what the list has, as a regular expression:
+
+   ```sh
+   docker compose run --rm -e CROMBOLO_PAIRS_ONLY='pages in a workspace: (move|bin), then' cms-test-sqlite \
+     bun run test tests/operation-pairs-pages-workspace.test.ts --timeout 20000
+   ```
+
+2. Each that is right now says "it no longer fails as story … says": take its line off the list, and the whole entry once it has none.
+3. Any other fault it shows was hidden by the first, and is printed with the steps that led to it.
+4. Run `tests/operation-pairs.test.ts` and the files of the kinds the fix touches whole, as it may have put right pairs of another story, or broken one.
+
+`-e CROMBOLO_PAIRS=say` prints every pair with its steps and what broke.
+
 ## When a test may read source
 
 A test runs what it is about. One that looks for lines in this repository's own source fails when a line is reworded and

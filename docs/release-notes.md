@@ -69,7 +69,6 @@ point at `docs/stories/`.
 
   *Upgrading:* nothing to do. A type left this way by an earlier release is still in Settings: delete it, or give it an alias, which writes its file. A type whose alias is one of
   those words, and has its file, stays as it is.
-
 - **An id in use is refused, and two faults with folders' names (1007).** Making something through the Management API with an id something else has answered with a server error, and a type or data
   type sent with the id of another was saved over it. In a workspace a second page could be made with the id of one in Main. Each is now refused with *That id is already in use*, for
   types, data types, folders, pages, media, Library items, blueprints, members, member groups, users, user groups, packages, webhooks and dictionary items. It doesn't say what has the id. A
