@@ -13,6 +13,7 @@ import {
   assertReadable,
   type DefinitionPlaces,
   DefinitionWriteError,
+  definitionAliasProblem,
   definitionPath,
   followDefinition,
   patchDefinition,
@@ -112,6 +113,7 @@ export function definitionEdits(
   const file = definitionFileOf(loaded, change.kind, was)
   const def = file ? loaded.definitions.get(file) : undefined
   if (!file || !def) return undefined
+  if (change.model.alias !== def.alias) refuseAlias(change)
   const target = definitionPath(dirs, def.kind, change.model.alias, change.model.folder)
   if (target !== file && existsSync(target))
     throw new DefinitionWriteError(
@@ -163,6 +165,11 @@ export function definitionEdits(
 /** The key a definition has in a loaded schema's file map. */
 export const definitionFileKey = fileKey
 
+function refuseAlias({ kind, model }: DefinitionChange): void {
+  const problem = definitionAliasProblem(kind, model.alias)
+  if (problem) throw new DefinitionWriteError(problem)
+}
+
 /**
  * A new definition's file, canonically, in its kind's folder. Undefined where
  * it names something with no file to import it from.
@@ -172,6 +179,21 @@ export function newDefinitionEdit(
   dirs: DefinitionDirs,
   change: DefinitionChange,
 ): DefinitionFileEdit | undefined {
+  try {
+    return newDefinitionFile(loaded, dirs, change)
+  } catch (error) {
+    if (error instanceof NotImportable) return undefined
+    throw error
+  }
+}
+
+/** `newDefinitionEdit`, refused where it names something with no file. */
+export function newDefinitionFile(
+  loaded: LoadedSchema,
+  dirs: DefinitionDirs,
+  change: DefinitionChange,
+): DefinitionFileEdit {
+  refuseAlias(change)
   const kind: DefinedKind =
     change.kind === 'document'
       ? (('as' in change ? change.as : undefined) ??
@@ -186,22 +208,22 @@ export function newDefinitionEdit(
     ...references,
     fileOf: (of, alias) => {
       const file = references.fileOf(of, alias)
-      if (!file && !mayName(kind, of, references.builtIns.get(alias))) throw new NotImportable()
+      if (!file && !mayName(kind, of, references.builtIns.get(alias)))
+        throw new NotImportable(alias)
       return file
     },
   }
   const file = definitionPath(dirs, kind, change.model.alias, change.model.folder)
-  try {
-    const next = printDefinition(kind, change.model, file, places)
-    assertReadable(file, shownIn(dirs, file), next, kind)
-    return { file, next }
-  } catch (error) {
-    if (error instanceof NotImportable) return undefined
-    throw error
-  }
+  const next = printDefinition(kind, change.model, file, places)
+  assertReadable(file, shownIn(dirs, file), next, kind)
+  return { file, next }
 }
 
-class NotImportable extends Error {}
+class NotImportable extends DefinitionWriteError {
+  constructor(alias: string) {
+    super(`It names "${alias}", which has no file of its own. Save "${alias}" again first.`)
+  }
+}
 
 /** Whether a type is a TypeScript definition, which its template sits beside and imports. */
 export function definedBeside(

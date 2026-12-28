@@ -101,6 +101,11 @@ describe('the renames', () => {
     expect(renameType(set(), 'document', 'nothing', 'x')).toMatchObject({ ok: false })
     expect(renameType(set(), 'document', 'quote', 'Page')).toMatchObject({ ok: false })
     expect(renameType(set(), 'document', 'quote', '1st')).toMatchObject({ ok: false })
+    for (const taken of ['class', 'package', 'blockType'])
+      expect(renameType(set(), 'document', 'quote', taken)).toMatchObject({
+        ok: false,
+        reason: expect.stringContaining(`"${taken}" can't be an alias`),
+      })
   })
 
   test('a property keeps its key, and a block label naming it follows', () => {
