@@ -163,7 +163,7 @@ requests, only server-side and build-time front ends can call it.
 | `331` | An extension intercepts the paths it names | could | L | ready | 311, 327 |
 | `622` | Security tested before 1.0 | must | L | ready | 277, 581, 596, 600, 602, 621, 625, 626, 643 |
 | `779` | Servers sharing a components cache leave each other's copies alone | should | S | backlog | — |
-| `942` | The riskiest code is read through (0.117.0) | must | L | ready | — |
+| `942` | The riskiest code is read through (0.117.0) | must | L | in progress | — |
 
 ### Epic J — Forms
 
@@ -277,8 +277,8 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `649` | An action in a worker reaches the site through the server | could | L | backlog | 644 |
 | `776` | The command line's tests share a start | should | M | in progress | — |
 | `940` | A site’s content is checked for damage (0.117.0) | must | L | ready | — |
-| `945` | Publishing on a large site doesn’t wait for the whole site (0.117.0) | must | M | ready | — |
-| `948` | Tests can’t pass by doing nothing (0.117.0) | must | M | ready | — |
+| `945` | Publishing on a large site doesn’t wait for the whole site (0.117.0) | must | M | in progress | — |
+| `948` | Tests can’t pass by doing nothing (0.117.0) | must | M | in progress | — |
 | `951` | A benchmark that gets worse is noticed (0.117.0) | must | S | backlog | 945 |
 | `952` | A server stopped halfway leaves a sound site (0.117.0) | must | M | backlog | 940 |
 
