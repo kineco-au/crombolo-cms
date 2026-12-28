@@ -1629,9 +1629,10 @@ too (story `817`). Files (types, code, the dictionary, settings) clash where mer
 - **An agreement to a draft** (`publishes-shared-draft`, accepted as it is scheduled) covers that draft
   as it was. `go_live_accepted` holds it as `publishes-shared-draft:<page>@<event>`, the page's latest
   event in Main then; edited since, it stops the workspace. Scheduling again, accepting it again,
-  agrees to the draft as it is. One kept before 0.113.0, by kind or by page without an event, and one
-  an approval or a release holds, stands for the draft as it is until the next edit, when the
-  checkpoint writes the event it was at. A scheduled one published before it that leaves the draft
+  agrees to the draft as it is. A release keeps for each of its workspaces what was agreed to as it was
+  scheduled, one approved before included, and an approver's own agreement holds for a time set after it
+  (story `969`). One kept before 0.113.0, by kind or by page without an event, stands for the draft as it
+  is until the next edit, when the checkpoint writes the event it was at. A scheduled one published before it that leaves the draft
   moves its agreement on with it. No migration.
 - **Told to go ahead** by the header `Crombolo-Accept: scheduled`, `accept: ['scheduled']` where a body takes
   `accept`, or `--accept scheduled` at the command line. An administrator and a service account are asked as anyone is.

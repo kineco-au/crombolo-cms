@@ -8,7 +8,6 @@ import { hasSection, type Principal } from '@crombolo/api-management/domain'
 import {
   acceptedAgain,
   inReleaseWords,
-  namesDraft,
   type ScheduledConflict,
   type WorkspaceMergeOutcome,
 } from '@crombolo/content'
@@ -1846,8 +1845,8 @@ export function createReleases(options: ReleasesOptions) {
       )
       if (asks.rehearse) return { outcome }
       const agreed = new Map<number, string[]>()
-      for (const { workspace, approval } of ready)
-        if (!approval) agreed.set(workspace.id, await options.agreed(workspace, accepted))
+      for (const { workspace } of ready)
+        agreed.set(workspace.id, await options.agreed(workspace, accepted))
       // Settled, an approved one is not what was approved.
       const again = ready.filter((r) => r.approval && clashes.settled.has(r.workspace.id))
       if (again.length > 0) {
@@ -1884,13 +1883,11 @@ export function createReleases(options: ReleasesOptions) {
         const time = { at: asks.at, by: principal.id, tried, setAt: now }
         await releases(tx).setTime(release.id, time)
         const notices = new ApprovalNoticeRepository(tx)
-        for (const { workspace, approval } of ready) {
+        for (const { workspace } of ready) {
           await times(tx).set(workspace.id, {
             ...time,
             holds: holds.get(workspace.id) as string,
-            accepted: (approval?.accepted ?? agreed.get(workspace.id) ?? []).filter(
-              (a) => !namesDraft(a),
-            ),
+            accepted: agreed.get(workspace.id) ?? [],
             main: main.get(workspace.id) as Awaited<ReturnType<typeof mainThen>>,
           })
           await times(tx).answer(workspace.id, clashes.answers.get(workspace.id) ?? [])

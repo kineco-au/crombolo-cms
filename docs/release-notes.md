@@ -6,6 +6,12 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A scheduled release publishes the drafts it was agreed to (969).** Scheduling a release asks whether a draft in Main may go live with it. The answer was lost as the time was saved: the release was then said to be unable to
+  be published, and wasn't. A workspace scheduled alone lost its approver's agreement the same way, and couldn't be scheduled. What is agreed to as the time is set, or by an approver before it, now holds at that time. So does an
+  agreement to a deletion that takes more than when it was approved. A draft edited since is still not agreed to, and stops the release as before. No migration and no new command. `docs/workspaces.md`, "An agreement to a draft".
+
+  *Upgrading:* a release that says it can't be published because of a draft needs scheduling once more, agreeing to the draft.
+
 - **Several changes to one branch in a workspace publish and undo as one (1011).** Undoing a publish that had moved, changed and then deleted parts of one branch didn't give Main back what it had. A page came back with the workspace's
   text, or where the workspace had moved it. Below a branch moved into a page that was then deleted, nothing was live again and **its members-only rule was gone**. Other such undos were refused with *Something it changed was changed again since*, though nothing was.
   Each item is now kept as Main had it before the publish, and the undo puts it back with its place, order, address and rule. What a workspace deletes is also gone from its tree, lists and search at once, and can't be

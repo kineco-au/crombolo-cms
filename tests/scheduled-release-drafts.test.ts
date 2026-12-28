@@ -4,8 +4,9 @@
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { dialectUnderTest } from './support/db.ts'
+import { V1 } from './support/harness.ts'
 import { make, releaseCall, show } from './support/releases.ts'
-import { closeSites, type Site, site, WORKSPACES } from './support/waiting-workspaces.ts'
+import { closeSites, type Site, site, type, WORKSPACES } from './support/waiting-workspaces.ts'
 
 afterEach(closeSites)
 
@@ -29,7 +30,7 @@ describe(`a draft of Main's agreed to and scheduled (${dialectUnderTest}, story 
     const key = await s.workspace('Spring', [[page, 'Home sale']])
     const draft = async (more: string) =>
       s.ok(
-        await s.admin.call(`/umbraco/management/api/v1/document/${page}`, {
+        await s.admin.call(`${V1}/document/${page}`, {
           method: 'PUT',
           headers: { 'content-type': 'application/json', 'crombolo-accept': 'scheduled' },
           body: JSON.stringify({
@@ -47,7 +48,7 @@ describe(`a draft of Main's agreed to and scheduled (${dialectUnderTest}, story 
     const more = async () =>
       (
         await s.admin.json<{ values: Array<{ alias: string; value: unknown }> }>(
-          `/umbraco/management/api/v1/document/${page}`,
+          `${V1}/document/${page}`,
         )
       ).values.find((v) => v.alias === 'more')?.value
     return { s, page, key, draft, more }
@@ -171,5 +172,34 @@ describe(`a draft of Main's agreed to and scheduled (${dialectUnderTest}, story 
     expect((await run(s, time)).published).toEqual([])
     expect(await s.inMain(page)).toMatchObject({ body: 'Home first' })
     expect((await s.call(s.people.editor, 'GET', `${WORKSPACES}/${key}`)).status).toBe(200)
+  })
+
+  test('what a deletion takes that grew since its approval, agreed to as the release is scheduled', async () => {
+    const s = await site({
+      files: {
+        'components/content-types/policy.type.ts': type('policy', 'Policy').replace(
+          'allowAtRoot: true,',
+          'allowAtRoot: true,\n  get allowChildren() {\n    return [policy]\n  },',
+        ),
+      },
+    })
+    const page = await s.page('policy', 'Terms')
+    const below = await s.page('policy', 'Below')
+    const key = await s.workspace('Tidy', [])
+    await s.ok(await s.call(s.people.editor, 'DELETE', `${V1}/document/${page}`, undefined, key))
+    await s.send(key, { hold: true })
+    await s.approve(s.people.legal, key)
+    await s.ok(
+      await s.call(s.admin, 'PUT', `${V1}/document/${below}/move`, {
+        target: { id: page },
+      }),
+    )
+    const time = at()
+    const { release, answer } = await inRelease(s, key, time)
+    expect(answer.status).toBe(409)
+    await s.ok(await schedule(s, release, time, ['page-deleted']))
+    expect((await run(s, time)).published).toEqual([release])
+    for (const gone of [page, below])
+      expect((await s.admin.call(`${V1}/document/${gone}`)).status).toBe(404)
   })
 })
