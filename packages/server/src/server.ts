@@ -31,7 +31,6 @@ import type { FileSystemPort } from '@crombolo/api-management'
 import {
   type ClientAddress,
   canReadDocument,
-  canReadDocumentAt,
   createManagementApiRouter,
   hasSection,
   type Principal,
@@ -441,6 +440,7 @@ import { noNodesPage } from './no-nodes.ts'
 import { NotImplementedLog } from './not-implemented.ts'
 import { overview, readOverviewQuery } from './overview.ts'
 import { historyRepository } from './page-history.ts'
+import { mayPreview, previewsOf } from './page-previews.ts'
 import { avatarUrls, isPersonPicture, squarePicture } from './person-pictures.ts'
 import { createPersonalDetails } from './personal-details.ts'
 import { createDeps, PREVIEW_COOKIE, resolveUserLinkSender, seesInbox } from './ports.ts'
@@ -2717,7 +2717,7 @@ export async function createServer(
               return undefined
             return {
               cache: await draftsHere(),
-              mayRead: (chain) => canReadDocumentAt(editor.principal, chain),
+              mayRead: await previewsOf(db, editor.principal, servingWorkspace()),
             }
           },
           protection: () => new PublicAccessRepository(db).allRules(servingWorkspace()?.id),
@@ -2744,9 +2744,9 @@ export async function createServer(
 
   const nodeLookup = createNodeLookup(db)
 
-  /** Whether `principal` may read a page, where Main has it or, named, a workspace (story 721). */
+  /** Whether `principal` may preview a page, where Main has it or, named, a workspace (story 721). */
   const mayReadDraft = (principal: Principal, key: string, workspace?: { id: number }) =>
-    canReadDocument(principal, key, workspace ? createNodeLookup(db, workspace.id) : nodeLookup)
+    mayPreview(db, principal, key, workspace)
 
   /**
    * A document's latest saved version, as preview shows it, in the published
@@ -5491,8 +5491,18 @@ export async function createServer(
     if (standing?.stamp !== claims.stamp) return undefined
     const identity = await auth.identityOf(claims.user)
     if (!identity) return undefined
+    const principal = await principalFrom(identity)
+    const workspace = claims.workspace
+      ? await new WorkspaceRepository(db).byKey(claims.workspace)
+      : undefined
+    // One whose workspace has ended is told so where it is opened.
+    if (
+      (!claims.workspace || workspace?.state === 'open') &&
+      !(await mayReadDraft(principal, claims.document, workspace))
+    )
+      return undefined
     return {
-      principal: await principalFrom(identity),
+      principal,
       document: claims.document,
       culture: claims.culture,
       ...(claims.workspace ? { workspace: claims.workspace } : {}),
@@ -9767,7 +9777,7 @@ export async function createServer(
           return undefined
         const above = await drafts.ancestorsOf(page, culture)
         const chain = [page, ...above].reverse().map((one) => one.key)
-        return canReadDocumentAt(principal, chain) ? page.name : undefined
+        return (await previewsOf(db, principal, workspace))(chain) ? page.name : undefined
       }
       if (kind === 'page') {
         if (!(await mayReadDraft(principal, key, workspace))) return undefined

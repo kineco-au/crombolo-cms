@@ -22822,6 +22822,11 @@
                     "description": "how many came back and were taken"
                   },
                   {
+                    "name": "mayPreview",
+                    "type": "boolean",
+                    "description": "whether you may preview this page"
+                  },
+                  {
                     "name": "sourceChanged",
                     "type": "boolean",
                     "description": "whether the source was changed since it was sent"
@@ -23051,6 +23056,11 @@
                     "name": "returned",
                     "type": "integer",
                     "description": "how many came back and were taken"
+                  },
+                  {
+                    "name": "mayPreview",
+                    "type": "boolean",
+                    "description": "whether you may preview this page"
                   },
                   {
                     "name": "sourceChanged",
@@ -23433,6 +23443,11 @@
                     "name": "returned",
                     "type": "integer",
                     "description": "how many came back and were taken"
+                  },
+                  {
+                    "name": "mayPreview",
+                    "type": "boolean",
+                    "description": "whether you may preview this page"
                   },
                   {
                     "name": "sourceChanged",
@@ -24518,6 +24533,11 @@
                     "name": "returned",
                     "type": "integer",
                     "description": "how many came back and were taken"
+                  },
+                  {
+                    "name": "mayPreview",
+                    "type": "boolean",
+                    "description": "whether you may preview this page"
                   },
                   {
                     "name": "sourceChanged",

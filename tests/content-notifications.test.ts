@@ -368,7 +368,7 @@ describe(`content notifications (${process.env.CROMBOLO_DB ?? 'sqlite'})`, () =>
     if (!group) throw new Error('no editors')
     await groups.save({
       ...group,
-      sections: group.sections.filter((s) => s !== 'Crombolo.Section.Pages'),
+      sections: group.sections.filter((s) => s !== 'pages'),
     })
     expect((await h.server.jobs.runContentNotifications(later())).skipped).toBe(1)
     expect(email.sent).toHaveLength(0)

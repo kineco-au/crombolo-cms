@@ -48,6 +48,24 @@ export const jobActions = (job) => ({
   cancel: job.state === 'sent',
 })
 
+/** The previews offered of a job's page: as it was sent, and what came back, in its workspace. */
+export const jobPreviews = (job, item) =>
+  item.mayPreview
+    ? [
+        { label: 'Preview', document: item.key, culture: job.source },
+        ...(job.state === 'review' && job.workspace
+          ? [
+              {
+                label: 'Preview translation',
+                document: item.key,
+                culture: job.language,
+                workspace: job.workspace.key,
+              },
+            ]
+          : []),
+      ]
+    : []
+
 /** A page's language, in the Info tab's words. */
 export const languageSays = (language) => {
   if (language.state === 'current') return 'Up to date'

@@ -100,6 +100,14 @@ point at `docs/stories/`.
   through the remote protocol. Give it *Pages* if it should. A group with a start folder for blueprints is offered only those in it for a new page. `crombolo recycle-bin empty` leaves what you may not open
   in the bin, and says how many. `crombolo content unschedule --descendants` is refused where such a page has times set.
 
+- **A draft or its preview asks for *Pages* (1003).** Someone with *Site* and *Read*, and without *Pages*, could preview pages that aren't published and make preview links to them, and read
+  who shares a page's copies and its analytics. The built-in *Translators* are such a group. E-mails about pages asked less still. All of these now need *Pages*. Translators keep what they need: while a page is in a
+  translation job that is waiting or in review, whoever it is shared with can preview that page, as it was sent and as it came back, from new *Preview* buttons in the job. That ends with the job,
+  for links already made too. **Affected:** sites with people who have *Site* and not *Pages*. No migration and no new command. `docs/translation.md`, "Previewing a page you were sent".
+
+  *Upgrading:* translators without *Pages* can no longer preview a page that isn't in an open job shared with them, or only sent to somebody else. Share the job with them, or give their group *Pages*. People without *Pages*
+  who follow a page get no more e-mails about it.
+
 ## v0.116.0 — 2026-12-27
 
 Tried beside 0.115.0.

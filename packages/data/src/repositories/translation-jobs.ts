@@ -344,6 +344,29 @@ export class TranslationRepository {
     }))
   }
 
+  /** The pages in the jobs still out or in review that are shared with someone; named, of one workspace's job. */
+  async pagesSharedWith(
+    who: { user: string; groups: readonly string[] },
+    workspaceId?: number,
+  ): Promise<ReadonlySet<string>> {
+    let asked = this.#db.q
+      .selectFrom('translation_job')
+      .select(['id', 'shared_with'])
+      .where('state', 'in', ['sent', 'review'])
+    if (workspaceId !== undefined) asked = asked.where('workspace_id', '=', workspaceId)
+    const user = normaliseUuid(who.user)
+    const groups = new Set(who.groups.map(normaliseUuid))
+    const theirs = (await asked.execute()).filter((row) =>
+      read<TranslationShare[]>(row.shared_with, []).some(({ kind, key }) =>
+        kind === 'user' ? normaliseUuid(key) === user : groups.has(normaliseUuid(key)),
+      ),
+    )
+    const items = await this.outline(theirs.map((row) => String(row.id)))
+    return new Set(
+      [...items.values()].flat().flatMap((item) => (item.kind === 'page' ? [item.key] : [])),
+    )
+  }
+
   /** The jobs still out or in review that hold an item, by `<key>|<language>` in lower case. */
   async open(keys: readonly string[]): Promise<Map<string, { id: string; name: string }>> {
     const out = new Map<string, { id: string; name: string }>()

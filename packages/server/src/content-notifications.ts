@@ -9,8 +9,9 @@
  * publish arrive as one e-mail, and a background job on the nodes that run
  * jobs sends them; each person's rows are claimed by one node.
  */
-import type { RaisedContentChange } from '@crombolo/api-management/domain'
-import { hasPathAccess, isValidEmail, ObjectTypes, permissionsForPath } from '@crombolo/core'
+import { canReadDocumentAt, type RaisedContentChange } from '@crombolo/api-management/domain'
+import { AuthService, AuthStore } from '@crombolo/auth'
+import { isValidEmail, ObjectTypes } from '@crombolo/core'
 import {
   type ContentNotification,
   ContentNotificationRepository,
@@ -22,11 +23,12 @@ import {
   type ReadAhead,
   UserRepository,
 } from '@crombolo/data'
-import { createNodeLookup, loadAccess } from './access.ts'
+import { createNodeLookup } from './access.ts'
 import type { EmailPort } from './email.ts'
 import { logger } from './logging.ts'
 import { COMMENT_MENTION, COMMENT_REPLY, isCommentAction } from './page-comment-actions.ts'
 import type { PageComments } from './page-comments.ts'
+import { principalOf } from './principal.ts'
 import { retryAfter } from './queue-retry.ts'
 
 const log = logger('notifications')
@@ -303,18 +305,17 @@ export function createContentNotificationRunner(deps: {
   const outbox = new ContentNotificationRepository(db)
   const users = new UserRepository(db)
   const lookup = createNodeLookup(db)
+  const auth = new AuthService(new AuthStore(db))
 
-  /** Whether the person may still read the page: a change made since may have taken it away. */
+  /** Whether the person may still open the page: a change made since may have taken it away. */
   const mayRead = async (userId: number, item: ContentNotification) => {
     const found = (await lookup.documents([item.nodeKey])).get(item.nodeKey)
     if (!found) return false
-    const access = await loadAccess(db, userId)
+    const identity = await auth.identityOf(userId)
+    if (!identity) return false
     // Moved to the recycle bin is about where the page was, so the bin does not count against it.
     const trashed = found.trashed && item.actionId !== 'Umb.Document.Delete'
-    return (
-      hasPathAccess(access.startNodes.document, found.chain, trashed) &&
-      permissionsForPath(access.groups, found.chain).has('Umb.Document.Read')
-    )
+    return canReadDocumentAt(await principalOf(db, identity), found.chain, trashed)
   }
 
   return {

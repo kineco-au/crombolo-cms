@@ -47,7 +47,7 @@ Found by the reading of `942`, 2026-12-28, and confirmed in the code a second ti
 - **Blueprints.** Someone whose groups give a folder for blueprints reads and is offered those in it. Someone given none at all still starts pages from any: that is the built-in groups' case, and
   refusing it would take blueprints away from everyone who only makes pages.
 - **A list leaves out** what may not be opened, as one that is missing: `element/batch` was refused whole.
-- **Restoring to a chosen place** asks *Create* for a page. Media and Library items ask *Move* and the start folder at both ends, as moving them does.
+- **Restoring to a chosen place** asks *Create* for a page. A Library item asks *Move* and media *Update*, as moving them does, and for either the recycle bin needs the whole tree.
 - **The bin** keeps what the person may not open, and says how many (`hidden`). Clearing times is refused, with how many pages are in the way.
 - **Left as they are,** each with its reason in the test: pickers, trees and addresses name what is in the site by id, as Umbraco's do ("What a person is told of").
 - **No migration and no new command.** `docs/permissions.md`, "What reading an item by its id asks".

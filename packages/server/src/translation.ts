@@ -69,6 +69,7 @@ import { recordAudit } from './adapters/audit.ts'
 import { translateWorkspaceDictionary } from './adapters/workspace-dictionary.ts'
 import { resolveNamed } from './content-commands/reach.ts'
 import { logger } from './logging.ts'
+import { previewsOf } from './page-previews.ts'
 
 /** Story 600: someone to share a job with, by key, e-mail, username or name, or a group by alias. */
 export type ShareRef = string | { user: string } | { group: string }
@@ -194,6 +195,8 @@ export interface JobDetail extends Omit<JobView, 'items'> {
     name: string
     texts: number
     returned: number
+    /** A page the reader may preview (story 1003). */
+    mayPreview: boolean
     /** Whether the source says something else since it was sent. */
     sourceChanged: boolean
     problems: TranslationProblem[]
@@ -783,6 +786,14 @@ export function createTranslations(options: TranslationOptions) {
     const { items: _outline, ...view } = (await views([job]))[0] as JobView
     const now =
       job.state === 'sent' || job.state === 'review' ? await sourceNow(job, items) : undefined
+    const previews = await previewsOf(db, principal)
+    const places = await lookup.documents(
+      items.flatMap((i) => (now && i.kind === 'page' ? [i.key] : [])),
+    )
+    const mayPreview = (key: string) => {
+      const place = places.get(key)
+      return !!place && !place.trashed && previews(place.chain)
+    }
     return {
       ...view,
       items: items.map((item) => ({
@@ -791,6 +802,7 @@ export function createTranslations(options: TranslationOptions) {
         name: item.name,
         texts: item.units.length,
         returned: Object.keys(item.returned ?? {}).length,
+        mayPreview: item.kind === 'page' && mayPreview(item.key),
         sourceChanged:
           now !== undefined && item.units.some((u) => now.get(item.key)?.get(u.id) !== u.hash),
         problems: item.problems,

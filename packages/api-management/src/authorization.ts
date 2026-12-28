@@ -580,7 +580,7 @@ export function deniedChildren(principal: Principal, parentChain: readonly strin
   )
 }
 
-/** Whether the caller may read a document's draft: the Content section, its path, and Read on it. */
+/** Whether the caller may read a document's draft, as opening it asks: Content, Pages, its path, and Read on it. */
 export async function canReadDocument(
   principal: Principal,
   key: string,
@@ -592,6 +592,18 @@ export async function canReadDocument(
 
 /** `canReadDocument` for a document whose place is known: its ancestors' keys then its own. Pure. */
 export function canReadDocumentAt(
+  principal: Principal,
+  chain: readonly string[],
+  trashed = false,
+): boolean {
+  return hasSection(principal, 'pages') && readsDocumentAt(principal, chain, trashed)
+}
+
+/**
+ * `canReadDocumentAt` without asking for Pages: for a page someone was given in another way, such
+ * as a translation job shared with them. Pure.
+ */
+export function readsDocumentAt(
   principal: Principal,
   chain: readonly string[],
   trashed = false,

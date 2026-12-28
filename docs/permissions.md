@@ -411,6 +411,14 @@ the command line with `--profile` and MCP. No command was added for it.
 `tests/ids-ask-what-opening-asks.test.ts` asks every route as somebody without the area, outside the start folder and without *Read*.
 A new route that takes an id is walked there, or says in the test why not; otherwise the test fails.
 
+### Drafts and previews
+
+Story 1003. A page's draft, its preview, a preview link, the Delivery API's preview with an editor's token, Page tools, sharing, analytics and the live
+site's pages ask what opening the page asks, *Pages* included (`canReadDocumentAt`). E-mails about a page go only to people who may open it.
+
+**One exception:** somebody without *Pages* may preview a page while it is in an open translation job shared with them or a group of theirs
+([`translation.md`](translation.md), "Previewing a page you were sent"). The built-in *Translators* have no *Pages*. No command was added.
+
 ### How an id is read
 
 Story 988. PostgreSQL reads an id in upper case, in braces, or with its dashes left out, as the same id.
