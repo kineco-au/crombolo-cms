@@ -118,6 +118,8 @@ export const WORKSPACE_OBJECT_TYPES: Record<string, string> = {
  */
 export interface NodeScope {
   workspace?: number
+  /** A key only a workspace holds is not here (story 1016). */
+  mainOnly?: boolean
   /** The pages a job is going through, read together (story 607). */
   pages?: ReadAhead
 }
@@ -172,11 +174,13 @@ const NAMED_BY_LANGUAGE: readonly string[] = [ObjectTypes.Document, ObjectTypes.
 export class NodeRepository {
   #db: Db
   #workspace: number | undefined
+  #mainOnly: boolean
   #pages: ReadAhead | undefined
 
   constructor(db: Db, scope: NodeScope = {}) {
     this.#db = db
     this.#workspace = scope.workspace
+    this.#mainOnly = scope.mainOnly === true
     this.#pages = scope.pages
   }
 
@@ -202,6 +206,7 @@ export class NodeRepository {
       .selectFrom('node')
       .select(NODE_COLUMNS)
       .where('unique_id', '=', normaliseUuid(key))
+      .$if(this.#mainOnly, (q) => q.where('workspace_id', 'is', null))
       .execute()
     const best = [...rows].sort((a, b) => rank(a, this.#workspace) - rank(b, this.#workspace))[0]
     return best ? mapNode(best) : undefined
@@ -229,6 +234,7 @@ export class NodeRepository {
         .selectFrom('node')
         .select(NODE_COLUMNS)
         .where('unique_id', 'in', some.map(normaliseUuid))
+        .$if(this.#mainOnly, (q) => q.where('workspace_id', 'is', null))
         .execute()
     const rows: Awaited<ReturnType<typeof read>> = []
     for (const some of inChunks(keys)) for (const row of await read(some)) rows.push(row)

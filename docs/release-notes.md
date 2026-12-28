@@ -123,6 +123,12 @@ point at `docs/stories/`.
   *Upgrading:* a script that counts on `--publish` to put live what editors have drafted needs `crombolo content publish` after it, or `--resolve-all take-bundle` to take the file's in place of the drafts. A file made with `--drafts` before 0.111.0 doesn't
   say which pages have a newer draft, and is published as before: make it again.
 
+- **A package that waits in a workspace can be imported straight to Main (1016).** The import took what the workspace holds for something Main has. Pages were refused as already here, without a word of the workspace, and media were said to be
+  imported while nothing was in Main. The same package now goes to Main, whether it waits in one workspace or several, for pages, media and Library items, on this site and with `--profile`. A workspace that holds it publishes afterwards as a change to
+  what Main has. Importing straight to Main into an item only a workspace has is refused, naming the workspace. No migration and no new command. `docs/content-transfer.md`, "What only a workspace has".
+
+  *Upgrading:* if media were imported while the same package waited in a workspace, look whether they are in Main, and import them again if not.
+
 ### Security
 
 - **A limit to part of a site holds however an id is written (988).** On PostgreSQL, someone signed in to the back office who is limited by a start folder, or by the

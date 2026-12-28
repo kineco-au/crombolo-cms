@@ -281,6 +281,7 @@ async function applyBundle(
       const repo = new DocumentRepository(tx, {
         kind: contentKind,
         nodeState,
+        mainOnly: true,
         nodeId: options.nodeId,
         // One lock for the run, taken above.
         inTreeLock: true,

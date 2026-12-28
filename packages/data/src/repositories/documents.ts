@@ -425,6 +425,8 @@ export interface DocumentRepositoryOptions {
   inTreeLock?: boolean
   /** The workspace it reads and writes in (story 375); absent, Main. */
   workspace?: number
+  /** A key only a workspace holds is not here (story 1016). */
+  mainOnly?: boolean
   /** What a job going through many pages reads through (story 607); absent, each read is its own. */
   reads?: SharedReads
   /** Where each name a page could not have is noted (story 739). */
@@ -879,6 +881,7 @@ export class DocumentRepository {
   #intake: ValueIntake | undefined
   #inTreeLock: boolean
   #workspace: number | undefined
+  #mainOnly: boolean | undefined
   #reads: SharedReads | undefined
   #taken: NameTaken[] | undefined
 
@@ -888,6 +891,7 @@ export class DocumentRepository {
     this.#taken = options.taken
     this.#nodes = new NodeRepository(db, {
       workspace: options.workspace,
+      mainOnly: options.mainOnly,
       pages: options.reads?.pages ?? options.reads?.transaction?.start,
     })
     this.#nodeState = options.nodeState ?? BASELINE_NODE_STATE
@@ -898,6 +902,7 @@ export class DocumentRepository {
     this.#intake = options.valueIntake
     this.#inTreeLock = options.inTreeLock ?? false
     this.#workspace = options.workspace
+    this.#mainOnly = options.mainOnly
   }
 
   /** The workspace it reads and writes in (story 375); undefined for Main. */
@@ -914,6 +919,7 @@ export class DocumentRepository {
       valueIntake: this.#intake,
       inTreeLock: this.#inTreeLock,
       workspace,
+      mainOnly: workspace === undefined ? this.#mainOnly : undefined,
       reads: this.#reads,
       taken: this.#taken,
     })
@@ -931,6 +937,7 @@ export class DocumentRepository {
       valueIntake: this.#intake,
       inTreeLock: this.#inTreeLock,
       workspace: this.#workspace,
+      mainOnly: this.#mainOnly,
       reads: { ...this.#reads, ...reads },
       taken: this.#taken,
     })
@@ -1026,6 +1033,7 @@ export class DocumentRepository {
       valueIntake: this.#intake,
       inTreeLock: this.#inTreeLock,
       workspace: this.#workspace,
+      mainOnly: this.#mainOnly,
       reads: this.#reads,
       taken: this.#taken,
     })
@@ -1121,6 +1129,7 @@ export class DocumentRepository {
       valueIntake: this.#intake,
       inTreeLock: this.#inTreeLock,
       workspace: this.#workspace,
+      mainOnly: this.#mainOnly,
       reads: this.#reads,
       taken: this.#taken,
     })
@@ -1135,6 +1144,7 @@ export class DocumentRepository {
       // A child runs inside whatever its parent took.
       inTreeLock: true,
       workspace: this.#workspace,
+      mainOnly: this.#mainOnly,
       // Never the pages': a write reads what it writes as it stands.
       ...(this.#reads ? { reads: { ...this.#reads, pages: undefined } } : {}),
       taken,

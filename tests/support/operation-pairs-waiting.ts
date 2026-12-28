@@ -62,6 +62,11 @@ export const WAITING: readonly Waits[] = [
   },
   {
     story: 984,
+    fault: /^unasked: Imported was changed in both/,
+    pairs: ['media in a workspace then in Main: import, then import'],
+  },
+  {
+    story: 984,
     fault: /^(meant|published): Imported(: parent)? is (in the top|null)/,
     pairs: [
       'library in a workspace: import, then make what it is in',
@@ -71,7 +76,6 @@ export const WAITING: readonly Waits[] = [
       'media in a workspace then in Main: import, then sort',
       'media in a workspace then in Main: import, then bin',
       'media in a workspace then in Main: import, then delete',
-      'media in a workspace then in Main: import, then import',
       'media in a workspace: import, then make',
       'media in a workspace: import, then change',
       'media in a workspace: import, then move',
@@ -339,14 +343,6 @@ export const WAITING: readonly Waits[] = [
       'types in a workspace: unused: move, then move',
       'types in a workspace: unused: move, then make again',
       'types in a workspace: unused: undo, then move',
-    ],
-  },
-  {
-    story: 1016,
-    fault: /^(meant: Imported.* is gone|refused: import was refused: .* is already here)/,
-    pairs: [
-      'media in a workspace then in Main: import, then import',
-      'pages in a workspace then in Main: import, then import',
     ],
   },
   {

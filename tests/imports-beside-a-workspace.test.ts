@@ -56,10 +56,27 @@ describe(`a package that waits in a workspace (story 1016, ${dialectUnderTest})`
         await into(item)
         expect((await inMain()).sort()).toEqual(THERE)
         for (const workspace of held) {
-          const answer = await s.send('POST', `${s.workspaces}/${workspace}/merge`, {})
+          const answer = await s.send('POST', `${s.workspaces}/${workspace}/publish`, {})
           expect(answer.status, await answer.clone().text()).toBe(200)
         }
         expect((await inMain()).sort()).toEqual(THERE)
       })
+
+    // A Library folder is made as the workspace is published.
+    if (tree === 'library') continue
+    test(`${tree} are not put in Main under what only a workspace has`, async () => {
+      await start()
+      const { workspace } = await into(s.keys.item as string, 'staged')
+      const only = s.brings(kind)[0]?.key as string
+      const { name } = (await new WorkspaceRepository(s.db).byKey(workspace as string)) as {
+        name: string
+      }
+      const { answer } = await s.importInto(kind, only)
+      expect(answer.status).toBe(409)
+      expect(((await answer.json()) as { message: string }).message).toContain(
+        `is only in the workspace "${name}". Publish that first`,
+      )
+      expect(await inMain()).toEqual([])
+    })
   }
 })

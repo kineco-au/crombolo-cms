@@ -396,6 +396,7 @@ skipped — and findings in three kinds:
 | `language-missing` | blocking | the bundle has content in a culture this environment has no language for |
 | `missing-parent` | blocking | the parent it names is absent; `--under` answers it |
 | `place-in-bin` | blocking | what `--under`, or the package's own answers, name to import into is in the recycle bin, or inside something there (story `937`): nothing is staged or written, whatever the findings are answered. It is named to whoever may open it, never where the finding is listed for everyone |
+| `place-in-workspace` | blocking | what `--under` names is only in a workspace, and the import goes straight to Main (story `1016`): it is refused naming the workspace |
 | `missing-dependency` | blocking | a node a value refers to is absent and not carried |
 | `editor-mismatch` | blocking | the property's editor changed, so the value would be stored in the wrong shape. An editor Umbraco 19 split off counts as the one it came from, as both store the same values (story 634) |
 | `local-trashed` | blocking | the target is in the recycle bin here, and importing would revive it silently. Not raised by a replace for a node of the same type, which it takes back out of the bin (story `476`) |
@@ -418,6 +419,11 @@ skipped — and findings in three kinds:
 **Re-importing a bundle exported from the same site is a no-op with nothing to
 decide.** That is the identity case, and it is what tells you the comparison is
 honest rather than reporting every node as changed.
+
+### What only a workspace has
+
+Story 1016. An import straight to Main is compared with Main alone. What a workspace made and hasn't published isn't in Main, so the same package goes in as new, for pages, media and Library items, however many workspaces hold it.
+Each publishes afterwards as a change to what Main then has. No command was added.
 
 ### Resolutions
 

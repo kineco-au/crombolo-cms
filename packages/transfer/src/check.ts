@@ -44,6 +44,7 @@ import {
   nameTakenWords,
   SYSTEM_CONTENT_TYPES,
   systemContentTypeAggregate,
+  WorkspaceRepository,
 } from '@crombolo/data'
 import { draftStaysWords, draftUnfinished, liveAlready } from './go-live.ts'
 import { fitSetMedia } from './media-fit.ts'
@@ -131,6 +132,8 @@ export function resolutionsFor(code: string): readonly string[] {
       ]
     case PLACE_IN_BIN:
       return ['restore it from the recycle bin', '--under <path|uuid> to place it somewhere else']
+    case PLACE_IN_WORKSPACE:
+      return ['publish that workspace first', '--under <path|uuid> to place it somewhere else']
     case 'missing-dependency':
       return ['transfer the missing node first', 'or remove the value that refers to it']
     case 'missing-content-type':
@@ -229,6 +232,9 @@ export const placeInBin = (bundleId: string): Finding => ({
   message: 'What it is imported into is in the recycle bin. Restore it, or choose another place.',
   link: null,
 })
+
+/** Story 1016: what an import straight to Main is told to go into is only in a workspace. */
+export const PLACE_IN_WORKSPACE = 'place-in-workspace'
 
 /** A check with the place it is refused for named. Pure. */
 export function placeNamed(check: TransferCheck, name: string): TransferCheck {
@@ -425,7 +431,7 @@ export async function checkBundle(
   // comes back empty and the check reports a clean import of nothing.
   const state = await currentSchemaState(db)
   const nodeState = { version: state.version, revision: state.revision }
-  const docs = new DocumentRepository(db, { nodeState })
+  const docs = new DocumentRepository(db, { nodeState, mainOnly: true })
   const nodes = docs.nodes
   // Each kind reads through its own repository, as the import writes it: a
   // document repository reads an element or a media item back without values,
@@ -436,6 +442,7 @@ export async function checkBundle(
     if (found) return found
     const repo = new DocumentRepository(db, {
       nodeState,
+      mainOnly: true,
       kind: isBundleFolder(kind) ? BUNDLE_FOLDERS[kind].holds : kind,
     })
     byKind.set(kind, repo)
@@ -490,6 +497,16 @@ export async function checkBundle(
   const place = options.under ?? options.pagesUnder
   // Read again: it may have gone there since it was chosen.
   if (place && (await nodes.byKey(place.key))?.trashed) findings.push(placeInBin(set.manifest.id))
+  else if (typeof place?.workspaceId === 'number') {
+    const workspace = await new WorkspaceRepository(db).byId(place.workspaceId)
+    findings.push(
+      bundleFinding(
+        'blocking',
+        PLACE_IN_WORKSPACE,
+        `"${place.text}", which it is imported into, is only in the workspace "${workspace?.name}". Publish that first, or choose another place.`,
+      ),
+    )
+  }
   if (set.manifest.content === 'omitted')
     findings.push(
       bundleFinding(
