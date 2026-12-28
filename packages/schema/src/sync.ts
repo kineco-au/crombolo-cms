@@ -307,12 +307,7 @@ export async function syncSchema(
           )
           const folderKey = (repo: FolderRepository, folder: string | undefined) =>
             folder && !workspace
-              ? repo.ensurePath(
-                  folder
-                    .split('/')
-                    .map((s) => s.trim())
-                    .filter(Boolean),
-                )
+              ? repo.ensurePath(folder.split('/').filter(Boolean))
               : Promise.resolve(null)
           const types = new ContentTypeRepository(tx, workspace ? { workspace } : {})
           const languages = new LanguageRepository(tx)

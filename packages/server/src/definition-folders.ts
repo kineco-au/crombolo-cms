@@ -3,8 +3,9 @@
  * and `components/workflows/` (story 527), so a folder travels with the code and shows in a diff.
  * Nothing finds a definition by its path. `docs/forms.md`, "Folders".
  */
-import { existsSync, mkdirSync, readdirSync, renameSync, rmdirSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, renameSync, rmdirSync, statSync } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
+import { folderName, folderNameProblem, isPathPart, sameFolderName } from '@crombolo/core'
 import { CONTENT_TYPES_DIR, TYPE_KINDS, type TypeKind } from '@crombolo/schema'
 
 /** A folder of `components/`: every kind of page, block or composition shares `content-types/` (story 520). */
@@ -41,13 +42,64 @@ const READ_ONLY: FolderResult = {
   message: 'Folders cannot be changed on this site.',
 }
 
-/** A folder as `a/b`, or undefined when it is no safe path. `''` is the top. Pure. */
+/** A folder already there as `a/b`, or undefined when it is no safe path. `''` is the top. Pure. */
 export function folderPath(raw: unknown): string | undefined {
   if (typeof raw !== 'string') return undefined
-  const parts = raw.split('/').map((part) => part.trim())
   if (raw.trim() === '') return ''
-  const safe = parts.every((part) => /^[\p{L}\p{N}][\p{L}\p{N} _-]*$/u.test(part))
-  return safe ? parts.join('/') : undefined
+  const safe = raw.split('/').every((part) => isPathPart(part) && !part.startsWith('.'))
+  return safe ? raw : undefined
+}
+
+const refused = (status: 'invalid' | 'conflict', message: string) =>
+  ({ ok: false, status, message }) as const
+
+/**
+ * Where a folder is asked for (story 1004): one there as it is, and anything new in its path held to
+ * what a folder may be called, and to not being another by case or accents alone. `beside` lists the
+ * folders in one; `except` is the one being renamed. `''` is the top. Pure.
+ */
+export function nameFolder(
+  raw: unknown,
+  beside: (folder: string) => readonly string[],
+  except?: string,
+): { ok: true; path: string } | (FolderResult & { ok: false }) {
+  if (typeof raw !== 'string') return refused('invalid', 'Give the folder a name.')
+  if (raw === '') return { ok: true, path: '' }
+  const path: string[] = []
+  for (const given of raw.split('/')) {
+    const there = beside(path.join('/'))
+    const name = there.includes(given) ? given : folderName(given)
+    if (!there.includes(name)) {
+      const problem = folderNameProblem(name)
+      if (problem) return refused('invalid', problem)
+      const like = there.find(
+        (one) => sameFolderName(one, name) && [...path, one].join('/') !== except,
+      )
+      if (like) return refused('conflict', alreadyThere([...path, like].join('/')))
+    }
+    path.push(name)
+  }
+  return { ok: true, path: path.join('/') }
+}
+
+const alreadyThere = (path: string) => `There is already a folder ${path}.`
+
+/** The folders in one under `root`, for `nameFolder`. */
+export const foldersOnDisk =
+  (root: string) =>
+  (folder: string): string[] => {
+    const at = join(root, folder)
+    if (!existsSync(at)) return []
+    return readdirSync(at, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))
+      .map((entry) => entry.name)
+  }
+
+/** Whether two paths are one folder, as names apart only by case are on some computers. */
+export function isSameFolder(a: string, b: string): boolean {
+  if (!existsSync(a) || !existsSync(b)) return false
+  const [one, other] = [statSync(a), statSync(b)]
+  return one.ino === other.ino && one.dev === other.dev
 }
 
 const rootOf = (componentsDir: string, kind: DefinitionKind) =>
@@ -104,11 +156,13 @@ export async function createFolder(
   options: FolderOptions,
 ): Promise<FolderResult> {
   if (!options.writable) return READ_ONLY
-  const path = folderPath(raw)
-  if (!path) return { ok: false, status: 'invalid', message: 'That is not a name for a folder.' }
-  const target = join(rootOf(options.componentsDir, kind), path)
-  if (existsSync(target))
-    return { ok: false, status: 'conflict', message: `There is already a folder ${path}.` }
+  const root = rootOf(options.componentsDir, kind)
+  const named = nameFolder(raw, foldersOnDisk(root))
+  if (!named.ok) return named
+  const { path } = named
+  if (!path) return refused('invalid', 'Give the folder a name.')
+  const target = join(root, path)
+  if (existsSync(target)) return refused('conflict', alreadyThere(path))
   mkdirSync(target, { recursive: true })
   return changed(options, path)
 }
@@ -120,17 +174,19 @@ export async function renameFolder(
   options: FolderOptions,
 ): Promise<FolderResult> {
   if (!options.writable) return READ_ONLY
-  const from = folderPath(rawFrom)
-  const to = folderPath(rawTo)
-  if (!from || !to)
-    return { ok: false, status: 'invalid', message: 'That is not a name for a folder.' }
   const root = rootOf(options.componentsDir, kind)
+  const from = folderPath(rawFrom)
+  if (!from) return refused('invalid', 'That is not a name for a folder.')
+  const named = nameFolder(rawTo, foldersOnDisk(root), from)
+  if (!named.ok) return named
+  const to = named.path
+  if (!to) return refused('invalid', 'Give the folder a name.')
   if (!existsSync(join(root, from)))
     return { ok: false, status: 'notFound', message: `There is no folder ${from}.` }
   if (to === from || to.startsWith(`${from}/`))
     return { ok: false, status: 'invalid', message: 'A folder cannot go inside itself.' }
-  if (existsSync(join(root, to)))
-    return { ok: false, status: 'conflict', message: `There is already a folder ${to}.` }
+  if (existsSync(join(root, to)) && !isSameFolder(join(root, from), join(root, to)))
+    return refused('conflict', alreadyThere(to))
   mkdirSync(dirname(join(root, to)), { recursive: true })
   renameSync(join(root, from), join(root, to))
   return changed(options, to)

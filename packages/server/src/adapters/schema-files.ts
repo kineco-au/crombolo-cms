@@ -20,7 +20,9 @@ import {
 import {
   builtInDefinitions,
   type ChangeClass,
+  CONTENT_TYPES_DIR,
   compositionType,
+  DATA_TYPES_DIR,
   type DefinedKind,
   type DefinitionChange,
   type DefinitionFileEdit,
@@ -31,6 +33,8 @@ import {
   hashSchemaSet,
   type LoadedSchema,
   loadSchemaDirectory,
+  MEDIA_TYPES_DIR,
+  MEMBER_TYPES_DIR,
   mayName,
   newDefinitionEdit,
   nextSchemaVersion,
@@ -222,6 +226,14 @@ async function formCompositionProblems(
           `"${type.name}" is a form's type, so it can be made from a composition but not from "${compositionType(set, alias)?.name ?? alias}"`,
       ),
   )
+}
+
+/** The folder a kind's definitions are kept in, with their own folders. */
+export function definitionsRoot(files: SchemaFiles, kind: SchemaTypeKind | 'data'): string {
+  const { componentsDir = componentsDirOf(files), schemaDir } = files
+  if (kind === 'member') return join(schemaDir, MEMBER_TYPES_DIR)
+  const dirs = { document: CONTENT_TYPES_DIR, media: MEDIA_TYPES_DIR, data: DATA_TYPES_DIR }
+  return join(componentsDir, dirs[kind])
 }
 
 /** The definitions a workspace has, laid out as the site's are, for `use`. */

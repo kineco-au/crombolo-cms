@@ -4,7 +4,7 @@
  * save, the `types` commands and the sync's keys; each hands over the type as
  * it should now be.
  */
-import { existsSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { followingContent } from './content-write.ts'
 import { type DefinedKind, mayName } from './definition.ts'
@@ -96,6 +96,13 @@ const shownIn = (dirs: DefinitionDirs, file: string) =>
       ? `schema${file.slice(dirs.schemaDir.length)}`
       : file
 
+/** Whether two paths are one file, as names apart only by case are on some computers. */
+function isSameFile(a: string, b: string): boolean {
+  if (!existsSync(b)) return false
+  const [one, other] = [statSync(a), statSync(b)]
+  return one.ino === other.ino && one.dev === other.dev
+}
+
 /**
  * The writes that make a definition kept in TypeScript say `change.model`:
  * its file changed in place, moved when its alias or its folder changed, and
@@ -113,7 +120,7 @@ export function definitionEdits(
   const def = file ? loaded.definitions.get(file) : undefined
   if (!file || !def) return undefined
   const target = definitionPath(dirs, def.kind, change.model.alias, change.model.folder)
-  if (target !== file && existsSync(target))
+  if (target !== file && existsSync(target) && !isSameFile(target, file))
     throw new DefinitionWriteError(
       `Nothing was written: ${shownIn(dirs, target)} is already there.`,
     )

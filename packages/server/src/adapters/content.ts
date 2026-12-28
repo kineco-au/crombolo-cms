@@ -14,14 +14,17 @@ import type {
   SkipTake,
   TreePage,
 } from '@crombolo/api-management/domain'
-import { CONTENT_FILES_READ_ONLY } from '@crombolo/api-management/domain'
+import { CONTENT_FILES_READ_ONLY, FolderRefused } from '@crombolo/api-management/domain'
 import {
   type ContentTypeAggregate,
   type DataTypeModel,
+  folderName,
+  folderNameProblem,
   normaliseUuid,
   ObjectTypes,
   type Page,
   SystemNodes,
+  sameFolderName,
   type TreeItem,
   typeTemplateKey,
 } from '@crombolo/core'
@@ -45,7 +48,7 @@ import {
 } from '@crombolo/data'
 import { aliasFromName } from '@crombolo/schema'
 import { readContentTypeUdt, writeContentTypeUdt } from '../content-type-udt.ts'
-import { folderPath } from '../definition-folders.ts'
+import { folderPath, foldersOnDisk, nameFolder } from '../definition-folders.ts'
 import { filesInTheWay } from '../scheduled-in-main.ts'
 import { classifyTypeChange } from '../schema-classify.ts'
 import { contentTypeJsonSchema, schemaForStorage, valueTypeName } from '../value-schemas.ts'
@@ -53,6 +56,7 @@ import { recordEdit } from './change-recording.ts'
 import {
   createSchemaFileWriter,
   createWorkspaceSchemaFileWriter,
+  definitionsRoot,
   definitionsSaved,
   refusedCompositions,
   type SchemaFiles,
@@ -230,19 +234,40 @@ export function createFolderPort(
   /** Story 789: runs a change that moves definitions, undone where it is in a scheduled one's way. */
   saving: <T>(work: (folders: FolderRepository) => Promise<T>) => Promise<T> = (work) =>
     work(folders),
+  /** Story 1004: whether its folders are folders on disk too, and so are named as one can be. */
+  onDisk = false,
 ): FolderPort {
+  /** The name as it is kept, one a folder on disk can have and no other beside it has. */
+  const named = async (name: string, parentKey: string | null, own?: string) => {
+    if (!onDisk) return name
+    const kept = folderName(name)
+    const problem = folderNameProblem(kept)
+    if (problem) throw new FolderRefused(problem)
+    await alone(kept, parentKey, own)
+    return kept
+  }
+  const alone = async (name: string, parentKey: string | null, own?: string) => {
+    const { items } = await folders.children(parentKey, 0, 100_000)
+    const like = items.find((one) => one.key !== own && sameFolderName(one.text ?? '', name))
+    if (like) throw new FolderRefused(`There is already a folder ${like.text}.`)
+  }
   return {
     folder: (key) => folders.byKey(key),
     async createFolder(input) {
       try {
-        return { ok: true, key: (await folders.create(input)).key }
+        const name = await named(input.name, input.parentKey)
+        return { ok: true, key: (await folders.create({ ...input, name })).key }
       } catch (error) {
+        if (error instanceof FolderRefused) return { ok: false, status: 400, reason: error.message }
         if (!(error instanceof InvalidParentError)) throw error
         return { ok: false, status: 400, reason: error.message }
       }
     },
     async renameFolder(key, name) {
-      const ok = await saving((own) => own.rename(key, name))
+      const folder = await folders.byKey(key)
+      if (!folder) return false
+      const kept = name === folder.name ? name : await named(name, folder.parentKey, folder.key)
+      const ok = await saving((own) => own.rename(key, kept))
       if (ok) await afterChange()
       return ok
     },
@@ -252,6 +277,8 @@ export function createFolderPort(
       return result
     },
     async moveFolder(key, targetKey) {
+      const folder = onDisk ? await folders.byKey(key) : undefined
+      if (folder) await alone(folder.name, targetKey, folder.key)
       const result = await saving((own) => own.move(key, targetKey))
       if (result === 'moved') await afterChange()
       return result === 'target-in-bin' ? 'target-not-found' : result
@@ -286,6 +313,25 @@ async function placeIn(
 ): Promise<NewTypePlace | undefined> {
   const folder = key ? await folders.byKey(key) : undefined
   return folder && { folder: [...(await folders.pathOf(folder.key)), folder.name].join('/') }
+}
+
+/**
+ * Where a new type was asked for: a folder there already, in the database or under `root` on disk,
+ * as it is, and a new one by a name a folder can have (story 1004).
+ */
+async function placeNamed(
+  folders: FolderRepository,
+  root: string | undefined,
+  place: NewTypePlace | undefined,
+): Promise<{ ok: true; place: NewTypePlace | undefined } | PortFailure> {
+  const asked = place?.folder
+  if (!asked) return { ok: true, place }
+  const there = folderPath(asked)
+  if (there && (await folders.hasPath(there.split('/')))) return { ok: true, place }
+  const named = nameFolder(asked, root ? foldersOnDisk(root) : () => [])
+  return named.ok
+    ? { ok: true, place: { ...place, folder: named.path } }
+    : { ok: false, status: 400, reason: named.message }
 }
 
 export interface ContentTypePortOptions extends ContentTypeRepositoryOptions {
@@ -439,8 +485,15 @@ export function createContentTypePort(
   const create = async (
     given: ContentTypeAggregate,
     principal: Principal,
-    place?: NewTypePlace,
+    asked?: NewTypePlace,
   ): Promise<{ ok: true; key: string } | PortFailure> => {
+    const named = await placeNamed(
+      folders,
+      schemaFiles && definitionsRoot(schemaFiles, kind),
+      asked,
+    )
+    if (!named.ok) return named
+    const { place } = named
     const aggregate = await madeAgain(given)
     if (await aliasTaken(aggregate.alias, aggregate.key)) {
       return { ok: false as const, reason: `The alias '${aggregate.alias}' is already in use.` }
@@ -807,7 +860,7 @@ export function createContentTypePort(
         return contentTypeJsonSchema(aggregate, properties)
       },
 
-      folders: underSchemaLock(db, createFolderPort(folders, tree, rewrite, foldersSaved), [
+      folders: underSchemaLock(db, createFolderPort(folders, tree, rewrite, foldersSaved, true), [
         'createFolder',
         'renameFolder',
         'deleteFolder',
@@ -892,8 +945,15 @@ export function createDataTypePort(
   const save = async (
     model: DataTypeModel,
     principal: Principal,
-    place?: NewTypePlace,
+    asked?: NewTypePlace,
   ): Promise<PortFailure | undefined> => {
+    const named = await placeNamed(
+      folders,
+      schemaFiles && definitionsRoot(schemaFiles, 'data'),
+      asked,
+    )
+    if (!named.ok) return named
+    const { place } = named
     const was = workspace || !model.key ? undefined : (await repo.byKey(model.key))?.alias
     const fileBefore = was ? files?.fileOf('data', was) : undefined
     const written = files?.refuseDataType(model.alias ?? model.name)
@@ -996,7 +1056,7 @@ export function createDataTypePort(
         })
         return (await save(copy, principal, await placeIn(folders, parentKey))) ?? copy
       },
-      folders: underSchemaLock(db, createFolderPort(folders, tree, rewrite, foldersSaved), [
+      folders: underSchemaLock(db, createFolderPort(folders, tree, rewrite, foldersSaved, true), [
         'createFolder',
         'renameFolder',
         'deleteFolder',

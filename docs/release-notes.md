@@ -24,6 +24,16 @@ point at `docs/stories/`.
 
   *Upgrading:* the next replace of a site puts its media, Library items and pages in the file's order, also where they were sorted on that site alone.
 
+- **A folder of types may have any name (1004).** A member type in a folder with a space or an accent in its name was taken for deleted when a workspace that changed a type was published: it was gone
+  for a moment, or, if it had members, the publish was refused with *was removed from schema/ but 1 member(s) of it exist*, and nobody could publish a change to a type. A page type's template
+  in such a folder, or in one with a dot in its name, wasn't found, so its pages answered 404. Definitions, templates and what pages load from beside them now work in folders with spaces, accents, other scripts,
+  dots and marks. What a folder can't be called is said where you name it: `/ \ < > : " | ? *`, a dot first or last, a few names Windows keeps, and a name that differs from the folder beside it only by case or by how an accent
+  is written. `crombolo types check` and the log name a file that can't be read because of a folder's name, and a publish is refused, naming it, rather than take its type for deleted. No migration.
+  `docs/schema-as-code.md`, "What a folder may be called".
+
+  *Upgrading:* nothing to do: a site that couldn't publish, or whose pages were not found, for this is right once it starts. A folder there already keeps its name. The one name to change is one
+  with a `\` or a `?` in it: run `crombolo types check` to find it, and rename the folder. Two folders of the same name side by side, which the Management API allowed, are no longer made; they were one on disk.
+
 ### Security
 
 - **A limit to part of a site holds however an id is written (988).** On PostgreSQL, someone signed in to the back office who is limited by a start folder, or by the

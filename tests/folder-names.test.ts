@@ -6,9 +6,10 @@ import { ObjectTypes } from '@crombolo/core'
 import { ContentTypeRepository, DataTypeRepository, FolderRepository } from '@crombolo/data'
 import { templatesIn } from '@crombolo/render'
 import { loadSchemaDirectory } from '@crombolo/schema'
-import { schemaFilesIn, schemaPathOf } from '@crombolo/server'
+import { folderNameFindings, schemaFilesIn, schemaPathOf } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
+import { cli, localSite } from './support/local-site.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const API = `${BACKOFFICE}/crombolo/api`
@@ -98,9 +99,9 @@ async function site(files: Record<string, string> = {}) {
   /** Sends it, expecting `status`, and gives back the key it made. */
   const done = async (status: number, ...asked: Parameters<typeof send>) => {
     const answer = await send(...asked)
-    expect([asked[0], asked[1], answer.status, await answer.clone().text()]).toEqual([
-      asked[0],
-      asked[1],
+    const what = JSON.stringify(asked.slice(0, 3)).slice(0, 300)
+    expect([what, answer.status, await answer.clone().text()]).toEqual([
+      what,
       status,
       expect.any(String),
     ])
@@ -254,6 +255,39 @@ describe(`a page type in a folder (${dialectUnderTest})`, () => {
   }, 120_000)
 })
 
+test(`a page's own parts are drawn from a folder of any name (${dialectUnderTest})`, async () => {
+  for (const name of NAMES) {
+    const s = await site({
+      [`components/content-types/${name}/news.type.ts`]: page('news'),
+      [`components/content-types/${name}/news.tsx`]:
+        "import Counter from './counter.tsx'\nimport Greeting from './greeting.tsx'\nexport default () => <html><body><Counter start={2} /><Greeting /></body></html>\n",
+      [`components/content-types/${name}/counter.tsx`]:
+        '\'use client\'\nexport default function Counter({ start }: { start: number }) {\n  return <button type="button">Count {start}</button>\n}\n',
+      [`components/content-types/${name}/greeting.tsx`]:
+        "'use deferred'\nexport default function Greeting() {\n  return <p>For you</p>\n}\n",
+    })
+    await s.live('news', 'First')
+    const [status, text] = await s.visit('/')
+    expect([name, status]).toEqual([name, 200])
+    const address = (found: RegExp) => (found.exec(text)?.[1] ?? '').replaceAll('&amp;', '&')
+    expect([name, ...(await s.visit(address(/"(\/crombolo\/deferred\?d=[^"]+)"/)))]).toEqual([
+      name,
+      200,
+      expect.stringContaining('<p>For you</p>'),
+    ])
+    const manifest = JSON.parse(
+      (await s.visit(address(/content="(\/crombolo\/islands\/[0-9a-f]{16}\/manifest\.json)"/)))[1],
+    ) as { modules: Record<string, string> }
+    const counter = manifest.modules[`content-types/${name}/counter.tsx`]
+    expect([name, counter]).toEqual([name, expect.any(String)])
+    expect([name, ...(await s.visit(counter as string))]).toEqual([
+      name,
+      200,
+      expect.stringContaining('Count'),
+    ])
+  }
+}, 180_000)
+
 describe('what reads the files', () => {
   test('finds a definition and a template in a folder of any name', () => {
     const root = temp()
@@ -335,7 +369,11 @@ describe(`folders of the tree (${dialectUnderTest})`, () => {
   }, 180_000)
 
   test('of forms and workflows take any name', async () => {
-    const s = await site({ 'components/content-types/news.type.ts': page('news') })
+    const s = await site(
+      Object.fromEntries(
+        NAMES.map((_, i) => [`components/content-types/news${i}.type.ts`, page(`news${i}`)]),
+      ),
+    )
     for (const name of NAMES) {
       await s.done(200, 'POST', `${API}/forms/tree-folders`, { path: name })
       expect(existsSync(s.at(`components/forms/${name}`))).toBe(true)
@@ -346,10 +384,16 @@ describe(`folders of the tree (${dialectUnderTest})`, () => {
         workflow: {
           alias,
           name: alias,
-          appliesTo: { branches: [], contentTypes: ['news'] },
+          appliesTo: { branches: [], contentTypes: [`news${i}`] },
           onChange: 'restart',
           stages: [
-            { alias: 'edit', name: 'Edit', approvers: ['editor'], position: { x: 0, y: 0 } },
+            {
+              alias: 'edit',
+              name: 'Edit',
+              approvers: ['editor'],
+              next: [],
+              position: { x: 0, y: 0 },
+            },
           ],
         },
         folder: name,
@@ -518,4 +562,68 @@ describe(`a type's changes in a folder (${dialectUnderTest})`, () => {
       expect((await there.types('member').byAlias('customer'))?.alias).toBe('customer')
     }
   }, 180_000)
+})
+
+describe(`what is on a site already (${dialectUnderTest})`, () => {
+  test('a folder whose name is refused now is still read, and takes a new type', async () => {
+    const s = await site({
+      'components/content-types/What?/news.type.ts': page('news'),
+      'components/content-types/What?/news.tsx': view('News'),
+      'components/content-types/what?/more.type.ts': page('more'),
+    })
+    await s.live('news', 'First')
+    // Bun loads no module from a path with a ? in it, so its template waits for the rename.
+    expect((await s.visit('/'))[0]).toBe(404)
+    await s.done(
+      201,
+      'POST',
+      `${V1}/document-type`,
+      s.made('promo', { crombolo: { kind: 'page', folder: 'What?' } }),
+    )
+    expect(existsSync(s.at('components/content-types/What?/promo.type.ts'))).toBe(true)
+    await s.done(200, 'PUT', `${API}/types/tree-folders`, {
+      kind: 'pages',
+      from: 'What?',
+      to: 'What',
+    })
+    expect(existsSync(s.at('components/content-types/What/news.tsx'))).toBe(true)
+    expect((await s.visit('/'))[0]).toBe(200)
+  })
+
+  test('a file no path can name is said, and a publish never takes its type for deleted', async () => {
+    const s = await site({ 'components/content-types/a\\b/news.type.ts': page('news') })
+    const { schemaDir, componentsDir } = {
+      schemaDir: s.at('schema'),
+      componentsDir: s.at('components'),
+    }
+    const file = 'components/content-types/a\\b/news.type.ts'
+    expect(folderNameFindings({ schemaDir, componentsDir }).passedOver).toEqual([file])
+    const work = await s.workspace()
+    await s.done(201, 'POST', `${V1}/document-type`, s.made('offer'), work)
+    const published = await s.publish(work)
+    expect([published.status, await published.text()]).toEqual([
+      409,
+      expect.stringContaining('Rename it'),
+    ])
+    expect(await s.typeKey('news')).toBeDefined()
+  }, 60_000)
+
+  test('`crombolo types check` says both, and two folders that are one on some computers', () => {
+    const local = localSite('folder-names')
+    roots.push(local.dir)
+    writeFiles(local.dir, {
+      'components/content-types/Shop/one.type.ts': page('one'),
+      'components/content-types/shop/two.type.ts': page('two'),
+    })
+    const fine = cli(local, ['types', 'check', '--static'])
+    expect(fine.out).toContain(
+      'components/content-types/Shop and components/content-types/shop are one folder on macOS and Windows',
+    )
+    writeFiles(local.dir, { 'components/content-types/a\\b/three.type.ts': page('three') })
+    const run = cli(local, ['types', 'check', '--static'])
+    expect([run.code, run.out]).toEqual([
+      20,
+      expect.stringContaining('components/content-types/a\\b/three.type.ts is passed over'),
+    ])
+  }, 120_000)
 })

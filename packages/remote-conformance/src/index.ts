@@ -11,7 +11,7 @@
 
 /** A path the schema folder's layout holds (stories 342, 497, 502, 503, 509). */
 const SCHEMA_PATH =
-  /^(?:(?:schema|languages)\.ts|(?:media-types|member-types|data-types)\/[A-Za-z0-9][\w.-]*\.type\.ts|(?:user-groups|webhooks)\/[A-Za-z0-9][\w.-]*\.ts|(?:forms|workflows)\/(?:[A-Za-z0-9][\w.-]*\/)*[A-Za-z0-9][\w.-]*\.ts)$/
+  /^(?:(?:schema|languages)\.ts|(?:media-types|data-types)\/[A-Za-z0-9][\w.-]*\.type\.ts|member-types\/(?:(?!\.)[^/\\\0]+\/)*(?!\.)[^/\\\0]+\.type\.ts|(?:user-groups|webhooks)\/[A-Za-z0-9][\w.-]*\.ts|(?:forms|workflows)\/(?:[A-Za-z0-9][\w.-]*\/)*[A-Za-z0-9][\w.-]*\.ts)$/
 export interface ConformanceOptions {
   /** The site's origin, e.g. `https://example.com`. */
   url: string

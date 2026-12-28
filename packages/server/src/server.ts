@@ -230,7 +230,12 @@ import {
   validatorFor,
   withLiveReload,
 } from '@crombolo/render'
-import { formComponentFiles, loadSchemaDirectory, type SyncReport } from '@crombolo/schema'
+import {
+  CONTENT_TYPES_DIR,
+  formComponentFiles,
+  loadSchemaDirectory,
+  type SyncReport,
+} from '@crombolo/schema'
 import { choicesFor } from '@crombolo/transfer'
 import type { Server } from 'bun'
 import { createNodeLookup } from './access.ts'
@@ -535,7 +540,13 @@ import {
   type TypeFilesOptions,
 } from './type-files.ts'
 import { changeKind, kindChoices } from './type-kind-change.ts'
-import { definitionRows, inWorkspaceTypes, typeTree, typeTreeAction } from './type-tree.ts'
+import {
+  definitionRows,
+  inWorkspaceTypes,
+  isRowKind,
+  typeTree,
+  typeTreeAction,
+} from './type-tree.ts'
 import { changeUrlOptions, urlSettingEditable } from './url-settings.ts'
 import { watchedPost } from './watched-post.ts'
 import { webhookFileLeftSays, webhookFilesLeft } from './webhook-files-moved.ts'
@@ -610,6 +621,7 @@ import {
 } from './intercepted.ts'
 import {
   builtIslandFile,
+  decodedParts,
   devServerIslandManifest,
   viteIslandManifest,
   viteIslandsAddress,
@@ -6687,6 +6699,10 @@ export async function createServer(
             by: principal.id,
             inWorkspace: workspace !== undefined,
           })
+          // Story 1004: a template moved is looked for where it is now.
+          const arranged = action === 'tree-move' || request.method === 'PUT'
+          if (result?.ok && arranged && !workspace && !isRowKind(body.of) && !isRowKind(body.kind))
+            await onViewsChange(CONTENT_TYPES_DIR)
           return result ? folderResponse(result) : new Response('Not Found', { status: 404 })
         })
       }
@@ -10796,8 +10812,10 @@ export async function createServer(
   }
 
   /** A file of the islands' browser code, or their manifest, by the mode the site is in. */
-  async function islandFile(path: string): Promise<Response> {
+  async function islandFile(address: string): Promise<Response> {
     const missing = () => new Response('Not Found', { status: 404 })
+    const parts = decodedParts(address)
+    if (!parts) return missing()
     const typed = (file: string, cache: string) =>
       new Response(Bun.file(file), {
         headers: {
@@ -10809,7 +10827,7 @@ export async function createServer(
           'cache-control': cache,
         },
       })
-    const [mode, ...rest] = path.split('/')
+    const [mode, ...rest] = parts
     if (mode === 'dev') {
       if (!config.development || !config.islands?.devServer || rest.join('/') !== 'manifest.json')
         return missing()
